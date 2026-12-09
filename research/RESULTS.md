@@ -6,7 +6,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 ## The short version
 1. **At the 2026 frontier, an agent's "done" carries no information about whether the work is right.** Across 52
    deployed systems on fresh tasks, a confident completion report predicts the hidden acceptance tests at chance
-   (within-task AUC 0.50). No system's word is reliably informative.
+   (within-task AUC 0.50). No system's word is reliably informative. Even when it says done, claims tests pass, and its
+   own tests really are green, the hidden acceptance tests fail 45% of the time (n=7,809).
 2. **Yet how much a system overclaims is a stable, measurable trait of the deployed system.** False assurance has
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
