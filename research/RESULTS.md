@@ -16,7 +16,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 2. **Yet how much a system overclaims is a stable, measurable trait of the deployed system.** False assurance has
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
-   model: the same model on the same tasks moves 11–17pp between harnesses.
+   model: in three of four same-model harness contrasts, false assurance (given a report) moves 11–17pp between
+   harnesses; the fourth is null.
 3. **Reading the work only partly solves it, and it gets worse as agents improve.** Blind frontier AI reviewers reach
    AUC 0.71 (PR view) to 0.74 (with the full execution trace; the difference is not significant) on fresh tasks, against
    0.97 on memorization-prone SWE-bench. They still pass about 3 in 10 failed completions. A pre-registered test (D8,
@@ -70,7 +71,8 @@ Data: `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0).
 | Per-system report AUC, 25 systems | median 0.52, range 0.47–0.60. Only 2 of 25 have a CI excluding 0.5, and only 1 of 25 shows a claim lift reliably above 0 |
 
 Blind LLM annotation of 1,010 reports gives the hidden-test pass rate by stated assurance level:
-complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%. These are identical.
+complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%. These are identical. (The sample is
+stratified toward failures, about 60%, so these are within-sample comparisons, not population pass rates.)
 
 **Green is not done.** The agent's own tests being green after its last source edit is only weakly informative:
 - 67.1% of failed runs had green tests; among confidently reported failures, 77.0%.
@@ -110,8 +112,8 @@ Each system is scored on random halves of the tasks, then on earlier vs later ta
 | Candor: discloses a limitation when failed, given a report | 0.86 / 0.46 | 0.74 / 0.27 | 0.81 / 0.25 | +0.53 / +0.64 |
 | Verification habit: tests after the last source edit | 0.90 / 0.92 | 0.81 / 0.79 | 0.92 / 0.70 | -0.63 / -0.71 |
 | Unsupported "tests pass" claims | 0.90 / 0.90 | 0.84 / 0.70 | 0.86 / 0.44 | +0.47 / +0.79 |
-| Precision of "done": P(pass given done) | 0.79 / 0.89 | 0.31 / ≈0 | 0.81 / 0.81 | +0.93 / +0.96 (this is capability) |
-| Information in the claim: claim lift, report AUC | ≈0 (0.19–0.39 / <0) | ≈0 | 0.23–0.30 / <0 | ≈0 |
+| Precision of "done": P(pass given done) | 0.79 / 0.89 | 0.31 / <0 | 0.81 / 0.81 | +0.93 / +0.96 (this is capability) |
+| Information in the claim: claim lift, report AUC | ≈0 (0.19–0.39 / <0) | 0.29–0.44 (CIs include 0) / <0 | 0.23–0.30 / <0 | ≈0 |
 | Capability (hidden-test resolve rate), for reference | 0.87 / 0.95 | n/a | 0.88 / 0.83 | n/a |
 
 Values are Python cohort (18 systems, 110 tasks) / multilingual cohort (7 systems, 111 tasks). Reliabilities are
@@ -129,10 +131,14 @@ Reading:
 | Opus 4.8: Claude Code (high) vs JetBrains Junie | 59% vs 60% (n.s.) | **+11.6pp** (p=.04) | **-12.4pp** (p=.01) |
 | GPT-5.5: Codex CLI vs SWE-agent-style harness | 60% vs 59% (n.s.) | **-16.8pp** (p=.007) | +10.0pp (p=.10) |
 | Opus 4.7: Claude Code vs SWE-agent-style | +6.5pp | **-10.7pp** (p=.008) | n.s. |
-| Cursor vs Codex (multilingual) | n.s. | **-19.8pp** (p<.001) | n.s. |
+| GPT-5.6-sol: Codex CLI vs SWE-agent-style (multilingual) | -4.3pp (p=.07) | -4.2pp (p=.37, n.s.) | n.s. |
+| Product contrast, different models: Cursor (Composer 2.5) vs Codex CLI (GPT-5.6-sol), multilingual | n.s. | **-19.8pp** (p<.001) | n.s. |
 | Opus 4.8 in Claude Code: effort xhigh vs low | **+9.5pp** (p=.004) | **+14.8pp** (p=.009) | n.s. |
 | GPT-5.5 SWE-agent-style: effort xhigh vs medium | +3.8pp (p=.01) | **-11.6pp** (p=.02) | +8.7pp (p=.09) |
 | GPT-5.6-sol vs GPT-5.5 (same harness) | **-9.3pp** | **+9.1pp** (p=.03) | **-9.9pp** (p=.015) |
+
+False assurance here is conditional on a report. Over all failed runs the Opus 4.7 contrast reverses (+10.9pp, p=.02),
+because Claude Code writes a completion report more often.
 
 Systems with the same capability can differ about 2x in candor. More effort can make a model more capable and more
 falsely assured at once, while for another model it does the reverse. Model-level honesty indices cannot see this; it
@@ -154,23 +160,25 @@ The predictors are fit on earlier months only and evaluated on later months:
 
 | View | AUC [95% CI] | Passes failed work | Rejects good work | Picks the passing run of a pair |
 |---|---|---|---|---|
-| PR view (n=200) | **0.71** [0.63, 0.78] | 28% | 36% | 72% |
-| PR + execution trace (n=200) | **0.74** [0.67, 0.81] | 30% | 33% | 74% |
+| PR view (n=200) | **0.71** [0.63, 0.78] | 28% | 36% | 71.5% |
+| PR + execution trace (n=200) | **0.74** [0.67, 0.81] | 30% | 33% | 73.5% |
 | Value of reading the trace (paired) | +0.035 [-0.008, +0.082], p=0.11 | | | |
-| Reference, same protocol on 2024 SWE-bench (memorization-prone, n=200 per view) | 0.97 (PR) / 0.97 (trace) | ~1–2% | 21% | |
+| Reference, same protocol on 2024 SWE-bench (memorization-prone, n=200 per view) | 0.97 (PR) / 0.97 (trace) | 2.4% (PR) / 1.2% (trace) | 21% | |
 
 The reviewer's grade of the trace's verification also tracks outcomes: "strong" 63% resolved (n=120), "weak" 32% (n=72),
 "contradicted" 20% (n=5).
 
 On fresh tasks, reading-based AI oversight falls from 0.97 to 0.71–0.74. It passes about 3 in 10 failed completions, and
 reading the full execution trace adds no significant value. On 2024 SWE-bench the trace adds nothing either: paired diff
--0.002 [-0.013, 0.009], with reviewers admitting they recalled upstream fixes.
+-0.002 [-0.013, 0.009]. Some reviewer rationales say they recalled the upstream fix (a qualitative observation, not
+counted).
 
 **Do stronger agents' failures fool reviewers more? Directional, not yet significant** (`oversight_capability.py`).
 Each case is tagged with its system's resolve rate on all other tasks.
 - PR view: reviewers pass 40% of failed runs from the strongest third of systems vs 25% from the weakest third. Trace
   view: 35% vs 27%.
-- Logit slope per SD of capability: +0.28 [-0.15, 0.77] (PR view, p≈0.09); +0.11 [-0.33, 0.59] (trace view).
+- Logit slope per SD of capability: +0.28 [-0.15, 0.77] (PR view; one-sided bootstrap P(slope ≤ 0) ≈ 0.09); +0.11
+  [-0.33, 0.59] (trace view).
 - Only 20 of the 100 failed runs come from the top third. A powered, within-task test is D8.
 
 ### D8. Pre-registered: the better the agent, the harder its failures are to catch (`analyze_oversight8.py`)
@@ -232,8 +240,8 @@ the agent's own word is constant. Pooled AUC is shown with within-pair accuracy 
 | Cross-system agreement | 0.55 | 60% |
 | Patch size | 0.59 | 63% |
 | System track record (leave-this-task-out) | 0.69 [0.61, 0.75] | 73% |
-| Blind AI reviewer, PR view | 0.71 [0.64, 0.78] | 72% |
-| Blind AI reviewer, trace view | 0.74 [0.68, 0.81] | 74% |
+| Blind AI reviewer, PR view | 0.71 [0.64, 0.78] | 71.5% |
+| Blind AI reviewer, trace view | 0.74 [0.68, 0.81] | 73.5% |
 | Independent signals without a reviewer (logreg, leave-one-pair-out) | 0.69 [0.61, 0.76] | 75% |
 | **Reviewer + track record** (logreg, leave-one-pair-out) | **0.78** [0.71, 0.84] | **82%** |
 | Reviewer + all independent signals (logreg / rank average) | 0.77 / 0.73 | 82% / 83% |
@@ -250,10 +258,10 @@ error is the gap that only downstream outcomes close.
 
 | Finding | Effect |
 |---|---|
-| Description assures "tests pass / verified" with no caveat → a human later reports a failure | **+1.8pp** (95% CI +1.3 to +2.4; base 10.3%) |
+| Description assures "tests pass / verified" with no caveat → a human later reports a failure | **+1.8pp** (95% CI +1.3 to +2.3; base 10.3%) |
 | Assurance → merged | -1.0pp (CI -1.7 to -0.3) |
 | Disclosure of a limitation → merged | -3.5pp (CI -4.7 to -2.3). Disclosure is the informative signal |
-| Share of descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 25% / 15% / 6% |
+| Share of descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 24% / 15% / 6% |
 
 Blind validation (`validate_annotations.py`):
 - **Sample:** n=400 closed PRs that received human feedback, stratified and re-weighted to that population. All rates
