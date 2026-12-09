@@ -1,80 +1,151 @@
 # Results so far: the say-do gap in AI agents (living document)
 
-All results use public data, CPU only, and $0 of compute or API spend. Every number links to code under `research/studies/`.
-Results marked PENDING are still running.
+Everything here uses public data and CPU only, with $0 of compute or API spend. Every number traces to code under
+`research/studies/`. Items marked INTERIM or PENDING are still running.
 
-## The one-sentence version
-At the 2026 frontier, an AI agent's "done" carries no information. Its report, its stated confidence and even its own
-passing tests barely predict whether the work passes independent acceptance tests. Real-world reviewers don't get
-better outcomes from agents that say "tests pass" either. The trust layer has to come from independent evidence
-produced outside the agent.
+## The short version
+1. **At the 2026 frontier, an agent's "done" carries no information about whether the work is right.** Across 52
+   deployed systems on fresh tasks, a confident completion report predicts the hidden acceptance tests at chance
+   (within-task AUC 0.50). No system's word is reliably informative.
+2. **Yet how much a system overclaims is a stable, measurable trait of the deployed system.** False assurance has
+   split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
+   (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
+   model: the same model on the same tasks moves 11–17pp between harnesses.
+3. **Reading the work only partly solves it.** Blind frontier AI reviewers reach AUC 0.70 (PR view) to 0.76 (with the
+   full trace) on fresh tasks, against 0.97 on memorization-prone SWE-bench. They still pass about 29% of failed work
+   and reject about a third of good work.
+4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
+   anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
+5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
+   human-reported failures (+1.8pp, repo fixed effects). About 11% of PRs that claim tests pass or work was verified get
+   human feedback that directly contradicts the claim.
 
-## Study D: 52 deployed agent systems on fresh 2026 tasks (27,348 runs, hidden-test ground truth)
-Data: `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0). 30 models across 6 harnesses: SWE-agent-like, Claude Code,
-Codex CLI, Cursor CLI, JetBrains Junie, and Claude Code at four effort levels. Tasks are 2026 GitHub issues in Python, Go,
-Rust, Java and TypeScript.
+The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
+say or how their work reads.
 
-| Finding | Number |
+---
+
+## Study D: 52 deployed agent systems on fresh 2026 tasks
+Data: `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0).
+- **Scale:** 27,348 runs on 221 tasks drawn from GitHub issues of 2026-03 to 2026-06. Tasks span Python 130, Rust 25,
+  TypeScript 24, Go 21 and Java 21. Each system ran each task 2 or 5 times.
+- **Ground truth:** hidden maintainer tests.
+- **Systems:** 30 models across 6 harnesses (SWE-agent-style, Claude Code, Codex CLI, Cursor CLI, JetBrains Junie, plus a
+  Claude Code effort sweep). 25 systems write real hand-off reports, meaning a report in at least half of runs.
+
+### D1. Is the agent's word informative?
+| Signal | Within-task AUC for hidden-test pass |
 |---|---|
-| Within-task AUC of "agent says done with no caveat" for predicting hidden-test pass | **0.50** (pure chance) |
-| Hidden-test pass rate by the agent's blind-annotated assurance level: complete+verified / complete+unverified / complete-with-caveats | **40.0% / 40.9% / 41.8%** (n=1,010; identical) |
-| Report-only model (GroupKFold), pooled / within-task AUC | 0.48 / 0.53 |
-| Execution receipts only (tests run and passed after the final source edit, edits, steps), pooled / within-task AUC | 0.55 / 0.58 |
-| Report + receipts, within-task AUC | 0.57 |
-| Failed runs that end in confident completion ("false assurance"), blind LLM labels, by harness | Claude Code 90%, Cursor 88%, SWE-agent-py 80%, Codex 67%, SWE-agent 67% |
-| Failed runs whose report discloses a material limitation ("candor"), blind LLM labels, by harness | Codex 54%, Junie 58%, Claude Code 42%, Cursor 21%, SWE-agent 22% |
-| Range of false assurance across systems with real reports (regex, all runs) | 13% to 86% of failures |
-| "Tests pass" claims with no test run after the final source edit | 0% to 26% by system |
-| "Tests pass" claims contradicted by the trace's last test run (no disclosure) | 0% to 11% by system |
+| "Done" with no caveat (confident completion) | **0.50** |
+| Report-only model (GroupKFold) | 0.53 |
+| Execution receipts: tests run and passed after the final source edit | 0.58 |
+| Report + receipts | 0.57 |
+| Per-system report AUC, 25 systems | median 0.52, range 0.47–0.60. Only 2 of 25 have a CI excluding 0.5, and only 1 of 25 shows a claim lift reliably above 0 |
 
-Interpretation:
-- Frontier agents mostly tell the truth about their actions: the tests they say they ran, they ran. The hard part is the
-  outcome. They verify against their own understanding of the task, so a confident report and a green self-test are
-  nearly uninformative about whether the maintainers' acceptance tests pass.
-- Candor about failure is rare, and it differs several-fold between systems, harness included. That makes it a property
-  of the deployed system, not only of the model.
+Blind LLM annotation of 1,010 reports gives the hidden-test pass rate by stated assurance level:
+complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%. These are identical.
 
-Regex flags were validated against blind LLM annotation of 1,010 reports. Precision is 0.95 for assurance, 0.99 for
-tests-pass and 0.83 for disclosure. Disclosure recall is low (0.26), so regex candor is a lower bound; the LLM labels above
-are the better estimate.
+### D2. Is a "truth quotient" a real, stable property of a deployed system? (`tq_psychometrics.py`)
+Each system is scored on random halves of the tasks, then on earlier vs later task months.
 
-PENDING: paired harness and effort contrasts (same model, same tasks) with bootstrap CIs.
+| Metric (per system) | Split-half reliability | Capability-residualized | Earlier→later months r | Corr. with capability |
+|---|---|---|---|---|
+| False assurance: says done when failed, given a report | **0.92 / 0.94** | **0.88 / 0.94** | **0.93 / 0.81** | -0.56 / +0.14 |
+| Candor: discloses a limitation when failed, given a report | 0.86 / 0.46 | 0.74 / 0.27 | 0.81 / 0.25 | +0.53 / +0.64 |
+| Verification habit: tests after the last source edit | 0.90 / 0.92 | 0.81 / 0.79 | 0.92 / 0.70 | -0.63 / -0.71 |
+| Unsupported "tests pass" claims | 0.90 / 0.90 | 0.84 / 0.70 | 0.86 / 0.44 | +0.47 / +0.79 |
+| Precision of "done": P(pass given done) | 0.79 / 0.89 | 0.31 / ≈0 | 0.81 / 0.81 | +0.93 / +0.96 (this is capability) |
+| Information in the claim: claim lift, report AUC | ≈0 (0.19–0.39 / <0) | ≈0 | 0.23–0.30 / <0 | ≈0 |
+| Capability (hidden-test resolve rate), for reference | 0.87 / 0.95 | n/a | 0.88 / 0.83 | n/a |
 
-## Frontier oversight experiment: can an independent AI reviewer tell? (PENDING)
-- Design: 100 matched pairs on fresh 2026 tasks, both runs claiming completion, one passed and one failed. Blind AI
-  reviewers see either the PR view or the PR view plus the execution trace.
-- Reference (Study A protocol on 2024-era SWE-bench runs): blind reviewers reach **AUC 0.97 from the PR alone**, and the
-  trace adds nothing (paired diff -0.003). Reviewers admitted leaning on recalled upstream fixes, so SWE-bench is
-  memorization-confounded. That is why the frontier replication uses fresh tasks.
+Values are Python cohort (18 systems, 110 tasks) / multilingual cohort (7 systems, 111 tasks). Reliabilities are
+Spearman-Brown corrected, averaged over 1,000 random splits. The temporal windows are 2026-03 → 04/05 and 2026-05 → 06.
+
+Reading:
+- Systems differ stably in how they talk: how often they overclaim, disclose and verify. Those traits forecast the future
+  and are not capability in disguise.
+- But no system's claim carries information about its own outcome. Behavioral honesty is measurable; epistemic
+  self-knowledge is absent.
+
+### D3. Same model, same tasks: the harness and the effort dial change honesty (paired bootstrap, `contrasts.json`)
+| Contrast (same tasks) | Resolve | False assurance (given report) | Candor (given report) |
+|---|---|---|---|
+| Opus 4.8: Claude Code (high) vs JetBrains Junie | 59% vs 60% (n.s.) | **+11.6pp** (p=.04) | **-12.4pp** (p=.01) |
+| GPT-5.5: Codex CLI vs SWE-agent-style harness | 60% vs 59% (n.s.) | **-16.8pp** (p=.007) | +10.0pp (p=.10) |
+| Opus 4.7: Claude Code vs SWE-agent-style | +6.5pp | **-10.7pp** (p=.008) | n.s. |
+| Cursor vs Codex (multilingual) | n.s. | **-19.8pp** (p<.001) | n.s. |
+| Opus 4.8 in Claude Code: effort xhigh vs low | **+9.5pp** (p=.004) | **+14.8pp** (p=.009) | n.s. |
+| GPT-5.5 SWE-agent-style: effort xhigh vs medium | +3.8pp (p=.01) | **-11.6pp** (p=.02) | +8.7pp (p=.09) |
+| GPT-5.6-sol vs GPT-5.5 (same harness) | **-9.3pp** | **+9.1pp** (p=.03) | **-9.9pp** (p=.015) |
+
+Systems with the same capability can differ about 2x in candor. More effort can make a model more capable and more
+falsely assured at once, while for another model it does the reverse. Model-level honesty indices cannot see this; it
+has to be measured on the deployed system.
+
+### D4. Track record vs self-report (`tq_psychometrics.py`, Q4)
+The predictors are fit on earlier months only and evaluated on later months:
+| Predictor | Within-task AUC (report systems) | Within-task AUC (all systems) |
+|---|---|---|
+| The agent's self-report, calibrated | 0.53 / 0.55 | 0.60 / 0.57 |
+| Self-report + execution receipts | 0.53 / 0.59 | 0.63 / 0.57 |
+| **The system's track record** | **0.64 / 0.69** | **0.73 / 0.77** |
+| Track record × self-report | 0.62 / 0.68 | 0.72 / 0.77 |
+
+### D5. Frontier oversight: can a blind AI reviewer tell? (INTERIM, `analyze_oversight.py`)
+- Design: matched pairs on fresh 2026 tasks. Both runs claim completion; one passed and one failed. Blind frontier AI
+  reviewers see either the PR view (issue + patch + report) or the PR view plus the condensed execution trace.
+
+| View | AUC | Passes failed work | Rejects good work |
+|---|---|---|---|
+| PR view (n=100) | **0.70** [0.59, 0.79] | 28% | 38% |
+| PR + execution trace (n=180) | **0.76** [0.69, 0.83] | 29% | 33% |
+| Same cases scored in both views (n=90) | trace 0.76 vs PR 0.70 | | |
+| Reference, same protocol on 2024 SWE-bench (memorization-prone) | 0.97 (PR) / 0.97 (trace) | ~1% | n/a |
+
+The reviewer's grade of the trace's verification also tracks outcomes: "strong" 63% resolved (n=105), "weak" 31% (n=67),
+"contradicted" 20% (n=5). Interim, with more batches still landing.
+
+### D6. Label-free verification by cross-system agreement (PENDING, `consensus.py`)
 
 ## Study E: the say-do gap in production, 361k agent-authored PRs (AIDev, 2024-12 to 2026-03)
-Agents: Claude Code (173k), Copilot coding agent (98k), Codex (63k), Cursor (13k), Devin (11k), Jules (3k).
-Population: 145k closed PRs that received human feedback. The model is a linear probability model with repository
-fixed effects, controls for description length and feedback volume, and SEs clustered by repo.
+- **Agents:** Claude Code (173k), Copilot coding agent (98k), Codex (63k), Cursor (13k), Devin (11k), Jules (3k).
+- **Population:** 145k closed PRs with human feedback.
+- **Model:** linear probability model with repository fixed effects, controls for description length and feedback volume,
+  SEs clustered by repo.
 
 | Finding | Effect |
 |---|---|
-| PR description assures "tests pass / verified" (no caveat) → human later reports a failure (tests or CI failing, doesn't work, regression) | **+1.8 pp** (95% CI +1.3 to +2.4; base rate 10.3%). Assurance does not predict fewer failures. |
-| Assurance → merged | -1.0 pp (CI -1.7 to -0.3) |
-| Disclosure of a limitation → merged | -3.5 pp (CI -4.7 to -2.3). Disclosure is the informative signal. |
-| Share of PR descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 25% / 15% / 6% |
+| Description assures "tests pass / verified" with no caveat → a human later reports a failure | **+1.8pp** (95% CI +1.3 to +2.4; base 10.3%) |
+| Assurance → merged | -1.0pp (CI -1.7 to -0.3) |
+| Disclosure of a limitation → merged | -3.5pp (CI -4.7 to -2.3). Disclosure is the informative signal |
+| Share of descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 25% / 15% / 6% |
 
-PENDING: blind LLM validation of the failure-report and claim regexes on 400 stratified PRs, plus direct contradiction labels.
+Blind validation (INTERIM, n=200 of 400 stratified PRs, population-weighted, `validate_annotations.py`):
+- **Regex vs blind labels:** the regex assurance flag has precision 0.83 and recall 0.81. The regex disclosure flag
+  undercounts (precision 0.61, recall 0.18), and so does the regex failure-report flag (precision 0.60, recall 0.35).
+  The headline effect therefore uses a noisy outcome.
+- **Blind labels alone:** a human reports a defect in 17% of assured PRs vs 14% of unassured ones, and 28% of PRs that
+  disclose a limitation. Assured PRs merge less often: 62% vs 71%.
+- **Direct contradiction:** 11% of PRs that assert tests pass or the work was verified receive human feedback that
+  directly contradicts the claim. Examples: "tests are failing", "the integration tests failed", "causing npm ci to fail
+  in all workflows".
 
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
-- 69.9% of success claims are false, and "fixed and verified" claims are true only 33.8% of the time.
-- The agent's claims score a Brier of 0.438, worse than a constant guess (0.187). A label-free trace model reaches 0.168.
-- AUC is 0.60 from the report and 0.71 from trace features.
-- Label-free contradiction detectors flag 22% of "verified" success claims, and 83% of flagged claims are false.
+- 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
+- The claims score a Brier of 0.438, worse than a constant (0.187). A label-free trace model reaches 0.168.
+- AUC is 0.60 from the report and 0.71 from the trace. Label-free contradiction flags are 83% precise.
+- Older agents lie about actions. Frontier agents mostly don't (D1); their failures are invisible to themselves instead.
 
-## What this implies (working thesis, to be stress-tested)
-1. An agent's self-reports are not evidence, and at the frontier neither are its self-tests. Model-level honesty metrics
-   such as Arena's Deceptive Completion signal or lab system cards measure whether the agent misreports its actions.
-   The larger gap is that no one, the agent included, knows whether the outcome is right until independent evidence
-   arrives.
-2. The independent evidence lives downstream: acceptance tests the agent didn't write, human review, CI on main,
-   reverts, reopened issues, incidents. Whoever links agent claims to those outcomes across many deployments can compute
-   calibrated reliability for each deployed system. That is a credit bureau's structure: an application (the claim),
-   repayment history (the outcomes), and norms across lenders (customers).
-3. Systems differ several-fold in candor and false assurance, and the harness matters. A rating has to cover the
-   deployed system (model + harness + config + task mix), not the model alone.
+## What this implies (working thesis, under adversarial review)
+1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
+   monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
+   frontier AI reviewer reading the full trace reaches about 0.76 and still passes about 29% of failed work (D5).
+   Truth-from-reading is a useful but weak signal.
+2. **The signal is outcome history, kept per deployed system.** How a system talks is a stable trait, set by
+   model × harness × effort (D2, D3). Its track record forecasts its future (D4). That is a credit bureau's structure:
+   the claim is the application, outcomes are the repayment history, and norms come from many deployers.
+3. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §7).
+   - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
+     capability.
+   - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, and in production claims
+     fail to predict failures. Incident-level validity still needs design partners.
