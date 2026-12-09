@@ -1,0 +1,87 @@
+{
+ "delta": 0.05,
+ "certify": [
+  {
+   "target_tau": 0.01,
+   "n_if_zero_failures": 299,
+   "n_for_80pct_power_if_true_rate_is_0.5_tau": 1941,
+   "n_for_80pct_power_if_true_rate_is_0.75_tau": 8862
+  },
+  {
+   "target_tau": 0.025,
+   "n_if_zero_failures": 119,
+   "n_for_80pct_power_if_true_rate_is_0.5_tau": 774,
+   "n_for_80pct_power_if_true_rate_is_0.75_tau": 3715
+  },
+  {
+   "target_tau": 0.05,
+   "n_if_zero_failures": 59,
+   "n_for_80pct_power_if_true_rate_is_0.5_tau": 386,
+   "n_for_80pct_power_if_true_rate_is_0.75_tau": 1810
+  },
+  {
+   "target_tau": 0.1,
+   "n_if_zero_failures": 29,
+   "n_for_80pct_power_if_true_rate_is_0.5_tau": 191,
+   "n_for_80pct_power_if_true_rate_is_0.75_tau": 869
+  }
+ ],
+ "measure": [
+  {
+   "true_rate": 0.02,
+   "half_width": 0.01,
+   "n_audited": 753
+  },
+  {
+   "true_rate": 0.02,
+   "half_width": 0.02,
+   "n_audited": 189
+  },
+  {
+   "true_rate": 0.05,
+   "half_width": 0.01,
+   "n_audited": 1825
+  },
+  {
+   "true_rate": 0.05,
+   "half_width": 0.02,
+   "n_audited": 457
+  },
+  {
+   "true_rate": 0.1,
+   "half_width": 0.01,
+   "n_audited": 3458
+  },
+  {
+   "true_rate": 0.1,
+   "half_width": 0.02,
+   "n_audited": 865
+  }
+ ],
+ "customer_examples": [
+  {
+   "agent_prs_per_month": 500,
+   "lane_prs_per_56_days": 187,
+   "audited_at_10pct": 19,
+   "audited_at_100pct": 187
+  },
+  {
+   "agent_prs_per_month": 2000,
+   "lane_prs_per_56_days": 747,
+   "audited_at_10pct": 75,
+   "audited_at_100pct": 747
+  },
+  {
+   "agent_prs_per_month": 10000,
+   "lane_prs_per_56_days": 3733,
+   "audited_at_10pct": 373,
+   "audited_at_100pct": 3733
+  },
+  {
+   "agent_prs_per_month": 50000,
+   "lane_prs_per_56_days": 18667,
+   "audited_at_10pct": 1867,
+   "audited_at_100pct": 18667
+  }
+ ]
+}
