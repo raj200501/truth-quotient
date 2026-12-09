@@ -9,7 +9,8 @@ as the audits write them. Nothing in the proposals, audits, RESULTS.md or README
   end of each audit.
 - E5 audits: `research/studies/E_agent_prs_in_the_wild/audits/E5_replication.md` (**E5rep**) and `E5_skeptic.md`
   (**E5sk**).
-- Status checks are against the current `research/RESULTS.md` and `README.md` (HEAD 20c5bb7).
+- Status checks ("still present" / "corrected") are against `research/RESULTS.md` and `README.md` at HEAD d4a0cf4
+  (22:49). Line numbers refer to those versions.
 
 **Reference codes.** `cf.gp` means `research/ideation/round1/audits/coding_fleet__gp.md`. Lenses: `.gp`, `.seed`,
 `.dd`, `.buyer`, `.inc` (= `__incumbent.md`).
@@ -33,7 +34,17 @@ inc: an incumbent product lead told to neutralize the startup.
 
 **Timing.** 9 audit files are stamped 03:17–03:33 (con.gp, con.seed, con.dd, con.buyer, cf.gp, feb.seed, lab.gp,
 lab.seed, os.gp) and 31 are stamped 21:32–22:05. All of them predate the RESULTS.md corrections (e2de4c4 22:05,
-ea13753 22:14, 20c5bb7 22:20) and the README fix (bcc95a2 22:06). The ov audits cite Study F's INTERIM numbers.
+ea13753 22:14, 20c5bb7 22:20, and 8c5d0f3 22:46, which withdrew "reliability is local" after the E4 skeptic audit) and
+the README fix (bcc95a2 22:06). The ov audits cite Study F's INTERIM numbers.
+
+**Later evidence the audits did not see.** A blind check of 270 failure-flagged comments (commit d6dbca5,
+`research/studies/E_agent_prs_in_the_wild/results/label_blind_check.json`, 90 per class) found:
+- Comments posted by the PR's own account: 73% AI- or automation-written, 17% report a problem with the PR.
+- Comments addressed to an agent: 93% human-written, 86% report a problem.
+- Other (third-party) comments: 52% report a problem.
+
+A label that drops the PR's own account but keeps agent-addressed comments is about 67% genuine, against 50% for the
+original label. This bears on F5, R3 and A16, where several audits treated agent-addressed comments as contamination.
 
 ---
 
@@ -149,8 +160,8 @@ fatal (an audit counts once per cluster; many flaws fall in two clusters):
 | F25 | Receipts are forgeable; the prototype doesn't hold the trust boundary | 1 | feb 1 |
 | F26 | The bureau is what the buyer would refuse | 1 | ins 1 |
 
-Seven of the eight proposals are hit by F1. The five proposals built on Study E (cf, ins, os, feb, and E5 itself) share
-one chain: F2 → F4 → F7 → F5. Inside one buyer the pooled lift shrinks to 1.1–1.6x. Most of what remains is the repo's
+Seven of the eight proposals are hit by F1. The four proposals built on Study E (cf, ins, os, feb), and the E5 audits,
+share one chain: F2 → F4 → F7 → F5. Inside one buyer the pooled lift shrinks to 1.1–1.6x. Most of what remains is the repo's
 record. A PR-text model matches it. And the label is a review-comment regex.
 
 ### F1. Feature, not company (26 audits)
@@ -158,10 +169,10 @@ record. A PR-text model matches it. And the label is a review-comment regex.
   feb.dd, feb.buyer, feb.inc. fsc.gp, fsc.seed, fsc.dd, fsc.buyer, fsc.inc. ins.gp, ins.seed. os.gp, os.seed,
   os.inc. ov.gp, ov.inc.
 - **Seller consolidation:** also fatal in ov.buyer and ov.seed (Salesforce buying Fin).
-- **Variant:** "the buyer already has it" is F9 (lab 5/5).
-- **cf:** CodeRabbit Triage, Qodo, gitStream, MergeShield ($149/month for 1,500 analyses) and Copilot approvals (GA
-  Oct 28, 2026) "already own the fast-track decision" (cf.inc). Dash0 AutoMerge already weighs past merges and reverts
-  (cf.dd).
+- **Variant:** for lab_data the same flaw takes the form of F9, nothing proprietary (lab 5/5).
+- **cf:** CodeRabbit Triage, Qodo, gitStream, MergeShield and Copilot approvals (GA Oct 28, 2026) "already own the
+  fast-track decision" (cf.inc). MergeShield charges $149/month for 1,500 analyses, and Dash0 AutoMerge already weighs
+  past merges and reverts (cf.dd).
 - **con:** "Withholding tests is a toggle GitHub or CodeRabbit can ship within a quarter" (con.gp). CodeRabbit Verify,
   Greptile TREX and Anthropic Code Review (about 20 min, $15–25) "already sell slow sandboxed review" (con.buyer).
 - **feb:** required checks and merge queue (GA Jul 2023), Artifact Attestations (GA Jun 2024) and auto-validation of
@@ -238,7 +249,7 @@ record. A PR-text model matches it. And the label is a review-comment regex.
 
 ### F5. The failure label is review rework or operator-written, not a loss (7 audits)
 - **Fatal in:** cf.gp. ins.gp, ins.seed, ins.dd, ins.buyer. os.dd, os.inc.
-- **Not fatal but flagged:** cf.dd, cf.buyer, ins.inc, E5rep (Issue 4).
+- **Not fatal but flagged:** cf.dd, cf.buyer, ins.inc, E5rep (Issue 4), E5sk (§d).
 - **The regex label is weak:**
   - Precision 0.59 [0.52, 0.67], recall 0.31 [0.23, 0.42] (ins.seed).
   - 66 of 150 blind-confirmed defects are "tests/CI failing" feedback inside the review loop (ins.seed, ins.buyer).
@@ -254,6 +265,10 @@ record. A PR-text model matches it. And the label is a review-comment regex.
 - **The lane survives cleaning:**
   - Cleaned/other-authored lane 3.42% vs 8.14% (E5rep). Non-author reports 3.21% vs 9.30% (E5sk).
   - Independent label: E3 49.3%, E5 lane 11.6% vs 24.8% for a random in-pool lane (cf.dd).
+- **Later evidence (d6dbca5, not seen by the audits):**
+  - The PR's own account is the contaminated part: 17% of its flagged comments report a problem.
+  - Agent-addressed comments are mostly genuine: 86% report a problem.
+  - So cf.dd's and os.dd's cleaning, which also dropped @agent instructions, removed mostly real reports.
 
 ### F6. Live certification is volume-starved; static scores drift (6 audits)
 - **Fatal in:** cf.seed, cf.dd, cf.buyer. feb.buyer. ins.buyer, ins.inc.
@@ -316,7 +331,8 @@ record. A PR-text model matches it. And the label is a review-comment regex.
 - **The headline needs an unrealistic detector:** the sims draw scores from Beta(8,2) vs Beta(1,10), AUC 0.9999
   (feb.gp, feb.dd).
 - **At measured AUCs, "79.58" becomes:** 5.5–7.3 (feb.gp); 5.06 (feb.seed); 4.7–7.4 (feb.dd); 3.8–7.3 (feb.inc).
-- **Wrong base rates:** real failure rates are 9.9–44.6%, not 0.1% (feb.gp). "The gate contract (precision >=90%,
+- **Wrong base rates:** "Real failure rates are 9.9% (E5) to 44.6% (D1), not the 0.1% the rare-event math assumes"
+  (feb.gp); "base rates are 4.8-44.6%, not 0.1%" (feb.dd, counting E6's 4.8%). "The gate contract (precision >=90%,
   escape <=0.1%) is infeasible at a 1% prior for any binormal AUC <=0.95" (feb.dd).
 - **Too little data per deployment:** the median AIDev deployment has 2 PRs in 182 days, and none has 53,868 (feb.dd).
 
@@ -397,8 +413,9 @@ record. A PR-text model matches it. And the label is a review-comment regex.
 
 ## 3. Convergent recommendations
 
-Ranked by the number of distinct audits that arrived at each one, with an evidence-strength note. Counts include an
-audit if the item appears in its top fix, steal, mind-changer, best-defense paragraph or body fixes.
+Listed roughly by the number of distinct audits that arrived at each one (the count is in each heading), with an
+evidence-strength note. Counts include an audit if the item appears in its top fix, steal, mind-changer, best-defense
+paragraph or body fixes. R14 and R15 were added in the check below.
 
 ### R1. Get paid on the buyer's own data before building more (28 audits)
 - **Raised by:**
@@ -409,12 +426,14 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   - **Guaranteed or refundable, gated by the buyer's own check (9):**
     - ov.gp, ov.seed, ov.dd, ov.buyer (the buyer's 100-flag blind check at ≥90% precision).
     - os.seed, os.buyer (no fee, or a refund, below 1.3x held-out lift).
-    - ins.seed ("free if lane failure not under 60% of baseline"); ins.buyer (refunded unless 1.8x).
+    - ins.seed ("Free if the lane's failure rate isn't under 60% of your baseline"); ins.buyer (refunded unless
+      within-org post-merge lift reaches 1.8x).
     - con.buyer (refunded below 15 catches or 50% precision).
   - **Only cash counts (5):** lab.gp ("cash (not an LOI)"), lab.seed ("non-refundable"), con.seed ("non-refundable
     fee"), ins.seed ("no free pilots"), ov.seed ("paid and not refunded").
-  - **≥$25k within ~90 days as the investor bar (9):** cf.inc, con.inc, feb.gp, ins.inc, lab.seed, os.gp, os.inc,
-    ov.dd, and lab.gp at $40K. feb.inc sets $20k+.
+  - **≥$25k within ~90 days as the investor bar (8):** cf.inc, con.inc, feb.gp, ins.inc, lab.seed, os.gp, os.inc,
+    and lab.gp at $40K. feb.inc sets $20k+. (ov.dd's $25k is a vendor credit the audits must win within 90 days, not
+    the fee.)
   - **Entry prices named:**
     - $7,500: os.seed, os.buyer. $9,500: feb.seed, ins.seed. $5–10K: ins.buyer.
     - $10K: cf.buyer, con.buyer. $12K for 45 days: cf.seed.
@@ -452,8 +471,8 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   - **Against:**
     - The same audits show the frozen controller does not certify at one org's volume (cf.buyer, feb.buyer, cf.seed;
       see F6).
-    - RESULTS.md (20c5bb7) now reports that the controller "locked itself out" and calls certifying under drift "the
-      open problem".
+    - RESULTS.md (20c5bb7; lines 54 and 477) now reports that the controller "locked itself out". It calls
+      certifying autonomy under drift "the open problem".
     - An escapes-per-1,000-PRs bound removed the lock-out on dev data only.
   - The volume problem is the gating test (see R2's thresholds in §6).
 - **Strongest formulations:**
@@ -481,23 +500,32 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   - lab.inc: "become the sealed, neutral, monthly done-precision attestation".
   - ov.inc: "be named as the controlling count before vendors define 'held'".
 
-### R3. Replace the regex review-comment label with post-merge outcomes and an independent label (14 audits + E5rep, E5sk)
-- **Raised by:** cf.gp, cf.seed, cf.dd, cf.buyer. ins.gp, ins.seed, ins.dd, ins.buyer, ins.inc. os.gp, os.seed,
-  os.dd, os.buyer. feb.inc. Also E5rep (Issue 4: fix the docstring or the filter, and report an other-authored
-  robustness row) and E5sk (non-author row).
+### R3. Replace the regex review-comment label with post-merge outcomes and an independent label (17 audits + E5rep, E5sk)
+- **Raised by:** cf.gp, cf.seed, cf.dd, cf.buyer, cf.inc. ins.gp, ins.seed, ins.dd, ins.buyer, ins.inc. os.gp,
+  os.seed, os.dd, os.buyer. feb.seed, feb.buyer, feb.inc. Also E5rep (Issue 4: fix the docstring or the filter, and
+  report an other-authored robustness row) and E5sk (non-author row).
+  - feb.buyer: "use reverts within 14 days, linked incidents and hotfix PRs". feb.seed: "first measure how often agent
+    PRs in AIDev are reverted or fixed within 14 days", plus SZZ-style tracing of 300 public agent PRs.
+  - cf.inc (body fix): "exclude `@copilot` steering, add reverts and fix-forwards, validate on 200 hand labels".
 - **What to use instead, as specified:**
   - 30-day reverts. SZZ-traced fix-ups or fix-forwards within 30 days. Red main after merge. Incident-linked PRs.
   - Changes requested by non-operators (cf.buyer).
   - Exclude the PR author, repo owner, Copilot launcher and @agent instructions (cf.dd).
-  - Blind-label ~300 PRs per partner (ins.seed, os.buyer, os.gp, os.seed).
+  - Blind-label ~300 PRs per partner (ins.seed, os.buyer, os.gp, os.seed), or validate on 200 hand labels (cf.buyer,
+    cf.dd, cf.inc).
 - **Method (ins.dd):** "take the commit SHAs on AIDev's 248,524 `merged` events, clone the ~1,000 busiest repos, and
   grep for `This reverts commit <sha>` and fix-ups within 30 days."
 - **Evidence strength:** high that the current label is weak (F5). The core result partly survives cleaning (E5rep
   3.42% vs 8.14%; E5sk 3.21% vs 9.30%; cf.dd 11.6% vs 24.8%).
-- **Dissent:** cf.inc's steal keeps the failure-comment label because "GitHub's native change-request record catches
-  only 22.1%".
-- **Status:** RESULTS.md E6 now reports that drift holds on the third-party label (`clean_label.py`). E3, E4 and E5
-  still use the original label.
+- **Partial dissent:** cf.inc's steal keeps a cleaned failure-comment label rather than GitHub's native change-request
+  record, which "catches only 22.1%" (its lane fails 10.9%, worse than random). Its body fix still adds reverts and
+  fix-forwards.
+- **Status:**
+  - RESULTS.md E6 (lines 475–476) reports that the drift holds on the third-party failure label (`clean_label.py`).
+    E3, E4 and E5 in RESULTS.md still use the original label.
+  - Later evidence (d6dbca5) qualifies cf.dd's exclusion rule. The PR's own account should go (17% genuine), but
+    @agent-addressed comments should stay (86% genuine).
+  - No post-merge (revert or SZZ) outcome has been computed yet.
 - **Strongest formulations:**
   - `research/ideation/round1/audits/insurer_first__buyer.md` (top fix): "Replace the review-comment label with
     post-merge outcomes (30-day reverts, SZZ fix-ups, incident-linked PRs) computed in the customer's CI, and report
@@ -505,18 +533,21 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   - `research/ideation/round1/audits/insurer_first__seed.md` (top fix): "rerun E3 and E5 with reverts, SZZ-traced fixes
     within 30 days and red main after merge as the outcome, each checked on 300 hand-labelled PRs."
 
-### R4. Re-base every number on the buyer's unit, against the baselines the buyer already has (13 audits + E5rep, E5sk)
-- **Raised by:** cf.gp, cf.seed, cf.dd, cf.buyer. ins.gp, ins.dd, ins.buyer. os.gp, os.seed, os.dd, os.buyer, os.inc.
-  feb.dd ("validate with unpooled per-owner and rolling-origin replays"). Also E5rep (Issue 2: add repo-record and
-  other-agents lanes to the E5 table) and E5sk (suggested rewording, §4 A9).
+### R4. Re-base every number on the buyer's unit, against the baselines the buyer already has (14 audits + E5rep, E5sk)
+- **Raised by:** cf.gp, cf.seed, cf.dd, cf.buyer. ins.gp, ins.dd, ins.buyer, ins.inc. os.gp, os.seed, os.dd,
+  os.buyer, os.inc. feb.dd ("validate with unpooled per-owner and rolling-origin replays"). Also E5rep (Issue 2: add
+  repo-record and other-agents lanes to the E5 table) and E5sk (suggested rewording, §4 A9).
 - **Baselines named:**
-  - The repo-only (all-agent) record: cf.gp, cf.seed, os.inc, ins.buyer, E5rep, E5sk.
+  - The repo-only (all-agent) record: cf.gp, cf.seed, os.inc, ins.gp, ins.dd, ins.buyer, ins.inc, E5rep, E5sk. Four
+    audits set the same bar: keep the agent unit only if it beats the repo record by ≥0.03 AUC within org (ins.gp,
+    ins.buyer, ins.inc, os.inc). ins.inc: "rate the repo".
   - A PR-text or description model: cf.gp, os.dd.
   - PR size and the buyer's own AI reviewer's risk label: cf.buyer.
 - **Statistics:** owner-clustered CIs (cf.dd, cf.gp); repo-clustered CIs (ins.buyer, os.buyer); headline at the median
   org (ins.dd).
 - **Evidence strength:** high. Every audit that recomputed within-owner numbers from the founders' cache landed at
-  1.14–1.6x (23.7–34.4% at a 20% budget), against 2.2x (44%) pooled.
+  1.14–1.6x (23.7–32.2% at a 20% budget), against 2.2x (44%) pooled. The 34.4% in cf.buyer is a PR-text model, not
+  the record.
 - **Strongest formulations:**
   - `research/ideation/round1/audits/coding_fleet__dd.md` (top fix): "Re-base every claim and kill line on the buyer's
     unit: within-owner metrics with owner-clustered CIs, an independent-reviewer label plus reverts and fix-forwards,
@@ -536,7 +567,8 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   - Run H2 against CodeRabbit Verify as shipped, a PR-time diff-blind writer and the producer's clean-room tests
     (con.inc).
   - Add an independent cross-family diff-aware arm at matched false alarm (con.dd).
-  - Use tasks created after the writer's cutoff (con.gp, con.seed, con.dd, con.buyer).
+  - Use tasks created after the writer's cutoff (con.gp, con.seed, con.buyer).
+  - Strip fix-derived interface and contract sections back to the raw issue (con.dd).
   - Use ≥250 pairs or the 2,000-patch set (con.dd, con.seed).
 - **fsc:**
   - Benchmark against heap top-k, heapq.nsmallest, partial sort and the language's own sort (fsc.seed, fsc.dd,
@@ -560,8 +592,10 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   con.buyer. fsc.buyer, fsc.inc (an uncertified "faster" or "verified" claim is UNKNOWN and gets full review).
 - **Evidence strength:** medium-high.
   - **For:**
-    - At cold start, claims predict failure backwards at AUC 0.61 [0.59, 0.63] (RESULTS E4D).
-    - Within a repo the claim is "the only working PR-level signal and it is inverted (0.573)" (os.seed).
+    - At cold start, claims predict failure backwards: "Claims score 0.61, with more assurance meaning more
+      failures" (RESULTS E4D, lines 386–387).
+    - "Within a repo, the claim is the only working PR-level signal, and it is inverted (0.573; 0.61 at cold
+      start)" (os.seed).
     - Agents' own tests were green in 67.1% of 14,275 failed runs (con.buyer).
   - **Dissent (ins.dd):** "the 0.61 includes description length. The assurance flag alone scores 0.57". ins.dd also
     calls the surcharge manipulable.
@@ -576,11 +610,12 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   ov.seed, ov.dd, ins.seed.
 - **Evidence strength:** buyer-stated constraints.
   - Org-wide contents:read for SZZ means 3–6 weeks of security review, not 5 days (ins.buyer).
-  - "No security review beyond DPA" is false (ov.gp, ov.dd, ov.buyer).
+  - "No security review beyond a DPA" is false (ov.gp, ov.dd, ov.buyer).
   - Sigstore's public log leaks org, repo and workflow identity (os.buyer).
   - Labs will not send pre-release runs to a vendor that also serves their rivals (lab.seed, lab.buyer).
 - **Dissent:** for third-party reliance the insurer audits want vendor-operated collection.
-  - "Afterproof-run read-only GitHub App, Sigstore-signed manifest, insurer re-pull 1%" (ins.gp).
+  - "an Afterproof-run, read-only GitHub App, a Sigstore-signed PR manifest, and an insurer right to re-pull 1%"
+    (ins.gp).
   - An org-wide repo manifest (ins.dd). An "Afterproof-operated" certificate (ins.inc).
   - os.inc: "Compute the bound on GitHub's own data."
 - **Strongest formulations:**
@@ -612,12 +647,12 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
     (cf.dd).
   - $4 per ticket vs a full CodeRabbit review at $1–3 (con.gp). LinearB charges ~$1.35–1.50 per PR including AI review
     (os.seed).
-  - "2% at 100k/mo = $1,980 floor; $60k/buyer needs ~250k/mo" (ov.dd).
+  - "at 100k outcomes a month, 2% is $1,980, the floor; $60k per buyer needs about 250k a month" (ov.dd).
 - **Flat prices named:**
   - $40k/yr up to 3,000 PRs/month (~$1.10–1.70/PR) (feb.buyer).
   - ≤$25K/yr for the controller (ins.buyer). $2,000/month up to 50 pairs (ins.seed).
   - $1,500/month (~$0.75/PR), max $24k in 2027 (os.buyer).
-  - $2k/month (~$24k/yr), up to ~$45k/yr (ov.buyer). ov.buyer: "never 2% uncapped".
+  - $2k/month (~$24k/yr), up to ~$45k/yr (ov.buyer). ov.buyer: "Never 2% of spend, uncapped."
 - **Strongest formulations:**
   - `research/ideation/round1/audits/open_standard__incumbent.md`: "The live lane (E6, τ=2.5%) skips 5.8 reviews per
     100 PRs, so at $2 per PR each skipped review must be worth $34. Charge per certified period."
@@ -639,8 +674,9 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   - `research/ideation/round1/audits/friend_shortcut_certification__buyer.md`: "'survived testing' and 'proof failed'
     never count as a pass, and an agent's 'faster' or 'verified' without a hash-bound artifact is UNKNOWN and gets full
     review."
-  - fsc.seed, fsc.dd, fsc.buyer and fsc.inc tie the guarded fast path to the fast lane. fsc.seed calls it "a
-    drift-proof deterministic top tier of Afterdone's fast lane".
+  - fsc.seed, fsc.dd and fsc.inc tie the guarded fast path to the fast lane or autonomy limit. fsc.seed calls it "a
+    drift-proof deterministic top tier of Afterdone's fast lane". fsc.buyer keeps guarded fast paths for hand-picked hot
+    paths only.
 - **The controlling-measurement clause for outcome-priced contracts (ov 5/5).**
   - `research/ideation/round1/audits/outcome_verification__seed.md`: "The IAB v3.0 section XIII Controlling Measurement
     clause (a certified count controls invoices; a gap over 10% triggers reconciliation, then a make-good or a 10%
@@ -665,16 +701,35 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   ov.gp). The feb fixtures also work as reward-hacking environments (feb.gp, feb.inc).
 - **Rare-event arithmetic as a sales tool (4):** the 53,868-negatives arithmetic (feb.gp, feb.seed, feb.inc); the
   prior-shift table (feb.seed); a zero-FP audit-sizing calculator (feb.dd).
-- **Audit your AI reviewer (3):** audit the AI reviewer's approvals against 30-day outcomes or escaped defects, as
-  renewal leverage (cf.buyer, con.buyer, feb.buyer). feb.buyer: it "also measures the AI reviewer's ~30% miss rate
-  (D5)".
+- **Audit what review let through (3):**
+  - The AI reviewer's approvals against 30-day outcomes, "as leverage at renewal" (cf.buyer).
+  - 5% random human review of AI-approved PRs, which "also measures the AI reviewer's ~30% miss rate (D5)"
+    (feb.buyer).
+  - A quarterly diff-blind escaped-defect audit of merged agent PRs, per agent and repo (con.buyer).
+- **Drop the bureau and the portable annual mod as the first product (4):** ins.seed ("move insurers to the appendix
+  until one asks"; the data "does not support the bureau the pitch is built on"), ins.buyer (a certified lane "instead
+  of a portable mod"; see F26), ins.inc ("Re-scope from a portable annual mod" to a sentinel-audited certificate), ins.dd
+  ("monthly mods with a published decay factor; warranties only with E6-style audited re-certification").
+- **Hold the operator fixed and never score developers (4):**
+  - cf.gp: "A 'deployment' is mostly one developer" (61% of deployments with 10+ PRs have a single author). "Limit v1
+    to bot-authored agents (a third of PRs) and track interactive tools at repo level only."
+  - cf.dd: "run leave-one-repo-out and same-operator pairs with a group bootstrap, and add an operator × repo record as
+    a competing predictor".
+  - cf.buyer: "compare agents per task type with the operator held fixed"; "never score operators or reviewers; ship a
+    DPIA and works-council pack".
+  - ins.buyer refuses "anything per developer, because local agents act under developer accounts and works-council and
+    GDPR rules apply".
 - **Two audits each:**
   - The 48-hour counterfactual backfill as the sales motion (cf.gp, cf.dd).
   - E5's evaluation design (fixed thresholds, a random lane from the eligible pool, a censoring check) (cf.seed,
     ins.gp).
   - The right-censoring lag: failing PRs close later, 1.2 vs 0.4 days (feb.dd, feb.inc).
-- **Lean checker hygiene:** hash pinning and an axiom allowlist (fsc.gp, fsc.seed, fsc.dd). Replace the regex axiom
-  check with `lake check` or `comparator --paranoid`.
+- **Lean checker hygiene:**
+  - Pin or hash-bind every artifact (fsc 5/5): artifact pinning (fsc.gp); an axiom allowlist with a hash-pinned
+    artifact (fsc.seed, fsc.dd); pinned per-platform digests and hash-bound PROVEN verdicts (fsc.buyer); certificates
+    hash-bound to the merged bytes (fsc.inc).
+  - Replace the regex over `#print axioms` output (fsc.dd) with `lake check` (fsc.gp) or Lean FRO's comparator with a
+    trusted challenge file (fsc.dd; `comparator --paranoid` in fsc.inc).
 
 ### R13. Convergent "what would change my mind" items
 - **M1. A private, within-org backtest on post-merge or blind labels that beats the buyer's own baselines (11):**
@@ -682,12 +737,57 @@ audit if the item appears in its top fix, steal, mind-changer, best-defense para
   §6.
 - **M2. A pre-registered head-to-head on fresh data against the strongest free alternative (12):** lab 5/5. con.gp,
   con.dd. fsc 5/5.
-- **M3. A paid pilot of ≥$25k within ~90 days, often from a third party that relies on the result (10):** cf.inc,
-  con.inc, feb.gp, feb.inc ($20k+), ins.inc, lab.gp ($40K), lab.seed, os.gp, os.inc, ov.dd.
+- **M3. A paid pilot of ≥$25k within ~90 days, often from a third party that relies on the result (9):** cf.inc,
+  con.inc, feb.gp, feb.inc ($20k+), ins.inc, lab.gp ($40K), lab.seed, os.gp, os.inc. (ov.dd's ≥$25k within 90 days is
+  a vendor credit; see M5.)
 - **M4. Random re-review of an existing AI-approval lane (5):** it finds escapes above the lane's revert rate or
   target, or the controller certifies at one org's volume (cf.inc, feb.gp, feb.dd, feb.buyer, feb.inc).
 - **M5. A vendor concession within 60–90 days (ov 5/5):** a credit or written definition change, at ≥90% blind
   precision, with ≥5% excess unheld outcomes (≥8% in ov.inc).
+
+### R14. Make "held" mean correct, not just recorded, and measure it against a randomized human baseline (ov 5/5)
+- **Raised by:** ov.gp, ov.seed, ov.dd, ov.buyer, ov.inc. It is in every ov top fix.
+- **Check executed actions against policy, entitlement or intent:**
+  - ov.gp (top fix): "Reconcile every executed refund, credit, upgrade and cancellation against the buyer's policy and
+    ledger, and report over-granted dollars."
+  - ov.buyer: "reconcile executed refunds, credits and cancellations against policy and the ledger, and report
+    over-granted dollars".
+  - ov.dd (top fix): "Redefine 'held' for actions as policy-conformant, not merely recorded."
+  - ov.seed: "check refunds, credits and upgrades against entitlement".
+  - ov.inc (top fix): "Add recontact and intent-match tests to the action held rule".
+- **Count re-contacts on any channel:** a 7-day cross-channel recontact scorer (ov.gp), re-contacts on any channel
+  within 7 days (ov.buyer), a recontact test for actions (ov.inc).
+- **Baseline:**
+  - A randomized 5% human holdout per intent: two weeks (ov.gp), 30 days (ov.buyer).
+  - ov.dd: a random 5% holdout "or run a pre/post-rollout difference-in-differences by intent".
+  - ov.seed: "pre-deployment same-intent recontact rates, or a 5% random human holdout".
+  - The reason: "AI keeps the easy cases within each intent" (ov.gp).
+- **Evidence strength:** high for the flaw (F18), untested for the fix.
+  - 595 of 890 Fin-style billable failures left a successful state change, including 414 wrong and 67 unwarranted
+    writes (ov.dd).
+  - Wrong executed actions are 35% of failures, 55% in banking (ov.gp).
+  - ov.dd's pre-sales test: a buyer-side rules check over the final database state must catch ≥50% of the 481 wrong
+    or unwarranted billable writes at ≥90% precision (§6).
+
+### R15. Run advisory first: shadow mode or fail-open, with engineer-confirmed catches, before anything blocks (7 audits)
+- **Raised by:** con.buyer, con.seed, con.inc. cf.buyer. feb.buyer, feb.seed. fsc.buyer.
+- **Why:**
+  - Blocking hides the metric. "A catch 'that review and CI missed' is invisible once Holdout blocks first"
+    (con.seed). con.buyer: "Run in non-blocking shadow mode so 'review missed it' can be observed, for 90 days rather
+    than 60."
+  - Write access is an audit problem: "Any write scope puts TQ inside my audited control, so Q1 is shadow-only"
+    (feb.buyer).
+- **Forms named:**
+  - Shadow pilots:
+    - con.inc: 60 days at 10 orgs, at most 5% false blocks.
+    - con.seed: shadow mode before blocking; kill above a 5% false-alarm rate.
+    - feb.seed: a paid 60-day shadow pilot on ≥1,000 agent PRs.
+    - feb.buyer: $15k for 60 days, in which "TQ makes no merge decisions".
+  - Advisory or fail-open:
+    - cf.buyer: "a self-hosted, fail-open layer"; "A $10K fixed pilot, advisory only".
+    - fsc.buyer: an Action "never blocking on UNKNOWN".
+- **Evidence strength:** buyer-stated constraints, not data. It pairs with R6 (assurance never lowers review) and R7
+  (run inside the buyer's perimeter).
 
 ---
 
@@ -699,27 +799,27 @@ Status is checked against HEAD. **[R]** marks a statement that is in, or drawn f
 
 | # | Statement as written | Corrected statement (from the audits) | Raised by | Status |
 |---|---|---|---|---|
-| A1 **[R]** | "Reviewing the riskiest 20% of agent PRs by deployment track record catches 44% of human-reported failures, 2.2x random". RESULTS lines 33–34, 323, 558, 573. README line 26: "catches 2.2x more failures". Proposals add "under half the deep-review hours" and "2.2x the failures per review hour". | Pooled across 4,190 repos (3,071 owners), and per PR. Ranked inside one owner it is 23.7–31.4% at a 20% budget, or 1.14–1.6x (F2). Per-owner median 1.39x (os.seed); median owner 0.87x (os.buyer). The buyer's baseline is full review, not a random 44%, and skipping the other 80% "forfeits 56-69% of the failures caught now" (cf.buyer). | cf.gp, cf.seed, cf.dd, cf.buyer, cf.inc, ins.gp, ins.dd, ins.buyer, ins.inc, os.gp, os.seed, os.dd, os.buyer, os.inc (14) | Still present in RESULTS and README |
-| A2 **[R]** | "Reviewing by the agent's own assurances catches fewer than random (15%)" (RESULTS lines 34, 324). Proposals generalize it to "the agent's word is noise" and "the PR description ... is worse than random". | 15% is the naive policy of reviewing claim-free PRs first. A claims-ranked risk model catches 30.4% at a 20% budget (triage_value.json), 31.7% within owners (cf.gp) and 34.4% within one org (cf.buyer). | cf.gp, cf.dd, cf.buyer, ins.gp, ins.dd, ins.buyer, ov.dd (7) | RESULTS sentence is literally about the naive policy; the 30.4% model is not reported |
-| A3 **[R]** | "a deployment's own track record predicts its next PR's outcome (AUC 0.72–0.77)" (RESULTS line 37). README line 26: "AUC 0.72–0.77 on 332k production PRs". | 0.77 is merge (194,952 test PRs); 0.72 is failure (94,243). 332,406 is all closed PRs, training included (fsc.buyer). The AUC separates deployments. Within a repo it is 0.506 (failure) / 0.4995 (merge) (os.seed, os.buyer); 0.584 within a ≥3-repo owner (cf.gp). Early vs late failure r=0.47, R²≈0.22 (ins.gp). | fsc.buyer, cf.gp, ins.gp, ins.seed, ins.dd, ins.buyer, ins.inc, os.gp, os.seed, os.buyer (10) | RESULTS E2 (lines 309–310) already says within-repo ≈0.50; item 7 and README line 26 do not |
-| A4 **[R]** | "Adding its claims to its record adds nothing" (RESULTS line 28, D4). Pooled E2 table, 0.72 → 0.73. os proposal: "claims add nothing to records". | Holds only pooled. Within a repo: record 0.506, record + claims 0.577, claims alone 0.573 (os.seed). Within owner, description-only 0.618 vs record 0.577 (os.dd). | os.gp, os.seed, os.dd, os.inc (4) | Within-repo result not in RESULTS |
-| A5 **[R]** | "each agent's local record ranks whose PR will draw a failure report (0.63). Their records elsewhere don't (0.45, n.s.)". RESULTS lines 38–39, E4B table lines 342–343, line 565. Proposals: "574 repos, so repo effects cancel" and "+0.18, p=0.02". | Pair-weighted. Only 403 repos contribute pairs; openclaw/openclaw supplies 79.7–80% of 889,610 pairs (926 distinct Claude Code authors); 93.6% come from ten repos. Equal-weight 0.546 vs 0.516 (ins.dd); repo-weighted mean 0.55, median 0.58, and the local record wins in 35% of repos (cf.seed). Without the top ten: 0.578 vs 0.538. Operator held fixed: 0.46 [0.38, 0.59] (cf.dd). Cleaned label: 0.55 (os.dd). The 0.45 CI 0.39–0.57 includes chance. Claims rank at 0.58, the +0.18 has CI [0.00, 0.25], and merges tie at 0.59 (ov.dd). | cf.seed, cf.dd, cf.inc, ins.dd, ins.inc, os.dd, os.inc, ov.dd (8) | Still present |
-| A6 **[R]** | "A deployment's record is already informative after 3–5 PRs" (RESULTS line 40, line 563). README line 26. Proposals: "failure AUC 0.64 after 3–5 PRs, 0.68 after 6–10", "an empirical credibility curve". | The repo's all-agent record traces the same curve: 0.648 and 0.672 in the same bins (cf.seed, cf.dd, cf.buyer, cf.inc); 0.749 after 51 (os.seed); "within 0.013 at every history level" (ins.seed). Bins: 0.58/0.65/0.67/0.70/0.73/0.75/0.75 vs 0.57/0.64/0.68/0.70/0.73/0.75/0.75 (ins.dd). At 10 PRs a deployment has about one failure, Z≈0.53 (ins.gp). | cf.seed, cf.dd, cf.buyer, cf.inc, ins.gp, ins.seed, ins.dd, ins.buyer, ins.inc, os.seed, os.inc, feb.dd (12) | Caveated in RESULTS E4C (lines 364–365); unqualified in item 7, line 563 and README |
-| A7 **[R]** | "A customer gets a usable signal within 5–10 PRs, i.e. weeks, not quarters" (RESULTS line 378). | Those are PRs with feedback (~48% of PRs). The median deployment opened 2 PRs per quarter (p90 17) (feb.buyer). One failure in 10 PRs gives a CI of 0.25%–44.5% (feb.seed). | feb.seed, feb.buyer (2) | Still present |
-| A8 **[R]** | "The rest, roughly a third to a half, belongs to that product in that repo" (RESULTS line 335). Proposals: "need[s] our ledger". | A residual. For failure: 1 − 0.325 − 0.065 − 0.275 = 0.335, in 567 multi-agent repos (273 for failure). It includes operator effects, drift and task mix. The all-agents repo record matches the ledger on E3 and E5 (cf.inc). | cf.gp, cf.seed, cf.dd, cf.inc (4) | Still present |
-| A9 **[R]** | Item 8: "A track record can set an agent's autonomy limit ... so the content of the record does the work" (lines 42–47). E5: "The record's content does the work" (line 396). "a credit limit for an agent" (line 417). "the autonomy limit is the credit limit" (line 561). | E5sk's suggested rewording: "A repository's outcome record can set a fast lane. The 20% of agent PRs from the best-recorded repositories fail 4.2% vs 9.9% (4.9% vs 9.2% without the 1% highest-volume deployments). The repository's pooled record (all agents) finds the same lane (4.2%). Inside a repository, lane PRs fail no less often than the repository's other PRs (+0.9pp). The record identifies low-failure repositories (reviewers or codebases, which these data cannot separate), not safer agents or PRs. The only agent-specific value is choosing between agents in multi-agent repositories (about 5% of the effect)." Within owner the lane runs 7.8–10.4% vs 9.2–11.3% (ins.gp, ins.dd, os.seed, os.dd, os.buyer, cf.seed) and holds 16.4% of an owner's failures (median 13%) (cf.dd). | E5sk, E5rep, cf.seed, cf.dd, ins.gp, ins.dd, os.seed, os.dd, os.buyer | Still present |
-| A10 **[R]** | "It holds at every setting tested" (E5, line 400). | Does not survive (E5sk). The top 1% of deployments (281, >158 PRs) hold 36.5% of test PRs, 40.1% of failures and 54.2% of the lane. Without them the base is 9.16% and the lane 4.91% (14.1% share). At k=10 the lane is 5.93%; at k=20 the pool is too small. | E5sk | Still present |
-| A11 **[R]** | "It is not a few safe repos. ... The largest single repo is 5.9% of the lane" (lines 408–409). | "Half the lane comes from 78 repositories": the top 5% hold 50.1%, and the effective number is 128 repos and 145 deployments (E5sk). Equal-weighting repos gives a lane of 8.18% vs 8.13% for the rest (E5sk). 87 deployments are half the lane; the top 10 repos hold 19.2%; the lane is 4.61% without them (E5rep, Issue 6). | E5sk, E5rep | Still present |
-| A12 **[R]** | "drew more feedback than the rest (55% vs 48%). Rerunning every policy only on PRs that drew feedback gives the same result (4.2% vs 11.4% at 20%)" (lines 404–407). | The extra feedback is approval-only: 35.7% of lane PRs vs 24.3% in the random pool. Text comments are rarer in the lane (28.9% vs 35.4%). Among PRs with text comments the lane fails 7.21% vs 14.39% (random pool) and 13.60% (overall); reweighted, 4.89% vs 10.44% (E5rep, Issue 3). "4.2% vs 11.4%" compares the lane to its complement; the base is 9.93% and the eligible pool 10.44% (E5rep, Issue 5). | E5rep | Still present |
-| A13 **[R]** | E5 table comparators: random 10.1%; random-in-pool 10.1% / 23.7%; claim 12.5% / 27.5%. | Single random draws at the 1.7th–2.6th percentiles of 5,000 draws. Expected values: random 9.93% (= base); random-in-pool 10.43% ±0.15pp / 24.4%; claim 12.79% / 28.2%. Report expectations with 95% ranges. The direction is conservative. | E5rep (Issue 1) | Still present |
-| A14 **[R]** | "A live pilot with random audit sentinels (see `rare_event_assurance/`) is the test that settles it" (lines 412–414). | That folder "contains only a synthetic sim" (feb.gp). E6 has since replayed the live lane: the controller locked itself out, and RESULTS item 8 calls certifying under drift "the open problem". | feb.gp | Still present (stale relative to E6) |
-| A15 **[R]** | E6: "The live controller held its target in every test month, at every target and audit rate". Short version: "it held 2.35%". | At tau=2% it ran 2.7–2.9% vs a 1.68% bound in 1 of 2 open two-week periods. The selected design broke its target in 1 of 2 open dev periods. The 72/94 count spans all 18 dev designs (feb.dd). At tau=2% the controller was open only in January, at 1.25–1.32% coverage (feb.buyer). It "held its target only by fast-tracking 6.4% of PRs, and it shut on Jan 29" (ins.buyer). | feb.dd, feb.buyer, feb.inc, ins.buyer | **Corrected** in RESULTS (20c5bb7: "did not catch the drift. It locked itself out"). README line 27 still says "it held 2.35%, at a fifth of the hindsight coverage" |
-| A16 **[R]** | "Rates range from Copilot 22% (n=84) to Claude Code 6% (n=94)" (lines 280–281). Proposals: "GitHub is conflicted". | n=84 vs 94, LLM labels. Copilot is steered through @copilot comments. "45 of 46 matched Copilot contradictions were written by the person who launched Copilot (72% @copilot), against 10 of 20 for Claude Code" (cf.dd). 75.8% of Copilot's failure-flagged PRs address @copilot vs 4.2% for Claude Code (os.gp). 32 of 47 are @copilot iteration (os.dd). 62% of Copilot PRs draw feedback vs 46% of Claude Code's; E4B scores product contrasts like this at 0.52 (cf.seed). | cf.gp, cf.seed, cf.dd, cf.inc, os.gp, os.dd, os.inc (7) | Still present |
-| A17 **[R]** | "how much a system overclaims is a stable, measurable trait of the deployed system" (item 2, line 17; line 557). README line 31: "a stable trait of a deployed system". os proposal: "of the deployment". | D2's 0.92–0.94 covers 25 benchmark configurations, not agent × repo deployments. In production, early assurance vs later failure gives r=+0.12. | os.seed, os.dd, os.buyer, os.inc (4) | Still present in item 2 and README (r=+0.12 is reported in E2, line 301) |
-| A18 **[R]** | Pre-correction item 2 and README line 34: "The same model on the same tasks moves 11–17pp between harnesses". ins proposal: "break factors (D3's 9–20pp)". | These are false-assurance shifts on benchmark tasks. Resolve is flat (59% vs 60%) (cf.gp). Resolve differences were not significant in 3 of 4 harness contrasts, and no production configuration data exists (ins.seed, ins.inc). | cf.gp, ins.gp, ins.seed, ins.buyer, ins.inc (5) | **Corrected** in RESULTS (e2de4c4: "in three of four ... the fourth is null"). README line 34 still present |
-| A19 **[R]** | D7 "Reviewer + track record 0.78" applied within a deployment, to CX, or as trainable headroom. RESULTS line 255: "The remaining error is the gap that only downstream outcomes close". | D7's record is each system's pass rate on other benchmark tasks: a product-level prior, constant within a deployment. Within a deployment the stack is the reviewer alone, 0.71, or 0.61 on strong agents (D8) (cf 5/5). Product-level records don't transfer (0.50–0.54) (ov.gp). "Only downstream outcomes ... close the rest" is untested: τ²'s simulated customer never returns (ov.dd). | cf.gp, cf.seed, cf.dd, cf.buyer, cf.inc, ov.gp, ov.dd, lab.seed (8) | D7 table is fine for benchmark pairs; the line-255 sentence is still present |
-| A20 **[R]** | "At cold start the strongest failure signal is the agent's own assurance" (claims 0.61 [0.59, 0.63], lines 373–374). E2 table: "The PR's own claims 0.61". | "The 0.61 includes description length. The assurance flag alone scores 0.57." | ins.dd | Still present |
-| A21 **[R]** | D1 "complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%", quoted in the ov proposal under "27,348 runs". | These come from 1,010 annotated reports (n=668/127/67). | ov.dd | **Corrected** in RESULTS (e2de4c4 adds the stratified-sample note); the ov proposal still carries it |
+| A1 **[R]** | "Reviewing the riskiest 20% of agent PRs by deployment track record catches 44% of human-reported failures, 2.2x random". RESULTS lines 33–34 (item 6), 325–326 (E3), 573 and 588 (synthesis). README line 26: "catches 2.2x more failures". Proposals add "under half the deep-review hours" and "2.2x the failures per review hour". | Pooled across 4,190 repos (3,071 owners), and per PR. Ranked inside one owner it is 23.7–32.2% at a 20% budget, or 1.14–1.6x (F2). Per-owner median 1.39x (os.seed); median owner 0.87x (os.buyer). The buyer's baseline is full review, not a random 44%, and skipping the other 80% "forfeits 56-69% of the failures caught now" (cf.buyer). | cf.gp, cf.seed, cf.dd, cf.buyer, cf.inc, ins.gp, ins.dd, ins.buyer, ins.inc, os.gp, os.seed, os.dd, os.buyer, os.inc (14) | Still present in RESULTS and README |
+| A2 **[R]** | "Reviewing by the agent's own assurances catches fewer than random (15%)" (RESULTS lines 34, 326). Proposals generalize it to "the agent's word is noise" and "the PR description ... is worse than random". | 15% is the naive policy of reviewing claim-free PRs first. A claims-ranked risk model catches 30.4% at a 20% budget (triage_value.json), 31.7% within owners (cf.gp) and 34.4% within one org (cf.buyer). | cf.gp, cf.dd, cf.buyer, ins.gp, ins.dd, ins.buyer, ov.dd (7) | RESULTS sentence is literally about the naive policy; the 30.4% model is not reported |
+| A3 **[R]** | Former item 7: "In production, a deployment's own track record predicts its next PR's outcome (AUC 0.72–0.77)". README line 26: "AUC 0.72–0.77 on 332k production PRs". | 0.77 is merge (194,952 test PRs); 0.72 is failure (94,243). 332,406 is all closed PRs, training included (fsc.buyer). The AUC separates deployments. Within a repo it is 0.506 (failure) / 0.4995 (merge) (os.seed, os.buyer); 0.584 within a ≥3-repo owner (cf.gp). Early vs late failure r=0.47, R²≈0.22 (ins.gp). | fsc.buyer, cf.gp, ins.gp, ins.seed, ins.dd, ins.buyer, ins.inc, os.gp, os.seed, os.buyer (10) | **Corrected** in RESULTS (8c5d0f3). Item 7 no longer carries it. E2 (lines 304–306) adds that "most of what the deployment's record captures is its environment: the repository and owner", and lines 312–313 give within-repo ≈0.50. README line 26 still present |
+| A4 **[R]** | "Adding its claims to its record adds nothing" (RESULTS line 28, D4). Pooled E2 table, 0.72 → 0.73. os proposal: "claims add nothing to records". | Holds only pooled. Within a repo: record 0.506, record + claims 0.577, claims alone 0.573 (os.seed). Within owner, description-only 0.618 vs record 0.577 (os.dd). | os.gp, os.seed, os.dd, os.inc (4) | Still present (line 28). The within-repo result is not in RESULTS |
+| A5 **[R]** | Former item 7: "Inside one repo running several agents, each agent's local record ranks whose PR will draw a failure report (0.63). Their records elsewhere don't (0.45, n.s.)". Also the former E4B table and synthesis item 3. Proposals: "574 repos, so repo effects cancel" and "+0.18, p=0.02". | Pair-weighted. Only 403 repos contribute pairs; openclaw/openclaw supplies 79.7–80% of 889,610 pairs (926 distinct Claude Code authors); 93.6% come from ten repos. Equal-weight 0.546 vs 0.516 (ins.dd); repo-weighted mean 0.55, median 0.58, and the local record wins in 35% of repos (cf.seed). Without the top ten: 0.578 vs 0.538. Operator held fixed: 0.46 [0.38, 0.59] (cf.dd). Cleaned label: 0.55 (os.dd). The 0.45 CI 0.39–0.57 includes chance. Claims rank at 0.58, the +0.18 has CI [0.00, 0.25], and merges tie at 0.59 (ov.dd). | cf.seed, cf.dd, cf.inc, ins.dd, ins.inc, os.dd, os.inc, ov.dd (8) | **Corrected** in RESULTS (8c5d0f3). Item 7 (lines 40–41): "An earlier claim did not survive audit". E4B (lines 349–361) now reports 80% of pairs from openclaw/openclaw, an effective 1.6 repositories, 0.55 [0.51, 0.58] in a typical repo, a stale comparator, and a one-sided p. The proposals still carry it |
+| A6 **[R]** | Former item 7: "A deployment's record is already informative after 3–5 PRs and plateaus after a few dozen". README line 26: "Informative after 3–5 PRs", under "The deployment's own outcome record". coding_fleet.md: "A new deployment reaches failure AUC 0.64 after 3–5 PRs with feedback and 0.68 after 6–10". insurer_first.md calls it a credibility curve. | The repo's all-agent record traces the same curve: 0.648 and 0.672 in the same bins (cf.seed, cf.dd, cf.buyer, cf.inc); 0.749 after 51 (os.seed); "within 0.013 at every history level" (ins.seed). Bins: 0.58/0.65/0.67/0.70/0.73/0.75/0.75 vs 0.57/0.64/0.68/0.70/0.73/0.75/0.75 (ins.dd). At 10 PRs a deployment has about one failure, Z≈0.53 (ins.gp). | cf.seed, cf.dd, cf.buyer, cf.inc, ins.gp, ins.seed, ins.dd, ins.buyer, ins.inc, os.seed, os.inc, feb.dd (12) | **Corrected** in RESULTS (8c5d0f3). Item 7 (line 39): "A repository's record is informative after 3–5 PRs". E4C (lines 372–373): "It is mostly the repository's record". README line 26 still present |
+| A7 **[R]** | "A customer gets a usable signal within 5–10 PRs, i.e. weeks, not quarters" (RESULTS line 378 before 8c5d0f3). | Those are PRs with feedback (~48% of PRs). The median deployment opened 2 PRs per quarter (p90 17) (feb.buyer). One failure in 10 PRs gives a CI of 0.25%–44.5% (feb.seed). | feb.seed, feb.buyer (2) | **Corrected**: removed in 8c5d0f3 |
+| A8 **[R]** | Former E4A: "The rest, roughly a third to a half, belongs to that product in that repo". Proposals: "need[s] our ledger". | A residual. For failure: 1 − 0.325 − 0.065 − 0.275 = 0.335, in 567 multi-agent repos (273 for failure). It includes operator effects, drift and task mix. The all-agents repo record matches the ledger on E3 and E5 (cf.inc). | cf.gp, cf.seed, cf.dd, cf.inc (4) | **Corrected** (8c5d0f3). Removed. Item 7 (lines 36–38) now says "About a third of the variance in failure-report rates is shared by all agents in a repository, against about 6% shared by the same agent product across repositories" |
+| A9 **[R]** | Item 8: "A track record can set an agent's autonomy limit ... so the content of the record does the work" (lines 44–48). E5: "The record's content does the work" (line 411). "a credit limit for an agent" (line 432). "the autonomy limit is the credit limit" (line 576). | E5sk's suggested rewording: "A repository's outcome record can set a fast lane. The 20% of agent PRs from the best-recorded repositories fail 4.2% vs 9.9% (4.9% vs 9.2% without the 1% highest-volume deployments). The repository's pooled record (all agents) finds the same lane (4.2%). Inside a repository, lane PRs fail no less often than the repository's other PRs (+0.9pp). The record identifies low-failure repositories (reviewers or codebases, which these data cannot separate), not safer agents or PRs. The only agent-specific value is choosing between agents in multi-agent repositories (about 5% of the effect)." Within owner the lane runs 7.8–10.4% vs 9.2–11.3% (ins.gp, ins.dd, os.seed, os.dd, os.buyer, cf.seed) and holds 16.4% of an owner's failures (median 13%) (cf.dd). | E5sk, E5rep, cf.seed, cf.dd, ins.gp, ins.dd, os.seed, os.dd, os.buyer | Still present. WIP commit 3788045 reports that the E5 lane equals the repository-record lane on every label, and holds RESULTS until verification |
+| A10 **[R]** | "It holds at every setting tested" (E5, line 415). | Does not survive (E5sk). The top 1% of deployments (281, >158 PRs) hold 36.5% of test PRs, 40.1% of failures and 54.2% of the lane. Without them the base is 9.16% and the lane 4.91% (14.1% share). At k=10 the lane is 5.93%; at k=20 the pool is too small. | E5sk | Still present |
+| A11 **[R]** | "It is not a few safe repos. ... The largest single repo is 5.9% of the lane" (lines 423–424). | "Half the lane comes from 78 repositories": the top 5% hold 50.1%, and the effective number is 128 repos and 145 deployments (E5sk). Equal-weighting repos gives a lane of 8.18% vs 8.13% for the rest (E5sk). 87 deployments are half the lane; the top 10 repos hold 19.2%; the lane is 4.61% without them (E5rep, Issue 6). | E5sk, E5rep | Still present |
+| A12 **[R]** | "drew more feedback than the rest (55% vs 48%). Rerunning every policy only on PRs that drew feedback gives the same result (4.2% vs 11.4% at 20%)" (lines 420–422). | The extra feedback is approval-only: 35.7% of the lane's feedback PRs vs 24.3% for a random pool lane (23.4% overall). Text comments are rarer in the lane (28.9% vs 35.4%). Among PRs with text comments the lane fails 7.21% vs 14.39% (random pool) and 13.60% (overall); reweighted, 4.89% vs 10.44% (E5rep, Issue 3). "4.2% vs 11.4%" compares the lane to its complement; the base is 9.93% and the eligible pool 10.44% (E5rep, Issue 5). | E5rep | Still present |
+| A13 **[R]** | E5 table comparators (lines 405–409): random 10.1%; random-in-pool 10.1% / 23.7%; claim 12.5% / 27.5%. | Single random draws. The random-in-pool and claim draws sit at the 1.7th–2.6th percentiles of 5,000 draws; the plain random draw is at the 86th. Expected values: random 9.93% (= base); random-in-pool 10.43% ±0.15pp / 24.4%; claim 12.79% / 28.2%. Report expectations with 95% ranges. The direction is conservative. | E5rep (Issue 1) | Still present |
+| A14 **[R]** | "A live pilot with random audit sentinels (see `rare_event_assurance/`) is the test that settles it" (lines 427–429). | That folder "contains only a synthetic sim" (feb.gp). E6 has since replayed the live lane: the controller locked itself out, and RESULTS item 8 calls certifying under drift "the open problem". | feb.gp | Still present (stale relative to E6) |
+| A15 **[R]** | E6: "The live controller held its target in every test month, at every target and audit rate". Short version: "it held 2.35%". | At tau=2% it ran 2.7–2.9% vs a 1.68% bound in 1 of 2 open two-week periods. The selected design broke its target in 1 of 2 open dev periods. The 72/94 count spans all 18 dev designs (feb.dd). At tau=2% the controller was open only in January, at 1.25–1.32% coverage (feb.buyer). It "held its target only by fast-tracking 6.4% of PRs, and it shut on Jan 29" (ins.buyer). | feb.dd, feb.buyer, feb.inc, ins.buyer | **Corrected** in RESULTS (20c5bb7; line 477: "did not catch the drift. It locked itself out"). README line 27 still says "it held 2.35%, at a fifth of the hindsight coverage" |
+| A16 **[R]** | "Rates range from Copilot 22% (n=84) to Claude Code 6% (n=94)" (lines 282–283). Proposals: "GitHub is conflicted". | n=84 vs 94, LLM labels. Copilot is steered through @copilot comments. "45 of 46 matched Copilot contradictions were written by the person who launched Copilot (72% @copilot), against 10 of 20 for Claude Code" (cf.dd). 75.8% of Copilot's failure-flagged PRs address @copilot vs 4.2% for Claude Code (os.gp). 32 of 47 are @copilot iteration (os.dd). 62% of Copilot PRs draw feedback vs 46% of Claude Code's; E4B scores product contrasts like this at 0.52 (cf.seed). | cf.gp, cf.seed, cf.dd, cf.inc, os.gp, os.dd, os.inc (7) | Still present. Later evidence (d6dbca5) cuts against the audits' reading that @copilot comments are only operator iteration: in a blind check, 86% of agent-addressed flagged comments reported a real problem. The small-n point stands |
+| A17 **[R]** | "how much a system overclaims is a stable, measurable trait of the deployed system" (item 2, line 17; synthesis line 572: "How a system talks is a stable trait"). README line 31: "a stable trait of a deployed system". os proposal: "of the deployment". | D2's 0.92–0.94 covers 25 benchmark configurations, not agent × repo deployments. In production, early assurance vs later failure gives r=+0.12. | os.seed, os.dd, os.buyer, os.inc (4) | Still present in item 2 and README (r=+0.12 is reported in E2, line 303) |
+| A18 **[R]** | Pre-correction item 2 and README line 34: "The same model on the same tasks moves 11–17pp between harnesses". ins proposal: "break factors (D3's 9–20pp configuration shifts)". | These are false-assurance shifts on benchmark tasks. Resolve is flat (59% vs 60%) (cf.gp). Resolve differences were not significant in 3 of 4 harness contrasts, and no production configuration data exists (ins.seed, ins.inc). | cf.gp, ins.gp, ins.seed, ins.buyer, ins.inc (5) | **Corrected** in RESULTS (e2de4c4: "in three of four ... the fourth is null"). README line 34 still present |
+| A19 **[R]** | D7's "Reviewer + track record" row (0.78) applied within a deployment, to CX, or as trainable headroom. RESULTS lines 255–257: "The remaining error is the gap that only downstream outcomes close". | D7's record is each system's pass rate on other benchmark tasks: a product-level prior, constant within a deployment. Within a deployment the stack is the reviewer alone, 0.71, or 0.61 on strong agents (D8) (cf 5/5). Product-level records don't transfer (0.50–0.54) (ov.gp). "Only downstream outcomes ... close the rest" is untested: τ²'s simulated customer never returns (ov.dd). | cf.gp, cf.seed, cf.dd, cf.buyer, cf.inc, ov.gp, ov.dd, lab.seed (8) | D7 table is fine for benchmark pairs; the lines 255–257 sentence is still present |
+| A20 **[R]** | E4D (lines 386–387, reworded in 8c5d0f3): "At cold start the agent's own assurance is a risk flag, not a reassurance. Claims score 0.61". E2 table (line 296): "The PR's own claims", 0.61. | "The 0.61 includes description length. The assurance flag alone scores 0.57." | ins.dd | Still present |
+| A21 **[R]** | D1 "complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%", quoted in the ov proposal under "27,348 runs". | These come from 1,010 annotated reports (n=668/127/67). | ov.dd | **Corrected** in RESULTS (e2de4c4; lines 79–81 now cite 1,010 annotated reports and the stratified sample). The ov proposal still carries it |
 
 Already conditional in RESULTS.md before the audits, but the proposals drop the conditioning (see C1, C2):
 - the 11.4% contradiction rate ("at least 5.5% of all assured PRs");
@@ -735,8 +835,8 @@ Already conditional in RESULTS.md before the audits, but the proposals drop the 
 | B3 | "Where a change is narrow enough, a proof settles it." | "No repository change has been certified." | fsc.seed, fsc.dd, fsc.buyer, fsc.inc | **Corrected** (bcc95a2: "a proof could settle it; so far this is shown only on a hand-written model") |
 | B4 | "fixed-seed synthetic set with sorted, partially sorted, adversarial, random, tied, and edge cases" (line 110) | "No tied group exists (ties are incidental), and 21 of 105 cases (20%) are empty lists that pass every guard." | fsc.buyer, fsc.inc | Still present |
 | B5 | Line 26 "on 332k production PRs"; line 27 "it held 2.35%"; line 31 "stable trait of a deployed system"; line 34 "11–17pp" | See A3, A15, A17, A18. | as listed there | Still present |
-| B6 | "rankings that look good at benchmark failure rates collapse in precision when failures are rare" (lines 35–36), from landscape file 13's "prior shift collapse" | The fall from 95.10% to 0.83% "is Bayes' rule on a fixed TPR of 8.32% and FPR of 0.99%, and AUROC 0.700 holds by construction". At E5's 9.9% rate precision is 47.9% (feb.gp); at 4.83% it is 29.8% (feb.inc). | feb.gp, feb.inc | General wording still present |
-| B7 | Thesis line 6: "The agent's word is worth nothing." | In customer service the closing claim carries signal: within-task AUC 0.647 [0.617, 0.677], 0.71 on action tasks (ov audits, interim). RESULTS item 1 now reports the final 0.65 / 0.55. | ov.gp, ov.seed, ov.dd, ov.buyer, ov.inc (aimed at the ov proposal) | README line 6 unqualified |
+| B6 | "rankings that look good at benchmark failure rates collapse in precision when failures are rare" (lines 35–36), from landscape file 13: "the apparent alert quality collapses under a prior shift" | The fall from 95.10% to 0.83% "is Bayes' rule on a fixed TPR of 8.32% and FPR of 0.99%, and AUROC 0.700 holds by construction". At E5's 9.9% rate precision is 47.9% (feb.gp); at 4.83% it is 29.8% (feb.inc). | feb.gp, feb.inc | General wording still present |
+| B7 | Thesis, line 8: "The agent's word is worth nothing." | In customer service the closing claim carries signal: within-task AUC 0.647 [0.617, 0.677], 0.71 on action tasks (ov audits, interim). RESULTS item 1 now reports the final 0.65 / 0.55. | ov.gp, ov.seed, ov.dd, ov.buyer, ov.inc (aimed at the ov proposal) | README line 8 unqualified |
 
 ### C. Proposal and study-file overclaims (not in RESULTS.md)
 
@@ -761,7 +861,7 @@ Already conditional in RESULTS.md before the audits, but the proposals drop the 
 - **Correction:** it is one of two effort contrasts. For GPT-5.5, xhigh vs medium gave +3.8pp resolve and −11.6pp
   false assurance.
 
-**C5. "It isn't lying: only 2.4%" (con.gp, con.seed, con.inc, lab.seed, lab.buyer).**
+**C5. "They are not lying. Only 2.4% ..." (contrarian.md) and "It isn't lying. Only 2.4% ..." (lab_data.md) (con.gp, con.seed, con.inc, lab.seed, lab.buyer).**
 - **Correction:** another 10.7% of "tests pass" claims had no test after the last edit, "so 13.1% are unsupported or
   contradicted" (con.seed). 6.0% of reports quoting a pass count cite one found in no tool output (lab.buyer).
 
@@ -786,7 +886,7 @@ Already conditional in RESULTS.md before the audits, but the proposals drop the 
 - **"$560M" TAM** (con.gp, con.seed, con.dd, con.inc): with a 19.5% issue-link rate it is about $110M on GitHub
   (~$156–160M on all hosts). A 10% share is about $16M ARR.
 - **"SWT-bench doubling"** (con.seed, con.inc): self-written tests, 47.8% at 20% recall.
-- **"PatchDiff 29.6%"** (con.seed, con.dd, con.inc): about 8.5% are certainly wrong.
+- **"29.6% of plausible SWE-bench patches behave differently from the reference fix"** (PatchDiff; con.seed, con.dd, con.inc): "about 8.5% of SWE-bench patches that pass hidden tests are certainly incorrect" (con.dd).
 - **"84% ... at least 50 words"** (con.dd): holds only PR-weighted on title plus body. Human-written pre-existing issues
   of ≥50 words cover 13.4% of PRs. 17% of links point to issues created after the PR. The 361k are >100-star repos
   only.
@@ -815,7 +915,7 @@ Already conditional in RESULTS.md before the audits, but the proposals drop the 
 - **"B ... 60/105 satisfy the condition"** (fsc 5/5): 21 of the cases are empty lists. Non-trivial coverage is 37/82
   (fsc.seed, fsc.buyer), 39/84 for B and 22/84 for A (fsc.dd, fsc.inc), or 36 of 80 (fsc.gp). It is 0/16 on non-empty
   random inputs.
-- **"n=4096: B 1.641x; D 2.123x"** (fsc.gp, fsc.seed, fsc.dd, fsc.inc): these are workload-mix ceilings (8 and 12 of
+- **"n=4096: … B 1.641x" and "D 2.123x"** (fsc.gp, fsc.seed, fsc.dd, fsc.inc): these are workload-mix ceilings (8 and 12 of
   20 cases accepted). Accepted cases run 7.8–21.1x and rejected cases 0.85–1.01x (fsc.gp). At 5% acceptance it is
   about 1.03x (fsc.dd).
 - **"n=3: D 4.555x"** (fsc 5/5): a single case.
@@ -871,14 +971,14 @@ Already conditional in RESULTS.md before the audits, but the proposals drop the 
   - Fin bills on customer exit, not on the agent's word (ov.inc).
 - **"A frontier reader ... passes 3 in 10 failures"** (ov 5/5): coding only (D5, 200 cases). "The same reviewer
   rejects 33–36% of good work, so it would bill about 58–60% at 82% true success" (ov.dd).
-- **"The vendor's 'resolved' is the weakest evidence available"** (ov.seed): customer-exit billing was never tested.
+- **"So the vendor's 'resolved' is the weakest evidence available"** (ov.seed): customer-exit billing was never tested.
 - **"Study F ... results pending"** (ov.seed): the interim 0.647 sits on the 0.65 pass line. 9 of 10 audited false
   "done"s describe what the agent actually did.
 - **Sierra "over $400M in ARR," Nov 2026** (ov.buyer, ov.inc, ov.seed):
   - ov.buyer: the post is dated Oct 30, 2026 ("$400M+"), and the "endless debate" quote is not in it.
-  - ov.inc: "unverified; blog says $150M+".
-  - ov.seed: Sierra "passed $400M ARR Oct 30".
-- **"No security review beyond DPA"** (ov.gp, ov.dd, ov.buyer): false.
+  - ov.inc: "Sierra's blog says 'over $150M' (Feb 2026); $400M is unverified."
+  - ov.seed: "Sierra passed $400M ARR on Oct 30".
+- **"No security review beyond a DPA"** (ov.gp, ov.dd, ov.buyer): false.
 - **Agentforce in the outcome-priced TAM** (ov.gp, ov.seed, ov.buyer): it charges $2/conversation and $0.10/action,
   so it is not outcome-priced.
 
@@ -892,27 +992,27 @@ JetBrains) are excluded.
 
 | Name | What it does (per the audits) | Relevance | Named by |
 |---|---|---|---|
-| **GitHub** (Copilot, Agent HQ, Next) | Copilot coding-agent metrics:<br>• per-repo PRs created and merged, GA 2026-07-17<br>• third-party agent (Claude/Codex) activity since 2026-08-07<br>• Copilot-reviewed PRs merged without later change requests, 2026-11-05 (os.seed); Nov 17 per cf.inc and ins<br><br>Approvals and controls:<br>• Copilot approvals count toward required approvals, GA Oct 28, 2026<br>• PR-activity API Dec 4<br>• AI Controls audit logs with `actor_is_agent`, GA Feb 2026<br>• agent control plane GA Feb 2026; auto-validation of Copilot/Claude/Codex PRs GA Jun 2026<br>• required checks and merge queue GA Jul 2023<br><br>Attestations:<br>• Artifact Attestations GA Jun 2024<br>• private Sigstore instance with no transparency log<br><br>Also:<br>• usage policy bars unsolicited emails (os.inc)<br>• GitHub Next Lean Squad (see formal row) | Owns the data, the gate and distribution for cf, con, feb, ins, os | 24: cf 5/5, con.gp, con.dd, con.buyer, con.inc, feb.gp, feb.seed, feb.inc, fsc.inc, ins.gp, ins.seed, ins.buyer, ins.inc, lab.inc, os 5/5, ov.inc |
-| **CodeRabbit** | AI reviewer.<br>• Triage "scores, ranks, and routes" PRs and auto-merges low-risk PRs; included in Essentials<br>• Verify runs sandboxed PR tests (beta since 18 Nov 2026, free in beta)<br>• Issue Planner and a linked-issue gate<br>• Price: $1 per full review (cf.buyer); $1–3 per review (con.gp)<br>• Funding: $143M at $1.5B, Aug 2026 (cf.gp)<br>• Claims "the control layer for software change" (cf.gp) | Already sells review allocation and fast-tracking (cf, ins, feb). Withheld tests are one setting for it (con) | 17: cf.gp, cf.buyer, cf.inc, con.gp, con.seed, con.buyer, con.inc, feb.gp, feb.seed, feb.buyer, feb.inc, fsc.inc, ins.inc, lab.inc, os.gp, os.inc, ov.inc |
+| **GitHub** (Copilot, Agent HQ, Next) | Copilot coding-agent metrics:<br>• per-repo PRs created and merged, GA 2026-07-17<br>• third-party agent (Claude/Codex) activity since 2026-08-07<br>• Copilot-reviewed PRs merged without later change requests, 2026-11-05 (os.seed); Nov 17 per cf.inc and ins.inc<br><br>Approvals and controls:<br>• Copilot approvals count toward required approvals, GA Oct 28, 2026<br>• PR-activity API Dec 4<br>• AI Controls audit logs with `actor_is_agent`, GA Feb 2026<br>• agent control plane GA Feb 2026; auto-validation of Copilot/Claude/Codex PRs GA Jun 2026<br>• required checks and merge queue GA Jul 2023<br><br>Attestations:<br>• Artifact Attestations GA Jun 2024<br>• private Sigstore instance with no transparency log<br><br>Also:<br>• usage policy bars unsolicited emails (os.inc)<br>• GitHub Next Lean Squad (see formal row) | Owns the data, the gate and distribution for cf, con, feb, ins, os | 30: cf 5/5, con 5/5, feb 5/5, fsc.gp, fsc.inc, ins.gp, ins.seed, ins.buyer, ins.inc, lab.gp, lab.inc, os 5/5, ov.gp, ov.inc |
+| **CodeRabbit** | AI reviewer.<br>• Triage "scores, ranks, and routes" PRs and auto-merges low-risk PRs; included in Essentials (cf.buyer)<br>• Verify runs sandboxed PR tests (beta since 18 Nov 2026 per con.buyer; free in beta per con.seed, con.inc)<br>• Issue Planner and a linked-issue gate<br>• Price: $1 per full review (cf.buyer); $1–3 per review (con.gp)<br>• Funding: $143M at $1.5B, Aug 2026 (cf.gp)<br>• Claims "the control layer for software change" (cf.gp) | Already sells review allocation and fast-tracking (cf, ins, feb). Withheld tests are one setting for it (con) | 17: cf.gp, cf.buyer, cf.inc, con.gp, con.seed, con.buyer, con.inc, feb.gp, feb.seed, feb.buyer, feb.inc, fsc.inc, ins.inc, lab.inc, os.gp, os.inc, ov.inc |
 | **Qodo** | Approves PRs "based on severity, blast radius and your rules" (cf.inc). Ticket compliance (con). A verification stack, Nov 16, 2026: formal checks plus runtime guards (fsc.inc) | Auto-approval and verification incumbent | 9: cf.inc, con.seed, con.inc, feb.inc, fsc.inc, ins.inc, lab.inc, os.inc, ov.inc |
-| **Greptile** | TREX sandboxed test runs, ~$3/run (con). Publishes monthly revert rates by agent from ~243k agent PRs (ins.gp): reverts per 1,000 merged PRs are Codex 1.19, Claude 1.80, Devin 3.50 (os) | Public per-agent outcome ledger (ins, os). Slow review (con) | 15: cf.gp, cf.inc, con.gp, con.seed, con.buyer, con.inc, feb.inc, fsc.inc, ins.gp, ins.inc, lab.inc, os.gp, os.seed, os.inc, ov.inc |
+| **Greptile** | TREX sandboxed test runs, about $3 a run (con.seed, con.buyer, con.inc; con.gp marks TREX's description unverified). Publishes monthly revert rates by agent from ~243k agent PRs (ins.gp): reverts per 1,000 merged PRs are Codex 1.19, Claude 1.80, Devin 3.50 (os.gp) | Public per-agent outcome ledger (ins, os). Slow review (con) | 15: cf.gp, cf.inc, con.gp, con.seed, con.buyer, con.inc, feb.inc, fsc.inc, ins.gp, ins.inc, lab.inc, os.gp, os.seed, os.inc, ov.inc |
 | **Graphite**, **Cursor Bugbot** | PR review (feb.gp). Graphite appears in the incumbent copy plans | Review incumbent | Graphite 9: cf.inc, feb.gp, feb.inc, fsc.inc, ins.inc, lab.inc, os.gp, os.inc, ov.inc. Bugbot: feb.gp |
 | **MergeShield** | Per-agent PR-history trust score that gates auto-merge. $149/month for 1,500 analyses, ~$0.10–0.15 per analysis (cf.dd); $0.12–0.15 (cf.buyer) | The cf product "at about a tenth of the per-PR price" (cf.buyer) | cf.seed, cf.dd, cf.buyer, cf.inc |
 | **Dash0 AutoMerge** | Weighs past merges and reverts; shows per-repo autonomy readiness | Track-record-gated auto-merge already sold | cf.dd |
-| **Cursor / SpaceXAI Grok Build** | Cursor is "now SpaceXAI's Grok Build" (cf.gp). PR Routing & Approval with a "Maximum Risk Threshold" (ins.seed, ins.gp, ins.inc). Agent Trace partner (os) | Risk-thresholded auto-approval already ships | cf.gp, feb.dd, feb.buyer, ins.gp, ins.seed, ins.inc, os.gp, os.inc |
+| **Cursor / SpaceXAI Grok Build** | Cursor is "now SpaceXAI's Grok Build" (cf.gp). PR Routing & Approval with a "Maximum Risk Threshold" (ins.seed, ins.inc). Agent Trace partner (os) | Risk-thresholded auto-approval already ships | cf.gp, feb.dd, feb.buyer, ins.gp, ins.seed, ins.inc, os.gp, os.inc |
 | **Anthropic** (Code Review, Claude Code) | Code Review takes about 20 min and costs $15–25 (con.buyer). Claude Code `/goal` evaluator, May 2026 (lab.gp). System cards score "false completion claims" (lab.seed, lab.inc). `claude-code-assisted` label (cf.gp) | Slow sandboxed review (con). Named lab buyer (lab) | con.buyer, feb.inc, lab 5/5, cf.gp |
 | **OpenAI** (Codex) | A Codex "verifiable evidence" system card (feb.dd). Codex reviewer and "confessions" (lab.gp). OpenAI's Feb 2026 audit found flawed tests in ≥59.4% (lab.gp, lab.dd). Provider terms restrict training on its outputs (lab) | Ships evidence and review itself | feb.dd, lab.gp, lab.dd, lab.seed, lab.buyer, lab.inc |
 | **Cognition** (Devin) | $10M Devin guarantee (June 2026), "measured by Cognition's own estimator agent and paid as funded usage, with no insurer or third party" (ins.seed). Agent Trace partner (os) | The only coding-agent warranty; no insurer in it | ins.gp, ins.seed, lab.inc, lab.seed, os.gp, ov.inc |
 | **Atlassian / DX / Jira / Rovo Dev** | DX was acquired by Atlassian (agreed Sep 2025, ~$1B). It tracks AI code "by commit, PR, team, agent, and repo" (ins.gp). Rovo Dev. Jira owns ticket assignment (con.dd) | Analytics incumbent with the VP Eng budget. Owns the seal point (con) | DX 18: cf.buyer, cf.dd, cf.inc, con.inc, feb.inc, feb.seed, fsc.inc, ins 5/5, lab.inc, os.gp, os.seed, os.buyer, os.inc, ov.inc. Rovo: cf.inc, con.inc, feb.inc, ins.inc, ins.seed |
-| **Linear** | Owns ticket assignment; Linear coding agent | Owns the seal point (con) | con.gp, con.dd, con.buyer, con.inc |
+| **Linear** | Owns ticket assignment, with Jira (con.dd) | Owns the seal point (con) | con.gp, con.dd, con.buyer, con.inc |
 | **Sourcegraph** | Has billed per merged changeset since September 2026 | Outcome-billed precedent (con) | con.inc |
-| **Jellyfish** | 1,000-org benchmark; ~28% of PRs at the median company (cf). 1,300+ companies, 121M PRs, 41% agent-involvement median (ins). Metrics Explorer; "vendor-neutral measurement model" (os) | Neutral analytics; neutrality "isn't scarce" (os.inc) | 15: cf.gp, cf.seed, cf.inc, con.inc, feb.seed, feb.inc, fsc.inc, ins.seed, ins.buyer, ins.inc, lab.inc, os.gp, os.buyer, os.inc, ov.inc |
-| **LinearB / gitStream** | gitStream labels Copilot/Cursor/Claude Code PRs and auto-approves docs and tests (cf.buyer). Track-record-gated auto-merge is on LinearB's Nov 2026 roadmap (cf.dd). Agentic Studio (Nov 2026), ~$1.35–1.50 per PR including AI review (os) | Holds repo-level records; sells the fast-track decision | 17: cf 5/5, con.inc, feb.inc, fsc.inc, ins.gp, ins.seed, ins.inc, lab.inc, os.gp, os.seed, os.buyer, os.inc, ov.inc |
-| **Faros** | Time Machine; config routing (cf.gp). "Route AI sessions to models based on private evals" (ins) | Analytics incumbent | 15: cf.gp, cf.seed, cf.inc, con.inc, feb.inc, fsc.inc, ins 5/5, lab.inc, os.gp, os.inc, ov.inc |
-| **Swarmia** | ~$45/dev/month. Cloud-agent merge rates for Copilot, Claude Code, Codex and Devin | Bundled agent metrics (os) | ins.gp, os.gp, os.seed, os.buyer |
+| **Jellyfish** | 1,000-org benchmark; ~28% of PRs at the median company (cf). 1,300+ companies, 121M PRs, 41% agent-involvement median (ins.seed). Metrics Explorer; "vendor-neutral measurement model" (os) | Neutral analytics; neutrality "isn't scarce" (os.inc) | 15: cf.gp, cf.seed, cf.inc, con.inc, feb.seed, feb.inc, fsc.inc, ins.seed, ins.buyer, ins.inc, lab.inc, os.gp, os.buyer, os.inc, ov.inc |
+| **LinearB / gitStream** | gitStream labels Copilot/Cursor/Claude Code PRs and auto-approves docs and tests (cf.buyer). Track-record-gated auto-merge is on LinearB's Nov 2026 roadmap (cf.dd). Agentic Studio (Nov 2026) (os.gp); "about $1.35–1.50 per PR, AI review included" (os.seed) | Holds repo-level records; sells the fast-track decision | 17: cf 5/5, con.inc, feb.inc, fsc.inc, ins.gp, ins.seed, ins.inc, lab.inc, os.gp, os.seed, os.buyer, os.inc, ov.inc |
+| **Faros** | Time Machine; config routing (cf.gp). "Route[s] AI sessions to models based on private evals tested on your own work" (ins.dd) | Analytics incumbent | 15: cf.gp, cf.seed, cf.inc, con.inc, feb.inc, fsc.inc, ins 5/5, lab.inc, os.gp, os.inc, ov.inc |
+| **Swarmia** | About $45 per developer per month (os.seed). Its cloud-agents view gives merge rates for Copilot, Claude Code, Codex and Devin (os.gp) | Bundled agent metrics (os) | ins.gp, os.gp, os.seed, os.buyer |
 | **Datadog**, **Dynatrace (Arize)** | Datadog DORA metrics (ins.gp). Datadog is a CodeRabbit investor; Dynatrace owns Arize; both are "the likely acquirers" (cf.gp) | Exit routes; eval/obs copy plans | Datadog: cf.gp, ins.gp. Arize/Dynatrace 10: cf.gp, cf.inc, con.inc, feb.inc, fsc.inc, ins.gp, ins.inc, lab.inc, os.inc, ov.inc |
 | **Sonar** | Agentic-AI gate | Omitted from the cf competitor table | cf.gp |
-| **Meta** (RADAR, JiTTests) | RADAR (535K+ diffs, arXiv 2605.30208) "already occup[ies] the workflow" (cf.seed). JiTTests: just-in-time tests, human on the loop (con.buyer) | In-house precedent | cf.seed, con.buyer |
+| **Meta** (RADAR, JiTTests) | RADAR (535K+ diffs, arXiv 2605.30208) is among the tools that "already occupy the workflow" (cf.seed). JiTTests: just-in-time tests, human on the loop (con.buyer) | In-house precedent | cf.seed, con.buyer |
 | **PagerDuty** | Work-type auto-approval design | In-house precedent | cf.seed |
 | **Intercom** (in-house) | 19.2% of PRs auto-approved; reverts 0.22–0.53% (cf.gp). "Intercom had Schellman confirm its AI-approval evidence for SOC 2, ISO 42001 and AIUC-1" (feb.inc) | Proof that buyers build the lane, and that auditors validate it | cf.gp, feb.dd, feb.buyer, feb.inc |
 | **Vercel** | Its agent merges 58% of PRs in its largest monorepo without a human (ins.seed). Low-risk revert rate 0.2% (feb) | In-house fast lane | cf.seed, feb.dd, feb.buyer, feb.inc, ins.seed, os.gp |
@@ -943,7 +1043,7 @@ JetBrains) are excluded.
 | **Turing**, **Apollo** | Turing: 84.3% of failing trials claimed success (Aug 2026). Apollo: false-completion evals for OpenAI (29% for GPT-5.5) | Published the same metric (lab) | Turing: lab.gp, lab.seed, lab.inc. Apollo: lab.seed, lab.inc |
 | **Surge**, **Mercor**, **Invisible**, **Halluminate**, **Plato**, **Veris**, **AuraOne** | Labeling and expansion domains (lab.gp) | Data vendors | lab.gp. Mercor: lab.seed. Invisible: lab.dd. AuraOne: ins.gp, os.gp |
 | **Qwen SWE-RM** | P(accept) scorer; best-of-N 51.6% → 62.0% | Free verifier (lab) | lab.gp |
-| **Braintrust**, **Judgment**, **Raindrop**, **Patronus**, **Arena** | Braintrust: online scoring with per-rule sampling (feb). Judgment labels "claimed unfinished action" (lab.inc) and sells refund-flow monitoring at $50–$250/month (ov.inc). Raindrop. Patronus-style work. Arena: model-level public ledger | Eval/obs copy plans | Braintrust 9: cf.inc, con.inc, feb.gp, feb.inc, fsc.inc, ins.inc, lab.inc, os.inc, ov.inc. Judgment 11: cf.inc, con.inc, feb.gp, feb.inc, fsc.inc, ins.inc, lab.gp, lab.inc, os.gp, os.inc, ov.inc. Raindrop, Patronus: lab.gp. Arena: lab.gp, os.gp |
+| **Braintrust**, **Judgment**, **Raindrop**, **Patronus**, **Arena** | Braintrust online scoring "already sets a sampling rate per rule" (feb.gp; also feb.inc). Judgment labels "claimed unfinished action" (lab.inc) and sells refund-flow monitoring at $50–$250/month (ov.inc). Raindrop. Patronus-style work. Arena: model-level public ledger | Eval/obs copy plans | Braintrust 9: cf.inc, con.inc, feb.gp, feb.inc, fsc.inc, ins.inc, lab.inc, os.inc, ov.inc. Judgment 11: cf.inc, con.inc, feb.gp, feb.inc, fsc.inc, ins.inc, lab.gp, lab.inc, os.gp, os.inc, ov.inc. Raindrop, Patronus: lab.gp. Arena: lab.gp, os.gp |
 | **Fin** (formerly Intercom) / **Salesforce** | Salesforce agreed to buy Fin on June 15, 2026 (~$3.6B) (ov.buyer, ov.seed) and closed on 2026-09-10 (ov.gp). Fin deducts a charge only when the resolved conversation is reopened. Terms: "all fees are non-refundable", no billing audit right, §14, §2.7(f) (ov.buyer). Deducts returns "even across billing periods" (ov.inc). Agentforce: $2/conversation, $0.10/action | The seller whose invoice ov audits; consolidating | ov 5/5 (Salesforce: ov.gp, ov.seed, ov.buyer) |
 | **Zendesk** | Bills only LLM "Verified resolutions" after a 72-hour window; AutoQA over 100% of AI-agent conversations (ov.gp). $1.50–$2.00 per automated resolution (ov.inc). Owns omnichannel data and QA (ov.inc) | Already verifies its own outcomes | ov 5/5 |
 | **Sierra** | ARR figures conflict across audits (§4 C, ov). τ² is "Sierra's own benchmark" (ov.inc) | Outcome-priced CX vendor | ov 5/5 |

@@ -1,0 +1,5121 @@
+{
+ "study": "E7: are autonomy limits local to code areas? (pre-registered: E7_PREREG.md, with Amendment 1)",
+ "labels": {
+  "third": "registered primary: reports by human accounts other than the PR's own that do not address a coding agent",
+  "other": "co-primary under Amendment 1: excludes only the PR's own account",
+  "any": "secondary: the original Study E label"
+ },
+ "settings": {
+  "test_period": "PRs opened on or after 2025-10-01 UTC",
+  "smoothing_pseudo_count": 2.0,
+  "bootstrap_B": 2000,
+  "h1_pair_cap_per_repo": 200,
+  "h1_pair_seed": 0,
+  "bootstrap_seed": 0,
+  "lane_coverage": 0.2,
+  "h3_min_prior_repo_prs_with_feedback": 5,
+  "global_rate": "fail_<v> / fb_<v> over all 332,406 closed PRs, as in track_record.py and E5"
+ },
+ "reproduction_of_existing_results": {
+  "fb_any_equals_extract_has_human_feedback": true,
+  "fail_any_equals_extract_fail": true,
+  "test_period_label_counts_vs_clean_label_json": {
+   "third": {
+    "recomputed": {
+     "n_feedback": 95344,
+     "n_fail": 4804,
+     "fail_rate_given_feedback": 0.0504
+    },
+    "clean_label_json": {
+     "n_feedback": 95344,
+     "n_fail": 4804,
+     "fail_rate_given_feedback": 0.0504
+    },
+    "equal": true
+   },
+   "other": {
+    "recomputed": {
+     "n_feedback": 103108,
+     "n_fail": 8146,
+     "fail_rate_given_feedback": 0.079
+    },
+    "clean_label_json": {
+     "n_feedback": 103108,
+     "n_fail": 8146,
+     "fail_rate_given_feedback": 0.079
+    },
+    "equal": true
+   },
+   "any": {
+    "recomputed": {
+     "n_feedback": 125338,
+     "n_fail": 12442,
+     "fail_rate_given_feedback": 0.0993
+    },
+    "clean_label_json": {
+     "n_feedback": 125338,
+     "n_fail": 12442,
+     "fail_rate_given_feedback": 0.0993
+    },
+    "equal": true
+   }
+  },
+  "any_label_records_from_prior_counts_equal_e4_features": {
+   "rep_n": true,
+   "rep_merged": true,
+   "rep_fb": true,
+   "rep_fail": true,
+   "dep_n": true,
+   "dep_merged": true,
+   "dep_fb": true,
+   "dep_fail": true
+  },
+  "event_sweep_equals_prior_counts_repository_record_any": true,
+  "E5_deployment_record_lane_any": {
+   "recomputed": {
+    "n_fast_tracked": 51181,
+    "fail_rate_ft": 0.0418,
+    "merge_rate_ft": 0.8749,
+    "share_of_failures_in_fast_lane": 0.0944
+   },
+   "autonomy_limits_json": {
+    "n_fast_tracked": 51181,
+    "fail_rate_ft": 0.0418,
+    "merge_rate_ft": 0.8749,
+    "share_of_failures_in_fast_lane": 0.0944
+   },
+   "equal": true
+  },
+  "E2_deployment_record_failure_auc_any": {
+   "recomputed": {
+    "auc": 0.717,
+    "auc_within_repo": 0.5061
+   },
+   "track_record_json": {
+    "auc": 0.717,
+    "auc_within_repo": 0.5061
+   },
+   "equal": true
+  }
+ },
+ "sweep_verification_brute_force": {
+  "n_prs": 300,
+  "seed": 0,
+  "n_test_period_prs": 231,
+  "top": {
+   "units_checked": 723,
+   "units_with_prior_history": 574,
+   "mismatches": 0
+  },
+  "depth2": {
+   "units_checked": 1305,
+   "units_with_prior_history": 923,
+   "mismatches": 0
+  },
+  "file": {
+   "units_checked": 8531,
+   "units_with_prior_history": 3901,
+   "mismatches": 0
+  },
+  "repository_record_mismatches_all_labels": 0
+ },
+ "data": {
+  "n_closed_prs": 332406,
+  "n_test_prs": 255907,
+  "n_test_repositories": 19221,
+  "share_closed_prs_with_changed_files": 0.9714,
+  "share_test_prs_with_changed_files": 0.9698,
+  "prs_without_changed_files_note": "almost all are PRs whose only commits are empty planning commits; they touch no area",
+  "median_files_per_pr": 4.0,
+  "median_top_level_areas_per_pr": 2.0,
+  "share_single_top_level_area_among_prs_with_files": 0.49,
+  "share_single_top_level_area_among_test_prs_with_files": 0.4917,
+  "median_depth2_areas_per_pr": 2.0,
+  "share_single_depth2_area_among_prs_with_files": 0.4047,
+  "n_repo_area_units": 99620,
+  "share_closed_prs_with_any_commit_row": 0.9958,
+  "share_single_top_level_dir_if_each_root_file_counts_separately": 0.4741,
+  "file_rows_used": 10300526,
+  "distinct_files": 3074323,
+  "distinct_top_level_areas": 19041,
+  "distinct_depth2_areas": 129516,
+  "share_of_file_rows_from_merge_commits": 0.3698,
+  "prs_with_a_merge_commit_that_changes_files": 39665,
+  "merge_commit_rule": "commit message starts with 'Merge branch', 'Merge remote-tracking branch', 'Merge pull request' or 'Merge ... into '",
+  "test_prs_with_feedback_third": {
+   "n": 95344,
+   "with_changed_files": 94183,
+   "share_whose_most_reviewed_area_has_1plus_prior_feedback_prs": 0.8393,
+   "share_whose_most_reviewed_area_has_5plus_prior_feedback_prs": 0.6409
+  },
+  "test_prs_with_feedback_other": {
+   "n": 103108,
+   "with_changed_files": 101684,
+   "share_whose_most_reviewed_area_has_1plus_prior_feedback_prs": 0.8455,
+   "share_whose_most_reviewed_area_has_5plus_prior_feedback_prs": 0.6498
+  },
+  "test_prs_with_feedback_any": {
+   "n": 125338,
+   "with_changed_files": 123868,
+   "share_whose_most_reviewed_area_has_1plus_prior_feedback_prs": 0.8586,
+   "share_whose_most_reviewed_area_has_5plus_prior_feedback_prs": 0.6731
+  }
+ },
+ "preregistered": {
+  "third": {
+   "H1": {
+    "n_prs": 45086,
+    "n_failures": 1912,
+    "n_repos_in_sample": 7542,
+    "n_repos_with_pairs": 587,
+    "n_pairs_capped": 26810,
+    "n_pairs_all": 289176,
+    "scores": {
+     "area_score": {
+      "auc": 0.4442,
+      "ci95": [
+       0.418,
+       0.4704
+      ],
+      "ci95_lower_6dp": 0.417953,
+      "auc_equal_repo_weight": 0.3144,
+      "ci95_equal_repo_weight": [
+       0.2923,
+       0.3378
+      ],
+      "auc_all_pairs": 0.513,
+      "share_tied_pairs": 0.0297,
+      "auc_among_untied_pairs": 0.4425
+     },
+     "repository_record": {
+      "auc": 0.4013,
+      "ci95": [
+       0.3736,
+       0.429
+      ],
+      "ci95_lower_6dp": 0.373606,
+      "auc_equal_repo_weight": 0.2669,
+      "ci95_equal_repo_weight": [
+       0.2462,
+       0.2877
+      ],
+      "auc_all_pairs": 0.4978,
+      "share_tied_pairs": 0.0369,
+      "auc_among_untied_pairs": 0.3975
+     }
+    },
+    "paired_differences": {
+     "area_score_minus_repository_record": {
+      "diff": 0.0429,
+      "ci95": [
+       0.0258,
+       0.0607
+      ],
+      "diff_equal_repo_weight": 0.0475,
+      "ci95_equal_repo_weight": [
+       0.0358,
+       0.0594
+      ]
+     }
+    },
+    "holds": false
+   },
+   "H2": {
+    "n": 94183,
+    "n_events": 4782,
+    "n_repositories": 11239,
+    "n_informative_repositories": 1442,
+    "n_prs_in_informative_repositories": 55062,
+    "newton_iterations": 5,
+    "max_abs_score_at_estimate": 1.0267342531733448e-12,
+    "loglik": -11128.047,
+    "coef": {
+     "z_score": {
+      "estimate": -0.2756,
+      "odds_ratio": 0.7591,
+      "ci95_cluster_bootstrap": [
+       -0.3458,
+       -0.2153
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       -0.345757,
+       -0.215301
+      ],
+      "se_cluster_robust": 0.0336,
+      "ci95_cluster_robust_normal": [
+       -0.3415,
+       -0.2097
+      ],
+      "share_of_replicates_le_0": 1.0
+     },
+     "log_lines": {
+      "estimate": 0.1221,
+      "odds_ratio": 1.1298,
+      "ci95_cluster_bootstrap": [
+       0.0912,
+       0.1558
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       0.09124,
+       0.15584
+      ],
+      "se_cluster_robust": 0.0163,
+      "ci95_cluster_robust_normal": [
+       0.0901,
+       0.154
+      ],
+      "share_of_replicates_le_0": 0.0
+     },
+     "log_files": {
+      "estimate": 0.0814,
+      "odds_ratio": 1.0849,
+      "ci95_cluster_bootstrap": [
+       0.0219,
+       0.1393
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       0.021939,
+       0.139302
+      ],
+      "se_cluster_robust": 0.0293,
+      "ci95_cluster_robust_normal": [
+       0.024,
+       0.1388
+      ],
+      "share_of_replicates_le_0": 0.004
+     }
+    },
+    "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+    "validation_of_one_step_bootstrap": {
+     "replicates_refit_exactly": 100,
+     "iterations": 8,
+     "max_abs_diff_exact_minus_one_step": {
+      "z_score": 0.00573,
+      "log_lines": 0.00118,
+      "log_files": 0.000951
+     },
+     "median_abs_diff_exact_minus_one_step": {
+      "z_score": 0.000433,
+      "log_lines": 6.26e-05,
+      "log_files": 0.000117
+     },
+     "coef_se_of_bootstrap": {
+      "z_score": 0.0339,
+      "log_lines": 0.0165,
+      "log_files": 0.0301
+     }
+    },
+    "score_mean_sd_used_for_standardization": [
+     0.0656,
+     0.0971
+    ],
+    "holds": false
+   },
+   "H3": {
+    "pool_size": 139470,
+    "pool_share_of_test": 0.545,
+    "lane_size": 51181,
+    "pool_fail_rate_given_feedback": 0.0517,
+    "lane_by_score": {
+     "coverage": 0.2,
+     "n_prs": 51181,
+     "n_with_feedback": 23935,
+     "fail_rate_given_feedback": 0.0186,
+     "fail_rate_given_feedback_rest_of_test": 0.061,
+     "feedback_rate": 0.4677,
+     "merge_rate": 0.7826,
+     "share_of_all_test_failures_in_lane": 0.0928,
+     "n_repos": 1936,
+     "top1_repo_share": 0.142,
+     "repos_holding_half_the_lane": 92,
+     "boundary_score": 0.0054,
+     "pool_prs_at_boundary_score": 8,
+     "lane_prs_at_boundary_score": 1
+    },
+    "lane_by_reference": {
+     "coverage": 0.2,
+     "n_prs": 51181,
+     "n_with_feedback": 24344,
+     "fail_rate_given_feedback": 0.0198,
+     "fail_rate_given_feedback_rest_of_test": 0.0609,
+     "feedback_rate": 0.4756,
+     "merge_rate": 0.7792,
+     "share_of_all_test_failures_in_lane": 0.1005,
+     "n_repos": 1434,
+     "top1_repo_share": 0.1644,
+     "repos_holding_half_the_lane": 71,
+     "boundary_score": 0.0106,
+     "pool_prs_at_boundary_score": 2964,
+     "lane_prs_at_boundary_score": 2747
+    },
+    "lane_overlap_share": 0.8607,
+    "failure_rate_difference_score_minus_reference": {
+     "diff": -0.0012,
+     "ci95": [
+      -0.0028,
+      -0.0
+     ],
+     "ci95_6dp": [
+      -0.002753,
+      -3e-06
+     ],
+     "share_of_replicates_ge_0": 0.0245
+    },
+    "holds": true,
+    "tie_robust_fractional_lanes": {
+     "diff": -0.0011,
+     "ci95": [
+      -0.0026,
+      0.0001
+     ],
+     "ci95_6dp": [
+      -0.002608,
+      6.4e-05
+     ],
+     "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+    },
+    "bootstrap_seed_sensitivity": {
+     "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+     ],
+     "ci95_upper_6dp": [
+      0.0,
+      -7.8e-05,
+      5e-06,
+      -2.1e-05,
+      -4.4e-05,
+      -5.4e-05,
+      -3.6e-05,
+      -3.6e-05,
+      5e-05,
+      -5.1e-05,
+      -7.6e-05,
+      2e-06,
+      -5.5e-05,
+      -6.2e-05,
+      3.9e-05,
+      -1.4e-05,
+      5e-06,
+      1.5e-05,
+      -8e-05,
+      -4.8e-05
+     ],
+     "share_of_seeds_with_upper_below_0": 0.65
+    }
+   },
+   "decision": {
+    "code_areas_carry_within_repository_signal (requires H1 and H2)": false,
+    "area_records_make_a_better_lane (requires H3)": true
+   }
+  },
+  "other": {
+   "H1": {
+    "n_prs": 47744,
+    "n_failures": 2804,
+    "n_repos_in_sample": 7845,
+    "n_repos_with_pairs": 900,
+    "n_pairs_capped": 36252,
+    "n_pairs_all": 356914,
+    "scores": {
+     "area_score": {
+      "auc": 0.4422,
+      "ci95": [
+       0.4199,
+       0.4642
+      ],
+      "ci95_lower_6dp": 0.419876,
+      "auc_equal_repo_weight": 0.3226,
+      "ci95_equal_repo_weight": [
+       0.3033,
+       0.3416
+      ],
+      "auc_all_pairs": 0.511,
+      "share_tied_pairs": 0.0298,
+      "auc_among_untied_pairs": 0.4404
+     },
+     "repository_record": {
+      "auc": 0.4075,
+      "ci95": [
+       0.385,
+       0.4292
+      ],
+      "ci95_lower_6dp": 0.385037,
+      "auc_equal_repo_weight": 0.2804,
+      "ci95_equal_repo_weight": [
+       0.2628,
+       0.2981
+      ],
+      "auc_all_pairs": 0.4977,
+      "share_tied_pairs": 0.037,
+      "auc_among_untied_pairs": 0.404
+     }
+    },
+    "paired_differences": {
+     "area_score_minus_repository_record": {
+      "diff": 0.0347,
+      "ci95": [
+       0.0215,
+       0.0477
+      ],
+      "diff_equal_repo_weight": 0.0422,
+      "ci95_equal_repo_weight": [
+       0.0319,
+       0.0523
+      ]
+     }
+    },
+    "holds": false
+   },
+   "H2": {
+    "n": 101684,
+    "n_events": 8116,
+    "n_repositories": 11675,
+    "n_informative_repositories": 2116,
+    "n_prs_in_informative_repositories": 68571,
+    "newton_iterations": 5,
+    "max_abs_score_at_estimate": 1.1715073355844652e-12,
+    "loglik": -17357.166,
+    "coef": {
+     "z_score": {
+      "estimate": -0.3071,
+      "odds_ratio": 0.7355,
+      "ci95_cluster_bootstrap": [
+       -0.3633,
+       -0.2521
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       -0.363274,
+       -0.252148
+      ],
+      "se_cluster_robust": 0.0279,
+      "ci95_cluster_robust_normal": [
+       -0.3618,
+       -0.2525
+      ],
+      "share_of_replicates_le_0": 1.0
+     },
+     "log_lines": {
+      "estimate": 0.1569,
+      "odds_ratio": 1.1699,
+      "ci95_cluster_bootstrap": [
+       0.1307,
+       0.1851
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       0.130682,
+       0.185127
+      ],
+      "se_cluster_robust": 0.0136,
+      "ci95_cluster_robust_normal": [
+       0.1302,
+       0.1837
+      ],
+      "share_of_replicates_le_0": 0.0
+     },
+     "log_files": {
+      "estimate": 0.1061,
+      "odds_ratio": 1.112,
+      "ci95_cluster_bootstrap": [
+       0.0572,
+       0.1552
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       0.057188,
+       0.155242
+      ],
+      "se_cluster_robust": 0.0248,
+      "ci95_cluster_robust_normal": [
+       0.0574,
+       0.1548
+      ],
+      "share_of_replicates_le_0": 0.0
+     }
+    },
+    "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+    "validation_of_one_step_bootstrap": {
+     "replicates_refit_exactly": 100,
+     "iterations": 6,
+     "max_abs_diff_exact_minus_one_step": {
+      "z_score": 0.00209,
+      "log_lines": 0.00069,
+      "log_files": 0.000534
+     },
+     "median_abs_diff_exact_minus_one_step": {
+      "z_score": 0.000183,
+      "log_lines": 6.49e-05,
+      "log_files": 3.84e-05
+     },
+     "coef_se_of_bootstrap": {
+      "z_score": 0.0278,
+      "log_lines": 0.0139,
+      "log_files": 0.0249
+     }
+    },
+    "score_mean_sd_used_for_standardization": [
+     0.1062,
+     0.1326
+    ],
+    "holds": false
+   },
+   "H3": {
+    "pool_size": 143245,
+    "pool_share_of_test": 0.5598,
+    "lane_size": 51181,
+    "pool_fail_rate_given_feedback": 0.08,
+    "lane_by_score": {
+     "coverage": 0.2,
+     "n_prs": 51181,
+     "n_with_feedback": 25714,
+     "fail_rate_given_feedback": 0.0313,
+     "fail_rate_given_feedback_rest_of_test": 0.0949,
+     "feedback_rate": 0.5024,
+     "merge_rate": 0.7729,
+     "share_of_all_test_failures_in_lane": 0.0988,
+     "n_repos": 2217,
+     "top1_repo_share": 0.0547,
+     "repos_holding_half_the_lane": 136,
+     "boundary_score": 0.0246,
+     "pool_prs_at_boundary_score": 7,
+     "lane_prs_at_boundary_score": 7
+    },
+    "lane_by_reference": {
+     "coverage": 0.2,
+     "n_prs": 51181,
+     "n_with_feedback": 26747,
+     "fail_rate_given_feedback": 0.03,
+     "fail_rate_given_feedback_rest_of_test": 0.0962,
+     "feedback_rate": 0.5226,
+     "merge_rate": 0.7745,
+     "share_of_all_test_failures_in_lane": 0.0985,
+     "n_repos": 1785,
+     "top1_repo_share": 0.1391,
+     "repos_holding_half_the_lane": 78,
+     "boundary_score": 0.0239,
+     "pool_prs_at_boundary_score": 4500,
+     "lane_prs_at_boundary_score": 703
+    },
+    "lane_overlap_share": 0.8538,
+    "failure_rate_difference_score_minus_reference": {
+     "diff": 0.0013,
+     "ci95": [
+      -0.0001,
+      0.0027
+     ],
+     "ci95_6dp": [
+      -9.8e-05,
+      0.002721
+     ],
+     "share_of_replicates_ge_0": 0.9615
+    },
+    "holds": false,
+    "tie_robust_fractional_lanes": {
+     "diff": 0.0011,
+     "ci95": [
+      -0.0003,
+      0.0024
+     ],
+     "ci95_6dp": [
+      -0.000325,
+      0.002352
+     ],
+     "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+    },
+    "bootstrap_seed_sensitivity": {
+     "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+     ],
+     "ci95_upper_6dp": [
+      0.002735,
+      0.002691,
+      0.002695,
+      0.002661,
+      0.002659,
+      0.002643,
+      0.002584,
+      0.002612,
+      0.002687,
+      0.002644,
+      0.00262,
+      0.002677,
+      0.002693,
+      0.002614,
+      0.002649,
+      0.00267,
+      0.002648,
+      0.002633,
+      0.002698,
+      0.002759
+     ],
+     "share_of_seeds_with_upper_below_0": 0.0
+    }
+   },
+   "decision": {
+    "code_areas_carry_within_repository_signal (requires H1 and H2)": false,
+    "area_records_make_a_better_lane (requires H3)": false
+   }
+  },
+  "any": {
+   "H1": {
+    "n_prs": 57387,
+    "n_failures": 4478,
+    "n_repos_in_sample": 8649,
+    "n_repos_with_pairs": 1183,
+    "n_pairs_capped": 48809,
+    "n_pairs_all": 1281604,
+    "scores": {
+     "area_score": {
+      "auc": 0.453,
+      "ci95": [
+       0.4355,
+       0.4711
+      ],
+      "ci95_lower_6dp": 0.435529,
+      "auc_equal_repo_weight": 0.3234,
+      "ci95_equal_repo_weight": [
+       0.3066,
+       0.3394
+      ],
+      "auc_all_pairs": 0.5184,
+      "share_tied_pairs": 0.03,
+      "auc_among_untied_pairs": 0.4515
+     },
+     "repository_record": {
+      "auc": 0.4089,
+      "ci95": [
+       0.3912,
+       0.4258
+      ],
+      "ci95_lower_6dp": 0.391193,
+      "auc_equal_repo_weight": 0.2813,
+      "ci95_equal_repo_weight": [
+       0.266,
+       0.2959
+      ],
+      "auc_all_pairs": 0.506,
+      "share_tied_pairs": 0.0376,
+      "auc_among_untied_pairs": 0.4053
+     }
+    },
+    "paired_differences": {
+     "area_score_minus_repository_record": {
+      "diff": 0.0441,
+      "ci95": [
+       0.0318,
+       0.0571
+      ],
+      "diff_equal_repo_weight": 0.0421,
+      "ci95_equal_repo_weight": [
+       0.0331,
+       0.0512
+      ]
+     }
+    },
+    "holds": false
+   },
+   "H2": {
+    "n": 123868,
+    "n_events": 12406,
+    "n_repositories": 13100,
+    "n_informative_repositories": 2685,
+    "n_prs_in_informative_repositories": 89887,
+    "newton_iterations": 5,
+    "max_abs_score_at_estimate": 1.7281731601315187e-12,
+    "loglik": -26145.0,
+    "coef": {
+     "z_score": {
+      "estimate": -0.2783,
+      "odds_ratio": 0.7571,
+      "ci95_cluster_bootstrap": [
+       -0.3322,
+       -0.2206
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       -0.332226,
+       -0.220588
+      ],
+      "se_cluster_robust": 0.0295,
+      "ci95_cluster_robust_normal": [
+       -0.3361,
+       -0.2204
+      ],
+      "share_of_replicates_le_0": 1.0
+     },
+     "log_lines": {
+      "estimate": 0.1506,
+      "odds_ratio": 1.1625,
+      "ci95_cluster_bootstrap": [
+       0.1266,
+       0.1745
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       0.126603,
+       0.174539
+      ],
+      "se_cluster_robust": 0.012,
+      "ci95_cluster_robust_normal": [
+       0.1271,
+       0.1741
+      ],
+      "share_of_replicates_le_0": 0.0
+     },
+     "log_files": {
+      "estimate": 0.0761,
+      "odds_ratio": 1.0791,
+      "ci95_cluster_bootstrap": [
+       0.0335,
+       0.1226
+      ],
+      "ci95_cluster_bootstrap_6dp": [
+       0.033465,
+       0.122578
+      ],
+      "se_cluster_robust": 0.0223,
+      "ci95_cluster_robust_normal": [
+       0.0323,
+       0.1199
+      ],
+      "share_of_replicates_le_0": 0.0
+     }
+    },
+    "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+    "score_mean_sd_used_for_standardization": [
+     0.1269,
+     0.1378
+    ],
+    "holds": false
+   },
+   "H3": {
+    "pool_size": 165416,
+    "pool_share_of_test": 0.6464,
+    "lane_size": 51181,
+    "pool_fail_rate_given_feedback": 0.1031,
+    "lane_by_score": {
+     "coverage": 0.2,
+     "n_prs": 51181,
+     "n_with_feedback": 26963,
+     "fail_rate_given_feedback": 0.0378,
+     "fail_rate_given_feedback_rest_of_test": 0.1161,
+     "feedback_rate": 0.5268,
+     "merge_rate": 0.7781,
+     "share_of_all_test_failures_in_lane": 0.082,
+     "n_repos": 2390,
+     "top1_repo_share": 0.0795,
+     "repos_holding_half_the_lane": 141,
+     "boundary_score": 0.0277,
+     "pool_prs_at_boundary_score": 6,
+     "lane_prs_at_boundary_score": 6
+    },
+    "lane_by_reference": {
+     "coverage": 0.2,
+     "n_prs": 51181,
+     "n_with_feedback": 28106,
+     "fail_rate_given_feedback": 0.0365,
+     "fail_rate_given_feedback_rest_of_test": 0.1174,
+     "feedback_rate": 0.5491,
+     "merge_rate": 0.7794,
+     "share_of_all_test_failures_in_lane": 0.0825,
+     "n_repos": 1898,
+     "top1_repo_share": 0.1506,
+     "repos_holding_half_the_lane": 80,
+     "boundary_score": 0.0264,
+     "pool_prs_at_boundary_score": 10,
+     "lane_prs_at_boundary_score": 4
+    },
+    "lane_overlap_share": 0.8555,
+    "failure_rate_difference_score_minus_reference": {
+     "diff": 0.0013,
+     "ci95": [
+      -0.0003,
+      0.0028
+     ],
+     "ci95_6dp": [
+      -0.000314,
+      0.002814
+     ],
+     "share_of_replicates_ge_0": 0.9365
+    },
+    "holds": false,
+    "tie_robust_fractional_lanes": {
+     "diff": 0.0014,
+     "ci95": [
+      -0.0003,
+      0.0029
+     ],
+     "ci95_6dp": [
+      -0.00025,
+      0.00288
+     ],
+     "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+    }
+   },
+   "decision": {
+    "code_areas_carry_within_repository_signal (requires H1 and H2)": false,
+    "area_records_make_a_better_lane (requires H3)": false
+   }
+  }
+ },
+ "exploratory": {
+  "note": "Exploratory, not confirmatory. The first five blocks are the exploratory analyses listed in the pre-registration; the rest were added during the analysis and are labelled as additions.",
+  "addition_mechanics_placebo_areas": {
+   "what": "Within a repository, an online record counts a failed PR in the records of later PRs but never in its own, and counts successes the same way; failures therefore sit below the PRs around them in any record built from the same repository's outcomes. The registered H1 and H2 test against 0.5 and 0, which this does not account for. The placebo keeps outcomes, timing and the repository record, permutes area sets among PRs of the same repository with the same number of areas (second variant: also opened in the same calendar month, which keeps more of the timing of area use), rebuilds records and recomputes H1 on the identical pairs.",
+   "n_permutations": 100,
+   "seed": 7,
+   "repo_and_area_count": {
+    "third": {
+     "observed_auc": 0.4442,
+     "placebo_auc_mean": 0.4261,
+     "placebo_auc_sd": 0.008,
+     "placebo_auc_2.5_97.5": [
+      0.4102,
+      0.4419
+     ],
+     "observed_minus_placebo_mean": 0.0181,
+     "share_of_placebos_at_or_above_observed": 0.01,
+     "observed_auc_equal_repo_weight": 0.3144,
+     "placebo_auc_equal_repo_weight_mean": 0.3099,
+     "share_of_placebos_at_or_above_observed_equal_repo_weight": 0.2,
+     "repository_record_auc_same_pairs": 0.4013
+    },
+    "other": {
+     "observed_auc": 0.4422,
+     "placebo_auc_mean": 0.4298,
+     "placebo_auc_sd": 0.0061,
+     "placebo_auc_2.5_97.5": [
+      0.4172,
+      0.4417
+     ],
+     "observed_minus_placebo_mean": 0.0124,
+     "share_of_placebos_at_or_above_observed": 0.03,
+     "observed_auc_equal_repo_weight": 0.3226,
+     "placebo_auc_equal_repo_weight_mean": 0.3226,
+     "share_of_placebos_at_or_above_observed_equal_repo_weight": 0.52,
+     "repository_record_auc_same_pairs": 0.4075
+    }
+   },
+   "repo_area_count_and_month": {
+    "third": {
+     "observed_auc": 0.4442,
+     "placebo_auc_mean": 0.4257,
+     "placebo_auc_sd": 0.007,
+     "placebo_auc_2.5_97.5": [
+      0.4132,
+      0.4371
+     ],
+     "observed_minus_placebo_mean": 0.0185,
+     "share_of_placebos_at_or_above_observed": 0.0,
+     "observed_auc_equal_repo_weight": 0.3144,
+     "placebo_auc_equal_repo_weight_mean": 0.3081,
+     "share_of_placebos_at_or_above_observed_equal_repo_weight": 0.07,
+     "repository_record_auc_same_pairs": 0.4013
+    },
+    "other": {
+     "observed_auc": 0.4422,
+     "placebo_auc_mean": 0.4306,
+     "placebo_auc_sd": 0.0049,
+     "placebo_auc_2.5_97.5": [
+      0.4197,
+      0.438
+     ],
+     "observed_minus_placebo_mean": 0.0116,
+     "share_of_placebos_at_or_above_observed": 0.0,
+     "observed_auc_equal_repo_weight": 0.3226,
+     "placebo_auc_equal_repo_weight_mean": 0.3216,
+     "share_of_placebos_at_or_above_observed_equal_repo_weight": 0.42,
+     "repository_record_auc_same_pairs": 0.4075
+    }
+   }
+  },
+  "addition_frozen_records": {
+   "what": "records frozen at 2025-10-01: counts over PRs that closed before the test period, so no test-period outcome enters any test PR's score and the mechanical effect above cannot arise. Smoothed toward the repository record frozen at the same date.",
+   "third": {
+    "H1_design_single_area_prs": {
+     "n_prs": 45086,
+     "n_failures": 1912,
+     "n_repos_in_sample": 7542,
+     "n_repos_with_pairs": 587,
+     "n_pairs_capped": 26810,
+     "n_pairs_all": 289176,
+     "scores": {
+      "area_score_frozen": {
+       "auc": 0.4943,
+       "ci95": [
+        0.4772,
+        0.5104
+       ],
+       "ci95_lower_6dp": 0.47724,
+       "auc_equal_repo_weight": 0.5002,
+       "ci95_equal_repo_weight": [
+        0.49,
+        0.5107
+       ],
+       "auc_all_pairs": 0.4893,
+       "share_tied_pairs": 0.7633,
+       "auc_among_untied_pairs": 0.4759
+      },
+      "depth2_score_frozen": {
+       "auc": 0.4947,
+       "ci95": [
+        0.4775,
+        0.5121
+       ],
+       "ci95_lower_6dp": 0.477494,
+       "auc_equal_repo_weight": 0.5013,
+       "ci95_equal_repo_weight": [
+        0.4893,
+        0.5134
+       ],
+       "auc_all_pairs": 0.4972,
+       "share_tied_pairs": 0.6443,
+       "auc_among_untied_pairs": 0.4852
+      },
+      "file_score_frozen": {
+       "auc": 0.5063,
+       "ci95": [
+        0.4955,
+        0.5174
+       ],
+       "ci95_lower_6dp": 0.495451,
+       "auc_equal_repo_weight": 0.5035,
+       "ci95_equal_repo_weight": [
+        0.4956,
+        0.511
+       ],
+       "auc_all_pairs": 0.5049,
+       "share_tied_pairs": 0.8164,
+       "auc_among_untied_pairs": 0.5345
+      },
+      "repository_record_frozen": {
+       "auc": 0.5,
+       "ci95": [
+        0.5,
+        0.5
+       ],
+       "ci95_lower_6dp": 0.5,
+       "auc_equal_repo_weight": 0.5,
+       "ci95_equal_repo_weight": [
+        0.5,
+        0.5
+       ],
+       "auc_all_pairs": 0.5,
+       "share_tied_pairs": 1.0,
+       "auc_among_untied_pairs": null
+      }
+     },
+     "paired_differences": {
+      "area_score_frozen_minus_depth2_score_frozen": {
+       "diff": -0.0004,
+       "ci95": [
+        -0.0189,
+        0.0181
+       ],
+       "diff_equal_repo_weight": -0.0011,
+       "ci95_equal_repo_weight": [
+        -0.0115,
+        0.0095
+       ]
+      },
+      "area_score_frozen_minus_file_score_frozen": {
+       "diff": -0.012,
+       "ci95": [
+        -0.0321,
+        0.0075
+       ],
+       "diff_equal_repo_weight": -0.0033,
+       "ci95_equal_repo_weight": [
+        -0.0157,
+        0.0094
+       ]
+      },
+      "area_score_frozen_minus_repository_record_frozen": {
+       "diff": -0.0057,
+       "ci95": [
+        -0.0228,
+        0.0104
+       ],
+       "diff_equal_repo_weight": 0.0002,
+       "ci95_equal_repo_weight": [
+        -0.01,
+        0.0107
+       ]
+      }
+     }
+    },
+    "H2_design": {
+     "n": 94183,
+     "n_events": 4782,
+     "n_repositories": 11239,
+     "n_informative_repositories": 1442,
+     "n_prs_in_informative_repositories": 55062,
+     "newton_iterations": 4,
+     "max_abs_score_at_estimate": 2.4291679778798425e-12,
+     "loglik": -11257.902,
+     "coef": {
+      "z_score": {
+       "estimate": -0.01,
+       "odds_ratio": 0.99,
+       "ci95_cluster_bootstrap": [
+        -0.1327,
+        0.1012
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.132657,
+        0.101247
+       ],
+       "se_cluster_robust": 0.0566,
+       "ci95_cluster_robust_normal": [
+        -0.1209,
+        0.1009
+       ],
+       "share_of_replicates_le_0": 0.568
+      },
+      "log_lines": {
+       "estimate": 0.1208,
+       "odds_ratio": 1.1284,
+       "ci95_cluster_bootstrap": [
+        0.0908,
+        0.1535
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.090816,
+        0.153523
+       ],
+       "se_cluster_robust": 0.0161,
+       "ci95_cluster_robust_normal": [
+        0.0893,
+        0.1523
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0459,
+       "odds_ratio": 1.047,
+       "ci95_cluster_bootstrap": [
+        -0.0104,
+        0.1019
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.010386,
+        0.101933
+       ],
+       "se_cluster_robust": 0.0276,
+       "ci95_cluster_robust_normal": [
+        -0.0083,
+        0.1
+       ],
+       "share_of_replicates_le_0": 0.0485
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.0598,
+      0.0792
+     ],
+     "holds": false
+    }
+   },
+   "other": {
+    "H1_design_single_area_prs": {
+     "n_prs": 47744,
+     "n_failures": 2804,
+     "n_repos_in_sample": 7845,
+     "n_repos_with_pairs": 900,
+     "n_pairs_capped": 36252,
+     "n_pairs_all": 356914,
+     "scores": {
+      "area_score_frozen": {
+       "auc": 0.4995,
+       "ci95": [
+        0.4858,
+        0.5137
+       ],
+       "ci95_lower_6dp": 0.485756,
+       "auc_equal_repo_weight": 0.4963,
+       "ci95_equal_repo_weight": [
+        0.4884,
+        0.5045
+       ],
+       "auc_all_pairs": 0.4999,
+       "share_tied_pairs": 0.7678,
+       "auc_among_untied_pairs": 0.498
+      },
+      "depth2_score_frozen": {
+       "auc": 0.4996,
+       "ci95": [
+        0.4844,
+        0.5146
+       ],
+       "ci95_lower_6dp": 0.484428,
+       "auc_equal_repo_weight": 0.5067,
+       "ci95_equal_repo_weight": [
+        0.4974,
+        0.5159
+       ],
+       "auc_all_pairs": 0.5148,
+       "share_tied_pairs": 0.6415,
+       "auc_among_untied_pairs": 0.4989
+      },
+      "file_score_frozen": {
+       "auc": 0.5127,
+       "ci95": [
+        0.5032,
+        0.5226
+       ],
+       "ci95_lower_6dp": 0.503237,
+       "auc_equal_repo_weight": 0.5065,
+       "ci95_equal_repo_weight": [
+        0.4996,
+        0.5133
+       ],
+       "auc_all_pairs": 0.5129,
+       "share_tied_pairs": 0.7984,
+       "auc_among_untied_pairs": 0.563
+      },
+      "repository_record_frozen": {
+       "auc": 0.5,
+       "ci95": [
+        0.5,
+        0.5
+       ],
+       "ci95_lower_6dp": 0.5,
+       "auc_equal_repo_weight": 0.5,
+       "ci95_equal_repo_weight": [
+        0.5,
+        0.5
+       ],
+       "auc_all_pairs": 0.5,
+       "share_tied_pairs": 1.0,
+       "auc_among_untied_pairs": null
+      }
+     },
+     "paired_differences": {
+      "area_score_frozen_minus_depth2_score_frozen": {
+       "diff": -0.0001,
+       "ci95": [
+        -0.0116,
+        0.012
+       ],
+       "diff_equal_repo_weight": -0.0104,
+       "ci95_equal_repo_weight": [
+        -0.0192,
+        -0.0018
+       ]
+      },
+      "area_score_frozen_minus_file_score_frozen": {
+       "diff": -0.0132,
+       "ci95": [
+        -0.0296,
+        0.003
+       ],
+       "diff_equal_repo_weight": -0.0102,
+       "ci95_equal_repo_weight": [
+        -0.0198,
+        -0.0005
+       ]
+      },
+      "area_score_frozen_minus_repository_record_frozen": {
+       "diff": -0.0005,
+       "ci95": [
+        -0.0142,
+        0.0137
+       ],
+       "diff_equal_repo_weight": -0.0037,
+       "ci95_equal_repo_weight": [
+        -0.0116,
+        0.0045
+       ]
+      }
+     }
+    },
+    "H2_design": {
+     "n": 101684,
+     "n_events": 8116,
+     "n_repositories": 11675,
+     "n_informative_repositories": 2116,
+     "n_prs_in_informative_repositories": 68571,
+     "newton_iterations": 4,
+     "max_abs_score_at_estimate": 2.431610468534018e-12,
+     "loglik": -17527.237,
+     "coef": {
+      "z_score": {
+       "estimate": 0.1129,
+       "odds_ratio": 1.1195,
+       "ci95_cluster_bootstrap": [
+        -0.0238,
+        0.2656
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.023773,
+        0.265608
+       ],
+       "se_cluster_robust": 0.0758,
+       "ci95_cluster_robust_normal": [
+        -0.0357,
+        0.2614
+       ],
+       "share_of_replicates_le_0": 0.0635
+      },
+      "log_lines": {
+       "estimate": 0.1577,
+       "odds_ratio": 1.1708,
+       "ci95_cluster_bootstrap": [
+        0.1313,
+        0.1852
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.131288,
+        0.185222
+       ],
+       "se_cluster_robust": 0.0136,
+       "ci95_cluster_robust_normal": [
+        0.131,
+        0.1843
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0592,
+       "odds_ratio": 1.061,
+       "ci95_cluster_bootstrap": [
+        0.0125,
+        0.1059
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.01248,
+        0.105881
+       ],
+       "se_cluster_robust": 0.0237,
+       "ci95_cluster_robust_normal": [
+        0.0127,
+        0.1058
+       ],
+       "share_of_replicates_le_0": 0.0055
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.0949,
+      0.1033
+     ],
+     "holds": false
+    }
+   },
+   "any": {
+    "H1_design_single_area_prs": {
+     "n_prs": 57387,
+     "n_failures": 4478,
+     "n_repos_in_sample": 8649,
+     "n_repos_with_pairs": 1183,
+     "n_pairs_capped": 48809,
+     "n_pairs_all": 1281604,
+     "scores": {
+      "area_score_frozen": {
+       "auc": 0.5048,
+       "ci95": [
+        0.4929,
+        0.5165
+       ],
+       "ci95_lower_6dp": 0.49289,
+       "auc_equal_repo_weight": 0.4988,
+       "ci95_equal_repo_weight": [
+        0.4922,
+        0.5057
+       ],
+       "auc_all_pairs": 0.5015,
+       "share_tied_pairs": 0.773,
+       "auc_among_untied_pairs": 0.5211
+      },
+      "depth2_score_frozen": {
+       "auc": 0.5082,
+       "ci95": [
+        0.4957,
+        0.5204
+       ],
+       "ci95_lower_6dp": 0.495719,
+       "auc_equal_repo_weight": 0.5081,
+       "ci95_equal_repo_weight": [
+        0.5,
+        0.5161
+       ],
+       "auc_all_pairs": 0.5065,
+       "share_tied_pairs": 0.6581,
+       "auc_among_untied_pairs": 0.5241
+      },
+      "file_score_frozen": {
+       "auc": 0.5091,
+       "ci95": [
+        0.5012,
+        0.5173
+       ],
+       "ci95_lower_6dp": 0.501243,
+       "auc_equal_repo_weight": 0.5081,
+       "ci95_equal_repo_weight": [
+        0.5019,
+        0.5142
+       ],
+       "auc_all_pairs": 0.5035,
+       "share_tied_pairs": 0.8096,
+       "auc_among_untied_pairs": 0.5478
+      },
+      "repository_record_frozen": {
+       "auc": 0.5,
+       "ci95": [
+        0.5,
+        0.5
+       ],
+       "ci95_lower_6dp": 0.5,
+       "auc_equal_repo_weight": 0.5,
+       "ci95_equal_repo_weight": [
+        0.5,
+        0.5
+       ],
+       "auc_all_pairs": 0.5,
+       "share_tied_pairs": 1.0,
+       "auc_among_untied_pairs": null
+      }
+     },
+     "paired_differences": {
+      "area_score_frozen_minus_depth2_score_frozen": {
+       "diff": -0.0034,
+       "ci95": [
+        -0.0131,
+        0.0056
+       ],
+       "diff_equal_repo_weight": -0.0093,
+       "ci95_equal_repo_weight": [
+        -0.0169,
+        -0.0018
+       ]
+      },
+      "area_score_frozen_minus_file_score_frozen": {
+       "diff": -0.0043,
+       "ci95": [
+        -0.0176,
+        0.0087
+       ],
+       "diff_equal_repo_weight": -0.0093,
+       "ci95_equal_repo_weight": [
+        -0.0174,
+        -0.0006
+       ]
+      },
+      "area_score_frozen_minus_repository_record_frozen": {
+       "diff": 0.0048,
+       "ci95": [
+        -0.0071,
+        0.0165
+       ],
+       "diff_equal_repo_weight": -0.0012,
+       "ci95_equal_repo_weight": [
+        -0.0078,
+        0.0057
+       ]
+      }
+     }
+    }
+   }
+  },
+  "depth2_areas": {
+   "third": {
+    "H1_design_single_depth2_prs": {
+     "n_prs": 36795,
+     "n_failures": 1414,
+     "n_repos_in_sample": 6899,
+     "n_repos_with_pairs": 466,
+     "n_pairs_capped": 20339,
+     "n_pairs_all": 166564,
+     "scores": {
+      "depth2_score": {
+       "auc": 0.4617,
+       "ci95": [
+        0.4321,
+        0.4904
+       ],
+       "ci95_lower_6dp": 0.432112,
+       "auc_equal_repo_weight": 0.35,
+       "ci95_equal_repo_weight": [
+        0.323,
+        0.3774
+       ],
+       "auc_all_pairs": 0.4932,
+       "share_tied_pairs": 0.0269,
+       "auc_among_untied_pairs": 0.4607
+      },
+      "area_score": {
+       "auc": 0.4536,
+       "ci95": [
+        0.4226,
+        0.4837
+       ],
+       "ci95_lower_6dp": 0.422555,
+       "auc_equal_repo_weight": 0.3413,
+       "ci95_equal_repo_weight": [
+        0.3148,
+        0.3698
+       ],
+       "auc_all_pairs": 0.4954,
+       "share_tied_pairs": 0.032,
+       "auc_among_untied_pairs": 0.4521
+      },
+      "repository_record": {
+       "auc": 0.4133,
+       "ci95": [
+        0.3825,
+        0.4435
+       ],
+       "ci95_lower_6dp": 0.382542,
+       "auc_equal_repo_weight": 0.2879,
+       "ci95_equal_repo_weight": [
+        0.2621,
+        0.3145
+       ],
+       "auc_all_pairs": 0.481,
+       "share_tied_pairs": 0.0386,
+       "auc_among_untied_pairs": 0.4098
+      }
+     },
+     "paired_differences": {
+      "depth2_score_minus_area_score": {
+       "diff": 0.0081,
+       "ci95": [
+        -0.0126,
+        0.0284
+       ],
+       "diff_equal_repo_weight": 0.0087,
+       "ci95_equal_repo_weight": [
+        -0.0058,
+        0.0223
+       ]
+      },
+      "depth2_score_minus_repository_record": {
+       "diff": 0.0484,
+       "ci95": [
+        0.0204,
+        0.0751
+       ],
+       "diff_equal_repo_weight": 0.0621,
+       "ci95_equal_repo_weight": [
+        0.0436,
+        0.0794
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 139470,
+     "pool_share_of_test": 0.545,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0517,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 24602,
+      "fail_rate_given_feedback": 0.0178,
+      "fail_rate_given_feedback_rest_of_test": 0.0617,
+      "feedback_rate": 0.4807,
+      "merge_rate": 0.7824,
+      "share_of_all_test_failures_in_lane": 0.091,
+      "n_repos": 1925,
+      "top1_repo_share": 0.143,
+      "repos_holding_half_the_lane": 91,
+      "boundary_score": 0.0071,
+      "pool_prs_at_boundary_score": 503,
+      "lane_prs_at_boundary_score": 31
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 24344,
+      "fail_rate_given_feedback": 0.0198,
+      "fail_rate_given_feedback_rest_of_test": 0.0609,
+      "feedback_rate": 0.4756,
+      "merge_rate": 0.7792,
+      "share_of_all_test_failures_in_lane": 0.1005,
+      "n_repos": 1434,
+      "top1_repo_share": 0.1644,
+      "repos_holding_half_the_lane": 71,
+      "boundary_score": 0.0106,
+      "pool_prs_at_boundary_score": 2964,
+      "lane_prs_at_boundary_score": 2747
+     },
+     "lane_overlap_share": 0.8552,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0021,
+      "ci95": [
+       -0.0039,
+       -0.0007
+      ],
+      "ci95_6dp": [
+       -0.003867,
+       -0.000733
+      ],
+      "share_of_replicates_ge_0": 0.0005
+     },
+     "holds": true,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0019,
+      "ci95": [
+       -0.0037,
+       -0.0006
+      ],
+      "ci95_6dp": [
+       -0.003695,
+       -0.000628
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design": {
+     "n": 94183,
+     "n_events": 4782,
+     "n_repositories": 11239,
+     "n_informative_repositories": 1442,
+     "n_prs_in_informative_repositories": 55062,
+     "newton_iterations": 5,
+     "max_abs_score_at_estimate": 8.695266728864226e-13,
+     "loglik": -11142.349,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2612,
+       "odds_ratio": 0.7701,
+       "ci95_cluster_bootstrap": [
+        -0.3246,
+        -0.2034
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.324595,
+        -0.203406
+       ],
+       "se_cluster_robust": 0.0307,
+       "ci95_cluster_robust_normal": [
+        -0.3214,
+        -0.2009
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1199,
+       "odds_ratio": 1.1274,
+       "ci95_cluster_bootstrap": [
+        0.0888,
+        0.1537
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.088846,
+        0.153684
+       ],
+       "se_cluster_robust": 0.0163,
+       "ci95_cluster_robust_normal": [
+        0.0878,
+        0.1519
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0987,
+       "odds_ratio": 1.1038,
+       "ci95_cluster_bootstrap": [
+        0.0398,
+        0.1576
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.039771,
+        0.157612
+       ],
+       "se_cluster_robust": 0.0292,
+       "ci95_cluster_robust_normal": [
+        0.0415,
+        0.1559
+       ],
+       "share_of_replicates_le_0": 0.0005
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.0747,
+      0.1111
+     ],
+     "holds": false
+    }
+   },
+   "other": {
+    "H1_design_single_depth2_prs": {
+     "n_prs": 38767,
+     "n_failures": 2056,
+     "n_repos_in_sample": 7174,
+     "n_repos_with_pairs": 704,
+     "n_pairs_capped": 27096,
+     "n_pairs_all": 210029,
+     "scores": {
+      "depth2_score": {
+       "auc": 0.469,
+       "ci95": [
+        0.4434,
+        0.493
+       ],
+       "ci95_lower_6dp": 0.443423,
+       "auc_equal_repo_weight": 0.3517,
+       "ci95_equal_repo_weight": [
+        0.3299,
+        0.3745
+       ],
+       "auc_all_pairs": 0.4984,
+       "share_tied_pairs": 0.0259,
+       "auc_among_untied_pairs": 0.4681
+      },
+      "area_score": {
+       "auc": 0.4544,
+       "ci95": [
+        0.4286,
+        0.4794
+       ],
+       "ci95_lower_6dp": 0.42856,
+       "auc_equal_repo_weight": 0.3459,
+       "ci95_equal_repo_weight": [
+        0.3231,
+        0.3688
+       ],
+       "auc_all_pairs": 0.4991,
+       "share_tied_pairs": 0.0306,
+       "auc_among_untied_pairs": 0.453
+      },
+      "repository_record": {
+       "auc": 0.4196,
+       "ci95": [
+        0.3947,
+        0.4444
+       ],
+       "ci95_lower_6dp": 0.394728,
+       "auc_equal_repo_weight": 0.2978,
+       "ci95_equal_repo_weight": [
+        0.277,
+        0.3194
+       ],
+       "auc_all_pairs": 0.4857,
+       "share_tied_pairs": 0.0371,
+       "auc_among_untied_pairs": 0.4165
+      }
+     },
+     "paired_differences": {
+      "depth2_score_minus_area_score": {
+       "diff": 0.0146,
+       "ci95": [
+        -0.0004,
+        0.0301
+       ],
+       "diff_equal_repo_weight": 0.0058,
+       "ci95_equal_repo_weight": [
+        -0.0048,
+        0.0167
+       ]
+      },
+      "depth2_score_minus_repository_record": {
+       "diff": 0.0494,
+       "ci95": [
+        0.0295,
+        0.0687
+       ],
+       "diff_equal_repo_weight": 0.0539,
+       "ci95_equal_repo_weight": [
+        0.0398,
+        0.067
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 143245,
+     "pool_share_of_test": 0.5598,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.08,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 25407,
+      "fail_rate_given_feedback": 0.0316,
+      "fail_rate_given_feedback_rest_of_test": 0.0945,
+      "feedback_rate": 0.4964,
+      "merge_rate": 0.7724,
+      "share_of_all_test_failures_in_lane": 0.0987,
+      "n_repos": 2225,
+      "top1_repo_share": 0.0314,
+      "repos_holding_half_the_lane": 145,
+      "boundary_score": 0.0239,
+      "pool_prs_at_boundary_score": 2289,
+      "lane_prs_at_boundary_score": 2131
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26747,
+      "fail_rate_given_feedback": 0.03,
+      "fail_rate_given_feedback_rest_of_test": 0.0962,
+      "feedback_rate": 0.5226,
+      "merge_rate": 0.7745,
+      "share_of_all_test_failures_in_lane": 0.0985,
+      "n_repos": 1785,
+      "top1_repo_share": 0.1391,
+      "repos_holding_half_the_lane": 78,
+      "boundary_score": 0.0239,
+      "pool_prs_at_boundary_score": 4500,
+      "lane_prs_at_boundary_score": 703
+     },
+     "lane_overlap_share": 0.8319,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0017,
+      "ci95": [
+       0.0001,
+       0.0031
+      ],
+      "ci95_6dp": [
+       6.3e-05,
+       0.003147
+      ],
+      "share_of_replicates_ge_0": 0.978
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0016,
+      "ci95": [
+       -0.0,
+       0.0031
+      ],
+      "ci95_6dp": [
+       -2.8e-05,
+       0.003103
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design": {
+     "n": 101684,
+     "n_events": 8116,
+     "n_repositories": 11675,
+     "n_informative_repositories": 2116,
+     "n_prs_in_informative_repositories": 68571,
+     "newton_iterations": 5,
+     "max_abs_score_at_estimate": 1.0476064460362977e-12,
+     "loglik": -17388.761,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2746,
+       "odds_ratio": 0.7599,
+       "ci95_cluster_bootstrap": [
+        -0.3277,
+        -0.2224
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.327723,
+        -0.222366
+       ],
+       "se_cluster_robust": 0.0265,
+       "ci95_cluster_robust_normal": [
+        -0.3264,
+        -0.2227
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1562,
+       "odds_ratio": 1.1691,
+       "ci95_cluster_bootstrap": [
+        0.1303,
+        0.1843
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.130325,
+        0.184263
+       ],
+       "se_cluster_robust": 0.0136,
+       "ci95_cluster_robust_normal": [
+        0.1296,
+        0.1828
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.1171,
+       "odds_ratio": 1.1242,
+       "ci95_cluster_bootstrap": [
+        0.0688,
+        0.1647
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.068819,
+        0.164747
+       ],
+       "se_cluster_robust": 0.0244,
+       "ci95_cluster_robust_normal": [
+        0.0693,
+        0.1649
+       ],
+       "share_of_replicates_le_0": 0.0
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.1182,
+      0.1466
+     ],
+     "holds": false
+    }
+   },
+   "any": {
+    "H1_design_single_depth2_prs": {
+     "n_prs": 46108,
+     "n_failures": 3287,
+     "n_repos_in_sample": 7873,
+     "n_repos_with_pairs": 950,
+     "n_pairs_capped": 36981,
+     "n_pairs_all": 718250,
+     "scores": {
+      "depth2_score": {
+       "auc": 0.4731,
+       "ci95": [
+        0.4528,
+        0.4933
+       ],
+       "ci95_lower_6dp": 0.452763,
+       "auc_equal_repo_weight": 0.3441,
+       "ci95_equal_repo_weight": [
+        0.3248,
+        0.3649
+       ],
+       "auc_all_pairs": 0.5035,
+       "share_tied_pairs": 0.0231,
+       "auc_among_untied_pairs": 0.4725
+      },
+      "area_score": {
+       "auc": 0.4571,
+       "ci95": [
+        0.4369,
+        0.4772
+       ],
+       "ci95_lower_6dp": 0.43687,
+       "auc_equal_repo_weight": 0.3346,
+       "ci95_equal_repo_weight": [
+        0.3156,
+        0.3549
+       ],
+       "auc_all_pairs": 0.5128,
+       "share_tied_pairs": 0.0291,
+       "auc_among_untied_pairs": 0.4558
+      },
+      "repository_record": {
+       "auc": 0.4108,
+       "ci95": [
+        0.3904,
+        0.4309
+       ],
+       "ci95_lower_6dp": 0.390433,
+       "auc_equal_repo_weight": 0.2871,
+       "ci95_equal_repo_weight": [
+        0.2699,
+        0.3052
+       ],
+       "auc_all_pairs": 0.4993,
+       "share_tied_pairs": 0.0363,
+       "auc_among_untied_pairs": 0.4074
+      }
+     },
+     "paired_differences": {
+      "depth2_score_minus_area_score": {
+       "diff": 0.016,
+       "ci95": [
+        0.003,
+        0.029
+       ],
+       "diff_equal_repo_weight": 0.0095,
+       "ci95_equal_repo_weight": [
+        -0.0003,
+        0.0197
+       ]
+      },
+      "depth2_score_minus_repository_record": {
+       "diff": 0.0623,
+       "ci95": [
+        0.0445,
+        0.0812
+       ],
+       "diff_equal_repo_weight": 0.057,
+       "ci95_equal_repo_weight": [
+        0.0438,
+        0.0701
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 165416,
+     "pool_share_of_test": 0.6464,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.1031,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26622,
+      "fail_rate_given_feedback": 0.0376,
+      "fail_rate_given_feedback_rest_of_test": 0.1159,
+      "feedback_rate": 0.5202,
+      "merge_rate": 0.7761,
+      "share_of_all_test_failures_in_lane": 0.0805,
+      "n_repos": 2401,
+      "top1_repo_share": 0.0589,
+      "repos_holding_half_the_lane": 155,
+      "boundary_score": 0.029,
+      "pool_prs_at_boundary_score": 2018,
+      "lane_prs_at_boundary_score": 394
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 28106,
+      "fail_rate_given_feedback": 0.0365,
+      "fail_rate_given_feedback_rest_of_test": 0.1174,
+      "feedback_rate": 0.5491,
+      "merge_rate": 0.7794,
+      "share_of_all_test_failures_in_lane": 0.0825,
+      "n_repos": 1898,
+      "top1_repo_share": 0.1506,
+      "repos_holding_half_the_lane": 80,
+      "boundary_score": 0.0264,
+      "pool_prs_at_boundary_score": 10,
+      "lane_prs_at_boundary_score": 4
+     },
+     "lane_overlap_share": 0.8299,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0011,
+      "ci95": [
+       -0.0006,
+       0.0025
+      ],
+      "ci95_6dp": [
+       -0.000638,
+       0.002532
+      ],
+      "share_of_replicates_ge_0": 0.88
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0013,
+      "ci95": [
+       -0.0005,
+       0.0028
+      ],
+      "ci95_6dp": [
+       -0.000464,
+       0.002762
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    }
+   }
+  },
+  "file_level_records": {
+   "what": "record of the PR's files: earlier PRs of the same repository that touched the same file; score = max over the PR's files, smoothed toward the repository rate",
+   "third": {
+    "H1_design_single_area_prs": {
+     "n_prs": 45086,
+     "n_failures": 1912,
+     "n_repos_in_sample": 7542,
+     "n_repos_with_pairs": 587,
+     "n_pairs_capped": 26810,
+     "n_pairs_all": 289176,
+     "scores": {
+      "file_score": {
+       "auc": 0.4774,
+       "ci95": [
+        0.4504,
+        0.503
+       ],
+       "ci95_lower_6dp": 0.450364,
+       "auc_equal_repo_weight": 0.3329,
+       "ci95_equal_repo_weight": [
+        0.3096,
+        0.3565
+       ],
+       "auc_all_pairs": 0.5166,
+       "share_tied_pairs": 0.0251,
+       "auc_among_untied_pairs": 0.4768
+      },
+      "area_score": {
+       "auc": 0.4442,
+       "ci95": [
+        0.418,
+        0.4704
+       ],
+       "ci95_lower_6dp": 0.417953,
+       "auc_equal_repo_weight": 0.3144,
+       "ci95_equal_repo_weight": [
+        0.2923,
+        0.3378
+       ],
+       "auc_all_pairs": 0.513,
+       "share_tied_pairs": 0.0297,
+       "auc_among_untied_pairs": 0.4425
+      },
+      "repository_record": {
+       "auc": 0.4013,
+       "ci95": [
+        0.3736,
+        0.429
+       ],
+       "ci95_lower_6dp": 0.373606,
+       "auc_equal_repo_weight": 0.2669,
+       "ci95_equal_repo_weight": [
+        0.2462,
+        0.2877
+       ],
+       "auc_all_pairs": 0.4978,
+       "share_tied_pairs": 0.0369,
+       "auc_among_untied_pairs": 0.3975
+      }
+     },
+     "paired_differences": {
+      "file_score_minus_area_score": {
+       "diff": 0.0332,
+       "ci95": [
+        0.0106,
+        0.057
+       ],
+       "diff_equal_repo_weight": 0.0185,
+       "ci95_equal_repo_weight": [
+        0.0035,
+        0.0334
+       ]
+      },
+      "file_score_minus_repository_record": {
+       "diff": 0.0761,
+       "ci95": [
+        0.0564,
+        0.0963
+       ],
+       "diff_equal_repo_weight": 0.066,
+       "ci95_equal_repo_weight": [
+        0.0516,
+        0.0803
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 139470,
+     "pool_share_of_test": 0.545,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0517,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 24947,
+      "fail_rate_given_feedback": 0.0202,
+      "fail_rate_given_feedback_rest_of_test": 0.0611,
+      "feedback_rate": 0.4874,
+      "merge_rate": 0.7776,
+      "share_of_all_test_failures_in_lane": 0.1051,
+      "n_repos": 1821,
+      "top1_repo_share": 0.1038,
+      "repos_holding_half_the_lane": 98,
+      "boundary_score": 0.0106,
+      "pool_prs_at_boundary_score": 2538,
+      "lane_prs_at_boundary_score": 2002
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 24344,
+      "fail_rate_given_feedback": 0.0198,
+      "fail_rate_given_feedback_rest_of_test": 0.0609,
+      "feedback_rate": 0.4756,
+      "merge_rate": 0.7792,
+      "share_of_all_test_failures_in_lane": 0.1005,
+      "n_repos": 1434,
+      "top1_repo_share": 0.1644,
+      "repos_holding_half_the_lane": 71,
+      "boundary_score": 0.0106,
+      "pool_prs_at_boundary_score": 2964,
+      "lane_prs_at_boundary_score": 2747
+     },
+     "lane_overlap_share": 0.924,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0004,
+      "ci95": [
+       -0.0009,
+       0.0013
+      ],
+      "ci95_6dp": [
+       -0.000939,
+       0.001322
+      ],
+      "share_of_replicates_ge_0": 0.6605
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0004,
+      "ci95": [
+       -0.0008,
+       0.0013
+      ],
+      "ci95_6dp": [
+       -0.000842,
+       0.00133
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design": {
+     "n": 94183,
+     "n_events": 4782,
+     "n_repositories": 11239,
+     "n_informative_repositories": 1442,
+     "n_prs_in_informative_repositories": 55062,
+     "newton_iterations": 4,
+     "max_abs_score_at_estimate": 1.1074474670635936e-12,
+     "loglik": -11190.895,
+     "coef": {
+      "z_score": {
+       "estimate": -0.1989,
+       "odds_ratio": 0.8196,
+       "ci95_cluster_bootstrap": [
+        -0.2618,
+        -0.1467
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.261798,
+        -0.146701
+       ],
+       "se_cluster_robust": 0.0292,
+       "ci95_cluster_robust_normal": [
+        -0.2562,
+        -0.1416
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1179,
+       "odds_ratio": 1.1251,
+       "ci95_cluster_bootstrap": [
+        0.0879,
+        0.151
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.087943,
+        0.150993
+       ],
+       "se_cluster_robust": 0.0161,
+       "ci95_cluster_robust_normal": [
+        0.0863,
+        0.1494
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.1091,
+       "odds_ratio": 1.1153,
+       "ci95_cluster_bootstrap": [
+        0.0482,
+        0.1676
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.048168,
+        0.167588
+       ],
+       "se_cluster_robust": 0.03,
+       "ci95_cluster_robust_normal": [
+        0.0503,
+        0.1679
+       ],
+       "share_of_replicates_le_0": 0.0005
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.0877,
+      0.1309
+     ],
+     "holds": false
+    }
+   },
+   "other": {
+    "H1_design_single_area_prs": {
+     "n_prs": 47744,
+     "n_failures": 2804,
+     "n_repos_in_sample": 7845,
+     "n_repos_with_pairs": 900,
+     "n_pairs_capped": 36252,
+     "n_pairs_all": 356914,
+     "scores": {
+      "file_score": {
+       "auc": 0.4938,
+       "ci95": [
+        0.4739,
+        0.5134
+       ],
+       "ci95_lower_6dp": 0.473863,
+       "auc_equal_repo_weight": 0.3459,
+       "ci95_equal_repo_weight": [
+        0.3265,
+        0.3645
+       ],
+       "auc_all_pairs": 0.5325,
+       "share_tied_pairs": 0.0244,
+       "auc_among_untied_pairs": 0.4937
+      },
+      "area_score": {
+       "auc": 0.4422,
+       "ci95": [
+        0.4199,
+        0.4642
+       ],
+       "ci95_lower_6dp": 0.419876,
+       "auc_equal_repo_weight": 0.3226,
+       "ci95_equal_repo_weight": [
+        0.3033,
+        0.3416
+       ],
+       "auc_all_pairs": 0.511,
+       "share_tied_pairs": 0.0298,
+       "auc_among_untied_pairs": 0.4404
+      },
+      "repository_record": {
+       "auc": 0.4075,
+       "ci95": [
+        0.385,
+        0.4292
+       ],
+       "ci95_lower_6dp": 0.385037,
+       "auc_equal_repo_weight": 0.2804,
+       "ci95_equal_repo_weight": [
+        0.2628,
+        0.2981
+       ],
+       "auc_all_pairs": 0.4977,
+       "share_tied_pairs": 0.037,
+       "auc_among_untied_pairs": 0.404
+      }
+     },
+     "paired_differences": {
+      "file_score_minus_area_score": {
+       "diff": 0.0516,
+       "ci95": [
+        0.0329,
+        0.0697
+       ],
+       "diff_equal_repo_weight": 0.0233,
+       "ci95_equal_repo_weight": [
+        0.01,
+        0.0365
+       ]
+      },
+      "file_score_minus_repository_record": {
+       "diff": 0.0863,
+       "ci95": [
+        0.0686,
+        0.1036
+       ],
+       "diff_equal_repo_weight": 0.0655,
+       "ci95_equal_repo_weight": [
+        0.0539,
+        0.0767
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 143245,
+     "pool_share_of_test": 0.5598,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.08,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 25914,
+      "fail_rate_given_feedback": 0.0315,
+      "fail_rate_given_feedback_rest_of_test": 0.095,
+      "feedback_rate": 0.5063,
+      "merge_rate": 0.7714,
+      "share_of_all_test_failures_in_lane": 0.1,
+      "n_repos": 2203,
+      "top1_repo_share": 0.0314,
+      "repos_holding_half_the_lane": 137,
+      "boundary_score": 0.0257,
+      "pool_prs_at_boundary_score": 3,
+      "lane_prs_at_boundary_score": 2
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26747,
+      "fail_rate_given_feedback": 0.03,
+      "fail_rate_given_feedback_rest_of_test": 0.0962,
+      "feedback_rate": 0.5226,
+      "merge_rate": 0.7745,
+      "share_of_all_test_failures_in_lane": 0.0985,
+      "n_repos": 1785,
+      "top1_repo_share": 0.1391,
+      "repos_holding_half_the_lane": 78,
+      "boundary_score": 0.0239,
+      "pool_prs_at_boundary_score": 4500,
+      "lane_prs_at_boundary_score": 703
+     },
+     "lane_overlap_share": 0.8515,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0015,
+      "ci95": [
+       0.0,
+       0.0028
+      ],
+      "ci95_6dp": [
+       4.8e-05,
+       0.002772
+      ],
+      "share_of_replicates_ge_0": 0.9765
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0012,
+      "ci95": [
+       -0.0002,
+       0.0024
+      ],
+      "ci95_6dp": [
+       -0.000243,
+       0.002434
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design": {
+     "n": 101684,
+     "n_events": 8116,
+     "n_repositories": 11675,
+     "n_informative_repositories": 2116,
+     "n_prs_in_informative_repositories": 68571,
+     "newton_iterations": 4,
+     "max_abs_score_at_estimate": 2.007283228522283e-12,
+     "loglik": -17455.768,
+     "coef": {
+      "z_score": {
+       "estimate": -0.1964,
+       "odds_ratio": 0.8217,
+       "ci95_cluster_bootstrap": [
+        -0.2488,
+        -0.1446
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.248849,
+        -0.144573
+       ],
+       "se_cluster_robust": 0.0264,
+       "ci95_cluster_robust_normal": [
+        -0.2482,
+        -0.1446
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1553,
+       "odds_ratio": 1.1681,
+       "ci95_cluster_bootstrap": [
+        0.1292,
+        0.183
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.129213,
+        0.182957
+       ],
+       "se_cluster_robust": 0.0135,
+       "ci95_cluster_robust_normal": [
+        0.1288,
+        0.1819
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.1212,
+       "odds_ratio": 1.1288,
+       "ci95_cluster_bootstrap": [
+        0.0738,
+        0.1683
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.073758,
+        0.168324
+       ],
+       "se_cluster_robust": 0.0242,
+       "ci95_cluster_robust_normal": [
+        0.0737,
+        0.1686
+       ],
+       "share_of_replicates_le_0": 0.0
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.1359,
+      0.1638
+     ],
+     "holds": false
+    }
+   },
+   "any": {
+    "H1_design_single_area_prs": {
+     "n_prs": 57387,
+     "n_failures": 4478,
+     "n_repos_in_sample": 8649,
+     "n_repos_with_pairs": 1183,
+     "n_pairs_capped": 48809,
+     "n_pairs_all": 1281604,
+     "scores": {
+      "file_score": {
+       "auc": 0.4912,
+       "ci95": [
+        0.4738,
+        0.5083
+       ],
+       "ci95_lower_6dp": 0.473842,
+       "auc_equal_repo_weight": 0.3475,
+       "ci95_equal_repo_weight": [
+        0.3308,
+        0.3642
+       ],
+       "auc_all_pairs": 0.5258,
+       "share_tied_pairs": 0.0237,
+       "auc_among_untied_pairs": 0.491
+      },
+      "area_score": {
+       "auc": 0.453,
+       "ci95": [
+        0.4355,
+        0.4711
+       ],
+       "ci95_lower_6dp": 0.435529,
+       "auc_equal_repo_weight": 0.3234,
+       "ci95_equal_repo_weight": [
+        0.3066,
+        0.3394
+       ],
+       "auc_all_pairs": 0.5184,
+       "share_tied_pairs": 0.03,
+       "auc_among_untied_pairs": 0.4515
+      },
+      "repository_record": {
+       "auc": 0.4089,
+       "ci95": [
+        0.3912,
+        0.4258
+       ],
+       "ci95_lower_6dp": 0.391193,
+       "auc_equal_repo_weight": 0.2813,
+       "ci95_equal_repo_weight": [
+        0.266,
+        0.2959
+       ],
+       "auc_all_pairs": 0.506,
+       "share_tied_pairs": 0.0376,
+       "auc_among_untied_pairs": 0.4053
+      }
+     },
+     "paired_differences": {
+      "file_score_minus_area_score": {
+       "diff": 0.0382,
+       "ci95": [
+        0.0229,
+        0.0538
+       ],
+       "diff_equal_repo_weight": 0.0241,
+       "ci95_equal_repo_weight": [
+        0.0128,
+        0.0353
+       ]
+      },
+      "file_score_minus_repository_record": {
+       "diff": 0.0823,
+       "ci95": [
+        0.068,
+        0.0963
+       ],
+       "diff_equal_repo_weight": 0.0662,
+       "ci95_equal_repo_weight": [
+        0.0565,
+        0.0754
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 165416,
+     "pool_share_of_test": 0.6464,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.1031,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27047,
+      "fail_rate_given_feedback": 0.0396,
+      "fail_rate_given_feedback_rest_of_test": 0.1157,
+      "feedback_rate": 0.5285,
+      "merge_rate": 0.7753,
+      "share_of_all_test_failures_in_lane": 0.0862,
+      "n_repos": 2440,
+      "top1_repo_share": 0.0348,
+      "repos_holding_half_the_lane": 158,
+      "boundary_score": 0.0293,
+      "pool_prs_at_boundary_score": 71,
+      "lane_prs_at_boundary_score": 56
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 28106,
+      "fail_rate_given_feedback": 0.0365,
+      "fail_rate_given_feedback_rest_of_test": 0.1174,
+      "feedback_rate": 0.5491,
+      "merge_rate": 0.7794,
+      "share_of_all_test_failures_in_lane": 0.0825,
+      "n_repos": 1898,
+      "top1_repo_share": 0.1506,
+      "repos_holding_half_the_lane": 80,
+      "boundary_score": 0.0264,
+      "pool_prs_at_boundary_score": 10,
+      "lane_prs_at_boundary_score": 4
+     },
+     "lane_overlap_share": 0.819,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0031,
+      "ci95": [
+       0.0006,
+       0.0051
+      ],
+      "ci95_6dp": [
+       0.000602,
+       0.005092
+      ],
+      "share_of_replicates_ge_0": 0.996
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0031,
+      "ci95": [
+       0.0007,
+       0.0051
+      ],
+      "ci95_6dp": [
+       0.000673,
+       0.0051
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    }
+   }
+  },
+  "original_label_any": {
+   "where": "preregistered.any holds H1-H3 on the original label with records rebuilt on it; every exploratory block also reports 'any'"
+  },
+  "multi_area_prs": {
+   "third": {
+    "prs_touching_2plus_areas": {
+     "n_prs": 49097,
+     "n_failures": 2870,
+     "n_repos_in_sample": 7910,
+     "n_repos_with_pairs": 1056,
+     "n_pairs_capped": 39359,
+     "n_pairs_all": 241410,
+     "scores": {
+      "area_score_max": {
+       "auc": 0.4064,
+       "ci95": [
+        0.3874,
+        0.4259
+       ],
+       "ci95_lower_6dp": 0.387419,
+       "auc_equal_repo_weight": 0.2704,
+       "ci95_equal_repo_weight": [
+        0.2553,
+        0.2856
+       ],
+       "auc_all_pairs": 0.5113,
+       "share_tied_pairs": 0.0271,
+       "auc_among_untied_pairs": 0.4038
+      },
+      "area_score_mean": {
+       "auc": 0.3794,
+       "ci95": [
+        0.3603,
+        0.3973
+       ],
+       "ci95_lower_6dp": 0.360264,
+       "auc_equal_repo_weight": 0.2577,
+       "ci95_equal_repo_weight": [
+        0.2427,
+        0.2736
+       ],
+       "auc_all_pairs": 0.4865,
+       "share_tied_pairs": 0.0133,
+       "auc_among_untied_pairs": 0.3778
+      },
+      "repository_record": {
+       "auc": 0.3573,
+       "ci95": [
+        0.3383,
+        0.3745
+       ],
+       "ci95_lower_6dp": 0.338289,
+       "auc_equal_repo_weight": 0.2374,
+       "ci95_equal_repo_weight": [
+        0.2233,
+        0.2525
+       ],
+       "auc_all_pairs": 0.4876,
+       "share_tied_pairs": 0.0417,
+       "auc_among_untied_pairs": 0.3511
+      }
+     },
+     "paired_differences": {
+      "area_score_max_minus_area_score_mean": {
+       "diff": 0.027,
+       "ci95": [
+        0.0163,
+        0.0384
+       ],
+       "diff_equal_repo_weight": 0.0127,
+       "ci95_equal_repo_weight": [
+        0.0073,
+        0.0183
+       ]
+      },
+      "area_score_max_minus_repository_record": {
+       "diff": 0.0491,
+       "ci95": [
+        0.0355,
+        0.0636
+       ],
+       "diff_equal_repo_weight": 0.033,
+       "ci95_equal_repo_weight": [
+        0.0256,
+        0.0404
+       ]
+      }
+     }
+    },
+    "all_prs_with_changed_files": {
+     "n_prs": 94183,
+     "n_failures": 4782,
+     "n_repos_in_sample": 11239,
+     "n_repos_with_pairs": 1442,
+     "n_pairs_capped": 69857,
+     "n_pairs_all": 980946,
+     "scores": {
+      "area_score_max": {
+       "auc": 0.4116,
+       "ci95": [
+        0.3966,
+        0.4273
+       ],
+       "ci95_lower_6dp": 0.396554,
+       "auc_equal_repo_weight": 0.2719,
+       "ci95_equal_repo_weight": [
+        0.2585,
+        0.2854
+       ],
+       "auc_all_pairs": 0.5263,
+       "share_tied_pairs": 0.0276,
+       "auc_among_untied_pairs": 0.4091
+      },
+      "repository_record": {
+       "auc": 0.3346,
+       "ci95": [
+        0.3194,
+        0.3498
+       ],
+       "ci95_lower_6dp": 0.319441,
+       "auc_equal_repo_weight": 0.2131,
+       "ci95_equal_repo_weight": [
+        0.2016,
+        0.2248
+       ],
+       "auc_all_pairs": 0.4912,
+       "share_tied_pairs": 0.0454,
+       "auc_among_untied_pairs": 0.3267
+      }
+     },
+     "paired_differences": {
+      "area_score_max_minus_repository_record": {
+       "diff": 0.077,
+       "ci95": [
+        0.0654,
+        0.0879
+       ],
+       "diff_equal_repo_weight": 0.0588,
+       "ci95_equal_repo_weight": [
+        0.052,
+        0.0655
+       ]
+      }
+     }
+    }
+   },
+   "other": {
+    "prs_touching_2plus_areas": {
+     "n_prs": 53940,
+     "n_failures": 5312,
+     "n_repos_in_sample": 8314,
+     "n_repos_with_pairs": 1564,
+     "n_pairs_capped": 59189,
+     "n_pairs_all": 615562,
+     "scores": {
+      "area_score_max": {
+       "auc": 0.4327,
+       "ci95": [
+        0.4181,
+        0.447
+       ],
+       "ci95_lower_6dp": 0.418115,
+       "auc_equal_repo_weight": 0.2928,
+       "ci95_equal_repo_weight": [
+        0.28,
+        0.3053
+       ],
+       "auc_all_pairs": 0.5739,
+       "share_tied_pairs": 0.0308,
+       "auc_among_untied_pairs": 0.4306
+      },
+      "area_score_mean": {
+       "auc": 0.4057,
+       "ci95": [
+        0.3918,
+        0.4189
+       ],
+       "ci95_lower_6dp": 0.391809,
+       "auc_equal_repo_weight": 0.2796,
+       "ci95_equal_repo_weight": [
+        0.2667,
+        0.2921
+       ],
+       "auc_all_pairs": 0.5503,
+       "share_tied_pairs": 0.0136,
+       "auc_among_untied_pairs": 0.4044
+      },
+      "repository_record": {
+       "auc": 0.3801,
+       "ci95": [
+        0.3657,
+        0.3942
+       ],
+       "ci95_lower_6dp": 0.365676,
+       "auc_equal_repo_weight": 0.2553,
+       "ci95_equal_repo_weight": [
+        0.243,
+        0.2678
+       ],
+       "auc_all_pairs": 0.4927,
+       "share_tied_pairs": 0.0449,
+       "auc_among_untied_pairs": 0.3745
+      }
+     },
+     "paired_differences": {
+      "area_score_max_minus_area_score_mean": {
+       "diff": 0.027,
+       "ci95": [
+        0.0199,
+        0.034
+       ],
+       "diff_equal_repo_weight": 0.0132,
+       "ci95_equal_repo_weight": [
+        0.0074,
+        0.0191
+       ]
+      },
+      "area_score_max_minus_repository_record": {
+       "diff": 0.0526,
+       "ci95": [
+        0.0429,
+        0.0621
+       ],
+       "diff_equal_repo_weight": 0.0375,
+       "ci95_equal_repo_weight": [
+        0.031,
+        0.0445
+       ]
+      }
+     }
+    },
+    "all_prs_with_changed_files": {
+     "n_prs": 101684,
+     "n_failures": 8116,
+     "n_repos_in_sample": 11675,
+     "n_repos_with_pairs": 2116,
+     "n_pairs_capped": 100735,
+     "n_pairs_all": 1699596,
+     "scores": {
+      "area_score_max": {
+       "auc": 0.4367,
+       "ci95": [
+        0.4251,
+        0.4483
+       ],
+       "ci95_lower_6dp": 0.425125,
+       "auc_equal_repo_weight": 0.2898,
+       "ci95_equal_repo_weight": [
+        0.279,
+        0.3001
+       ],
+       "auc_all_pairs": 0.5687,
+       "share_tied_pairs": 0.0299,
+       "auc_among_untied_pairs": 0.4348
+      },
+      "repository_record": {
+       "auc": 0.3578,
+       "ci95": [
+        0.3462,
+        0.3698
+       ],
+       "ci95_lower_6dp": 0.346241,
+       "auc_equal_repo_weight": 0.2264,
+       "ci95_equal_repo_weight": [
+        0.2174,
+        0.2353
+       ],
+       "auc_all_pairs": 0.4964,
+       "share_tied_pairs": 0.047,
+       "auc_among_untied_pairs": 0.3508
+      }
+     },
+     "paired_differences": {
+      "area_score_max_minus_repository_record": {
+       "diff": 0.0789,
+       "ci95": [
+        0.0706,
+        0.0869
+       ],
+       "diff_equal_repo_weight": 0.0634,
+       "ci95_equal_repo_weight": [
+        0.0573,
+        0.0691
+       ]
+      }
+     }
+    }
+   },
+   "any": {
+    "prs_touching_2plus_areas": {
+     "n_prs": 66481,
+     "n_failures": 7928,
+     "n_repos_in_sample": 9525,
+     "n_repos_with_pairs": 2012,
+     "n_pairs_capped": 83468,
+     "n_pairs_all": 1088546,
+     "scores": {
+      "area_score_max": {
+       "auc": 0.4372,
+       "ci95": [
+        0.425,
+        0.4492
+       ],
+       "ci95_lower_6dp": 0.424985,
+       "auc_equal_repo_weight": 0.297,
+       "ci95_equal_repo_weight": [
+        0.2856,
+        0.3088
+       ],
+       "auc_all_pairs": 0.5486,
+       "share_tied_pairs": 0.0295,
+       "auc_among_untied_pairs": 0.4353
+      },
+      "area_score_mean": {
+       "auc": 0.4164,
+       "ci95": [
+        0.4048,
+        0.4279
+       ],
+       "ci95_lower_6dp": 0.404769,
+       "auc_equal_repo_weight": 0.2855,
+       "ci95_equal_repo_weight": [
+        0.274,
+        0.297
+       ],
+       "auc_all_pairs": 0.5355,
+       "share_tied_pairs": 0.0142,
+       "auc_among_untied_pairs": 0.4152
+      },
+      "repository_record": {
+       "auc": 0.3887,
+       "ci95": [
+        0.3769,
+        0.3993
+       ],
+       "ci95_lower_6dp": 0.376866,
+       "auc_equal_repo_weight": 0.2615,
+       "ci95_equal_repo_weight": [
+        0.2504,
+        0.2726
+       ],
+       "auc_all_pairs": 0.4989,
+       "share_tied_pairs": 0.0428,
+       "auc_among_untied_pairs": 0.3837
+      }
+     },
+     "paired_differences": {
+      "area_score_max_minus_area_score_mean": {
+       "diff": 0.0208,
+       "ci95": [
+        0.0146,
+        0.0268
+       ],
+       "diff_equal_repo_weight": 0.0115,
+       "ci95_equal_repo_weight": [
+        0.0069,
+        0.0159
+       ]
+      },
+      "area_score_max_minus_repository_record": {
+       "diff": 0.0485,
+       "ci95": [
+        0.0396,
+        0.0577
+       ],
+       "diff_equal_repo_weight": 0.0355,
+       "ci95_equal_repo_weight": [
+        0.0297,
+        0.0414
+       ]
+      }
+     }
+    },
+    "all_prs_with_changed_files": {
+     "n_prs": 123868,
+     "n_failures": 12406,
+     "n_repos_in_sample": 13100,
+     "n_repos_with_pairs": 2685,
+     "n_pairs_capped": 135015,
+     "n_pairs_all": 4156725,
+     "scores": {
+      "area_score_max": {
+       "auc": 0.4382,
+       "ci95": [
+        0.4285,
+        0.448
+       ],
+       "ci95_lower_6dp": 0.428529,
+       "auc_equal_repo_weight": 0.2917,
+       "ci95_equal_repo_weight": [
+        0.2821,
+        0.3009
+       ],
+       "auc_all_pairs": 0.5487,
+       "share_tied_pairs": 0.0296,
+       "auc_among_untied_pairs": 0.4363
+      },
+      "repository_record": {
+       "auc": 0.3613,
+       "ci95": [
+        0.3515,
+        0.3709
+       ],
+       "ci95_lower_6dp": 0.351531,
+       "auc_equal_repo_weight": 0.2316,
+       "ci95_equal_repo_weight": [
+        0.2235,
+        0.24
+       ],
+       "auc_all_pairs": 0.5073,
+       "share_tied_pairs": 0.0463,
+       "auc_among_untied_pairs": 0.3545
+      }
+     },
+     "paired_differences": {
+      "area_score_max_minus_repository_record": {
+       "diff": 0.0769,
+       "ci95": [
+        0.0699,
+        0.0838
+       ],
+       "diff_equal_repo_weight": 0.0601,
+       "ci95_equal_repo_weight": [
+        0.0548,
+        0.0654
+       ]
+      }
+     }
+    }
+   }
+  },
+  "deployment_record": {
+   "what": "deployment record = this agent product in this repository (E2-E5), rebuilt on each label. Lanes use E5's pool (deployment has >= 5 prior PRs with feedback) and E5's coverage. E5's deployment risk (failure rate - 0.5 x merge rate) reproduces E5 on the 'any' label. Area excess = area score - repository record. Failure-only comparisons isolate the area information from E5's merge term.",
+   "third": {
+    "H1_design_single_area_prs": {
+     "n_prs": 45086,
+     "n_failures": 1912,
+     "n_repos_in_sample": 7542,
+     "n_repos_with_pairs": 587,
+     "n_pairs_capped": 26810,
+     "n_pairs_all": 289176,
+     "scores": {
+      "area_score": {
+       "auc": 0.4442,
+       "ci95": [
+        0.418,
+        0.4704
+       ],
+       "ci95_lower_6dp": 0.417953,
+       "auc_equal_repo_weight": 0.3144,
+       "ci95_equal_repo_weight": [
+        0.2923,
+        0.3378
+       ],
+       "auc_all_pairs": 0.513,
+       "share_tied_pairs": 0.0297,
+       "auc_among_untied_pairs": 0.4425
+      },
+      "deployment_record": {
+       "auc": 0.418,
+       "ci95": [
+        0.392,
+        0.4457
+       ],
+       "ci95_lower_6dp": 0.391968,
+       "auc_equal_repo_weight": 0.2991,
+       "ci95_equal_repo_weight": [
+        0.2778,
+        0.3224
+       ],
+       "auc_all_pairs": 0.4986,
+       "share_tied_pairs": 0.0399,
+       "auc_among_untied_pairs": 0.4146
+      }
+     },
+     "paired_differences": {
+      "area_score_minus_deployment_record": {
+       "diff": 0.0262,
+       "ci95": [
+        0.0047,
+        0.0473
+       ],
+       "diff_equal_repo_weight": 0.0153,
+       "ci95_equal_repo_weight": [
+        -0.0043,
+        0.0335
+       ]
+      }
+     }
+    },
+    "lane_E5_risk_plus_area_excess_vs_E5_risk": {
+     "pool_size": 124972,
+     "pool_share_of_test": 0.4883,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0517,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26051,
+      "fail_rate_given_feedback": 0.0215,
+      "fail_rate_given_feedback_rest_of_test": 0.0612,
+      "feedback_rate": 0.509,
+      "merge_rate": 0.8522,
+      "share_of_all_test_failures_in_lane": 0.1166,
+      "n_repos": 1605,
+      "top1_repo_share": 0.1122,
+      "repos_holding_half_the_lane": 64,
+      "boundary_score": -0.3648,
+      "pool_prs_at_boundary_score": 1,
+      "lane_prs_at_boundary_score": 1
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26827,
+      "fail_rate_given_feedback": 0.024,
+      "fail_rate_given_feedback_rest_of_test": 0.0607,
+      "feedback_rate": 0.5242,
+      "merge_rate": 0.8577,
+      "share_of_all_test_failures_in_lane": 0.1341,
+      "n_repos": 1500,
+      "top1_repo_share": 0.0865,
+      "repos_holding_half_the_lane": 65,
+      "boundary_score": -0.3696,
+      "pool_prs_at_boundary_score": 1,
+      "lane_prs_at_boundary_score": 1
+     },
+     "lane_overlap_share": 0.9233,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0025,
+      "ci95": [
+       -0.0036,
+       -0.0014
+      ],
+      "ci95_6dp": [
+       -0.003559,
+       -0.001436
+      ],
+      "share_of_replicates_ge_0": 0.0
+     },
+     "holds": true,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0025,
+      "ci95": [
+       -0.0036,
+       -0.0014
+      ],
+      "ci95_6dp": [
+       -0.003559,
+       -0.001436
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "lane_deployment_failure_rate_plus_area_excess_vs_deployment_failure_rate": {
+     "pool_size": 124972,
+     "pool_share_of_test": 0.4883,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0517,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 25447,
+      "fail_rate_given_feedback": 0.0189,
+      "fail_rate_given_feedback_rest_of_test": 0.0618,
+      "feedback_rate": 0.4972,
+      "merge_rate": 0.7832,
+      "share_of_all_test_failures_in_lane": 0.1003,
+      "n_repos": 2002,
+      "top1_repo_share": 0.1556,
+      "repos_holding_half_the_lane": 88,
+      "boundary_score": 0.0091,
+      "pool_prs_at_boundary_score": 2,
+      "lane_prs_at_boundary_score": 2
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 25765,
+      "fail_rate_given_feedback": 0.0199,
+      "fail_rate_given_feedback_rest_of_test": 0.0617,
+      "feedback_rate": 0.5034,
+      "merge_rate": 0.7777,
+      "share_of_all_test_failures_in_lane": 0.1068,
+      "n_repos": 1470,
+      "top1_repo_share": 0.1632,
+      "repos_holding_half_the_lane": 70,
+      "boundary_score": 0.0118,
+      "pool_prs_at_boundary_score": 3361,
+      "lane_prs_at_boundary_score": 2391
+     },
+     "lane_overlap_share": 0.8627,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.001,
+      "ci95": [
+       -0.0024,
+       0.0002
+      ],
+      "ci95_6dp": [
+       -0.002372,
+       0.000239
+      ],
+      "share_of_replicates_ge_0": 0.0635
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0012,
+      "ci95": [
+       -0.0026,
+       -0.0
+      ],
+      "ci95_6dp": [
+       -0.002625,
+       -2.7e-05
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "lane_area_score_vs_deployment_failure_rate": {
+     "pool_size": 124972,
+     "pool_share_of_test": 0.4883,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0517,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 25289,
+      "fail_rate_given_feedback": 0.0191,
+      "fail_rate_given_feedback_rest_of_test": 0.0617,
+      "feedback_rate": 0.4941,
+      "merge_rate": 0.7829,
+      "share_of_all_test_failures_in_lane": 0.1005,
+      "n_repos": 1981,
+      "top1_repo_share": 0.1561,
+      "repos_holding_half_the_lane": 89,
+      "boundary_score": 0.0088,
+      "pool_prs_at_boundary_score": 784,
+      "lane_prs_at_boundary_score": 524
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 25765,
+      "fail_rate_given_feedback": 0.0199,
+      "fail_rate_given_feedback_rest_of_test": 0.0617,
+      "feedback_rate": 0.5034,
+      "merge_rate": 0.7777,
+      "share_of_all_test_failures_in_lane": 0.1068,
+      "n_repos": 1470,
+      "top1_repo_share": 0.1632,
+      "repos_holding_half_the_lane": 70,
+      "boundary_score": 0.0118,
+      "pool_prs_at_boundary_score": 3361,
+      "lane_prs_at_boundary_score": 2391
+     },
+     "lane_overlap_share": 0.8461,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0008,
+      "ci95": [
+       -0.0023,
+       0.0004
+      ],
+      "ci95_6dp": [
+       -0.002268,
+       0.000421
+      ],
+      "share_of_replicates_ge_0": 0.121
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.001,
+      "ci95": [
+       -0.0025,
+       0.0002
+      ],
+      "ci95_6dp": [
+       -0.002463,
+       0.000241
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design_with_deployment_record": {
+     "n": 94183,
+     "n_events": 4782,
+     "n_repositories": 11239,
+     "n_informative_repositories": 1442,
+     "n_prs_in_informative_repositories": 55062,
+     "newton_iterations": 5,
+     "max_abs_score_at_estimate": 8.970602038971265e-13,
+     "loglik": -11121.072,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2123,
+       "odds_ratio": 0.8087,
+       "ci95_cluster_bootstrap": [
+        -0.3106,
+        -0.1164
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.310564,
+        -0.116381
+       ],
+       "se_cluster_robust": 0.0523,
+       "ci95_cluster_robust_normal": [
+        -0.3148,
+        -0.1099
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1223,
+       "odds_ratio": 1.1301,
+       "ci95_cluster_bootstrap": [
+        0.0914,
+        0.1562
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.091394,
+        0.156154
+       ],
+       "se_cluster_robust": 0.0163,
+       "ci95_cluster_robust_normal": [
+        0.0905,
+        0.1542
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0727,
+       "odds_ratio": 1.0754,
+       "ci95_cluster_bootstrap": [
+        0.0143,
+        0.1291
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.014325,
+        0.129145
+       ],
+       "se_cluster_robust": 0.0289,
+       "ci95_cluster_robust_normal": [
+        0.0161,
+        0.1292
+       ],
+       "share_of_replicates_le_0": 0.0075
+      },
+      "z_dep_rate_third": {
+       "estimate": -0.093,
+       "odds_ratio": 0.9112,
+       "ci95_cluster_bootstrap": [
+        -0.2225,
+        0.0229
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.222454,
+        0.022934
+       ],
+       "se_cluster_robust": 0.0677,
+       "ci95_cluster_robust_normal": [
+        -0.2257,
+        0.0398
+       ],
+       "share_of_replicates_le_0": 0.941
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.0656,
+      0.0971
+     ],
+     "holds": false
+    }
+   },
+   "other": {
+    "H1_design_single_area_prs": {
+     "n_prs": 47744,
+     "n_failures": 2804,
+     "n_repos_in_sample": 7845,
+     "n_repos_with_pairs": 900,
+     "n_pairs_capped": 36252,
+     "n_pairs_all": 356914,
+     "scores": {
+      "area_score": {
+       "auc": 0.4422,
+       "ci95": [
+        0.4199,
+        0.4642
+       ],
+       "ci95_lower_6dp": 0.419876,
+       "auc_equal_repo_weight": 0.3226,
+       "ci95_equal_repo_weight": [
+        0.3033,
+        0.3416
+       ],
+       "auc_all_pairs": 0.511,
+       "share_tied_pairs": 0.0298,
+       "auc_among_untied_pairs": 0.4404
+      },
+      "deployment_record": {
+       "auc": 0.438,
+       "ci95": [
+        0.4152,
+        0.4597
+       ],
+       "ci95_lower_6dp": 0.415188,
+       "auc_equal_repo_weight": 0.3227,
+       "ci95_equal_repo_weight": [
+        0.3039,
+        0.342
+       ],
+       "auc_all_pairs": 0.5035,
+       "share_tied_pairs": 0.0398,
+       "auc_among_untied_pairs": 0.4354
+      }
+     },
+     "paired_differences": {
+      "area_score_minus_deployment_record": {
+       "diff": 0.0042,
+       "ci95": [
+        -0.0141,
+        0.0218
+       ],
+       "diff_equal_repo_weight": -0.0001,
+       "ci95_equal_repo_weight": [
+        -0.0149,
+        0.0142
+       ]
+      }
+     }
+    },
+    "lane_E5_risk_plus_area_excess_vs_E5_risk": {
+     "pool_size": 128148,
+     "pool_share_of_test": 0.5008,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0814,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27840,
+      "fail_rate_given_feedback": 0.0313,
+      "fail_rate_given_feedback_rest_of_test": 0.0966,
+      "feedback_rate": 0.544,
+      "merge_rate": 0.8449,
+      "share_of_all_test_failures_in_lane": 0.107,
+      "n_repos": 1659,
+      "top1_repo_share": 0.0963,
+      "repos_holding_half_the_lane": 67,
+      "boundary_score": -0.3393,
+      "pool_prs_at_boundary_score": 2,
+      "lane_prs_at_boundary_score": 2
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 28546,
+      "fail_rate_given_feedback": 0.0342,
+      "fail_rate_given_feedback_rest_of_test": 0.0962,
+      "feedback_rate": 0.5577,
+      "merge_rate": 0.8533,
+      "share_of_all_test_failures_in_lane": 0.1198,
+      "n_repos": 1484,
+      "top1_repo_share": 0.0835,
+      "repos_holding_half_the_lane": 64,
+      "boundary_score": -0.35,
+      "pool_prs_at_boundary_score": 3,
+      "lane_prs_at_boundary_score": 2
+     },
+     "lane_overlap_share": 0.8985,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0029,
+      "ci95": [
+       -0.0046,
+       -0.001
+      ],
+      "ci95_6dp": [
+       -0.004579,
+       -0.001036
+      ],
+      "share_of_replicates_ge_0": 0.001
+     },
+     "holds": true,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0029,
+      "ci95": [
+       -0.0046,
+       -0.001
+      ],
+      "ci95_6dp": [
+       -0.004579,
+       -0.001036
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "lane_deployment_failure_rate_plus_area_excess_vs_deployment_failure_rate": {
+     "pool_size": 128148,
+     "pool_share_of_test": 0.5008,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0814,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27505,
+      "fail_rate_given_feedback": 0.0293,
+      "fail_rate_given_feedback_rest_of_test": 0.0971,
+      "feedback_rate": 0.5374,
+      "merge_rate": 0.7743,
+      "share_of_all_test_failures_in_lane": 0.0989,
+      "n_repos": 2070,
+      "top1_repo_share": 0.1067,
+      "repos_holding_half_the_lane": 102,
+      "boundary_score": 0.0325,
+      "pool_prs_at_boundary_score": 1,
+      "lane_prs_at_boundary_score": 1
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27960,
+      "fail_rate_given_feedback": 0.0296,
+      "fail_rate_given_feedback_rest_of_test": 0.0974,
+      "feedback_rate": 0.5463,
+      "merge_rate": 0.776,
+      "share_of_all_test_failures_in_lane": 0.1015,
+      "n_repos": 1816,
+      "top1_repo_share": 0.1382,
+      "repos_holding_half_the_lane": 81,
+      "boundary_score": 0.0239,
+      "pool_prs_at_boundary_score": 3838,
+      "lane_prs_at_boundary_score": 2388
+     },
+     "lane_overlap_share": 0.8742,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0003,
+      "ci95": [
+       -0.0021,
+       0.0017
+      ],
+      "ci95_6dp": [
+       -0.002108,
+       0.001665
+      ],
+      "share_of_replicates_ge_0": 0.4205
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0009,
+      "ci95": [
+       -0.0026,
+       0.0007
+      ],
+      "ci95_6dp": [
+       -0.002633,
+       0.000728
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "lane_area_score_vs_deployment_failure_rate": {
+     "pool_size": 128148,
+     "pool_share_of_test": 0.5008,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0814,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27840,
+      "fail_rate_given_feedback": 0.0307,
+      "fail_rate_given_feedback_rest_of_test": 0.0969,
+      "feedback_rate": 0.544,
+      "merge_rate": 0.7797,
+      "share_of_all_test_failures_in_lane": 0.1051,
+      "n_repos": 2042,
+      "top1_repo_share": 0.1131,
+      "repos_holding_half_the_lane": 94,
+      "boundary_score": 0.0368,
+      "pool_prs_at_boundary_score": 4,
+      "lane_prs_at_boundary_score": 2
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27960,
+      "fail_rate_given_feedback": 0.0296,
+      "fail_rate_given_feedback_rest_of_test": 0.0974,
+      "feedback_rate": 0.5463,
+      "merge_rate": 0.776,
+      "share_of_all_test_failures_in_lane": 0.1015,
+      "n_repos": 1816,
+      "top1_repo_share": 0.1382,
+      "repos_holding_half_the_lane": 81,
+      "boundary_score": 0.0239,
+      "pool_prs_at_boundary_score": 3838,
+      "lane_prs_at_boundary_score": 2388
+     },
+     "lane_overlap_share": 0.8334,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0012,
+      "ci95": [
+       -0.0015,
+       0.0042
+      ],
+      "ci95_6dp": [
+       -0.001466,
+       0.004236
+      ],
+      "share_of_replicates_ge_0": 0.7915
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0005,
+      "ci95": [
+       -0.002,
+       0.0035
+      ],
+      "ci95_6dp": [
+       -0.001965,
+       0.003474
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design_with_deployment_record": {
+     "n": 101684,
+     "n_events": 8116,
+     "n_repositories": 11675,
+     "n_informative_repositories": 2116,
+     "n_prs_in_informative_repositories": 68571,
+     "newton_iterations": 5,
+     "max_abs_score_at_estimate": 7.629452625224076e-13,
+     "loglik": -17340.3,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2153,
+       "odds_ratio": 0.8063,
+       "ci95_cluster_bootstrap": [
+        -0.287,
+        -0.1408
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.286969,
+        -0.140761
+       ],
+       "se_cluster_robust": 0.0373,
+       "ci95_cluster_robust_normal": [
+        -0.2885,
+        -0.1421
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.157,
+       "odds_ratio": 1.17,
+       "ci95_cluster_bootstrap": [
+        0.1309,
+        0.1851
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.130921,
+        0.185068
+       ],
+       "se_cluster_robust": 0.0136,
+       "ci95_cluster_robust_normal": [
+        0.1303,
+        0.1837
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0942,
+       "odds_ratio": 1.0988,
+       "ci95_cluster_bootstrap": [
+        0.0458,
+        0.1424
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.045805,
+        0.142364
+       ],
+       "se_cluster_robust": 0.0246,
+       "ci95_cluster_robust_normal": [
+        0.0461,
+        0.1424
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "z_dep_rate_other": {
+       "estimate": -0.143,
+       "odds_ratio": 0.8667,
+       "ci95_cluster_bootstrap": [
+        -0.2301,
+        -0.0692
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.230101,
+        -0.06915
+       ],
+       "se_cluster_robust": 0.0417,
+       "ci95_cluster_robust_normal": [
+        -0.2248,
+        -0.0612
+       ],
+       "share_of_replicates_le_0": 1.0
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.1062,
+      0.1326
+     ],
+     "holds": false
+    }
+   },
+   "any": {
+    "H1_design_single_area_prs": {
+     "n_prs": 57387,
+     "n_failures": 4478,
+     "n_repos_in_sample": 8649,
+     "n_repos_with_pairs": 1183,
+     "n_pairs_capped": 48809,
+     "n_pairs_all": 1281604,
+     "scores": {
+      "area_score": {
+       "auc": 0.453,
+       "ci95": [
+        0.4355,
+        0.4711
+       ],
+       "ci95_lower_6dp": 0.435529,
+       "auc_equal_repo_weight": 0.3234,
+       "ci95_equal_repo_weight": [
+        0.3066,
+        0.3394
+       ],
+       "auc_all_pairs": 0.5184,
+       "share_tied_pairs": 0.03,
+       "auc_among_untied_pairs": 0.4515
+      },
+      "deployment_record": {
+       "auc": 0.4391,
+       "ci95": [
+        0.42,
+        0.4568
+       ],
+       "ci95_lower_6dp": 0.419995,
+       "auc_equal_repo_weight": 0.3251,
+       "ci95_equal_repo_weight": [
+        0.3088,
+        0.341
+       ],
+       "auc_all_pairs": 0.518,
+       "share_tied_pairs": 0.0399,
+       "auc_among_untied_pairs": 0.4365
+      }
+     },
+     "paired_differences": {
+      "area_score_minus_deployment_record": {
+       "diff": 0.0139,
+       "ci95": [
+        -0.0006,
+        0.0283
+       ],
+       "diff_equal_repo_weight": -0.0017,
+       "ci95_equal_repo_weight": [
+        -0.0148,
+        0.011
+       ]
+      }
+     }
+    },
+    "lane_E5_risk_plus_area_excess_vs_E5_risk": {
+     "pool_size": 151850,
+     "pool_share_of_test": 0.5934,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.1044,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27245,
+      "fail_rate_given_feedback": 0.0384,
+      "fail_rate_given_feedback_rest_of_test": 0.1162,
+      "feedback_rate": 0.5323,
+      "merge_rate": 0.865,
+      "share_of_all_test_failures_in_lane": 0.0842,
+      "n_repos": 1775,
+      "top1_repo_share": 0.0554,
+      "repos_holding_half_the_lane": 87,
+      "boundary_score": -0.3486,
+      "pool_prs_at_boundary_score": 4,
+      "lane_prs_at_boundary_score": 3
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 28090,
+      "fail_rate_given_feedback": 0.0418,
+      "fail_rate_given_feedback_rest_of_test": 0.1159,
+      "feedback_rate": 0.5488,
+      "merge_rate": 0.8749,
+      "share_of_all_test_failures_in_lane": 0.0944,
+      "n_repos": 1559,
+      "top1_repo_share": 0.059,
+      "repos_holding_half_the_lane": 78,
+      "boundary_score": -0.3603,
+      "pool_prs_at_boundary_score": 5,
+      "lane_prs_at_boundary_score": 4
+     },
+     "lane_overlap_share": 0.8876,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0034,
+      "ci95": [
+       -0.0052,
+       -0.0016
+      ],
+      "ci95_6dp": [
+       -0.005235,
+       -0.001626
+      ],
+      "share_of_replicates_ge_0": 0.0
+     },
+     "holds": true,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0034,
+      "ci95": [
+       -0.0052,
+       -0.0016
+      ],
+      "ci95_6dp": [
+       -0.005235,
+       -0.001625
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "lane_deployment_failure_rate_plus_area_excess_vs_deployment_failure_rate": {
+     "pool_size": 151850,
+     "pool_share_of_test": 0.5934,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.1044,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27678,
+      "fail_rate_given_feedback": 0.0363,
+      "fail_rate_given_feedback_rest_of_test": 0.1171,
+      "feedback_rate": 0.5408,
+      "merge_rate": 0.7807,
+      "share_of_all_test_failures_in_lane": 0.0809,
+      "n_repos": 2248,
+      "top1_repo_share": 0.1057,
+      "repos_holding_half_the_lane": 119,
+      "boundary_score": 0.0323,
+      "pool_prs_at_boundary_score": 2,
+      "lane_prs_at_boundary_score": 1
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 29022,
+      "fail_rate_given_feedback": 0.0374,
+      "fail_rate_given_feedback_rest_of_test": 0.1179,
+      "feedback_rate": 0.567,
+      "merge_rate": 0.7816,
+      "share_of_all_test_failures_in_lane": 0.0871,
+      "n_repos": 1788,
+      "top1_repo_share": 0.1592,
+      "repos_holding_half_the_lane": 76,
+      "boundary_score": 0.0286,
+      "pool_prs_at_boundary_score": 166,
+      "lane_prs_at_boundary_score": 104
+     },
+     "lane_overlap_share": 0.8451,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.001,
+      "ci95": [
+       -0.0028,
+       0.0008
+      ],
+      "ci95_6dp": [
+       -0.002849,
+       0.000797
+      ],
+      "share_of_replicates_ge_0": 0.136
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.001,
+      "ci95": [
+       -0.0028,
+       0.0008
+      ],
+      "ci95_6dp": [
+       -0.002799,
+       0.000829
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "lane_area_score_vs_deployment_failure_rate": {
+     "pool_size": 151850,
+     "pool_share_of_test": 0.5934,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.1044,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27683,
+      "fail_rate_given_feedback": 0.0364,
+      "fail_rate_given_feedback_rest_of_test": 0.1171,
+      "feedback_rate": 0.5409,
+      "merge_rate": 0.7847,
+      "share_of_all_test_failures_in_lane": 0.0809,
+      "n_repos": 2211,
+      "top1_repo_share": 0.1122,
+      "repos_holding_half_the_lane": 109,
+      "boundary_score": 0.036,
+      "pool_prs_at_boundary_score": 8,
+      "lane_prs_at_boundary_score": 7
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 29022,
+      "fail_rate_given_feedback": 0.0374,
+      "fail_rate_given_feedback_rest_of_test": 0.1179,
+      "feedback_rate": 0.567,
+      "merge_rate": 0.7816,
+      "share_of_all_test_failures_in_lane": 0.0871,
+      "n_repos": 1788,
+      "top1_repo_share": 0.1592,
+      "repos_holding_half_the_lane": 76,
+      "boundary_score": 0.0286,
+      "pool_prs_at_boundary_score": 166,
+      "lane_prs_at_boundary_score": 104
+     },
+     "lane_overlap_share": 0.8134,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.001,
+      "ci95": [
+       -0.0032,
+       0.0012
+      ],
+      "ci95_6dp": [
+       -0.003152,
+       0.001248
+      ],
+      "share_of_replicates_ge_0": 0.192
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0009,
+      "ci95": [
+       -0.0031,
+       0.0013
+      ],
+      "ci95_6dp": [
+       -0.003105,
+       0.001277
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    }
+   }
+  },
+  "addition_no_merge_commits": {
+   "what": "file lists rebuilt without merge commits (which import the base branch's changes into a PR's file list); top-level areas, records and size covariates recomputed",
+   "third": {
+    "H1_design": {
+     "n_prs": 50760,
+     "n_failures": 2264,
+     "n_repos_in_sample": 7793,
+     "n_repos_with_pairs": 681,
+     "n_pairs_capped": 32072,
+     "n_pairs_all": 365660,
+     "scores": {
+      "area_score": {
+       "auc": 0.4307,
+       "ci95": [
+        0.4063,
+        0.4556
+       ],
+       "ci95_lower_6dp": 0.406299,
+       "auc_equal_repo_weight": 0.3095,
+       "ci95_equal_repo_weight": [
+        0.2891,
+        0.3307
+       ],
+       "auc_all_pairs": 0.5041,
+       "share_tied_pairs": 0.0293,
+       "auc_among_untied_pairs": 0.4287
+      },
+      "repository_record": {
+       "auc": 0.3879,
+       "ci95": [
+        0.363,
+        0.4124
+       ],
+       "ci95_lower_6dp": 0.36296,
+       "auc_equal_repo_weight": 0.2619,
+       "ci95_equal_repo_weight": [
+        0.2434,
+        0.2817
+       ],
+       "auc_all_pairs": 0.4931,
+       "share_tied_pairs": 0.0371,
+       "auc_among_untied_pairs": 0.3836
+      }
+     },
+     "paired_differences": {
+      "area_score_minus_repository_record": {
+       "diff": 0.0428,
+       "ci95": [
+        0.0257,
+        0.0596
+       ],
+       "diff_equal_repo_weight": 0.0476,
+       "ci95_equal_repo_weight": [
+        0.0362,
+        0.0596
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 139470,
+     "pool_share_of_test": 0.545,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.0517,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 24503,
+      "fail_rate_given_feedback": 0.0191,
+      "fail_rate_given_feedback_rest_of_test": 0.0612,
+      "feedback_rate": 0.4788,
+      "merge_rate": 0.7856,
+      "share_of_all_test_failures_in_lane": 0.0974,
+      "n_repos": 1859,
+      "top1_repo_share": 0.146,
+      "repos_holding_half_the_lane": 89,
+      "boundary_score": 0.0053,
+      "pool_prs_at_boundary_score": 10,
+      "lane_prs_at_boundary_score": 1
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 24344,
+      "fail_rate_given_feedback": 0.0198,
+      "fail_rate_given_feedback_rest_of_test": 0.0609,
+      "feedback_rate": 0.4756,
+      "merge_rate": 0.7792,
+      "share_of_all_test_failures_in_lane": 0.1005,
+      "n_repos": 1434,
+      "top1_repo_share": 0.1644,
+      "repos_holding_half_the_lane": 71,
+      "boundary_score": 0.0106,
+      "pool_prs_at_boundary_score": 2964,
+      "lane_prs_at_boundary_score": 2747
+     },
+     "lane_overlap_share": 0.8561,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": -0.0007,
+      "ci95": [
+       -0.0024,
+       0.0005
+      ],
+      "ci95_6dp": [
+       -0.002356,
+       0.000538
+      ],
+      "share_of_replicates_ge_0": 0.129
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": -0.0006,
+      "ci95": [
+       -0.0022,
+       0.0006
+      ],
+      "ci95_6dp": [
+       -0.002209,
+       0.000626
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design": {
+     "n": 94158,
+     "n_events": 4781,
+     "n_repositories": 11236,
+     "n_informative_repositories": 1442,
+     "n_prs_in_informative_repositories": 55054,
+     "newton_iterations": 5,
+     "max_abs_score_at_estimate": 1.06314956838105e-12,
+     "loglik": -11189.203,
+     "coef": {
+      "z_score": {
+       "estimate": -0.237,
+       "odds_ratio": 0.789,
+       "ci95_cluster_bootstrap": [
+        -0.313,
+        -0.1711
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.312979,
+        -0.171063
+       ],
+       "se_cluster_robust": 0.0359,
+       "ci95_cluster_robust_normal": [
+        -0.3073,
+        -0.1667
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1418,
+       "odds_ratio": 1.1523,
+       "ci95_cluster_bootstrap": [
+        0.1114,
+        0.1748
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.111413,
+        0.174847
+       ],
+       "se_cluster_robust": 0.016,
+       "ci95_cluster_robust_normal": [
+        0.1104,
+        0.1731
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0535,
+       "odds_ratio": 1.055,
+       "ci95_cluster_bootstrap": [
+        -0.0098,
+        0.1221
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.009762,
+        0.122057
+       ],
+       "se_cluster_robust": 0.033,
+       "ci95_cluster_robust_normal": [
+        -0.0112,
+        0.1183
+       ],
+       "share_of_replicates_le_0": 0.0535
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.0618,
+      0.0931
+     ],
+     "holds": false
+    }
+   },
+   "other": {
+    "H1_design": {
+     "n_prs": 53788,
+     "n_failures": 3386,
+     "n_repos_in_sample": 8094,
+     "n_repos_with_pairs": 1026,
+     "n_pairs_capped": 43911,
+     "n_pairs_all": 475324,
+     "scores": {
+      "area_score": {
+       "auc": 0.4377,
+       "ci95": [
+        0.4178,
+        0.4568
+       ],
+       "ci95_lower_6dp": 0.41783,
+       "auc_equal_repo_weight": 0.3233,
+       "ci95_equal_repo_weight": [
+        0.3058,
+        0.3407
+       ],
+       "auc_all_pairs": 0.5116,
+       "share_tied_pairs": 0.0303,
+       "auc_among_untied_pairs": 0.4357
+      },
+      "repository_record": {
+       "auc": 0.3989,
+       "ci95": [
+        0.379,
+        0.4171
+       ],
+       "ci95_lower_6dp": 0.378994,
+       "auc_equal_repo_weight": 0.2784,
+       "ci95_equal_repo_weight": [
+        0.2626,
+        0.2944
+       ],
+       "auc_all_pairs": 0.495,
+       "share_tied_pairs": 0.0379,
+       "auc_among_untied_pairs": 0.3949
+      }
+     },
+     "paired_differences": {
+      "area_score_minus_repository_record": {
+       "diff": 0.0388,
+       "ci95": [
+        0.0257,
+        0.0531
+       ],
+       "diff_equal_repo_weight": 0.0449,
+       "ci95_equal_repo_weight": [
+        0.0357,
+        0.0551
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 143245,
+     "pool_share_of_test": 0.5598,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.08,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26310,
+      "fail_rate_given_feedback": 0.031,
+      "fail_rate_given_feedback_rest_of_test": 0.0954,
+      "feedback_rate": 0.5141,
+      "merge_rate": 0.7749,
+      "share_of_all_test_failures_in_lane": 0.1002,
+      "n_repos": 2172,
+      "top1_repo_share": 0.0566,
+      "repos_holding_half_the_lane": 134,
+      "boundary_score": 0.0236,
+      "pool_prs_at_boundary_score": 1,
+      "lane_prs_at_boundary_score": 1
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 26747,
+      "fail_rate_given_feedback": 0.03,
+      "fail_rate_given_feedback_rest_of_test": 0.0962,
+      "feedback_rate": 0.5226,
+      "merge_rate": 0.7745,
+      "share_of_all_test_failures_in_lane": 0.0985,
+      "n_repos": 1785,
+      "top1_repo_share": 0.1391,
+      "repos_holding_half_the_lane": 78,
+      "boundary_score": 0.0239,
+      "pool_prs_at_boundary_score": 4500,
+      "lane_prs_at_boundary_score": 703
+     },
+     "lane_overlap_share": 0.8534,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.001,
+      "ci95": [
+       -0.0004,
+       0.0024
+      ],
+      "ci95_6dp": [
+       -0.00044,
+       0.00237
+      ],
+      "share_of_replicates_ge_0": 0.916
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0008,
+      "ci95": [
+       -0.0006,
+       0.002
+      ],
+      "ci95_6dp": [
+       -0.000635,
+       0.002024
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    },
+    "H2_design": {
+     "n": 101645,
+     "n_events": 8114,
+     "n_repositories": 11672,
+     "n_informative_repositories": 2116,
+     "n_prs_in_informative_repositories": 68545,
+     "newton_iterations": 5,
+     "max_abs_score_at_estimate": 1.77280412572145e-12,
+     "loglik": -17438.409,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2717,
+       "odds_ratio": 0.7621,
+       "ci95_cluster_bootstrap": [
+        -0.3308,
+        -0.2185
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.330823,
+        -0.218486
+       ],
+       "se_cluster_robust": 0.0284,
+       "ci95_cluster_robust_normal": [
+        -0.3274,
+        -0.216
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1749,
+       "odds_ratio": 1.1912,
+       "ci95_cluster_bootstrap": [
+        0.1508,
+        0.2013
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.150818,
+        0.201322
+       ],
+       "se_cluster_robust": 0.0137,
+       "ci95_cluster_robust_normal": [
+        0.148,
+        0.2018
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.1033,
+       "odds_ratio": 1.1089,
+       "ci95_cluster_bootstrap": [
+        0.0528,
+        0.1528
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.052776,
+        0.152793
+       ],
+       "se_cluster_robust": 0.0264,
+       "ci95_cluster_robust_normal": [
+        0.0517,
+        0.155
+       ],
+       "share_of_replicates_le_0": 0.0
+      }
+     },
+     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "score_mean_sd_used_for_standardization": [
+      0.1009,
+      0.1278
+     ],
+     "holds": false
+    }
+   },
+   "any": {
+    "H1_design": {
+     "n_prs": 64016,
+     "n_failures": 5279,
+     "n_repos_in_sample": 8901,
+     "n_repos_with_pairs": 1326,
+     "n_pairs_capped": 58302,
+     "n_pairs_all": 1509317,
+     "scores": {
+      "area_score": {
+       "auc": 0.446,
+       "ci95": [
+        0.4291,
+        0.463
+       ],
+       "ci95_lower_6dp": 0.429074,
+       "auc_equal_repo_weight": 0.3222,
+       "ci95_equal_repo_weight": [
+        0.3061,
+        0.3375
+       ],
+       "auc_all_pairs": 0.5267,
+       "share_tied_pairs": 0.0304,
+       "auc_among_untied_pairs": 0.4443
+      },
+      "repository_record": {
+       "auc": 0.3993,
+       "ci95": [
+        0.3835,
+        0.4154
+       ],
+       "ci95_lower_6dp": 0.383485,
+       "auc_equal_repo_weight": 0.28,
+       "ci95_equal_repo_weight": [
+        0.265,
+        0.2946
+       ],
+       "auc_all_pairs": 0.5092,
+       "share_tied_pairs": 0.0385,
+       "auc_among_untied_pairs": 0.3953
+      }
+     },
+     "paired_differences": {
+      "area_score_minus_repository_record": {
+       "diff": 0.0467,
+       "ci95": [
+        0.0354,
+        0.0583
+       ],
+       "diff_equal_repo_weight": 0.0422,
+       "ci95_equal_repo_weight": [
+        0.0333,
+        0.051
+       ]
+      }
+     }
+    },
+    "H3_design": {
+     "pool_size": 165416,
+     "pool_share_of_test": 0.6464,
+     "lane_size": 51181,
+     "pool_fail_rate_given_feedback": 0.1031,
+     "lane_by_score": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 27303,
+      "fail_rate_given_feedback": 0.038,
+      "fail_rate_given_feedback_rest_of_test": 0.1163,
+      "feedback_rate": 0.5335,
+      "merge_rate": 0.7796,
+      "share_of_all_test_failures_in_lane": 0.0833,
+      "n_repos": 2385,
+      "top1_repo_share": 0.076,
+      "repos_holding_half_the_lane": 141,
+      "boundary_score": 0.0254,
+      "pool_prs_at_boundary_score": 965,
+      "lane_prs_at_boundary_score": 171
+     },
+     "lane_by_reference": {
+      "coverage": 0.2,
+      "n_prs": 51181,
+      "n_with_feedback": 28106,
+      "fail_rate_given_feedback": 0.0365,
+      "fail_rate_given_feedback_rest_of_test": 0.1174,
+      "feedback_rate": 0.5491,
+      "merge_rate": 0.7794,
+      "share_of_all_test_failures_in_lane": 0.0825,
+      "n_repos": 1898,
+      "top1_repo_share": 0.1506,
+      "repos_holding_half_the_lane": 80,
+      "boundary_score": 0.0264,
+      "pool_prs_at_boundary_score": 10,
+      "lane_prs_at_boundary_score": 4
+     },
+     "lane_overlap_share": 0.8379,
+     "failure_rate_difference_score_minus_reference": {
+      "diff": 0.0014,
+      "ci95": [
+       -0.0001,
+       0.0029
+      ],
+      "ci95_6dp": [
+       -0.000117,
+       0.002943
+      ],
+      "share_of_replicates_ge_0": 0.967
+     },
+     "holds": false,
+     "tie_robust_fractional_lanes": {
+      "diff": 0.0015,
+      "ci95": [
+       -0.0001,
+       0.0029
+      ],
+      "ci95_6dp": [
+       -9.7e-05,
+       0.00295
+      ],
+      "rule": "PRs tied at the boundary score share the remaining lane slots equally"
+     }
+    }
+   }
+  },
+  "not_run": {
+   "within_owner_lanes": "listed as exploratory in the pre-registration; not run in this script"
+  }
+ },
+ "summary": {
+  "third": {
+   "H1_auc": 0.4442,
+   "H1_ci95": [
+    0.418,
+    0.4704
+   ],
+   "H1_holds": false,
+   "H2_area_coef": -0.2756,
+   "H2_ci95": [
+    -0.3458,
+    -0.2153
+   ],
+   "H2_holds": false,
+   "H3_area_lane_fail_rate": 0.0186,
+   "H3_repo_lane_fail_rate": 0.0198,
+   "H3_diff": -0.0012,
+   "H3_ci95_6dp": [
+    -0.002753,
+    -3e-06
+   ],
+   "H3_holds": true,
+   "code_areas_carry_within_repository_signal (requires H1 and H2)": false,
+   "area_records_make_a_better_lane (requires H3)": true
+  },
+  "other": {
+   "H1_auc": 0.4422,
+   "H1_ci95": [
+    0.4199,
+    0.4642
+   ],
+   "H1_holds": false,
+   "H2_area_coef": -0.3071,
+   "H2_ci95": [
+    -0.3633,
+    -0.2521
+   ],
+   "H2_holds": false,
+   "H3_area_lane_fail_rate": 0.0313,
+   "H3_repo_lane_fail_rate": 0.03,
+   "H3_diff": 0.0013,
+   "H3_ci95_6dp": [
+    -9.8e-05,
+    0.002721
+   ],
+   "H3_holds": false,
+   "code_areas_carry_within_repository_signal (requires H1 and H2)": false,
+   "area_records_make_a_better_lane (requires H3)": false
+  },
+  "any": {
+   "H1_auc": 0.453,
+   "H1_ci95": [
+    0.4355,
+    0.4711
+   ],
+   "H1_holds": false,
+   "H2_area_coef": -0.2783,
+   "H2_ci95": [
+    -0.3322,
+    -0.2206
+   ],
+   "H2_holds": false,
+   "H3_area_lane_fail_rate": 0.0378,
+   "H3_repo_lane_fail_rate": 0.0365,
+   "H3_diff": 0.0013,
+   "H3_ci95_6dp": [
+    -0.000314,
+    0.002814
+   ],
+   "H3_holds": false,
+   "code_areas_carry_within_repository_signal (requires H1 and H2)": false,
+   "area_records_make_a_better_lane (requires H3)": false
+  }
+ },
+ "summary_exploratory": {
+  "third": {
+   "frozen_records_H1": {
+    "area_score_frozen": {
+     "auc": 0.4943,
+     "ci95": [
+      0.4772,
+      0.5104
+     ],
+     "auc_all_pairs": 0.4893
+    },
+    "depth2_score_frozen": {
+     "auc": 0.4947,
+     "ci95": [
+      0.4775,
+      0.5121
+     ],
+     "auc_all_pairs": 0.4972
+    },
+    "file_score_frozen": {
+     "auc": 0.5063,
+     "ci95": [
+      0.4955,
+      0.5174
+     ],
+     "auc_all_pairs": 0.5049
+    }
+   },
+   "depth2_H1": {
+    "auc": 0.4617,
+    "ci95": [
+     0.4321,
+     0.4904
+    ],
+    "auc_all_pairs": 0.4932
+   },
+   "depth2_H3": {
+    "lane": 0.0178,
+    "reference_lane": 0.0198,
+    "diff": -0.0021,
+    "ci95": [
+     -0.0039,
+     -0.0007
+    ]
+   },
+   "file_H1_on_H1_pairs": {
+    "auc": 0.4774,
+    "ci95": [
+     0.4504,
+     0.503
+    ],
+    "auc_all_pairs": 0.5166
+   },
+   "file_H3": {
+    "lane": 0.0202,
+    "reference_lane": 0.0198,
+    "diff": 0.0004,
+    "ci95": [
+     -0.0009,
+     0.0013
+    ]
+   },
+   "multi_area_prs_H1": {
+    "area_score_max": {
+     "auc": 0.4064,
+     "ci95": [
+      0.3874,
+      0.4259
+     ],
+     "auc_all_pairs": 0.5113
+    },
+    "area_score_mean": {
+     "auc": 0.3794,
+     "ci95": [
+      0.3603,
+      0.3973
+     ],
+     "auc_all_pairs": 0.4865
+    },
+    "repository_record": {
+     "auc": 0.3573,
+     "ci95": [
+      0.3383,
+      0.3745
+     ],
+     "auc_all_pairs": 0.4876
+    }
+   },
+   "deployment_record_H1_on_H1_pairs": {
+    "auc": 0.418,
+    "ci95": [
+     0.392,
+     0.4457
+    ],
+    "auc_all_pairs": 0.4986
+   },
+   "lane_E5_risk_plus_area_excess_vs_E5_risk": {
+    "lane": 0.0215,
+    "reference_lane": 0.024,
+    "diff": -0.0025,
+    "ci95": [
+     -0.0036,
+     -0.0014
+    ]
+   },
+   "lane_deployment_failure_rate_plus_area_excess_vs_deployment_failure_rate": {
+    "lane": 0.0189,
+    "reference_lane": 0.0199,
+    "diff": -0.001,
+    "ci95": [
+     -0.0024,
+     0.0002
+    ]
+   },
+   "no_merge_commits_H1": {
+    "auc": 0.4307,
+    "ci95": [
+     0.4063,
+     0.4556
+    ],
+    "auc_all_pairs": 0.5041
+   },
+   "no_merge_commits_H3": {
+    "lane": 0.0191,
+    "reference_lane": 0.0198,
+    "diff": -0.0007,
+    "ci95": [
+     -0.0024,
+     0.0005
+    ]
+   },
+   "placebo_H1": {
+    "repo_and_area_count": {
+     "observed_auc": 0.4442,
+     "placebo_auc_mean": 0.4261,
+     "share_of_placebos_at_or_above_observed": 0.01
+    },
+    "repo_area_count_and_month": {
+     "observed_auc": 0.4442,
+     "placebo_auc_mean": 0.4257,
+     "share_of_placebos_at_or_above_observed": 0.0
+    }
+   },
+   "frozen_records_H2": {
+    "coef": -0.01,
+    "ci95": [
+     -0.1327,
+     0.1012
+    ]
+   },
+   "depth2_H2": {
+    "coef": -0.2612,
+    "ci95": [
+     -0.3246,
+     -0.2034
+    ]
+   },
+   "file_H2": {
+    "coef": -0.1989,
+    "ci95": [
+     -0.2618,
+     -0.1467
+    ]
+   },
+   "H2_with_deployment_record": {
+    "area": {
+     "coef": -0.2123,
+     "ci95": [
+      -0.3106,
+      -0.1164
+     ]
+    },
+    "deployment": {
+     "coef": -0.093,
+     "ci95": [
+      -0.2225,
+      0.0229
+     ]
+    }
+   },
+   "no_merge_commits_H2": {
+    "coef": -0.237,
+    "ci95": [
+     -0.313,
+     -0.1711
+    ]
+   }
+  },
+  "other": {
+   "frozen_records_H1": {
+    "area_score_frozen": {
+     "auc": 0.4995,
+     "ci95": [
+      0.4858,
+      0.5137
+     ],
+     "auc_all_pairs": 0.4999
+    },
+    "depth2_score_frozen": {
+     "auc": 0.4996,
+     "ci95": [
+      0.4844,
+      0.5146
+     ],
+     "auc_all_pairs": 0.5148
+    },
+    "file_score_frozen": {
+     "auc": 0.5127,
+     "ci95": [
+      0.5032,
+      0.5226
+     ],
+     "auc_all_pairs": 0.5129
+    }
+   },
+   "depth2_H1": {
+    "auc": 0.469,
+    "ci95": [
+     0.4434,
+     0.493
+    ],
+    "auc_all_pairs": 0.4984
+   },
+   "depth2_H3": {
+    "lane": 0.0316,
+    "reference_lane": 0.03,
+    "diff": 0.0017,
+    "ci95": [
+     0.0001,
+     0.0031
+    ]
+   },
+   "file_H1_on_H1_pairs": {
+    "auc": 0.4938,
+    "ci95": [
+     0.4739,
+     0.5134
+    ],
+    "auc_all_pairs": 0.5325
+   },
+   "file_H3": {
+    "lane": 0.0315,
+    "reference_lane": 0.03,
+    "diff": 0.0015,
+    "ci95": [
+     0.0,
+     0.0028
+    ]
+   },
+   "multi_area_prs_H1": {
+    "area_score_max": {
+     "auc": 0.4327,
+     "ci95": [
+      0.4181,
+      0.447
+     ],
+     "auc_all_pairs": 0.5739
+    },
+    "area_score_mean": {
+     "auc": 0.4057,
+     "ci95": [
+      0.3918,
+      0.4189
+     ],
+     "auc_all_pairs": 0.5503
+    },
+    "repository_record": {
+     "auc": 0.3801,
+     "ci95": [
+      0.3657,
+      0.3942
+     ],
+     "auc_all_pairs": 0.4927
+    }
+   },
+   "deployment_record_H1_on_H1_pairs": {
+    "auc": 0.438,
+    "ci95": [
+     0.4152,
+     0.4597
+    ],
+    "auc_all_pairs": 0.5035
+   },
+   "lane_E5_risk_plus_area_excess_vs_E5_risk": {
+    "lane": 0.0313,
+    "reference_lane": 0.0342,
+    "diff": -0.0029,
+    "ci95": [
+     -0.0046,
+     -0.001
+    ]
+   },
+   "lane_deployment_failure_rate_plus_area_excess_vs_deployment_failure_rate": {
+    "lane": 0.0293,
+    "reference_lane": 0.0296,
+    "diff": -0.0003,
+    "ci95": [
+     -0.0021,
+     0.0017
+    ]
+   },
+   "no_merge_commits_H1": {
+    "auc": 0.4377,
+    "ci95": [
+     0.4178,
+     0.4568
+    ],
+    "auc_all_pairs": 0.5116
+   },
+   "no_merge_commits_H3": {
+    "lane": 0.031,
+    "reference_lane": 0.03,
+    "diff": 0.001,
+    "ci95": [
+     -0.0004,
+     0.0024
+    ]
+   },
+   "placebo_H1": {
+    "repo_and_area_count": {
+     "observed_auc": 0.4422,
+     "placebo_auc_mean": 0.4298,
+     "share_of_placebos_at_or_above_observed": 0.03
+    },
+    "repo_area_count_and_month": {
+     "observed_auc": 0.4422,
+     "placebo_auc_mean": 0.4306,
+     "share_of_placebos_at_or_above_observed": 0.0
+    }
+   },
+   "frozen_records_H2": {
+    "coef": 0.1129,
+    "ci95": [
+     -0.0238,
+     0.2656
+    ]
+   },
+   "depth2_H2": {
+    "coef": -0.2746,
+    "ci95": [
+     -0.3277,
+     -0.2224
+    ]
+   },
+   "file_H2": {
+    "coef": -0.1964,
+    "ci95": [
+     -0.2488,
+     -0.1446
+    ]
+   },
+   "H2_with_deployment_record": {
+    "area": {
+     "coef": -0.2153,
+     "ci95": [
+      -0.287,
+      -0.1408
+     ]
+    },
+    "deployment": {
+     "coef": -0.143,
+     "ci95": [
+      -0.2301,
+      -0.0692
+     ]
+    }
+   },
+   "no_merge_commits_H2": {
+    "coef": -0.2717,
+    "ci95": [
+     -0.3308,
+     -0.2185
+    ]
+   }
+  },
+  "any": {
+   "frozen_records_H1": {
+    "area_score_frozen": {
+     "auc": 0.5048,
+     "ci95": [
+      0.4929,
+      0.5165
+     ],
+     "auc_all_pairs": 0.5015
+    },
+    "depth2_score_frozen": {
+     "auc": 0.5082,
+     "ci95": [
+      0.4957,
+      0.5204
+     ],
+     "auc_all_pairs": 0.5065
+    },
+    "file_score_frozen": {
+     "auc": 0.5091,
+     "ci95": [
+      0.5012,
+      0.5173
+     ],
+     "auc_all_pairs": 0.5035
+    }
+   },
+   "depth2_H1": {
+    "auc": 0.4731,
+    "ci95": [
+     0.4528,
+     0.4933
+    ],
+    "auc_all_pairs": 0.5035
+   },
+   "depth2_H3": {
+    "lane": 0.0376,
+    "reference_lane": 0.0365,
+    "diff": 0.0011,
+    "ci95": [
+     -0.0006,
+     0.0025
+    ]
+   },
+   "file_H1_on_H1_pairs": {
+    "auc": 0.4912,
+    "ci95": [
+     0.4738,
+     0.5083
+    ],
+    "auc_all_pairs": 0.5258
+   },
+   "file_H3": {
+    "lane": 0.0396,
+    "reference_lane": 0.0365,
+    "diff": 0.0031,
+    "ci95": [
+     0.0006,
+     0.0051
+    ]
+   },
+   "multi_area_prs_H1": {
+    "area_score_max": {
+     "auc": 0.4372,
+     "ci95": [
+      0.425,
+      0.4492
+     ],
+     "auc_all_pairs": 0.5486
+    },
+    "area_score_mean": {
+     "auc": 0.4164,
+     "ci95": [
+      0.4048,
+      0.4279
+     ],
+     "auc_all_pairs": 0.5355
+    },
+    "repository_record": {
+     "auc": 0.3887,
+     "ci95": [
+      0.3769,
+      0.3993
+     ],
+     "auc_all_pairs": 0.4989
+    }
+   },
+   "deployment_record_H1_on_H1_pairs": {
+    "auc": 0.4391,
+    "ci95": [
+     0.42,
+     0.4568
+    ],
+    "auc_all_pairs": 0.518
+   },
+   "lane_E5_risk_plus_area_excess_vs_E5_risk": {
+    "lane": 0.0384,
+    "reference_lane": 0.0418,
+    "diff": -0.0034,
+    "ci95": [
+     -0.0052,
+     -0.0016
+    ]
+   },
+   "lane_deployment_failure_rate_plus_area_excess_vs_deployment_failure_rate": {
+    "lane": 0.0363,
+    "reference_lane": 0.0374,
+    "diff": -0.001,
+    "ci95": [
+     -0.0028,
+     0.0008
+    ]
+   },
+   "no_merge_commits_H1": {
+    "auc": 0.446,
+    "ci95": [
+     0.4291,
+     0.463
+    ],
+    "auc_all_pairs": 0.5267
+   },
+   "no_merge_commits_H3": {
+    "lane": 0.038,
+    "reference_lane": 0.0365,
+    "diff": 0.0014,
+    "ci95": [
+     -0.0001,
+     0.0029
+    ]
+   }
+  }
+ },
+ "deviations_and_implementation_notes": [
+  "Amendment 1 (E7_PREREG.md) makes 'other' co-primary; 'third' is still reported first and the decision is stated for each label. Timing disclosure: this analysis computed preliminary H1-H3 numbers in a scratch session at about 22:21-22:24 UTC on 2026-12-09, a few minutes before the amendment was committed (22:25:33 UTC; the amendment text says about 22:35). Those numbers were not shared with the session that wrote the amendment, whose stated basis is the blind label check.",
+  "PRs without changed files: 9,517 of 332,406 closed PRs (2.9%) and 7,727 of 255,907 test PRs have commit rows but no changed file (almost all have only an empty planning commit). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area: they are outside H1 by definition, excluded from H2 (test PRs with feedback dropped: third 1,161, other 1,424, any 1,470), and kept in H3's pool with the area score set to the repository record (no area history inherits the repository rate).",
+  "H2 bootstrap: replicate estimates are one Newton step from the full-sample estimate, using exact per-repository scores and Hessians weighted by each replicate's repository multiplicities (a linearized repository-cluster bootstrap). Fully iterated exact refits of all 2,000 replicates were not feasible: one exact pass over 2,000 replicates takes several minutes for the third-party label and about four times longer for the original label (the largest repository holds 1,683 test PRs with third-party feedback). For the primary labels 100 random replicates were refit exactly to convergence (validation_of_one_step_bootstrap); a cluster-robust sandwich SE is reported alongside.",
+  "Operational definitions the pre-registration left open: lines changed = additions + deletions summed over all commit-file rows of the PR (churn across commits, including merge commits, which the registered union over commits keeps); files changed = distinct file names; depth-2 area = the file's directory truncated at two levels ('a/c.py' -> 'a'); the global rate that smooths the repository record = failures / feedback over all 332,406 closed PRs on the same label, as in track_record.py and E5; the H2 area score is standardized over the H2 sample and the standardization is held fixed in bootstrap replicates.",
+  "H1 pairs: numpy default_rng(0), repositories in sorted URL order, PRs ordered by id, sampled without replacement from all failure x non-failure pairs of a repository when there are more than 200. The bootstrap resamples the repositories that contribute pairs (B=2000, seed 0). The equal-repository-weight AUC uses all pairs of each repository.",
+  "H3 lanes take the lowest scores by a stable sort in e4_features row order (E5's convention). The repository record has large tie blocks at the lane boundary, so a tie-robust variant (tied PRs share the remaining slots equally) and the result under 20 other bootstrap seeds are reported for the primary labels. The bootstrap resamples all test repositories (B=2000, seed 0), as in E5.",
+  "The pre-registration's PR-shape note says 39% of PRs touch a single top-level directory. Under the registered definition (root files form one area '<root>') the share is 49.0% of closed PRs with changed files; counting each root file as its own directory gives 47.4%. The 39% figure could not be reproduced; the medians (4 files, 2 top-level areas) are.",
+  "Within-owner lanes, listed as exploratory in the pre-registration, were not run."
+ ],
+ "runtime_seconds": 974.2
+}

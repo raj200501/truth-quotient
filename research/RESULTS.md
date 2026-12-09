@@ -26,12 +26,21 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%.
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
-5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
-   human-reported failures (+1.8pp, repo fixed effects). Blind labels on PRs that drew human feedback show 22.6% vs 14.2%.
-   Among assured PRs that drew feedback, 11.4% get feedback that directly contradicts the claim; that is at least 5.5% of
-   all assured PRs.
-6. **Track records are actionable.** Reviewing the riskiest 20% of agent PRs by deployment track record catches 44% of
-   human-reported failures, 2.2x random. Reviewing by the agent's own assurances catches fewer than random (15%).
+5. **The same gap shows up in production.**
+   - In 145k real agent PRs, "tests pass / verified" claims go with more human-reported failures, not fewer: +1.8pp
+     with repository fixed effects, and +2.1pp on the most precise failure label (base 8.4%). On third-party reports
+     alone the effect shrinks to +0.2–0.5pp.
+   - Blind labels on PRs that drew human feedback show defects in 22.6% of assured PRs vs 14.2% of unassured ones.
+   - Among assured PRs that drew feedback, 11.4% get feedback that directly contradicts the claim. That is at least
+     5.5% of all assured PRs.
+   - Who reports a failure matters. Comments posted by the PR's own account are mostly automated status messages (73%
+     AI- or automation-written; 17% genuine problem reports). Comments addressed to the agent ("@copilot the tests
+     fail") are 86% genuine.
+6. **Track records route review attention, mostly by choosing where to look.**
+   - Across all organisations, the riskiest 20% of agent PRs by deployment record hold 44–46% of human-reported
+     failures on every label, 2.2x random.
+   - Inside one organisation that falls to 24% (1.2x), and inside one repository to chance.
+   - Reviewing by the agent's own assurances catches fewer than random.
 7. **Outcome rates are a property of where agents work. They are learned fast, and they drift.**
    - About a third of the variance in failure-report rates is shared by all agents in a repository, against about 6%
      shared by the same agent product across repositories (E4). Whether that is the reviewers or the code, the data
@@ -41,11 +50,13 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      from one repository and a stale comparator.
    - Product-level changes are real: Codex's failure-report rate roughly doubled across 700+ repositories in Feb–Mar
      2026. A product's record from other repositories over the last 30 days caught it; a cumulative record did not.
-8. **A track record can set an agent's autonomy limit.** A fast lane of the 20% of agent PRs with the best deployment
-   records fails 4.2% of the time, against 9.9% overall. It carries 9% of all human-reported failures, where a random
-   lane of that size would carry 20% (E5). A random lane drawn from the same deployments is not safer, so the content of
-   the record does the work. A lane built on the product's reputation does no better than random; one built on the
-   agent's own claims does worse.
+8. **A record can set a fast lane, by picking low-failure repositories. Running the lane live needs a control loop.**
+   - **Offline (E5).** The 20% of agent PRs with the best records fail 4.2% of the time, against 9.9% overall (3.4% vs
+     7.9% on the most precise label).
+     - A repository's own record picks the same lane, and within a repository lane PRs are no safer.
+     - A multi-repository "fleet" owner gets a lane 17–30% safer than its own base, by choosing among its
+       repositories.
+     - Lanes built on the agent's own claims are worse than random.
    - Run live (E6), the lane drifts. Set once and left alone, a lane sized for a 2.5% target ran at 3.4%: it went
      blind, late entrants were riskier, and one product's failure rate tripled.
    - A controller that re-certifies every two weeks against 10% random audits did not catch the drift. It locked itself
@@ -54,8 +65,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    - Certifying autonomy under drift is the open problem. Bounding escapes per 1,000 PRs instead of the lane's failure
      rate removes the lock-out on development data; it is untested out of sample.
 
-The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
-say or how their work reads.
+The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
+current, not from what agents say or how their work reads.
 
 ---
 
@@ -269,7 +280,21 @@ error is the gap that only downstream outcomes close.
 | Disclosure of a limitation → merged | -3.5pp (CI -4.7 to -2.3). Disclosure is the informative signal |
 | Share of descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 24% / 15% / 6% |
 
-Blind validation (`validate_annotations.py`):
+**Which human comments count as failure reports** (`clean_label.py`, `label_blind_check.py`,
+`robustness_claims_routing.py`; independent check `audits/claims_routing_verify.md`):
+- **The original label.** It counted every non-bot human comment, including comments posted by the PR's own account.
+- **A blind check.** 270 flagged comments were labelled without their category being shown:
+  - Comments posted by the PR's own account are 73% AI- or automation-written, and only 17% report a genuine problem.
+  - Comments addressed to the agent ("@copilot the tests are failing") are 93% human-written and 86% genuine.
+  - All other comments are 52% genuine.
+- **The most precise label** (`other`) drops the PR's own account and keeps comments addressed to the agent. About 67%
+  of what it flags is genuine, against about 50% for the original label.
+- **Assurance on that label.** The assurance effect is slightly larger: **+2.1pp** [+1.6, +2.7], on a base of 8.4%.
+  On third-party reports alone it shrinks to +0.2 to +0.5pp on a base of 5.3%, depending on how feedback volume is
+  controlled. It is smaller, not zero.
+- **Not PR size.** Assured PRs are larger, but controlling for files and lines changed leaves the effect at +1.8pp.
+
+Blind validation (`validate_annotations.py`, original label definition):
 - **Sample:** n=400 closed PRs that received human feedback, stratified and re-weighted to that population. All rates
   below are conditional on the PR drawing human feedback, which 48% of closed assured PRs do.
 - **Regex vs blind labels:** the regex assurance flag has precision 0.84 [0.78, 0.91] and recall 0.79 [0.70, 0.87]. The
@@ -312,9 +337,10 @@ Blind validation (`validate_annotations.py`):
 - Track records rank deployments, not PRs: within one repository they don't rank individual PRs (within-repo AUC
   ≈ 0.50). PR-level triage needs PR-level evidence: AI review 0.74 (D5), cross-system agreement 0.61 (D6).
 
-### E3. What a track record is worth to reviewers (`triage_value.py`)
-Test-period agent PRs that drew human feedback: n=94,243, of which 9,746 (10.3%) have
-human-reported failures. PRs are sorted by predicted risk using only information available when each PR was opened.
+### E3. What a track record is worth to reviewers (`triage_value.py`; label and unit rerun `robustness_claims_routing.py`, independent check `audits/claims_routing_verify.md`)
+Test-period agent PRs that drew human feedback: n=94,243, of which 9,746 (10.3%) have human-reported failures. PRs are
+sorted by predicted risk using only information available when each PR was opened.
+
 | Review policy | Failures caught reviewing the riskiest 10% / 20% / 30% / 50% of agent PRs |
 |---|---|
 | Random | 10% / 20% / 30% / 50% |
@@ -322,8 +348,23 @@ human-reported failures. PRs are sorted by predicted risk using only information
 | **Deployment track record** | **25% / 44% / 59% / 78%** |
 | Track record + claims | 26% / 45% / 60% / 79% |
 
-Routing review attention by outcome-linked track record finds 2.2x as many failures as random review in the same budget
-(top 20%). Routing by the agent's own assurances finds fewer than random.
+**Most of the gain comes from deciding which organisations and repositories to look at.** For each label, the share of
+failures caught in the riskiest 20% of PRs:
+
+| Riskiest 20% by deployment record | Original label | Most precise label (`other`) | Third-party only |
+|---|---|---|---|
+| Ranked across the whole population | 44% | 46% | 46% |
+| Ranked inside one owner (organisation or account; owners with ≥2 deployments and ≥5 failures) | 24% | 24% | 25% |
+| Ranked inside one repository | 19% | 18% | 18% |
+
+- **Across the whole population**, routing by outcome record finds 2.2x as many failures as random review in the same
+  budget. Routing by the agent's own assurances finds fewer than random on every label.
+- **Inside one organisation**, which is what a single customer can do, the record finds 1.2x random. Inside one
+  repository it finds no more than random.
+- **The PR description looks better inside an owner, but it is not.** Ranking by the PR description catches 29% / 32%
+  / 23% within an owner. Its edge comes from review volume: long descriptions draw more comments, and so more chances
+  of a flagged one. Per unit of review, neither the description nor the record enriches failures. Within strata of
+  equal comment counts, the record ranks slightly better.
 
 ### E4. Where outcome rates live, how fast they are learned, whether a new repo starts warm (`local_reliability.py`; audit `audits/E4_skeptic.md`)
 Same data and leakage rules as E2: 332k closed PRs, 28k deployments, 22k repos and 16k owners (orgs or user accounts).
@@ -394,45 +435,63 @@ Implications:
 3. A new repository in a known org inherits both merge and failure priors from the org.
 4. E4 does not show that choosing among several agents in one repo needs local failure history.
 
-### E5. Autonomy limits: which agent PRs can skip deep review? (`autonomy_limits.py`)
+### E5. Autonomy limits: which agent PRs can skip deep review? (`autonomy_limits.py`; audits `audits/E5_replication.md`, `audits/E5_skeptic.md`; label rerun `robustness_lanes.py`, independent check `audits/lanes_verify.md`)
 E3 asks where to spend review. E5 asks the inverse question a team actually has to answer before it lets agents
-auto-merge: which PRs can go through a lighter, fast lane? Same data and leakage rules: every signal uses only PRs that
-closed before the PR opened. Thresholds are fixed, not fit. Evaluation covers 255,907 PRs opened after 2025-10-01 (125,338
-drew human feedback; 9.9% of those carry a human-reported failure; 74.5% of all PRs merged).
+auto-merge: which PRs can go through a lighter, fast lane? The data and leakage rules are the same: every signal uses
+only PRs that closed before the PR opened. Thresholds are fixed, not fit.
 
-| Fast lane, 20% of all agent PRs | Failure rate in lane (PRs with feedback) | Merge rate in lane | Share of all reported failures that land in the lane |
+Evaluation covers 255,907 PRs opened after 2025-10-01. Of these, 125,338 drew human feedback, and 9.9% of those carry a
+human-reported failure (7.9% on the most precise label, 5.0% on third-party reports only). 74.5% of all PRs merged.
+Every record is rebuilt on the label it is scored on. Random comparators are expectations over 2,000 draws.
+
+| Fast lane, 20% of all agent PRs | Failure rate in lane, PRs with feedback (original / most precise / third-party label) | Merge rate (original) | Share of reported failures in the lane (original) |
 |---|---|---|---|
-| Random | 10.1% | 74.7% | 20% |
-| **Deployment record** (this agent in this repo, at least 5 prior PRs with feedback) | **4.2%** | **87.5%** | **9.4%** [7.5%, 11.6%] |
-| Random lane inside that same eligible pool (history, no record content) | 10.1% | 75.7% | 23.7% |
-| Product record (the agent product across all repos) | 10.0% | 77.1% | 16.7% |
-| The agent's own claim ("tests pass" / "verified") | 12.5% | 76.2% | 27.5% |
+| Random | 9.9% / 7.9% / 5.0% | 74.5% | 20% |
+| **Deployment record** (this agent in this repo, at least 5 prior PRs with feedback) | **4.2% / 3.4% / 2.4%** | 87.5% | 9.4% [7.5, 11.6] |
+| **Repository record** (all agents' PRs in this repo) | **4.2% / 3.5% / 2.4%** | 87.1% | 8.9% |
+| Owner record (all agents in all of the owner's repos) | 4.4% / 3.6% / 2.5% | 87.1% | 8.9% |
+| Random lane inside the deployment record's eligible pool | 10.4% / 8.1% / 5.2% | 75.5% | 24.4% |
+| Product record (the agent product across all repos) | 10.0% / 5.5% / 5.3% | 77.1% | 16.7% |
+| The agent's own claim ("tests pass" / "verified") | 12.8% / 10.2% / 6.3% | 76.2% | 28.2% |
 
-- **The record's content does the work, not the existence of a history.** A random lane drawn from deployments with
-  enough history is as risky as the whole population (10–11% at every coverage and threshold). Ranking that same pool by
-  its record cuts the failure rate to 3.6% (10% coverage), 4.2% (20%) and 4.8% (30%). Inside the pool the record ranks
-  failures at AUC 0.69 and merges at 0.69.
-- **It holds at every setting tested.** Minimum history of 5, 10 or 20 PRs gives 3.6–3.8% at 10% coverage and
-  4.2–4.5% at 20%. At 40% coverage the lane still runs at 6.3%.
-- **Product reputation is worth nothing here, and trusting the agent's word is worse than nothing.** A lane built on
-  the product's overall record performs like a random lane at every coverage (9.8–10.8%). A lane built on the agent's
-  own assurances is riskier than random (12.5–13.1%) and, at about 40% coverage, would carry 56% of all failures.
-- **It is not a censoring artifact.** Failure is observed only when a human leaves feedback, so a lane that drew less
-  feedback would look safer than it is. The deployment-record lane drew more feedback than the rest (55% vs 48%).
-  Rerunning every policy only on PRs that drew feedback gives the same result (4.2% vs 11.4% at 20%).
-- **It is not a few safe repos.** The 20% lane spans 1,559 repos, 1,669 deployments and all 6 agent products. The
-  largest single repo is 5.9% of the lane. The 95% interval comes from a bootstrap clustered by repository.
+- **The lane selects low-failure repositories, not safer agents or safer PRs.**
+  - A repository's record, built from every agent's PRs, picks the same lane as the deployment record. The difference
+    is −0.02pp [−0.24, +0.18].
+  - More than all of the lane's failure gap lies between repositories.
+  - Within a repository, lane PRs fail slightly *more* often than that repository's other PRs: +0.9pp [+0.2, +1.8] on
+    the original label, +0.5pp (n.s.) on the most precise label and +0.8pp on third-party reports.
+  - With every repository weighted equally, the lane is no safer than the rest (8.2% vs 8.1%).
+  - Half of the lane comes from 78 repositories, an effective number of 128.
+- **For a single customer, the gain is choosing where to allow auto-merge.**
+  - **Typical owners gain nothing.** An owner with two or more deployments that builds a lane from its own PRs gets no
+    safer lane than its own base. The ratios are 1.05 / 0.99 / 0.97 on the three labels.
+  - **"Fleet" owners gain 17–30%.** These are 245 owners with two or more agent products and five or more
+    repositories. Their lanes run 17–30% below their own base (0.83 / 0.75 / 0.70).
+  - **That gain comes from choosing among their repositories.** Against each lane PR's own repository, the lane is
+    6–11% worse. On the original and most precise labels the gain is within what the owner's product-by-month mix
+    explains.
+- **Trusting the agent's word is worse than random, on every label.** A lane built from the agent's own assurances is
+  riskier than a random one: 12.8% vs 9.9% on the original label.
+- **Product reputation does little.** On the original label a product-record lane performs like a random lane.
+- **It is not a censoring artifact.** Lane PRs draw human text comments less often than other PRs (29% vs 35%), so this
+  was checked directly. Among PRs that drew a text comment, the lane still fails less: 7.2% vs 14.5% for a random lane
+  from the same pool.
+- **It holds at every setting tested.** The lane runs at 3.6%, 4.2% and 4.8% failure at 10%, 20% and 30% coverage.
+  Minimum histories of 5, 10 or 20 PRs give the same picture. Without the top 1% highest-volume deployments, it runs at
+  4.9% against 9.5%.
 
 Limits:
 - This is an offline policy evaluation on PRs that were all reviewed normally. If review really were lighter, behavior
-  could change: agents, operators or reviewers might adapt. A live pilot with random audit sentinels (see
-  `rare_event_assurance/`) is the test that settles it.
+  could change: agents, operators or reviewers might adapt. A live pilot with random audit sentinels is the test that
+  settles it (E6 and E6b replay it).
 - "Failure" means a human said so. Silent defects merged without comment count as non-failures in every lane alike.
 
-Implication: an outcome record can set an autonomy limit, i.e. a credit limit for an agent. A deployment's record
-fast-tracks a fifth of its PRs at less than half the baseline failure rate, carrying under half the failures a random
-lane of that size would carry. Neither of the signals the market uses today does this. Product leaderboards perform like
-a coin flip here, and agent self-reports are worse. E6 tests what happens when the lane runs live.
+Implication: an outcome record can set a fast lane, but what it identifies is a low-failure environment. That means
+repositories whose agent PRs rarely draw failure reports, because of the code or because of the reviewers.
+- This helps a multi-repository organisation decide where auto-merge can run.
+- It does not show that the record picks safer agents or safer PRs.
+- Product leaderboards perform like a coin flip here, and agent self-reports are worse.
+- E6 and E6b test what happens when the lane runs live.
 
 ### E6. Running the fast lane live: drift, random audits and the price of certification (`certified_autonomy.py`; audit `audits/E6_skeptic.md`)
 E5 had every label in view. A live fast lane removes the labels it needs: PRs that skip review stop producing review

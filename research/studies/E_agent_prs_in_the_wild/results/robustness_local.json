@@ -62,7 +62,52 @@
     "test_period_failure_rate_given_feedback": 0.0504,
     "test_period_prs_with_feedback": 95344
    }
-  }
+  },
+  "by_product": {
+   "Claude_Code": {
+    "n_prs": 157087,
+    "share_opened_by_a_bot_account": 0.022,
+    "failure_rate_given_feedback_any": 0.0952,
+    "failure_rate_given_feedback_other": 0.0602,
+    "failure_rate_given_feedback_third": 0.0589
+   },
+   "Copilot": {
+    "n_prs": 90728,
+    "share_opened_by_a_bot_account": 1.0,
+    "failure_rate_given_feedback_any": 0.1138,
+    "failure_rate_given_feedback_other": 0.1138,
+    "failure_rate_given_feedback_third": 0.0465
+   },
+   "Cursor": {
+    "n_prs": 11685,
+    "share_opened_by_a_bot_account": 0.0731,
+    "failure_rate_given_feedback_any": 0.0546,
+    "failure_rate_given_feedback_other": 0.0303,
+    "failure_rate_given_feedback_third": 0.0301
+   },
+   "Devin": {
+    "n_prs": 10650,
+    "share_opened_by_a_bot_account": 1.0,
+    "failure_rate_given_feedback_any": 0.0476,
+    "failure_rate_given_feedback_other": 0.0476,
+    "failure_rate_given_feedback_third": 0.0459
+   },
+   "Google_Jules": {
+    "n_prs": 3236,
+    "share_opened_by_a_bot_account": 1.0,
+    "failure_rate_given_feedback_any": 0.0734,
+    "failure_rate_given_feedback_other": 0.0734,
+    "failure_rate_given_feedback_third": 0.0501
+   },
+   "OpenAI_Codex": {
+    "n_prs": 59020,
+    "share_opened_by_a_bot_account": 0.0003,
+    "failure_rate_given_feedback_any": 0.1246,
+    "failure_rate_given_feedback_other": 0.0684,
+    "failure_rate_given_feedback_third": 0.0678
+   }
+  },
+  "by_product_note": "'other' drops comments written by the PR's own user account. PRs of Copilot, Devin, Google_Jules are opened by bot accounts, so their operators' comments on the PR stay in; most PRs of Claude_Code, Cursor, OpenAI_Codex are opened under a non-bot account, whose own comments drop out. 'third' also drops comments addressed to a coding agent."
  },
  "reproduction": {
   "records_rebuilt_on_any_equal_cached_e4_features": true,
@@ -153,13 +198,14 @@
   "Labels: on the blind check, the share of failure-flagged items that report a problem with the PR is about 50% (any), 67% (other) and 52% (third); comments addressed to an agent report one 86% of the time. So 'other' is the most precise label, and 'third' mainly tests independence from the operator-agent loop.",
   "Reproduction: on the original label, the records rebuilt here reproduce all 274 values in local_reliability.json exactly.",
   "A. Share of deployment failure-rate variance shared by products in the same repo (ICC): any 0.325 [0.205, 0.436]; other 0.235 [0.079, 0.388]; third 0.341 [0.201, 0.498]. Shared by the same product across repos: any 0.065 [0.046, 0.089]; other 0.156 [0.122, 0.196]; third 0.004 [0.000, 0.020]. The repo share exceeds the product share (95% CI of the difference above 0) on: any, third; not on: other.",
+  "Labels by product: from 'any' to 'other' the failure rate given feedback moves Claude_Code 0.095 to 0.060, Cursor 0.055 to 0.030, OpenAI_Codex 0.125 to 0.068 for products whose PRs are mostly opened under a non-bot account, and Copilot 0.114 to 0.114, Devin 0.048 to 0.048, Google_Jules 0.073 to 0.073 for products whose PRs are opened by a bot account (there the operator's comments are not the PR author's and stay in). Product rates span 0.048-0.125 on 'any', 0.030-0.114 on 'other' and 0.030-0.068 on 'third'. Cross-product comparisons on 'other' therefore apply different label rules to different products.",
   "B. Fleet test, failure reports, product's record in this repo, pair-weighted as in E4: any 0.625 [0.550, 0.650]; other 0.553 [0.448, 0.652]; third 0.548 [0.443, 0.579]. 80% of the original pairs come from one repository (openclaw/openclaw). Across the five versions (i-v), the 95% CI lower bound is above 0.5 in 4 of 5 on the original label, 2 of 5 on 'other' and 0 of 5 on 'third'.",
   "B. Same test with each repository weighted equally: any 0.546 [0.510, 0.583]; other 0.575 [0.531, 0.621]; third 0.481 [0.433, 0.528]; capped at 200 pairs per repo: any 0.591 [0.554, 0.627]; other 0.636 [0.585, 0.687]; third 0.543 [0.482, 0.598]; without the largest repo: any 0.613 [0.540, 0.663]; other 0.532 [0.430, 0.674]; third 0.503 [0.425, 0.597].",
   "B. With the operator held fixed (both PRs opened by the same account; 80 repos and 7,649 pairs on the original label): any 0.511 [0.321, 0.715]; other 0.447 [0.386, 0.667]; third 0.462 [0.383, 0.665]. With Copilot PRs mapped to the account that started the session: any 0.457 [0.378, 0.591]; other 0.658 [0.447, 0.766]; third 0.539 [0.331, 0.657].",
-  "B. The local record's margin over the product's record in other repos is 0.176 [-0.008, 0.252] on the original label with 2000 draws (E4 reported [0.003, 0.248] with 1000 draws). It is significantly positive only in: any/ii_cap_200_pairs_per_repo; significantly negative in: other/v_same_operator_extended_copilot_launcher. The record in other repos ranks failures at any 0.449 [0.384, 0.575]; other 0.550 [0.517, 0.625]; third 0.516 [0.417, 0.557].",
+  "B. The local record's margin over the product's record in other repos is 0.176 [-0.008, 0.252] on the original label with 2000 draws (E4 reported [0.003, 0.248] with 1000 draws). It is significantly positive only in: any/ii_cap_200_pairs_per_repo; significantly negative in: other/v_same_operator_extended_copilot_launcher. The record in other repos ranks failures at any 0.449 [0.384, 0.575]; other 0.550 [0.517, 0.625]; third 0.516 [0.417, 0.557]; its 95% CI is above 0.5 on: other.",
   "B. Merges (label-invariant): the local record is above chance in 5 of 5 weightings, including the same operator (0.693 [0.573, 0.734]). With repos weighted equally it beats the product's record in other repos by 0.036 [0.006, 0.068]; E4's merge tie holds only under pair weighting.",
-  "C. The deployment record's failure AUC after 3-5 and 6-10 prior PRs with feedback: any 0.635 [0.611, 0.659] and 0.676 [0.654, 0.695]; other 0.637 [0.610, 0.663] and 0.699 [0.676, 0.721]; third 0.617 [0.581, 0.650] and 0.681 [0.648, 0.714]. In every bin and on every label the repository's all-agent record scores within 0.013 AUC of the deployment record, so the curve shows how fast a repository's failure rate is learned, not an agent product's.",
-  "D. Merge warm start, first PRs where the product has history at the same owner: same-owner record any 0.653 [0.627, 0.680]; other 0.653 [0.626, 0.679]; third 0.650 [0.621, 0.678]; other-owner record 0.522 [0.496, 0.548] (any). Failure records in the same subset: any 0.511 [0.475, 0.542]; other 0.531 [0.491, 0.566]; third 0.505 [0.462, 0.550].",
+  "C. The deployment record's failure AUC after 3-5 and 6-10 prior PRs with feedback: any 0.635 [0.611, 0.659] and 0.676 [0.654, 0.695]; other 0.637 [0.610, 0.663] and 0.699 [0.676, 0.721]; third 0.617 [0.581, 0.650] and 0.681 [0.648, 0.714]. In every bin and on every label the repository's all-agent record scores within 0.013 AUC of the deployment record. The deployment record is significantly better (95% CI of the difference above 0) in: other/6-10 (+0.013), other/51-100 (+0.006); the repository record in: any/3-5 (-0.012), third/101+ (-0.004). Among PRs whose repo has history from other products, so that the two records differ: deployment record better in other/6-10 (+0.044), other/51-100 (+0.017); repository record better in any/3-5 (-0.034). So the curve mostly shows how fast a repository's failure rate is learned; where a product-specific part shows, it is at most 0.013 AUC over all PRs in the bin and 0.044 among PRs whose two records differ.",
+  "D. Merge warm start, first PRs where the product has history at the same owner: same-owner record any 0.653 [0.627, 0.680]; other 0.653 [0.626, 0.679]; third 0.650 [0.621, 0.678]; other-owner record 0.522 [0.496, 0.548] (any). Failure, same subset, product's record at the same owner: any 0.511 [0.475, 0.542]; other 0.531 [0.491, 0.566]; third 0.505 [0.462, 0.550]; at other owners: any 0.520 [0.484, 0.555]; other 0.586 [0.546, 0.624]; third 0.438 [0.396, 0.480].",
   "D. Cold-start claims model for failure reports: any 0.610 [0.593, 0.626]; other 0.629 [0.609, 0.648]; third 0.520 [0.498, 0.543]. The assurance flag alone (no training): any 0.570 [0.555, 0.583]; other 0.577 [0.561, 0.592]; third 0.569 [0.549, 0.588]; on the third-party label assured first PRs draw a failure report in 6.3% of cases vs 3.7% for unassured ones."
  ],
  "criteria": {

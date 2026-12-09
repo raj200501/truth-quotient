@@ -233,7 +233,10 @@ def file_lists(X):
     units["top_no_merge"] = pd.DataFrame({"pr": un.pr.values, "unit": a1code[un.fcode.values]}).drop_duplicates(ignore_index=True)
     size_nm = fn.groupby("pr").agg(lines=("lines", "sum"), n_files=("fcode", "nunique"))
     n_alt = pd.DataFrame({"pr": u.pr.values, "a": alt[u.fcode.values]}).drop_duplicates().groupby("pr").size()
-    desc = {"share_closed_prs_with_any_commit_row": r4(np.isin(X.id.values, all_pr_ids).mean()),
+    has_row = np.isin(X.id.values, all_pr_ids)
+    desc = {"share_closed_prs_with_any_commit_row": r4(has_row.mean()),
+            "n_closed_prs_without_any_commit_row": int((~has_row).sum()),
+            "n_test_prs_without_any_commit_row": int((~has_row & X.test.values).sum()),
             "share_single_top_level_dir_if_each_root_file_counts_separately": r4((n_alt == 1).mean()),
             "file_rows_used": int(len(f)), "distinct_files": int(len(funiq)), "distinct_top_level_areas": int(a1code.max() + 1),
             "distinct_depth2_areas": int(a2code.max() + 1),
@@ -495,8 +498,11 @@ def clogit(D, ycol, xcols, cluster="repo_url", seed=0, validate=0, tol=1e-9):
     return res
 
 
-def h2(T, v, score, size_cols=("log_lines", "log_files"), extra=(), validate=0):
-    D = T[T[f"fb_{v}"] & (T.n_areas > 0)].copy()
+def h2(T, v, score, size_cols=("log_lines", "log_files"), extra=(), validate=0, with_files_only=False):
+    """registered sample: all test PRs with feedback. A PR without changed files touches no area, so its area score is
+    the repository record (as in H3) and its size is 0. with_files_only=True drops those PRs (reported alongside)."""
+    keep = (T[f"fb_{v}"] & (T.n_areas > 0)) if with_files_only else T[f"fb_{v}"]
+    D = T[keep].copy()
     m, s = D[score].mean(), D[score].std()
     D["z_score"] = (D[score] - m) / s
     cols = ["z_score"] + list(size_cols)
@@ -504,6 +510,10 @@ def h2(T, v, score, size_cols=("log_lines", "log_files"), extra=(), validate=0):
         D[f"z_{e}"] = (D[e] - D[e].mean()) / D[e].std()
         cols.append(f"z_{e}")
     r = clogit(D, f"fail_{v}", cols, validate=validate)
+    r["sample"] = ("test PRs with feedback and at least one changed file" if with_files_only else
+                   "all test PRs with feedback (registered); PRs without changed files get the repository record as "
+                   "area score and size 0")
+    r["n_prs_without_changed_files"] = int((D.n_areas == 0).sum())
     r["score_mean_sd_used_for_standardization"] = [r4(m), r4(s)]
     a = r["coef"]["z_score"]
     r["holds"] = bool(a["estimate"] > 0 and a["ci95_cluster_bootstrap_6dp"][0] > 0)
@@ -724,7 +734,8 @@ def main():
     res["data"] = {
         "n_closed_prs": int(len(X)), "n_test_prs": int(len(T)), "n_test_repositories": int(T.repo_url.nunique()),
         "share_closed_prs_with_changed_files": r4((na > 0).mean()), "share_test_prs_with_changed_files": r4((tna > 0).mean()),
-        "prs_without_changed_files_note": "almost all are PRs whose only commits are empty planning commits; they touch no area",
+        "prs_without_changed_files_note": "either no commit row at all (n_closed_prs_without_any_commit_row) or commit rows "
+                                          "that change no file, almost all a single empty planning commit; they touch no area",
         "median_files_per_pr": float(X.n_files.median()), "median_top_level_areas_per_pr": float(na[na > 0].median()),
         "share_single_top_level_area_among_prs_with_files": r4((na[na > 0] == 1).mean()),
         "share_single_top_level_area_among_test_prs_with_files": r4((tna[tna > 0] == 1).mean()),
@@ -751,7 +762,11 @@ def main():
         h["H1"] = {**strip(r1), "holds": bool(a["ci95_lower_6dp"] > 0.5)}
         log("H1", v, a["auc"], a["ci95"])
         h["H2"] = h2(T, v, f"area_{v}", validate=N_VALIDATE if v in PRIMARIES else 0)
-        log("H2", v, h["H2"]["coef"]["z_score"])
+        alt = h2(T, v, f"area_{v}", with_files_only=True)
+        h["H2"]["alongside_prs_with_changed_files_only"] = {
+            "n": alt["n"], "n_events": alt["n_events"], "coef": alt["coef"], "holds": alt["holds"]}
+        log("H2", v, h["H2"]["coef"]["z_score"], "| with files only:", alt["coef"]["z_score"]["estimate"],
+            alt["coef"]["z_score"]["ci95_cluster_bootstrap"])
         h["H3"] = h3(T, v, f"area_{v}", n_take, seeds=range(1, 21) if v in PRIMARIES else ())
         log("H3", v, h["H3"]["failure_rate_difference_score_minus_reference"])
         h["decision"] = {"code_areas_carry_within_repository_signal (requires H1 and H2)": bool(h["H1"]["holds"] and h["H2"]["holds"]),
@@ -883,6 +898,9 @@ def main():
                           "H1_holds": head[v]["H1"]["holds"],
                           "H2_area_coef": head[v]["H2"]["coef"]["z_score"]["estimate"],
                           "H2_ci95": head[v]["H2"]["coef"]["z_score"]["ci95_cluster_bootstrap"], "H2_holds": head[v]["H2"]["holds"],
+                          "H2_prs_with_changed_files_only_coef_ci95": [
+                              head[v]["H2"]["alongside_prs_with_changed_files_only"]["coef"]["z_score"]["estimate"],
+                              head[v]["H2"]["alongside_prs_with_changed_files_only"]["coef"]["z_score"]["ci95_cluster_bootstrap"]],
                           "H3_area_lane_fail_rate": head[v]["H3"]["lane_by_score"]["fail_rate_given_feedback"],
                           "H3_repo_lane_fail_rate": head[v]["H3"]["lane_by_reference"]["fail_rate_given_feedback"],
                           "H3_diff": head[v]["H3"]["failure_rate_difference_score_minus_reference"]["diff"],
@@ -928,6 +946,7 @@ def main():
     res["summary_exploratory"] = es
 
     nofile = {v: int(T[f"fb_{v}"].sum() - (T[f"fb_{v}"] & (T.n_areas > 0)).sum()) for v in LABELS}
+    h2_negative = all(head[v]["H2"]["coef"]["z_score"]["estimate"] < 0 for v in LABELS)
     res["deviations_and_implementation_notes"] = [
         "Amendment 1 (E7_PREREG.md) makes 'other' co-primary; 'third' is still reported first and the decision is stated "
         "for each label. Timing disclosure: this analysis computed preliminary H1-H3 numbers in a scratch session at about "
@@ -935,22 +954,29 @@ def main():
         "says about 22:35). Those numbers were not shared with the session that wrote the amendment, whose stated basis "
         "is the blind label check.",
         f"PRs without changed files: {int((na == 0).sum()):,} of {len(X):,} closed PRs ({1 - (na > 0).mean():.1%}) and "
-        f"{int((tna == 0).sum()):,} of {len(T):,} test PRs have commit rows but no changed file (almost all have only an empty "
-        "planning commit). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area: they are "
-        "outside H1 by definition, excluded from H2 (test PRs with feedback dropped: " +
-        ", ".join(f"{v} {nofile[v]:,}" for v in LABELS) + "), and kept in H3's pool with the area score set to the "
-        "repository record (no area history inherits the repository rate).",
+        f"{int((tna == 0).sum()):,} of {len(T):,} test PRs have no changed file. Of these, "
+        f"{fdesc['n_closed_prs_without_any_commit_row']:,} closed PRs ({fdesc['n_test_prs_without_any_commit_row']:,} test "
+        "PRs) have no commit row at all; the rest have commit rows that change no file, almost all a single empty "
+        "planning commit (98% in a check outside this script). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area, and the "
+        "registered area score (a maximum over the PR's areas) is undefined for them. H1 excludes them by definition "
+        "(single-area PRs). H2 keeps the registered sample, all test PRs with feedback, and gives them the repository record "
+        "as area score (areas without history inherit the repository rate) and size 0; H2 on PRs with changed files only "
+        "(test PRs with feedback dropped: " + ", ".join(f"{v} {nofile[v]:,}" for v in LABELS) + ") is reported alongside "
+        "(preregistered.<label>.H2.alongside_prs_with_changed_files_only). H3's pool keeps them with the same fallback score.",
         "H2 bootstrap: replicate estimates are one Newton step from the full-sample estimate, using exact per-repository "
         "scores and Hessians weighted by each replicate's repository multiplicities (a linearized repository-cluster "
-        "bootstrap). Fully iterated exact refits of all 2,000 replicates were not feasible: one exact pass over 2,000 "
-        "replicates takes several minutes for the third-party label and about four times longer for the original label "
-        "(the largest repository holds 1,683 test PRs with third-party feedback). For the primary labels 100 random "
-        "replicates were refit "
-        "exactly to convergence (validation_of_one_step_bootstrap); a cluster-robust sandwich SE is reported alongside.",
+        "bootstrap). Fully iterated exact refits of all 2,000 replicates were not run because of their cost: one exact "
+        "pass over 2,000 replicates takes several minutes for the third-party label and about four times longer for the "
+        "original label, and a refit needs 4-8 passes (the largest repository holds 1,683 test PRs with third-party "
+        "feedback). For the primary labels 100 random replicates were refit exactly to convergence "
+        "(validation_of_one_step_bootstrap); a cluster-robust sandwich SE is reported alongside. " +
+        ("The H2 verdict does not depend on the bootstrap method: H2 requires a positive estimate, and the area "
+         "coefficient's estimate is negative for every label." if h2_negative else
+         "The H2 verdict for a label with a positive estimate rests on this bootstrap."),
         "Operational definitions the pre-registration left open: lines changed = additions + deletions summed over all "
         "commit-file rows of the PR (churn across commits, including merge commits, which the registered union over commits "
         "keeps); files changed = distinct file names; depth-2 area = the file's directory truncated at two levels "
-        "('a/c.py' -> 'a'); the global rate that smooths the repository record = failures / feedback over all 332,406 "
+        "('a/b/c/d.py' -> 'a/b', 'a/c.py' -> 'a', root files -> '<root>'); the global rate that smooths the repository record = failures / feedback over all 332,406 "
         "closed PRs on the same label, as in track_record.py and E5; the H2 area score is standardized over the H2 sample "
         "and the standardization is held fixed in bootstrap replicates.",
         "H1 pairs: numpy default_rng(0), repositories in sorted URL order, PRs ordered by id, sampled without replacement "
