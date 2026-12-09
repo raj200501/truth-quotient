@@ -9,8 +9,10 @@ as the audits write them. Nothing in the proposals, audits, RESULTS.md or README
   end of each audit.
 - E5 audits: `research/studies/E_agent_prs_in_the_wild/audits/E5_replication.md` (**E5rep**) and `E5_skeptic.md`
   (**E5sk**).
-- Status checks ("still present" / "corrected") are against `research/RESULTS.md` and `README.md` at HEAD d4a0cf4
-  (22:49). Line numbers refer to those versions.
+- Status checks ("still present" / "corrected") are against `research/RESULTS.md` and `README.md` at d4a0cf4
+  (22:49). Line numbers refer to those versions. RESULTS.md was rewritten after that (8c852a7, 23:20: E1, E3 and E5
+  reruns), and the text cited in A1, A9, A11, A12, A13 and A14 has since changed, so re-check those statuses.
+  README.md is unchanged.
 
 **Reference codes.** `cf.gp` means `research/ideation/round1/audits/coding_fleet__gp.md`. Lenses: `.gp`, `.seed`,
 `.dd`, `.buyer`, `.inc` (= `__incumbent.md`).
@@ -793,7 +795,7 @@ paragraph or body fixes. R14 and R15 were added in the check below.
 
 ## 4. Overclaims found in our evidence documents
 
-Status is checked against HEAD. **[R]** marks a statement that is in, or drawn from, `research/RESULTS.md`.
+Status is checked against d4a0cf4 (see Sources). **[R]** marks a statement that is in, or drawn from, `research/RESULTS.md`.
 
 ### A. Statements that touch RESULTS.md
 
@@ -1139,3 +1141,51 @@ Thresholds are as written. "Kill" means the audit's stated failure line.
 | ov | K2: <5% failures; K3: vendor response | Agent-caused billed failures are ~3–7% (ov.dd, ov.inc); "K3 likely fires" under Intercom's terms (ov.buyer) |
 | feb | README's first kill criterion | "Met" (feb.dd, feb.buyer) |
 | lab | K1: unknowable share of greenfails | Audits ask for ≤20% (lab.buyer) or ≤30% (lab.dd) before any pitch, after dropping tasks under a 10% pass rate |
+
+---
+
+## Checked
+
+Checked on 2026-12-09 against the 8 proposals, the 40 audits, both E5 audits, `label_blind_check.json`, and
+RESULTS.md and README.md at d4a0cf4. Each statement was traced to the file it cites. Anything not listed under
+Corrected or Added held as written.
+
+**Verified**
+- §1: all 40 verdict and score rows against the JSON blocks; the proposal and all-40 means (total 19.4); 36 PASS / 4
+  MAYBE and the four MAYBE quotes; both rank orders; the three moat scores of 3; the 112 fatal flaws.
+- Timing: the file stamps (the last audit, fsc.inc at 22:05:43, predates e2de4c4) and the seven commit times.
+- §2: F1–F26 membership against each audit's fatal-flaw list, and the figures in F2–F24 (e.g. cf.gp 27.9% [24.9,
+  30.2]; os.seed 0.85x, CI 0.65–1.01; feb.dd 4.7–7.4; lab.buyer 46% on 45 tasks).
+- E5: about 40 figures against both E5 audits (e.g. −0.02pp [−0.23, +0.16]; AUC 0.510; 4,296 of 12,442; the top 1%
+  (281 deployments); expected values 9.93–28.2).
+- §3: R1–R13 raised-by lists, quotes, prices and thresholds (R1's entry prices, R9's caps and unit prices, ins.gp's
+  k≈199, ins.dd's 248,524 merged events, the Schellman precedent).
+- §4: every RESULTS and README line reference at d4a0cf4; the C attributions (11.4% in 21 audits; 63/150; −0.56;
+  0.947; 37/82; fsc.gp's 36 of 80); the d6dbca5 blind-check figures (73.3%, 16.7%, 93.3%, 85.6%, 52.2%; 0.50 vs
+  0.67).
+- §5: the named-by lists for CodeRabbit, Qodo, Greptile, Graphite, DX, Jellyfish, LinearB, Faros, Arize, Braintrust
+  and Judgment, and about 50 competitor facts (prices, launch and GA dates, funding, exits).
+- §6: each pass and kill threshold against the audit's mind-changer and body.
+
+**Corrected**
+- Sources and §4: statuses are pinned to d4a0cf4. RESULTS.md changed in 8c852a7, so six A rows are flagged for a
+  re-check.
+- §2 intro: four proposals build on Study E (cf, ins, os, feb). E5 is a pair of audits, not a proposal.
+- F1 (cf): MergeShield's $149/month and Dash0 AutoMerge come from cf.dd, not cf.inc. F5: added E5sk (§d).
+- R1 and M3: ov.dd's ≥$25k within 90 days is a vendor credit, not a pilot fee (9→8 and 10→9).
+- R3: 14→17 audits (cf.inc, feb.seed, feb.buyer). cf.inc's dissent is partial: its body fix adds reverts.
+- R4: 13→14 audits (ins.inc). Fixed the repo-only baseline list and the four audits behind the ≥0.03 AUC bar. The
+  within-owner range is 23.7–32.2%, not 23.7–34.4% (34.4% is cf.buyer's PR-text model). A1 stopped at 31.4% and now
+  matches.
+- R11: fsc.buyer limits guarded fast paths to hand-picked hot paths. R12: the "audit your AI reviewer" item merged
+  three different audits; con.buyer audits merged agent PRs, not the reviewer.
+- A7: line 378 predates 8c5d0f3. A12: 35.7% is of the lane's feedback PRs, against 24.3% for a random pool lane.
+  A13: the plain random draw is at the 86th percentile. A17: line 301→303. B7: README line 6→8.
+- §5 GitHub row: named by 30 audits, not 24.
+- Wording: §3's R sections are ordered roughly, not strictly, by count. ov.inc's Sierra line now quotes its body text.
+
+**Added** (raised by three or more audits, missing from the digest)
+- R14: make "held" mean correct, and measure it against a randomized human baseline (ov 5/5).
+- R15: run advisory first, in shadow or fail-open mode, before anything blocks (7 audits).
+- R12: drop the bureau and the portable annual mod as the first product (4 ins audits); hold the operator fixed and
+  never score developers (4). Artifact pinning now credits all five fsc audits, not three.

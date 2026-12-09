@@ -62,8 +62,13 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    - A controller that re-certifies every two weeks against 10% random audits did not catch the drift. It locked itself
      out: near its target, the audit sample is too small to re-certify, so it shut at the first checkpoint that held
      its own lane PRs. Started two to six weeks later, the same controller breaks its target.
-   - Certifying autonomy under drift is the open problem. Bounding escapes per 1,000 PRs instead of the lane's failure
-     rate removes the lock-out on development data; it is untested out of sample.
+   - **An error budget with probation held, in replay (E6b, exploratory).** The controller bounded escaped failures
+     per 1,000 PRs instead of the lane's failure rate, and audited each new deployment's first 20 lane PRs at 50%. The
+     lane stayed open all quarter and ran at 1.65 escapes per 1,000 PRs against a budget of 2.5. It fast-tracked 11% of
+     PRs (8–9% in steady state), at an audit cost of 2.8% of PRs.
+     - The audits held the budget, not the re-certification. Without probation the lane broke the budget in 3 of 7
+       periods. A threshold frozen on Jan 1 still held, while audits kept each deployment's record current.
+     - This is one quarter, already studied, in replay. A live pilot is the real test.
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -574,9 +579,86 @@ Implication:
 - E5's offline lane is what a record can do with hindsight. Running it live is the unsolved part.
   - A lane left alone drifts past its target.
   - A per-lane exact-bound controller with 10% audits cannot re-certify near its target, so it shuts.
-- **An autonomy limit is a control loop, not a score.** Holding a target under drift while keeping useful coverage is an
-  open research problem. The escape-budget design on dev is the strongest lead so far. Each customer's sentinel stream
-  would be labelled drift data for that problem.
+- **An autonomy limit is a control loop, not a score.** E6b below tests the escape-budget design out of sample.
+
+### E6b. An escape budget with probation for new deployments (exploratory; `autonomy_controller.py`; pre-registration `E6b_PREREG.md`; independent check `audits/E6b_verify.md`)
+E6's controller certified the lane's per-PR failure rate and locked itself out. E6b changes the target to an error
+budget: escaped failures per 1,000 agent PRs, as an SRE team budgets errors. The designs, the dev selection rule and
+four hypotheses were registered before any E6b run (`E6b_PREREG.md`).
+- **Fixed from E6:** deployment record (f_fb), 14-day checkpoints, 56-day window with a 14-day lag, delta = 0.05,
+  10% random audits of the lane, Horvitz–Thompson records.
+- **Budget:** B = 2.5 escapes per 1,000 PRs (also 1.0 and 5.0). An escape is an unaudited lane PR with a
+  human-reported failure.
+- **Bound:** an exact binomial bound in three strata (fully reviewed, audited lane, probation), delta/3 each.
+- **Probation:** a deployment's first 20 lane PRs are audited at 50%.
+- **Drift guard:** the bound is inflated by the ratio of the recent 7-day failure rate to the window's, for all PRs or
+  per product. It never relaxes.
+- **Nine designs:** six certification designs (guard none / all / product × probation off / on) and three
+  adaptive-conformal designs. The rule picks the largest-coverage design that meets the budget overall and in at most
+  2 of 11 dev periods (Aug–Dec 2025).
+- **Selected:** certification with the product guard and probation. Four designs qualified, each over budget in
+  exactly 2 of 11 dev periods.
+
+The test (Jan–Mar 2026, 188,704 PRs) is exploratory. This quarter was analysed in E6, and probation and the product
+guard answer that audit's findings on it ("late entrants", "one product shifted"). An independent re-implementation
+from the pre-registration reproduces every number.
+
+| Test, Jan–Mar 2026, budget 2.5 escapes per 1,000 PRs, 10% audits | Fast-tracked | Review skipped | Lane failure rate | Escapes per 1,000 PRs | 14-day periods over budget |
+|---|---|---|---|---|---|
+| **Selected: re-certified every 14 days, probation, product guard** | 11.2% | 8.4% | 2.0% | **1.65** | 0 of 7 (the last, 6 days long, ~2.55 after a truncation correction) |
+| Same, no probation | 11.2% | 10.1% | 2.2% | 2.24 | 3 of 7 |
+| Same, no guard | 12.0% | 9.0% | 2.1% | 1.78 | 1 of 7 |
+| Threshold frozen on Jan 1; audits, probation and records kept (verifier's ablation) | 14.4% | — | — | 2.19 | 1 of 7 |
+| Set-and-forget: certified on Jan 1, no audits | 17.7% | 17.7% | 2.5% | 4.41 | 7 of 7, from the first |
+| E6 controller (per-lane failure-rate target) | 6.4% | 5.8% | 2.35% | 1.40 | 2 of 7, both periods it was open; shut from Jan 29 |
+| Best static lane in hindsight, same 10% audits | 12.9% | 11.7% | 2.0% | 2.36 | 3 of 7 |
+| Adaptive-conformal designs (3) | 14.7–15.5% | 13.2–14.0% | 2.4% | 3.23–3.42 | 5–6 of 7 |
+
+The base failure rate was 4.8% per PR. The audits cost 2.8% of all PRs, 1.7 points of it from probation.
+
+- **The lane never locked out.** It was open at all 7 checkpoints and at every checkpoint of the three later starts.
+  Across 50 audit draws it was open at 5 or more of 7 checkpoints every time.
+- **It held the budget.** Escapes ran at 1.65 per 1,000 PRs. Started on Jan 15, Jan 29 or Feb 12, it ran at 1.82,
+  1.67 and 1.60, each with at most one period over budget. Every overrun fell in the truncated final period.
+  - Across 50 audit draws, the selected design met all four hypotheses in 49.
+  - Its coverage varied from 6.5% to 12.4% (median 10.0%).
+  - The reported draw is favourable: 4th of 50 on the hindsight comparison.
+- **The budget is a dial.** At B = 1.0 the lane takes 2.8% of PRs at 0.45 escapes per 1,000. At B = 5.0 it takes
+  21.4% at 3.61. On the third-party label, whose base rate is 2.0%, it takes 18.4% at 1.74. With 5% audits it takes 7.0% at 1.10, and with 20%
+  audits 12.9% at 1.68.
+- **The audits held the budget, not the re-certification.**
+  - Without probation the design breaks the budget in 3 of 7 periods. Without the guard it still holds (1.78).
+  - A threshold frozen on Jan 1 still holds (2.19, one period over), as long as random audits and probation keep
+    updating each deployment's record.
+  - Re-certifying every two weeks buys margin (2.19 to 1.65 per 1,000) at a cost in coverage (14.4% to 11.2%).
+- **What the loop does is earned, revocable autonomy per deployment.**
+  - A new deployment is audited heavily until it has a record.
+  - Random audits keep every deployment's record current, so a deployment that starts failing leaves the lane.
+  - The threshold matters less. Without audits (set-and-forget), records of lane PRs go blind, and the budget breaks
+    from the first period.
+- **Against hindsight, with equal audits, it gets 64–72% of the best static lane's coverage.** The registered
+  comparison, 87%, gave the hindsight lane fewer audits. The selected lane was 25% audited, because of probation.
+- **Steady state covers less.** Started in Jul–Nov 2025 and scored on the same quarter, it fast-tracked 8.4–8.9% of PRs
+  at 1.39–1.48 escapes per 1,000. The January start flattered coverage, because every deployment began with a fully
+  observed history.
+- **The drift guard did not catch the product that drifted.** Codex's base rate rose from 0.9% to 8.1% across the
+  quarter's two-week periods, and its lane PRs failed at 3.5–8.5% mid-quarter. Its small share of the lane (5.1% of lane PRs, 10.6% of
+  escapes) limited the damage.
+- **Adaptive conformal control failed.** All three designs broke the budget in 11 of 11 dev periods and in 5–6 of 7 test
+  periods.
+
+Limits:
+- One quarter, already analysed, and two of the design ideas came from its audit. A prospective pilot is the only clean
+  test.
+- Replay only: "skipping review" is simulated on PRs that were all reviewed. Failure means a human reported one.
+- Escapes are per 1,000 PRs closed by Apr 7. 10.3% of the quarter's PRs were still open and are not in the data.
+- The dev selection depends on the audit draw (the selected design wins in 11 of 50 draws). Re-running the whole
+  pipeline per draw, the budget hypothesis holds in 47 of 50.
+
+Implication:
+- On replayed public data, a fast lane can hold an error budget for a quarter at ~3% audit cost, if every deployment's
+  autonomy is earned under heavy audits and then kept under random ones. That is a measurable operating rule for AI
+  approval lanes. It is not yet a validated product: it needs a buyer's own stream, run forward.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
@@ -628,16 +710,24 @@ Implication:
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
    Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: stronger agents' failures
    fool the reviewer more (D8, pre-registered).
-2. **The signal is outcome history, kept per deployment.** How a system talks is a stable trait, set by
-   model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2), routes review attention 2.2x
-   better than random (E3), and sets autonomy limits: a fast lane for the best-recorded 20% of PRs at less than half
-   the baseline failure rate (E5). That is a credit bureau's structure: the claim is the application, outcomes are the
-   repayment history, and the autonomy limit is the credit limit. Like a credit limit, it has to be monitored. A lane
-   left alone drifted past its target. A controller re-certifying against 10% random audits could not re-certify near
-   its target and shut instead of detecting the drift (E6). Certifying a lane under drift is unsolved.
+2. **The signal is outcome history, kept where agents work and kept current.**
+   - How a system talks is a stable trait, set by model × harness × effort (D2, D3). Its track record forecasts its
+     future (D4, E2).
+   - Across organisations a record routes review 2.2x better than random; inside one organisation 1.2x; inside one
+     repository about chance (E3).
+   - A record sets a fast lane at less than half the baseline failure rate, mostly by picking low-failure repositories
+     (E5).
+   - Run live, the lane has to be kept honest:
+     - A lane left alone drifted past its target.
+     - A controller re-certifying a per-lane failure rate locked itself out (E6).
+     - An error budget held because random audits kept each deployment's record current and new deployments started
+       on probation (E6b, replay).
+   - Autonomy is earned under audit, kept under audit and revoked by audit. The audit stream is the product, not the
+     score.
 3. **Outcome rates are environmental, and they drift (E4).**
    - About a third of failure-report variance belongs to the repository and little to the product.
-   - A repository's record is useful within a handful of PRs, and an org's record carries over to its new repos.
+   - A repository's record is useful within a handful of PRs. An org's record gives its new repositories a modest head
+     start (AUC 0.59–0.64).
    - Product-wide shifts (Codex in early 2026) show up across customers within a month.
    - So the data has to come from inside each buyer's workflow and be kept current. Cross-customer data helps detect
      product-level regressions quickly; it does not rank agents inside one repository.
@@ -645,5 +735,6 @@ Implication:
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.
    - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, track records catch 2.2x
-     more human-reported failures than random review, and claims don't predict failures. Incident-level validity
+     more human-reported failures than random review across organisations (1.2x inside one), and claims don't predict
+     failures. Incident-level validity
      (production outages, reverts) still needs design partners.
