@@ -1,0 +1,145 @@
+{
+ "n_closed_prs": 332406,
+ "cutoff": "2025-10-01",
+ "laplace": 2.0,
+ "merged | deployment has >=5 prior PRs": {
+  "n_train": 53135,
+  "n_test": 194952,
+  "test_base_rate": 0.7766065493044442,
+  "n_test_repos": 5445,
+  "claims_only": {
+   "auc": 0.564,
+   "auc_within_repo": 0.4928,
+   "auc_within_repo_multi_agent_repos": 0.4882
+  },
+  "track_record_only": {
+   "auc": 0.7656,
+   "auc_within_repo": 0.4995,
+   "auc_within_repo_multi_agent_repos": 0.5016
+  },
+  "bureau_norm_only": {
+   "auc": 0.5381,
+   "auc_within_repo": 0.5062,
+   "auc_within_repo_multi_agent_repos": 0.5087
+  },
+  "repo_culture_only": {
+   "auc": 0.5921,
+   "auc_within_repo": 0.4564,
+   "auc_within_repo_multi_agent_repos": 0.45
+  },
+  "track_record_plus_claims": {
+   "auc": 0.7659,
+   "auc_within_repo": 0.4825,
+   "auc_within_repo_multi_agent_repos": 0.4793
+  },
+  "track_plus_bureau": {
+   "auc": 0.7658,
+   "auc_within_repo": 0.5002,
+   "auc_within_repo_multi_agent_repos": 0.5028
+  },
+  "all": {
+   "auc": 0.7631,
+   "auc_within_repo": 0.4682,
+   "auc_within_repo_multi_agent_repos": 0.464
+  }
+ },
+ "human-reported failure | feedback, deployment has >=3 prior PRs with feedback": {
+  "n_train": 15163,
+  "n_test": 94243,
+  "test_base_rate": 0.1034135161232134,
+  "n_test_repos": 4190,
+  "claims_only": {
+   "auc": 0.6065,
+   "auc_within_repo": 0.5732,
+   "auc_within_repo_multi_agent_repos": 0.5716
+  },
+  "track_record_only": {
+   "auc": 0.717,
+   "auc_within_repo": 0.5061,
+   "auc_within_repo_multi_agent_repos": 0.5096
+  },
+  "bureau_norm_only": {
+   "auc": 0.4952,
+   "auc_within_repo": 0.4923,
+   "auc_within_repo_multi_agent_repos": 0.4727
+  },
+  "repo_culture_only": {
+   "auc": 0.5864,
+   "auc_within_repo": 0.4734,
+   "auc_within_repo_multi_agent_repos": 0.4579
+  },
+  "track_record_plus_claims": {
+   "auc": 0.7265,
+   "auc_within_repo": 0.5767,
+   "auc_within_repo_multi_agent_repos": 0.5771
+  },
+  "track_plus_bureau": {
+   "auc": 0.716,
+   "auc_within_repo": 0.5013,
+   "auc_within_repo_multi_agent_repos": 0.5025
+  },
+  "all": {
+   "auc": 0.7241,
+   "auc_within_repo": 0.5728,
+   "auc_within_repo_multi_agent_repos": 0.5716
+  }
+ },
+ "merged | cold start (deployment has 0 prior PRs)": {
+  "n_train": 11620,
+  "n_test": 26078,
+  "test_base_rate": 0.5841322187284301,
+  "n_test_repos": 17104,
+  "claims_only": {
+   "auc": 0.5226,
+   "auc_within_repo": 0.529,
+   "auc_within_repo_multi_agent_repos": 0.5092
+  },
+  "bureau_norm_only": {
+   "auc": 0.5292,
+   "auc_within_repo": 0.5367,
+   "auc_within_repo_multi_agent_repos": 0.5719
+  },
+  "repo_culture_only": {
+   "auc": 0.5191,
+   "auc_within_repo": 0.3783,
+   "auc_within_repo_multi_agent_repos": 0.3143
+  },
+  "all": {
+   "auc": 0.5564,
+   "auc_within_repo": 0.503,
+   "auc_within_repo_multi_agent_repos": 0.5028
+  }
+ },
+ "human-reported failure | feedback, cold start": {
+  "n_train": 7138,
+  "n_test": 17764,
+  "test_base_rate": 0.08353974330105832,
+  "n_test_repos": 11865,
+  "claims_only": {
+   "auc": 0.6096,
+   "auc_within_repo": 0.5654,
+   "auc_within_repo_multi_agent_repos": 0.5871
+  },
+  "bureau_norm_only": {
+   "auc": 0.5199,
+   "auc_within_repo": 0.4995,
+   "auc_within_repo_multi_agent_repos": 0.5099
+  },
+  "repo_culture_only": {
+   "auc": 0.5075,
+   "auc_within_repo": 0.4199,
+   "auc_within_repo_multi_agent_repos": 0.3608
+  },
+  "all": {
+   "auc": 0.5991,
+   "auc_within_repo": 0.5265,
+   "auc_within_repo_multi_agent_repos": 0.5152
+  }
+ },
+ "deployment_level": {
+  "n_deployments_with_10plus_feedback_prs": 2588,
+  "corr_early_late_fail_rate": 0.4695924940411729,
+  "corr_early_late_merge_rate": 0.6501029168815909,
+  "corr_early_assure_rate_vs_late_fail_rate": 0.12331176708974614
+ }
+}

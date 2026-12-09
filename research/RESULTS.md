@@ -17,8 +17,11 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
 5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
-   human-reported failures (+1.8pp, repo fixed effects). About 11% of PRs that claim tests pass or work was verified get
-   human feedback that directly contradicts the claim.
+   human-reported failures (+1.8pp, repo fixed effects; on blind labels, 22.6% vs 14.2%). 11.4% of PRs that claim tests
+   pass or work was verified get human feedback that directly contradicts the claim.
+6. **Reliability is local.** In production, a deployment's own track record predicts its next PR's outcome (AUC
+   0.72–0.77). The agent product's record in other repositories barely does (0.50–0.54). Product-level rankings don't
+   transfer; outcome history has to be tracked per deployment.
 
 The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
 say or how their work reads.
@@ -147,6 +150,34 @@ Blind validation (n=400 stratified PRs, population-weighted, `validate_annotatio
   directly contradicts the claim, from Copilot 22% (n=84) to Claude Code 6% (n=94). Examples: "tests are failing",
   "the integration tests failed", "causing npm ci to fail in all workflows".
 - **Defect types:** among reported defects, tests/CI failing 66, functional bug 53, wrong approach 21, incomplete 10.
+
+### E2. Track record vs claims in production: "reliability is local" (`track_record.py`)
+- **Setup:** a deployment is an agent product × repository. For each closed PR we use only information available when
+  it was opened: the PR's own claims, the deployment's earlier outcomes (PRs that closed before it opened), the same
+  agent product's record in other repositories (what a cross-customer bureau knows on day one), and other agents' record
+  in the same repository.
+- **Evaluation:** train on PRs opened before 2025-10-01, test on PRs opened after.
+
+| Test-period prediction (AUC) | Merged (n=195k) | Human-reported failure (n=94k, base 10.3%) |
+|---|---|---|
+| The PR's own claims | 0.56 | 0.61 (more assurance → more failures) |
+| **This deployment's track record** | **0.77** | **0.72** |
+| Track record + claims | 0.77 | 0.73 |
+| The agent product's record in other repos | 0.54 | 0.50 |
+| Cold start, the deployment's first PRs: product record in other repos | 0.53 | 0.52 |
+
+- A deployment's early vs late failure rate correlates at r=0.47, and merge rate at r=0.65 (2,588 deployments with 10+
+  PRs that got feedback). An agent's early assurance rate does not forecast fewer later failures (r=+0.12).
+- First-PR merge rates by product span only 50–64%. Which agent you use matters much less than how it behaves in your
+  codebase: the product's record elsewhere predicts at 0.53–0.54, your deployment's own record at 0.72–0.77.
+- Implications:
+  - Public, product-level rankings (leaderboards, model-level honesty indices) carry little information for a specific
+    buyer.
+  - Reliability has to be tracked per deployment from the buyer's own outcomes.
+  - Cross-customer value can only come from matching similar deployments (task type, codebase, harness config), not from
+    product averages. This is still an open question.
+- Track records are deployment-level: within one repository they don't rank individual PRs (within-repo AUC ≈ 0.50).
+  PR-level triage needs PR-level evidence: AI review 0.74 (D5), cross-system agreement 0.61 (D6).
 
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
