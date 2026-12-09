@@ -70,7 +70,7 @@ if __name__ == "__main__":
     g = rv.groupby("pr_id").agg(n_hreviews=("state", "size"), n_changes_req=("state", lambda s: (s == "CHANGES_REQUESTED").sum()),
                                 n_approved=("state", lambda s: (s == "APPROVED").sum()), rv_fail=("fail", "any"))
     pr = pr.merge(g, left_on="id", right_index=True, how="left")
-    # human PR comments (exclude the PR author and bots)
+    # human PR comments (bots excluded; the PR author is NOT excluded here -- see clean_label.py for author-aware labels)
     cm = pd.read_parquet(f"{RAW}/pr_comments.parquet", columns=["pr_id", "user", "user_type", "body"])
     cm = cm[(cm.user_type == "User") & ~cm.user.fillna("").str.contains(BOT_USER)]
     cm["fail"] = flags(cm.body, FAILREPORT)

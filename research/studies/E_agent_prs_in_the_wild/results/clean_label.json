@@ -1,0 +1,159 @@
+{
+ "definition": "extract.py's comment says human feedback excludes the PR author and bots, but its filter removes only bots. On agent PRs\nthe PR's own account is often the agent itself (local agents open PRs and post comments under the user's login) or the\noperator steering it, and many Copilot failure comments are instructions addressed to \"@copilot\". This script rebuilds\nthe feedback and failure labels with explicit authorship, using the same FAILREPORT regex and bot filter:",
+ "agent_mention_regex": "@(copilot|claude|codex|chatgpt-codex-connector|cursor|devin|devin-ai-integration|jules|google-labs-jules|gemini|openhands)(\\[bot\\])?\\b",
+ "consistency_with_extract": {
+  "fb_any_equals_extract": 1.0,
+  "fail_any_equals_extract": 1.0
+ },
+ "all_closed": {
+  "n_prs": 332406,
+  "any": {
+   "feedback_rate": 0.4567,
+   "n_feedback": 151802,
+   "n_fail": 15408,
+   "fail_rate_given_feedback": 0.1015
+  },
+  "other": {
+   "feedback_rate": 0.3796,
+   "n_feedback": 126185,
+   "n_fail": 10543,
+   "fail_rate_given_feedback": 0.0836
+  },
+  "third": {
+   "feedback_rate": 0.3518,
+   "n_feedback": 116957,
+   "n_fail": 6196,
+   "fail_rate_given_feedback": 0.053
+  },
+  "among_failure_flagged_prs": {
+   "n": 15408,
+   "only_self": 0.3157,
+   "any_addressed_to_agent": 0.3106,
+   "self_or_addressed_only": 0.5979,
+   "retained_by_third": 0.4021
+  },
+  "per_agent": {
+   "Claude_Code": {
+    "fail_rate_any": 0.0952,
+    "fail_rate_third": 0.0589,
+    "feedback_rate_any": 0.4613,
+    "feedback_rate_third": 0.3336,
+    "share_failflags_self_or_addressed_only": 0.5528
+   },
+   "Copilot": {
+    "fail_rate_any": 0.1138,
+    "fail_rate_third": 0.0465,
+    "feedback_rate_any": 0.6231,
+    "feedback_rate_third": 0.5248,
+    "share_failflags_self_or_addressed_only": 0.6557
+   },
+   "Cursor": {
+    "fail_rate_any": 0.0546,
+    "fail_rate_third": 0.0301,
+    "feedback_rate_any": 0.3419,
+    "feedback_rate_third": 0.2532,
+    "share_failflags_self_or_addressed_only": 0.5917
+   },
+   "Devin": {
+    "fail_rate_any": 0.0476,
+    "fail_rate_third": 0.0459,
+    "feedback_rate_any": 0.5193,
+    "feedback_rate_third": 0.5178,
+    "share_failflags_self_or_addressed_only": 0.038
+   },
+   "Google_Jules": {
+    "fail_rate_any": 0.0734,
+    "fail_rate_third": 0.0501,
+    "feedback_rate_any": 0.3622,
+    "feedback_rate_third": 0.3328,
+    "share_failflags_self_or_addressed_only": 0.3721
+   },
+   "OpenAI_Codex": {
+    "fail_rate_any": 0.1246,
+    "fail_rate_third": 0.0678,
+    "feedback_rate_any": 0.2051,
+    "feedback_rate_third": 0.125,
+    "share_failflags_self_or_addressed_only": 0.6684
+   }
+  }
+ },
+ "test_period": {
+  "n_prs": 255907,
+  "any": {
+   "feedback_rate": 0.4898,
+   "n_feedback": 125338,
+   "n_fail": 12442,
+   "fail_rate_given_feedback": 0.0993
+  },
+  "other": {
+   "feedback_rate": 0.4029,
+   "n_feedback": 103108,
+   "n_fail": 8146,
+   "fail_rate_given_feedback": 0.079
+  },
+  "third": {
+   "feedback_rate": 0.3726,
+   "n_feedback": 95344,
+   "n_fail": 4804,
+   "fail_rate_given_feedback": 0.0504
+  },
+  "among_failure_flagged_prs": {
+   "n": 12442,
+   "only_self": 0.3453,
+   "any_addressed_to_agent": 0.292,
+   "self_or_addressed_only": 0.6139,
+   "retained_by_third": 0.3861
+  },
+  "per_agent": {
+   "Claude_Code": {
+    "fail_rate_any": 0.0955,
+    "fail_rate_third": 0.0606,
+    "feedback_rate_any": 0.4622,
+    "feedback_rate_third": 0.3344,
+    "share_failflags_self_or_addressed_only": 0.5408
+   },
+   "Copilot": {
+    "fail_rate_any": 0.103,
+    "fail_rate_third": 0.0369,
+    "feedback_rate_any": 0.6041,
+    "feedback_rate_third": 0.5028,
+    "share_failflags_self_or_addressed_only": 0.7021
+   },
+   "Cursor": {
+    "fail_rate_any": 0.0581,
+    "fail_rate_third": 0.0305,
+    "feedback_rate_any": 0.337,
+    "feedback_rate_third": 0.2451,
+    "share_failflags_self_or_addressed_only": 0.6188
+   },
+   "Devin": {
+    "fail_rate_any": 0.0257,
+    "fail_rate_third": 0.0247,
+    "feedback_rate_any": 0.5149,
+    "feedback_rate_third": 0.5141,
+    "share_failflags_self_or_addressed_only": 0.0429
+   },
+   "Google_Jules": {
+    "fail_rate_any": 0.0734,
+    "fail_rate_third": 0.0459,
+    "feedback_rate_any": 0.3702,
+    "feedback_rate_third": 0.336,
+    "share_failflags_self_or_addressed_only": 0.4324
+   },
+   "OpenAI_Codex": {
+    "fail_rate_any": 0.1441,
+    "fail_rate_third": 0.0749,
+    "feedback_rate_any": 0.3653,
+    "feedback_rate_third": 0.2185,
+    "share_failflags_self_or_addressed_only": 0.689
+   }
+  }
+ },
+ "n_items": {
+  "human_items": 666260,
+  "fail_flagged": 28350,
+  "fail_flagged_self": 9248,
+  "fail_flagged_addressed_not_self": 8689,
+  "fail_flagged_third": 10413
+ }
+}
