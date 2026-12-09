@@ -54,6 +54,20 @@ Data: `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0).
 Blind LLM annotation of 1,010 reports gives the hidden-test pass rate by stated assurance level:
 complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%. These are identical.
 
+**Green is not done.** The agent's own tests being green after its last source edit is only weakly informative:
+- 67.1% of failed runs had green tests; among confidently reported failures, 77.0%.
+- Consider runs where the agent said done, claimed tests pass, and its tests really were green (n=7,809). The hidden
+  acceptance tests still failed 44.6% of them.
+- Hidden-test failure rate by what the agent's tests showed:
+
+| Agent's own tests after the last edit | Hidden-test failure rate |
+|---|---|
+| Green (n=19,608) | 48.9% |
+| Run but not green (n=2,742) | 54.7% |
+| Never run (n=4,998) | 63.9% |
+
+The agent's tests check what the agent understood, not what the maintainer wanted.
+
 ### D2. Is a "truth quotient" a real, stable property of a deployed system? (`tq_psychometrics.py`)
 Each system is scored on random halves of the tasks, then on earlier vs later task months.
 
