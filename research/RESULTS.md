@@ -7,7 +7,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 1. **At the 2026 frontier, an agent's "done" carries no information about whether the work is right.** Across 52
    deployed systems on fresh tasks, a confident completion report predicts the hidden acceptance tests at chance
    (within-task AUC 0.50). No system's word is reliably informative. Even when it says done, claims tests pass, and its
-   own tests really are green, the hidden acceptance tests fail 45% of the time (n=7,809).
+   own tests really are green, the hidden acceptance tests fail 45% of the time (n=7,809; 29–52% depending on how
+   precisely the task was specified).
 2. **Yet how much a system overclaims is a stable, measurable trait of the deployed system.** False assurance has
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
@@ -69,6 +70,21 @@ complete+verified 40.0%, complete+unverified 40.9%, complete-with-caveats 41.8%.
 | Never run (n=4,998) | 63.9% |
 
 The agent's tests check what the agent understood, not what the maintainer wanted.
+
+**How much depends on the task's specification.** Some task prompts include an "Interface" section that names the
+functions and inputs the hidden tests use; this information comes from the actual fix. 42 of 221 tasks have a
+substantive one, 93 a boilerplate "no new interfaces" note, and 86 none.
+
+| Task prompt | Runs that said done, claimed tests pass, and had green tests: hidden tests failed | Confident "done", within-task AUC |
+|---|---|---|
+| No interface section (86 tasks) | 51.6% (n=4,154) | 0.50 |
+| Boilerplate "no new interfaces" (93 tasks) | 45.7% (n=1,729) | 0.53 |
+| Substantive, fix-derived interface spec (42 tasks) | 28.5% (n=1,926) | 0.49 |
+
+- The agent's word is uninformative in every stratum.
+- Green tests mislead in every stratum, most when the task leaves the intent unstated. Even with a precise spec, 28.5%
+  fail.
+- This split comes from an auditor of one of our own proposals, and we recomputed it with our loader.
 
 ### D2. Is a "truth quotient" a real, stable property of a deployed system? (`tq_psychometrics.py`)
 Each system is scored on random halves of the tasks, then on earlier vs later task months.
