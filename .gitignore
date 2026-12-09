@@ -1,0 +1,11 @@
+# data & caches (large downloads stay out of git)
+data/raw/
+data/cache/
+*.parquet
+*.arrow
+*.gguf
+*.safetensors
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
