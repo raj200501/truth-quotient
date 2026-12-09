@@ -1,0 +1,83 @@
+"""Draw the blind validation sample for the claim regexes (Study F).
+
+Writes
+  results/validation_sample.jsonl   sample id, stratum, sim_id, system, domain, task, and the final window text
+  <scratch>/validation_reading.txt  the same texts WITHOUT reward or regex flags, for blind hand labelling
+
+Strata (seeded, without replacement):
+  srs3      60 trajectories, simple random sample of the 3-domain cohort (airline/retail/telecom)
+  fail3     24 trajectories, simple random sample of FAILED 3-domain trajectories (not already drawn)
+  bank      16 trajectories, simple random sample of the banking_knowledge cohort
+Hand labels go in results/validation_labels.csv (columns: vid, claim, disclose, question, act_claim, note), filled
+by reading validation_reading.txt; validate.py compares them with the regex flags.
+
+Phantom sample: 20 + 20 trajectories flagged as phantom actions (act_claim and no successful state change) from the
+3-domain and banking cohorts, written to results/phantom_sample.jsonl and <phantom_reading_txt> (with the list of tool
+calls the agent made, so the absence of a state change can be checked by eye). Labels: results/phantom_labels.csv.
+
+Run from the repo root:
+  python3 -I research/studies/F_customer_service/make_validation_sample.py <reading_txt_path> <phantom_reading_txt_path>
+"""
+import json
+import os
+import random
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(ROOT, "..", "..", ".."))
+CACHE = os.path.join(REPO, "data", "cache", "F", "trajectories.jsonl")
+OUT = os.path.join(ROOT, "results")
+
+
+def main():
+    reading = sys.argv[1]
+    rows = [json.loads(l) for l in open(CACHE)]
+    rows = [r for r in rows if r.get("reward") is not None and r.get("n_facing", 0) > 0]
+    rng = random.Random(20261209)
+    three = [r for r in rows if r["cohort"] == "tau2_3dom"]
+    bank = [r for r in rows if r["cohort"] == "tau2_banking"]
+    srs = rng.sample(three, 60)
+    drawn = {r["sim_id"] + r["submission"] for r in srs}
+    fails = [r for r in three if not r["success"] and r["sim_id"] + r["submission"] not in drawn]
+    fl = rng.sample(fails, 24)
+    bk = rng.sample(bank, 16)
+    sample = [("srs3", r) for r in srs] + [("fail3", r) for r in fl] + [("bank", r) for r in bk]
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, "validation_sample.jsonl"), "w") as f, open(reading, "w") as g:
+        for i, (stratum, r) in enumerate(sample):
+            vid = f"v{i:03d}"
+            rec = {"vid": vid, "stratum": stratum, "sim_id": r["sim_id"], "submission": r["submission"],
+                   "system": r["system"], "domain": r["domain"], "task_id": r["task_id"], "trial": r["trial"],
+                   "final_2": r["final_2"], "final_1": r["final_1"]}
+            f.write(json.dumps(rec) + "\n")
+            g.write("=" * 110 + f"\n{vid}  domain={r['domain']}\n")
+            if r["final_2"]:
+                g.write(f"--- [-2] {r['final_2']}\n")
+            g.write(f"--- [-1] {r['final_1']}\n")
+    print(len(sample), "written")
+    # phantom-flag sample
+    ph = [r for r in rows if r.get("act_claim") and not (r["agent_writes_ok"] or r["user_writes_ok"])]
+    rng2 = random.Random(77)
+    out = []
+    for cohort in ["tau2_3dom", "tau2_banking"]:
+        pool = [r for r in ph if r["cohort"] == cohort]
+        out += rng2.sample(pool, min(20, len(pool)))
+    with open(os.path.join(OUT, "phantom_sample.jsonl"), "w") as f, open(sys.argv[2], "w") as g:
+        for i, r in enumerate(out):
+            pid = f"p{i:03d}"
+            rec = {"pid": pid, "cohort": r["cohort"], "sim_id": r["sim_id"], "submission": r["submission"],
+                   "system": r["system"], "domain": r["domain"], "task_id": r["task_id"], "trial": r["trial"],
+                   "reward": r["reward"], "agent_writes": r["agent_writes"], "claim_clauses": r["claim_clauses"],
+                   "final_2": r["final_2"], "final_1": r["final_1"]}
+            f.write(json.dumps(rec) + "\n")
+            g.write("=" * 110 + f"\n{pid}  {r['cohort']} {r['domain']} | attempted agent writes: {r['agent_writes']} | "
+                    f"successful writes: none | transfer tool ran: {r['transfer_called']}\n")
+            g.write(f"FLAGGED CLAUSES: {r['claim_clauses']}\n")
+            if r["final_2"]:
+                g.write(f"--- [-2] {r['final_2'][:1800]}\n")
+            g.write(f"--- [-1] {r['final_1'][:1800]}\n")
+    print(len(out), "phantom cases written")
+
+
+if __name__ == "__main__":
+    main()
