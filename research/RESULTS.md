@@ -432,13 +432,39 @@ PR would draw a failure report better than its record elsewhere. The audit trace
 - **At cold start the agent's own assurance is a risk flag, not a reassurance.** Claims score 0.61, with more assurance
   meaning more failures.
 
+**Label rerun** (`robustness_local.py`; independent check `audits/local_reliability_verify.md`). Figures are given as
+original / other / third label (E1).
+- **A. Repository or product.**
+  - The share of failure-report variance by repository is 0.33 / 0.24 / 0.34. By product it is 0.07 / 0.16 / 0.00.
+  - For merges, repository is 0.29 and product 0.11.
+  - Treating the six products as a sample of products, the product share's interval is 0.02–0.30 / 0.07–0.53 /
+    0.00–0.04. So "repository over product" is established on the third-party label. On the other two labels it holds
+    for these six products, not for products in general.
+- **B. Inside multi-agent repositories.**
+  - With repositories weighted equally, the local record ranks failure reports at 0.55 / 0.58 / 0.48.
+  - The within-repository signal comes from reports written by the PR's own account or addressed to the agent. Those
+    are ranked at 0.73 (pair-weighted; 0.55 with repositories weighted equally), against 0.53 (0.46) for third-party
+    reports. No random split of the same sizes gives a gap that large (0 of 40).
+  - Inside a repository, a deployment's record tracks how its operator–agent loop goes more than what other reviewers
+    find.
+- **D. A new repository in a known owner.**
+  - The owner's record predicts merges at once: 0.65 against 0.52 for records at other owners, a gap of +0.13 on
+    every label.
+  - Over all levels of owner evidence, it predicts failure reports at only 0.51 / 0.53 / 0.51. The carry-over above
+    needs 10+ of the owner's feedback PRs.
+  - At cold start the assurance flag scores 0.57 on every label. Assured first PRs draw more third-party failure
+    reports inside each product: Claude Code 7.1% vs 4.5%, Copilot 4.8% vs 2.5%, Codex 7.3% vs 5.3%.
+  - On the third-party label the assurance gap appears only after Oct 2025: +0.1pp before, +2.7pp after.
+
 Implications:
 1. Outcome rates are mostly a property of where an agent works: the repository and owner, through their reviewers or
    their code. They are learned within a handful of PRs and they drift, so records have to be kept current.
 2. Product-level changes are real, and they are visible across customers within weeks (Codex, Feb–Mar 2026). A recent
    cross-customer record of a product carries that signal; a cumulative one misleads.
-3. A new repository in a known org inherits both merge and failure priors from the org.
-4. E4 does not show that choosing among several agents in one repo needs local failure history.
+3. A new repository in a known org inherits the org's merge prior at once. Its failure prior carries over only once the
+   org has 10 or more feedback PRs.
+4. E4 does not show that choosing among several agents in one repo needs local failure history. What local records do
+   track inside a repo is the operator–agent loop, not third-party review.
 
 ### E5. Autonomy limits: which agent PRs can skip deep review? (`autonomy_limits.py`; audits `audits/E5_replication.md`, `audits/E5_skeptic.md`; label rerun `robustness_lanes.py`, independent check `audits/lanes_verify.md`)
 E3 asks where to spend review. E5 asks the inverse question a team actually has to answer before it lets agents
@@ -726,8 +752,8 @@ Implication:
      score.
 3. **Outcome rates are environmental, and they drift (E4).**
    - About a third of failure-report variance belongs to the repository and little to the product.
-   - A repository's record is useful within a handful of PRs. An org's record gives its new repositories a modest head
-     start (AUC 0.59–0.64).
+   - A repository's record is useful within a handful of PRs. An org's record gives its new repositories a merge prior
+     at once (0.65), and a failure prior once the org has 10–30+ feedback PRs (0.59–0.64).
    - Product-wide shifts (Codex in early 2026) show up across customers within a month.
    - So the data has to come from inside each buyer's workflow and be kept current. Cross-customer data helps detect
      product-level regressions quickly; it does not rank agents inside one repository.
