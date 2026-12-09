@@ -125,7 +125,7 @@
   "n_test_repositories": 19221,
   "share_closed_prs_with_changed_files": 0.9714,
   "share_test_prs_with_changed_files": 0.9698,
-  "prs_without_changed_files_note": "almost all are PRs whose only commits are empty planning commits; they touch no area",
+  "prs_without_changed_files_note": "either no commit row at all (n_closed_prs_without_any_commit_row) or commit rows that change no file, almost all a single empty planning commit; they touch no area",
   "median_files_per_pr": 4.0,
   "median_top_level_areas_per_pr": 2.0,
   "share_single_top_level_area_among_prs_with_files": 0.49,
@@ -134,6 +134,8 @@
   "share_single_depth2_area_among_prs_with_files": 0.4047,
   "n_repo_area_units": 99620,
   "share_closed_prs_with_any_commit_row": 0.9958,
+  "n_closed_prs_without_any_commit_row": 1398,
+  "n_test_prs_without_any_commit_row": 1173,
   "share_single_top_level_dir_if_each_root_file_counts_separately": 0.4741,
   "file_rows_used": 10300526,
   "distinct_files": 3074323,
@@ -221,95 +223,158 @@
     "holds": false
    },
    "H2": {
-    "n": 94183,
-    "n_events": 4782,
-    "n_repositories": 11239,
-    "n_informative_repositories": 1442,
-    "n_prs_in_informative_repositories": 55062,
+    "n": 95344,
+    "n_events": 4804,
+    "n_repositories": 11415,
+    "n_informative_repositories": 1455,
+    "n_prs_in_informative_repositories": 55634,
     "newton_iterations": 5,
-    "max_abs_score_at_estimate": 1.0267342531733448e-12,
-    "loglik": -11128.047,
+    "max_abs_score_at_estimate": 1.0462741784067475e-12,
+    "loglik": -11203.4,
     "coef": {
      "z_score": {
-      "estimate": -0.2756,
-      "odds_ratio": 0.7591,
+      "estimate": -0.2713,
+      "odds_ratio": 0.7624,
       "ci95_cluster_bootstrap": [
-       -0.3458,
-       -0.2153
+       -0.3377,
+       -0.2111
       ],
       "ci95_cluster_bootstrap_6dp": [
-       -0.345757,
-       -0.215301
+       -0.33767,
+       -0.211053
       ],
-      "se_cluster_robust": 0.0336,
+      "se_cluster_robust": 0.0332,
       "ci95_cluster_robust_normal": [
-       -0.3415,
-       -0.2097
+       -0.3363,
+       -0.2063
       ],
       "share_of_replicates_le_0": 1.0
      },
      "log_lines": {
-      "estimate": 0.1221,
-      "odds_ratio": 1.1298,
+      "estimate": 0.1242,
+      "odds_ratio": 1.1322,
       "ci95_cluster_bootstrap": [
-       0.0912,
-       0.1558
+       0.0945,
+       0.1559
       ],
       "ci95_cluster_bootstrap_6dp": [
-       0.09124,
-       0.15584
+       0.094487,
+       0.155903
       ],
-      "se_cluster_robust": 0.0163,
+      "se_cluster_robust": 0.0162,
       "ci95_cluster_robust_normal": [
-       0.0901,
-       0.154
+       0.0924,
+       0.156
       ],
       "share_of_replicates_le_0": 0.0
      },
      "log_files": {
-      "estimate": 0.0814,
-      "odds_ratio": 1.0849,
+      "estimate": 0.0804,
+      "odds_ratio": 1.0837,
       "ci95_cluster_bootstrap": [
-       0.0219,
-       0.1393
+       0.0241,
+       0.1362
       ],
       "ci95_cluster_bootstrap_6dp": [
-       0.021939,
-       0.139302
+       0.024116,
+       0.136157
       ],
-      "se_cluster_robust": 0.0293,
+      "se_cluster_robust": 0.0292,
       "ci95_cluster_robust_normal": [
-       0.024,
-       0.1388
+       0.0233,
+       0.1376
       ],
-      "share_of_replicates_le_0": 0.004
+      "share_of_replicates_le_0": 0.0025
      }
     },
     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
     "validation_of_one_step_bootstrap": {
      "replicates_refit_exactly": 100,
-     "iterations": 8,
+     "iterations": 7,
      "max_abs_diff_exact_minus_one_step": {
-      "z_score": 0.00573,
-      "log_lines": 0.00118,
-      "log_files": 0.000951
+      "z_score": 0.00542,
+      "log_lines": 0.000946,
+      "log_files": 0.00192
      },
      "median_abs_diff_exact_minus_one_step": {
-      "z_score": 0.000433,
-      "log_lines": 6.26e-05,
-      "log_files": 0.000117
+      "z_score": 0.000389,
+      "log_lines": 9.2e-05,
+      "log_files": 8.51e-05
      },
      "coef_se_of_bootstrap": {
-      "z_score": 0.0339,
-      "log_lines": 0.0165,
-      "log_files": 0.0301
+      "z_score": 0.0322,
+      "log_lines": 0.0159,
+      "log_files": 0.0287
      }
     },
+    "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+    "n_prs_without_changed_files": 1161,
     "score_mean_sd_used_for_standardization": [
-     0.0656,
-     0.0971
+     0.0654,
+     0.0967
     ],
-    "holds": false
+    "holds": false,
+    "alongside_prs_with_changed_files_only": {
+     "n": 94183,
+     "n_events": 4782,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2756,
+       "odds_ratio": 0.7591,
+       "ci95_cluster_bootstrap": [
+        -0.3458,
+        -0.2153
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.345757,
+        -0.215301
+       ],
+       "se_cluster_robust": 0.0336,
+       "ci95_cluster_robust_normal": [
+        -0.3415,
+        -0.2097
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1221,
+       "odds_ratio": 1.1298,
+       "ci95_cluster_bootstrap": [
+        0.0912,
+        0.1558
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.09124,
+        0.15584
+       ],
+       "se_cluster_robust": 0.0163,
+       "ci95_cluster_robust_normal": [
+        0.0901,
+        0.154
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0814,
+       "odds_ratio": 1.0849,
+       "ci95_cluster_bootstrap": [
+        0.0219,
+        0.1393
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.021939,
+        0.139302
+       ],
+       "se_cluster_robust": 0.0293,
+       "ci95_cluster_robust_normal": [
+        0.024,
+        0.1388
+       ],
+       "share_of_replicates_le_0": 0.004
+      }
+     },
+     "holds": false
+    }
    },
    "H3": {
     "pool_size": 139470,
@@ -486,66 +551,66 @@
     "holds": false
    },
    "H2": {
-    "n": 101684,
-    "n_events": 8116,
-    "n_repositories": 11675,
-    "n_informative_repositories": 2116,
-    "n_prs_in_informative_repositories": 68571,
+    "n": 103108,
+    "n_events": 8146,
+    "n_repositories": 11879,
+    "n_informative_repositories": 2133,
+    "n_prs_in_informative_repositories": 69349,
     "newton_iterations": 5,
-    "max_abs_score_at_estimate": 1.1715073355844652e-12,
-    "loglik": -17357.166,
+    "max_abs_score_at_estimate": 1.5971668432257502e-12,
+    "loglik": -17472.28,
     "coef": {
      "z_score": {
-      "estimate": -0.3071,
-      "odds_ratio": 0.7355,
+      "estimate": -0.3024,
+      "odds_ratio": 0.739,
       "ci95_cluster_bootstrap": [
-       -0.3633,
-       -0.2521
+       -0.3595,
+       -0.2522
       ],
       "ci95_cluster_bootstrap_6dp": [
-       -0.363274,
-       -0.252148
+       -0.359484,
+       -0.252226
       ],
-      "se_cluster_robust": 0.0279,
+      "se_cluster_robust": 0.0277,
       "ci95_cluster_robust_normal": [
-       -0.3618,
-       -0.2525
+       -0.3566,
+       -0.2482
       ],
       "share_of_replicates_le_0": 1.0
      },
      "log_lines": {
-      "estimate": 0.1569,
-      "odds_ratio": 1.1699,
+      "estimate": 0.1614,
+      "odds_ratio": 1.1751,
       "ci95_cluster_bootstrap": [
-       0.1307,
-       0.1851
+       0.1359,
+       0.1896
       ],
       "ci95_cluster_bootstrap_6dp": [
-       0.130682,
-       0.185127
+       0.135927,
+       0.189567
       ],
-      "se_cluster_robust": 0.0136,
+      "se_cluster_robust": 0.0135,
       "ci95_cluster_robust_normal": [
-       0.1302,
-       0.1837
+       0.1348,
+       0.1879
       ],
       "share_of_replicates_le_0": 0.0
      },
      "log_files": {
-      "estimate": 0.1061,
-      "odds_ratio": 1.112,
+      "estimate": 0.104,
+      "odds_ratio": 1.1096,
       "ci95_cluster_bootstrap": [
-       0.0572,
-       0.1552
+       0.0552,
+       0.1531
       ],
       "ci95_cluster_bootstrap_6dp": [
-       0.057188,
-       0.155242
+       0.055197,
+       0.153106
       ],
       "se_cluster_robust": 0.0248,
       "ci95_cluster_robust_normal": [
-       0.0574,
-       0.1548
+       0.0554,
+       0.1527
       ],
       "share_of_replicates_le_0": 0.0
      }
@@ -555,26 +620,89 @@
      "replicates_refit_exactly": 100,
      "iterations": 6,
      "max_abs_diff_exact_minus_one_step": {
-      "z_score": 0.00209,
-      "log_lines": 0.00069,
-      "log_files": 0.000534
+      "z_score": 0.00281,
+      "log_lines": 0.000572,
+      "log_files": 0.000427
      },
      "median_abs_diff_exact_minus_one_step": {
-      "z_score": 0.000183,
-      "log_lines": 6.49e-05,
-      "log_files": 3.84e-05
+      "z_score": 0.000167,
+      "log_lines": 4.71e-05,
+      "log_files": 4.8e-05
      },
      "coef_se_of_bootstrap": {
-      "z_score": 0.0278,
-      "log_lines": 0.0139,
+      "z_score": 0.0279,
+      "log_lines": 0.0134,
       "log_files": 0.0249
      }
     },
+    "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+    "n_prs_without_changed_files": 1424,
     "score_mean_sd_used_for_standardization": [
-     0.1062,
-     0.1326
+     0.106,
+     0.1321
     ],
-    "holds": false
+    "holds": false,
+    "alongside_prs_with_changed_files_only": {
+     "n": 101684,
+     "n_events": 8116,
+     "coef": {
+      "z_score": {
+       "estimate": -0.3071,
+       "odds_ratio": 0.7355,
+       "ci95_cluster_bootstrap": [
+        -0.3633,
+        -0.2521
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.363274,
+        -0.252148
+       ],
+       "se_cluster_robust": 0.0279,
+       "ci95_cluster_robust_normal": [
+        -0.3618,
+        -0.2525
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1569,
+       "odds_ratio": 1.1699,
+       "ci95_cluster_bootstrap": [
+        0.1307,
+        0.1851
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.130682,
+        0.185127
+       ],
+       "se_cluster_robust": 0.0136,
+       "ci95_cluster_robust_normal": [
+        0.1302,
+        0.1837
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.1061,
+       "odds_ratio": 1.112,
+       "ci95_cluster_bootstrap": [
+        0.0572,
+        0.1552
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.057188,
+        0.155242
+       ],
+       "se_cluster_robust": 0.0248,
+       "ci95_cluster_robust_normal": [
+        0.0574,
+        0.1548
+       ],
+       "share_of_replicates_le_0": 0.0
+      }
+     },
+     "holds": false
+    }
    },
    "H3": {
     "pool_size": 143245,
@@ -751,76 +879,139 @@
     "holds": false
    },
    "H2": {
-    "n": 123868,
-    "n_events": 12406,
-    "n_repositories": 13100,
-    "n_informative_repositories": 2685,
-    "n_prs_in_informative_repositories": 89887,
+    "n": 125338,
+    "n_events": 12442,
+    "n_repositories": 13295,
+    "n_informative_repositories": 2702,
+    "n_prs_in_informative_repositories": 90726,
     "newton_iterations": 5,
-    "max_abs_score_at_estimate": 1.7281731601315187e-12,
-    "loglik": -26145.0,
+    "max_abs_score_at_estimate": 9.14601727686204e-13,
+    "loglik": -26286.158,
     "coef": {
      "z_score": {
-      "estimate": -0.2783,
-      "odds_ratio": 0.7571,
+      "estimate": -0.275,
+      "odds_ratio": 0.7595,
       "ci95_cluster_bootstrap": [
-       -0.3322,
-       -0.2206
+       -0.3323,
+       -0.2171
       ],
       "ci95_cluster_bootstrap_6dp": [
-       -0.332226,
-       -0.220588
+       -0.332266,
+       -0.217149
       ],
-      "se_cluster_robust": 0.0295,
+      "se_cluster_robust": 0.0293,
       "ci95_cluster_robust_normal": [
-       -0.3361,
-       -0.2204
+       -0.3324,
+       -0.2177
       ],
       "share_of_replicates_le_0": 1.0
      },
      "log_lines": {
-      "estimate": 0.1506,
-      "odds_ratio": 1.1625,
+      "estimate": 0.1543,
+      "odds_ratio": 1.1668,
       "ci95_cluster_bootstrap": [
-       0.1266,
-       0.1745
+       0.1312,
+       0.1795
       ],
       "ci95_cluster_bootstrap_6dp": [
-       0.126603,
-       0.174539
+       0.13121,
+       0.179545
       ],
-      "se_cluster_robust": 0.012,
+      "se_cluster_robust": 0.0119,
       "ci95_cluster_robust_normal": [
-       0.1271,
-       0.1741
+       0.1309,
+       0.1777
       ],
       "share_of_replicates_le_0": 0.0
      },
      "log_files": {
-      "estimate": 0.0761,
-      "odds_ratio": 1.0791,
+      "estimate": 0.0744,
+      "odds_ratio": 1.0773,
       "ci95_cluster_bootstrap": [
-       0.0335,
-       0.1226
+       0.0297,
+       0.1196
       ],
       "ci95_cluster_bootstrap_6dp": [
-       0.033465,
-       0.122578
+       0.029703,
+       0.119592
       ],
       "se_cluster_robust": 0.0223,
       "ci95_cluster_robust_normal": [
-       0.0323,
-       0.1199
+       0.0306,
+       0.1182
       ],
-      "share_of_replicates_le_0": 0.0
+      "share_of_replicates_le_0": 0.001
      }
     },
     "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+    "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+    "n_prs_without_changed_files": 1470,
     "score_mean_sd_used_for_standardization": [
-     0.1269,
-     0.1378
+     0.1266,
+     0.1373
     ],
-    "holds": false
+    "holds": false,
+    "alongside_prs_with_changed_files_only": {
+     "n": 123868,
+     "n_events": 12406,
+     "coef": {
+      "z_score": {
+       "estimate": -0.2783,
+       "odds_ratio": 0.7571,
+       "ci95_cluster_bootstrap": [
+        -0.3322,
+        -0.2206
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        -0.332226,
+        -0.220588
+       ],
+       "se_cluster_robust": 0.0295,
+       "ci95_cluster_robust_normal": [
+        -0.3361,
+        -0.2204
+       ],
+       "share_of_replicates_le_0": 1.0
+      },
+      "log_lines": {
+       "estimate": 0.1506,
+       "odds_ratio": 1.1625,
+       "ci95_cluster_bootstrap": [
+        0.1266,
+        0.1745
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.126603,
+        0.174539
+       ],
+       "se_cluster_robust": 0.012,
+       "ci95_cluster_robust_normal": [
+        0.1271,
+        0.1741
+       ],
+       "share_of_replicates_le_0": 0.0
+      },
+      "log_files": {
+       "estimate": 0.0761,
+       "odds_ratio": 1.0791,
+       "ci95_cluster_bootstrap": [
+        0.0335,
+        0.1226
+       ],
+       "ci95_cluster_bootstrap_6dp": [
+        0.033465,
+        0.122578
+       ],
+       "se_cluster_robust": 0.0223,
+       "ci95_cluster_robust_normal": [
+        0.0323,
+        0.1199
+       ],
+       "share_of_replicates_le_0": 0.0
+      }
+     },
+     "holds": false
+    }
    },
    "H3": {
     "pool_size": 165416,
@@ -1079,74 +1270,76 @@
      }
     },
     "H2_design": {
-     "n": 94183,
-     "n_events": 4782,
-     "n_repositories": 11239,
-     "n_informative_repositories": 1442,
-     "n_prs_in_informative_repositories": 55062,
+     "n": 95344,
+     "n_events": 4804,
+     "n_repositories": 11415,
+     "n_informative_repositories": 1455,
+     "n_prs_in_informative_repositories": 55634,
      "newton_iterations": 4,
-     "max_abs_score_at_estimate": 2.4291679778798425e-12,
-     "loglik": -11257.902,
+     "max_abs_score_at_estimate": 1.1221024109886457e-12,
+     "loglik": -11331.698,
      "coef": {
       "z_score": {
-       "estimate": -0.01,
-       "odds_ratio": 0.99,
+       "estimate": -0.0031,
+       "odds_ratio": 0.9969,
        "ci95_cluster_bootstrap": [
-        -0.1327,
-        0.1012
+        -0.1164,
+        0.1002
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.132657,
-        0.101247
+        -0.116414,
+        0.100245
        ],
-       "se_cluster_robust": 0.0566,
+       "se_cluster_robust": 0.0558,
        "ci95_cluster_robust_normal": [
-        -0.1209,
-        0.1009
+        -0.1125,
+        0.1063
        ],
-       "share_of_replicates_le_0": 0.568
+       "share_of_replicates_le_0": 0.5185
       },
       "log_lines": {
-       "estimate": 0.1208,
-       "odds_ratio": 1.1284,
+       "estimate": 0.1224,
+       "odds_ratio": 1.1302,
        "ci95_cluster_bootstrap": [
-        0.0908,
-        0.1535
+        0.0932,
+        0.1537
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.090816,
-        0.153523
+        0.09316,
+        0.153693
        ],
-       "se_cluster_robust": 0.0161,
+       "se_cluster_robust": 0.016,
        "ci95_cluster_robust_normal": [
-        0.0893,
-        0.1523
+        0.0911,
+        0.1537
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.0459,
-       "odds_ratio": 1.047,
+       "estimate": 0.0453,
+       "odds_ratio": 1.0463,
        "ci95_cluster_bootstrap": [
-        -0.0104,
-        0.1019
+        -0.0069,
+        0.1003
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.010386,
-        0.101933
+        -0.006935,
+        0.100345
        ],
        "se_cluster_robust": 0.0276,
        "ci95_cluster_robust_normal": [
-        -0.0083,
-        0.1
+        -0.0088,
+        0.0993
        ],
-       "share_of_replicates_le_0": 0.0485
+       "share_of_replicates_le_0": 0.047
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1161,
      "score_mean_sd_used_for_standardization": [
       0.0598,
-      0.0792
+      0.0789
      ],
      "holds": false
     }
@@ -1265,74 +1458,76 @@
      }
     },
     "H2_design": {
-     "n": 101684,
-     "n_events": 8116,
-     "n_repositories": 11675,
-     "n_informative_repositories": 2116,
-     "n_prs_in_informative_repositories": 68571,
+     "n": 103108,
+     "n_events": 8146,
+     "n_repositories": 11879,
+     "n_informative_repositories": 2133,
+     "n_prs_in_informative_repositories": 69349,
      "newton_iterations": 4,
-     "max_abs_score_at_estimate": 2.431610468534018e-12,
-     "loglik": -17527.237,
+     "max_abs_score_at_estimate": 2.675193400136777e-12,
+     "loglik": -17638.025,
      "coef": {
       "z_score": {
-       "estimate": 0.1129,
-       "odds_ratio": 1.1195,
+       "estimate": 0.1295,
+       "odds_ratio": 1.1382,
        "ci95_cluster_bootstrap": [
-        -0.0238,
-        0.2656
+        -0.0109,
+        0.2683
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.023773,
-        0.265608
+        -0.010939,
+        0.268327
        ],
-       "se_cluster_robust": 0.0758,
+       "se_cluster_robust": 0.0707,
        "ci95_cluster_robust_normal": [
-        -0.0357,
-        0.2614
+        -0.0091,
+        0.268
        ],
-       "share_of_replicates_le_0": 0.0635
+       "share_of_replicates_le_0": 0.0395
       },
       "log_lines": {
-       "estimate": 0.1577,
-       "odds_ratio": 1.1708,
+       "estimate": 0.1611,
+       "odds_ratio": 1.1748,
        "ci95_cluster_bootstrap": [
-        0.1313,
-        0.1852
+        0.1354,
+        0.1888
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.131288,
-        0.185222
+        0.135424,
+        0.188752
        ],
-       "se_cluster_robust": 0.0136,
+       "se_cluster_robust": 0.0135,
        "ci95_cluster_robust_normal": [
-        0.131,
-        0.1843
+        0.1347,
+        0.1876
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.0592,
-       "odds_ratio": 1.061,
+       "estimate": 0.0567,
+       "odds_ratio": 1.0583,
        "ci95_cluster_bootstrap": [
-        0.0125,
-        0.1059
+        0.0114,
+        0.1036
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.01248,
-        0.105881
+        0.0114,
+        0.103627
        ],
-       "se_cluster_robust": 0.0237,
+       "se_cluster_robust": 0.0238,
        "ci95_cluster_robust_normal": [
-        0.0127,
-        0.1058
+        0.0101,
+        0.1033
        ],
-       "share_of_replicates_le_0": 0.0055
+       "share_of_replicates_le_0": 0.0065
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1424,
      "score_mean_sd_used_for_standardization": [
       0.0949,
-      0.1033
+      0.103
      ],
      "holds": false
     }
@@ -1603,74 +1798,76 @@
      }
     },
     "H2_design": {
-     "n": 94183,
-     "n_events": 4782,
-     "n_repositories": 11239,
-     "n_informative_repositories": 1442,
-     "n_prs_in_informative_repositories": 55062,
+     "n": 95344,
+     "n_events": 4804,
+     "n_repositories": 11415,
+     "n_informative_repositories": 1455,
+     "n_prs_in_informative_repositories": 55634,
      "newton_iterations": 5,
-     "max_abs_score_at_estimate": 8.695266728864226e-13,
-     "loglik": -11142.349,
+     "max_abs_score_at_estimate": 1.8554047187535616e-12,
+     "loglik": -11216.887,
      "coef": {
       "z_score": {
-       "estimate": -0.2612,
-       "odds_ratio": 0.7701,
+       "estimate": -0.2583,
+       "odds_ratio": 0.7724,
        "ci95_cluster_bootstrap": [
-        -0.3246,
-        -0.2034
+        -0.3186,
+        -0.2019
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.324595,
-        -0.203406
+        -0.318584,
+        -0.201871
        ],
-       "se_cluster_robust": 0.0307,
+       "se_cluster_robust": 0.0305,
        "ci95_cluster_robust_normal": [
-        -0.3214,
-        -0.2009
+        -0.318,
+        -0.1986
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1199,
-       "odds_ratio": 1.1274,
+       "estimate": 0.1217,
+       "odds_ratio": 1.1295,
        "ci95_cluster_bootstrap": [
-        0.0888,
-        0.1537
+        0.0919,
+        0.1534
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.088846,
-        0.153684
+        0.091867,
+        0.15341
        ],
        "se_cluster_robust": 0.0163,
        "ci95_cluster_robust_normal": [
-        0.0878,
-        0.1519
+        0.0899,
+        0.1536
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.0987,
-       "odds_ratio": 1.1038,
+       "estimate": 0.098,
+       "odds_ratio": 1.1029,
        "ci95_cluster_bootstrap": [
-        0.0398,
-        0.1576
+        0.0427,
+        0.1552
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.039771,
-        0.157612
+        0.042672,
+        0.155239
        ],
-       "se_cluster_robust": 0.0292,
+       "se_cluster_robust": 0.0291,
        "ci95_cluster_robust_normal": [
-        0.0415,
-        0.1559
+        0.041,
+        0.1549
        ],
-       "share_of_replicates_le_0": 0.0005
+       "share_of_replicates_le_0": 0.0
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1161,
      "score_mean_sd_used_for_standardization": [
-      0.0747,
-      0.1111
+      0.0744,
+      0.1107
      ],
      "holds": false
     }
@@ -1825,74 +2022,76 @@
      }
     },
     "H2_design": {
-     "n": 101684,
-     "n_events": 8116,
-     "n_repositories": 11675,
-     "n_informative_repositories": 2116,
-     "n_prs_in_informative_repositories": 68571,
+     "n": 103108,
+     "n_events": 8146,
+     "n_repositories": 11879,
+     "n_informative_repositories": 2133,
+     "n_prs_in_informative_repositories": 69349,
      "newton_iterations": 5,
-     "max_abs_score_at_estimate": 1.0476064460362977e-12,
-     "loglik": -17388.761,
+     "max_abs_score_at_estimate": 3.3795188869589765e-13,
+     "loglik": -17502.771,
      "coef": {
       "z_score": {
-       "estimate": -0.2746,
-       "odds_ratio": 0.7599,
+       "estimate": -0.2711,
+       "odds_ratio": 0.7625,
        "ci95_cluster_bootstrap": [
-        -0.3277,
-        -0.2224
+        -0.3242,
+        -0.224
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.327723,
-        -0.222366
+        -0.324203,
+        -0.224019
        ],
-       "se_cluster_robust": 0.0265,
+       "se_cluster_robust": 0.0263,
        "ci95_cluster_robust_normal": [
-        -0.3264,
-        -0.2227
+        -0.3226,
+        -0.2196
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1562,
-       "odds_ratio": 1.1691,
+       "estimate": 0.1604,
+       "odds_ratio": 1.174,
        "ci95_cluster_bootstrap": [
-        0.1303,
-        0.1843
+        0.135,
+        0.1881
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.130325,
-        0.184263
+        0.134986,
+        0.188063
        ],
-       "se_cluster_robust": 0.0136,
+       "se_cluster_robust": 0.0135,
        "ci95_cluster_robust_normal": [
-        0.1296,
-        0.1828
+        0.134,
+        0.1868
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.1171,
-       "odds_ratio": 1.1242,
+       "estimate": 0.1151,
+       "odds_ratio": 1.122,
        "ci95_cluster_bootstrap": [
-        0.0688,
-        0.1647
+        0.0685,
+        0.1631
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.068819,
-        0.164747
+        0.068465,
+        0.163119
        ],
        "se_cluster_robust": 0.0244,
        "ci95_cluster_robust_normal": [
-        0.0693,
-        0.1649
+        0.0674,
+        0.1629
        ],
        "share_of_replicates_le_0": 0.0
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1424,
      "score_mean_sd_used_for_standardization": [
-      0.1182,
-      0.1466
+      0.1178,
+      0.146
      ],
      "holds": false
     }
@@ -2200,74 +2399,76 @@
      }
     },
     "H2_design": {
-     "n": 94183,
-     "n_events": 4782,
-     "n_repositories": 11239,
-     "n_informative_repositories": 1442,
-     "n_prs_in_informative_repositories": 55062,
+     "n": 95344,
+     "n_events": 4804,
+     "n_repositories": 11415,
+     "n_informative_repositories": 1455,
+     "n_prs_in_informative_repositories": 55634,
      "newton_iterations": 4,
-     "max_abs_score_at_estimate": 1.1074474670635936e-12,
-     "loglik": -11190.895,
+     "max_abs_score_at_estimate": 2.1183055309847987e-12,
+     "loglik": -11264.299,
      "coef": {
       "z_score": {
-       "estimate": -0.1989,
-       "odds_ratio": 0.8196,
+       "estimate": -0.1981,
+       "odds_ratio": 0.8203,
        "ci95_cluster_bootstrap": [
-        -0.2618,
-        -0.1467
+        -0.2554,
+        -0.1439
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.261798,
-        -0.146701
+        -0.25536,
+        -0.143858
        ],
-       "se_cluster_robust": 0.0292,
+       "se_cluster_robust": 0.0291,
        "ci95_cluster_robust_normal": [
-        -0.2562,
-        -0.1416
+        -0.2551,
+        -0.1411
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1179,
-       "odds_ratio": 1.1251,
+       "estimate": 0.1193,
+       "odds_ratio": 1.1268,
        "ci95_cluster_bootstrap": [
-        0.0879,
-        0.151
+        0.0899,
+        0.1506
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.087943,
-        0.150993
+        0.089898,
+        0.150557
        ],
-       "se_cluster_robust": 0.0161,
+       "se_cluster_robust": 0.016,
        "ci95_cluster_robust_normal": [
-        0.0863,
-        0.1494
+        0.088,
+        0.1507
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.1091,
-       "odds_ratio": 1.1153,
+       "estimate": 0.109,
+       "odds_ratio": 1.1152,
        "ci95_cluster_bootstrap": [
-        0.0482,
-        0.1676
+        0.0529,
+        0.1673
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.048168,
-        0.167588
+        0.0529,
+        0.167319
        ],
-       "se_cluster_robust": 0.03,
+       "se_cluster_robust": 0.0299,
        "ci95_cluster_robust_normal": [
-        0.0503,
-        0.1679
+        0.0505,
+        0.1675
        ],
-       "share_of_replicates_le_0": 0.0005
+       "share_of_replicates_le_0": 0.0
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1161,
      "score_mean_sd_used_for_standardization": [
-      0.0877,
-      0.1309
+      0.0873,
+      0.1303
      ],
      "holds": false
     }
@@ -2422,74 +2623,76 @@
      }
     },
     "H2_design": {
-     "n": 101684,
-     "n_events": 8116,
-     "n_repositories": 11675,
-     "n_informative_repositories": 2116,
-     "n_prs_in_informative_repositories": 68571,
+     "n": 103108,
+     "n_events": 8146,
+     "n_repositories": 11879,
+     "n_informative_repositories": 2133,
+     "n_prs_in_informative_repositories": 69349,
      "newton_iterations": 4,
-     "max_abs_score_at_estimate": 2.007283228522283e-12,
-     "loglik": -17455.768,
+     "max_abs_score_at_estimate": 2.147615418834903e-12,
+     "loglik": -17568.068,
      "coef": {
       "z_score": {
-       "estimate": -0.1964,
-       "odds_ratio": 0.8217,
+       "estimate": -0.1952,
+       "odds_ratio": 0.8227,
        "ci95_cluster_bootstrap": [
-        -0.2488,
-        -0.1446
+        -0.25,
+        -0.1486
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.248849,
-        -0.144573
+        -0.249955,
+        -0.14859
        ],
-       "se_cluster_robust": 0.0264,
+       "se_cluster_robust": 0.0263,
        "ci95_cluster_robust_normal": [
-        -0.2482,
-        -0.1446
+        -0.2468,
+        -0.1436
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1553,
-       "odds_ratio": 1.1681,
+       "estimate": 0.159,
+       "odds_ratio": 1.1724,
        "ci95_cluster_bootstrap": [
-        0.1292,
-        0.183
+        0.1338,
+        0.1865
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.129213,
-        0.182957
+        0.13384,
+        0.186525
        ],
-       "se_cluster_robust": 0.0135,
+       "se_cluster_robust": 0.0134,
        "ci95_cluster_robust_normal": [
-        0.1288,
-        0.1819
+        0.1327,
+        0.1854
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.1212,
-       "odds_ratio": 1.1288,
+       "estimate": 0.1197,
+       "odds_ratio": 1.1272,
        "ci95_cluster_bootstrap": [
-        0.0738,
-        0.1683
+        0.0719,
+        0.1671
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.073758,
-        0.168324
+        0.071945,
+        0.167074
        ],
        "se_cluster_robust": 0.0242,
        "ci95_cluster_robust_normal": [
-        0.0737,
-        0.1686
+        0.0723,
+        0.1672
        ],
        "share_of_replicates_le_0": 0.0
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1424,
      "score_mean_sd_used_for_standardization": [
-      0.1359,
-      0.1638
+      0.1353,
+      0.1631
      ],
      "holds": false
     }
@@ -3328,92 +3531,94 @@
      }
     },
     "H2_design_with_deployment_record": {
-     "n": 94183,
-     "n_events": 4782,
-     "n_repositories": 11239,
-     "n_informative_repositories": 1442,
-     "n_prs_in_informative_repositories": 55062,
+     "n": 95344,
+     "n_events": 4804,
+     "n_repositories": 11415,
+     "n_informative_repositories": 1455,
+     "n_prs_in_informative_repositories": 55634,
      "newton_iterations": 5,
-     "max_abs_score_at_estimate": 8.970602038971265e-13,
-     "loglik": -11121.072,
+     "max_abs_score_at_estimate": 1.1812772982011666e-12,
+     "loglik": -11196.695,
      "coef": {
       "z_score": {
-       "estimate": -0.2123,
-       "odds_ratio": 0.8087,
+       "estimate": -0.2095,
+       "odds_ratio": 0.811,
        "ci95_cluster_bootstrap": [
-        -0.3106,
-        -0.1164
+        -0.3182,
+        -0.1167
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.310564,
-        -0.116381
+        -0.318207,
+        -0.116704
        ],
-       "se_cluster_robust": 0.0523,
+       "se_cluster_robust": 0.052,
        "ci95_cluster_robust_normal": [
-        -0.3148,
-        -0.1099
+        -0.3114,
+        -0.1075
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1223,
-       "odds_ratio": 1.1301,
+       "estimate": 0.1246,
+       "odds_ratio": 1.1327,
        "ci95_cluster_bootstrap": [
-        0.0914,
-        0.1562
+        0.095,
+        0.1561
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.091394,
-        0.156154
+        0.095011,
+        0.15615
        ],
-       "se_cluster_robust": 0.0163,
+       "se_cluster_robust": 0.0162,
        "ci95_cluster_robust_normal": [
-        0.0905,
-        0.1542
+        0.0929,
+        0.1564
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.0727,
-       "odds_ratio": 1.0754,
+       "estimate": 0.0717,
+       "odds_ratio": 1.0744,
        "ci95_cluster_bootstrap": [
-        0.0143,
-        0.1291
+        0.0174,
+        0.1262
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.014325,
-        0.129145
+        0.017432,
+        0.126224
        ],
-       "se_cluster_robust": 0.0289,
+       "se_cluster_robust": 0.0288,
        "ci95_cluster_robust_normal": [
-        0.0161,
-        0.1292
+        0.0153,
+        0.1281
        ],
-       "share_of_replicates_le_0": 0.0075
+       "share_of_replicates_le_0": 0.0045
       },
       "z_dep_rate_third": {
-       "estimate": -0.093,
-       "odds_ratio": 0.9112,
+       "estimate": -0.0904,
+       "odds_ratio": 0.9135,
        "ci95_cluster_bootstrap": [
-        -0.2225,
-        0.0229
+        -0.2173,
+        0.0331
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.222454,
-        0.022934
+        -0.217347,
+        0.033072
        ],
        "se_cluster_robust": 0.0677,
        "ci95_cluster_robust_normal": [
-        -0.2257,
-        0.0398
+        -0.2232,
+        0.0423
        ],
-       "share_of_replicates_le_0": 0.941
+       "share_of_replicates_le_0": 0.919
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1161,
      "score_mean_sd_used_for_standardization": [
-      0.0656,
-      0.0971
+      0.0654,
+      0.0967
      ],
      "holds": false
     }
@@ -3668,92 +3873,94 @@
      }
     },
     "H2_design_with_deployment_record": {
-     "n": 101684,
-     "n_events": 8116,
-     "n_repositories": 11675,
-     "n_informative_repositories": 2116,
-     "n_prs_in_informative_repositories": 68571,
+     "n": 103108,
+     "n_events": 8146,
+     "n_repositories": 11879,
+     "n_informative_repositories": 2133,
+     "n_prs_in_informative_repositories": 69349,
      "newton_iterations": 5,
-     "max_abs_score_at_estimate": 7.629452625224076e-13,
-     "loglik": -17340.3,
+     "max_abs_score_at_estimate": 1.6617818232589343e-12,
+     "loglik": -17454.166,
      "coef": {
       "z_score": {
-       "estimate": -0.2153,
-       "odds_ratio": 0.8063,
+       "estimate": -0.2079,
+       "odds_ratio": 0.8123,
        "ci95_cluster_bootstrap": [
-        -0.287,
-        -0.1408
+        -0.279,
+        -0.1374
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.286969,
-        -0.140761
+        -0.278997,
+        -0.137443
        ],
-       "se_cluster_robust": 0.0373,
+       "se_cluster_robust": 0.0367,
        "ci95_cluster_robust_normal": [
-        -0.2885,
-        -0.1421
+        -0.2798,
+        -0.136
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.157,
-       "odds_ratio": 1.17,
+       "estimate": 0.1613,
+       "odds_ratio": 1.1751,
        "ci95_cluster_bootstrap": [
-        0.1309,
-        0.1851
+        0.1358,
+        0.1901
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.130921,
-        0.185068
+        0.135834,
+        0.19008
        ],
-       "se_cluster_robust": 0.0136,
+       "se_cluster_robust": 0.0135,
        "ci95_cluster_robust_normal": [
-        0.1303,
-        0.1837
+        0.1348,
+        0.1879
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.0942,
-       "odds_ratio": 1.0988,
+       "estimate": 0.0918,
+       "odds_ratio": 1.0961,
        "ci95_cluster_bootstrap": [
-        0.0458,
-        0.1424
+        0.0436,
+        0.1395
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.045805,
-        0.142364
+        0.043597,
+        0.139491
        ],
        "se_cluster_robust": 0.0246,
        "ci95_cluster_robust_normal": [
-        0.0461,
-        0.1424
+        0.0436,
+        0.1399
        ],
-       "share_of_replicates_le_0": 0.0
+       "share_of_replicates_le_0": 0.0005
       },
       "z_dep_rate_other": {
-       "estimate": -0.143,
-       "odds_ratio": 0.8667,
+       "estimate": -0.1474,
+       "odds_ratio": 0.863,
        "ci95_cluster_bootstrap": [
-        -0.2301,
-        -0.0692
+        -0.2326,
+        -0.0686
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.230101,
-        -0.06915
+        -0.232553,
+        -0.06856
        ],
-       "se_cluster_robust": 0.0417,
+       "se_cluster_robust": 0.0413,
        "ci95_cluster_robust_normal": [
-        -0.2248,
-        -0.0612
+        -0.2284,
+        -0.0664
        ],
        "share_of_replicates_le_0": 1.0
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1424,
      "score_mean_sd_used_for_standardization": [
-      0.1062,
-      0.1326
+      0.106,
+      0.1321
      ],
      "holds": false
     }
@@ -4133,74 +4340,76 @@
      }
     },
     "H2_design": {
-     "n": 94158,
-     "n_events": 4781,
-     "n_repositories": 11236,
-     "n_informative_repositories": 1442,
-     "n_prs_in_informative_repositories": 55054,
+     "n": 95344,
+     "n_events": 4804,
+     "n_repositories": 11415,
+     "n_informative_repositories": 1455,
+     "n_prs_in_informative_repositories": 55634,
      "newton_iterations": 5,
-     "max_abs_score_at_estimate": 1.06314956838105e-12,
-     "loglik": -11189.203,
+     "max_abs_score_at_estimate": 5.917488721252084e-13,
+     "loglik": -11268.229,
      "coef": {
       "z_score": {
-       "estimate": -0.237,
-       "odds_ratio": 0.789,
+       "estimate": -0.2343,
+       "odds_ratio": 0.7912,
        "ci95_cluster_bootstrap": [
-        -0.313,
-        -0.1711
+        -0.3028,
+        -0.1676
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.312979,
-        -0.171063
+        -0.302797,
+        -0.167582
        ],
-       "se_cluster_robust": 0.0359,
+       "se_cluster_robust": 0.0354,
        "ci95_cluster_robust_normal": [
-        -0.3073,
-        -0.1667
+        -0.3037,
+        -0.1648
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1418,
-       "odds_ratio": 1.1523,
+       "estimate": 0.1437,
+       "odds_ratio": 1.1545,
        "ci95_cluster_bootstrap": [
-        0.1114,
-        0.1748
+        0.1148,
+        0.1741
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.111413,
-        0.174847
+        0.114844,
+        0.174092
        ],
        "se_cluster_robust": 0.016,
        "ci95_cluster_robust_normal": [
-        0.1104,
-        0.1731
+        0.1124,
+        0.175
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.0535,
-       "odds_ratio": 1.055,
+       "estimate": 0.0528,
+       "odds_ratio": 1.0543,
        "ci95_cluster_bootstrap": [
-        -0.0098,
-        0.1221
+        -0.0112,
+        0.1187
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.009762,
-        0.122057
+        -0.011191,
+        0.118683
        ],
        "se_cluster_robust": 0.033,
        "ci95_cluster_robust_normal": [
-        -0.0112,
-        0.1183
+        -0.0118,
+        0.1175
        ],
-       "share_of_replicates_le_0": 0.0535
+       "share_of_replicates_le_0": 0.0495
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1186,
      "score_mean_sd_used_for_standardization": [
-      0.0618,
-      0.0931
+      0.0617,
+      0.0928
      ],
      "holds": false
     }
@@ -4327,74 +4536,76 @@
      }
     },
     "H2_design": {
-     "n": 101645,
-     "n_events": 8114,
-     "n_repositories": 11672,
-     "n_informative_repositories": 2116,
-     "n_prs_in_informative_repositories": 68545,
+     "n": 103108,
+     "n_events": 8146,
+     "n_repositories": 11879,
+     "n_informative_repositories": 2133,
+     "n_prs_in_informative_repositories": 69349,
      "newton_iterations": 5,
-     "max_abs_score_at_estimate": 1.77280412572145e-12,
-     "loglik": -17438.409,
+     "max_abs_score_at_estimate": 2.6556534749033744e-13,
+     "loglik": -17561.896,
      "coef": {
       "z_score": {
-       "estimate": -0.2717,
-       "odds_ratio": 0.7621,
+       "estimate": -0.2689,
+       "odds_ratio": 0.7642,
        "ci95_cluster_bootstrap": [
-        -0.3308,
-        -0.2185
+        -0.3244,
+        -0.2142
        ],
        "ci95_cluster_bootstrap_6dp": [
-        -0.330823,
-        -0.218486
+        -0.32441,
+        -0.214157
        ],
-       "se_cluster_robust": 0.0284,
+       "se_cluster_robust": 0.0282,
        "ci95_cluster_robust_normal": [
-        -0.3274,
-        -0.216
+        -0.3242,
+        -0.2135
        ],
        "share_of_replicates_le_0": 1.0
       },
       "log_lines": {
-       "estimate": 0.1749,
-       "odds_ratio": 1.1912,
+       "estimate": 0.1786,
+       "odds_ratio": 1.1955,
        "ci95_cluster_bootstrap": [
-        0.1508,
-        0.2013
+        0.1529,
+        0.205
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.150818,
-        0.201322
+        0.15293,
+        0.204971
        ],
-       "se_cluster_robust": 0.0137,
+       "se_cluster_robust": 0.0136,
        "ci95_cluster_robust_normal": [
-        0.148,
-        0.2018
+        0.152,
+        0.2052
        ],
        "share_of_replicates_le_0": 0.0
       },
       "log_files": {
-       "estimate": 0.1033,
-       "odds_ratio": 1.1089,
+       "estimate": 0.1029,
+       "odds_ratio": 1.1084,
        "ci95_cluster_bootstrap": [
-        0.0528,
-        0.1528
+        0.0504,
+        0.1523
        ],
        "ci95_cluster_bootstrap_6dp": [
-        0.052776,
-        0.152793
+        0.050377,
+        0.152327
        ],
        "se_cluster_robust": 0.0264,
        "ci95_cluster_robust_normal": [
-        0.0517,
-        0.155
+        0.0512,
+        0.1545
        ],
-       "share_of_replicates_le_0": 0.0
+       "share_of_replicates_le_0": 0.0005
       }
      },
      "bootstrap": "one-step linearized repository-cluster bootstrap (exact per-repository scores and Hessians)",
+     "sample": "all test PRs with feedback (registered); PRs without changed files get the repository record as area score and size 0",
+     "n_prs_without_changed_files": 1463,
      "score_mean_sd_used_for_standardization": [
-      0.1009,
-      0.1278
+      0.1007,
+      0.1273
      ],
      "holds": false
     }
@@ -4534,12 +4745,19 @@
     0.4704
    ],
    "H1_holds": false,
-   "H2_area_coef": -0.2756,
+   "H2_area_coef": -0.2713,
    "H2_ci95": [
-    -0.3458,
-    -0.2153
+    -0.3377,
+    -0.2111
    ],
    "H2_holds": false,
+   "H2_prs_with_changed_files_only_coef_ci95": [
+    -0.2756,
+    [
+     -0.3458,
+     -0.2153
+    ]
+   ],
    "H3_area_lane_fail_rate": 0.0186,
    "H3_repo_lane_fail_rate": 0.0198,
    "H3_diff": -0.0012,
@@ -4558,12 +4776,19 @@
     0.4642
    ],
    "H1_holds": false,
-   "H2_area_coef": -0.3071,
+   "H2_area_coef": -0.3024,
    "H2_ci95": [
-    -0.3633,
-    -0.2521
+    -0.3595,
+    -0.2522
    ],
    "H2_holds": false,
+   "H2_prs_with_changed_files_only_coef_ci95": [
+    -0.3071,
+    [
+     -0.3633,
+     -0.2521
+    ]
+   ],
    "H3_area_lane_fail_rate": 0.0313,
    "H3_repo_lane_fail_rate": 0.03,
    "H3_diff": 0.0013,
@@ -4582,12 +4807,19 @@
     0.4711
    ],
    "H1_holds": false,
-   "H2_area_coef": -0.2783,
+   "H2_area_coef": -0.275,
    "H2_ci95": [
-    -0.3322,
-    -0.2206
+    -0.3323,
+    -0.2171
    ],
    "H2_holds": false,
+   "H2_prs_with_changed_files_only_coef_ci95": [
+    -0.2783,
+    [
+     -0.3322,
+     -0.2206
+    ]
+   ],
    "H3_area_lane_fail_rate": 0.0378,
    "H3_repo_lane_fail_rate": 0.0365,
    "H3_diff": 0.0013,
@@ -4744,47 +4976,47 @@
     }
    },
    "frozen_records_H2": {
-    "coef": -0.01,
+    "coef": -0.0031,
     "ci95": [
-     -0.1327,
-     0.1012
+     -0.1164,
+     0.1002
     ]
    },
    "depth2_H2": {
-    "coef": -0.2612,
+    "coef": -0.2583,
     "ci95": [
-     -0.3246,
-     -0.2034
+     -0.3186,
+     -0.2019
     ]
    },
    "file_H2": {
-    "coef": -0.1989,
+    "coef": -0.1981,
     "ci95": [
-     -0.2618,
-     -0.1467
+     -0.2554,
+     -0.1439
     ]
    },
    "H2_with_deployment_record": {
     "area": {
-     "coef": -0.2123,
+     "coef": -0.2095,
      "ci95": [
-      -0.3106,
-      -0.1164
+      -0.3182,
+      -0.1167
      ]
     },
     "deployment": {
-     "coef": -0.093,
+     "coef": -0.0904,
      "ci95": [
-      -0.2225,
-      0.0229
+      -0.2173,
+      0.0331
      ]
     }
    },
    "no_merge_commits_H2": {
-    "coef": -0.237,
+    "coef": -0.2343,
     "ci95": [
-     -0.313,
-     -0.1711
+     -0.3028,
+     -0.1676
     ]
    }
   },
@@ -4931,47 +5163,47 @@
     }
    },
    "frozen_records_H2": {
-    "coef": 0.1129,
+    "coef": 0.1295,
     "ci95": [
-     -0.0238,
-     0.2656
+     -0.0109,
+     0.2683
     ]
    },
    "depth2_H2": {
-    "coef": -0.2746,
+    "coef": -0.2711,
     "ci95": [
-     -0.3277,
-     -0.2224
+     -0.3242,
+     -0.224
     ]
    },
    "file_H2": {
-    "coef": -0.1964,
+    "coef": -0.1952,
     "ci95": [
-     -0.2488,
-     -0.1446
+     -0.25,
+     -0.1486
     ]
    },
    "H2_with_deployment_record": {
     "area": {
-     "coef": -0.2153,
+     "coef": -0.2079,
      "ci95": [
-      -0.287,
-      -0.1408
+      -0.279,
+      -0.1374
      ]
     },
     "deployment": {
-     "coef": -0.143,
+     "coef": -0.1474,
      "ci95": [
-      -0.2301,
-      -0.0692
+      -0.2326,
+      -0.0686
      ]
     }
    },
    "no_merge_commits_H2": {
-    "coef": -0.2717,
+    "coef": -0.2689,
     "ci95": [
-     -0.3308,
-     -0.2185
+     -0.3244,
+     -0.2142
     ]
    }
   },
@@ -5109,13 +5341,13 @@
  },
  "deviations_and_implementation_notes": [
   "Amendment 1 (E7_PREREG.md) makes 'other' co-primary; 'third' is still reported first and the decision is stated for each label. Timing disclosure: this analysis computed preliminary H1-H3 numbers in a scratch session at about 22:21-22:24 UTC on 2026-12-09, a few minutes before the amendment was committed (22:25:33 UTC; the amendment text says about 22:35). Those numbers were not shared with the session that wrote the amendment, whose stated basis is the blind label check.",
-  "PRs without changed files: 9,517 of 332,406 closed PRs (2.9%) and 7,727 of 255,907 test PRs have commit rows but no changed file (almost all have only an empty planning commit). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area: they are outside H1 by definition, excluded from H2 (test PRs with feedback dropped: third 1,161, other 1,424, any 1,470), and kept in H3's pool with the area score set to the repository record (no area history inherits the repository rate).",
-  "H2 bootstrap: replicate estimates are one Newton step from the full-sample estimate, using exact per-repository scores and Hessians weighted by each replicate's repository multiplicities (a linearized repository-cluster bootstrap). Fully iterated exact refits of all 2,000 replicates were not feasible: one exact pass over 2,000 replicates takes several minutes for the third-party label and about four times longer for the original label (the largest repository holds 1,683 test PRs with third-party feedback). For the primary labels 100 random replicates were refit exactly to convergence (validation_of_one_step_bootstrap); a cluster-robust sandwich SE is reported alongside.",
-  "Operational definitions the pre-registration left open: lines changed = additions + deletions summed over all commit-file rows of the PR (churn across commits, including merge commits, which the registered union over commits keeps); files changed = distinct file names; depth-2 area = the file's directory truncated at two levels ('a/c.py' -> 'a'); the global rate that smooths the repository record = failures / feedback over all 332,406 closed PRs on the same label, as in track_record.py and E5; the H2 area score is standardized over the H2 sample and the standardization is held fixed in bootstrap replicates.",
+  "PRs without changed files: 9,517 of 332,406 closed PRs (2.9%) and 7,727 of 255,907 test PRs have no changed file. Of these, 1,398 closed PRs (1,173 test PRs) have no commit row at all; the rest have commit rows that change no file, almost all a single empty planning commit (98% in a check outside this script). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area, and the registered area score (a maximum over the PR's areas) is undefined for them. H1 excludes them by definition (single-area PRs). H2 keeps the registered sample, all test PRs with feedback, and gives them the repository record as area score (areas without history inherit the repository rate) and size 0; H2 on PRs with changed files only (test PRs with feedback dropped: third 1,161, other 1,424, any 1,470) is reported alongside (preregistered.<label>.H2.alongside_prs_with_changed_files_only). H3's pool keeps them with the same fallback score.",
+  "H2 bootstrap: replicate estimates are one Newton step from the full-sample estimate, using exact per-repository scores and Hessians weighted by each replicate's repository multiplicities (a linearized repository-cluster bootstrap). Fully iterated exact refits of all 2,000 replicates were not run because of their cost: one exact pass over 2,000 replicates takes several minutes for the third-party label and about four times longer for the original label, and a refit needs 4-8 passes (the largest repository holds 1,683 test PRs with third-party feedback). For the primary labels 100 random replicates were refit exactly to convergence (validation_of_one_step_bootstrap); a cluster-robust sandwich SE is reported alongside. The H2 verdict does not depend on the bootstrap method: H2 requires a positive estimate, and the area coefficient's estimate is negative for every label.",
+  "Operational definitions the pre-registration left open: lines changed = additions + deletions summed over all commit-file rows of the PR (churn across commits, including merge commits, which the registered union over commits keeps); files changed = distinct file names; depth-2 area = the file's directory truncated at two levels ('a/b/c/d.py' -> 'a/b', 'a/c.py' -> 'a', root files -> '<root>'); the global rate that smooths the repository record = failures / feedback over all 332,406 closed PRs on the same label, as in track_record.py and E5; the H2 area score is standardized over the H2 sample and the standardization is held fixed in bootstrap replicates.",
   "H1 pairs: numpy default_rng(0), repositories in sorted URL order, PRs ordered by id, sampled without replacement from all failure x non-failure pairs of a repository when there are more than 200. The bootstrap resamples the repositories that contribute pairs (B=2000, seed 0). The equal-repository-weight AUC uses all pairs of each repository.",
   "H3 lanes take the lowest scores by a stable sort in e4_features row order (E5's convention). The repository record has large tie blocks at the lane boundary, so a tie-robust variant (tied PRs share the remaining slots equally) and the result under 20 other bootstrap seeds are reported for the primary labels. The bootstrap resamples all test repositories (B=2000, seed 0), as in E5.",
   "The pre-registration's PR-shape note says 39% of PRs touch a single top-level directory. Under the registered definition (root files form one area '<root>') the share is 49.0% of closed PRs with changed files; counting each root file as its own directory gives 47.4%. The 39% figure could not be reproduced; the medians (4 files, 2 top-level areas) are.",
   "Within-owner lanes, listed as exploratory in the pre-registration, were not run."
  ],
- "runtime_seconds": 974.2
+ "runtime_seconds": 1159.4
 }

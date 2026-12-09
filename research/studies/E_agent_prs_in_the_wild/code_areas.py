@@ -203,6 +203,8 @@ def file_lists(X):
     f = pd.concat(parts, ignore_index=True).drop_duplicates(["pr_id", "scode", "fcode"])
     del parts
     all_pr_ids = np.unique(np.concatenate(all_pr_ids))
+    # descriptive: closed PRs with commit rows but no changed file
+    nofile_rows = np.setdiff1d(np.intersect1d(all_pr_ids, X.id.values), np.unique(f.pr_id.values))
     funiq = pd.Series(list(fmap))                      # dict insertion order = code order
     shas = list(smap)
     del fmap, smap
@@ -216,10 +218,19 @@ def file_lists(X):
     a2code = pd.factorize(a2)[0]
     alt = pd.factorize(np.where(p1[1] == "/", p1[0], funiq.values))[0]   # descriptive: each root file its own "directory"
     del p1, p2, a1, a2
-    merge_shas = set()
-    for b in pq.ParquetFile(COMMITS).iter_batches(batch_size=200_000, columns=["sha", "message"]):
+    merge_shas, nf_msgs = set(), []
+    nf_ids = pa.array(nofile_rows)
+    for b in pq.ParquetFile(COMMITS).iter_batches(batch_size=200_000, columns=["sha", "pr_id", "message"]):
         hit = pc.fill_null(pc.match_substring_regex(b.column("message"), pattern=MERGE_COMMIT.pattern), False)
         merge_shas.update(b.filter(hit).column("sha").to_pylist())
+        s = b.filter(pc.is_in(b.column("pr_id"), value_set=nf_ids))
+        if len(s):
+            nf_msgs.append(pd.DataFrame({"pr_id": s.column("pr_id").to_numpy(), "msg": s.column("message").to_pandas()}))
+    nfm = pd.concat(nf_msgs, ignore_index=True)
+    nfm["plan"] = nfm.msg.fillna("").str.strip().str.lower().str.startswith("initial plan")
+    nfg = nfm.groupby("pr_id").agg(n=("plan", "size"), plan=("plan", "all"))
+    share_single_plan = float(((nfg.n == 1) & nfg.plan).sum()) / len(nofile_rows)
+    del nf_msgs, nfm, nfg
     sha_is_merge = np.fromiter((s in merge_shas for s in shas), bool, len(shas))
     del shas, merge_shas
     f["merge_commit"] = sha_is_merge[f.scode.values]
@@ -237,6 +248,8 @@ def file_lists(X):
     desc = {"share_closed_prs_with_any_commit_row": r4(has_row.mean()),
             "n_closed_prs_without_any_commit_row": int((~has_row).sum()),
             "n_test_prs_without_any_commit_row": int((~has_row & X.test.values).sum()),
+            "n_closed_prs_with_commit_rows_but_no_changed_file": int(len(nofile_rows)),
+            "share_of_those_whose_only_commit_is_an_initial_plan_commit": r4(share_single_plan),
             "share_single_top_level_dir_if_each_root_file_counts_separately": r4((n_alt == 1).mean()),
             "file_rows_used": int(len(f)), "distinct_files": int(len(funiq)), "distinct_top_level_areas": int(a1code.max() + 1),
             "distinct_depth2_areas": int(a2code.max() + 1),
@@ -735,7 +748,8 @@ def main():
         "n_closed_prs": int(len(X)), "n_test_prs": int(len(T)), "n_test_repositories": int(T.repo_url.nunique()),
         "share_closed_prs_with_changed_files": r4((na > 0).mean()), "share_test_prs_with_changed_files": r4((tna > 0).mean()),
         "prs_without_changed_files_note": "either no commit row at all (n_closed_prs_without_any_commit_row) or commit rows "
-                                          "that change no file, almost all a single empty planning commit; they touch no area",
+                                          "that change no file, almost all a single empty commit whose message starts with "
+                                          "'Initial plan'; they touch no area",
         "median_files_per_pr": float(X.n_files.median()), "median_top_level_areas_per_pr": float(na[na > 0].median()),
         "share_single_top_level_area_among_prs_with_files": r4((na[na > 0] == 1).mean()),
         "share_single_top_level_area_among_test_prs_with_files": r4((tna[tna > 0] == 1).mean()),
@@ -947,6 +961,8 @@ def main():
 
     nofile = {v: int(T[f"fb_{v}"].sum() - (T[f"fb_{v}"] & (T.n_areas > 0)).sum()) for v in LABELS}
     h2_negative = all(head[v]["H2"]["coef"]["z_score"]["estimate"] < 0 for v in LABELS)
+    gk = T[T.fb_third].groupby("repo_url").fail_third.agg(["size", "sum"])       # exact likelihood cost ~ n x min(k, n-k)
+    big = gk.loc[(gk["size"] * np.minimum(gk["sum"], gk["size"] - gk["sum"])).idxmax()]
     res["deviations_and_implementation_notes"] = [
         "Amendment 1 (E7_PREREG.md) makes 'other' co-primary; 'third' is still reported first and the decision is stated "
         "for each label. Timing disclosure: this analysis computed preliminary H1-H3 numbers in a scratch session at about "
@@ -956,8 +972,9 @@ def main():
         f"PRs without changed files: {int((na == 0).sum()):,} of {len(X):,} closed PRs ({1 - (na > 0).mean():.1%}) and "
         f"{int((tna == 0).sum()):,} of {len(T):,} test PRs have no changed file. Of these, "
         f"{fdesc['n_closed_prs_without_any_commit_row']:,} closed PRs ({fdesc['n_test_prs_without_any_commit_row']:,} test "
-        "PRs) have no commit row at all; the rest have commit rows that change no file, almost all a single empty "
-        "planning commit (98% in a check outside this script). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area, and the "
+        "PRs) have no commit row at all; the rest have commit rows that change no file "
+        f"({fdesc['share_of_those_whose_only_commit_is_an_initial_plan_commit']:.1%} of them a single empty commit whose "
+        "message starts with 'Initial plan'). The pre-registration's 99.6% counted PRs with any commit row. These PRs touch no area, and the "
         "registered area score (a maximum over the PR's areas) is undefined for them. H1 excludes them by definition "
         "(single-area PRs). H2 keeps the registered sample, all test PRs with feedback, and gives them the repository record "
         "as area score (areas without history inherit the repository rate) and size 0; H2 on PRs with changed files only "
@@ -967,8 +984,9 @@ def main():
         "scores and Hessians weighted by each replicate's repository multiplicities (a linearized repository-cluster "
         "bootstrap). Fully iterated exact refits of all 2,000 replicates were not run because of their cost: one exact "
         "pass over 2,000 replicates takes several minutes for the third-party label and about four times longer for the "
-        "original label, and a refit needs 4-8 passes (the largest repository holds 1,683 test PRs with third-party "
-        "feedback). For the primary labels 100 random replicates were refit exactly to convergence "
+        "original label, and a refit needs 4-8 passes. The cost of one repository grows with its PRs times the smaller of "
+        f"its failure and non-failure counts; the costliest holds {int(big['size']):,} test PRs with third-party feedback, "
+        f"{int(big['sum']):,} of them failures. For the primary labels 100 random replicates were refit exactly to convergence "
         "(validation_of_one_step_bootstrap); a cluster-robust sandwich SE is reported alongside. " +
         ("The H2 verdict does not depend on the bootstrap method: H2 requires a positive estimate, and the area "
          "coefficient's estimate is negative for every label." if h2_negative else
