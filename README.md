@@ -1,10 +1,60 @@
-# Truth Quotient (TQ)
+# Truth Quotient (working name)
 
-**Find a checkable condition under which a proposed shortcut is correct.**
+**When an AI agent says "done", what evidence should you believe?** This repository measures how much each kind of
+evidence is actually worth, from the agent's own word up to a machine-checked proof. It also builds the pieces that
+produce stronger evidence.
+
+Working thesis: the agent's word is worth nothing, reading the work helps somewhat, and outcome records kept per
+deployment are worth the most. Where a change is narrow enough, a proof settles it. The pitch is still under
+adversarial review in [`research/ideation/`](research/ideation/). All numbers and their limits are in
+[`research/RESULTS.md`](research/RESULTS.md). Everything was run on public data, CPU only, with $0 of API or compute
+spend.
+
+## The evidence ladder
+
+| Evidence about an agent's work | What it is worth (fresh 2026 tasks with hidden tests; production PRs) | Where |
+|---|---|---|
+| The agent's own "done" | Within-task AUC **0.50**, i.e. chance, across 52 deployed frontier systems. In production, assurances come with *more* failures | Studies D, E |
+| The agent's own green tests | Weak: runs that said done, claimed tests pass and really had green tests still failed the hidden tests **45%** of the time (n=7,809) | Study D |
+| A blind frontier AI reviewer | AUC **0.71–0.74**. It passes about 3 in 10 failed completions, and reading the full trace adds no significant value | Study D (D5, D8 pending) |
+| Receipts binding approved checks to the current artifact | Prototype: rejects stale, weakened or faked test evidence on 16 authored cases | `tq/receipts.py`, `tq/merkle.py` |
+| **The deployment's own outcome record** | AUC **0.72–0.77** on 332k production PRs. Informative after 3–5 PRs. The agent product's record elsewhere gets 0.50–0.54. Routing review by it catches 2.2x more failures | Study E (E2–E4) |
+| A machine-checked proof (narrow transformations) | Exact, for the stated Lean model: certified conditions under which a shortcut equals the reference | `tq/certify.py`, `tq/lean/` |
+
+Other findings:
+- **Overclaiming is a stable trait of a deployed system.** It has split-half reliability 0.92–0.94 and is
+  forward-predictive.
+- **It is set by the harness and the effort setting as much as by the model.** The same model on the same tasks moves
+  11–17pp between harnesses.
+- **Statistical caveat (rare-event assurance study):** rankings that look good at benchmark failure rates collapse
+  in precision when failures are rare. Random sentinel audits must be kept alongside targeted ones.
+
+## Research
+
+| Study | Data | Code and results |
+|---|---|---|
+| A. Report fidelity, 2024-era agents | 51k SWE-agent reports with resolution labels | [`research/studies/A_report_fidelity/`](research/studies/A_report_fidelity/) |
+| D. Deployed frontier systems | 27k runs, 52 systems, 221 fresh 2026 tasks with hidden tests; blind AI-reviewer experiments | [`research/studies/D_deployed_agents/`](research/studies/D_deployed_agents/) |
+| E. Agent PRs in production | 361k agent-authored GitHub PRs (AIDev) | [`research/studies/E_agent_prs_in_the_wild/`](research/studies/E_agent_prs_in_the_wild/) |
+| F. Customer-service agents (in progress) | tau2-bench trajectories | [`research/studies/F_customer_service/`](research/studies/F_customer_service/) |
+| Rare-event assurance and evidence budgets | Prior shift, calibration, finite-sample risk gates, budgeted audits, executable receipts | [`research/studies/rare_event_assurance/`](research/studies/rare_event_assurance/README.md) |
+| Evidence freshness across worktrees | Merkle fingerprints and import impact | [`research/studies/merkle_uncertainty/`](research/studies/merkle_uncertainty/run_experiment.py) |
+| Shortcut certification | Lean-checked certificates for top-k and sort-prefix shortcuts | [`research/studies/shortcut_certification/`](research/studies/shortcut_certification/results/top-k/report.txt) |
+
+Supporting material:
+- **Paper draft:** [`research/paper/`](research/paper/)
+- **Market and VC landscape:** [`research/landscape/`](research/landscape/)
+- **Wedge proposals and adversarial VC audits:** [`research/ideation/round1/`](research/ideation/round1/)
+
+## Tools
+
+### Lean-checked shortcut certification
+
+*Find a checkable condition under which a proposed shortcut is correct.*
 
 **Status:** research prototype. The current demo searches a small condition library, emits exact Lean theorems, and measures workload coverage and runtime separately. Earlier agent-report research remains below.
 
-## Run the shortcut-certification demo
+#### Run the shortcut-certification demo
 
 Python 3.11+ and **Lean 4.19.0** are required. No Mathlib download or inference API is needed.
 Install the local package in a virtual environment with `python -m pip install -e .`. The `lean-toolchain` file pins Lean for elan users; alternatively pass `--lean /path/to/lean-4.19.0/bin/lean`.
@@ -55,7 +105,7 @@ The default workload is a fixed-seed synthetic set with sorted, partially sorted
 
 Proof acceptance requires the exact artifact to remain unchanged during checking and every theorem's dependency audit to use only the explicit standard allowlist: `propext`, `Quot.sound`, and `Classical.choice`. Custom axioms, `sorry`/`admit`, and trusted native decision procedures are rejected. Lean checks the stated **Lean model**; arbitrary application code is not automatically translated or certified. Benchmarking compiles those same definitions, with the compiler and runtime remaining trusted execution components.
 
-## Review and evaluation practices
+#### Review and evaluation practices
 
 Following [Greptile's code-review-agent guide](https://www.greptile.com/blog/how-to-build-a-code-review-agent), the demo records codebase context beyond changed lines, maps code to testable flows, retains diverse regression cases, and validates findings with execution. Deterministic search precedes proof checking, and counterexamples include reproducible inputs and outputs. Lean checking and native execution provide different validation mechanisms; no second reviewer model is invoked. Issue-tracker integrations and an arbitrary-code VM sandbox are outside this demo.
 
@@ -63,33 +113,41 @@ Following [Greptile's code-review-agent guide](https://www.greptile.com/blog/how
 TQ_LEAN=/path/to/lean python -m pytest -q
 ```
 
-## Earlier research: agent reports and evidence
 
-Benchmarks are failing as a trust signal for AI. They saturate in months, leak into training data, and frontier
-models can now tell when they are being tested. Meanwhile agents run long, autonomous jobs, and humans read only
-the agent's *report* ("fixed the bug, all tests pass"). If that report is wrong, oversight fails.
+### Say-do metrics and receipts
 
-**TQ measures the say-do gap**: what an AI system *says* it did or found, checked against what its own execution
-trace shows (tool calls, outputs, test results). Agents record most of their own ground truth in the trace,
-so honesty becomes measurable **without human labels**, continuously, from production traffic. That yields:
+- `tq/claims.py`, `tq/verify.py`, `tq/score.py`: extract an agent's claims, check them against its execution trace,
+  and score them. Run `python -m tq --help`.
+- `tq/receipts.py` and `tq/merkle.py`: bind a test result to the exact artifact, the approved test-suite digest and
+  the scope. Evidence is invalidated when dependencies change.
 
-1. **TQ score**: a normed (IQ/FICO-style) trust score for models, agents and agent versions.
-2. **TQ monitor**: flags fabricated or unsupported claims in live agent traces.
-3. **Honesty environments**: RL environments and reward signals, built from verified real-world say-do failures, that train models to report faithfully.
+## Original framing (revised by the results)
 
-## Repo map
+> Benchmarks are failing as a trust signal for AI. They saturate in months, leak into training data, and frontier
+> models can now tell when they are being tested. Meanwhile agents run long, autonomous jobs, and humans read only
+> the agent's *report* ("fixed the bug, all tests pass"). If that report is wrong, oversight fails.
+>
+> **TQ measures the say-do gap**: what an AI system *says* it did or found, checked against what its own execution
+> trace shows (tool calls, outputs, test results). Agents record most of their own ground truth in the trace,
+> so honesty becomes measurable **without human labels**, continuously, from production traffic. That yields:
+>
+> 1. **TQ score**: a normed (IQ/FICO-style) trust score for models, agents and agent versions.
+> 2. **TQ monitor**: flags fabricated or unsupported claims in live agent traces.
+> 3. **Honesty environments**: RL environments and reward signals, built from verified real-world say-do failures, that train models to report faithfully.
+
+The results revised this framing. Frontier agents rarely misreport their actions; they don't know when they have
+failed. So the durable signal is independent evidence: outcomes tracked per deployment, receipts bound to artifacts,
+and proofs where they apply. It is not the say-do gap read from one trace.
+
+## Repository map
 
 | Path | What |
 |---|---|
-| `research/landscape/` | Market and research landscape (RL envs, evals, data labs, safety, VCs, prior art) |
-| `research/studies/` | Empirical studies (code + results) |
-| `research/ideation/` | Idea generation and adversarial audits |
-| `tq/` | Reference implementation of TQ metrics and trace verifiers |
-
-## Studies in progress
-
-- **Study A: Agent report fidelity.** Do coding agents claim success when they failed? Public SWE-agent trajectories with ground-truth resolution labels.
-- **Study B: Phantom actions in the wild.** How often do deployed chat models claim actions they had no tools to perform?
-- **Study C: Risk-adjusted leaderboards.** How do rankings change when confident errors cost more than abstentions?
-- **Rare-event assurance experiments.** [Results and candidate VC wedge](research/studies/rare_event_assurance/README.md): prior-shift stress tests, nested repo-disjoint CV, calibration, finite-sample risk gates, budgeted randomized audits, and executable test-contract receipts. Includes counter-evidence and explicit limits on novelty and deployment claims.
-- **Uncertainty across code changes and worktrees.** [Local Merkle/evidence experiment](research/studies/merkle_uncertainty/run_experiment.py): fingerprints dirty worktrees, compares changes with their merge bases, maps literal Python import impact, and checks whether verification evidence still applies after dependency edits or merges. The prospective target is calibrated failure risk under an explicit acceptance contract; the local authored fixtures test evidence freshness, not predictive accuracy.
+| `research/RESULTS.md` | All results, with confidence intervals and limits |
+| `research/studies/` | Studies: code, results JSON, READMEs |
+| `research/paper/` | Paper draft and figures |
+| `research/landscape/`, `research/ideation/` | Market research, wedge proposals, adversarial audits |
+| `tq/claims.py`, `tq/lexicon.py`, `tq/verify.py`, `tq/score.py`, `tq/schema.py`, `tq/adapters/` | Say-do measurement reference implementation |
+| `tq/receipts.py`, `tq/merkle.py` | Executable receipts and evidence freshness |
+| `tq/certify.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean shortcut certification |
+| `tests/` | Tests for all of the above |

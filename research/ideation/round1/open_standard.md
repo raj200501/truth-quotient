@@ -8,7 +8,7 @@
 
 **Brand:** Counterfoil. **Tagline:** "Every 'done' gets a receipt." **Spec:** Open Agent Receipts (OAR), named neutrally.
 
-**Why this name.** A counterfoil is the stub kept in the chequebook so the half that travels can be checked later. The claim travels in the PR, CI-countersigned evidence stays in a log, and the claim clears or bounces. Each chequebook keeps its own stubs, which is the unit E4 says matters. The name avoids the crowded "truth", "trust" and "quotient" names (f10). Direct domain checks (web search was unavailable) found Doneproof, Corrobo, Quittance and Kept Word taken, and no AI or developer product called Counterfoil. A USPTO knockout search (classes 9, 35, 42) is still needed.
+**Why this name.** A counterfoil is the stub kept in the chequebook so the half that travels can be checked later. The claim travels in the PR, CI-countersigned evidence stays in a log, and the claim clears or bounces. Each chequebook keeps its own stubs, the unit E4 says matters. It avoids the crowded "truth" and "trust" names (f10). Direct domain checks (web search was unavailable) found Doneproof, Corrobo, Quittance and Kept Word taken, and no AI or developer product called Counterfoil. A USPTO knockout search (classes 9, 35, 42) is still needed.
 
 ## 2. The insight: claims are noise, outcomes are signal, and the signal is local
 
@@ -24,7 +24,7 @@
    - Between two agents in one repo, local failure history picks the riskier one at **0.63**. Their records elsewhere score **0.45**, which is chance (paired +0.18, p = 0.02). For merges the two tie.
    - The local record reaches 0.64 after 3–5 PRs with feedback and 0.75 after 51 or more. Failure risk doesn't carry over even between one owner's repos (0.51), though merge habits do (0.65).
 
-**What this does to the lens.** E2 and E4 kill the public index as a product: a ranking of Claude Code vs Copilot vs Codex, or Arena's model-level index, measures the ~10% of variance that doesn't transfer to a buyer's repos. The open and public parts survive as distribution and as a standard; the value is in per-deployment records.
+**What this does to the lens.** E2 and E4 kill the public index as a product: a ranking of Claude Code vs Copilot vs Codex, or Arena's model-level index, captures only the product-level ~10% of variance. The rest belongs to the repo and to the agent in that repo. The open and public parts survive as distribution and as a standard; the value is in per-deployment records.
 - **Distribution through free per-repo files.** Every agent × public-repo deployment gets a live file (merge rate, human-reported failures, claims CI contradicted, reverts). Maintainers get E3-style triage free, and we get reach. In coding, claim, evidence and outcome are all public, which answers f08's objection to "BitSight for AI".
 - **Receipts as the data feed.** The predictive data lives in each buyer's own CI. A common tamper-evident format makes those records comparable and showable to an auditor, insurer or customer without handing over code.
 - **No claims about predicting across customers.** E4 makes "norms over similar deployments" a long shot for failures. We test it once (§7) and don't depend on it.
@@ -35,7 +35,7 @@
 
 **First product: the Fleet Report.** A GitHub Action inside the customer's org reads PR text, CI checks, reviews and commits. It never reads source code, and only aggregates leave the org. It backfills 12 months and delivers:
 - a record for each deployment, with confidence intervals;
-- **which agent to trust in which repo**, from local failure history (product rankings answer this at 0.45);
+- **which agent to trust in which repo**, from local failure history (the product's record elsewhere answers this at 0.45);
 - review routing by track record (2.2x random), or at cold start the most confident PRs first, because there assurance predicts failure (AUC 0.61, E4);
 - every "tests pass" claim CI contradicted at the claimed commit, which is the PR-level layer track records lack (E2).
 
@@ -53,7 +53,7 @@
 | CVSS/NVD, EPSS | **Fits the spec** | Neutral steward (FIRST), open format, money in tools. EPSS scores from outcomes; ours must be local |
 | FICO, credit bureaus | **Weak** | Bureaus exist because history with one lender predicts repayment to others. Agent failure history doesn't travel even between one owner's repos (0.51). Kept lesson: a gatekeeper makes the standard (Freddie Mac, 1995) |
 | J.D. Power | **Revenue model only** | Its rankings earn nothing; most revenue is data bought for internal use, which is our Fleet Report |
-| LMArena | **Funnel only** | Free attention, paid for by labs; model rankings don't transfer |
+| LMArena | **Funnel only** | Free attention, paid for by labs; product-level rankings barely transfer |
 | Consumer Reports | **Neutrality rules only** | Takes no money from those it rates |
 | Moody's, S&P | **Anti-pattern** | Issuer-paid opinions: 73% of the MBS Moody's rated AAA in 2006 were cut to junk within two years |
 
@@ -73,7 +73,7 @@
 **Arena is the biggest threat. We avoid becoming its feature by not ranking products at all.**
 1. **Unit.** Arena rates a model in its own harness. Records from elsewhere rank agents within a repo at 0.45 (E4), and the harness alone moves false assurance by 11–17pp (D3).
 2. **Ground truth.** Its judge reads sessions with no CI, merge or revert to follow, and readers pass about 3 in 10 failures (D5).
-3. **Data.** Ours sits in customers' CI, in our format. To get it, Arena would have to ingest OAR, and so distribute our standard.
+3. **Data.** Ours sits in customers' CI, in our format; to get it, Arena must ingest OAR, distributing our standard.
 4. **Payer.** Arena is paid by the labs it ranks. Our files take no money from anyone they describe.
 
 ## 5. Moat and compounding

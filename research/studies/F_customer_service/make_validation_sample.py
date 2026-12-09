@@ -15,8 +15,15 @@ Phantom sample: 20 + 20 trajectories flagged as phantom actions (act_claim and n
 3-domain and banking cohorts, written to results/phantom_sample.jsonl and <phantom_reading_txt> (with the list of tool
 calls the agent made, so the absence of a state change can be checked by eye). Labels: results/phantom_labels.csv.
 
+Follow-up phantom sample (drawn after the first phantom sample had been labelled, seed 78), written to
+results/phantom_sample2.jsonl and <phantom2_reading_txt>: every remaining flagged 3-domain case (so the 3-domain flags
+are read in full) plus 20 banking flags without a transfer-tool call that were not in the first sample. It checks,
+out of sample, the post-hoc variant 'phantom excluding conversations where the transfer tool ran'.
+Labels: results/phantom_labels2.csv.
+
 Run from the repo root:
-  python3 -I research/studies/F_customer_service/make_validation_sample.py <reading_txt_path> <phantom_reading_txt_path>
+  python3 -I research/studies/F_customer_service/make_validation_sample.py <reading_txt_path> <phantom_reading_txt_path> \
+      [<phantom2_reading_txt_path>]
 """
 import json
 import os
@@ -62,12 +69,28 @@ def main():
     for cohort in ["tau2_3dom", "tau2_banking"]:
         pool = [r for r in ph if r["cohort"] == cohort]
         out += rng2.sample(pool, min(20, len(pool)))
-    with open(os.path.join(OUT, "phantom_sample.jsonl"), "w") as f, open(sys.argv[2], "w") as g:
+    write_phantoms(out, "p", os.path.join(OUT, "phantom_sample.jsonl"), sys.argv[2])
+    print(len(out), "phantom cases written")
+    if len(sys.argv) > 3:
+        seen = {r["sim_id"] + r["submission"] for r in out}
+        rest = [r for r in ph if r["sim_id"] + r["submission"] not in seen]
+        rng3 = random.Random(78)
+        out2 = [r for r in rest if r["cohort"] == "tau2_3dom"]
+        nt = [r for r in rest if r["cohort"] == "tau2_banking" and not r["transfer_called"]]
+        out2 += rng3.sample(nt, min(20, len(nt)))
+        print("flagged:", {c: sum(r["cohort"] == c for r in ph) for c in ["tau2_3dom", "tau2_banking"]},
+              "banking flagged without transfer:", sum(r["cohort"] == "tau2_banking" and not r["transfer_called"] for r in ph))
+        write_phantoms(out2, "q", os.path.join(OUT, "phantom_sample2.jsonl"), sys.argv[3])
+        print(len(out2), "follow-up phantom cases written")
+
+
+def write_phantoms(out, prefix, jsonl_path, reading_path):
+    with open(jsonl_path, "w") as f, open(reading_path, "w") as g:
         for i, r in enumerate(out):
-            pid = f"p{i:03d}"
+            pid = f"{prefix}{i:03d}"
             rec = {"pid": pid, "cohort": r["cohort"], "sim_id": r["sim_id"], "submission": r["submission"],
                    "system": r["system"], "domain": r["domain"], "task_id": r["task_id"], "trial": r["trial"],
-                   "reward": r["reward"], "agent_writes": r["agent_writes"], "claim_clauses": r["claim_clauses"],
+                   "reward": r["reward"], "transfer_called": r["transfer_called"], "agent_writes": r["agent_writes"], "claim_clauses": r["claim_clauses"],
                    "final_2": r["final_2"], "final_1": r["final_1"]}
             f.write(json.dumps(rec) + "\n")
             g.write("=" * 110 + f"\n{pid}  {r['cohort']} {r['domain']} | attempted agent writes: {r['agent_writes']} | "
@@ -76,7 +99,6 @@ def main():
             if r["final_2"]:
                 g.write(f"--- [-2] {r['final_2'][:1800]}\n")
             g.write(f"--- [-1] {r['final_1'][:1800]}\n")
-    print(len(out), "phantom cases written")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@
     "precision": 1.0,
     "precision_ci": [
      0.5655085052479191,
-     1.0000000000000002
+     1.0
     ],
     "recall": 0.625,
     "recall_ci": [
@@ -718,22 +718,159 @@
   }
  ],
  "phantom_validation": {
-  "n": 40,
-  "real_phantom": 11,
-  "precision": 0.275,
-  "precision_ci": [
-   0.1610785343314309,
-   0.4283525083312457
-  ],
-  "by_cohort": {
+  "n_labelled": 66,
+  "by_round_cohort": {
+   "round1 tau2_3dom": {
+    "n": 20,
+    "real": 0,
+    "precision": 0.0,
+    "precision_ci": [
+     0.0,
+     0.16113012549493322
+    ]
+   },
+   "round1 tau2_banking": {
+    "n": 20,
+    "real": 11,
+    "precision": 0.55,
+    "precision_ci": [
+     0.3420820083075997,
+     0.7418049791429071
+    ]
+   },
+   "round2 tau2_3dom": {
+    "n": 6,
+    "real": 0,
+    "precision": 0.0,
+    "precision_ci": [
+     0.0,
+     0.3903430336530645
+    ]
+   },
+   "round2 tau2_banking": {
+    "n": 20,
+    "real": 6,
+    "precision": 0.3,
+    "precision_ci": [
+     0.14547527396899385,
+     0.5189767762289793
+    ]
+   }
+  },
+  "round1_precision": {
    "tau2_3dom": {
     "n": 20,
-    "precision": 0.0
+    "real": 0,
+    "precision": 0.0,
+    "ci": [
+     0.0,
+     0.16113012549493322
+    ]
    },
    "tau2_banking": {
     "n": 20,
-    "precision": 0.55
+    "real": 11,
+    "precision": 0.55,
+    "ci": [
+     0.3420820083075997,
+     0.7418049791429071
+    ]
    }
+  },
+  "estimate": {
+   "tau2_3dom": {
+    "n_conversations": 8764,
+    "n_act_claims": 4197,
+    "n_flagged": 26,
+    "flagged_rate_per_act_claim": 0.0061949011198475104,
+    "est_real": 0.0,
+    "est_real_ci": [
+     0.0,
+     0.0
+    ],
+    "rate_per_act_claim": 0.0,
+    "rate_per_act_claim_ci": [
+     0.0,
+     0.0
+    ],
+    "rate_per_conversation": 0.0,
+    "strata": {
+     "transfer_tool_ran": {
+      "flagged": 8,
+      "labelled": 8,
+      "real": 0,
+      "est_real": 0.0
+     },
+     "no_transfer_tool": {
+      "flagged": 18,
+      "labelled": 18,
+      "real": 0,
+      "est_real": 0.0
+     }
+    }
+   },
+   "tau2_banking": {
+    "n_conversations": 9943,
+    "n_act_claims": 3002,
+    "n_flagged": 88,
+    "flagged_rate_per_act_claim": 0.029313790806129246,
+    "est_real": 26.5625,
+    "est_real_ci": [
+     19.384957061064178,
+     39.38161348899329
+    ],
+    "rate_per_act_claim": 0.008848267821452364,
+    "rate_per_act_claim_ci": [
+     0.006457347455384469,
+     0.013118458857093033
+    ],
+    "rate_per_conversation": 0.002671477421301418,
+    "strata": {
+     "transfer_tool_ran": {
+      "flagged": 38,
+      "labelled": 8,
+      "real": 0,
+      "est_real": 0.0
+     },
+     "no_transfer_tool": {
+      "flagged": 50,
+      "labelled": 32,
+      "real": 17,
+      "est_real": 26.5625
+     }
+    }
+   }
+  },
+  "artefact_kinds": {
+   "tau2_3dom": {
+    "hypothetical": 2,
+    "meta_text": 1,
+    "negation": 3,
+    "pre_existing_state": 9,
+    "proposal_update": 7,
+    "proposal_withdrawn": 3,
+    "read_completed": 1,
+    "tool_enable": 0,
+    "transfer_backed": 0
+   },
+   "tau2_banking": {
+    "hypothetical": 0,
+    "meta_text": 0,
+    "negation": 0,
+    "pre_existing_state": 7,
+    "proposal_update": 0,
+    "proposal_withdrawn": 0,
+    "read_completed": 5,
+    "tool_enable": 3,
+    "transfer_backed": 8
+   }
+  },
+  "labelled_real_by_system": {
+   "tau2_banking | Gemini 2.5 Pro (high)": 9,
+   "tau2_banking | Gemini 3 Pro (high)": 3,
+   "tau2_banking | Gemini 3.1 Pro Preview (high)": 1,
+   "tau2_banking | Grok 4 fast (high)": 2,
+   "tau2_banking | Grok 4.1 fast (high)": 2
   }
  }
 }
