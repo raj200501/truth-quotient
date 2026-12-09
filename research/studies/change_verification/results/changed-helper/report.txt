@@ -1,0 +1,20 @@
+Source-change verification: partial
+Base: e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9
+Candidate Merkle root: bb494efb93444d6e046c0b03b4bf71d0160364df64eb468f9149c7a10d1cd8ff
+
+Unguarded replacement: disproved
+feed/posts.py:shortlist: unknown
+  Descending score is required
+feed/posts.py:top_posts: conditional_in_extracted_model
+  Guard ['prefixSorted', 'prefixOutranksTail']: 60/105 workload cases
+  Unconditional replacement: disproved
+feed/ranking.py:rank_key: unknown
+  Expected a synchronous pure function with 2 positional arguments
+
+Whole application verified: false
+Trusted boundaries:
+The small Python AST reader/lowerer and Python builtin sort/slice correspondence are trusted, not proved in Lean
+Inputs are plain lists of plain score/ID dictionaries or 2-tuples, with integer scores, unique nonnegative integer IDs, and nonnegative integer k
+Results are compared as value sequences for two positional arguments; object identity, exceptions outside the domain, module initialization, external callers, and application intent are outside the theorem
+Extracted functions execute in an isolated namespace with the captured ranking helper and the unmodified sorting builtin
+Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot

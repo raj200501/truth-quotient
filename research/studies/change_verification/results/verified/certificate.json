@@ -1,0 +1,55 @@
+{
+  "schema": "tq-source-change-v1",
+  "status": "conditional",
+  "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/fixture-repository",
+  "base_commit": "e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9",
+  "baseline_root": "bfb4063e1aa8e6f50991e142abeadb4bd10f4f2d0a187875ce7dd31856135574",
+  "candidate_root": "929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90",
+  "candidate_unknown": {},
+  "exclusions": [
+    ".pytest_cache"
+  ],
+  "toolkit_hashes": {
+    "python_subset.py": "f3e2deaba1dbc9dcfad99b8ec74dd266e12ac28cebb20edd7de89ba8388284d8",
+    "verify_change.py": "e3ae7c87c40f324b104f8b6cb8d810878eaff6c4c2a86be4cef6afaf48926c25",
+    "certify.py": "1f5f95433d6f697b802d3dbd7e76672021a11794a3a62d46b018aa8494c65ef8",
+    "merkle.py": "dabbc49cd05bf35b7bfaa99742661ba1126b141a97a18ed2b835736b854c3a14",
+    "lean/TopK.lean": "edf48f68f9cc30fafc24e43ceeac74783fa8a1d9552cbc56f4220d0122c9cdf2",
+    "lean/SourceRuntime.lean.inc": "55c737b4f33f4977d5d954bd6a3a16afbf04fa1a75b154531db006127909ee4a"
+  },
+  "artifact_hashes": {
+    "report.json": "1ba5cdf0648ed585a029211a64db01a31d18acb567eebd510c690ca5c0553884",
+    "workload.json": "672cfdb037f144e4d7f1b347e71749d435119135be4be709849f8d2a427bdb69",
+    "6fb761837e92-shortlist/SourceRuntime.lean": "e891a5b980ae0327e4f428faf7323e734fad4c089ae0aef1456beae49dd215c1",
+    "6fb761837e92-shortlist/measurements.json": "2d3e6cc5152868afad26db66f8af554c92b87d51738f53751c2f0f96a52963d9",
+    "6fb761837e92-shortlist/lean-check.log": "030cc18636001f534741d58be5b3b3e21f3b7fa1e58592019d2de5e972d22683",
+    "6fb761837e92-shortlist/Proof.lean": "999f5a8263b6a821a94a13124f4eeff6b6dba96e91ccb969c4254ed60cff2e4f",
+    "6fb761837e92-shortlist/Model.lean": "1daaa937320a793cb98233421f0b3902836ea7e2500969f8eae438a3ab4ea06e",
+    "6fb761837e92-shortlist/Guard.py": "0c26f03080291c700b21bde933bd95a656429dea263e6ced738db9ecbc0fe17b",
+    "6fb761837e92-shortlist/lean-execution.log": "3dbd549170e2b26b3cf22ec2e628e60a01535f85047a3b7ae8a8769e07617445",
+    "07936c6b8953-top_posts/SourceRuntime.lean": "d030327e13e7b5989d3e7f92d7f50d078d1ce96ab5eef51fff79051b13b7abd8",
+    "07936c6b8953-top_posts/measurements.json": "7952bfe1ca07ca1ecab007036d26da537634dde2e23b3a163fffca742e23e2e3",
+    "07936c6b8953-top_posts/lean-check.log": "389a5ca42e1fab6cbea992bfe94aca3c52da371978aa838f3564169c6a7bab05",
+    "07936c6b8953-top_posts/Proof.lean": "25b5f867ad5e365add2b962f92d8f6fcf711b86a560ae1f91afb14d37c843734",
+    "07936c6b8953-top_posts/Model.lean": "ee85e29d829726ce2a898d21fdf2145735a98c59de0eba68d47664651ed72266",
+    "07936c6b8953-top_posts/Guard.py": "8bc9f8df1f40c66712d9a99d858d14ea7e49083927a7e17722092108c01816e8",
+    "07936c6b8953-top_posts/lean-execution.log": "4c2e6234105d53e8cb68fc9de9649f0e25114cc6e5fceee291613ceb1de61809",
+    "6fb761837e92-shortlist/sources/candidate/feed/posts.py": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+    "6fb761837e92-shortlist/sources/candidate/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "6fb761837e92-shortlist/sources/candidate/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4",
+    "6fb761837e92-shortlist/sources/baseline/feed/posts.py": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+    "6fb761837e92-shortlist/sources/baseline/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "6fb761837e92-shortlist/sources/baseline/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4",
+    "07936c6b8953-top_posts/sources/candidate/feed/posts.py": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+    "07936c6b8953-top_posts/sources/baseline/feed/posts.py": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+    "07936c6b8953-top_posts/sources/baseline/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "07936c6b8953-top_posts/sources/baseline/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4"
+  },
+  "trust_assumptions": [
+    "The small Python AST reader/lowerer and Python builtin sort/slice correspondence are trusted, not proved in Lean",
+    "Inputs are plain lists of plain score/ID dictionaries or 2-tuples, with integer scores, unique nonnegative integer IDs, and nonnegative integer k",
+    "Results are compared as value sequences for two positional arguments; object identity, exceptions outside the domain, module initialization, external callers, and application intent are outside the theorem",
+    "Extracted functions execute in an isolated namespace with the captured ranking helper and the unmodified sorting builtin",
+    "Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot"
+  ]
+}

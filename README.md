@@ -2,7 +2,50 @@
 
 **Find a checkable condition under which a proposed shortcut is correct.**
 
-**Status:** research prototype. The current demo searches a small condition library, emits exact Lean theorems, and measures workload coverage and runtime separately. Earlier agent-report research remains below.
+**Status:** research prototype. The connected pipeline turns Merkle worktree changes into source-derived Lean obligations for a restricted Python sort/take subset. It reports checked model proofs, workload coverage, runtime, and unknowns separately. Earlier agent-report research remains below.
+
+## Verify actual code changes
+
+The connected pipeline reads real baseline and worktree source files. Merkle differences select changed and affected Python functions; a restricted AST reader follows local ranking helpers, lowers supported operations into Lean definitions, and generates proof obligations about those extracted definitions.
+
+```sh
+tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py
+tq verify-change --check data/cache/verify-change/latest/certificate.json --worktree /path/to/checkout
+```
+
+Omit `--file` to inspect all changed and statically affected Python files, or add `--function name` to select an entrypoint. `--base` can be any available commit; the candidate is the current working tree, including uncommitted changes. `--workload` accepts the same score/ID JSON format documented below. The command does not import or execute arbitrary repository modules.
+
+For example, it can discover this transformation directly from Python source:
+
+```python
+# Baseline commit
+def top_posts(posts, k):
+    return sorted(posts, key=lambda p: (-p["score"], p["id"]))[:k]
+
+# Proposed worktree change
+def top_posts(posts, k):
+    return posts[:k]
+```
+
+The supported subset includes the builtin `sorted` with exactly that score/ID key, `[:k]`, local aliases, and pure rank-key helpers reached through repository-local `from` imports. Two-element `(score, id)` tuples are also supported. Side effects, loops, other calls/slices/orders, new or removed functions, and unmodeled initialization changes receive **unknown**. A changed helper can select an otherwise unchanged caller for reanalysis.
+
+For each supported source pair, the output contains `Model.lean`, `Proof.lean`, `Guard.py`, source snapshots, axiom audits, and measurements. The verifier checks the Lean theorem, compares actual isolated Python source execution with the extracted IR on 14,685 small inputs, and compares workload outputs/guard decisions with executed Lean models. The Python benchmark includes domain validation, guard evaluation, the shortcut or reference fallback, and output consumption.
+
+`report.json` separates conditional model proofs, unconditional counterexamples, workload coverage, speed, and unknown obligations. **A conditional certificate does not approve the unguarded patch.** `Guard.py` demonstrates the captured candidate with the required condition and baseline fallback. Exit 0 means that all selected function analyses produced model certificates; consult their conditions. Partial/unknown analyses and stale checks exit 2. Whole-application verification is always reported as false.
+
+`certificate.json` binds the observed baseline/worktree Merkle roots, exact source and helper bytes, generated artifacts, translator, and proof library. Freshness checks conservatively invalidate it if any observed worktree input changes, including unrelated files, or if a bound artifact/tool changes. This is content binding, not producer authentication or an atomic filesystem snapshot.
+
+**Trusted boundary:** Lean proves the theorem about the source-derived IR. The AST translator and its correspondence with Python's builtin sorting/slicing remain trusted; differential execution does not replace a formal Python-semantics proof. The contract concerns return-value sequences on plain validated inputs for two positional arguments. Import initialization, arbitrary application behavior, object identity, and behavior outside the input domain are excluded.
+
+Run the integrated experiment on an owned Git fixture with real committed reference functions and dirty candidate source:
+
+```sh
+python research/studies/change_verification/run_demo.py
+```
+
+It discovers both shortcuts without a shortcut-name argument, checks their source-bound proofs, then edits an imported helper to demonstrate stale-certificate detection and scoped unknown results. It preserves the fixture repository and reports under `data/cache/verify-change/demo/`.
+For another demo run, pass a new `--output` directory; existing fixture repositories are preserved.
+The [saved integrated report](research/studies/change_verification/results/verified/report.txt) and [helper-change experiment](research/studies/change_verification/results/summary.json) include exact source snapshots and checked proof artifacts. In this fixture, full Python input validation and guarding cost more than sorting; correctness coverage is not a speed claim.
 
 ## Run the shortcut-certification demo
 

@@ -1,0 +1,498 @@
+"""Merkle diff -> impacted Python functions -> source-derived Lean obligations.
+
+The first integration supports pure sort/take functions over score/ID posts.
+Certificates explicitly retain the trusted AST-lowering assumption and never
+declare arbitrary application changes correct.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import __future__
+import copy
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+
+from . import certify as backend
+from .merkle import compare, digest, list_worktrees, python_impact, snapshot_commit, snapshot_worktree
+from .python_subset import (Expr, INPUT, PREFIX, REFERENCE, SORT_PREFIX, SourceView,
+                            Unsupported, ast_digest, extract)
+
+
+IR_LIBRARY = """
+namespace TruthQuotient
+inductive SourceExpr where
+  | input : SourceExpr
+  | sort : SourceExpr → SourceExpr
+  | take : SourceExpr → SourceExpr
+  deriving Repr, DecidableEq
+
+def evalSource : SourceExpr → List Post → Nat → List Post
+  | .input, xs, _ => xs
+  | .sort e, xs, k => sort (evalSource e xs k)
+  | .take e, xs, k => (evalSource e xs k).take k
+end TruthQuotient
+"""
+
+TRUST = [
+    "The small Python AST reader/lowerer and Python builtin sort/slice correspondence are trusted, not proved in Lean",
+    "Inputs are plain lists of plain score/ID dictionaries or 2-tuples, with integer scores, unique nonnegative integer IDs, and nonnegative integer k",
+    "Results are compared as value sequences for two positional arguments; object identity, exceptions outside the domain, module initialization, external callers, and application intent are outside the theorem",
+    "Extracted functions execute in an isolated namespace with the captured ranking helper and the unmodified sorting builtin",
+    "Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot"]
+
+
+def git(root, *args):
+    return subprocess.run(["git","-C",str(root),*args],capture_output=True,check=True).stdout.decode().strip()
+
+
+def toolkit_hashes():
+    base = Path(__file__).parent
+    return {name:backend.sha256(base/name) for name in
+            ["python_subset.py","verify_change.py","certify.py","merkle.py","lean/TopK.lean","lean/SourceRuntime.lean.inc"]}
+
+
+def find_lean(explicit=None):
+    invocation = explicit or shutil.which("lean")
+    adjacent = Path(sys.executable).absolute().with_name("lean")
+    if not invocation and adjacent.is_file():
+        invocation = str(adjacent)
+    return backend.resolve_lean(invocation)
+
+
+def functions(view, path):
+    return {node.name:node for node in view.module(path).body
+            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef))}
+
+
+def initialization_digest(view,path):
+    nodes = [node for node in view.module(path).body
+             if not isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and not (
+                 isinstance(node,ast.Expr) and isinstance(node.value,ast.Constant) and isinstance(node.value.value,str))]
+    return ast_digest(ast.Module(body=nodes,type_ignores=[]))
+
+
+def infer_shortcut(before, after):
+    if before.expression == after.expression:
+        return "identity", ()
+    if before.expression == REFERENCE and after.expression == PREFIX:
+        return "top-k", ("prefixSorted","prefixOutranksTail")
+    if before.expression == REFERENCE and after.expression == SORT_PREFIX:
+        return "sort-prefix", ("dominates",)
+    raise Unsupported(f"No proof rule for {before.expression.display()} -> {after.expression.display()}")
+
+
+def source_proof(before, after, shortcut, selected, candidate_root):
+    if shortcut == "identity":
+        findings = {():{"condition":[],"status":"survived_bounded_search"}}
+        source = backend.LEAN_DIR.joinpath("TopK.lean").read_text()
+        names, all_names = {}, []
+        search = {"role":"Syntactically equal source-derived IR; proof by definitional equality"}
+    else:
+        findings,search = backend.search(shortcut)
+        source,names,all_names = backend.proof_source(findings,shortcut)
+    model = IR_LIBRARY + f"""
+namespace TruthQuotient
+def baselineExpr : SourceExpr := {before.expression.lean()}
+def candidateExpr : SourceExpr := {after.expression.lean()}
+def extractedReference (xs : List Post) (k : Nat) := evalSource baselineExpr xs k
+def extractedCandidate (xs : List Post) (k : Nat) := evalSource candidateExpr xs k
+def observedCandidateRoot : String := {json.dumps(candidate_root)}
+end TruthQuotient
+"""
+    declarations = []
+    for combo,row in findings.items():
+        if row["status"] == "unknown":
+            continue
+        name = "source_" + backend.condition_name(combo)
+        if shortcut == "identity":
+            declarations.append(f"theorem {name} (xs : List Post) (k : Nat) :\n"
+                                "    extractedReference xs k = extractedCandidate xs k := by rfl")
+        elif row["status"] == "disproved":
+            ex = row["counterexample"]
+            posts,k = backend.lean_posts(ex["posts"]),ex["k"]
+            declarations.append(f"theorem {name} : ({backend.guard_expr(combo,'('+posts+')',str(k))}) = true ∧\n"
+                                f"    extractedReference {posts} {k} ≠ extractedCandidate {posts} {k} := by\n"
+                                "  simpa only [extractedReference, extractedCandidate, baselineExpr, candidateExpr, evalSource] using "
+                                f"{names[combo]}")
+        else:
+            declarations.append(f"theorem {name} (xs : List Post) (k : Nat)\n"
+                                f"    (h : ({backend.guard_expr(combo)}) = true) :\n"
+                                "    extractedReference xs k = extractedCandidate xs k := by\n"
+                                "  simpa only [extractedReference, extractedCandidate, baselineExpr, candidateExpr, evalSource] using "
+                                f"({names[combo]} xs k h)")
+        row["source_theorem"] = "TruthQuotient."+name
+        all_names.append(name)
+    selected_name = "source_"+backend.condition_name(selected)
+    guard = backend.guard_expr(selected)
+    if shortcut == "identity":
+        guarded = "by simpa using (source_unconditional xs k).symm"
+    else:
+        guarded = f"by\n  split\n  · rename_i h\n    exact ({selected_name} xs k h).symm\n  · rfl"
+    declarations.append("theorem source_guarded (xs : List Post) (k : Nat) :\n"
+                        f"    (if ({guard}) then extractedCandidate xs k else extractedReference xs k) =\n"
+                        f"      extractedReference xs k := {guarded}")
+    all_names.append("source_guarded")
+    source += model + "\nnamespace TruthQuotient\n" + "\n\n".join(declarations) + "\nend TruthQuotient\n"
+    source += "\n".join(f"#print axioms TruthQuotient.{name}" for name in all_names
+                         if name.startswith("source_"))+"\n"
+    return source,model,findings,search,all_names
+
+
+def wrapper_source(before,after,representation,selected):
+    """Emit readable captured source functions and a domain-checking fallback."""
+    def nested(source,name):
+        module = ast.parse(source)
+        definitions = [n for n in module.body if isinstance(n,ast.FunctionDef)]
+        function = copy.deepcopy(definitions[-1])
+        function.name = name
+        function.body = [*copy.deepcopy(definitions[:-1]),*function.body]
+        return ast.unparse(ast.fix_missing_locations(function))
+    key_expr = "(-p['score'], p['id'])" if representation == "mapping" else "(-p[0], p[1])"
+    if representation == "mapping":
+        shape = "type(p) is dict and set(p) == {'score', 'id'} and type(p['score']) is int and type(p['id']) is int and p['id'] >= 0"
+        uid = "p['id']"
+    else:
+        shape = "type(p) is tuple and len(p) == 2 and type(p[0]) is int and type(p[1]) is int and p[1] >= 0"
+        uid = "p[1]"
+    return f'''from __future__ import annotations
+
+{nested(before.executable_source,"_reference")}
+
+{nested(after.executable_source,"_candidate")}
+
+def _key(p):
+    return {key_expr}
+
+def in_domain(posts, k):
+    if type(posts) is not list or type(k) is not int or k < 0:
+        return False
+    if not all({shape} for p in posts):
+        return False
+    return len({{{uid} for p in posts}}) == len(posts)
+
+def _ordered(values):
+    return all(_key(a) <= _key(b) for a, b in zip(values, values[1:]))
+
+def _condition_on_validated_inputs(posts, k):
+    prefix, tail = posts[:k], posts[k:]
+    for name in {selected!r}:
+        if name == "sorted" and not _ordered(posts):
+            return False
+        if name == "prefixSorted" and not _ordered(prefix):
+            return False
+        if name == "prefixOutranksTail" and prefix and not all(_key(prefix[-1]) <= _key(p) for p in tail):
+            return False
+        if name == "dominates" and prefix:
+            worst = max(prefix, key=_key)
+            if not all(_key(worst) <= _key(p) for p in tail):
+                return False
+    return True
+
+def condition(posts, k):
+    return in_domain(posts, k) and _condition_on_validated_inputs(posts, k)
+
+def guarded(posts, k):
+    if not in_domain(posts, k):
+        raise ValueError("Input is outside the certificate domain")
+    return _candidate(posts, k) if _condition_on_validated_inputs(posts, k) else _reference(posts, k)
+'''
+
+
+def compile_wrapper(source):
+    tree = ast.parse(source)
+    tree.body = [node for node in tree.body if not isinstance(node,ast.ImportFrom)]
+    namespace = {}
+    exec(compile(ast.fix_missing_locations(tree),"<tq-generated-guard>","exec",
+                 flags=__future__.annotations.compiler_flag,dont_inherit=True),namespace)
+    return namespace
+
+
+def adapt(posts,representation):
+    return [{"score":s,"id":i} for s,i in posts] if representation == "mapping" else list(posts)
+
+
+def evaluate(expression,posts,k,representation):
+    if expression.op == "input":
+        return posts
+    value = evaluate(expression.child,posts,k,representation)
+    if expression.op == "take":
+        return value[:k]
+    rank = (lambda p:(-p["score"],p["id"])) if representation == "mapping" else backend.key
+    return sorted(value,key=rank)
+
+
+def lean_execution(directory,lean,selected,workload_path,proof_hash):
+    proof_bytes = (directory/"Proof.lean").read_bytes()
+    if hashlib.sha256(proof_bytes).hexdigest() != proof_hash:
+        raise Unsupported("Source proof changed before model execution")
+    tail = backend.LEAN_DIR.joinpath("SourceRuntime.lean.inc").read_text()
+    guard = backend.guard_expr(selected,"c.posts","c.k")
+    (directory/"SourceRuntime.lean").write_text("import Lean\n"+proof_bytes.decode()+tail.replace("__SOURCE_GUARD__",guard))
+    result = subprocess.run([lean,"--run","SourceRuntime.lean",str(workload_path)],
+                            cwd=directory,capture_output=True,text=True,timeout=120)
+    (directory/"lean-execution.log").write_text(result.stdout+result.stderr)
+    if result.returncode:
+        raise Unsupported("Lean could not execute the exact source-derived models; see lean-execution.log")
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def execute_and_measure(before,after,representation,selected,wrapper,workload,rounds,lean_rows):
+    checks = 0
+    for values,k in backend.small_inputs(4):
+        posts = adapt(values,representation)
+        for extracted in [before,after]:
+            if extracted.function(posts,k) != evaluate(extracted.expression,posts,k,representation):
+                raise Unsupported("Captured Python function disagrees with its extracted IR")
+        checks += 1
+    rows,coverage = [],0
+    for case,lean_row in zip(workload["cases"],lean_rows,strict=True):
+        values = [(p["score"],p["id"]) for p in case["posts"]]
+        posts,k = adapt(values,representation),case["k"]
+        facts = backend.conditions(values,k)
+        accepted = wrapper["condition"](posts,k)
+        if accepted != all(facts[name] for name in selected):
+            raise Unsupported("Generated Python condition disagrees with the formal predicate translation")
+        reference = before.function(posts,k)
+        actual = after.function(posts,k)
+        if (reference != evaluate(before.expression,posts,k,representation) or
+                actual != evaluate(after.expression,posts,k,representation) or wrapper["guarded"](posts,k) != reference):
+            raise Unsupported("Held-out Python/model/fallback outputs disagree")
+        ids = (lambda output:[p["id"] for p in output]) if representation=="mapping" else (lambda output:[p[1] for p in output])
+        if ids(reference)!=lean_row["reference_ids"] or ids(actual)!=lean_row["candidate_ids"] or accepted!=lean_row["guard"]:
+            raise Unsupported("Actual Python source or guard disagrees with executed Lean models")
+        coverage += accepted
+        repetitions = max(1,min(50,4000//(len(posts)+1)))
+        functions = {"reference":before.function,"raw_candidate":after.function,"guarded":wrapper["guarded"]}
+        timings = {name:[] for name in functions}
+        sink = 0
+        names = list(functions)
+        for function in functions.values():
+            sink += len(function(posts,k))
+        for round_index in range(rounds):
+            rotated = names[round_index%3:]+names[:round_index%3]
+            for name in rotated:
+                start = time.perf_counter_ns()
+                for _ in range(repetitions):
+                    sink += len(functions[name](posts,k))
+                timings[name].append((time.perf_counter_ns()-start)/repetitions)
+        rows.append({"n":len(posts),"k":k,"group":case["group"],"guard_accepts":accepted,
+                     "raw_candidate_matches_reference":actual==reference,"repetitions":repetitions,
+                     "ns_per_call":timings,"checksum":sink})
+    buckets = {}
+    for size in sorted({row["n"] for row in rows}):
+        subset = [row for row in rows if row["n"]==size]
+        averages = {name:statistics.median([sum(row["ns_per_call"][name][i] for row in subset)/len(subset)
+                                           for i in range(rounds)]) for name in names}
+        buckets[str(size)] = {"cases":len(subset),"median_ns_per_case":averages,
+                              "guarded_speedup":averages["reference"]/averages["guarded"]}
+    return {"status":"measured","bounded_source_ir_comparisons":checks,"cases":rows,"by_input_length":buckets,
+            "includes":"Actual isolated Python source, domain validation, condition check, shortcut/fallback, and common output-length consumption",
+            "coverage":{"accepted":coverage,"total":len(rows),"fraction":coverage/len(rows)},
+            "scope":"Differential execution is validation of the trusted translator, not a proof of Python semantics"}
+
+
+def verify_function(before_view,after_view,path,name,root,output,lean,workload,rounds):
+    row = {"path":path,"function":name,"status":"unknown"}
+    directory = output / (digest([path,name])[:12]+"-"+name)
+    directory.mkdir(parents=True,exist_ok=True)
+    try:
+        before,after = extract(before_view,path,name),extract(after_view,path,name)
+        if before.arguments != after.arguments:
+            raise Unsupported("Changed parameter names/signature require a separate API contract")
+        if before.representation and after.representation and before.representation != after.representation:
+            raise Unsupported("Candidate changes the post representation")
+        representation = before.representation or after.representation
+        if representation is None:
+            raise Unsupported("No rank key establishes the post representation")
+        shortcut,selected = infer_shortcut(before,after)
+        row.update(shortcut=shortcut,selected_condition=list(selected),representation=representation,
+                   baseline=before.manifest(),candidate=after.manifest(),artifact_directory=directory.name)
+        source,model,findings,search,names = source_proof(before,after,shortcut,selected,root)
+        (directory/"Proof.lean").write_text(source)
+        (directory/"Model.lean").write_text("import Std\n"+backend.LEAN_DIR.joinpath("TopK.lean").read_text().removeprefix("import Std\n")+model)
+        guard_source = wrapper_source(before,after,representation,selected)
+        (directory/"Guard.py").write_text(guard_source)
+        audit = backend.check_proof(directory/"Proof.lean",lean,names)
+        row.update(proof=audit,search=search,conditions={backend.condition_name(c):r for c,r in findings.items()})
+        if audit["status"] != "checked":
+            raise Unsupported(audit.get("reason","Lean did not check the source-derived theorem"))
+        wrapper = compile_wrapper(guard_source)
+        lean_rows = lean_execution(directory,lean,selected,output/"workload.json",audit["file_sha256"])
+        measurement = execute_and_measure(before,after,representation,selected,wrapper,workload,rounds,lean_rows)
+        (directory/"measurements.json").write_text(json.dumps(measurement,indent=2)+"\n")
+        for combo,finding in findings.items():
+            if finding["status"] == "survived_bounded_search":
+                finding["status"] = "proven_in_extracted_model"
+            elif finding["status"] == "disproved":
+                finding["counterexample_lean_checked"] = True
+        unconditional = findings[()]
+        row.update(status="proven_in_extracted_model" if shortcut=="identity" else "conditional_in_extracted_model",
+                   unconditional_equivalence="proven_in_extracted_model" if shortcut=="identity" else unconditional["status"],
+                   coverage=measurement["coverage"],runtime=measurement["by_input_length"],
+                   differential_checks=measurement["bounded_source_ir_comparisons"],
+                   artifacts={p.name:backend.sha256(p) for p in directory.iterdir() if p.is_file()})
+        # Keep exact input bytes alongside the certificate, including helpers.
+        for view,label,extracted in [(before_view,"baseline",before),(after_view,"candidate",after)]:
+            for dependency in extracted.dependencies:
+                destination = directory/"sources"/label/dependency
+                destination.parent.mkdir(parents=True,exist_ok=True)
+                destination.write_bytes(view.read(dependency))
+        row["artifact_hashes"] = {p.relative_to(output).as_posix():backend.sha256(p)
+                                  for p in directory.rglob("*") if p.is_file()}
+    except (Unsupported,SyntaxError,ValueError,TypeError,KeyError,subprocess.SubprocessError) as exc:
+        row.update(status="unknown",reason=str(exc))
+    return row
+
+
+def check_certificate(path,worktree):
+    certificate = json.loads(path.read_text())
+    root = Path(git(worktree or certificate["worktree"],"rev-parse","--show-toplevel"))
+    observed = snapshot_worktree(root,tuple(certificate["exclusions"]))
+    reasons = []
+    if observed.root != certificate["candidate_root"] or observed.unknown != certificate["candidate_unknown"]:
+        reasons.append("worktree input tree changed")
+    if toolkit_hashes() != certificate["toolkit_hashes"]:
+        reasons.append("translator, verifier, or proof library changed")
+    for relative,expected in certificate["artifact_hashes"].items():
+        target = path.parent/relative
+        if not target.is_file() or backend.sha256(target) != expected:
+            reasons.append("certificate artifact changed: "+relative)
+    return {"status":"stale" if reasons else "current","reasons":reasons,
+            "certificate_status":certificate["status"],"candidate_root":observed.root,
+            "interpretation":"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim"}
+
+
+def verify(args):
+    if args.check:
+        result = check_certificate(args.check.resolve(),args.worktree)
+        print(json.dumps(result,indent=2))
+        return 0 if result["status"]=="current" and result["certificate_status"] in {"conditional","proven_in_extracted_model"} else 2
+    root = Path(git(args.worktree or Path.cwd(),"rev-parse","--show-toplevel")).resolve()
+    commit = git(root,"rev-parse","--verify","--end-of-options",args.base+"^{commit}")
+    output = args.output.resolve()
+    if output == root or root.is_relative_to(output):
+        raise ValueError("Output must not contain the worktree")
+    exclusions = (".pytest_cache",)
+    if output.is_relative_to(root):
+        excluded = output.relative_to(root).as_posix()
+        tracked = git(root,"ls-files","--",excluded)
+        if tracked:
+            raise ValueError("Output directory overlaps tracked inputs")
+        exclusions += (excluded,)
+    baseline = snapshot_commit(root,commit,exclusions)
+    observed = snapshot_worktree(root,exclusions)
+    changes = compare(baseline,observed)
+    changed = sorted(set().union(*map(set,changes.values())))
+    impact = python_impact(root,observed,changed)
+    before_view,after_view = SourceView(root,baseline,commit),SourceView(root,observed)
+    candidates = sorted(set(impact["possibly_affected_python_paths"]) | {p for p in changed if p.endswith(".py")})
+    all_candidates = list(candidates)
+    if args.file:
+        selected = {PurePosixPath(p).as_posix() for p in args.file}
+        if any(p not in candidates for p in selected):
+            raise ValueError("Selected files must be changed or affected by a changed dependency")
+        candidates = [p for p in candidates if p in selected]
+    output.mkdir(parents=True,exist_ok=True)
+    workload = backend.validate_workload(json.loads(args.workload.read_text()) if args.workload else backend.generated_workload())
+    if any(set(post)!={"score","id"} for row in workload["cases"] for post in row["posts"]):
+        raise ValueError("Source certification currently requires exact score/ID records")
+    (output/"workload.json").write_text(json.dumps(workload,separators=(",",":"))+"\n")
+    hashes = toolkit_hashes()
+    lean = find_lean(args.lean)
+    rows = []
+    for path in candidates:
+        try:
+            old = functions(before_view,path) if path in baseline.files else {}
+            new = functions(after_view,path) if path in observed.files else {}
+            if (path in baseline.files and path in observed.files and
+                    initialization_digest(before_view,path)!=initialization_digest(after_view,path)):
+                rows.append({"path":path,"scope":"module_initialization","status":"unknown",
+                             "reason":"Changed imports or module-level behavior require a separate initialization contract"})
+            if not old and not new:
+                rows.append({"path":path,"status":"unknown","reason":"Module/class change has no supported paired function contract"})
+            for name in sorted(set(old)|set(new)):
+                if args.function and name not in args.function:
+                    continue
+                direct = name not in old or name not in new or ast_digest(old[name]) != ast_digest(new[name])
+                dependency_change = path not in changed or bool(impact["literal_import_dependencies"].get(path))
+                if not direct and not dependency_change:
+                    continue
+                if name not in old or name not in new:
+                    rows.append({"path":path,"function":name,"status":"unknown","reason":"Added or removed function has no paired equivalence contract"})
+                    continue
+                rows.append(verify_function(before_view,after_view,path,name,observed.root,output,lean,workload,args.rounds))
+        except (Unsupported,SyntaxError,ValueError) as exc:
+            rows.append({"path":path,"status":"unknown","reason":str(exc)})
+    repeated = snapshot_worktree(root,exclusions)
+    stable = observed.root==repeated.root and observed.unknown==repeated.unknown and hashes==toolkit_hashes()
+    if not stable:
+        for row in rows:
+            row.update(status="unknown",reason="Worktree or verifier changed during analysis")
+    known = [row for row in rows if row["status"] != "unknown"]
+    unknown = [row for row in rows if row["status"] == "unknown"]
+    status = "partial" if known and unknown else ("conditional" if known else "unknown")
+    if known and not unknown and all(row["status"]=="proven_in_extracted_model" for row in known):
+        status = "proven_in_extracted_model"
+    report = {"schema":"tq-source-change-v1","status":status,"worktree":str(root),"base_commit":commit,
+              "baseline_root":baseline.root,"candidate_root":observed.root,"candidate_unknown":observed.unknown,
+              "exclusions":exclusions,"worktree_registry":list_worktrees(root),"changes":changes,
+              "python_import_impact":impact,"functions":rows,"toolkit_hashes":hashes,
+              "workload_sha256":backend.sha256(output/"workload.json"),"trust_assumptions":TRUST,
+              "whole_application_verified":False,"all_selected_functions_have_model_proofs":bool(known) and not unknown,
+              "unguarded_replacement":"disproved" if any(row.get("unconditional_equivalence")=="disproved" for row in known)
+                  else ("proven_in_extracted_model" if known and not unknown and status=="proven_in_extracted_model" else "unknown"),
+              "selection":{"files":candidates,"functions":args.function or "all paired top-level functions",
+                           "unselected_impacted_files":sorted(set(all_candidates)-set(candidates))},
+              "unmodeled_changed_paths":[p for p in changed if not p.endswith(".py")],
+              "consistency":"Two matching observed snapshots, not an atomic filesystem snapshot",
+              "review_practices":{"source":"https://www.greptile.com/blog/how-to-build-a-code-review-agent",
+                                  "applied":["Trace imported rank helpers beyond changed lines","Retain source-linked counterexamples",
+                                             "Execute validated source and guard/fallback","Record unknown coverage and proof boundaries"]}}
+    (output/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    artifacts = {p.relative_to(output).as_posix():backend.sha256(p) for p in output.rglob("*")
+                 if p.is_file() and p.name not in {"certificate.json","report.txt"}}
+    certificate = {key:report[key] for key in ["schema","status","worktree","base_commit","baseline_root",
+                   "candidate_root","candidate_unknown","exclusions","toolkit_hashes"]}
+    certificate.update(artifact_hashes=artifacts,trust_assumptions=TRUST)
+    (output/"certificate.json").write_text(json.dumps(certificate,indent=2)+"\n")
+    readable = [f"Source-change verification: {status}",f"Base: {commit}",f"Candidate Merkle root: {observed.root}",""]
+    readable.append("Unguarded replacement: "+report["unguarded_replacement"])
+    for row in rows:
+        readable.append(f"{row['path']}:{row.get('function','<module>')}: {row['status']}")
+        if row.get("reason"):
+            readable.append("  "+row["reason"])
+        if row.get("coverage"):
+            readable.append(f"  Guard {row['selected_condition']}: {row['coverage']['accepted']}/{row['coverage']['total']} workload cases")
+            readable.append("  Unconditional replacement: "+row["unconditional_equivalence"])
+    readable += ["","Whole application verified: false","Trusted boundaries:",*TRUST]
+    (output/"report.txt").write_text("\n".join(readable)+"\n")
+    print(json.dumps({"status":status,"model_certified_functions":len(known),"unknown_functions":len(unknown),
+                      "unguarded_replacement":report["unguarded_replacement"],
+                      "whole_application_verified":False,"report":str(output/"report.json")},indent=2))
+    return 0 if known and not unknown else 2
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="tq verify-change")
+    parser.add_argument("--base",default="HEAD")
+    parser.add_argument("--worktree",type=Path)
+    parser.add_argument("--file",action="append",help="Repository-relative changed/affected Python file")
+    parser.add_argument("--function",action="append")
+    parser.add_argument("--output",type=Path,default=Path("data/cache/verify-change/latest"))
+    parser.add_argument("--workload",type=Path)
+    parser.add_argument("--lean")
+    parser.add_argument("--rounds",type=int,choices=range(1,11),default=3)
+    parser.add_argument("--check",type=Path,help="Check an existing certificate's freshness")
+    args = parser.parse_args(argv)
+    try:
+        return verify(args)
+    except (OSError,ValueError,KeyError,subprocess.SubprocessError) as exc:
+        print(f"tq verify-change: {exc}",file=sys.stderr)
+        return 2
