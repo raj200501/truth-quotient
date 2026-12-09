@@ -15,7 +15,7 @@ the model features.
   A. Variance of deployment failure and merge rates: share within a repo vs within a product (ICC(1)), binomial noise
      share and the deployment-specific remainder; repository-cluster bootstrap.
   B. The fleet test. Test-period PRs of different agent products in the same repository: does the product's record in
-     this repo rank which PR draws a failure report (or merges)? Five weightings of the cross-product pairs:
+     this repo rank which PR draws a failure report (or merges)? Five versions of the cross-product pair set:
        i   pair-weighted, as in E4
        ii  at most 200 pairs per repository (uniform random subsample without replacement, seed 0)
        iii each repository weighted equally (mean of per-repository AUCs)
@@ -457,7 +457,7 @@ D_DIFFS = [("product_record_same_owner_other_repos", "product_record_other_owner
 
 
 def boot_rate_diff(y, a, clusters, B=NBOOT, seed=SEED):
-    """rate(y | a) - rate(y | not a) with a cluster bootstrap"""
+    """outcome rate among assured PRs minus among unassured PRs, with a cluster bootstrap"""
     y, a = np.asarray(y, float), np.asarray(a, bool)
     cid = pd.factorize(np.asarray(clusters, dtype=object))[0]
     K = cid.max() + 1
@@ -468,7 +468,7 @@ def boot_rate_diff(y, a, clusters, B=NBOOT, seed=SEED):
     with np.errstate(invalid="ignore", divide="ignore"):
         bd = S[:, 0] / S[:, 1] - S[:, 2] / S[:, 3]
     r1, r0 = y[a].mean(), y[~a].mean()
-    return {"rate_assured": r4(r1), "rate_not_assured": r4(r0), "n_assured": int(a.sum()), "n_not_assured": int((~a).sum()),
+    return {"outcome_rate_assured": r4(r1), "outcome_rate_not_assured": r4(r0), "n_assured": int(a.sum()), "n_not_assured": int((~a).sum()),
             "diff": r4(r1 - r0), "ci95_owner_cluster": ci95(bd), "p_boot_le_0": r4(np.mean(bd[np.isfinite(bd)] <= 0))}
 
 
@@ -489,6 +489,7 @@ def section_D(Y):
                 out[sub] = r
                 continue
             sc = {nm: lr_scores(s_tr, s_te, cols, ycol) for nm, cols in feature_sets()}
+            sc["assurance_flag_alone"] = s_te.c_assure.astype(float).values   # post-run addition: no training, assured = riskier
             y, own = s_te[ycol].values, s_te.owner.values
             r["pooled"] = strip(boot_auc(y, sc, own, diffs=D_DIFFS))
             wown = 1.0 / s_te.groupby("owner").owner.transform("size").values
@@ -627,8 +628,33 @@ def _lo(ci):
     return ci[0] if ci and ci[0] is not None else np.nan
 
 
+def fmt(x, key="ci95"):
+    """'est [lo, hi]' for a block with auc/est/diff and a CI"""
+    est = next(x[k] for k in ("auc", "est", "diff") if k in x)
+    ci = x.get(key) or x.get("ci95_repo_cluster") or x.get("ci95_owner_cluster")
+    return f"{est:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]"
+
+
+BW = ["i_pair_weighted", "ii_cap_200_pairs_per_repo", "iii_repos_weighted_equally", "iv_excluding_largest_repo",
+      "v_same_pr_user_account", "v_same_operator_extended_copilot_launcher", "v_complement_different_pr_user_accounts"]
+
+
 def verdicts(res):
+    """Each E4 statement under the three labels and the repository (owner) weightings. Standard fields:
+    holds[label] (E4's weighting), survives_third_party_label = holds['third'], survives_repo_weighting = holds under each
+    repository weighted equally (owner for D) with the original label, survives_third_party_label_and_repo_weighting."""
     V = []
+
+    def add(key, txt, e4, vals, holds, holds_rw=None, crit=None, **extra):
+        e = {"id": key, "statement": txt, "e4": e4, "criterion": CRITERIA[crit or key], "values": vals, "holds": holds,
+             "survives_third_party_label": holds["third"], "survives_other_label": holds["other"],
+             "survives_repo_weighting": None if holds_rw is None else holds_rw["any"],
+             "survives_third_party_label_and_repo_weighting": None if holds_rw is None else holds_rw["third"]}
+        if holds_rw is not None:
+            e["holds_repo_weighted"] = holds_rw
+        e.update(extra)
+        V.append(e)
+
     A_ = res["A_repo_vs_product"]
     for key, o, txt, e4 in [("A_fail_repo_over_product", "fail", "Different products in the same repo share about a third of the variance "
                              "of deployment failure rates; the same product across repos shares much less", "ICC repo 0.33 vs product 0.07"),
@@ -636,111 +662,209 @@ def verdicts(res):
         vals, holds = {}, {}
         for v in VARIANTS:
             a = A_["fail_rate"][v] if o == "fail" else A_["merge_rate_label_invariant"]
-            vals[v] = {"icc_repo": a[f"{o}_icc_repo_multi_agent_repos"], "icc_product": a[f"{o}_icc_product_all_deployments"],
-                       "repo_minus_product": a[f"{o}_repo_minus_product"]}
+            vals[v] = {"icc_repo": fmt(a[f"{o}_icc_repo_multi_agent_repos"]), "icc_product": fmt(a[f"{o}_icc_product_all_deployments"]),
+                       "repo_minus_product": fmt(a[f"{o}_repo_minus_product"])}
             holds[v] = bool(_lo(a[f"{o}_repo_minus_product"]["ci95_repo_cluster"]) > 0)
-        V.append({"id": key, "statement": txt, "e4": e4, "criterion": CRITERIA[key], "values": vals, "holds": holds,
-                  "repo_weighting": "not applicable (deployment-level variance components)"})
+        add(key, txt, e4, vals, holds, note="repository weighting not applicable (deployment-level variance components)"
+            + ("; merge rates do not depend on the failure label" if o == "merge" else ""))
     vals, holds = {}, {}
     for v in VARIANTS:
         a = A_["fail_rate"][v]["fail_deployment_specific_remainder"]
-        vals[v] = {"remainder": a, "noise_share": A_["fail_rate"][v]["fail_noise_share_multi_agent_repos"]}
+        vals[v] = {"remainder": fmt(a), "noise_share": fmt(A_["fail_rate"][v]["fail_noise_share_multi_agent_repos"])}
         holds[v] = bool(a["ci95_repo_cluster"][0] <= 0.5 and a["ci95_repo_cluster"][1] >= 1 / 3)
-    V.append({"id": "A_fail_remainder_third_to_half", "statement": "The rest of the failure-rate variance, roughly a third to a half, "
-              "belongs to that product in that repo", "e4": "1 - 0.325 - 0.065 - 0.275 = 0.34", "criterion": CRITERIA["A_fail_remainder_third_to_half"],
-              "values": vals, "holds": holds, "repo_weighting": "not applicable",
-              "caveat": "the remainder is 1 minus three shares estimated on different deployment sets; it also contains operator effects"})
+    add("A_fail_remainder_third_to_half", "The rest of the failure-rate variance, roughly a third to a half, belongs to that product in that "
+        "repo", "1 - 0.325 - 0.065 - 0.275 = 0.34", vals, holds,
+        note="the remainder is 1 minus three shares estimated on different deployment sets; it also contains operator effects")
 
     Bf, Bm = res["B_fleet"]["human_reported_failure"], res["B_fleet"]["merged_label_invariant"]
-    W = ["i_pair_weighted", "ii_cap_200_pairs_per_repo", "iii_repos_weighted_equally", "iv_excluding_largest_repo",
-         "v_same_pr_user_account", "v_same_operator_extended_copilot_launcher", "v_complement_different_pr_user_accounts"]
 
     def bcheck(key, txt, e4, get, test):
-        vals = {v: {w: get(Bf[v][w]) for w in W if "n_pairs" in Bf[v][w] and Bf[v][w]["n_pairs"] > 0} for v in VARIANTS}
-        holds = {v: {w: bool(test(x)) for w, x in vals[v].items()} for v in VARIANTS}
-        V.append({"id": key, "statement": txt, "e4": e4, "criterion": CRITERIA[key], "values": vals, "holds": holds,
-                  "survives_third_party_label": holds["third"]["i_pair_weighted"],
-                  "survives_repo_weighting": {v: {w: holds[v][w] for w in W[1:4]} for v in VARIANTS},
-                  "survives_operator_held_fixed": {v: holds[v].get("v_same_pr_user_account") for v in VARIANTS}})
+        raw = {v: {w: get(Bf[v][w]) for w in BW if Bf[v][w].get("n_pairs", 0) > 0} for v in VARIANTS}
+        h = {v: {w: bool(test(x)) for w, x in raw[v].items()} for v in VARIANTS}
+        add(key, txt, e4, {v: {w: fmt(x) for w, x in raw[v].items()} for v in VARIANTS},
+            {v: h[v]["i_pair_weighted"] for v in VARIANTS}, {v: h[v]["iii_repos_weighted_equally"] for v in VARIANTS},
+            holds_by_weighting=h,
+            survives_cap_200_pairs_per_repo=h["any"]["ii_cap_200_pairs_per_repo"],
+            survives_excluding_largest_repo=h["any"]["iv_excluding_largest_repo"],
+            survives_operator_held_fixed=h["any"].get("v_same_pr_user_account"),
+            survives_operator_held_fixed_extended=h["any"].get("v_same_operator_extended_copilot_launcher"))
 
     bcheck("B_local_ranks", "Inside multi-product repos, the product's record in this repo ranks which product's PR draws a failure report",
            "0.63 [0.56, 0.65]", lambda b: b["this_products_record_in_this_repo"], lambda x: _lo(x["ci95_repo_cluster"]) > 0.5)
-    bcheck("B_local_beats_elsewhere", "...better than the product's record in other repos", "+0.18 [0.00, 0.25]",
+    bcheck("B_local_beats_elsewhere", "...better than the product's record in other repos", "+0.18 [0.00, 0.25], p=0.02",
            lambda b: b["paired_differences"]["local_minus_record_in_other_repos"], lambda x: _lo(x["ci95"]) > 0)
-    bcheck("B_local_beats_claims", "...better than the PR's own claims", "+0.05 [0.02, 0.20]",
+    bcheck("B_local_beats_claims", "...better than the PR's own claims", "+0.05 [0.02, 0.20], p=0.005",
            lambda b: b["paired_differences"]["local_minus_claims"], lambda x: _lo(x["ci95"]) > 0)
     bcheck("B_elsewhere_no_transfer", "Reputations from elsewhere don't carry over (record in other repos ranks at chance or worse)",
            "0.45 [0.39, 0.57]", lambda b: b["this_products_record_in_other_repos"], lambda x: _lo(x["ci95_repo_cluster"]) <= 0.5)
-    vals = {w: Bm[w]["paired_differences"]["local_minus_record_in_other_repos"] for w in W if Bm[w].get("n_pairs", 0) > 0}
-    hold = {w: bool(x["ci95"][0] <= 0 <= x["ci95"][1]) for w, x in vals.items()}
-    V.append({"id": "B_merge_local_elsewhere_tie", "statement": "For merges, local and elsewhere tie", "e4": "-0.005 n.s.",
-              "criterion": CRITERIA["B_merge_local_elsewhere_tie"], "values": {"label_invariant": vals}, "holds": {"label_invariant": hold}})
-    vals = {w: Bm[w]["this_products_record_in_this_repo"] for w in W if Bm[w].get("n_pairs", 0) > 0}
-    V.append({"id": "B_merge_local_ranks", "statement": "The product's record in this repo ranks which product's PR merges", "e4": "0.59 [0.55, 0.65]",
-              "criterion": CRITERIA["B_local_ranks"], "values": {"label_invariant": vals},
-              "holds": {"label_invariant": {w: bool(_lo(x["ci95_repo_cluster"]) > 0.5) for w, x in vals.items()}}})
+    for key, crit, txt, e4, get, test in [
+            ("B_merge_local_ranks", "B_local_ranks", "The product's record in this repo ranks which product's PR merges", "0.59 [0.55, 0.65]",
+             lambda b: b["this_products_record_in_this_repo"], lambda x: _lo(x["ci95_repo_cluster"]) > 0.5),
+            ("B_merge_local_elsewhere_tie", None, "For merges, local and elsewhere tie", "-0.005 n.s.",
+             lambda b: b["paired_differences"]["local_minus_record_in_other_repos"], lambda x: x["ci95"][0] <= 0 <= x["ci95"][1])]:
+        raw = {w: get(Bm[w]) for w in BW if Bm[w].get("n_pairs", 0) > 0}
+        h = {w: bool(test(x)) for w, x in raw.items()}
+        add(key, txt, e4, {"label_invariant": {w: fmt(x) for w, x in raw.items()}}, {v: h["i_pair_weighted"] for v in VARIANTS},
+            {v: h["iii_repos_weighted_equally"] for v in VARIANTS}, crit=crit, holds_by_weighting={"label_invariant": h},
+            survives_cap_200_pairs_per_repo=h["ii_cap_200_pairs_per_repo"], survives_excluding_largest_repo=h["iv_excluding_largest_repo"],
+            survives_operator_held_fixed=h.get("v_same_pr_user_account"),
+            survives_operator_held_fixed_extended=h.get("v_same_operator_extended_copilot_launcher"),
+            note="merges do not depend on the failure label")
 
     C = res["C_time_to_trust"]["human_reported_failure"]
     vals, holds, holds_w = {}, {}, {}
     for v in VARIANTS:
         rows = {r["prior_history_bin"]: r for r in C[v]}
-        vals[v] = {b: {"pooled": rows[b]["pooled"]["deployment_record"], "repos_weighted_equally": rows[b]["repos_weighted_equally"]["deployment_record"]}
-                   for b in ["3-5", "6-10"]}
+        vals[v] = {b: {"pooled": fmt(rows[b]["pooled"]["deployment_record"]),
+                       "repos_weighted_equally": fmt(rows[b]["repos_weighted_equally"]["deployment_record"])} for b in ["3-5", "6-10"]}
         holds[v] = bool(all(_lo(rows[b]["pooled"]["deployment_record"]["ci95"]) > 0.5 for b in ["3-5", "6-10"]))
         holds_w[v] = bool(all(_lo(rows[b]["repos_weighted_equally"]["deployment_record"]["ci95"]) > 0.5 for b in ["3-5", "6-10"]))
-    V.append({"id": "C_useful_within_handful", "statement": "A deployment's failure record is useful within a handful of PRs",
-              "e4": "0.64 (3-5), 0.68 (6-10)", "criterion": CRITERIA["C_useful_within_handful"], "values": vals, "holds": holds,
-              "survives_third_party_label": holds["third"], "survives_repo_weighting": holds_w})
-    vals, holds, holds_w = {}, {}, {}
+    add("C_useful_within_handful", "A deployment's failure record is useful within a handful of PRs", "0.64 (3-5), 0.68 (6-10)",
+        vals, holds, holds_w)
+    vals, holds, holds_w, clar, clar_w = {}, {}, {}, {}, {}
+    k = "deployment_record_minus_repo_record_all_products"
     for v in VARIANTS:
-        d = {r["prior_history_bin"]: r["pooled"]["paired_differences"]["deployment_record_minus_repo_record_all_products"] for r in C[v]}
-        dw = {r["prior_history_bin"]: r["repos_weighted_equally"]["paired_differences"]["deployment_record_minus_repo_record_all_products"] for r in C[v]}
-        vals[v] = {"pooled": d, "repos_weighted_equally": dw}
+        d = {r["prior_history_bin"]: r["pooled"]["paired_differences"][k] for r in C[v]}
+        dw = {r["prior_history_bin"]: r["repos_weighted_equally"]["paired_differences"][k] for r in C[v]}
+        vals[v] = {"pooled": {b: fmt(x) for b, x in d.items()}, "repos_weighted_equally": {b: fmt(x) for b, x in dw.items()},
+                   "largest_abs_difference_pooled": r4(max(abs(x["diff"]) for x in d.values()))}
         holds[v] = bool(all(x["ci95"][0] <= 0 <= x["ci95"][1] for x in d.values()))
         holds_w[v] = bool(all(x["ci95"][0] <= 0 <= x["ci95"][1] for x in dw.values()))
-    V.append({"id": "C_not_separable_from_repo", "statement": "E4's caveat: the time-to-trust curve alone cannot separate the agent from "
-              "the repo (the deployment record does no better than the repo's all-agent record)", "e4": "stated as a caveat; repo record "
-              "0.65 (3-5), 0.67 (6-10)", "criterion": CRITERIA["C_not_separable_from_repo"], "values": vals, "holds": holds,
-              "survives_third_party_label": holds["third"], "survives_repo_weighting": holds_w})
+        clar[v] = bool(all(x["ci95"][0] <= 0 for x in d.values()))
+        clar_w[v] = bool(all(x["ci95"][0] <= 0 for x in dw.values()))
+    add("C_not_separable_from_repo", "E4's caveat: the time-to-trust curve alone cannot separate the agent from the repo (the deployment "
+        "record does no better than the repo's all-agent record)", "stated as a caveat; the repo record scores 0.65 (3-5), 0.67 (6-10)",
+        vals, holds, holds_w,
+        note="the criterion as written is two-sided; where it fails, check post_run_clarification and values.largest_abs_difference_pooled",
+        post_run_clarification={"criterion": "no bin where the deployment record is significantly better than the repo record "
+                                             "(95% CI lower bound of the difference <= 0 in every bin)",
+                                "why": "the criterion as written also fails when the repo record is significantly BETTER, which "
+                                       "supports the caveat rather than contradicting it",
+                                "holds": clar, "holds_repo_weighted": clar_w})
 
     D_ = res["D_warm_start"]
     sub, sub_all = "cold_starts_where_product_has_history_in_same_owner", "all_cold_starts"
     vals, holds, holds_w = {}, {}, {}
+    k = "product_record_same_owner_other_repos_minus_product_record_other_owners"
     for v in VARIANTS:
         p, w = D_[v]["merged"][sub]["pooled"], D_[v]["merged"][sub]["owners_weighted_equally"]
-        k = "product_record_same_owner_other_repos_minus_product_record_other_owners"
-        vals[v] = {"same_owner": p["product_record_same_owner_other_repos"], "other_owners": p["product_record_other_owners"],
-                   "claims": p["claims"], "difference": p["paired_differences"][k], "difference_owners_weighted_equally": w["paired_differences"][k]}
+        vals[v] = {"same_owner": fmt(p["product_record_same_owner_other_repos"]), "other_owners": fmt(p["product_record_other_owners"]),
+                   "claims": fmt(p["claims"]), "difference": fmt(p["paired_differences"][k]),
+                   "difference_owners_weighted_equally": fmt(w["paired_differences"][k])}
         holds[v], holds_w[v] = bool(_lo(p["paired_differences"][k]["ci95"]) > 0), bool(_lo(w["paired_differences"][k]["ci95"]) > 0)
-    V.append({"id": "D_merge_same_owner_over_other_owners", "statement": "Merges: a product's record in the same owner's other repos predicts "
-              "its first PRs in a new repo; its record at other owners does not", "e4": "0.65 [0.63, 0.68] vs 0.52 [0.50, 0.55]; claims 0.51",
-              "criterion": CRITERIA["D_merge_same_owner_over_other_owners"], "values": vals, "holds": holds,
-              "survives_third_party_label": holds["third"], "survives_owner_weighting": holds_w})
+    add("D_merge_same_owner_over_other_owners", "Merges: a product's record in the same owner's other repos predicts its first PRs in a new "
+        "repo; its record at other owners does not", "0.65 [0.63, 0.68] vs 0.52 [0.50, 0.55]; claims 0.51", vals, holds, holds_w,
+        note="unit of analysis is the owner: 'repo weighting' here means each owner weighted equally")
     vals, holds, holds_w = {}, {}, {}
     for v in VARIANTS:
         p, w = D_[v]["human_reported_failure"][sub]["pooled"], D_[v]["human_reported_failure"][sub]["owners_weighted_equally"]
-        vals[v] = {"pooled": p["product_record_same_owner_other_repos"], "owners_weighted_equally": w["product_record_same_owner_other_repos"]}
+        vals[v] = {"pooled": fmt(p["product_record_same_owner_other_repos"]), "owners_weighted_equally": fmt(w["product_record_same_owner_other_repos"])}
         holds[v] = bool(_lo(p["product_record_same_owner_other_repos"]["ci95"]) <= 0.5)
         holds_w[v] = bool(_lo(w["product_record_same_owner_other_repos"]["ci95"]) <= 0.5)
-    V.append({"id": "D_fail_no_transfer", "statement": "Failure reports don't transfer across an owner's repos", "e4": "0.51 [0.48, 0.54]",
-              "criterion": CRITERIA["D_fail_no_transfer"], "values": vals, "holds": holds,
-              "survives_third_party_label": holds["third"], "survives_owner_weighting": holds_w})
+    add("D_fail_no_transfer", "Failure reports don't transfer across an owner's repos", "0.51 [0.48, 0.54]", vals, holds, holds_w,
+        note="unit of analysis is the owner: 'repo weighting' here means each owner weighted equally")
     vals, holds, holds_w = {}, {}, {}
     recs = ["product_record_same_owner_other_repos", "product_record_other_owners", "any_product_same_owner_other_repos", "other_products_same_repo"]
     for v in VARIANTS:
         r = D_[v]["human_reported_failure"][sub_all]
         p, w = r["pooled"], r["owners_weighted_equally"]
         ok = lambda q: (_lo(q["claims"]["ci95"]) > 0.5 and all(_lo(q["paired_differences"][f"claims_minus_{x}"]["ci95"]) > 0 for x in recs))  # noqa: E731
-        vals[v] = {"claims": p["claims"], "claims_owners_weighted_equally": w["claims"], "assured_vs_not": r["assured_vs_not"],
-                   "claims_minus_records": {x: p["paired_differences"][f"claims_minus_{x}"] for x in recs},
-                   "claims_model_coefficients": r["claims_model_coefficients"]}
-        wrong_way = _lo(r["assured_vs_not"]["ci95_owner_cluster"]) > 0
+        av = r["assured_vs_not"]
+        vals[v] = {"claims_model": fmt(p["claims"]), "claims_model_owners_weighted_equally": fmt(w["claims"]),
+                   "claims_minus_records": {x: fmt(p["paired_differences"][f"claims_minus_{x}"]) for x in recs},
+                   "failure_rate_assured_vs_not": f"{av['outcome_rate_assured']:.4f} vs {av['outcome_rate_not_assured']:.4f}, diff {fmt(av, 'ci95_owner_cluster')}",
+                   "claims_model_coefficients": r["claims_model_coefficients"],
+                   "post_run_addition_assurance_flag_alone_auc": fmt(p["assurance_flag_alone"])}
+        wrong_way = _lo(av["ci95_owner_cluster"]) > 0
         holds[v], holds_w[v] = bool(ok(p) and wrong_way), bool(ok(w) and wrong_way)
-    V.append({"id": "D_fail_claims_strongest_wrong_way", "statement": "At cold start the strongest failure signal is the agent's own assurance, "
-              "and it points the wrong way (more assurance, more failures)", "e4": "claims 0.61 [0.59, 0.63]",
-              "criterion": CRITERIA["D_fail_claims_strongest_wrong_way"], "values": vals, "holds": holds,
-              "survives_third_party_label": holds["third"], "survives_owner_weighting": holds_w})
+    add("D_fail_claims_strongest_wrong_way", "At cold start the strongest failure signal is the agent's own assurance, and it points the wrong "
+        "way (more assurance, more failures)", "claims 0.61 [0.59, 0.63]", vals, holds, holds_w,
+        note="the claims model is a logistic regression trained on pre-cutoff first PRs (as in E4); the assurance flag alone is a "
+             "training-free check added after the first run")
     return V
+
+
+def findings(res, V):
+    """plain-language findings composed from the computed values and verdict flags"""
+    A_, Bf, Bm = res["A_repo_vs_product"]["fail_rate"], res["B_fleet"]["human_reported_failure"], res["B_fleet"]["merged_label_invariant"]
+    C, D_ = res["C_time_to_trust"]["human_reported_failure"], res["D_warm_start"]
+    E = {e["id"]: e for e in V}
+    rep, loc, oth = "fail_icc_repo_multi_agent_repos", "this_products_record_in_this_repo", "this_products_record_in_other_repos"
+    by = lambda f: "; ".join(f"{v} {f(v)}" for v in VARIANTS)  # noqa: E731
+    five = BW[:5]
+    count = lambda key, v: sum(E[key]["holds_by_weighting"][v].get(w, False) for w in five)  # noqa: E731
+    pc = Bf["any"]["pair_concentration"]
+    bins = lambda v, b: next(r for r in C[v] if r["prior_history_bin"] == b)  # noqa: E731
+    cs, ss = "all_cold_starts", "cold_starts_where_product_has_history_in_same_owner"
+    gaps = {v: max(abs(r["pooled"]["paired_differences"]["deployment_record_minus_repo_record_all_products"]["diff"]) for r in C[v]) for v in VARIANTS}
+    av = D_["third"]["human_reported_failure"][cs]["assured_vs_not"]
+    a_yes = [v for v in VARIANTS if E["A_fail_repo_over_product"]["holds"][v]]
+    a_no = [v for v in VARIANTS if not E["A_fail_repo_over_product"]["holds"][v]]
+    sig_pos = [f"{v}/{w}" for v in VARIANTS for w in BW[:6] if E["B_local_beats_elsewhere"]["holds_by_weighting"][v].get(w)]
+    sig_neg = [f"{v}/{w}" for v in VARIANTS for w in BW[:6]
+               if Bf[v][w].get("n_pairs", 0) > 0 and Bf[v][w]["paired_differences"]["local_minus_record_in_other_repos"]["ci95"][1] < 0]
+    merge_n = sum(E["B_merge_local_ranks"]["holds_by_weighting"]["label_invariant"].get(w, False) for w in five)
+    uo = Bf["any"]["v_same_pr_user_account"]
+    lp = res["label_variants"].get("blind_check_share_of_flagged_items_reporting_a_problem_with_the_PR")
+    prec = ([f"Labels: on the blind check, the share of failure-flagged items that report a problem with the PR is about "
+             f"{lp['any']:.0%} (any), {lp['other']:.0%} (other) and {lp['third']:.0%} (third); comments addressed to an agent report one "
+             f"{lp['by_class']['addressed'][0]:.0%} of the time. So 'other' is the most precise label, and 'third' mainly tests "
+             f"independence from the operator-agent loop."] if lp else [])
+    return prec + [
+        (f"Reproduction: on the original label, the records rebuilt here reproduce all {res['reproduction']['local_reliability_json_leaves_compared']} "
+         f"values in local_reliability.json exactly." if res["reproduction"]["reproduces_exactly"] else
+         f"Reproduction: {len(res['reproduction']['mismatches'])} of {res['reproduction']['local_reliability_json_leaves_compared']} values in "
+         f"local_reliability.json differ; see reproduction.mismatches."),
+        f"A. Share of deployment failure-rate variance shared by products in the same repo (ICC): {by(lambda v: fmt(A_[v][rep]))}. "
+        f"Shared by the same product across repos: {by(lambda v: fmt(A_[v]['fail_icc_product_all_deployments']))}. The repo share exceeds "
+        f"the product share (95% CI of the difference above 0) on: {', '.join(a_yes) or 'none'}; not on: {', '.join(a_no) or 'none'}.",
+        f"B. Fleet test, failure reports, product's record in this repo, pair-weighted as in E4: {by(lambda v: fmt(Bf[v]['i_pair_weighted'][loc]))}. "
+        f"{pc['largest_repo_share_of_pairs']:.0%} of the original pairs come from one repository ({pc['largest_repo']}). Across the five "
+        f"versions (i-v), the 95% CI lower bound is above 0.5 in {count('B_local_ranks', 'any')} of 5 on the original label, "
+        f"{count('B_local_ranks', 'other')} of 5 on 'other' and {count('B_local_ranks', 'third')} of 5 on 'third'.",
+        f"B. Same test with each repository weighted equally: {by(lambda v: fmt(Bf[v]['iii_repos_weighted_equally'][loc]))}; capped at "
+        f"{CAP} pairs per repo: {by(lambda v: fmt(Bf[v]['ii_cap_200_pairs_per_repo'][loc]))}; without the largest repo: "
+        f"{by(lambda v: fmt(Bf[v]['iv_excluding_largest_repo'][loc]))}.",
+        f"B. With the operator held fixed (both PRs opened by the same account; {uo['n_repos_with_pairs']} repos and {uo['n_pairs']:,} pairs on "
+        f"the original label): {by(lambda v: fmt(Bf[v]['v_same_pr_user_account'][loc]))}. With Copilot PRs mapped to the account that "
+        f"started the session: {by(lambda v: fmt(Bf[v]['v_same_operator_extended_copilot_launcher'][loc]))}.",
+        f"B. The local record's margin over the product's record in other repos is "
+        f"{fmt(Bf['any']['i_pair_weighted']['paired_differences']['local_minus_record_in_other_repos'])} on the original label with {NBOOT} "
+        f"draws (E4 reported [0.003, 0.248] with 1000 draws). It is significantly positive only in: {', '.join(sig_pos) or 'none'}; "
+        f"significantly negative in: {', '.join(sig_neg) or 'none'}. The record in other repos ranks failures at "
+        f"{by(lambda v: fmt(Bf[v]['i_pair_weighted'][oth]))}.",
+        f"B. Merges (label-invariant): the local record is above chance in {merge_n} of 5 weightings, including the same operator "
+        f"({fmt(Bm['v_same_pr_user_account'][loc])}). With repos weighted equally it beats the product's record in other repos by "
+        f"{fmt(Bm['iii_repos_weighted_equally']['paired_differences']['local_minus_record_in_other_repos'])}; E4's merge tie holds "
+        f"{'only under pair weighting' if not E['B_merge_local_elsewhere_tie']['survives_repo_weighting'] else 'under repo weighting too'}.",
+        f"C. The deployment record's failure AUC after 3-5 and 6-10 prior PRs with feedback: "
+        f"{by(lambda v: fmt(bins(v, '3-5')['pooled']['deployment_record']) + ' and ' + fmt(bins(v, '6-10')['pooled']['deployment_record']))}. "
+        f"In every bin and on every label the repository's all-agent record scores within {max(gaps.values()):.3f} AUC of the deployment "
+        f"record, so the curve shows how fast a repository's failure rate is learned, not an agent product's.",
+        f"D. Merge warm start, first PRs where the product has history at the same owner: same-owner record "
+        f"{by(lambda v: fmt(D_[v]['merged'][ss]['pooled']['product_record_same_owner_other_repos']))}; other-owner record "
+        f"{fmt(D_['any']['merged'][ss]['pooled']['product_record_other_owners'])} (any). Failure records in the same subset: "
+        f"{by(lambda v: fmt(D_[v]['human_reported_failure'][ss]['pooled']['product_record_same_owner_other_repos']))}.",
+        f"D. Cold-start claims model for failure reports: {by(lambda v: fmt(D_[v]['human_reported_failure'][cs]['pooled']['claims']))}. "
+        f"The assurance flag alone (no training): {by(lambda v: fmt(D_[v]['human_reported_failure'][cs]['pooled']['assurance_flag_alone']))}; "
+        f"on the third-party label assured first PRs draw a failure report in {av['outcome_rate_assured']:.1%} of cases vs "
+        f"{av['outcome_rate_not_assured']:.1%} for unassured ones.",
+    ]
+
+
+def summary_table(V):
+    keep = ["survives_third_party_label", "survives_other_label", "survives_repo_weighting", "survives_third_party_label_and_repo_weighting",
+            "survives_cap_200_pairs_per_repo", "survives_excluding_largest_repo", "survives_operator_held_fixed"]
+    rows = []
+    for e in V:
+        r = {"id": e["id"], "statement": e["statement"], "e4": e["e4"], "holds": e["holds"], **{k: e[k] for k in keep if k in e}}
+        if "post_run_clarification" in e:
+            r["post_run_clarification_holds"] = e["post_run_clarification"]["holds"]
+            r["post_run_clarification_holds_repo_weighted"] = e["post_run_clarification"]["holds_repo_weighted"]
+        if "note" in e:
+            r["note"] = e["note"]
+        rows.append(r)
+    return rows
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -766,6 +890,17 @@ if __name__ == "__main__":
                         "leakage": "every record counts only PRs that closed strictly before the focal PR opened; records rebuilt on the outcome's label"},
            "data": {"n_closed_prs": int(len(X)), "n_repos": int(X.repo_url.nunique()), "n_owners": int(X.owner.nunique()),
                     "n_deployments": int(X.groupby(["agent", "repo_url"]).ngroups)}}
+    lbc = os.path.join(OUT, "label_blind_check.json")
+    if os.path.exists(lbc):
+        bl = json.load(open(lbc))
+        res["label_variants"]["blind_check_share_of_flagged_items_reporting_a_problem_with_the_PR"] = {
+            "source": "results/label_blind_check.json: 270 failure-flagged comments labelled blind to their class; class shares "
+                      "weighted by population counts (an approximation of PR-level precision)",
+            **{v: bl["by_label_approx"][v]["problem"] for v in VARIANTS},
+            "by_class": {c: bl["by_class"][c]["reports_problem_with_pr"] for c in ["self", "addressed", "third"]}}
+        res["label_variants"]["reading"] = (
+            "On the blind check 'other' is the most precise label. 'third' also removes comments addressed to an agent, which "
+            "mostly report a real problem, so 'third' tests independence from the operator-agent loop, not precision.")
     res["data"]["by_label"] = {v: {"global_failure_rate_given_feedback": r4(Ys[v].attrs["global_fail_rate"]),
                                    "test_period_failure_rate_given_feedback": r4(split(Ys[v])[1].fail.sum() / split(Ys[v])[1].has_human_feedback.sum()),
                                    "test_period_prs_with_feedback": int(split(Ys[v])[1].has_human_feedback.sum())} for v in VARIANTS}
@@ -779,7 +914,7 @@ if __name__ == "__main__":
                            "method": "local_reliability.py's computations with its own helpers and bootstrap sizes (B=1000 fleet, "
                                      "B=300 warm start) on records rebuilt here; the robustness blocks below use B=2000 and repo-sorted "
                                      "cluster order, so their 'any' intervals differ slightly from the E4 intervals while point "
-                                     "estimates are identical (checked below)"}
+                                     "estimates agree to 4 decimals (checked below)"}
     log("reproduction", nleaf, "leaves,", len(bad), "mismatches")
 
     # ---- A ----
@@ -829,26 +964,70 @@ if __name__ == "__main__":
 
     # ---- consistency of the robustness blocks with the mirror on 'any' (point estimates) ----
     mB = mirror["B_fleet_cross_product_within_repo"]
-    ok = []
+    pairs = []   # (robustness block, E4 computation), both rounded to 4 decimals
     for oname, blk in [("human_reported_failure", res["B_fleet"]["human_reported_failure"]["any"]), ("merged", res["B_fleet"]["merged_label_invariant"])]:
         for s in SC:
-            ok.append(blk["i_pair_weighted"][SNAME[s]]["auc"] == mB[oname][SNAME[s]]["cross_product_auc"])
-            ok.append(blk["i_pair_weighted"]["n_pairs"] == mB[oname][SNAME[s]]["n_pairs"])
+            pairs.append((blk["i_pair_weighted"][SNAME[s]]["auc"], mB[oname][SNAME[s]]["cross_product_auc"]))
+            pairs.append((blk["i_pair_weighted"]["n_pairs"], mB[oname][SNAME[s]]["n_pairs"]))
     for r_new, r_old in zip(res["C_time_to_trust"]["human_reported_failure"]["any"], mirror["C_time_to_trust"]["human_reported_failure"]):
         for k in ["deployment_record", "repo_record_all_products", "product_record_elsewhere"]:
-            ok.append(r_new["pooled"][k]["auc"] == r_old[k])
+            pairs.append((r_new["pooled"][k]["auc"], r_old[k]))
     for r_new, r_old in zip(res["C_time_to_trust"]["merged_label_invariant"], mirror["C_time_to_trust"]["merged"]):
         for k in ["deployment_record", "repo_record_all_products", "product_record_elsewhere"]:
-            ok.append(r_new["pooled"][k]["auc"] == r_old[k])
+            pairs.append((r_new["pooled"][k]["auc"], r_old[k]))
     for oname in ["merged", "human_reported_failure"]:
         for sub in ["all_cold_starts", "cold_starts_where_product_has_history_in_same_owner"]:
             for nm, _ in feature_sets():
-                ok.append(res["D_warm_start"]["any"][oname][sub]["pooled"][nm]["auc"] == mirror["D_warm_start"][oname][sub][nm]["auc"])
-    res["reproduction"]["robustness_blocks_any_point_estimates_equal_e4"] = {"n_checked": len(ok), "all_equal": bool(all(ok))}
-    assert all(ok)
+                pairs.append((res["D_warm_start"]["any"][oname][sub]["pooled"][nm]["auc"], mirror["D_warm_start"][oname][sub][nm]["auc"]))
+    gap = max(abs(a - b) for a, b in pairs)
+    res["reproduction"]["robustness_blocks_any_point_estimates_vs_e4"] = {
+        "n_checked": len(pairs), "n_identical": int(sum(a == b for a, b in pairs)), "max_abs_diff": r4(gap),
+        "note": "fleet AUCs and pair counts are exact sums; C and D AUCs here come from a weighted-level computation rather than "
+                "sklearn, so a value may differ by one unit in the 4th decimal through floating-point rounding"}
+    assert gap <= 1e-4 + 1e-12
+    rB, rD = ref["B_fleet_cross_product_within_repo"], ref["D_warm_start"]
+    hB, hD = res["B_fleet"]["human_reported_failure"]["any"]["i_pair_weighted"], res["D_warm_start"]["any"]
+    res["reproduction"]["headline_check"] = [
+        {"value": "A failure-rate ICC repo / product / noise", "e4_json": [ref["A_repo_vs_product"]["fail_rate_icc_repo_in_multi_agent_repos"][0],
+                                                                         ref["A_repo_vs_product"]["fail_rate_icc_product_all_deployments"][0],
+                                                                         ref["A_repo_vs_product"]["fail_rate_noise_share_multi_agent_repos"]],
+         "rerun_any": [res["A_repo_vs_product"]["fail_rate"]["any"][k]["est"] for k in ["fail_icc_repo_multi_agent_repos",
+                                                                                        "fail_icc_product_all_deployments", "fail_noise_share_multi_agent_repos"]]},
+        {"value": "B fleet failure AUC: local record / record in other repos / claims",
+         "e4_json": [rB["human_reported_failure"][SNAME[s]]["cross_product_auc"] for s in ["s_dep", "s_bur", "s_claims"]],
+         "rerun_any": [hB[SNAME[s]]["auc"] for s in ["s_dep", "s_bur", "s_claims"]]},
+        {"value": "B fleet failure pairs", "e4_json": rB["human_reported_failure"]["this_products_record_in_this_repo"]["n_pairs"], "rerun_any": hB["n_pairs"]},
+        {"value": "C failure AUC of the deployment record by bin", "e4_json": [r["deployment_record"] for r in ref["C_time_to_trust"]["human_reported_failure"]],
+         "rerun_any": [r["pooled"]["deployment_record"]["auc"] for r in res["C_time_to_trust"]["human_reported_failure"]["any"]]},
+        {"value": "D merge, same-owner history: same-owner / other-owner record / claims",
+         "e4_json": [rD["merged"]["cold_starts_where_product_has_history_in_same_owner"][k]["auc"] for k in
+                     ["product_record_same_owner_other_repos", "product_record_other_owners", "claims"]],
+         "rerun_any": [hD["merged"]["cold_starts_where_product_has_history_in_same_owner"]["pooled"][k]["auc"] for k in
+                       ["product_record_same_owner_other_repos", "product_record_other_owners", "claims"]]},
+        {"value": "D failure, all first PRs: claims", "e4_json": rD["human_reported_failure"]["all_cold_starts"]["claims"]["auc"],
+         "rerun_any": hD["human_reported_failure"]["all_cold_starts"]["pooled"]["claims"]["auc"]}]
 
     # ---- verdicts ----
     res["criteria"] = CRITERIA
-    res["verdicts"] = verdicts(res)
+    res["criteria_note"] = ("criteria were written into this file before any section was first run; two additions were made after the "
+                            "first run and are labelled where they appear: a clarified criterion for C_not_separable_from_repo, and the "
+                            "training-free assurance-flag AUC in D. Neither changes a primary verdict.")
+    V = verdicts(res)
+    res["summary"] = summary_table(V)
+    res["summary_flag_definitions"] = {
+        "holds": "criterion met with E4's weighting, per label",
+        "survives_third_party_label": "holds on the 'third' label with E4's weighting",
+        "survives_other_label": "holds on the 'other' label with E4's weighting",
+        "survives_repo_weighting": "holds on the original label with each repository weighted equally (B: version iii; C: each repo's "
+                                   "PRs in a bin weighted to sum to 1; D: each owner weighted equally); null where not applicable",
+        "survives_third_party_label_and_repo_weighting": "holds on the 'third' label with that same weighting",
+        "survives_cap_200_pairs_per_repo, survives_excluding_largest_repo, survives_operator_held_fixed":
+            "B only, original label: versions ii, iv and v (same PR user account); every label is in verdicts[].holds_by_weighting",
+        "post_run_clarification_holds": "C caveat only: the one-sided criterion in that verdict's post_run_clarification"}
+    res["verdicts"] = V
+    res["findings"] = findings(res, V)
+    order = ["script", "reruns", "description", "label_variants", "settings", "data", "reproduction", "findings", "criteria", "criteria_note",
+             "summary", "summary_flag_definitions", "verdicts", "A_repo_vs_product", "B_fleet", "C_time_to_trust", "D_warm_start"]
+    res = {k: res[k] for k in order}
     json.dump(res, open(os.path.join(OUT, "robustness_local.json"), "w"), indent=1)
     log("wrote", os.path.join(OUT, "robustness_local.json"))

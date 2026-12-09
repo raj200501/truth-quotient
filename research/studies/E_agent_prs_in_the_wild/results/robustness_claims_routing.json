@@ -1,6 +1,18 @@
 {
  "script": "research/studies/E_agent_prs_in_the_wild/robustness_claims_routing.py",
  "question": "Do the E1 claim effects and the E2/E3 record-routing gains survive (a) failure labels that exclude the PR's own account and agent-addressed instructions and (b) ranking inside one owner or one repository?",
+ "summary": [
+  "E1 reproduces summary.json exactly (max abs diff 0.0). Assurance and the failure-report rate among closed PRs with feedback on the same label (repository fixed effects, repository-clustered 95% CI): any +1.83pp [+1.31, +2.35] (base 10.3%); other +2.11pp [+1.57, +2.66] (base 8.4%); third +0.21pp [-0.17, +0.59] (base 5.3%).",
+  "Per agent product: Copilot +3.48pp [+2.20, +4.76] on 'any' and -0.03pp [-0.61, +0.56] on 'third'; Claude_Code +0.57pp [-0.02, +1.17] on 'any' and +0.37pp [-0.15, +0.90] on 'third'.",
+  "Third label, other specifications: all closed PRs +0.02pp [-0.14, +0.18]; feedback volume counted on the third label +0.43pp [+0.07, +0.80]; all closed PRs without a volume control +0.50pp [+0.36, +0.64] (base 1.9% among all closed PRs).",
+  "Disclosure and failure reports: any +2.07pp [+1.35, +2.78], third +0.29pp [-0.25, +0.83]. Disclosure and merging among PRs with third-label feedback: -3.45pp [-4.64, -2.26].",
+  "E3 reproduces triage_value.json and track_record.json exactly (max abs diff 0.0 and 0.0). Share of failures in the riskiest 20% by deployment record, pooled, repository-clustered 95% CI: any 44.0% [39.5, 47.6]; other 46.2% [42.2, 49.8]; third 45.8% [40.6, 50.8].",
+  "Within owner, any (219 owners with >= 2 deployments and >= 5 test failures, 56% of test failures; owner-clustered 95% CI): riskiest-20% capture record 24.1% [21.2, 26.4], description 28.7% [24.6, 32.6], both 30.8% [27.6, 34.0]; median owner 18.6% / 28.6% / 27.9%; AUC 0.578 / 0.599 / 0.636. Random is 20% and 0.5.",
+  "Within owner, other (147 owners with >= 2 deployments and >= 5 test failures, 59% of test failures; owner-clustered 95% CI): riskiest-20% capture record 24.1% [20.2, 27.3], description 31.5% [27.5, 35.2], both 31.8% [27.2, 35.8]; median owner 18.0% / 28.7% / 28.6%; AUC 0.574 / 0.620 / 0.645. Random is 20% and 0.5.",
+  "Within owner, third (97 owners with >= 2 deployments and >= 5 test failures, 62% of test failures; owner-clustered 95% CI): riskiest-20% capture record 24.9% [20.8, 28.9], description 23.4% [20.6, 26.7], both 26.1% [21.6, 30.7]; median owner 18.0% / 20.0% / 20.0%; AUC 0.587 / 0.537 / 0.596. Random is 20% and 0.5.",
+  "Record components used alone (higher = riskier), primary groups: the failure-rate component ranks within owner at AUC any 0.595 [0.547, 0.627]; other 0.601 [0.531, 0.637]; third 0.601 [0.529, 0.646] and within repository at any 0.529 [0.482, 0.551]; other 0.509 [0.473, 0.524]; third 0.508 [0.470, 0.526]. Within repository, later PRs tend to draw failure reports more often (creation-time AUC any 0.541 [0.502, 0.573]; other 0.548 [0.478, 0.585]; third 0.538 [0.495, 0.559]), while the fitted record model gives history length a negative weight (see record_model_coefficients).",
+  "Within repository (repositories with >= 5 test failures), riskiest-20% capture by record: any 19.0% [17.2, 20.8] (AUC 0.508); other 17.9% [16.3, 19.4] (AUC 0.452); third 18.4% [15.6, 20.7] (AUC 0.501). By description: any 27.2% [24.9, 29.6]; other 30.1% [27.8, 32.4]; third 23.1% [21.0, 25.8]."
+ ],
  "labels": {
   "any": "every non-bot human review, comment and inline comment (original label; reproduces extract.py)",
   "other": "excludes items written by the PR's own user account",
@@ -98,6 +110,7 @@
      1.31,
      2.36
     ],
+    "assure_relative_to_mean": 0.1779,
     "disclose_pp": 2.07,
     "disclose_ci95_pp": [
      1.35,
@@ -107,12 +120,32 @@
      1.38,
      2.85
     ],
-    "assure_pp_per_agent": {
-     "Claude_Code": 0.57,
-     "Copilot": 3.48,
-     "Cursor": 0.75,
-     "Devin": 0.51,
-     "OpenAI_Codex": 0.76
+    "assure_pp_per_agent_coef_lo_hi": {
+     "Claude_Code": [
+      0.57,
+      -0.02,
+      1.17
+     ],
+     "Copilot": [
+      3.48,
+      2.2,
+      4.76
+     ],
+     "Cursor": [
+      0.75,
+      -1.68,
+      3.18
+     ],
+     "Devin": [
+      0.51,
+      -1.21,
+      2.24
+     ],
+     "OpenAI_Codex": [
+      0.76,
+      -0.91,
+      2.43
+     ]
     }
    },
    {
@@ -129,6 +162,7 @@
      0.71,
      1.33
     ],
+    "assure_relative_to_mean": 0.2194,
     "disclose_pp": 1.11,
     "disclose_ci95_pp": [
      0.76,
@@ -138,13 +172,37 @@
      0.78,
      1.45
     ],
-    "assure_pp_per_agent": {
-     "Claude_Code": 0.34,
-     "Copilot": 2.38,
-     "Cursor": 0.23,
-     "Devin": 0.35,
-     "Google_Jules": 0.17,
-     "OpenAI_Codex": 0.53
+    "assure_pp_per_agent_coef_lo_hi": {
+     "Claude_Code": [
+      0.34,
+      -0.08,
+      0.76
+     ],
+     "Copilot": [
+      2.38,
+      1.43,
+      3.34
+     ],
+     "Cursor": [
+      0.23,
+      -0.69,
+      1.14
+     ],
+     "Devin": [
+      0.35,
+      -0.33,
+      1.03
+     ],
+     "Google_Jules": [
+      0.17,
+      -1.79,
+      2.12
+     ],
+     "OpenAI_Codex": [
+      0.53,
+      -0.01,
+      1.06
+     ]
     }
    },
    {
@@ -161,6 +219,7 @@
      1.59,
      2.67
     ],
+    "assure_relative_to_mean": 0.2505,
     "disclose_pp": 2.25,
     "disclose_ci95_pp": [
      1.48,
@@ -170,12 +229,32 @@
      1.51,
      3.05
     ],
-    "assure_pp_per_agent": {
-     "Claude_Code": 0.4,
-     "Copilot": 3.48,
-     "Cursor": 1.21,
-     "Devin": 0.51,
-     "OpenAI_Codex": -1.46
+    "assure_pp_per_agent_coef_lo_hi": {
+     "Claude_Code": [
+      0.4,
+      -0.14,
+      0.94
+     ],
+     "Copilot": [
+      3.48,
+      2.2,
+      4.76
+     ],
+     "Cursor": [
+      1.21,
+      -1.37,
+      3.8
+     ],
+     "Devin": [
+      0.51,
+      -1.21,
+      2.24
+     ],
+     "OpenAI_Codex": [
+      -1.46,
+      -3.17,
+      0.25
+     ]
     }
    },
    {
@@ -192,6 +271,7 @@
      0.81,
      1.28
     ],
+    "assure_relative_to_mean": 0.3245,
     "disclose_pp": 1.13,
     "disclose_ci95_pp": [
      0.82,
@@ -201,13 +281,37 @@
      0.85,
      1.45
     ],
-    "assure_pp_per_agent": {
-     "Claude_Code": 0.08,
-     "Copilot": 2.38,
-     "Cursor": 0.35,
-     "Devin": 0.35,
-     "Google_Jules": 0.17,
-     "OpenAI_Codex": -0.14
+    "assure_pp_per_agent_coef_lo_hi": {
+     "Claude_Code": [
+      0.08,
+      -0.12,
+      0.29
+     ],
+     "Copilot": [
+      2.38,
+      1.43,
+      3.34
+     ],
+     "Cursor": [
+      0.35,
+      -0.38,
+      1.07
+     ],
+     "Devin": [
+      0.35,
+      -0.33,
+      1.03
+     ],
+     "Google_Jules": [
+      0.17,
+      -1.79,
+      2.12
+     ],
+     "OpenAI_Codex": [
+      -0.14,
+      -0.39,
+      0.12
+     ]
     }
    },
    {
@@ -224,6 +328,7 @@
      -0.15,
      0.59
     ],
+    "assure_relative_to_mean": 0.0396,
     "disclose_pp": 0.29,
     "disclose_ci95_pp": [
      -0.25,
@@ -233,12 +338,32 @@
      -0.25,
      0.83
     ],
-    "assure_pp_per_agent": {
-     "Claude_Code": 0.37,
-     "Copilot": -0.03,
-     "Cursor": 1.23,
-     "Devin": 0.54,
-     "OpenAI_Codex": -1.31
+    "assure_pp_per_agent_coef_lo_hi": {
+     "Claude_Code": [
+      0.37,
+      -0.15,
+      0.9
+     ],
+     "Copilot": [
+      -0.03,
+      -0.61,
+      0.56
+     ],
+     "Cursor": [
+      1.23,
+      -1.36,
+      3.81
+     ],
+     "Devin": [
+      0.54,
+      -1.17,
+      2.25
+     ],
+     "OpenAI_Codex": [
+      -1.31,
+      -3.02,
+      0.41
+     ]
     }
    },
    {
@@ -255,6 +380,7 @@
      -0.13,
      0.18
     ],
+    "assure_relative_to_mean": 0.0113,
     "disclose_pp": 0.14,
     "disclose_ci95_pp": [
      -0.06,
@@ -264,13 +390,37 @@
      -0.06,
      0.35
     ],
-    "assure_pp_per_agent": {
-     "Claude_Code": 0.07,
-     "Copilot": -0.19,
-     "Cursor": 0.37,
-     "Devin": 0.35,
-     "Google_Jules": 0.06,
-     "OpenAI_Codex": -0.13
+    "assure_pp_per_agent_coef_lo_hi": {
+     "Claude_Code": [
+      0.07,
+      -0.13,
+      0.27
+     ],
+     "Copilot": [
+      -0.19,
+      -0.51,
+      0.14
+     ],
+     "Cursor": [
+      0.37,
+      -0.35,
+      1.09
+     ],
+     "Devin": [
+      0.35,
+      -0.28,
+      0.99
+     ],
+     "Google_Jules": [
+      0.06,
+      -1.39,
+      1.51
+     ],
+     "OpenAI_Codex": [
+      -0.13,
+      -0.38,
+      0.12
+     ]
     }
    }
   ],
@@ -2096,6 +2246,11 @@
     "n_test_repos": 4190,
     "n_test_deployments": 4868,
     "logistic_convergence_warnings": 0,
+    "record_model_coefficients": {
+     "dep_merge_rate": -0.5949,
+     "dep_fail_rate": 4.5451,
+     "dep_log_n": -0.0602
+    },
     "description_model_standardized_coefficients": {
      "c_tests_pass": 0.1366,
      "c_verified": 0.0354,
@@ -3773,6 +3928,81 @@
       "record_plus_description": 0.5582,
       "unassured_first": 0.4772
      }
+    },
+    "diagnostic_single_record_components": {
+     "note": "within-group pair-weighted AUC of each record component alone and of the PR's creation time (higher value ranked riskier); the record model's coefficients are in record_model_coefficients",
+     "within_owner_primary": {
+      "dep_fail_rate": {
+       "auc": 0.595,
+       "auc_ci95": [
+        0.5473,
+        0.6271
+       ]
+      },
+      "minus_dep_merge_rate": {
+       "auc": 0.5218,
+       "auc_ci95": [
+        0.4847,
+        0.5797
+       ]
+      },
+      "dep_log_n": {
+       "auc": 0.4968,
+       "auc_ci95": [
+        0.4771,
+        0.5183
+       ]
+      },
+      "created_time": {
+       "auc": 0.5139,
+       "auc_ci95": [
+        0.4696,
+        0.566
+       ]
+      }
+     },
+     "within_owner_all_groups_auc_pair_weighted": {
+      "dep_fail_rate": 0.578,
+      "minus_dep_merge_rate": 0.5163,
+      "dep_log_n": 0.4991,
+      "created_time": 0.5132
+     },
+     "within_repo_primary": {
+      "dep_fail_rate": {
+       "auc": 0.5286,
+       "auc_ci95": [
+        0.4822,
+        0.5514
+       ]
+      },
+      "minus_dep_merge_rate": {
+       "auc": 0.4983,
+       "auc_ci95": [
+        0.4802,
+        0.5224
+       ]
+      },
+      "dep_log_n": {
+       "auc": 0.5119,
+       "auc_ci95": [
+        0.4908,
+        0.5426
+       ]
+      },
+      "created_time": {
+       "auc": 0.5413,
+       "auc_ci95": [
+        0.5022,
+        0.5729
+       ]
+      }
+     },
+     "within_repo_all_groups_auc_pair_weighted": {
+      "dep_fail_rate": 0.5264,
+      "minus_dep_merge_rate": 0.4985,
+      "dep_log_n": 0.5114,
+      "created_time": 0.5407
+     }
     }
    },
    "other": {
@@ -3786,6 +4016,11 @@
     "n_test_repos": 3643,
     "n_test_deployments": 4162,
     "logistic_convergence_warnings": 0,
+    "record_model_coefficients": {
+     "dep_merge_rate": -0.8335,
+     "dep_fail_rate": 4.9079,
+     "dep_log_n": -0.1128
+    },
     "description_model_standardized_coefficients": {
      "c_tests_pass": 0.1217,
      "c_verified": 0.0136,
@@ -5463,6 +5698,81 @@
       "record_plus_description": 0.5535,
       "unassured_first": 0.4659
      }
+    },
+    "diagnostic_single_record_components": {
+     "note": "within-group pair-weighted AUC of each record component alone and of the PR's creation time (higher value ranked riskier); the record model's coefficients are in record_model_coefficients",
+     "within_owner_primary": {
+      "dep_fail_rate": {
+       "auc": 0.6006,
+       "auc_ci95": [
+        0.5306,
+        0.6368
+       ]
+      },
+      "minus_dep_merge_rate": {
+       "auc": 0.5312,
+       "auc_ci95": [
+        0.4815,
+        0.5945
+       ]
+      },
+      "dep_log_n": {
+       "auc": 0.5059,
+       "auc_ci95": [
+        0.479,
+        0.5374
+       ]
+      },
+      "created_time": {
+       "auc": 0.5003,
+       "auc_ci95": [
+        0.4625,
+        0.5708
+       ]
+      }
+     },
+     "within_owner_all_groups_auc_pair_weighted": {
+      "dep_fail_rate": 0.5956,
+      "minus_dep_merge_rate": 0.5299,
+      "dep_log_n": 0.5048,
+      "created_time": 0.4995
+     },
+     "within_repo_primary": {
+      "dep_fail_rate": {
+       "auc": 0.5089,
+       "auc_ci95": [
+        0.4733,
+        0.5241
+       ]
+      },
+      "minus_dep_merge_rate": {
+       "auc": 0.5168,
+       "auc_ci95": [
+        0.4811,
+        0.5352
+       ]
+      },
+      "dep_log_n": {
+       "auc": 0.5483,
+       "auc_ci95": [
+        0.4849,
+        0.5826
+       ]
+      },
+      "created_time": {
+       "auc": 0.5483,
+       "auc_ci95": [
+        0.4785,
+        0.5851
+       ]
+      }
+     },
+     "within_repo_all_groups_auc_pair_weighted": {
+      "dep_fail_rate": 0.5042,
+      "minus_dep_merge_rate": 0.5167,
+      "dep_log_n": 0.547,
+      "created_time": 0.5469
+     }
     }
    },
    "third": {
@@ -5476,6 +5786,11 @@
     "n_test_repos": 3404,
     "n_test_deployments": 3901,
     "logistic_convergence_warnings": 0,
+    "record_model_coefficients": {
+     "dep_merge_rate": -1.5,
+     "dep_fail_rate": 4.4356,
+     "dep_log_n": -0.1065
+    },
     "description_model_standardized_coefficients": {
      "c_tests_pass": 0.0863,
      "c_verified": 0.0003,
@@ -7153,6 +7468,81 @@
       "record_plus_description": 0.5027,
       "unassured_first": 0.4955
      }
+    },
+    "diagnostic_single_record_components": {
+     "note": "within-group pair-weighted AUC of each record component alone and of the PR's creation time (higher value ranked riskier); the record model's coefficients are in record_model_coefficients",
+     "within_owner_primary": {
+      "dep_fail_rate": {
+       "auc": 0.6005,
+       "auc_ci95": [
+        0.5291,
+        0.6459
+       ]
+      },
+      "minus_dep_merge_rate": {
+       "auc": 0.5488,
+       "auc_ci95": [
+        0.5049,
+        0.5924
+       ]
+      },
+      "dep_log_n": {
+       "auc": 0.5206,
+       "auc_ci95": [
+        0.4649,
+        0.5604
+       ]
+      },
+      "created_time": {
+       "auc": 0.5102,
+       "auc_ci95": [
+        0.4853,
+        0.5502
+       ]
+      }
+     },
+     "within_owner_all_groups_auc_pair_weighted": {
+      "dep_fail_rate": 0.5943,
+      "minus_dep_merge_rate": 0.5471,
+      "dep_log_n": 0.5201,
+      "created_time": 0.5102
+     },
+     "within_repo_primary": {
+      "dep_fail_rate": {
+       "auc": 0.508,
+       "auc_ci95": [
+        0.4703,
+        0.5262
+       ]
+      },
+      "minus_dep_merge_rate": {
+       "auc": 0.5113,
+       "auc_ci95": [
+        0.4631,
+        0.5374
+       ]
+      },
+      "dep_log_n": {
+       "auc": 0.5304,
+       "auc_ci95": [
+        0.4921,
+        0.5462
+       ]
+      },
+      "created_time": {
+       "auc": 0.5376,
+       "auc_ci95": [
+        0.4949,
+        0.5591
+       ]
+      }
+     },
+     "within_repo_all_groups_auc_pair_weighted": {
+      "dep_fail_rate": 0.4998,
+      "minus_dep_merge_rate": 0.5117,
+      "dep_log_n": 0.5294,
+      "created_time": 0.5363
+     }
     }
    }
   },
@@ -7813,8 +8203,8 @@
   "Models are fit once on PRs opened before 2025-10-01 and scored on PRs opened on or after it; all three evaluations use the same scores. Bootstrap intervals hold the scores fixed and resample test clusters (repositories for pooled and within-repository numbers, owners for within-owner numbers); paired differences use the same resamples.",
   "Within-group capture: each owner (or repository) reviews the riskiest 20% of its own test PRs. Tied scores are broken at random in expectation and the boundary PR is counted fractionally, so a constant or random score catches exactly 20% in every group. The aggregate is failure-weighted (sum caught / sum failures over eligible groups). 'top20_tie_aware' applies the same rule pooled.",
   "Within-group AUC is pair-weighted: pairs of one failure and one non-failure in the same group. mean_group_auc weights groups equally.",
-  "The description baseline recounts checked and unchecked checkboxes with extract.py's CHECKED / UNCHECKED patterns: the stored n_checked / n_unchecked columns are capped at 1 because pandas str.count with a compiled pattern drops its MULTILINE and IGNORECASE flags (see data_checks.checkbox_counts). Other stored claim flags use str.contains, which keeps the flags. Description and record + description models standardize features (StandardScaler) before the logistic regression; record, claims-only and record + claims are fit exactly as in triage_value.py.",
+  "The description baseline recounts checked and unchecked checkboxes with extract.py's CHECKED / UNCHECKED patterns: the stored n_checked / n_unchecked columns are capped at 1 because, on pandas 3's default string dtype, str.count with a compiled pattern drops the pattern's MULTILINE and IGNORECASE flags (see data_checks.checkbox_counts). Other stored claim flags use str.contains, which keeps the flags. Description and record + description models standardize features (StandardScaler) before the logistic regression; record, claims-only and record + claims are fit exactly as in triage_value.py.",
   "Descriptions are the stored versions; edits made after a PR opened cannot be ruled out (as in E1-E3)."
  ],
- "runtime_seconds": 281.4
+ "runtime_seconds": 276.6
 }

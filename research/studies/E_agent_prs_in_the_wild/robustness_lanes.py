@@ -856,14 +856,21 @@ AUDIT_OTHER = [  # 'other' label: the replication audit rebuilt record and outco
 
 
 def crosscheck(L, table):
+    """recomputed value vs the figure an audit reported. 'agrees' = equal at the audit's reported precision: within half a
+    unit of the audit figure's last digit, plus 0.00005 for the 4-decimal rounding of the recomputed value"""
     rows = []
     for q, a, path, src in table:
         try:
             x = get(L, path)
         except (KeyError, IndexError, TypeError):
             x = None
-        rows.append({"quantity": q, "audit_value": a, "recomputed": x, "abs_diff": r4(abs(x - a)) if isinstance(x, (int, float)) else None, "source": src})
-    return rows
+        s = repr(a)
+        tol = 0.5 * 10.0 ** -(len(s.split(".")[1]) if "." in s else 0) + 5e-5 + 1e-12
+        num = isinstance(x, (int, float))
+        rows.append({"quantity": q, "audit_value": a, "recomputed": x, "abs_diff": r4(abs(x - a)) if num else None,
+                     "agrees_at_audit_precision": bool(num and abs(x - a) <= tol), "source": src})
+    return {"n_rows": len(rows), "n_agree_at_audit_precision": sum(r["agrees_at_audit_precision"] for r in rows),
+            "not_agreeing": [r["quantity"] for r in rows if not r["agrees_at_audit_precision"]], "rows": rows}
 
 
 def headline(L):
@@ -907,7 +914,8 @@ def headline(L):
     h["censoring_text_comment_prs"] = {"lane": cz["fail_rate_among_text_comment_prs"]["lane"], "lane_ci95": cz["fail_rate_among_text_comment_prs"]["lane_ci95"],
                                        "all": cz["fail_rate_among_text_comment_prs"]["all"],
                                        "random_pool_expected": cz["random_lane_in_eligible_pool"]["text_comment_fail_rate_expected"]}
-    for s in ["owners_with_2plus_deployments", "fleet_like_owners_2plus_products_5plus_repos"]:
+    for s in ["owners_with_2plus_deployments", "fleet_like_owners_2plus_products_5plus_repos",
+              "owners_with_2plus_deployments_in_1_repo", "owners_with_2plus_deployments_in_2plus_repos"]:
         w = g(f"within_owner/{s}")
         h[f"within_owner_{s}"] = {"owners": w["owners"]}
         for k in ["deployment_record", "repository_record"]:
@@ -962,8 +970,14 @@ if __name__ == "__main__":
     res["reproduction"]["prior_counts_rebuilt_on_any_label_vs_cached_columns"] = checks
     res["reproduction"]["audit_crosscheck_any_label"] = crosscheck(res["labels"]["any"], AUDIT)
     res["reproduction"]["audit_crosscheck_other_label"] = crosscheck(res["labels"]["other"], AUDIT_OTHER)
-    res["reproduction"]["clean_label_json_test_fail_rates"] = {v: {"clean_label_json": t, "recomputed": res["labels"][v]["base"]["fail_rate_given_feedback"]}
-                                                               for v, t in [("any", 0.0993), ("other", 0.079), ("third", 0.0504)]}
+    cl = json.load(open(os.path.join(OUT, "clean_label.json")))
+    res["reproduction"]["clean_label_json_vs_recomputed"] = {
+        v: {"test_period_n_fail": {"clean_label_json": cl["test_period"][v]["n_fail"], "recomputed": res["labels"][v]["base"]["n_fail"]},
+            "test_period_fail_rate_given_feedback": {"clean_label_json": cl["test_period"][v]["fail_rate_given_feedback"],
+                                                     "recomputed": res["labels"][v]["base"]["fail_rate_given_feedback"]},
+            "all_closed_fail_rate_given_feedback": {"clean_label_json": cl["all_closed"][v]["fail_rate_given_feedback"],
+                                                    "recomputed": res["labels"][v]["smoothing_global_rates_all_closed_prs"]["fail_given_feedback"]}}
+        for v in LABELS}
     res["headline_by_label"] = {v: headline(res["labels"][v]) for v in LABELS}
     json.dump(jsonable(res), open(os.path.join(OUT, "robustness_lanes.json"), "w"), indent=1)
     log("wrote", os.path.join(OUT, "robustness_lanes.json"))

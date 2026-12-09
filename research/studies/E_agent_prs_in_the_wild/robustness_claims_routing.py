@@ -127,8 +127,9 @@ def load():
     chk["items_any_equals_analyze_feedback_count"] = bool((X.n_items_any == n_feedback).all())
     for v in LABELS:
         chk[f"fb_{v}_equals_items_{v}_positive"] = bool((X[f"fb_{v}"] == (X[f"n_items_{v}"] > 0)).all())
-    # checkbox counts. The stored n_checked / n_unchecked are capped at 1: pandas str.count with a compiled pattern drops
-    # the pattern's flags (MULTILINE, IGNORECASE), so '^' matches only at the start of the description. Recount with re.
+    # checkbox counts. The stored n_checked / n_unchecked are capped at 1: on pandas 3's default string dtype, str.count with
+    # a compiled pattern drops the pattern's flags (MULTILINE, IGNORECASE), so '^' matches only at the start of the
+    # description. Recount with re.
     bod = pd.read_parquet(f"{CACHE}/bodies.parquet", columns=["id", "body"]).set_index("id").body
     body = X.id.map(bod).fillna("")
     X["n_checked_desc"] = np.fromiter((len(CHECKED.findall(t)) for t in body), int, len(X))
@@ -584,6 +585,16 @@ def summarize(e1, e3):
                    f"{100 * O['record']['median_group_top20_capture']:.1f}% / {100 * O['description']['median_group_top20_capture']:.1f}% / "
                    f"{100 * O['record_plus_description']['median_group_top20_capture']:.1f}%; AUC {O['record']['auc']:.3f} / "
                    f"{O['description']['auc']:.3f} / {O['record_plus_description']['auc']:.3f}. Random is 20% and 0.5.")
+    dg = {v: e3["by_label"][v]["diagnostic_single_record_components"] for v in LABELS}
+    def auc_ci(x):
+        return f"{x['auc']:.3f} [{x['auc_ci95'][0]:.3f}, {x['auc_ci95'][1]:.3f}]"
+
+    out.append("Record components used alone (higher = riskier), primary groups: the failure-rate component ranks within owner at AUC " +
+               "; ".join(f"{v} {auc_ci(dg[v]['within_owner_primary']['dep_fail_rate'])}" for v in LABELS) + " and within repository at " +
+               "; ".join(f"{v} {auc_ci(dg[v]['within_repo_primary']['dep_fail_rate'])}" for v in LABELS) +
+               ". Within repository, later PRs tend to draw failure reports more often (creation-time AUC " +
+               "; ".join(f"{v} {auc_ci(dg[v]['within_repo_primary']['created_time'])}" for v in LABELS) +
+               "), while the fitted record model gives history length a negative weight (see record_model_coefficients).")
     R = {v: e3["by_label"][v]["within_repo"]["primary_repos_ge5_failures"] for v in LABELS}
     out.append(f"Within repository (repositories with >= {MIN_FAIL} test failures), riskiest-20% capture by record: " +
                "; ".join(f"{v} {pc(R[v]['record']['top20_capture'], R[v]['record']['top20_capture_ci95'])} (AUC {R[v]['record']['auc']:.3f})" for v in LABELS) +
@@ -630,9 +641,9 @@ if __name__ == "__main__":
             "Within-group AUC is pair-weighted: pairs of one failure and one non-failure in the same group. mean_group_auc weights "
             "groups equally.",
             "The description baseline recounts checked and unchecked checkboxes with extract.py's CHECKED / UNCHECKED patterns: the "
-            "stored n_checked / n_unchecked columns are capped at 1 because pandas str.count with a compiled pattern drops its "
-            "MULTILINE and IGNORECASE flags (see data_checks.checkbox_counts). Other stored claim flags use str.contains, which "
-            "keeps the flags. Description and record + description models standardize features (StandardScaler) before the "
+            "stored n_checked / n_unchecked columns are capped at 1 because, on pandas 3's default string dtype, str.count with a "
+            "compiled pattern drops the pattern's MULTILINE and IGNORECASE flags (see data_checks.checkbox_counts). Other stored "
+            "claim flags use str.contains, which keeps the flags. Description and record + description models standardize features (StandardScaler) before the "
             "logistic regression; record, claims-only and record + claims are fit exactly as in triage_value.py.",
             "Descriptions are the stored versions; edits made after a PR opened cannot be ruled out (as in E1-E3).",
         ],
