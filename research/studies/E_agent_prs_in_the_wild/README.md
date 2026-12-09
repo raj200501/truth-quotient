@@ -16,7 +16,7 @@ what does predict it?
 | Do blind labels agree? | Among PRs with human feedback: defects reported on 22.6% of assured PRs vs 14.2% of unassured (population-weighted, n=400) | `make_annotation_batches.py`, `validate_annotations.py` → `annotation_validation.json` |
 | How often is an assurance directly contradicted by a human? | 11.4% of assured PRs that drew human feedback, i.e. at least 5.5% of all assured PRs (Copilot 22%, Claude Code 6%) | `validate_annotations.py` → `annotation_per_agent.csv` |
 | Track record vs claims, out of sample in time | Deployment track record AUC 0.72–0.77 vs claims 0.56–0.61; claims add ~0.01 | `track_record.py` → `track_record.json` |
-| Does an agent's record elsewhere transfer to a new repo? | Barely: 0.50–0.54, cold start 0.52–0.53. **Reliability is local** | `track_record.py` |
+| Does an agent's record elsewhere transfer to a new repo? | Barely: 0.50–0.54, cold start 0.52–0.53. **What a record captures is mostly the environment:** routing review by it catches 2.2x more failures across organisations, 1.2x inside one, and about chance inside one repository (E3, E4) | `track_record.py` |
 
 ## Definitions
 - **Claims** (regex over the agent-written PR description):

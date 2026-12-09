@@ -69,6 +69,12 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      - The audits held the budget, not the re-certification. Without probation the lane broke the budget in 3 of 7
        periods. A threshold frozen on Jan 1 still held, while audits kept each deployment's record current.
      - This is one quarter, already studied, in replay. A live pilot is the real test.
+   - **Inside one organisation, the buyer's unit, neither version held the organisation's own budget (E8,
+     exploratory).** Run on one organisation's PRs alone, the controller almost never opened. Its exact certificate
+     needs roughly 1,500–15,000 PRs in the window, and no public organisation has more than about 4,100. Run on the
+     whole network, it held the pooled budget (2.0–2.1 per 1,000). But of the 13 organisations where the lane took at
+     least 5% of PRs, only 2 stayed under their own budget (23% at the median over 50 audit draws). Inside an organisation, the network's lane did no better
+     than a random lane of the same size.
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -685,6 +691,72 @@ Implication:
 - On replayed public data, a fast lane can hold an error budget for a quarter at ~3% audit cost, if every deployment's
   autonomy is earned under heavy audits and then kept under random ones. That is a measurable operating rule for AI
   approval lanes. It is not yet a validated product: it needs a buyer's own stream, run forward.
+
+### E8. Can one organisation hold an error budget on its own agent PRs? (exploratory; `org_controller.py`; pre-registration `E8_PREREG.md`; independent check `audits/E8_verify.md`)
+A buyer is one organisation. E6b held its budget on the pooled public stream, which mixes 11,097 owners. E8 asks
+whether the same design holds inside one organisation. Four designs and four hypotheses were registered before any
+per-organisation number was computed (`E8_PREREG.md`). The focal set is the 32 owners with at least 500 PRs in the test
+quarter (40,482 PRs, 21.5% of the quarter), chosen on volume only. A secondary band holds the 50 owners with 300–499.
+Each organisation's budget is B = 2.5 escapes per 1,000 of its own PRs.
+- **D1, isolated:** E6b's selected design run on one organisation's PRs alone (its own records, window, bound and
+  probation).
+- **D2, network slice:** E6b's design runs once on the full stream; each organisation keeps the lane decisions made for
+  its PRs, and escapes are counted per organisation.
+- **D3, network plus a local stop:** D2, and an organisation's lane closes while its audited escape estimate over the
+  last 28 days exceeds twice its budget.
+- **D4:** D1 with 20% or 30% audits.
+
+| 32 focal organisations, Jan–Mar 2026, B = 2.5 (seed 1; median of 50 draws) | Fast-tracked, pooled | Median organisation's coverage | Escapes per 1,000, pooled | Organisations at or under B | Over B |
+|---|---|---|---|---|---|
+| D1 isolated | 0.04% (18 PRs, one organisation) | 0% | 0 | all (no lane) | 0 |
+| D4 isolated, 30% audits | 0.06% | 0% | 0 | all (no lane) | 0 |
+| **D2 network slice** | 11.0% | 0.8% | 2.10 (2.03) | 66% (70%) | 11 (9.5) |
+| D3 network plus local stop | 10.8% | 0.8% | 2.10 (2.03) | 66% (72%) | 11 (9) |
+| Random lane of D2's size and audits in each organisation (verifier) | 11.0% | 0.8% | 2.22 (2.24) | 67% (70%) | |
+
+- **An organisation cannot certify its own lane this way (H1 met).** D1 opened at 4 or more of 7 checkpoints in 0 of 32
+  focal and 0 of 50 secondary organisations. It opened once in the whole quarter, for 18 PRs. More audits did not help.
+  The cause is arithmetic. An exact bound split three ways needs about 1,460 PRs in the window, with no failure in the
+  candidate lane, to certify 2.5 per 1,000. Once the organisation's own audited lane PRs enter the window it needs about 14,700.
+  The largest focal window held 4,090.
+- **The network threshold does not hold inside most organisations (H2 not met).** 70% of focal organisations stayed at or
+  under budget (median; 66% on seed 1), against the 75% registered, with pooled escapes at 2.03 per 1,000. Only 11 of 50
+  draws met both parts, so this is near the threshold. The 70% overstates protection: 14 of 32 organisations got no lane
+  at all, and every organisation with coverage under 1% was under budget. **Of the 13 organisations where the lane
+  covered at least 5% of PRs, 2 stayed under budget** (median over draws 23%).
+- **Inside an organisation the network's lane is a random lane.** A random lane of the same size and audit share gives
+  the same compliance (67–70%) and about the same escapes (2.22 vs 2.10 per 1,000). The network's records choose which
+  organisations and deployments get a lane, and how big. They do not choose safer PRs inside an organisation. In 4 of
+  the 11 organisations over budget the lane failed more often than the organisation as a whole.
+- **Who breaks the budget:** organisations where 0.9 × coverage × lane failure rate exceeds 0.25%. In this data those are
+  low-base-rate organisations whose deployments are admitted wholesale. The lowest base-rate third had mean coverage of
+  30% and 64% under budget; the highest third had 4.6% and 80%.
+- **A local burn-rate stop does not fix it (H3 not met in any of 50 draws).** It kept 99% of coverage and removed no
+  organisation from the over-budget list. 81% of its stops followed a single audited failure. Six of the 11
+  organisations over budget had no audited lane failure, so the rule could not fire (PrefectHQ: 56 audits, 0 audited
+  failures, 17 escapes). Where it did fire, every escape had already happened.
+- Probation is 17% of the focal lane, and half or more of it in 8 of the 18 organisations that had a lane.
+- **The budget dial moves the same way as in E6b.** At B = 5.0 the network lane covers 23–24% at 3.9–4.2 escapes per 1,000
+  (69–72% of organisations under budget); at 10.0, 44% at 10.1–10.3 (50–53%). On the third-party label it covers 14% at
+  2.2–2.3. The secondary band met H2 on the median (76%, 1.37 per 1,000), but in only 32 of 50 draws: the focal and
+  secondary bands do not differ beyond draw variation.
+
+Limits:
+- Exploratory: the quarter was analysed before. Replay only, as in E6b.
+- Small numbers: at B = 2.5, an organisation with fewer than 800 PRs a quarter may have at most one escape. 22 of the 32
+  focal organisations have 500–999 PRs. Over-budget organisations are still systematic: the three with exactly 3
+  escapes are over budget in 70–98% of draws.
+- H1 is specific to this bound (exact, split three ways, 10–30% audits, a 56-day window). It does not show that no
+  single-organisation design can work. H4 (network coverage at least twice isolated) is met, trivially.
+
+Implication:
+- **A risk-selected lane cannot be certified inside one organisation at public volumes, and a network-certified one does
+  not hold the organisation's own budget.** The network routes between organisations. Inside one it is no better than
+  chance, consistent with E2–E5.
+- That points to a different design, pre-registered as E10 before any code: make the lane random inside each
+  organisation, so the organisation's reviewed PRs are its control group, and size the lane from that control group's
+  failure rate. The per-organisation question then becomes "is the lane significantly over budget?", which needs far
+  less volume than a certificate.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
