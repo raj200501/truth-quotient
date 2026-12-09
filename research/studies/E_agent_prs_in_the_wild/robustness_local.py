@@ -805,6 +805,19 @@ def findings(res, V):
                if Bf[v][w].get("n_pairs", 0) > 0 and Bf[v][w]["paired_differences"]["local_minus_record_in_other_repos"]["ci95"][1] < 0]
     merge_n = sum(E["B_merge_local_ranks"]["holds_by_weighting"]["label_invariant"].get(w, False) for w in five)
     uo = Bf["any"]["v_same_pr_user_account"]
+    bp = res["data"]["by_product"]
+    botp = [a for a in bp if bp[a]["share_opened_by_a_bot_account"] >= 0.99]
+    usrp = [a for a in bp if bp[a]["share_opened_by_a_bot_account"] <= 0.1]
+    chg = lambda ps: ", ".join(f"{a} {bp[a]['failure_rate_given_feedback_any']:.3f} to {bp[a]['failure_rate_given_feedback_other']:.3f}" for a in ps)  # noqa: E731
+    span = lambda v: f"{min(e[f'failure_rate_given_feedback_{v}'] for e in bp.values()):.3f}-{max(e[f'failure_rate_given_feedback_{v}'] for e in bp.values()):.3f}"  # noqa: E731
+    el_above = [v for v in VARIANTS if _lo(Bf[v]["i_pair_weighted"][oth]["ci95_repo_cluster"]) > 0.5]
+    kd, ko = "deployment_record_minus_repo_record_all_products", "only_prs_where_other_products_have_history_in_repo"
+    cd_ = [(v, r["prior_history_bin"], r["pooled"]["paired_differences"][kd]) for v in VARIANTS for r in C[v]]
+    co_ = [(v, r["prior_history_bin"], r[ko]["paired_differences"][kd]) for v in VARIANTS for r in C[v] if ko in r]
+    up = lambda x: _lo(x["ci95"]) > 0  # noqa: E731
+    dn = lambda x: (x["ci95"][1] if x["ci95"][1] is not None else np.nan) < 0  # noqa: E731
+    sig = lambda lst, t: ", ".join(f"{v}/{b} ({x['diff']:+.3f})" for v, b, x in lst if t(x)) or "none"  # noqa: E731
+    dep_pos, dep_pos_o = [x["diff"] for _, _, x in cd_ if up(x)], [x["diff"] for _, _, x in co_ if up(x)]
     lp = res["label_variants"].get("blind_check_share_of_flagged_items_reporting_a_problem_with_the_PR")
     prec = ([f"Labels: on the blind check, the share of failure-flagged items that report a problem with the PR is about "
              f"{lp['any']:.0%} (any), {lp['other']:.0%} (other) and {lp['third']:.0%} (third); comments addressed to an agent report one "
@@ -818,6 +831,10 @@ def findings(res, V):
         f"A. Share of deployment failure-rate variance shared by products in the same repo (ICC): {by(lambda v: fmt(A_[v][rep]))}. "
         f"Shared by the same product across repos: {by(lambda v: fmt(A_[v]['fail_icc_product_all_deployments']))}. The repo share exceeds "
         f"the product share (95% CI of the difference above 0) on: {', '.join(a_yes) or 'none'}; not on: {', '.join(a_no) or 'none'}.",
+        f"Labels by product: from 'any' to 'other' the failure rate given feedback moves {chg(usrp)} for products whose PRs are mostly "
+        f"opened under a non-bot account, and {chg(botp)} for products whose PRs are opened by a bot account (there the operator's "
+        f"comments are not the PR author's and stay in). Product rates span {span('any')} on 'any', {span('other')} on 'other' and "
+        f"{span('third')} on 'third'. Cross-product comparisons on 'other' therefore apply different label rules to different products.",
         f"B. Fleet test, failure reports, product's record in this repo, pair-weighted as in E4: {by(lambda v: fmt(Bf[v]['i_pair_weighted'][loc]))}. "
         f"{pc['largest_repo_share_of_pairs']:.0%} of the original pairs come from one repository ({pc['largest_repo']}). Across the five "
         f"versions (i-v), the 95% CI lower bound is above 0.5 in {count('B_local_ranks', 'any')} of 5 on the original label, "
@@ -832,7 +849,7 @@ def findings(res, V):
         f"{fmt(Bf['any']['i_pair_weighted']['paired_differences']['local_minus_record_in_other_repos'])} on the original label with {NBOOT} "
         f"draws (E4 reported [0.003, 0.248] with 1000 draws). It is significantly positive only in: {', '.join(sig_pos) or 'none'}; "
         f"significantly negative in: {', '.join(sig_neg) or 'none'}. The record in other repos ranks failures at "
-        f"{by(lambda v: fmt(Bf[v]['i_pair_weighted'][oth]))}.",
+        f"{by(lambda v: fmt(Bf[v]['i_pair_weighted'][oth]))}; its 95% CI is above 0.5 on: {', '.join(el_above) or 'none'}.",
         f"B. Merges (label-invariant): the local record is above chance in {merge_n} of 5 weightings, including the same operator "
         f"({fmt(Bm['v_same_pr_user_account'][loc])}). With repos weighted equally it beats the product's record in other repos by "
         f"{fmt(Bm['iii_repos_weighted_equally']['paired_differences']['local_minus_record_in_other_repos'])}; E4's merge tie holds "
@@ -840,11 +857,17 @@ def findings(res, V):
         f"C. The deployment record's failure AUC after 3-5 and 6-10 prior PRs with feedback: "
         f"{by(lambda v: fmt(bins(v, '3-5')['pooled']['deployment_record']) + ' and ' + fmt(bins(v, '6-10')['pooled']['deployment_record']))}. "
         f"In every bin and on every label the repository's all-agent record scores within {max(gaps.values()):.3f} AUC of the deployment "
-        f"record, so the curve shows how fast a repository's failure rate is learned, not an agent product's.",
+        f"record. The deployment record is significantly better (95% CI of the difference above 0) in: {sig(cd_, up)}; the repository "
+        f"record in: {sig(cd_, dn)}. Among PRs whose repo has history from other products, so that the two records differ: deployment "
+        f"record better in {sig(co_, up)}; repository record better in {sig(co_, dn)}. "
+        + ("So the curve shows how fast a repository's failure rate is learned, not an agent product's." if not dep_pos and not dep_pos_o else
+           f"So the curve mostly shows how fast a repository's failure rate is learned; where a product-specific part shows, it is at most "
+           f"{max(dep_pos + [0]):.3f} AUC over all PRs in the bin and {max(dep_pos_o + [0]):.3f} among PRs whose two records differ."),
         f"D. Merge warm start, first PRs where the product has history at the same owner: same-owner record "
         f"{by(lambda v: fmt(D_[v]['merged'][ss]['pooled']['product_record_same_owner_other_repos']))}; other-owner record "
-        f"{fmt(D_['any']['merged'][ss]['pooled']['product_record_other_owners'])} (any). Failure records in the same subset: "
-        f"{by(lambda v: fmt(D_[v]['human_reported_failure'][ss]['pooled']['product_record_same_owner_other_repos']))}.",
+        f"{fmt(D_['any']['merged'][ss]['pooled']['product_record_other_owners'])} (any). Failure, same subset, product's record at the "
+        f"same owner: {by(lambda v: fmt(D_[v]['human_reported_failure'][ss]['pooled']['product_record_same_owner_other_repos']))}; at other "
+        f"owners: {by(lambda v: fmt(D_[v]['human_reported_failure'][ss]['pooled']['product_record_other_owners']))}.",
         f"D. Cold-start claims model for failure reports: {by(lambda v: fmt(D_[v]['human_reported_failure'][cs]['pooled']['claims']))}. "
         f"The assurance flag alone (no training): {by(lambda v: fmt(D_[v]['human_reported_failure'][cs]['pooled']['assurance_flag_alone']))}; "
         f"on the third-party label assured first PRs draw a failure report in {av['outcome_rate_assured']:.1%} of cases vs "
@@ -904,6 +927,21 @@ if __name__ == "__main__":
     res["data"]["by_label"] = {v: {"global_failure_rate_given_feedback": r4(Ys[v].attrs["global_fail_rate"]),
                                    "test_period_failure_rate_given_feedback": r4(split(Ys[v])[1].fail.sum() / split(Ys[v])[1].has_human_feedback.sum()),
                                    "test_period_prs_with_feedback": int(split(Ys[v])[1].has_human_feedback.sum())} for v in VARIANTS}
+    bot = (X.user.str.contains(r"\[bot\]", regex=True) | (X.user == "Copilot")).values
+    res["data"]["by_product"] = {}
+    for a in sorted(X.agent.unique()):
+        m = (X.agent == a).values
+        e = {"n_prs": int(m.sum()), "share_opened_by_a_bot_account": r4(bot[m].mean())}
+        for v in VARIANTS:
+            fbv = X[f"fb_{v}"].values[m].astype(bool)
+            e[f"failure_rate_given_feedback_{v}"] = r4((X[f"fail_{v}"].values[m].astype(bool) & fbv).sum() / fbv.sum())
+        res["data"]["by_product"][a] = e
+    bp = res["data"]["by_product"]
+    res["data"]["by_product_note"] = (
+        f"'other' drops comments written by the PR's own user account. PRs of {', '.join(a for a in bp if bp[a]['share_opened_by_a_bot_account'] >= 0.99)} "
+        f"are opened by bot accounts, so their operators' comments on the PR stay in; most PRs of "
+        f"{', '.join(a for a in bp if bp[a]['share_opened_by_a_bot_account'] <= 0.1)} are opened under a non-bot account, whose own comments "
+        f"drop out. 'third' also drops comments addressed to a coding agent.")
 
     # ---- reproduction of local_reliability.json on the 'any' label ----
     ref = json.load(open(os.path.join(OUT, "local_reliability.json")))

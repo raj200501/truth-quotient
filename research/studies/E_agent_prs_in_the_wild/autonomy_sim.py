@@ -432,7 +432,8 @@ def build_S(X, seed):
 
 
 def run_e6b(ac, S, lab, design):
-    ac._EV.clear()   # the module caches event order by (start, end); every synthetic stream needs its own
+    """One E6b design on one synthetic stream. The caller clears ac._EV whenever the stream changes: the module caches
+    the event order by (start, end) only."""
     kw = {k: design[k] for k in ("guard", "prob", "eta") if k in design}
     sim = ac.simulate(S, lab, 0, EVAL_DAYS * DAY, design["family"], PI, B=B, **kw)
     return sim["inlane"], sim["aud"], sim["timeline"]
@@ -549,8 +550,8 @@ def main(budget_cpu_min=55.0, r_min=30, r_max=400):
             inl, sen, tl = run_e6(Xs, seed)
             rows[scen].setdefault(main_ctrl[0], []).append(run_metrics(Xs, p, inl, sen & inl, tl))
             S, lab = build_S(Xs, seed)
+            ac._EV.clear()   # new stream: drop the module's cached event order
             if check_e6 is None:
-                ac._EV.clear()
                 sim = ac.simulate(S, lab, 0, EVAL_DAYS * DAY, "e6", PI, tau=0.025, nmin_e6=500)
                 check_e6 = bool(np.array_equal(sim["inlane"], inl) and np.array_equal(sim["aud"], sen & inl))
             for d in ac.DESIGNS:
