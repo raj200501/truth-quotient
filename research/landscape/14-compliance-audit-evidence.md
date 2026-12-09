@@ -76,7 +76,7 @@ Context (fact): a Cloud Security Alliance note says auditors are "filling that v
   - A-LIGN reportedly described human oversight tiered by risk. A no-human case could be made for low-risk changes if the process fits the organization's change controls ([Vanta community, 3 Jun 2026](https://community.vanta.com/x/grc/nwnr9uwkwu1y/ai-only-code-reviews-and-soc-2-change-management-e), secondhand).
   - Rewind mapped its AI approver to 42001 Annex A.9.3 and Clause 9.1 ([Rewind, 1 Jun 2026](https://rewind.com/blog/ai-approve-pull-requests-safely/)).
   - About 328 companies have publicly announced 42001 certification, 186 of them in 2026 ([XTrace tracker, 24 Nov 2026](https://xtrace.ai/iso-42001)). BSI issued its 50th certificate in November 2026 ([BSI, Nov 2026](https://www.bsigroup.com/en-US/insights-and-media/media-center/press-releases/2026/november/bsi-awards-its-50th-iso-iec-42001-certificate/)).
-- **ISO/IEC 27001:2022 Annex A 8.32 (fact, secondary).** Changes must go through change-management procedures and be assessed, authorized, tested and recorded ([HighTable](https://hightable.io/iso27001-annex-a-8-32-change-management)). Rewind maps its AI approver to A.8.32.2–.3 (link above).
+- **ISO/IEC 27001:2022 Annex A 8.32 (fact, from a vendor summary seen in search results; we could not read the standard).** Changes must go through change-management procedures and be assessed, authorized, tested and recorded ([HighTable](https://hightable.io/iso27001-annex-a-8-32-change-management)). Rewind maps its AI approver to A.8.32.2–.3 (link above).
 - **Inference.** 42001 is where risk-tiered human oversight of AI is most naturally argued. Its certification bodies audit whether an AI management system exists, not whether a given approver's error rate is bounded.
 
 ### 2.4 EU AI Act
@@ -287,7 +287,7 @@ Ordered by section. Each source is listed once, under the section where it is fi
 17. Rewind, "Review is the bottleneck now: How we let AI approve pull requests (safely)", 1 Jun 2026. https://rewind.com/blog/ai-approve-pull-requests-safely/
 18. XTrace, ISO 42001 tracker, 24 Nov 2026. https://xtrace.ai/iso-42001
 19. BSI, "BSI awards its 50th ISO/IEC 42001 certificate", Nov 2026. https://www.bsigroup.com/en-US/insights-and-media/media-center/press-releases/2026/november/bsi-awards-its-50th-iso-iec-42001-certificate/
-20. HighTable, "ISO 27001:2022 Annex A 8.32 Change Management", fetched 9 Dec 2026. https://hightable.io/iso27001-annex-a-8-32-change-management
+20. HighTable, "ISO 27001:2022 Annex A 8.32 Change Management", undated vendor guide; content via search excerpt, not fetched. https://hightable.io/iso27001-annex-a-8-32-change-management
 
 **EU AI Act**
 21. Lewis Silkin, "Council of the EU gives AI Omnibus final green light", 9 Jul 2026. https://lewissilkin.com/insights/2026/07/09/council-of-the-eu-gives-ai-omnibus-final-green-light-102nbb1
@@ -331,7 +331,7 @@ Ordered by section. Each source is listed once, under the section where it is fi
 49. Vercel, "58% of PRs in our largest monorepo merge without human review", 6 Apr 2026 (page later returned 404; content per search excerpt and round-1 audits). https://vercel.com/blog/58-percent-of-prs-in-our-largest-monorepo-merge-without-human-review
 50. PagerDuty Engineering, "Before AI Ships Code, Show Me the Receipts", 8 Jul 2026. https://www.pagerduty.com/eng/before-ai-ships-code-show-me-the-receipts/
 51. PagerDuty Engineering, "AI Coded It, AI Shipped It, Who Owns It?", 27 Aug 2026. https://www.pagerduty.com/eng/ai-coded-it-ai-shipped-it-who-owns-it/
-52. Salesforce Engineering, "Scaling Code Reviews: Adapting to a Surge in AI-Generated Code", 29 Jan 2026. https://engineering.salesforce.com/?p=8068
+52. Salesforce Engineering, "Scaling Code Reviews: Adapting to a Surge in AI-Generated Code", 29 Jan (year 2026 per page footer). https://engineering.salesforce.com/?p=8068
 53. Deutsche Bank, "How AI is reshaping the software behind everyday banking", 14 Jul 2026. https://www.db.com/news/detail/20260714-how-ai-is-reshaping-the-software-behind-everyday-banking
 54. Crash Override, "SOC 2 Compliance and AI Coding Tools: What Auditors Are Asking", 8 May 2026. https://crashoverride.com/resources/knowledge-base/compliance/soc-2-ai-coding-tools
 55. Customer.io, "How we taught AI to approve pull requests", undated, fetched 9 Dec 2026. https://customer.io/learn/how-we-work/how-we-taught-ai-to-approve-pull-requests
@@ -353,7 +353,7 @@ Ordered by section. Each source is listed once, under the section where it is fi
 69. CPA Practice Advisor, "Fieldguide Rolls Out Long-Horizon Agent for Audit Testing", 8 Jun 2026. https://www.cpapracticeadvisor.com/2026/06/08/fieldguide-rolls-out-long-horizon-agent-for-audit-testing/184778/
 70. SiliconANGLE, "AI agent certification startup AIUC raises $40M", 15 Sep 2026. https://siliconangle.com/2026/09/15/ai-agent-certification-startup-aiuc-raises-40m-to-begin-auditing-frontier-models/
 71. NYU Shanghai RITS, "AIUC-1: the AI agent certification turns to coding agents", 11 Aug 2026. https://rits.shanghai.nyu.edu/ai/aiuc-1-the-ai-agent-certification-turns-to-coding-agents/
-72. Cursor, "Cursor earns AIUC-1 certification", Aug 2026. https://cursor.com/blog/aiuc-1
+72. Cursor, "Cursor earns AIUC-1 certification for agent security and reliability", 13 Aug 2026 (via search excerpt). https://cursor.com/blog/aiuc-1
 
 **Pricing**
 73. CostBench, "Drata vs Vanta Pricing (2026)", checked ~Oct–Nov 2026. https://costbench.com/compare/drata-vs-vanta/
