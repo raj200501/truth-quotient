@@ -1,0 +1,270 @@
+{"mid": "c000", "written_by": "human", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Says Cypress repositories-list failure is unrelated to the PR."}
+{"mid": "c001", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports WCF test failures under new workflow; later says figured out."}
+{"mid": "c002", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "other", "note": "Author replies Psalm upgrade needs big changes; offers to do it."}
+{"mid": "c003", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Automated benchmark results; minor improvements, no real regression."}
+{"mid": "c004", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Reviewer says removing package names breaks tests; restore them."}
+{"mid": "c005", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports the PR's new session status E2E test frequently fails."}
+{"mid": "c006", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Asks @Netyyyy to investigate cosmos tests failing on this PR."}
+{"mid": "c007", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot to fix tests broken by Date conversion."}
+{"mid": "c008", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to explain and fix CI test failure."}
+{"mid": "c009", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent summary of additional review fixes with lint passing."}
+{"mid": "c010", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot to fix failing RTC test to complete PR."}
+{"mid": "c011", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Asks if a pre-existing defensive check caused the breakage."}
+{"mid": "c012", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Requests fixes for wording, duplicate attributes, and compiler errors."}
+{"mid": "c013", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot CI fails and to fix its code."}
+{"mid": "c014", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent CI comparison: PR fixes failures; remaining ones pre-existing."}
+{"mid": "c015", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Status: Ctrl-handling issue fixed on main with regression test."}
+{"mid": "c016", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Automated follow-up review: ready to merge, only low findings."}
+{"mid": "c017", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "AI-style review confirming fix is correct; no other instances."}
+{"mid": "c018", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Pastes new integration test failure log to Copilot."}
+{"mid": "c019", "written_by": "unclear", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Closing PR because feedback says visual approach doesn't work."}
+{"mid": "c020", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix lint error and apply extra fix."}
+{"mid": "c021", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Automated notice: PR build failed; instructs Copilot to investigate."}
+{"mid": "c022", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent claims test failures resolved and CI passing."}
+{"mid": "c023", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "AI review found and fixed compile error, then approved."}
+{"mid": "c024", "written_by": "unclear", "reports_problem_with_pr": "no", "kind": "other", "note": "Author justifies smol runtime for mobile FFI; reads AI-assisted."}
+{"mid": "c025", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports added compaction guardrails and validation results."}
+{"mid": "c026", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Author defends changes as related; asks how to proceed."}
+{"mid": "c027", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "AI reviewer: no blockers but notes small UX regression."}
+{"mid": "c028", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to log all exception types and add tests."}
+{"mid": "c029", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reply: dependency version and lockfile fixed for CI."}
+{"mid": "c030", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Explains failures: updated i_overlay requires newer Rust MSRV."}
+{"mid": "c031", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Says PR did not fix the flaky test issue."}
+{"mid": "c032", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Automated code review finding no critical or high issues."}
+{"mid": "c033", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Terse verdict that the PR's change did not work well."}
+{"mid": "c034", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent explains CI fixes; failures were stale checks, now green."}
+{"mid": "c035", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix build error from missing IOException using."}
+{"mid": "c036", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports Bitbucket and concurrency tests keep failing on PR."}
+{"mid": "c037", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Says test failing; asks Copilot to rename and duplicate tests."}
+{"mid": "c038", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "instruction_or_request_to_agent", "note": "Reports app crash when mic permission revoked; wants graceful handling."}
+{"mid": "c039", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix ruff errors and apply feedback."}
+{"mid": "c040", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Says CI failure is unrelated repo-wide yarn lockfile issue."}
+{"mid": "c041", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Jira bot notice: referenced bug lacks target version."}
+{"mid": "c042", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Multi-agent review summary: all checks pass."}
+{"mid": "c043", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "agent_status_or_test_log", "note": "Agent fixed CI regressions in companion PR; couldn't push here."}
+{"mid": "c044", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reviewer says reverting this file's changes fixes CI failures."}
+{"mid": "c045", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Build fails; asks agent to add #nullable enable to file."}
+{"mid": "c046", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix failing pydoc build."}
+{"mid": "c047", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Says PR fixes longstanding spurious VXL CI failure."}
+{"mid": "c048", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Suggests trying newer Alpine webtop image if fix fails."}
+{"mid": "c049", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Approves but notes semver changelog lint error in CI."}
+{"mid": "c050", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Tester reports corrupted outputs with cache reuse under concurrency."}
+{"mid": "c051", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports review fixes and regression tests added."}
+{"mid": "c052", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Brief agreement that tests help catch regressions."}
+{"mid": "c053", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent explains declining TestKit suggestion; marks won't fix."}
+{"mid": "c054", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Analysis says Azure e2e failure is infra flake, unrelated."}
+{"mid": "c055", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Reviewer questions need for timeout increase, asks for evidence."}
+{"mid": "c056", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Cursor file changes are incorrect; provides TypedSQL docs."}
+{"mid": "c057", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Fix didn't work, broke phones too; asks to retry."}
+{"mid": "c058", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to investigate failing Spector tests."}
+{"mid": "c059", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Terse report that the change doesn't work."}
+{"mid": "c060", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Automated review: mostly refactor and test-coverage suggestions."}
+{"mid": "c061", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Verification report: Ctrl+C path works; tests and lint pass."}
+{"mid": "c062", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "QA reports padding and tooltip spacing issues remain."}
+{"mid": "c063", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Praises credo tool; no problem reported."}
+{"mid": "c064", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "AI-assisted review approves fix; recommends merge."}
+{"mid": "c065", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Maintainer finds feature not working as expected; logged ticket."}
+{"mid": "c066", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "instruction_or_request_to_agent", "note": "Human proposes regex alternatives, asks agent to fix test failures."}
+{"mid": "c067", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Cursor to fix failing CI and Gemini review issues."}
+{"mid": "c068", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Automated review lists must-fix bugs: lint failure, wrong surtax ordering."}
+{"mid": "c069", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Closed as superseded by #614 fixing same root cause."}
+{"mid": "c070", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "AI review: workflow ignores script failure, may commit bad changes."}
+{"mid": "c071", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot build fails on swiftlint and concurrency; fix."}
+{"mid": "c072", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Pasted AI analysis explaining the commit's capture quota fix."}
+{"mid": "c073", "written_by": "human", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Bot bypass command; declares test failures unrelated."}
+{"mid": "c074", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Merge note: praise, maintainer follow-up fixes, CI green."}
+{"mid": "c075", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent says registry-fetch test failures unrelated to PR."}
+{"mid": "c076", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks PR author to check failing CI checks."}
+{"mid": "c077", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "AI review blocks merge: CodeQL check failing; minor findings."}
+{"mid": "c078", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Reply: send-failure fix pushed with regression test."}
+{"mid": "c079", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent attributes QA failures to CI infra and master."}
+{"mid": "c080", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Suggests adding telemetry for preflight check outcomes."}
+{"mid": "c081", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot tests now fail; asks about contributing steps."}
+{"mid": "c082", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot Dusk test still times out."}
+{"mid": "c083", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "AI review run locally approves jq path fix."}
+{"mid": "c084", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Maintainer asks to fix failing tests and diff mismatch."}
+{"mid": "c085", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Automated review flags migration data integrity and admin gaps."}
+{"mid": "c086", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Before/after screenshots showing fix works, no regression."}
+{"mid": "c087", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Attempts to trigger tests via bot command."}
+{"mid": "c088", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Notes tests failed; suggests retry, fix looks promising."}
+{"mid": "c089", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix tests, formatting, commits, broken filtering."}
+{"mid": "c090", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix build break by adding a using directive."}
+{"mid": "c091", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports addressing review feedback with comment and test; tests pass."}
+{"mid": "c092", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot tests fail and to run cargo fmt."}
+{"mid": "c093", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Structured AI-style approving review; no blocking issues found."}
+{"mid": "c094", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent lists fixes for review issues; lint, typecheck, tests pass."}
+{"mid": "c095", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Human questions whether the race condition can actually occur."}
+{"mid": "c096", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent pushed fix limiting GTPSA tests to ForwardDiff backend."}
+{"mid": "c097", "written_by": "unclear", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Closing PR: CI infra timeouts, core pipeline never ran; rebase requested."}
+{"mid": "c098", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Workshop link navigation from home page does not work properly."}
+{"mid": "c099", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Automated notice: PR build failed; instructs Copilot to investigate and fix."}
+{"mid": "c100", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Design suggestions on OTP retry parameter naming and recursion."}
+{"mid": "c101", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Terse claim that the coverage fix is not working."}
+{"mid": "c102", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Glow looks blue, not orange; asks Copilot to mimic dark mode."}
+{"mid": "c103", "written_by": "human", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "LGTM; CI failures unrelated to changes; asks Claude to file issue."}
+{"mid": "c104", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Tests fail with TypeScript type error in the PR's test file."}
+{"mid": "c105", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Bot flake report: one tolerated flaky e2e test failure."}
+{"mid": "c106", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Reviewer questions the purpose of seemingly redundant test cleanup code."}
+{"mid": "c107", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Terse report of a lint failure on this PR."}
+{"mid": "c108", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Claude review: PR breaks Header tests, inflates bundles, adds circular import."}
+{"mid": "c109", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports fixes and rebuts two review suggestions."}
+{"mid": "c110", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Requests changes; notes new tests fail without orjson in CI."}
+{"mid": "c111", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Content build failing; asks Copilot to diagnose and add verification steps."}
+{"mid": "c112", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent says lint/format failures are pre-existing on main."}
+{"mid": "c113", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reply: tab validation and retry logic fixed in commit."}
+{"mid": "c114", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Tester says the PR did not fix the bug."}
+{"mid": "c115", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to add unit tests for failure scenarios."}
+{"mid": "c116", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix a CI error on this PR."}
+{"mid": "c117", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reviewer notes remaining build error; otherwise LGTM and delegates merge."}
+{"mid": "c118", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent says CI failures pre-existing on main; rebase should fix."}
+{"mid": "c119", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Maintainer says error is missing lint; doubts need for change."}
+{"mid": "c120", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Tells Copilot the tests are broken."}
+{"mid": "c121", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "AI-style approving audit; local tests and lint pass."}
+{"mid": "c122", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "PR's publicurl requirement breaks CI; asks Codex to update workflow."}
+{"mid": "c123", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent says security-scan fails due to published promptfoo bug."}
+{"mid": "c124", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Added output_format overrides config; reviewer expects test failures."}
+{"mid": "c125", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "agent_status_or_test_log", "note": "Merge bot: mandatory build check failed, merge blocked."}
+{"mid": "c126", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Reviewer accepts current approach as fine for short sessions."}
+{"mid": "c127", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reworked fix per reviewer; targeted tests and coverage pass."}
+{"mid": "c128", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "unclear", "kind": "question_or_suggestion", "note": "AI review praises PR but flags security risks; truncated."}
+{"mid": "c129", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Says Redox CI approach not working; asks alternate redoxer setup."}
+{"mid": "c130", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "CI failing on formatting; nested type variables unresolved; add tests."}
+{"mid": "c131", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Approves Option A; explains checkpoint workflow to Copilot."}
+{"mid": "c132", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "unclear", "kind": "agent_status_or_test_log", "note": "Agent status: done, CI lint failing, suspects environment issue."}
+{"mid": "c133", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Asks Claude to audit Copilot review comments and fix."}
+{"mid": "c134", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Cache still clears mid-denoising; feature misbehaves per log."}
+{"mid": "c135", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human reports build failing with CS8600 nullable error."}
+{"mid": "c136", "written_by": "human", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Human confirms fix still works; pastes passing agent test session."}
+{"mid": "c137", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "AI-style review: fix looks right; needs rebase and regression test."}
+{"mid": "c138", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human says Android native BrowserStack still broken; directs multi-agent work."}
+{"mid": "c139", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human says icon layout shows one column, not as pictured."}
+{"mid": "c140", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human says agent skipped tests; Load_Raises_Updated test fails."}
+{"mid": "c141", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reviewer says removed manifest-header check must remain per spec."}
+{"mid": "c142", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human asks agent to fix two CI failures."}
+{"mid": "c143", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human asks agent to fix test failures."}
+{"mid": "c144", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Human tells agent to continue conversion without stopping."}
+{"mid": "c145", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Asks if no-changelog label needed for failing changelog check."}
+{"mid": "c146", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Another cgroup test fails with same error; PR misses it."}
+{"mid": "c147", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Automated triage: CI lint/build failures, verdict needs-work."}
+{"mid": "c148", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Automated review LGTM; only minor non-blocking suggestions."}
+{"mid": "c149", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human asks agent to rebase and fix build/lint errors."}
+{"mid": "c150", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "unclear", "kind": "agent_status_or_test_log", "note": "CI bot lists five failing tests, none MySQL-related."}
+{"mid": "c151", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Human author says rebase done after delay."}
+{"mid": "c152", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human says xcop workflow broken by empty lines in XML."}
+{"mid": "c153", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human tells Codex an e2e test fails on branch."}
+{"mid": "c154", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human\\: many tests fail, visuals missing lines; fix it."}
+{"mid": "c155", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent update: fixed two test assertions; all 39 tests pass."}
+{"mid": "c156", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human says still broken: ObjectBuilder lacks auditLog(); suggests abstraction."}
+{"mid": "c157", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports adding skill-name sanitization and regression tests."}
+{"mid": "c158", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human reports build failing with TypeScript type error."}
+{"mid": "c159", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Reviewer asks to restore test asserting Zod throws for inputs."}
+{"mid": "c160", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reviewer: doesn't fix close_formspec cases, but good enough."}
+{"mid": "c161", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "AI review LGTM; notes CI pipeline failure is pre-existing."}
+{"mid": "c162", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reviewer flags a linter error."}
+{"mid": "c163", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human\\: container build fails installing azure-cli; psutil needs gcc."}
+{"mid": "c164", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent: unit tests pass; e2e timeout pre-existing on develop."}
+{"mid": "c165", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human tells agent tests fail to build."}
+{"mid": "c166", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Human discusses partial ES6 cleanup; suggests follow-up PRs."}
+{"mid": "c167", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Structured migration summary with phase status and dependencies."}
+{"mid": "c168", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human reports the fix is not working, attaches log."}
+{"mid": "c169", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "CI failure traced to unrelated module's dependency convergence issue."}
+{"mid": "c170", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Type-check CI failures from missing optional dependency; separate fix."}
+{"mid": "c171", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports fixing replay issue; disputes remaining review note."}
+{"mid": "c172", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Human asks agent to fix failing buf format check."}
+{"mid": "c173", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent: rebased branch ready, lint clean, tests pass."}
+{"mid": "c174", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Automated review finds no critical issues; tests adequate."}
+{"mid": "c175", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent: failing MCP test unrelated, likely flaky; retrying CI."}
+{"mid": "c176", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Human shares Claude-made test plan with corner cases to add."}
+{"mid": "c177", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports addressing Qodo items 4-6 with verification commands."}
+{"mid": "c178", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Approval review of docs-only guidance change; no issues."}
+{"mid": "c179", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Automated review requests changes: wrong step IDs, contract mismatches."}
+{"mid": "c180", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports review fixes, one declined item, local verification passed."}
+{"mid": "c181", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Suggests passing lnurl at another call site; extension, not breakage."}
+{"mid": "c182", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "AI crew review, mostly positive; suggests error handling, memory cap."}
+{"mid": "c183", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Review-response agent lists fixed and ignored issues after pushing commit."}
+{"mid": "c184", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Reviewer says cells().push_back won't work; use emplace_back instead."}
+{"mid": "c185", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Author replies it works on their Mac, rebutting maintainer."}
+{"mid": "c186", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to fix CS0103 build error in changed file."}
+{"mid": "c187", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Human says PR is wrong; crash occurs only in JS."}
+{"mid": "c188", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reports added URL validation and tests; all pass locally."}
+{"mid": "c189", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Automated ZeroClaw comment: rebased, validated, CI green, merging."}
+{"mid": "c190", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Asks Copilot to sync dev; CI failures explicitly unrelated."}
+{"mid": "c191", "written_by": "human", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Plans separate PR for intermittent, pre-existing unit test failures."}
+{"mid": "c192", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Maintainer declines review: too many deps, CI not green."}
+{"mid": "c193", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot analyzer and formatting CI checks fail."}
+{"mid": "c194", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent acknowledges stale bundle, rebuilt it, added regression tests."}
+{"mid": "c195", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Automated review flags broken caching logic and incorrect locking."}
+{"mid": "c196", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Says headers belong in response; request approach crashes system."}
+{"mid": "c197", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "question_or_suggestion", "note": "Reviewer questions design rationale and payload size; asks explanation."}
+{"mid": "c198", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent says failing Vercel check is authorization, not code."}
+{"mid": "c199", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot bootloader read still fails; implausible version value."}
+{"mid": "c200", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "LLM-style review praises blocks, asks author to run tests."}
+{"mid": "c201", "written_by": "unclear", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Templated request for Claude to audit Copilot review comments."}
+{"mid": "c202", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Lint failure seemingly unrelated, but yarn.lock not updated; fix."}
+{"mid": "c203", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports PR-related Python hosting test failing with stack trace."}
+{"mid": "c204", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "other", "note": "Author defends local test runs; notes CI newly failing, cause unknown."}
+{"mid": "c205", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Automated audit verdict SAFE with minor robustness suggestions."}
+{"mid": "c206", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Claude swarm analysis recommends merge; all categories positive."}
+{"mid": "c207", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot to fix many failing CI jobs."}
+{"mid": "c208", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent assessed reviewer feedback; only low severity, no changes."}
+{"mid": "c209", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Automated auto-fix trigger asks Claude to fix failed build."}
+{"mid": "c210", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot tests fail after merge; fix them."}
+{"mid": "c211", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot CI checks are still failing."}
+{"mid": "c212", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "PR's test passes without fix; asks for real regression test."}
+{"mid": "c213", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "New constexpr function fails to compile on C++11 platforms."}
+{"mid": "c214", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Automated notice: PR build failed; Copilot told to investigate, fix."}
+{"mid": "c215", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "other", "note": "Terse reply: should crash on bad file; context unclear."}
+{"mid": "c216", "written_by": "human", "reports_problem_with_pr": "unclear", "kind": "other", "note": "Author responds to stuck-progress report; part of fix in #1388."}
+{"mid": "c217", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Automated notice: winget manifest step failed; asks Copilot fix."}
+{"mid": "c218", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Prow bot confirms manual verification; no issues found."}
+{"mid": "c219", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot tests are failing now."}
+{"mid": "c220", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "AI-style review flags fragile matching, dead-session preservation bug."}
+{"mid": "c221", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Maintainer approves with LGTM, thanks for crash fix."}
+{"mid": "c222", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports PR still cannot index documents; type error shown."}
+{"mid": "c223", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Jira bot warns about invalid target version; not code."}
+{"mid": "c224", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells Copilot tests falsely pass; plenary command not found."}
+{"mid": "c225", "written_by": "human", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Bare suggestion block proposing changelog wording for the crash fix."}
+{"mid": "c226", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix typecheck errors in tests from PR."}
+{"mid": "c227", "written_by": "human", "reports_problem_with_pr": "no", "kind": "other", "note": "Says PR was accidentally created by crashed tool; ignore."}
+{"mid": "c228", "written_by": "human", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Added requested change; local failures appear in unrelated dependency tests."}
+{"mid": "c229", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reply: pretend-mode chmod fix and regression spec added."}
+{"mid": "c230", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "Automated follow-up review: mergeable, only minor low-severity findings."}
+{"mid": "c231", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Reviewer requests adding processor regression test."}
+{"mid": "c232", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Automated review blocks merge: CI failing plus medium-severity code findings."}
+{"mid": "c233", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Maintainer says change breaks autogeneration; needs C core change."}
+{"mid": "c234", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix source-generator build failures."}
+{"mid": "c235", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "E2E test fails from new behavior; asks agent to adjust test."}
+{"mid": "c236", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent summary of implemented Gemini review suggestions."}
+{"mid": "c237", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix IDE0055 formatting build errors."}
+{"mid": "c238", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reply: fixed stale catalog race, added regression test."}
+{"mid": "c239", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Automated review: LGTM, no issues, CI passing."}
+{"mid": "c240", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to pull latest changes and fix compile errors."}
+{"mid": "c241", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reply: added platform-conditional signal handling and comment."}
+{"mid": "c242", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to raise patch coverage; codecov/patch check failing."}
+{"mid": "c243", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "unrelated_or_preexisting_failure", "note": "Agent claims Node 24 coverage-step failure is unrelated infrastructure."}
+{"mid": "c244", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix pasted review issues: placeholder tests, CI."}
+{"mid": "c245", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Agent reply: partial discovery results no longer cached; test added."}
+{"mid": "c246", "written_by": "unclear", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Quoted report that branch fails to build on aarch64-darwin."}
+{"mid": "c247", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "question_or_suggestion", "note": "AI crew review: positive, suggests refactor and type hints."}
+{"mid": "c248", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Tells agent its claim that issue is fixed is false."}
+{"mid": "c249", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Suggested documentation wording change addressed to agent."}
+{"mid": "c250", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix failing test_fetch_component_workflow."}
+{"mid": "c251", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Formatting checks failed; asks agent to run clang-format."}
+{"mid": "c252", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix persistent JaCoCo error in PR runs."}
+{"mid": "c253", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "agent_status_or_test_log", "note": "Validation results table; PR converted from draft to open."}
+{"mid": "c254", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to run rubocop -a to fix lint errors."}
+{"mid": "c255", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tests failing; asks agent to address pasted failure analysis."}
+{"mid": "c256", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to fix flake8 errors in changed file."}
+{"mid": "c257", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to keep fixing C++20 build errors."}
+{"mid": "c258", "written_by": "ai_agent_or_automation", "reports_problem_with_pr": "no", "kind": "other", "note": "Rebuts review claim; argues both glob patterns are needed."}
+{"mid": "c259", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Tells agent its tests are failing; asks for fix."}
+{"mid": "c260", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Says agent fixed compile error but hang not reproduced."}
+{"mid": "c261", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports build failures: auto-generated docs not updated."}
+{"mid": "c262", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "CI failing on branch; asks agent to fix, add tests, website."}
+{"mid": "c263", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Frontend lint failed; asks agent to fix it."}
+{"mid": "c264", "written_by": "human", "reports_problem_with_pr": "no", "kind": "instruction_or_request_to_agent", "note": "Requests optional Arabic search test; remove if it fails."}
+{"mid": "c265", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Asks agent to find and fix CI failure cause."}
+{"mid": "c266", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reports many regex tests now failing after change."}
+{"mid": "c267", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "instruction_or_request_to_agent", "note": "Pipeline file-count check failed; asks to update expected value."}
+{"mid": "c268", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Reviewer thinks single underscore breaks UserSecrets; asks verification."}
+{"mid": "c269", "written_by": "human", "reports_problem_with_pr": "yes", "kind": "defect_in_pr_changes", "note": "Tells agent static build still not working."}

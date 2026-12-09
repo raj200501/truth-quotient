@@ -73,3 +73,23 @@ can.
 ## Deviations
 Any change to this plan after outcomes are computed will be listed here with its reason, and the pre-registered
 version reported alongside.
+
+## Amendment 1 (2026-12-09, about 22:35 UTC, before any E7 result existed: `results/code_areas.json` had not been written)
+**What changed.** A blind check of the failure label finished after this pre-registration was written
+(`label_blind_check.py`; 270 failure-flagged comments, 90 per class). For each class, the share that is AI- or
+automation-written, and the share that reports a genuine problem with the PR:
+
+| Class | AI- or automation-written | Reports a genuine problem with the PR |
+|---|---|---|
+| Posted by the PR's own account | 73% | 17% |
+| Addressed to an agent | 6% | 86% |
+| Third (neither) | 33% | 52% |
+
+The `other` label drops the PR's own account but keeps comments addressed to an agent. It is the most precise
+(about 67% genuine, against about 52% for `third` and 50% for `any`).
+
+**How the analysis changes.**
+- E7 still reports the registered primary label, `third`, first, and evaluates H1–H3 on it.
+- `other` is added as a co-primary label, chosen on label validity alone.
+- The conclusion is stated for each label. If the two disagree, both are reported and neither is preferred after the
+  fact.
