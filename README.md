@@ -9,7 +9,8 @@ Working thesis:
 - Reading the work helps somewhat, and helps less as agents get stronger.
 - Outcome records kept per deployment are worth the most. They can set how much autonomy an agent gets, provided random
   audits keep re-checking that limit.
-- Where a change is narrow enough, a proof settles it. The pitch is still under
+- Where a change is narrow enough, a proof could settle it; so far this is shown only on a hand-written model. The
+  pitch is still under
 adversarial review in [`research/ideation/`](research/ideation/). All numbers and their limits are in
 [`research/RESULTS.md`](research/RESULTS.md). Everything was run on public data, CPU only, with $0 of API or compute
 spend.
@@ -24,7 +25,7 @@ spend.
 | Receipts binding approved checks to the current artifact | Prototype: rejects stale, weakened or faked test evidence on 16 authored cases | `tq/receipts.py`, `tq/merkle.py` |
 | **The deployment's own outcome record** | AUC **0.72–0.77** on 332k production PRs. Informative after 3–5 PRs. The agent product's record elsewhere gets 0.50–0.54. Routing review by it catches 2.2x more failures | Study E (E2–E4) |
 | **An autonomy limit set by that record and kept honest by random audits** | Offline, a fast lane of the best-recorded 20% of PRs fails 4.2% vs 9.9%. Product reputation is no better than random, and agent claims are worse. Run live, a lane left alone drifted past its target (3.4% vs 2.5%). Re-certified every 2 weeks against 10% random audits, it held 2.35%, at a fifth of the hindsight coverage | Study E (E5, E6) |
-| A machine-checked proof (narrow transformations) | Exact, for the stated Lean model: certified conditions under which a shortcut equals the reference | `tq/certify.py`, `tq/lean/` |
+| A machine-checked proof (narrow transformations) | Not yet measured on agent work. Exact for a hand-written Lean model of two sorting shortcuts; no agent-written change or production PR has been certified | `tq/certify.py`, `tq/lean/` |
 
 Other findings:
 - **Overclaiming is a stable trait of a deployed system.** It has split-half reliability 0.92–0.94 and is
