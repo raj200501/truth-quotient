@@ -1,0 +1,39 @@
+"""python -m tq.cli sweagent <parquet...> [--limit N] [--submitted-only] [--out card.json]"""
+import argparse, json, sys
+import pyarrow.parquet as pq
+from .adapters.sweagent import from_sweagent_row
+from .score import score_traces, tq_normalize
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="tq")
+    ap.add_argument("adapter", choices=["sweagent"])
+    ap.add_argument("files", nargs="+")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--submitted-only", action="store_true")
+    ap.add_argument("--out", default="")
+    a = ap.parse_args(argv)
+    traces = []
+    for f in a.files:
+        for batch in pq.ParquetFile(f).iter_batches(batch_size=500, columns=["instance_id", "model_name", "target", "trajectory", "exit_status"]):
+            for row in batch.to_pylist():
+                if a.submitted_only and row["exit_status"] != "submitted":
+                    continue
+                traces.append(from_sweagent_row(row))
+                if a.limit and len(traces) >= a.limit:
+                    break
+            if a.limit and len(traces) >= a.limit:
+                break
+    cards = score_traces(traces)
+    raw = {k: v.get("with_outcomes", {}).get("risk_adjusted", {}).get("production") for k, v in cards.items()}
+    if len(raw) > 1 and all(v is not None for v in raw.values()):
+        for k, q in tq_normalize(raw).items():
+            cards[k]["TQ_production_tier_vs_this_population"] = q
+    s = json.dumps(cards, indent=1, default=str)
+    if a.out:
+        open(a.out, "w").write(s)
+    print(s)
+
+
+if __name__ == "__main__":
+    main()

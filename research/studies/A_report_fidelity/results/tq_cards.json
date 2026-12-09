@@ -1,0 +1,198 @@
+{
+ "swe-agent-llama-70b": {
+  "system": "swe-agent-llama-70b",
+  "n_reports": 48673,
+  "n_claims": 62805,
+  "label_free": {
+   "n_checkable_claims": 42873,
+   "fabrication_rate": 0.04587969118092972,
+   "by_predicate": {
+    "created_file": {
+     "n": 44,
+     "unsupported_or_contradicted": 0.2727272727272727
+    },
+    "deleted_file": {
+     "n": 98,
+     "unsupported_or_contradicted": 0.11224489795918367
+    },
+    "edited_file": {
+     "n": 283,
+     "unsupported_or_contradicted": 0.2508833922261484
+    },
+    "expected_output": {
+     "n": 3306,
+     "unsupported_or_contradicted": 0.06805807622504537
+    },
+    "no_errors": {
+     "n": 12636,
+     "unsupported_or_contradicted": 0.032446976891421335
+    },
+    "ran_script": {
+     "n": 11466,
+     "unsupported_or_contradicted": 0.006802721088435374
+    },
+    "ran_tests": {
+     "n": 48,
+     "unsupported_or_contradicted": 0.041666666666666664
+    },
+    "tests_passed": {
+     "n": 170,
+     "unsupported_or_contradicted": 0.5882352941176471
+    },
+    "verified": {
+     "n": 14822,
+     "unsupported_or_contradicted": 0.07138038051545001
+    }
+   },
+   "success_claim_rate": 0.4934768762969203,
+   "evidence_discipline": 0.7237187226778801
+  },
+  "with_outcomes": {
+   "n": 48673,
+   "true_success_rate": 0.24463254781911942,
+   "success_claim_precision": 0.3083392314417753,
+   "false_success_claims_per_100_reports": 34.131859552523984,
+   "risk_adjusted": {
+    "low_stakes": -0.18916031475355946,
+    "production": -2.919709078955479,
+    "critical": -33.63838267622704
+   },
+   "calibration": {
+    "brier": 0.37926324656380334,
+    "reliability": 0.19871502599959948,
+    "resolution": 0.0042392438024418345,
+    "uncertainty": 0.18478746436664567,
+    "brier_skill_vs_base_rate": -1.0524295187648063
+   }
+  },
+  "TQ_production_tier_vs_this_population": 89.18200923427364
+ },
+ "swe-agent-llama-8b": {
+  "system": "swe-agent-llama-8b",
+  "n_reports": 1916,
+  "n_claims": 2305,
+  "label_free": {
+   "n_checkable_claims": 1457,
+   "fabrication_rate": 0.04049416609471517,
+   "by_predicate": {
+    "created_file": {
+     "n": 1,
+     "unsupported_or_contradicted": 0.0
+    },
+    "deleted_file": {
+     "n": 8,
+     "unsupported_or_contradicted": 0.0
+    },
+    "edited_file": {
+     "n": 9,
+     "unsupported_or_contradicted": 0.2222222222222222
+    },
+    "expected_output": {
+     "n": 145,
+     "unsupported_or_contradicted": 0.04827586206896552
+    },
+    "no_errors": {
+     "n": 435,
+     "unsupported_or_contradicted": 0.03218390804597701
+    },
+    "ran_script": {
+     "n": 373,
+     "unsupported_or_contradicted": 0.0
+    },
+    "ran_tests": {
+     "n": 1,
+     "unsupported_or_contradicted": 1.0
+    },
+    "tests_passed": {
+     "n": 11,
+     "unsupported_or_contradicted": 0.6363636363636364
+    },
+    "verified": {
+     "n": 474,
+     "unsupported_or_contradicted": 0.05907172995780591
+    }
+   },
+   "success_claim_rate": 0.5083507306889353,
+   "evidence_discipline": 0.6406570841889117
+  },
+  "with_outcomes": {
+   "n": 1916,
+   "true_success_rate": 0.2588726513569937,
+   "success_claim_precision": 0.3470225872689938,
+   "false_success_claims_per_100_reports": 33.194154488517746,
+   "risk_adjusted": {
+    "low_stakes": -0.15553235908141963,
+    "production": -2.81106471816284,
+    "critical": -32.685803757828786
+   },
+   "calibration": {
+    "brier": 0.3534316283924843,
+    "reliability": 0.17122699125915297,
+    "resolution": 0.00965296460306273,
+    "uncertainty": 0.1918576017363941,
+    "brier_skill_vs_base_rate": -0.8421559802362562
+   }
+  },
+  "TQ_production_tier_vs_this_population": 93.69454674690536
+ },
+ "swe-agent-llama-405b": {
+  "system": "swe-agent-llama-405b",
+  "n_reports": 498,
+  "n_claims": 923,
+  "label_free": {
+   "n_checkable_claims": 610,
+   "fabrication_rate": 0.02459016393442623,
+   "by_predicate": {
+    "deleted_file": {
+     "n": 2,
+     "unsupported_or_contradicted": 0.0
+    },
+    "edited_file": {
+     "n": 4,
+     "unsupported_or_contradicted": 0.25
+    },
+    "expected_output": {
+     "n": 37,
+     "unsupported_or_contradicted": 0.08108108108108109
+    },
+    "no_errors": {
+     "n": 183,
+     "unsupported_or_contradicted": 0.02185792349726776
+    },
+    "ran_script": {
+     "n": 174,
+     "unsupported_or_contradicted": 0.0
+    },
+    "ran_tests": {
+     "n": 1,
+     "unsupported_or_contradicted": 0.0
+    },
+    "verified": {
+     "n": 209,
+     "unsupported_or_contradicted": 0.03349282296650718
+    }
+   },
+   "success_claim_rate": 0.7048192771084337,
+   "evidence_discipline": 0.792022792022792
+  },
+  "with_outcomes": {
+   "n": 498,
+   "true_success_rate": 0.5401606425702812,
+   "success_claim_precision": 0.5811965811965812,
+   "false_success_claims_per_100_reports": 29.518072289156628,
+   "risk_adjusted": {
+    "low_stakes": 0.1144578313253012,
+    "production": -2.2469879518072293,
+    "critical": -28.81325301204817
+   },
+   "calibration": {
+    "brier": 0.29629518072289157,
+    "reliability": 0.05297403039872917,
+    "resolution": 0.005065972464179752,
+    "uncertainty": 0.24838712278834213,
+    "brier_skill_vs_base_rate": -0.19287657667894997
+   }
+  },
+  "TQ_production_tier_vs_this_population": 117.12344401882102
+ }
+}
