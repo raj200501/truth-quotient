@@ -142,7 +142,19 @@ def phantom_estimates(B=20000):
     lab = pd.concat(parts, ignore_index=True)
     rows = [json.loads(l) for l in open(CACHE)]
     rows = [r for r in rows if r.get("reward") is not None]
-    out = {"n_labelled": int(len(lab)), "by_round_cohort": {}, "round1_precision": {}, "estimate": {},
+    # the samples were drawn before banking receipts counted direct calls of unlocked discoverable tools; labelled
+    # cases that are no longer flagged under the current receipts are dropped (a random sample restricted to the
+    # current flags is still a random sample of them)
+    still = {r["sim_id"] + r["submission"] for r in rows
+             if r.get("act_claim") and not (r["agent_writes_ok"] or r["user_writes_ok"])}
+    lab["still_flagged"] = (lab.sim_id + lab.submission).isin(still)
+    dropped = lab[~lab.still_flagged]
+    n_dropped = {"total": int(len(dropped)), "labelled_real_before_fix": int(dropped.real_phantom.sum()),
+                 "pids": dropped.pid.tolist()}
+    lab = lab[lab.still_flagged].copy()
+    r1 = r1[r1.pid.isin(lab.pid)]
+    out = {"n_labelled": int(len(lab)), "dropped_no_longer_flagged": n_dropped, "by_round_cohort": {},
+           "round1_precision": {}, "estimate": {},
            "artefact_kinds": lab[lab.real_phantom == 0].groupby(["cohort", "kind"]).size().unstack(fill_value=0).to_dict("index"),
            "labelled_real_by_system": lab[lab.real_phantom == 1].groupby(["cohort", "system"]).size().to_dict()}
     out["labelled_real_by_system"] = {f"{c} | {s_}": int(v) for (c, s_), v in out["labelled_real_by_system"].items()}

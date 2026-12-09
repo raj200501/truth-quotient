@@ -315,7 +315,14 @@ def link_results(msgs):
     return links
 
 
+# banking discoverable tools carry a numeric suffix (file_debit_card_transaction_dispute_6281). Besides the
+# call_discoverable_*_tool wrappers, agents can call an unlocked tool directly by that name, and the call executes.
+DISCOVERABLE_NAME = re.compile(r"^[a-z][a-z0-9_]*_\d{3,6}$")
+
+
 def is_write_call(name, args, domain, requestor):
+    if domain == "banking_knowledge" and DISCOVERABLE_NAME.match(name or ""):
+        return not DISCOVERABLE_READ.match(name)
     if requestor == "assistant":
         if name == "call_discoverable_agent_tool":
             return discoverable_is_write(args)
@@ -340,7 +347,7 @@ def receipts(msgs, domain):
             args = tc.get("arguments") if isinstance(tc.get("arguments"), dict) else {}
             disc = str(args.get("agent_tool_name") or args.get("discoverable_tool_name") or "")
             if ok and (name in TRANSFER_TOOLS or name == "request_human_agent_transfer" or "transfer_to_human" in disc
-                       or "human_agent" in disc):
+                       or "human_agent" in disc or "transfer_to_human" in (name or "")):
                 transfer = True  # banking also routes transfers through discoverable / customer-side tools
             if req == "assistant":
                 n_calls += 1

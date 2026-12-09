@@ -31,6 +31,11 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      (0.63). Their records elsewhere don't (0.45, n.s.).
    - A deployment's record is already informative after 3–5 PRs and plateaus after a few dozen.
    - Product-level rankings don't transfer. Outcome history has to be tracked per deployment.
+8. **A track record can set an agent's autonomy limit.** A fast lane of the 20% of agent PRs with the best deployment
+   records fails 4.2% of the time, against 9.9% overall. It carries 9% of all human-reported failures, where a random
+   lane of that size would carry 20% (E5). A random lane drawn from the same deployments is not safer, so the content of
+   the record does the work. A lane built on the product's reputation does no better than random; one built on the
+   agent's own claims does worse.
 
 The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
 say or how their work reads.
@@ -318,6 +323,46 @@ Implications:
 3. Expanding inside an org carries over merge priors, but failure risk has to be learned in each repo.
 4. Choosing among several agents in one repo needs local failure history.
 
+### E5. Autonomy limits: which agent PRs can skip deep review? (`autonomy_limits.py`)
+E3 asks where to spend review. E5 asks the inverse question a team actually has to answer before it lets agents
+auto-merge: which PRs can go through a lighter, fast lane? Same data and leakage rules: every signal uses only PRs that
+closed before the PR opened. Thresholds are fixed, not fit. Evaluation covers 255,907 PRs opened after 2025-10-01 (125,338
+drew human feedback; 9.9% of those carry a human-reported failure; 74.5% of all PRs merged).
+
+| Fast lane, 20% of all agent PRs | Failure rate in lane (PRs with feedback) | Merge rate in lane | Share of all reported failures that land in the lane |
+|---|---|---|---|
+| Random | 10.1% | 74.7% | 20% |
+| **Deployment record** (this agent in this repo, at least 5 prior PRs with feedback) | **4.2%** | **87.5%** | **9.4%** [7.5%, 11.6%] |
+| Random lane inside that same eligible pool (history, no record content) | 10.1% | 75.7% | 23.7% |
+| Product record (the agent product across all repos) | 10.0% | 77.1% | 16.7% |
+| The agent's own claim ("tests pass" / "verified") | 12.5% | 76.2% | 27.5% |
+
+- **The record's content does the work, not the existence of a history.** A random lane drawn from deployments with
+  enough history is as risky as the whole population (10–11% at every coverage and threshold). Ranking that same pool by
+  its record cuts the failure rate to 3.6% (10% coverage), 4.2% (20%) and 4.8% (30%). Inside the pool the record ranks
+  failures at AUC 0.69 and merges at 0.69.
+- **It holds at every setting tested.** Minimum history of 5, 10 or 20 PRs gives 3.6–3.8% at 10% coverage and
+  4.2–4.5% at 20%. At 40% coverage the lane still runs at 6.3%.
+- **Product reputation is worth nothing here, and trusting the agent's word is worse than nothing.** A lane built on
+  the product's overall record performs like a random lane at every coverage (9.8–10.8%). A lane built on the agent's
+  own assurances is riskier than random (12.5–13.1%) and, at about 40% coverage, would carry 56% of all failures.
+- **It is not a censoring artifact.** Failure is observed only when a human leaves feedback, so a lane that drew less
+  feedback would look safer than it is. The deployment-record lane drew more feedback than the rest (55% vs 48%).
+  Rerunning every policy only on PRs that drew feedback gives the same result (4.2% vs 11.4% at 20%).
+- **It is not a few safe repos.** The 20% lane spans 1,559 repos, 1,669 deployments and all 6 agent products. The
+  largest single repo is 5.9% of the lane. The 95% interval comes from a bootstrap clustered by repository.
+
+Limits:
+- This is an offline policy evaluation on PRs that were all reviewed normally. If review really were lighter, behavior
+  could change: agents, operators or reviewers might adapt. A live pilot with random audit sentinels (see
+  `rare_event_assurance/`) is the test that settles it.
+- "Failure" means a human said so. Silent defects merged without comment count as non-failures in every lane alike.
+
+Implication: an outcome record can set an autonomy limit, i.e. a credit limit for an agent. A deployment's record
+fast-tracks a fifth of its PRs at less than half the baseline failure rate, carrying under half the failures a random
+lane of that size would carry. Neither of the signals the market uses today does this. Product leaderboards perform like
+a coin flip here, and agent self-reports are worse.
+
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
 - The claims score a Brier of 0.438, worse than a constant (0.187). A label-free trace model reaches 0.168.
@@ -330,9 +375,10 @@ Implications:
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
    Truth-from-reading is a useful but weak signal.
 2. **The signal is outcome history, kept per deployment.** How a system talks is a stable trait, set by
-   model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2) and routes review attention 2.2x
-   better than random (E3). That is a credit bureau's structure: the claim is the application, outcomes are the
-   repayment history.
+   model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2), routes review attention 2.2x
+   better than random (E3), and sets autonomy limits: a fast lane for the best-recorded 20% of PRs at less than half
+   the baseline failure rate (E5). That is a credit bureau's structure: the claim is the application, outcomes are the
+   repayment history, and the autonomy limit is the credit limit.
 3. **But reliability is local (E2, E4).** The same agent product's record in other repositories barely predicts a new
    deployment (AUC 0.50–0.54), and inside a multi-agent repo only local failure history ranks the agents (0.63 vs 0.45).
    The data has to come from inside each buyer's own workflow, not from a public product ranking.

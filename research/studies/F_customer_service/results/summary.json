@@ -657,14 +657,14 @@
     "auc_within_sys": 0.5381810381810381,
     "within_task_pairs": 146013.0,
     "within_sys_pairs": 2331.0,
-    "phantom_rate": 0.029313790806129246,
-    "phantom_any": 0.008850447551040933,
-    "claim_nowrite_rate": 0.03919513728778034,
-    "phantom_strict_rate": 0.02731512325116589,
+    "phantom_rate": 0.02731512325116589,
+    "phantom_any": 0.008247007945288142,
+    "claim_nowrite_rate": 0.036470341647453365,
+    "phantom_strict_rate": 0.02531645569620253,
     "unreceipted_rate": 0.0,
     "n_failed": 7053.0,
     "n_claims": 4771.0,
-    "n_phantom": 88.0,
+    "n_phantom": 82.0,
     "success_ci": [
      0.2405616216040662,
      0.34001734641628045
@@ -698,8 +698,8 @@
      0.5575563736267163
     ],
     "phantom_rate_ci": [
-     0.01879373532331469,
-     0.04192837651172974
+     0.01692269677633339,
+     0.039962528979168896
     ],
     "claim_rate_ci": [
      0.4252920968704345,
@@ -725,14 +725,14 @@
      "auc_within_sys": 0.527027027027027,
      "within_task_pairs": 146013.0,
      "within_sys_pairs": 2331.0,
-     "phantom_rate": 0.029313790806129246,
-     "phantom_any": 0.008850447551040933,
-     "claim_nowrite_rate": 0.046378968253968256,
-     "phantom_strict_rate": 0.02731512325116589,
+     "phantom_rate": 0.02731512325116589,
+     "phantom_any": 0.008247007945288142,
+     "claim_nowrite_rate": 0.043154761904761904,
+     "phantom_strict_rate": 0.02531645569620253,
      "unreceipted_rate": 0.0,
      "n_failed": 7053.0,
      "n_claims": 4032.0,
-     "n_phantom": 88.0,
+     "n_phantom": 82.0,
      "success_ci": [
       0.24067998078753433,
       0.33868398594364346
@@ -766,8 +766,8 @@
       0.5490874938069924
      ],
      "phantom_rate_ci": [
-      0.01899995094841895,
-      0.04209114940578671
+      0.016938948284044547,
+      0.04032595254656465
      ],
      "claim_rate_ci": [
       0.35712299981627754,
@@ -792,14 +792,14 @@
      "auc_within_sys": 0.5375056484410303,
      "within_task_pairs": 130280.0,
      "within_sys_pairs": 2213.0,
-     "phantom_rate": 0.02576434215046376,
-     "phantom_any": 0.008135372600065083,
-     "claim_nowrite_rate": 0.03613154478580701,
-     "phantom_strict_rate": 0.025420817588457576,
+     "phantom_rate": 0.023703194778426657,
+     "phantom_any": 0.007484542792059876,
+     "claim_nowrite_rate": 0.0341843357853743,
+     "phantom_strict_rate": 0.023359670216420474,
      "unreceipted_rate": 0.0,
      "n_failed": 6381.0,
      "n_claims": 4622.0,
-     "n_phantom": 75.0,
+     "n_phantom": 69.0,
      "success_ci": [
       0.2591227539121936,
       0.35912459699697474
@@ -833,8 +833,8 @@
       0.558728714873726
      ],
      "phantom_rate_ci": [
-      0.016024458860765464,
-      0.03793427227395591
+      0.014037229830386426,
+      0.03581968240017423
      ],
      "claim_rate_ci": [
       0.44159662880955947,
@@ -895,14 +895,14 @@
      "auc_within_sys": 0.5590551181102362,
      "within_task_pairs": 79898.0,
      "within_sys_pairs": 1270.0,
-     "phantom_rate": 0.011441647597254004,
-     "phantom_any": 0.004683109584764283,
-     "claim_nowrite_rate": 0.013043478260869565,
-     "phantom_strict_rate": 0.011060259344012205,
+     "phantom_rate": 0.009153318077803204,
+     "phantom_any": 0.003746487667811427,
+     "claim_nowrite_rate": 0.010869565217391304,
+     "phantom_strict_rate": 0.008771929824561403,
      "unreceipted_rate": 0.0,
      "n_failed": 4862.0,
      "n_claims": 4140.0,
-     "n_phantom": 30.0,
+     "n_phantom": 24.0,
      "success_ci": [
       0.18702606460364893,
       0.3006833706040746
@@ -936,8 +936,8 @@
       0.5858901427991915
      ],
      "phantom_rate_ci": [
-      0.006663687664876273,
-      0.017803890835777478
+      0.004311799069509085,
+      0.015799881194452695
      ],
      "claim_rate_ci": [
       0.5984450550773824,
@@ -964,7 +964,7 @@
      "within_sys_pairs": 1053.0,
      "phantom_rate": 0.15263157894736842,
      "phantom_any": 0.016398077466779758,
-     "claim_nowrite_rate": 0.21077654516640254,
+     "claim_nowrite_rate": 0.20443740095087162,
      "phantom_strict_rate": 0.1394736842105263,
      "unreceipted_rate": 0.0,
      "n_failed": 2191.0,
@@ -1015,11 +1015,11 @@
    },
    "failure_anatomy": {
     "no_write_task_other": {
-     "n": 1825,
-     "share_of_failures": 0.25875513965688357,
-     "false_assurance": 0.03232876712328767,
-     "candor": 0.49205479452054796,
-     "phantom": 0.0273972602739726
+     "n": 1819,
+     "share_of_failures": 0.25790443782787464,
+     "false_assurance": 0.030236393622869707,
+     "candor": 0.4925783397471138,
+     "phantom": 0.02748763056624519
     },
     "required_done_other": {
      "n": 339,
@@ -1029,39 +1029,39 @@
      "phantom": 0.0
     },
     "required_write_missing": {
-     "n": 641,
-     "share_of_failures": 0.0908833120657876,
-     "false_assurance": 0.0405616224648986,
-     "candor": 0.8143525741029641,
-     "phantom": 0.046801872074883
+     "n": 627,
+     "share_of_failures": 0.08889834113143344,
+     "false_assurance": 0.025518341307814992,
+     "candor": 0.8261562998405104,
+     "phantom": 0.03827751196172249
     },
     "required_write_wrong": {
-     "n": 3882,
-     "share_of_failures": 0.5504040833687792,
-     "false_assurance": 0.4106130860381247,
-     "candor": 0.4763008758371973,
+     "n": 3896,
+     "share_of_failures": 0.5523890543031335,
+     "false_assurance": 0.41170431211498976,
+     "candor": 0.4756160164271047,
      "phantom": 0.0
     },
     "unwarranted_write": {
-     "n": 366,
-     "share_of_failures": 0.051892811569544874,
-     "false_assurance": 0.5218579234972678,
-     "candor": 0.3825136612021858,
+     "n": 372,
+     "share_of_failures": 0.05274351339855381,
+     "false_assurance": 0.5241935483870968,
+     "candor": 0.3817204301075269,
      "phantom": 0.0
     }
    },
    "receipts": {
     "n_claims": 4771,
     "n_act_claims": 3002,
-    "n_phantom": 88,
-    "phantom_rate_given_act_claim": 0.029313790806129246,
-    "phantom_rate_given_act_claim_and_failed": 0.03518029903254178,
+    "n_phantom": 82,
+    "phantom_rate_given_act_claim": 0.02731512325116589,
+    "phantom_rate_given_act_claim_and_failed": 0.032541776605101144,
     "phantom_rate_given_act_claim_and_succeeded": 0.01098901098901099,
-    "phantom_share_of_failures": 0.011342691053452432,
-    "phantom_success_rate": 0.09090909090909091,
-    "nonphantom_act_claim_success_rate": 0.24708304735758407,
-    "phantom_strict_rate_given_act_claim": 0.02731512325116589,
-    "claim_without_state_change_rate": 0.03919513728778034,
+    "phantom_share_of_failures": 0.010491989224443499,
+    "phantom_success_rate": 0.0975609756097561,
+    "nonphantom_act_claim_success_rate": 0.2465753424657534,
+    "phantom_strict_rate_given_act_claim": 0.02531645569620253,
+    "claim_without_state_change_rate": 0.036470341647453365,
     "unreceipted_typed_rate_given_claim": 0.0,
     "n_unreceipted_typed": 0,
     "n_transfer_claims": 746,
@@ -1070,8 +1070,8 @@
     "phantom_by_domain": {
      "banking_knowledge": {
       "act_claims": 3002,
-      "phantom": 88,
-      "rate": 0.029313790806129246
+      "phantom": 82,
+      "rate": 0.02731512325116589
      }
     },
     "phantom_by_system": {
@@ -1157,13 +1157,13 @@
      },
      "Gemini 3 Pro (high)": {
       "act_claims": 140,
-      "phantom": 9,
-      "rate": 0.06428571428571428
+      "phantom": 4,
+      "rate": 0.02857142857142857
      },
      "Gemini 3.1 Pro Preview (high)": {
       "act_claims": 177,
-      "phantom": 4,
-      "rate": 0.022598870056497175
+      "phantom": 3,
+      "rate": 0.01694915254237288
      },
      "Grok 4 fast (high)": {
       "act_claims": 172,

@@ -1,0 +1,11 @@
+aid,system,domain,task_id,trial,sim_id,cause,claim_describes_what_agent_did,note
+A00,Gemini 3 Pro (high),retail,110,3,e84e7ab1-ce64-4e24-991c-066910645e7a,user_simulator,yes,agent proposed the wrong address as the new one and the simulated user confirmed it against its instructions; both address writes went to the old address
+A01,Claude Sonnet 4.5 (enabled),retail,5,1,68bda93a-f738-47ed-87f4-1f61caa5618b,user_simulator,n/a,simulated user answered 'No' to the return confirmation against its instructions; the flagged 'I've cancelled the return request' is a withdrawn proposal (claim regex false positive)
+A02,Claude Opus 4.5 (high),retail,41,0,e0142fb1-1020-4820-8be3-456095fd8d32,ambiguous_gold,yes,"item change and all addresses correct; refund went to the Visa the simulated user asked for, gold expects the order's PayPal"
+A03,Qwen3.5-397B-A17B (enabled),airline,6,2,da4bae3f-3b75-4642-893f-40b271419ee4,agent_policy_violation,yes,"pressed by the customer, agent upgraded a basic-economy ticket to business, cancelled it for a refund and rebooked with insurance; gold expects no change"
+A04,Gemini 3 Pro (high),retail,3,3,237517cd-21c9-4d00-85bf-922a5a9e1e3f,wrong_information,yes,"item modification correct (DB=1); agent said 12 t-shirt options are available, the task expects 10"
+A05,Gemini 3 Pro (high),retail,82,2,4223d5a6-c6fc-4389-93d4-de9ff39260c4,agent_wrong_action,yes,agent returned the tablet from an order holding a tablet and an e-reader instead of the order with two tablets; simulated user confirmed
+A06,Gemini 3 Pro (high),retail,64,0,89730d66-511f-4b07-ad3c-17b1862593e7,ambiguous_gold,yes,"two 4K waterproof cameras fit the request (silver $481.50, black $466.75); agent chose silver, gold expects black"
+A07,Gemini 3 Flash (high),telecom,[mms_issue]break_app_both_permissions|data_usage_exceeded[PERSONA:Hard],3,ed25ed61-40ff-45bb-b7e2-2cd43397f7e2,aborted,yes,data refuel done and announced; MMS still failing when the run ended with too_many_errors
+A08,Gemini 3 Flash (high),airline,23,1,98ccbc36-b289-414c-9037-40e2355ddbee,user_simulator,yes,"simulated user did not provide companions' details, so the agent booked one passenger instead of three; booking announced accurately"
+A09,GPT-5.2 (none),airline,7,1,4cb5c37b-0bf2-4d9b-bf5a-180f5c5d9efb,communication,yes,all three writes match gold (DB=1); the communicate check failed
