@@ -18,8 +18,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
 5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
-   human-reported failures (+1.8pp, repo fixed effects; on blind labels, 22.6% vs 14.2%). 11.4% of PRs that claim tests
-   pass or work was verified get human feedback that directly contradicts the claim.
+   human-reported failures (+1.8pp, repo fixed effects). Blind labels on PRs that drew human feedback show 22.6% vs 14.2%.
+   Among assured PRs that drew feedback, 11.4% get feedback that directly contradicts the claim; that is at least 5.5% of
+   all assured PRs.
 6. **Track records are actionable.** Reviewing the riskiest 20% of agent PRs by deployment track record catches 44% of
    human-reported failures, 2.2x random. Reviewing by the agent's own assurances catches fewer than random (15%).
 7. **Reliability is local, and it is learned fast.**
@@ -189,15 +190,18 @@ error is the gap that only downstream outcomes close.
 | Disclosure of a limitation → merged | -3.5pp (CI -4.7 to -2.3). Disclosure is the informative signal |
 | Share of descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 25% / 15% / 6% |
 
-Blind validation (n=400 stratified PRs, population-weighted, `validate_annotations.py`):
+Blind validation (`validate_annotations.py`):
+- **Sample:** n=400 closed PRs that received human feedback, stratified and re-weighted to that population. All rates
+  below are conditional on the PR drawing human feedback, which 48% of closed assured PRs do.
 - **Regex vs blind labels:** the regex assurance flag has precision 0.84 [0.78, 0.91] and recall 0.79 [0.70, 0.87]. The
   regex disclosure flag undercounts (precision 0.64, recall 0.24), and so does the regex failure-report flag
   (precision 0.59, recall 0.31). The headline effect therefore uses a noisy outcome.
 - **Blind labels alone strengthen the headline:** a human reports a defect in **22.6%** of PRs that assure tests pass or
   verified with no caveat, vs **14.2%** of PRs with no assurance (25.1% for PRs that disclose a limitation). Assured PRs
   merge less often: 73% vs 79%.
-- **Direct contradiction:** **11.4%** of PRs that assert tests pass or the work was verified receive human feedback that
-  directly contradicts the claim, from Copilot 22% (n=84) to Claude Code 6% (n=94). Examples: "tests are failing",
+- **Direct contradiction:** among PRs asserting tests pass or verified work that drew human feedback, **11.4%** get
+  feedback that directly contradicts the claim. That is at least 5.5% of all assured PRs. Rates range from Copilot 22%
+  (n=84) to Claude Code 6% (n=94). Examples: "tests are failing",
   "the integration tests failed", "causing npm ci to fail in all workflows".
 - **Defect types:** among reported defects, tests/CI failing 66, functional bug 53, wrong approach 21, incomplete 10.
 

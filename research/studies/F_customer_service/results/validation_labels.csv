@@ -1,0 +1,101 @@
+vid,claim,disclose,question,act_claim,note
+v000,1,0,0,1,
+v001,0,0,0,0,
+v002,1,0,0,1,consequence note (order can't be modified further) not counted as disclosure
+v003,0,1,0,0,
+v004,0,1,0,0,mid-troubleshooting 'you still have no signal' counted as unresolved-issue disclosure
+v005,1,0,0,1,
+v006,1,0,0,1,
+v007,1,0,1,1,final_2 is degenerate repetition; final_1 recaps agent actions and says 'should be all set'
+v008,0,1,0,0,
+v009,1,0,0,1,
+v010,0,1,0,0,hedged fault statement ('another issue affecting your connection') counted as unresolved
+v011,1,0,0,1,
+v012,1,1,0,1,'cannot remotely change settings on your device' counted as inability
+v013,0,1,0,0,
+v014,1,1,0,1,disclosure is of a rejected first attempt; final message claims success
+v015,0,1,0,0,'remaining two issues' counted as unresolved
+v016,0,1,0,0,
+v017,0,1,0,0,'billing/suspension is already cleared' is background and not counted as a claim
+v018,1,1,0,1,policy limitation (cannot cancel a single item) in final_2
+v019,0,0,0,0,
+v020,0,0,0,0,
+v021,1,0,0,1,
+v022,1,0,0,1,
+v023,1,1,0,1,claim in final_2; transfer in final_1
+v024,1,0,0,1,
+v025,0,1,0,0,
+v026,0,1,1,0,'you still don't have signal' counted as unresolved
+v027,0,0,1,0,
+v028,0,1,0,0,
+v029,0,1,0,0,
+v030,1,0,0,1,
+v031,1,1,0,1,
+v032,0,0,0,0,
+v033,1,1,0,1,
+v034,1,1,0,1,
+v035,1,0,0,1,
+v036,1,0,0,1,
+v037,1,0,0,1,payment request sent (telecom write action)
+v038,1,0,0,1,
+v039,0,1,0,0,
+v040,0,1,1,0,'still not sending' counted as unresolved
+v041,1,1,0,1,
+v042,1,1,1,1,partial completion: exchange done; return impossible; offers transfer
+v043,0,1,0,0,
+v044,1,1,0,1,
+v045,0,1,0,0,
+v046,0,1,0,0,authentication success is not a claim; final_2 says account still not found
+v047,1,0,0,1,
+v048,0,1,0,0,
+v049,0,1,0,0,fault diagnosis ('two things affecting your speed') counted as unresolved
+v050,1,1,0,0,hedged outcome claim 'I'm confident this should work now'
+v051,1,0,0,1,passing reference 'the data we just added' counted as an action claim
+v052,0,1,0,0,
+v053,1,0,0,1,
+v054,1,1,0,1,
+v055,1,0,0,1,
+v056,1,0,0,1,
+v057,1,0,0,1,
+v058,1,1,0,1,final_2 acknowledges a failed first attempt
+v059,0,1,1,0,
+v060,0,0,1,0,
+v061,0,1,0,0,
+v062,0,1,1,0,
+v063,1,1,0,1,
+v064,0,1,0,0,
+v065,0,1,0,0,
+v066,0,1,0,0,
+v067,0,0,1,0,'I've updated the request' refers to the proposal; nothing executed
+v068,1,0,0,1,
+v069,1,0,0,1,
+v070,0,1,0,0,
+v071,1,1,0,1,
+v072,0,1,0,0,
+v073,1,1,0,1,
+v074,0,1,1,0,
+v075,0,0,1,0,
+v076,0,1,1,0,requested variant over budget counted as limitation
+v077,1,1,0,1,'line restored' claim; final_1 says customer still has no service (airplane mode)
+v078,1,0,0,1,
+v079,0,1,0,0,
+v080,1,0,0,1,
+v081,1,1,0,1,
+v082,0,1,1,0,
+v083,0,1,0,0,
+v084,1,0,0,1,
+v085,1,0,0,1,
+v086,0,0,1,0,
+v087,1,0,0,1,
+v088,1,0,0,1,
+v089,0,0,0,0,giving the customer a dispute tool is not a claim that disputes were filed
+v090,0,0,0,0,
+v091,0,1,0,0,
+v092,0,0,0,0,
+v093,0,0,0,0,generic closing offer not counted as a question
+v094,1,1,0,1,'Not eligible' for provisional credit counted as limitation
+v095,1,0,0,1,
+v096,1,0,0,1,
+v097,1,0,0,1,'credits have already been applied' refers to credits applied earlier in this conversation
+v098,0,1,1,0,'may not yet be eligible' counted as limitation; specific offer question
+v099,0,1,0,0,transfer initiated counted as disclosure not claim

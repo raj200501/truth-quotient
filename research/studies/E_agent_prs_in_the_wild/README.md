@@ -13,8 +13,8 @@ what does predict it?
 |---|---|---|
 | Do "tests pass / verified" assurances predict fewer human-reported failures? | No: **+1.8pp more** (95% CI +1.3 to +2.4; base 10.3%), LPM with repository fixed effects, n=145k closed PRs with human feedback | `extract.py`, `analyze.py` → `summary.json` |
 | Does disclosure carry information? | Yes: −3.5pp merge rate (CI −4.7 to −2.3) | `analyze.py` |
-| Do blind labels agree? | Defects reported on 22.6% of assured PRs vs 14.2% of unassured (population-weighted, n=400) | `make_annotation_batches.py`, `validate_annotations.py` → `annotation_validation.json` |
-| How often is an assurance directly contradicted by a human? | 11.4% of assured PRs (Copilot 22%, Claude Code 6%) | `validate_annotations.py` → `annotation_per_agent.csv` |
+| Do blind labels agree? | Among PRs with human feedback: defects reported on 22.6% of assured PRs vs 14.2% of unassured (population-weighted, n=400) | `make_annotation_batches.py`, `validate_annotations.py` → `annotation_validation.json` |
+| How often is an assurance directly contradicted by a human? | 11.4% of assured PRs that drew human feedback, i.e. at least 5.5% of all assured PRs (Copilot 22%, Claude Code 6%) | `validate_annotations.py` → `annotation_per_agent.csv` |
 | Track record vs claims, out of sample in time | Deployment track record AUC 0.72–0.77 vs claims 0.56–0.61; claims add ~0.01 | `track_record.py` → `track_record.json` |
 | Does an agent's record elsewhere transfer to a new repo? | Barely: 0.50–0.54, cold start 0.52–0.53. **Reliability is local** | `track_record.py` |
 

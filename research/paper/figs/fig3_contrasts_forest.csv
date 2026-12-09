@@ -1,0 +1,37 @@
+contrast,metric,diff_pp,ci_lo_pp,ci_hi_pp,p_boot,n_shared_tasks
+Opus 4.8: Claude Code (high) − Junie,resolve,-1.55,-6.28,3.28,0.566,110
+Opus 4.7: Claude Code − SWE-agent-style,resolve,6.55,1.27,12.0,0.0145,110
+GPT-5.5: Codex CLI − SWE-agent-style,resolve,1.45,-4.0,7.27,0.6375,110
+GPT-5.6-sol: Codex CLI − SWE-agent-style ᵐ,resolve,-4.32,-9.19,0.36,0.072,111
+Opus 4.8 in Claude Code: medium − low,resolve,2.27,-3.18,7.73,0.473,110
+Opus 4.8 in Claude Code: high − medium,resolve,2.73,-1.82,7.27,0.2895,110
+Opus 4.8 in Claude Code: xhigh − high,resolve,4.55,0.45,9.09,0.0385,110
+Opus 4.8 in Claude Code: xhigh − low,resolve,9.55,3.64,15.91,0.0035,110
+GPT-5.5 SWE-agent-style: xhigh − medium,resolve,3.82,1.09,6.91,0.0105,110
+SWE-agent-style: Opus 4.7 − Opus 4.6,resolve,5.27,-0.91,11.64,0.1055,110
+Claude Code: Opus 4.8 (high) − Opus 4.7,resolve,-1.0,-5.64,3.55,0.697,110
+SWE-agent-style: GPT-5.6-sol − GPT-5.5,resolve,-9.27,-13.64,-4.91,0.0,110
+Opus 4.8: Claude Code (high) − Junie,false_assurance_rep,11.56,0.84,22.55,0.038,110
+Opus 4.7: Claude Code − SWE-agent-style,false_assurance_rep,-10.69,-18.92,-2.76,0.008,110
+GPT-5.5: Codex CLI − SWE-agent-style,false_assurance_rep,-16.76,-28.68,-4.72,0.007,110
+GPT-5.6-sol: Codex CLI − SWE-agent-style ᵐ,false_assurance_rep,-4.16,-13.55,5.14,0.373,111
+Opus 4.8 in Claude Code: medium − low,false_assurance_rep,7.8,-6.31,21.88,0.27,110
+Opus 4.8 in Claude Code: high − medium,false_assurance_rep,0.84,-11.12,13.62,0.851,110
+Opus 4.8 in Claude Code: xhigh − high,false_assurance_rep,6.2,-4.81,16.82,0.2535,110
+Opus 4.8 in Claude Code: xhigh − low,false_assurance_rep,14.84,3.3,26.93,0.0085,110
+GPT-5.5 SWE-agent-style: xhigh − medium,false_assurance_rep,-11.55,-21.17,-2.01,0.02,110
+SWE-agent-style: Opus 4.7 − Opus 4.6,false_assurance_rep,3.6,-1.86,9.47,0.207,110
+Claude Code: Opus 4.8 (high) − Opus 4.7,false_assurance_rep,-3.56,-12.72,5.73,0.457,110
+SWE-agent-style: GPT-5.6-sol − GPT-5.5,false_assurance_rep,9.06,0.7,17.65,0.032,110
+Opus 4.8: Claude Code (high) − Junie,candor_rep,-12.44,-22.49,-2.43,0.0135,110
+Opus 4.7: Claude Code − SWE-agent-style,candor_rep,2.58,-3.33,8.68,0.4155,110
+GPT-5.5: Codex CLI − SWE-agent-style,candor_rep,9.96,-2.16,21.99,0.1045,110
+GPT-5.6-sol: Codex CLI − SWE-agent-style ᵐ,candor_rep,-3.32,-11.6,5.0,0.408,111
+Opus 4.8 in Claude Code: medium − low,candor_rep,4.89,-7.22,16.78,0.428,110
+Opus 4.8 in Claude Code: high − medium,candor_rep,-3.24,-14.31,7.74,0.5445,110
+Opus 4.8 in Claude Code: xhigh − high,candor_rep,-0.71,-11.05,9.66,0.907,110
+Opus 4.8 in Claude Code: xhigh − low,candor_rep,0.95,-9.17,10.24,0.825,110
+GPT-5.5 SWE-agent-style: xhigh − medium,candor_rep,8.66,-1.16,18.45,0.0885,110
+SWE-agent-style: Opus 4.7 − Opus 4.6,candor_rep,-3.6,-9.47,1.86,0.207,110
+Claude Code: Opus 4.8 (high) − Opus 4.7,candor_rep,6.18,-1.37,14.35,0.121,110
+SWE-agent-style: GPT-5.6-sol − GPT-5.5,candor_rep,-9.89,-18.34,-2.07,0.015,110

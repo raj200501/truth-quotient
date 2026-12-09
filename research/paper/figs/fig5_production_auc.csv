@@ -1,0 +1,21 @@
+panel,signal,outcome,auc,ci_lo,ci_hi
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,This deployment’s own track record,Merged,0.7656,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,This deployment’s own track record,Human-reported failure,0.717,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Track record + the PR’s claims,Merged,0.7659,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Track record + the PR’s claims,Human-reported failure,0.7265,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Other agents’ record in this repo,Merged,0.5921,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Other agents’ record in this repo,Human-reported failure,0.5864,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,The PR’s own claims,Merged,0.564,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,The PR’s own claims,Human-reported failure,0.6065,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Same product’s record in other repos,Merged,0.5381,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Same product’s record in other repos,Human-reported failure,0.4952,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Cold start: same product’s record elsewhere,Merged,0.5292,,
+(a) Which PRs will merge or draw a failure report?  Pooled over all test PRs,Cold start: same product’s record elsewhere,Human-reported failure,0.5199,,
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",This product’s record in this repo,Merged,0.5865,0.5473,0.6541
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",This product’s record in this repo,Human-reported failure,0.625,0.5571,0.6493
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",This product’s overall record,Merged,0.5481,0.4779,0.6001
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",This product’s overall record,Human-reported failure,0.5214,0.3892,0.5709
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",This product’s record in other repos,Merged,0.5914,0.4779,0.6285
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",This product’s record in other repos,Human-reported failure,0.4491,0.3891,0.5705
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",The PR’s own claims,Merged,0.4883,0.4658,0.5508
+"(b) Inside one repo, whose PR?  Only pairs of PRs from different agent products in the same repo",The PR’s own claims,Human-reported failure,0.5752,0.434,0.597

@@ -1,0 +1,31 @@
+panel,series,x,value
+capture,Deployment track record,top 10%,0.246
+capture,Deployment track record,top 20%,0.44
+capture,Deployment track record,top 30%,0.586
+capture,Deployment track record,top 50%,0.781
+capture,Model of the PR’s claims,top 10%,0.173
+capture,Model of the PR’s claims,top 20%,0.304
+capture,Model of the PR’s claims,top 30%,0.432
+capture,Model of the PR’s claims,top 50%,0.64
+capture,Random review,top 10%,0.1
+capture,Random review,top 20%,0.2
+capture,Random review,top 30%,0.3
+capture,Random review,top 50%,0.5
+capture,Trust the agent: unassured PRs first,top 10%,0.079
+capture,Trust the agent: unassured PRs first,top 20%,0.153
+capture,Trust the agent: unassured PRs first,top 30%,0.23
+capture,Trust the agent: unassured PRs first,top 50%,0.39
+time to trust (failure AUC),This deployment’s own record,1-2,0.5694
+time to trust (failure AUC),This deployment’s own record,3-5,0.6354
+time to trust (failure AUC),This deployment’s own record,6-10,0.6759
+time to trust (failure AUC),This deployment’s own record,11-25,0.6993
+time to trust (failure AUC),This deployment’s own record,26-50,0.7298
+time to trust (failure AUC),This deployment’s own record,51-100,0.7524
+time to trust (failure AUC),This deployment’s own record,101+,0.7474
+time to trust (failure AUC),Same product’s record in other repos,1-2,0.5264
+time to trust (failure AUC),Same product’s record in other repos,3-5,0.5463
+time to trust (failure AUC),Same product’s record in other repos,6-10,0.5455
+time to trust (failure AUC),Same product’s record in other repos,11-25,0.5417
+time to trust (failure AUC),Same product’s record in other repos,26-50,0.5597
+time to trust (failure AUC),Same product’s record in other repos,51-100,0.58
+time to trust (failure AUC),Same product’s record in other repos,101+,0.4063
