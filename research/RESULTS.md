@@ -10,7 +10,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    own tests really are green, the hidden acceptance tests fail 45% of the time (n=7,809; 29–52% depending on how
    precisely the task was specified).
    - Customer-service agents (Study F, 18.7k τ²-bench conversations) show a narrower gap. Their closing message carries
-     some signal in established domains (within-task AUC 0.65) and little in a newer banking domain (0.55).
+     some signal in established domains (within-task AUC 0.65) and little in a newer banking domain (0.55). Scored
+     the way D1 scores coding agents, as a confident "done" vs anything else, the AUCs are 0.60 and 0.53, against 0.50.
    - Their typical failure is a confident report of a wrong outcome. Fabricated actions are rare: 0.6% of banking
      action claims, in 4 of 27 systems.
 2. **Yet how much a system overclaims is a stable, measurable trait of the deployed system.** False assurance has
@@ -497,7 +498,9 @@ Implication:
 | Confirmed phantom actions (action claimed, no successful state-changing call) | 0 of 4,197 action claims | 18 of 3,002 (0.60% [0.19, 1.18]), in 4 of 27 systems; a lower bound |
 
 - **The gap transfers, but it is narrower than for coding agents.**
-  - In established domains the closing message carries some information (0.65, against 0.50 for coding agents in D1).
+  - In established domains the closing message carries some information (0.65). The like-for-like comparison with D1
+    scores only a confident "done": 0.60 [0.58, 0.62] here and 0.53 [0.51, 0.55] in banking, against 0.50 for coding
+    agents.
   - In the newer, harder banking domain it carries little (0.55). Across tasks it points the wrong way.
 - **The dominant failure is a confident report of a wrong outcome, not fabrication.**
   - In a case-by-case audit of 10 false-assurance cases, 9 closing claims accurately described what the agent did. The
@@ -506,7 +509,7 @@ Implication:
   - Where a write was required, false assurance is 41–44% when the agent wrote the wrong thing and 2–3% when it wrote
     nothing.
 - **Phantom actions are rare and concentrated.** One system accounts for 10 of the 18 phantom actions (6.4% of its
-  action claims). Three fast variants from another vendor make up the rest. The other 23 systems had 0 of 2,484.
+  action claims). Three models from another vendor, two of them fast variants, make up the rest. The other 23 systems had 0 of 2,484.
   Several phantom actions came with invented reference numbers.
 - **Candor depends on whether the customer can check.** Telecom troubleshooting ends with a device state the customer
   can check, and there candor is 88% and false assurance 3%. In retail they are 50% and 30%.
