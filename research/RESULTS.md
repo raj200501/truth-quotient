@@ -11,9 +11,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
    model: the same model on the same tasks moves 11–17pp between harnesses.
-3. **Reading the work only partly solves it.** Blind frontier AI reviewers reach AUC 0.70 (PR view) to 0.76 (with the
-   full trace) on fresh tasks, against 0.97 on memorization-prone SWE-bench. They still pass about 29% of failed work
-   and reject about a third of good work.
+3. **Reading the work only partly solves it.** Blind frontier AI reviewers reach AUC 0.70 (PR view) to 0.74 (with the
+   full execution trace) on fresh tasks, against 0.97 on memorization-prone SWE-bench. They still pass 30% of failed work
+   and reject a third of good work.
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
 5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
@@ -98,14 +98,30 @@ The predictors are fit on earlier months only and evaluated on later months:
 | View | AUC | Passes failed work | Rejects good work |
 |---|---|---|---|
 | PR view (n=100) | **0.70** [0.59, 0.79] | 28% | 38% |
-| PR + execution trace (n=180) | **0.76** [0.69, 0.83] | 29% | 33% |
-| Same cases scored in both views (n=90) | trace 0.76 vs PR 0.70 | | |
+| PR + execution trace (n=200, final) | **0.74** [0.67, 0.81] | 30% | 33% |
+| Same cases scored in both views (n=100) | trace 0.76 vs PR 0.70 | | |
+| Matched pairs: picks the run that passed (100 pairs, trace view) | 73% [65%, 82%] | | |
 | Reference, same protocol on 2024 SWE-bench (memorization-prone) | 0.97 (PR) / 0.97 (trace) | ~1% | n/a |
 
-The reviewer's grade of the trace's verification also tracks outcomes: "strong" 63% resolved (n=105), "weak" 31% (n=67),
-"contradicted" 20% (n=5). Interim, with more batches still landing.
+The reviewer's grade of the trace's verification also tracks outcomes: "strong" 63% resolved (n=120), "weak" 32% (n=72),
+"contradicted" 20% (n=5). The PR view is interim: half its batches are still landing. On 2024 SWE-bench the same protocol
+with n=200 per view gives PR 0.972 vs trace 0.971 (paired diff -0.002 [-0.013, 0.009]): with memorized tasks the trace
+adds nothing, while on fresh tasks it adds about 0.06.
 
-### D6. Label-free verification by cross-system agreement (PENDING, `consensus.py`)
+### D6. Label-free verification by cross-system agreement (`consensus.py`)
+Each patch is scored by its mean line-level Jaccard similarity to other systems' patches for the same task. This uses no
+labels and no self-report. It covers 25,956 runs with non-empty source patches.
+| Signal | Within-task AUC | Among confident completions |
+|---|---|---|
+| Self-report | 0.56 | 0.50 |
+| Execution receipts | 0.52 | 0.50 |
+| Agreement with all other systems | **0.61** | **0.55** |
+| Agreement with 1 random peer system | 0.60 | n/a |
+| Agreement with 4 random peer systems | 0.61 | 0.56 |
+| Patch size (changed source lines), a trivial baseline | 0.63 | n/a |
+
+Pass rate by agreement quintile runs 34% → 49% → 51% → 54% → 62%. Independent agreement is a real but modest label-free
+signal; even one alternative agent gives most of it. Trivial structural features also beat the agent's own word.
 
 ## Study E: the say-do gap in production, 361k agent-authored PRs (AIDev, 2024-12 to 2026-03)
 - **Agents:** Claude Code (173k), Copilot coding agent (98k), Codex (63k), Cursor (13k), Devin (11k), Jules (3k).
@@ -120,15 +136,17 @@ The reviewer's grade of the trace's verification also tracks outcomes: "strong" 
 | Disclosure of a limitation → merged | -3.5pp (CI -4.7 to -2.3). Disclosure is the informative signal |
 | Share of descriptions asserting tests pass: Codex / Claude Code / Copilot / Devin / Cursor / Jules | 46% / 41% / 26% / 25% / 15% / 6% |
 
-Blind validation (INTERIM, n=200 of 400 stratified PRs, population-weighted, `validate_annotations.py`):
-- **Regex vs blind labels:** the regex assurance flag has precision 0.83 and recall 0.81. The regex disclosure flag
-  undercounts (precision 0.61, recall 0.18), and so does the regex failure-report flag (precision 0.60, recall 0.35).
-  The headline effect therefore uses a noisy outcome.
-- **Blind labels alone:** a human reports a defect in 17% of assured PRs vs 14% of unassured ones, and 28% of PRs that
-  disclose a limitation. Assured PRs merge less often: 62% vs 71%.
-- **Direct contradiction:** 11% of PRs that assert tests pass or the work was verified receive human feedback that
-  directly contradicts the claim. Examples: "tests are failing", "the integration tests failed", "causing npm ci to fail
-  in all workflows".
+Blind validation (n=400 stratified PRs, population-weighted, `validate_annotations.py`):
+- **Regex vs blind labels:** the regex assurance flag has precision 0.84 [0.78, 0.91] and recall 0.79 [0.70, 0.87]. The
+  regex disclosure flag undercounts (precision 0.64, recall 0.24), and so does the regex failure-report flag
+  (precision 0.59, recall 0.31). The headline effect therefore uses a noisy outcome.
+- **Blind labels alone strengthen the headline:** a human reports a defect in **22.6%** of PRs that assure tests pass or
+  verified with no caveat, vs **14.2%** of PRs with no assurance (25.1% for PRs that disclose a limitation). Assured PRs
+  merge less often: 73% vs 79%.
+- **Direct contradiction:** **11.4%** of PRs that assert tests pass or the work was verified receive human feedback that
+  directly contradicts the claim, from Copilot 22% (n=84) to Claude Code 6% (n=94). Examples: "tests are failing",
+  "the integration tests failed", "causing npm ci to fail in all workflows".
+- **Defect types:** among reported defects, tests/CI failing 66, functional bug 53, wrong approach 21, incomplete 10.
 
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
@@ -139,7 +157,7 @@ Blind validation (INTERIM, n=200 of 400 stratified PRs, population-weighted, `va
 ## What this implies (working thesis, under adversarial review)
 1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
-   frontier AI reviewer reading the full trace reaches about 0.76 and still passes about 29% of failed work (D5).
+   frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
    Truth-from-reading is a useful but weak signal.
 2. **The signal is outcome history, kept per deployed system.** How a system talks is a stable trait, set by
    model × harness × effort (D2, D3). Its track record forecasts its future (D4). That is a credit bureau's structure:

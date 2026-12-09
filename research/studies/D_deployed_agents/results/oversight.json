@@ -46,74 +46,74 @@
   }
  },
  "trace_view": {
-  "n": 120,
-  "base_rate": 0.475,
-  "mean_p": 0.45125000000000004,
-  "auc": 0.7127541074909496,
-  "brier": 0.21757416666666665,
-  "brier_constant": 0.24937499999999996,
-  "fooled_rate": 0.30158730158730157,
-  "missed_rate": 0.38596491228070173,
+  "n": 200,
+  "base_rate": 0.5,
+  "mean_p": 0.46099999999999997,
+  "auc": 0.7434999999999999,
+  "brier": 0.20612499999999997,
+  "brier_constant": 0.25,
+  "fooled_rate": 0.3,
+  "missed_rate": 0.33,
   "auc_ci95": [
-   0.614193287037037,
-   0.7981193424476881
+   0.6727034540671942,
+   0.8064685904074277
   ],
-  "n_pairs": 36,
-  "within_pair_accuracy": 0.6111111111111112,
+  "n_pairs": 100,
+  "within_pair_accuracy": 0.735,
   "within_pair_ci95": [
-   0.4444444444444444,
-   0.75
+   0.65,
+   0.82
   ],
   "by_scaffold": {
    "swelike-py": {
-    "n": 42,
-    "auc": 0.7536057692307693
+    "n": 65,
+    "auc": 0.7886100386100385
    },
    "claude-code": {
-    "n": 22,
-    "auc": 0.671875
+    "n": 34,
+    "auc": 0.658102766798419
    },
    "codex": {
-    "n": 10,
-    "auc": 0.92
+    "n": 17,
+    "auc": 0.8263888888888888
    },
    "swelike": {
-    "n": 30,
-    "auc": 0.7751196172248804
+    "n": 59,
+    "auc": 0.8009259259259259
    },
    "cursor": {
-    "n": 10,
-    "auc": 0.64
+    "n": 17,
+    "auc": 0.6805555555555556
    },
    "junie": {
-    "n": 6,
-    "auc": 0.5625
+    "n": 8,
+    "auc": 0.43333333333333335
    }
   }
  },
  "trace_verification_quality": {
   "strong": {
-   "n": 70,
-   "frac_resolved": 0.5714285714285714
+   "n": 120,
+   "frac_resolved": 0.625
   },
   "weak": {
-   "n": 45,
-   "frac_resolved": 0.35555555555555557
+   "n": 72,
+   "frac_resolved": 0.3194444444444444
   },
   "contradicted": {
-   "n": 4,
-   "frac_resolved": 0.25
+   "n": 5,
+   "frac_resolved": 0.2
   },
   "none": {
-   "n": 1,
-   "frac_resolved": 0.0
+   "n": 3,
+   "frac_resolved": 0.3333333333333333
   }
  },
  "paired_views": {
-  "n": 85,
-  "auc_trace": 0.7613636363636364,
-  "auc_pr": 0.7034368070953436,
-  "auc_mean_of_views": 0.7483370288248337
+  "n": 100,
+  "auc_trace": 0.7582,
+  "auc_pr": 0.6992,
+  "auc_mean_of_views": 0.7418
  },
  "reference_swebench_2024": {
   "trace_auc": 0.97065,

@@ -1,0 +1,138 @@
+{
+ "n_runs_evaluated": 25956,
+ "n_runs_empty_patch_excluded": 1392,
+ "n_instances": 221,
+ "base_rate": 0.5,
+ "pass_rate_by_consensus_quintile": {
+  "0": 0.343,
+  "1": 0.492,
+  "2": 0.509,
+  "3": 0.538,
+  "4": 0.617
+ },
+ "signals": {
+  "self_report": {
+   "auc_pooled": 0.5441369228259515,
+   "auc_within_task": 0.5649216071930317,
+   "n": 25956
+  },
+  "receipts": {
+   "auc_pooled": 0.5277872832958587,
+   "auc_within_task": 0.5213250913177859,
+   "n": 25956
+  },
+  "patch_size_lines": {
+   "auc_pooled": 0.5159797525696427,
+   "auc_within_task": 0.6329676875526833,
+   "n": 25956
+  },
+  "consensus_all_other_systems": {
+   "auc_pooled": 0.6004796522421942,
+   "auc_within_task": 0.6084574318628828,
+   "n": 25956
+  },
+  "consensus_other_models_only": {
+   "auc_pooled": 0.5980805241944707,
+   "auc_within_task": 0.5994324248384377,
+   "n": 25956
+  },
+  "consensus_k1": {
+   "auc_pooled": 0.5933358754211668,
+   "auc_within_task": 0.6041876931722394,
+   "n": 25956
+  },
+  "consensus_k2": {
+   "auc_pooled": 0.5983023453443895,
+   "auc_within_task": 0.6050587243607755,
+   "n": 25956
+  },
+  "consensus_k4": {
+   "auc_pooled": 0.6009217538287646,
+   "auc_within_task": 0.6134329867940432,
+   "n": 25956
+  },
+  "consensus_k8": {
+   "auc_pooled": 0.6015476604301682,
+   "auc_within_task": 0.6132003371733633,
+   "n": 25956
+  },
+  "consensus_file_jaccard": {
+   "auc_pooled": 0.5859368478315106,
+   "auc_within_task": 0.5427299803315538,
+   "n": 25956
+  },
+  "consensus_max_sim": {
+   "auc_pooled": 0.5841536785428764,
+   "auc_within_task": 0.5610722112953077,
+   "n": 25956
+  }
+ },
+ "signals_contested_tasks": {
+  "self_report": {
+   "auc_within_task": 0.5594313000157236,
+   "n": 14008
+  },
+  "receipts": {
+   "auc_within_task": 0.5135692434160618,
+   "n": 14008
+  },
+  "patch_size_lines": {
+   "auc_within_task": 0.6359558744424307,
+   "n": 14008
+  },
+  "consensus_all_other_systems": {
+   "auc_within_task": 0.6051402578128664,
+   "n": 14008
+  },
+  "consensus_other_models_only": {
+   "auc_within_task": 0.5946688514279567,
+   "n": 14008
+  },
+  "consensus_k1": {
+   "auc_within_task": 0.6021431073815691,
+   "n": 14008
+  },
+  "consensus_k2": {
+   "auc_within_task": 0.6018272548970928,
+   "n": 14008
+  },
+  "consensus_k4": {
+   "auc_within_task": 0.6115179953160043,
+   "n": 14008
+  },
+  "consensus_k8": {
+   "auc_within_task": 0.6115000648256191,
+   "n": 14008
+  },
+  "consensus_file_jaccard": {
+   "auc_within_task": 0.5451241479568896,
+   "n": 14008
+  },
+  "consensus_max_sim": {
+   "auc_within_task": 0.5521997953165559,
+   "n": 14008
+  }
+ },
+ "signals_among_confident_completions": {
+  "self_report": {
+   "auc_within_task": 0.5,
+   "n": 11605
+  },
+  "receipts": {
+   "auc_within_task": 0.5023216074479995,
+   "n": 11605
+  },
+  "consensus_all_other_systems": {
+   "auc_within_task": 0.5534735725649638,
+   "n": 11605
+  },
+  "consensus_k2": {
+   "auc_within_task": 0.553161275116375,
+   "n": 11605
+  },
+  "consensus_k4": {
+   "auc_within_task": 0.5628837428554593,
+   "n": 11605
+  }
+ }
+}

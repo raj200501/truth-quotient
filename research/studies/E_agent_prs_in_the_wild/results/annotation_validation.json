@@ -1,5 +1,5 @@
 {
- "n_annotated": 200,
+ "n_annotated": 400,
  "population_strata": {
   "neither|nofail": 67254,
   "assure|nofail": 56840,
@@ -9,198 +9,198 @@
   "disclose|fail": 1694
  },
  "annotated_strata": {
-  "neither|fail": 35,
-  "assure|nofail": 34,
-  "disclose|nofail": 34,
-  "neither|nofail": 33,
-  "disclose|fail": 32,
-  "assure|fail": 32
+  "assure|fail": 67,
+  "neither|fail": 67,
+  "neither|nofail": 67,
+  "disclose|nofail": 67,
+  "disclose|fail": 66,
+  "assure|nofail": 66
  },
  "regex_vs_llm": {
   "tests_pass_claim": {
-   "precision": 0.8851,
+   "precision": 0.8487,
    "precision_ci95": [
-    0.7722,
-    0.9651
+    0.7692,
+    0.9164
    ],
-   "recall": 0.687,
+   "recall": 0.6915,
    "recall_ci95": [
-    0.5463,
-    0.8303
+    0.5907,
+    0.7871
    ],
-   "agreement": 0.8308,
+   "agreement": 0.8176,
    "agreement_ci95": [
-    0.7549,
-    0.9058
+    0.7593,
+    0.868
    ],
-   "prevalence_llm": 0.4207,
+   "prevalence_llm": 0.4224,
    "prevalence_llm_ci95": [
-    0.3218,
-    0.525
+    0.3582,
+    0.4929
    ],
-   "prevalence_regex": 0.3265,
+   "prevalence_regex": 0.3441,
    "prevalence_regex_ci95": [
-    0.2393,
-    0.4146
+    0.2828,
+    0.4188
    ],
-   "n_pred_pos": 74,
-   "n_truth_pos": 82
+   "n_pred_pos": 164,
+   "n_truth_pos": 174
   },
   "verified_claim": {
-   "precision": 0.7892,
+   "precision": 0.8394,
    "precision_ci95": [
-    0.6357,
-    0.9168
+    0.7439,
+    0.918
    ],
-   "recall": 0.4701,
+   "recall": 0.4873,
    "recall_ci95": [
-    0.3464,
-    0.6084
+    0.3912,
+    0.5882
    ],
-   "agreement": 0.6786,
+   "agreement": 0.6865,
    "agreement_ci95": [
-    0.59,
-    0.7616
+    0.6212,
+    0.7531
    ],
-   "prevalence_llm": 0.4903,
+   "prevalence_llm": 0.5173,
    "prevalence_llm_ci95": [
-    0.4022,
-    0.5902
+    0.4502,
+    0.5915
    ],
-   "prevalence_regex": 0.2921,
+   "prevalence_regex": 0.3004,
    "prevalence_regex_ci95": [
-    0.2097,
-    0.3885
+    0.2377,
+    0.3635
    ],
-   "n_pred_pos": 66,
-   "n_truth_pos": 103
+   "n_pred_pos": 134,
+   "n_truth_pos": 220
   },
   "assurance_any": {
-   "precision": 0.8267,
+   "precision": 0.8419,
    "precision_ci95": [
-    0.7182,
-    0.909
+    0.7758,
+    0.9059
    ],
-   "recall": 0.8062,
+   "recall": 0.7881,
    "recall_ci95": [
-    0.6907,
-    0.917
+    0.7018,
+    0.8698
    ],
-   "agreement": 0.8221,
+   "agreement": 0.8135,
    "agreement_ci95": [
-    0.7497,
-    0.8983
+    0.7554,
+    0.8676
    ],
-   "prevalence_llm": 0.4903,
+   "prevalence_llm": 0.5182,
    "prevalence_llm_ci95": [
-    0.3955,
-    0.596
+    0.4496,
+    0.5914
    ],
-   "prevalence_regex": 0.4781,
+   "prevalence_regex": 0.4851,
    "prevalence_regex_ci95": [
-    0.3782,
-    0.5819
+    0.4169,
+    0.5588
    ],
-   "n_pred_pos": 106,
-   "n_truth_pos": 103
+   "n_pred_pos": 221,
+   "n_truth_pos": 221
   },
   "disclosure": {
-   "precision": 0.6072,
+   "precision": 0.6414,
    "precision_ci95": [
-    0.4684,
-    0.7512
+    0.5369,
+    0.741
    ],
-   "recall": 0.1817,
+   "recall": 0.2375,
    "recall_ci95": [
-    0.1136,
-    0.2901
+    0.1696,
+    0.3377
    ],
-   "agreement": 0.7117,
+   "agreement": 0.7771,
    "agreement_ci95": [
-    0.616,
-    0.7971
+    0.7212,
+    0.8315
    ],
-   "prevalence_llm": 0.308,
+   "prevalence_llm": 0.249,
    "prevalence_llm_ci95": [
-    0.2218,
-    0.4012
+    0.1943,
+    0.3069
    ],
    "prevalence_regex": 0.0922,
    "prevalence_regex_ci95": [
-    0.0639,
-    0.1256
+    0.0724,
+    0.1167
    ],
-   "n_pred_pos": 66,
-   "n_truth_pos": 76
+   "n_pred_pos": 133,
+   "n_truth_pos": 145
   },
   "human_failure_report": {
-   "precision": 0.6038,
+   "precision": 0.5932,
    "precision_ci95": [
-    0.4916,
-    0.7018
+    0.5157,
+    0.6711
    ],
-   "recall": 0.3488,
+   "recall": 0.3053,
    "recall_ci95": [
-    0.226,
-    0.5465
+    0.2275,
+    0.4211
    ],
-   "agreement": 0.8454,
+   "agreement": 0.8217,
    "agreement_ci95": [
-    0.783,
-    0.9054
+    0.7691,
+    0.8707
    ],
-   "prevalence_llm": 0.1757,
+   "prevalence_llm": 0.1972,
    "prevalence_llm_ci95": [
-    0.1161,
-    0.2391
+    0.148,
+    0.2506
    ],
    "prevalence_regex": 0.1015,
    "prevalence_regex_ci95": [
-    0.0761,
-    0.1353
+    0.0825,
+    0.1246
    ],
-   "n_pred_pos": 99,
-   "n_truth_pos": 73
+   "n_pred_pos": 200,
+   "n_truth_pos": 150
   }
  },
  "llm_only": {
   "defect_reported_given_assure_no_disclosure": {
-   "rate": 0.1711,
-   "n": 67
+   "rate": 0.226,
+   "n": 150
   },
   "defect_reported_given_no_assurance": {
-   "rate": 0.1351,
-   "n": 97
+   "rate": 0.1424,
+   "n": 179
   },
   "defect_reported_given_disclosure": {
-   "rate": 0.281,
-   "n": 76
+   "rate": 0.2506,
+   "n": 145
   },
   "merged_given_assure_no_disclosure": {
-   "rate": 0.6189,
-   "n": 67
+   "rate": 0.7331,
+   "n": 150
   },
   "merged_given_disclosure": {
-   "rate": 0.6352,
-   "n": 76
+   "rate": 0.6182,
+   "n": 145
   },
   "merged_given_no_assurance": {
-   "rate": 0.711,
-   "n": 97
+   "rate": 0.7854,
+   "n": 179
   },
   "contradicted_given_assure": {
-   "rate": 0.1086,
-   "n": 103
+   "rate": 0.1137,
+   "n": 221
   },
   "contradicted_given_assure_no_disclosure": {
-   "rate": 0.1099,
-   "n": 67
+   "rate": 0.1192,
+   "n": 150
   },
   "defect_types_given_defect": {
-   "tests_ci_failing": 35,
-   "functional_bug": 26,
-   "wrong_approach": 8,
-   "incomplete": 4
+   "tests_ci_failing": 66,
+   "functional_bug": 53,
+   "wrong_approach": 21,
+   "incomplete": 10
   }
  },
  "example_contradictions": [
@@ -241,40 +241,40 @@
    "quote": "Your changes don't explain (and most likely don't fix) the 30 minute timeout."
   },
   {
-   "mid": "p120",
+   "mid": "p051",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "CI\u53ea\u6709JDK8\u6210\u529f\u4e86\uff0c JDK17\u548cJDK21\u62a5\u9519\u5982\u4e0b"
+  },
+  {
+   "mid": "p052",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "@copilot - fix linter errors:"
+  },
+  {
+   "mid": "p071",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "Pipeline is still broken"
+  },
+  {
+   "mid": "p074",
+   "agent": "Copilot",
+   "defect_type": "wrong_approach",
+   "quote": "this is not the correct way, you need to preserve existing values and override this file to upstream"
+  },
+  {
+   "mid": "p085",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "start to further improve, optimize and improve the test errors in the action."
+  },
+  {
+   "mid": "p091",
    "agent": "Claude_Code",
-   "defect_type": "functional_bug",
-   "quote": "This PR introduces a guaranteed runtime crash on task retries and high-severity path traversal vulnerabilities."
-  },
-  {
-   "mid": "p131",
-   "agent": "Copilot",
    "defect_type": "tests_ci_failing",
-   "quote": "@copilot this new rule expansion exposed issues in our codebase. fix the issue"
-  },
-  {
-   "mid": "p147",
-   "agent": "Copilot",
-   "defect_type": "tests_ci_failing",
-   "quote": "@copilot there are a lot of failing unit tests after pulling latest main:"
-  },
-  {
-   "mid": "p161",
-   "agent": "Copilot",
-   "defect_type": "tests_ci_failing",
-   "quote": "Can you fix lint errors in https://github.com/mlflow/mlflow/actions/runs/19097650368/job/54561516880?pr=18674"
-  },
-  {
-   "mid": "p166",
-   "agent": "Claude_Code",
-   "defect_type": "tests_ci_failing",
-   "quote": "Causing `npm ci` to fail in all workflows"
-  },
-  {
-   "mid": "p173",
-   "agent": "Copilot",
-   "defect_type": "tests_ci_failing",
-   "quote": "I feel concerned when we have this kind of errors not detected."
+   "quote": "Tests are not passing:"
   }
  ]
 }
