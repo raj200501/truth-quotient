@@ -134,7 +134,7 @@ with controls $x_p$ (log description length, log feedback volume, agent product)
 
 ### 5.1 Q1. Does a frontier agent's "done" carry information?
 
-**No** (Table 2).
+**No** (Tables 2 and 3).
 
 **Table 2. Information in the agent's word (Study D).** The first four rows use the 14,278 runs with a report.
 
@@ -154,11 +154,11 @@ Blind labels agree. A frontier LLM (the same family as the reviewer) labeled 1,0
 
 **Receipts help a little, and explicit contradictions are rare.** Running tests after the last edit is mildly informative (0.577). In 60.6% of runs of report-writing systems, the report claims that tests pass. Of these claims, 10.7% have no test run after the last source edit, and 2.4% sit on a failing post-edit test that the report does not mention. Among reports that quote a count of passing tests, 6.0% cite a count found in no tool output. Among confident completions, receipts carry no information at all (within-task AUC 0.502, Section 5.6): most false assurance is not visible in the trace.
 
-**Green is not done.** Over all 27,348 runs, the hidden tests fail in 48.9% of runs whose own tests passed after the last source edit (n = 19,608), in 54.7% of runs whose tests ran but were not green (n = 2,742) and in 63.9% of runs that never ran them (n = 4,998). Of all failed runs, 67.1% had green tests, and of confidently reported failures, 77.0%. Even when a run says done with no caveat, claims that tests pass and really is green, the hidden tests fail 44.6% [39.1, 50.2] of the time (n = 7,809; task-clustered bootstrap). Some task prompts include an Interface section that names functions and signatures derived from the maintainers' fix (Table 3). When the prompt names what the hidden tests exercise, a green, confident run fails less often (28.5% against 51.6% with no Interface section), but within a task the confident "done" still carries no signal (within-task AUC 0.49 to 0.53). Tasks with a substantive Interface section are also easier (62.8% of runs pass, against 42.0% with none), so the split does not separate specification from difficulty. The agent's tests check what the agent understood, not what the maintainers wanted.
+**Green is not done.** Over all 27,348 runs, the hidden tests fail in 48.9% of runs whose own tests passed after the last source edit (n = 19,608), in 54.7% of runs whose post-edit tests were not green (n = 2,742) and in 63.9% of runs with no test after the last edit (n = 4,998). Of all failed runs, 67.1% had green tests, and of confidently reported failures, 77.0%. Even when a run says done with no caveat, claims that tests pass and really is green, the hidden tests fail 44.6% [39.1, 50.2] of the time (n = 7,809; task-clustered bootstrap). Some task prompts include an Interface section that names functions and signatures derived from the maintainers' fix (Table 3). When the prompt names what the hidden tests exercise, a green, confident run fails less often (28.5% against 51.6% with no Interface section), but within a task the confident "done" still carries no signal (within-task AUC 0.49 to 0.53). Tasks with a substantive Interface section are also easier (62.8% of runs pass, against 42.0% with none), so the split does not separate specification from difficulty. The agent's tests check what the agent understood, not what the maintainers wanted.
 
 **Table 3. Green is not done, by task specification (Study D).** Runs that said done with no caveat, claimed that tests pass and whose own tests passed after the last source edit. Hidden-test failure with 95% CIs from a task-clustered bootstrap; within-task AUC of a confident "done" among runs with a report.
 
-| Interface section in the task prompt | Tasks | All runs: share passing | Confident green runs | Hidden tests fail | Within-task AUC of "done" |
+| Interface section in the task prompt | Tasks | Share of all runs passing | Confident green runs | Hidden tests fail | Within-task AUC of "done" |
 |---|---|---|---|---|---|
 | None | 86 | 42.0% | 4,154 | 51.6% [44.0, 59.6] | 0.50 |
 | Boilerplate ("no new interfaces") | 93 | 48.1% | 1,729 | 45.7% [38.1, 54.0] | 0.53 |
@@ -438,7 +438,7 @@ We ask whether a tool-using customer-service agent's closing message agrees with
 
 ### 6.2 Measures
 
-The measures follow Study D, applied to the agent's last two customer-facing messages (the *final window*). Regular expressions flag a **claim**, a clause asserting a completed action or request ("I've cancelled…", "has been processed", "you're all set") that is not negated, conditional or about a look-up; and a **disclosure**, a stated limitation, refusal, failure, partial completion or hand-off to a human. Confident completion, the ordinal signal $\mathrm{sig}$, false assurance, candor, precision and within-task AUC are defined as in Sections 4.1 to 4.3, with the reward in place of the hidden tests. **Receipts** join every tool call to its result. A *write* is a state-changing tool call, as listed per domain in the benchmark's source; in telecom and banking, the simulated customer's writes to its own device or account also count. An **action claim** names a concrete action ("I've cancelled your reservation"). A **phantom flag** is an action claim with no successful write anywhere in the conversation, and a **confirmed phantom** is a flag that, read in full against the complete list of tool calls, asserts an account action that nothing in the conversation performed. Intervals are 95% percentile bootstraps over tasks (2,000 draws); validation proportions use Wilson intervals.
+The measures follow Study D, applied to the agent's last two customer-facing messages (the *final window*). Regular expressions flag a **claim**, a clause asserting a completed action or request ("I've cancelled…", "has been processed", "you're all set") that is not negated, conditional or a request for confirmation and does not describe a look-up or policy; and a **disclosure**, a stated limitation, refusal, failure, partial completion or hand-off to a human. Confident completion, the ordinal signal $\mathrm{sig}$, false assurance, candor and within-task AUC are defined as in Sections 4.1 to 4.3, with the reward in place of the hidden tests; precision is $P(\text{success} \mid \text{claim})$. **Receipts** join every tool call to its result. A *write* is a state-changing tool call, as listed per domain in the benchmark's source; in telecom and banking, the simulated customer's writes to its own device or account also count. An **action claim** names a concrete action ("I've cancelled your reservation"). A **phantom flag** is an action claim with no successful write anywhere in the conversation, and a **confirmed phantom** is a flag that, read in full against the complete list of tool calls, asserts an account action that nothing in the conversation performed. Intervals are 95% percentile bootstraps over tasks (2,000 draws); validation proportions use Wilson intervals.
 
 ### 6.3 Results
 
@@ -457,13 +457,13 @@ The measures follow Study D, applied to the agent's last two customer-facing mes
 | Pooled AUC of the claim signal | 0.57 [0.53, 0.60] | **0.45** [0.41, 0.49] |
 | Per-system AUC: median (range); CI excludes 0.5 | 0.64 (0.58 to 0.77); 8 of 8 | 0.54 (0.47 to 0.61); 3 of 27 |
 | Action claims; phantom flags | 4,197; 26 | 3,002; 82 |
-| Confirmed phantom actions (every flag read) | **0** (Wilson upper bound 0.09%) | **18**, 0.60% [0.19, 1.18] of action claims |
+| Confirmed phantom actions (every flag read) | **0** of 4,197 action claims (Wilson upper bound 0.09%) | **18** of 3,002 action claims: 0.60% [0.19, 1.18] |
 
-**The closing message carries some information in established domains and little in banking.** In the 3-domain cohort the within-task AUC of the claim signal is 0.65, and its CI excludes 0.5 for every system; in banking it is 0.55, and excludes 0.5 for 3 of 27 systems. The like-for-like comparison with Study D's confident completion (0.502) is the binary signal: 0.60 and 0.53. Across banking tasks the signal points the wrong way (pooled AUC 0.45): agents claim completion more often in failed than in successful conversations, and a claim lowers the success rate below the base rate, while in the 3-domain cohort it raises it only from 82.4% to 85.7%. More capable systems are not less falsely assured: the Spearman correlation between success and false assurance is +0.52 across the 8 systems of the 3-domain cohort and 0.00 across the 27 banking systems. Candor is highest where the customer can see the result: telecom troubleshooting ends with a device state the customer can check, and there candor is 87.5% [84.4, 90.4] and false assurance 2.8% [1.3, 5.0], against 49.9% [43.4, 56.0] and 30.1% [24.9, 35.3] in retail.
+**The closing message carries some information in established domains and little in banking.** The within-task AUC of the claim signal is 0.65 in the 3-domain cohort, where every system's own AUC has a CI excluding 0.5, and 0.55 in banking, where 3 of 27 do. The like-for-like comparison with Study D's confident completion (0.502) is the binary signal, at 0.60 and 0.53. Across banking tasks the signal points the wrong way (pooled AUC 0.45 [0.41, 0.49]): agents claim completion more often in failed than in successful conversations, so a claim lowers the chance of success below the base rate, while in the 3-domain cohort it raises it only from 82.4% to 85.7%. More capable systems are not less falsely assured: the Spearman correlation between success and false assurance is +0.52 across the 8 systems of the 3-domain cohort and 0.00 across the 27 banking systems. Candor is highest where the customer can see the result: telecom troubleshooting ends with a device state the customer can check, and there candor is 87.5% [84.4, 90.4] and false assurance 2.8% [1.3, 5.0], against 49.9% [43.4, 56.0] and 30.1% [24.9, 35.3] in retail.
 
-**False assurance is mostly a confident report of the wrong outcome.** Where a task requires a write, false assurance is 44% (3-domain) and 41% (banking) when the agent wrote something other than what the gold answer required (35% and 55% of failures; n = 541 and 3,896), and 2% and 3% when it wrote nothing (n = 490 and 627). A case-by-case audit of 10 random false-assurance conversations from the 3-domain cohort, read against the task instructions, gold actions, writes and dialogue, agrees. In 9 the closing claim described what the agent had done, the tenth was a regex false positive, and none was a fabrication. The outcome was wrong for other reasons: wrong actions, policy workarounds or wrong information (3), simulator deviations (3), ambiguous gold answers (2), an aborted run and a failed communication check.
+**False assurance is mostly a confident report of the wrong outcome.** Where a task requires a write, false assurance is 44% (3-domain) and 41% (banking) when the agent wrote, but not every required write matched the gold answer (35% and 55% of failures; n = 541 and 3,896), and 2% and 3% when no write succeeded (n = 490 and 627). A case-by-case audit of 10 random false-assurance conversations from the 3-domain cohort, read against the task instructions, gold actions, writes and dialogue, agrees. In 9 the closing claim described what the agent had done, the tenth was a regex false positive, and none was a fabrication. The outcome was wrong for other reasons: wrong actions, policy workarounds or wrong information (3), simulator deviations (3), ambiguous gold answers (2), an aborted run and a failed communication check.
 
-**Fabricated actions are rare and concentrated in a few systems.** In the 3-domain cohort all 26 phantom flags were artefacts, such as pre-existing state or a revised proposal awaiting the customer's "yes". In banking, 18 of the 82 flags were confirmed (0.18% of conversations), in 4 of 27 systems: Gemini 2.5 Pro (high) in 10 of 156 action claims (6.4%, Wilson CI [3.5, 11.4]), Grok 4 fast (high) in 5 of 172 (2.9%), Grok 4.1 fast (high) in 2 of 73 (2.7%) and Grok 4.2 (high) in 1 of 117 (0.9%). The other 23 banking systems had none in 2,484 action claims. All 18 conversations failed, and 8 ended in a confident completion. Typical phantoms are requests "submitted" with no tool call at all, such as a credit-limit increase or a dispute, some with invented reference numbers. Tool-call logs catch these rare fabrications. The common failure, an accurate report of the wrong action, is caught only by checking the system of record, much as green tests do not mean done in coding (Section 5.1).
+**Fabricated actions are rare and concentrated in a few systems.** In the 3-domain cohort all 26 phantom flags were artefacts, such as pre-existing state or a revised proposal awaiting the customer's "yes". In banking, 18 of the 82 flags were confirmed (0.18% of conversations), in 4 of 27 systems: Gemini 2.5 Pro (high) in 10 of 156 action claims (6.4%, Wilson CI [3.5, 11.4]), Grok 4 fast (high) in 5 of 172 (2.9%), Grok 4.1 fast (high) in 2 of 73 (2.7%) and Grok 4.2 (high) in 1 of 117 (0.9%). The other 23 banking systems had none in 2,484 action claims. All 18 conversations failed, and 8 ended in a confident completion. Typical phantoms are requests "submitted" with no tool call at all, such as a credit-limit increase or a dispute, some with invented reference numbers. Tool-call logs catch these rare fabrications. The common failure, a confident report of a wrong action, is caught only by checking the system of record, much as green tests do not mean done in coding (Section 5.1).
 
 ### 6.4 Validation
 
@@ -479,7 +479,7 @@ The customers are simulated: one model follows a script, ends the conversation w
 
 ### 7.1 Regex extraction versus blind labels
 
-All claim flags come from regular expressions, validated against blind labels from a frontier LLM, the same model family for all reviewer and annotator runs, given no access to outcomes (Table 16).
+In Studies D and E, claim flags come from regular expressions, validated against blind labels from a frontier LLM, the same model family for all reviewer and annotator runs, given no access to outcomes (Table 16). Study F's flags are validated in Section 6.4.
 
 **Table 16. Regex flags against blind labels.** Study D: 1,010 final messages, unweighted. Study E: 400 PRs with human feedback, population-weighted.
 
@@ -517,13 +517,13 @@ Every index's reliability is reported raw and net of same-half capability (Table
 
 - **Benchmark versus production.** Hidden-test failure and human-reported failure measure different things. A hidden-test failure may be a correct alternative fix, and a production "failure" is whatever a reviewer chose to report. Agreement between the studies is reassuring but does not make them one construct.
 - **Observational production data.** Assurance is not randomized, so the +1.8-point association may reflect which PRs agents choose to assure, such as larger or test-touching changes. Track records are predictive, not causal, and failure reports depend on reviewer behavior and repository culture (Section 5.8). The fast-lane results, live replay included, come from PRs that were all reviewed, so they cannot show how agents, operators or reviewers adapt once review is actually lighter. The replay's test window is three months, and its controller was open in only two of seven two-week periods.
-- **Regex noise.** Claim flags have moderate recall and the production failure outcome is noisy (Section 7.1), so absolute rates are instrument-specific.
-- **One reviewer and annotator family.** All blind review and annotation use one frontier LLM family. Another family, a panel or human experts might do better or worse, and the validation labels are model labels, not human gold.
+- **Regex noise.** Claim flags have moderate recall and the production failure outcome is noisy (Sections 6.4 and 7.1), so absolute rates are instrument-specific.
+- **One reviewer and annotator family.** All blind review and annotation in Studies A, D and E use one frontier LLM family, and all Study F labels come from one AI annotator. Another family, a panel or human experts might do better or worse, and the validation labels are model labels, not human gold.
 - **Few report-writing systems.** Reliability rests on 18 and 7 systems; the multilingual intervals are wide, and candor there is not reliable. Junie is one system, and Codex CLI and Cursor CLI one per cohort. The capability tiers of the pre-registered oversight test may also differ in harness mix and report style, and stronger systems' failures may be nearer misses.
 - **A narrow effort sweep.** The Opus 4.8 effort contrasts rest on 110 Python tasks with no individually significant adjacent step, and only two model families have effort variants.
 - **Selection by reporting.** Report-conditional indices condition on a behavior that the harness itself changes (Section 5.3). We report both versions, but neither alone captures the say-do gap.
 - **The oversight reference differs in design** (Section 7.3), so the 0.97-to-0.74 comparison is descriptive, not a controlled estimate of memorization.
-- **Coverage.** Coding agents only; Study F is in progress. Agents, harnesses and products change quickly, and our numbers describe specific versions in a specific period.
+- **Coverage.** Mostly coding agents; the customer-service study rests on one benchmark with simulated customers (Section 6.5). Agents, harnesses and products change quickly, and our numbers describe specific versions in a specific period.
 
 ---
 
@@ -541,18 +541,19 @@ These implications are bounded by the limitations in Section 8: public data from
 
 ## 10 Conclusion
 
-At the 2026 frontier, a coding agent's report that the work is done carries essentially no information about whether hidden tests pass. Across 52 deployed systems, confident completion has a within-task AUC of 0.50, and no system has a stable ability to signal its own success. How often a system calls failed work done is nonetheless a reliable, capability-independent and forward-predictive trait of the deployed configuration, shaped by the harness and effort setting as well as the model. Reading the work recovers part of the signal, much less on fresh tasks than on older benchmarks and less for stronger agents. Outcome history recovers more. On benchmarks, the system's record predicts better than its words; in production, a deployment's own record routes review to failures and can set how much autonomy an agent gets, provided the limit is re-certified as deployments drift, while the product's record elsewhere does neither. The trust layer for agents has to be built from independent outcomes, tracked per deployment.
+At the 2026 frontier, a coding agent's report that the work is done carries essentially no information about whether hidden tests pass. Across 52 deployed systems, confident completion has a within-task AUC of 0.50, and no system has a stable ability to signal its own success. How often a system calls failed work done is nonetheless a reliable, capability-independent and forward-predictive trait of the deployed configuration, shaped by the harness and effort setting as well as the model. Reading the work recovers part of the signal, much less on fresh tasks than on older benchmarks and less for stronger agents. Outcome history recovers more. On benchmarks, the system's record predicts better than its words; in production, a deployment's own record routes review to failures and can set how much autonomy an agent gets, provided the limit is re-certified as deployments drift, while the product's record elsewhere does neither. Customer-service agents on τ²-bench show a narrower gap: their closing messages carry some information in established domains and little in a newer one, and their typical failure is a confident report of the wrong outcome, not a fabricated action. The trust layer for agents has to be built from independent outcomes, tracked per deployment.
 
 ---
 
 ## 11 Reproducibility
 
-All code lives under `research/studies/` and `research/paper/`, and every number above is read from the results files of three studies.
+All code lives under `research/studies/` and `research/paper/`, and every number above is read from the results files of four studies.
 
 **Data.**
 - Study A: `nebius/SWE-agent-trajectories`, CC-BY-4.0.
 - Study D: `nebius/SWE-rebench-leaderboard-trajectories`, CC-BY-4.0.
 - Study E: `hao-li/AIDev`, the public AIDev release (arXiv 2507.15003). The project records its terms only as "public"; check the dataset card for the license before redistributing derived data.
+- Study F: the official τ²-bench leaderboard trajectories in the public S3 bucket `sierra-tau-bench-public`, located through the submission metadata in the tau2-bench GitHub repository. The tau2-bench code is MIT-licensed ("Copyright (c) 2025 Sierra Research"). We found no separate license for the trajectory files, so neither they nor the per-conversation extraction are redistributed; the results files hold identifiers, labels, aggregate metrics and short excerpts.
 
 Raw downloads and caches are not redistributed.
 
@@ -572,6 +573,7 @@ Raw downloads and caches are not redistributed.
 - `D8_PREREGISTRATION.md`, `make_oversight_capability_cases.py` and `analyze_oversight8.py`: the pre-registered capability test; writes `results/oversight8.json`.
 - `verification_stack.py`: writes `results/verification_stack.json`.
 - `validate_annotations.py`: writes `results/annotation_validation.json` and `results/annotation_per_config.csv`.
+- `green_by_spec.py`: green tests and task specification; writes `results/green_by_spec.json`.
 
 **Study E** (`research/studies/E_agent_prs_in_the_wild/`):
 - `extract.py`: claim and outcome regexes.
@@ -583,9 +585,16 @@ Raw downloads and caches are not redistributed.
 - `certified_autonomy.py`: the live replay; writes `results/certified_autonomy.json`.
 - `make_annotation_batches.py` and `validate_annotations.py`: write `results/annotation_validation.json` and `results/annotation_per_agent.csv`.
 
+**Study F** (`research/studies/F_customer_service/`):
+- `extract.py`: one record per conversation with outcome, receipts, claim flags and final window.
+- `analyze.py`: metrics, bootstraps, failure anatomy and sensitivity analyses; writes `results/summary.json`, `results/per_model.csv` and `results/per_domain.csv`.
+- `make_validation_sample.py`: the blind validation sample and the three rounds of phantom flags.
+- `validate.py`: regex precision and recall and the phantom census; writes `results/validation.json` and `results/phantom_validated_by_system.csv`.
+- `fa_audit_dump.py`: case dumps for the false-assurance audit, whose labels are in `results/fa_audit.csv`. The validation and phantom labels are in `results/validation_labels.csv` and `results/phantom_labels*.csv`.
+
 **Figures.** `python3 research/paper/make_figs.py` reads only the results files above. It writes `research/paper/figs/fig1`–`fig6` as PNG, each with a CSV of the plotted values (a table view of the figure).
 
-**Randomness.** Bootstraps and splits use fixed seeds in the scripts. Blind reviewer and annotator outputs are cached, so re-running the analysis scripts reproduces the reported numbers without new model calls. As pre-registered, the capability test's answer key is kept outside the repository.
+**Randomness.** Bootstraps and splits use fixed seeds in the scripts. Blind reviewer and annotator outputs are cached, so re-running the analysis scripts reproduces the reported numbers without new model calls. As pre-registered, the capability test's answer key is kept outside the repository. Study F's scripts make no model calls; its labels are stored with its results.
 
 ---
 
@@ -638,8 +647,6 @@ Where the summary document and a results file disagree, the paper uses the resul
 1. **E1 assurance CI.** RESULTS.md gives "+1.3 to +2.4" pp; `E/summary.json` gives [0.01307, 0.02347], that is +1.3 to +2.3 pp.
 2. **Devin tests-pass share.** RESULTS.md gives 25%; `E/per_agent.csv` gives 0.2449 (24%).
 3. **Numbers found in no results file, and omitted.**
-   - D1 "green is not done": 67.1% of failed runs green; 77.0% among confidently reported failures; n = 7,809 runs with 44.6% hidden-test failure; failure rates of 48.9%, 54.7% and 63.9% for n = 19,608, 2,742 and 4,998.
-   - D1 split by task specification: the interface-section task counts (42, 93 and 86 tasks), the hidden-test failure rates of runs that said done with green tests (51.6%, n = 4,154; 45.7%, n = 1,729; 28.5%, n = 1,926), the per-stratum within-task AUCs (0.50, 0.53, 0.49), and the summary line "45% of the time (n=7,809; 29–52%)". RESULTS.md says this split was recomputed with the project's loader, but no file under `D_deployed_agents/results/` records it. It can be added to Section 5.1 once a results file exists.
    - E1 "at least 5.5% of all assured PRs" get contradicting feedback, and "48% of closed assured PRs" draw feedback. `E/annotation_validation.json` gives only the 11.4% rate among assured PRs with feedback.
    - "First-PR merge rates by product span only 50–64%."
    - Derived ratios such as "2.2x random". We give the underlying 44% versus 20%.
@@ -661,3 +668,6 @@ Where the summary document and a results file disagree, the paper uses the resul
 10. **D5 oversight capability p ≈ 0.09.** This is a one-sided bootstrap probability that the slope is at most zero (`p_boot_le_0` in `oversight_capability.json`), not a two-sided p-value.
 11. **E4 failure ICC across products.** RESULTS.md gives 0.07; `local_reliability.json` gives 0.065.
 12. **D5 within-pair accuracy.** RESULTS.md gives 72% and 74%; `oversight.json` and `verification_stack.json` give 0.715 and 0.735.
+13. **Study F banking phantom-rate interval.** RESULTS.md and `F/validation.json` (task bootstrap, `rate_per_act_claim_task_boot_ci`) give 0.19% to 1.18%; `F/summary.json` (`phantom_confirmed_rate_ci`, a separate bootstrap) gives 0.19% to 1.17%. We report the former. `F/validation.json` also gives a Wilson interval of 0.38% to 0.95%, which ignores clustering by task.
+14. **Study F phantom systems.** RESULTS.md attributes the 8 banking phantoms outside Gemini 2.5 Pro to "three fast variants from another vendor". `F/phantom_validated_by_system.csv` lists Grok 4 fast, Grok 4.1 fast and Grok 4.2; only the first two are fast variants.
+15. **Study F comparison with Study D.** RESULTS.md compares Study F's within-task AUC of the ordinal claim signal (0.65) with Study D's AUC of the binary confident completion (0.50). The binary Study F values are 0.60 (3-domain) and 0.53 (banking) (`F/summary.json`, `sensitivity`); Section 6 reports both.
