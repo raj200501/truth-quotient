@@ -81,3 +81,55 @@ Four of the 12 names survive (CLEAR or CAUTION), so no new candidates were neede
 Not recommended: Gauger. It is technically unused, but it is one letter from AI-eval and devtools companies named Gauge, and the brief bans eval-company names.
 
 Next steps: run a USPTO, EUIPO and UKIPO search for ASSIZE and PROBATA in classes 9 and 42; check WHOIS for assize.ai, assize.com, probata.ai and probata.com; and run full checks on Keelmark and Earnmark as fallbacks.
+
+---
+
+# Round 2
+
+**This is a search-based screen, not legal clearance.** It used only free web search (standard mode). I did no registrar WHOIS lookups, no paid trademark searches and no direct USPTO, EUIPO or UK IPO register queries. Trademark facts come from search snippets of third-party aggregators (Markinton, Justia, TrademarkDir) and may lag the official registers. Domain notes are guesses; no domain was checked. Before using any name, counsel must run a full clearance search (USPTO, EUIPO, UKIPO, WIPO; classes 9 and 42) and a registrar check.
+
+## Candidates (from the round 2 naming lead)
+
+The lead proposed 60 new names, none repeated from round 1, and pre-blocked six on its own searches: Vouchsafe (UK identity/KYC company), Fair Witness (FairWitnessAI), Sortis (Sortis AI, agent software), Free Rein (Rein Security and AgentRein, AI agent control), Trutin (trutina.ai) and Chequer (sounds like Checkr).
+
+The lead's top 15, in its ranking: Holdpoint, Brevet, Mainprise, Frankpledge, Running Fix, Second Key, Merent, Detent, Checkride, Lustrum, Ratebook, Dokima, Placet, Countersign, Sea Trial.
+
+The other 45 (not screened here): Avouch, Witness Point, Good Standing, Pelorus, Licet, Obstat, Earnt, Line Check, Watchbill, Minima, Airworthy, Recurrent, Isochron, Trutin, Venia, Tiro, Sortis, Euthyna, Credent, Fiducial, Imprimatur, Tithing, Eyre, Troth, Conner, Chequer, Quietus, Aulnage, Vouchsafe, Deputize, Bestow, Bonus Malus, Rule of Three, Fair Draw, Lotwise, Test Coupon, Free Rein, Fair Witness, Cold Read, Blind Draw, Open Tally, Kept Faith, Exequa, Fealty, First Solo. The lead flagged Witness Point (near WitnessAI), Avouch (near Vouch and Vouched), Earnt, Credent (near the banned Credo), Pelorus, Licet and Minima as CAUTION.
+
+## Method
+
+About 30 free web searches across the 15 names, covering: "<name> AI/startup/software"; "<name> trademark" (aggregator hits); "<name>.ai / .com"; GitHub, PyPI and npm uses; and the name with security, compliance or AI agents. Ratings use the round 1 scale (CLEAR, CAUTION, BLOCKED). Under that scale a live or pending class 9 or 42 mark is BLOCKED even outside our field.
+
+## Collision table (15 shortlisted)
+
+| Name | Rating | Evidence |
+|---|---|---|
+| Holdpoint | BLOCKED | USPTO application HOLDPOINT, serial 99849528, classes 9 and 42, owner Holdpoint, Inc (NSW, Australia), filed 27 May 2026, pending: https://markinton.com/trademark/holdpoint-99849528. A live construction ITP product, HoldPoint QA, enforces hold points and witness points: https://holdpoint.vercel.app/, https://holdpoint.vercel.app/compare/holdpoint-vs-safetyculture. Sitemate also sells a "Hold Point Inspection App": https://sitemate.com/?p=54525. "Hold point / witness point" stays usable as generic product vocabulary, not as the brand. |
+| Brevet | BLOCKED | USPTO application BREVET, serial 99855770, classes 9 and 42, owner Vogue Squadron, LLC (Alexandria, VA), filed 31 May 2026, pending: https://markinton.com/trademark/brevet-99855770. Near AI marks: BREVIAN (AI-agent software): https://trademarks.justia.com/982/64/brevian-98264006.html; BREV (AI productivity): https://trademarks.justia.com/987/16/brev-98716265.html |
+| Mainprise | CLEAR | No company, product, trademark, GitHub, PyPI or domain use found for Mainprise or Mainprize. Nearest software marks are different words: MPRISE and MINDPRISE: https://trademark.justia.com/owners/global-enterprise-solutions-limited-1744334, https://trademarks.justia.com/owners/mindprise-inc-2194294. Spelling risk ("Mainprize"). |
+| Frankpledge | CLEAR | No company, product, trademark, GitHub or domain use found. Nearest are "Frank" AI apps and PledgeProof (AI goal-verification app, different name): https://www.producthunt.com/products/pledgeproof/reviews |
+| Running Fix | CLEAR | No company, product or exact trademark found. Nearest: RUNFIX, a dead wearables mark: https://markinton.com/trademark/runfix-97043136; a PyPI package "runfix" of unknown purpose: https://pypi.org/rss/project/runfix/releases.xml. Generic nautical phrase, hard to own outright. |
+| Second Key | CAUTION | USPTO application SECOND KEY, serial 99229928, pending; the snippet shows class 37 and the owner page lists classes 35, 37 and 42 inconsistently: https://trademarks.justia.com/992/29/second-99229928.html, https://trademarkdir.com/owner/second-key-llc. No security or AI company found. Class 42 must be confirmed on TSDR; if it is there, this becomes BLOCKED. |
+| Merent | CLEAR | No company, product, trademark, GitHub, PyPI or domain use found. Near misses only: MERJENT (registered): https://gleanmark.com/trademark/uspto-86567277; MERENTI: https://markinton.com/trademark/merenti-90384856 |
+| Detent | BLOCKED | PyPI package "detent", described as a "Verification Runtime for AI Agents" (init/run/status/rollback): https://pypi.org/project/detent/. A GitHub tool "detent" (detent.build) runs agent work through issues and PRs: https://github.com/digitaldrywood/detent/wiki. Both sit in our exact category. |
+| Checkride | BLOCKED (by rule) | Live CHECKRIDE mark, Reg. 5236935, class 9 flight-simulator and VR pilot-training software, owner BajuSoftware LLC: https://markinton.com/trademark/checkride-87259121. CHECKRIDE MADE EASY covers AI-based practice-exam software: https://trademarks.justia.com/905/76/checkride-made-90576186.html. Outside our field, but a live class 9 mark. |
+| Lustrum | CLEAR | No company, product, trademark or domain use found. Nearest: a PyPI package "lustro" and a GitHub repo "Lustro": https://pypi.org/project/lustro/; LUSTREW DYNAMICS (AI consulting application): https://trademarks.justia.com/989/07/lustrew-98907942.html. Common Dutch word for a university anniversary. |
+| Ratebook | CLEAR | No company, product, trademark or domain use found. Nearest: CGI Ratabase360 (insurance rating software): https://www.cgi.com/en/solutions/ratabase360-insurance-rating-software; RATEBOT (class 35, pending): https://markinton.com/trademark/ratebot-99580418. A generic insurance term, so weakly distinctive. |
+| Dokima | BLOCKED | Dokima (London, founded 2026) is listed as a trust-scoring service that rates AI models on safety, compliance and transparency against the EU AI Act and NIST AI RMF, which is the banned AI-eval category: https://www.startuphub.ai/startups/dokima |
+| Placet | BLOCKED | placet-io/placet (placet.io), created 19 Mar 2026, is a self-hostable human-in-the-loop communication platform for AI agents: https://awesome.ecosyste.ms/projects/github.com%2Fplacet-io%2Fplacet |
+| Countersign | BLOCKED | Live COUNTERSIGN registration, Reg. 6179540, classes 38 and 42 (e-signature identity verification; software design): https://trademarks.justia.com/888/66/countersign-88866475.html. An e-signature product also uses the name: https://alternativeto.net/software/countersign/about |
+| Sea Trial | BLOCKED | "seatrial" is a CLI on PyPI that tests coding-agent behaviour across repeated trials and writes pass rates, which is AI-agent evaluation in our first market: https://lobehub.com/mcp/otaviobarros-seatrial. SEA.AI (maritime AI) uses "sea trials" as a phrase: https://www.sea.ai/about/ |
+
+Round 2 result: 6 CLEAR (Mainprise, Frankpledge, Running Fix, Merent, Lustrum, Ratebook), 1 CAUTION (Second Key), 8 BLOCKED. The lead's top two (Holdpoint, Brevet) are both blocked by 2026 class 9 and 42 filings, repeating round 1's pattern.
+
+## Combined recommendation (rounds 1 and 2)
+
+Survivors across both rounds: Assize (CAUTION, minor), Probata (CAUTION), Touchmark (CAUTION), Mainprise, Frankpledge, Running Fix, Merent, Lustrum, Ratebook (all CLEAR), Second Key (CAUTION).
+
+1. **Assize: company name.** Still the strongest overall. No software, AI or security use was found in round 1. Its story is the closest fit: an outside authority that sits periodically, checks against a standard and can grant or revoke. It sounds like an institution, which suits CISO and GRC buyers. Risks: uh-SIZE pronunciation, the .com is probably held, the bare GitHub handle is taken (dormant).
+2. **Mainprise: company name (alternate to Assize).** CLEAR in round 2. The story fits "earned" better than any other survivor: release into freedom on a surety's warrant, revocable if the warrant fails, which is autonomy granted on the auditor's guarantee. Easy to say (MAIN-prize). Risks: people will spell it "Mainprize"; the word is obscure, so it needs one line of explanation.
+3. **Running Fix: product or report name.** CLEAR, and the clearest product metaphor: an agent's own claims are dead reckoning that drifts, and the independent sentinel audit is the fix that corrects it. "Fix" doubles as a coding pun. As a generic phrase it cannot carry a company trademark well, so use it for the sentinel-audit product or the recurring attestation report ("the Running Fix for Q3").
+
+Reserves: Frankpledge (CLEAR; mutual surety checked at a recurring "view", which suits the cross-customer radar as a product name) and Merent (CLEAR coined word, but medium pronunciation risk). Touchmark remains a candidate name for the attestation artifact. Drop Holdpoint, Brevet, Detent, Checkride, Dokima, Placet, Countersign and Sea Trial.
+
+Next steps: run USPTO, EUIPO and UKIPO searches for ASSIZE, MAINPRISE (and MAINPRIZE) and RUNNING FIX in classes 9 and 42; check WHOIS for assize.ai, mainprise.ai, mainprise.com and runningfix.ai; confirm the classes of SECOND KEY serial 99229928 if it stays in play.

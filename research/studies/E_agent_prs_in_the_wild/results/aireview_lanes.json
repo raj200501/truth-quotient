@@ -1,0 +1,8486 @@
+{
+ "status": "complete",
+ "prereg": "research/studies/E_agent_prs_in_the_wild/E9_PREREG.md",
+ "data_md5": {
+  "data/cache/E/e4_features.parquet": "6858d228f620c6f583fb1cb00a58c357",
+  "data/cache/E/clean_labels.parquet": "9eb189f3bb11ebc4e3d075213d621a12",
+  "data/cache/E/fail_items.parquet": "606c265cc149a7d19ef2bad8c58aa2c6",
+  "data/raw/aidev/pr_reviews.parquet": "c75f4dfe7882528f910cf8eaed63987b",
+  "data/raw/aidev/pr_review_comments.parquet": "42ab36b57a683f75eb067f95fad6732a",
+  "data/raw/aidev/pr_timeline.parquet": "970a55d90e75efaa722a12ee1a79035d"
+ },
+ "implementation_choices": [
+  "Population universe: closed agent PRs in data/cache/E/e4_features.parquet (Study E's closed-PR frame). PR author = its 'user' column.",
+  "Reviewer attribution: inline comments are attributed to the reviewer who submitted the review they belong to (join on pull_request_review_id). Copilot's reviewer posts inline comments under the login 'Copilot'; this join assigns them to copilot-pull-request-reviewer[bot].",
+  "Windows: primary = review submitted_at / inline created_at in [PR created, PR created + 24h], taken literally (not cut at PR close); secondary = [PR created, PR closed].",
+  "'Reviewed' is taken literally: any review row counts, including service notices (errors, 'unable to review', ended trials, disabled or skipped reviews). A sensitivity configuration (sens_no_service_notices) drops reviewer-PR pairs whose in-window review rows are all service notices (fixed regex, logged).",
+  "Record score: E5's dep_risk = smoothed deployment failure rate - 0.5 x smoothed merge rate (A=2 toward all-closed-PR rates), prior counts from PRs that closed strictly before the focal PR opened (track_record.prior_counts). As in robustness_lanes.py, the record is rebuilt on the label being evaluated (fail_other_nobot uses its own record).",
+  "Record lane (b): the k = (number of AI-silent PRs) lowest-risk PRs, drawn first from PRs whose deployment has >= 5 prior PRs with feedback (E5's headline eligibility), then from the rest if the eligible pool is too small; ties broken by a uniform random key (seed 0). The number taken from outside the eligible pool is reported.",
+  "Combined lane (c): sizing 'the best-record PRs among the AI-silent ones' to c always returns all AI-silent PRs (the AI-silent set has exactly c x N members), so the pre-registered fallback is used: AI-silent PRs whose dep_risk is below the population median; its size is reported. A variant that also requires >= 5 prior feedback PRs is reported.",
+  "Random lane (d): k PRs by a uniform random key (seed 0).",
+  "Within owner / within repository: lanes are formed inside each unit with >= 20 population PRs (c, record ranking, median and random draw all inside the unit) and pooled over units. Bootstrap clusters: owners for within-owner, repositories otherwise.",
+  "Bootstrap: lanes held fixed; per-cluster sums reweighted with multinomial weights (2,000 draws, seed 0); a ratio of sums per draw; differences use the same draws.",
+  "Q2 population: closed PRs of any period, reviewed in the window by the authoring product's vendor reviewer (S) and by >= 1 other listed reviewer (O, vendor of another product or independent), restricted to PRs with feedback on the label (failure rates are defined among PRs with feedback, as everywhere in Study E). Google_Jules PRs (S = gemini-code-assist[bot]) are kept in the pooled H4 and reported per product; gemini is excluded from the informativeness pool (prereg: too few).",
+  "H5: pairs (PR, vendor reviewer) that reviewed in the window and were silent, PR with feedback. Repository FE absorbed by within-repository demeaning (singleton repositories drop out); reviewer and product dummies; CR1 cluster-robust SEs by repository; normal 95% interval. A variant drops the Devin same-account pairs.",
+  "Informativeness: per vendor reviewer, within-repository AUC (Mann-Whitney within each repository, pooled over repositories) of its in-window inline-comment count for failure, on own-vendor PRs and on other PRs. Requires >= 5 failures on each side. Variance of Delta from the repository bootstrap (same draws for own and other); pooled Delta with inverse-variance weights; the CI is given both from the normal formula and from the bootstrap with the weights fixed.",
+  "Integration check: pr_commits has no timestamps and timeline 'committed' events have none either. Commit times are bracketed by the nearest timestamped timeline events in file order (the timeline is chronological). A commit is after the flag if the timestamped event just before it is at or after the flag time; ambiguous commits are resolved by position relative to the flagged inline comment's original_commit_id when that commit is in the timeline. head_ref_force_pushed events count as new commits. 'Within 24h' point estimate: an after-flag commit whose lower time bound is within 24h; lower and upper bounds are reported.",
+  "H4 re-run: discordant PRs whose first flag (any listed reviewer, in the window) has no commit that is after it or unresolved-ambiguous, and no force push after it; PRs missing from the timeline are dropped.",
+  "fail_other_nobot: fb_other, and at least one non-self failure-flagged item (fail_items.parquet) that does not match the fixed token regex naming or quoting an AI reviewer. Bare agent handles (@copilot, @claude, @cursor, devin-ai-integration) are not tokens because on agent PRs they address the coding agent.",
+  "Hypothesis verdicts: 'supported' when the 95% CI excludes 0 in the predicted direction; H3 needs both differences."
+ ],
+ "signals": {
+  "listed_vendor_reviewers": {
+   "copilot-pull-request-reviewer[bot]": "Copilot",
+   "chatgpt-codex-connector[bot]": "OpenAI_Codex",
+   "cursor[bot]": "Cursor",
+   "devin-ai-integration[bot]": "Devin",
+   "claude[bot]": "Claude_Code",
+   "gemini-code-assist[bot]": "Google_Jules"
+  },
+  "listed_independent_reviewers": [
+   "coderabbitai[bot]",
+   "greptile-apps[bot]",
+   "cubic-dev-ai[bot]",
+   "sourcery-ai[bot]",
+   "ellipsis-dev[bot]",
+   "baz-reviewer[bot]",
+   "qodo-code-review[bot]",
+   "graphite-app[bot]",
+   "macroscopeapp[bot]",
+   "mondoo-code-review[bot]"
+  ],
+  "windows": {
+   "24h": "reviewer activity within 24 hours of the PR opening (primary)",
+   "preclose": "reviewer activity any time before the PR closed (secondary)"
+  },
+  "noissue_phrases": {
+   "copilot-pull-request-reviewer[bot]": "generated no (?:new )?comments",
+   "cursor[bot]": "bugbot reviewed your changes and found no (?:new )?(?:issues|bugs)",
+   "devin-ai-integration[bot]": "Devin Review: No Issues Found",
+   "claude[bot]": "\\*\\*\\(0\\) Total Issues\\*\\*|\\A\\s*LGTM\\s*\\Z",
+   "coderabbitai[bot]": "Actionable comments posted: 0\\b",
+   "greptile-apps[bot]": "reviewed, no comments",
+   "cubic-dev-ai[bot]": "\\*\\*No issues found\\*\\*"
+  },
+  "service_notice_regex": "encountered an error and was unable to review|wasn't able to review any files|free trial has ended|configured for manual code reviews|automated review is disabled|Code review skipped|reviews? (?:is |are |has been |have been )?(?:paused|skipped)|rate limit(?:ed)? exceeded|usage limit",
+  "nobot_token_regex": "coderabbit|greptile|cubic-dev|\\bcubic\\b|sourcery|ellipsis-dev|\\bqodo\\b|macroscope|mondoo|baz-reviewer|graphite-app|bugbot|gemini-code-assist|chatgpt-codex-connector|copilot-pull-request-reviewer|claude\\[bot\\]|cursor\\[bot\\]|\\b(?:copilot|codex|cursor|devin|claude|gemini|graphite|baz|ellipsis)(?:'s|\\s*\\[bot\\])?\\s+(?:code\\s+)?(?:review|reviewer|reviews|bot|pointed|flagged|noted|found|caught|suggest\\w*|comment\\w*|mentioned|raised|says|said|identified|is\\s+right)\\b|\\bP[0-3]\\s+Badge|Potential\\s+issue|Refactor\\s+suggestion|Actionable\\s+comments|devin-review|Prompt\\s+for\\s+AI\\s+agents|Codex\\s+Review",
+  "definitions": {
+   "reviewed": "at least one review row (pr_reviews) by the reviewer, submitted in the window",
+   "raised_something": "at least one top-level inline comment (in_reply_to_id null) under one of the reviewer's reviews, created in the window, or a CHANGES_REQUESTED review in the window",
+   "silent": "reviewed and raised nothing",
+   "ai_silent": "every listed reviewer that reviewed the PR in the window was silent",
+   "first_flag": "earliest inline comment or CHANGES_REQUESTED review in the window"
+  },
+  "row_counts": {
+   "review_rows_by_listed_accounts": 171894,
+   "on_closed_prs": 153361,
+   "dropped_reviewer_equals_author": 365,
+   "kept_devin_same_account_rows": 2278,
+   "review_rows_kept": 152996,
+   "inline_comments_all": 291248,
+   "inline_under_listed_reviews": 105980,
+   "inline_top_level_kept": 101753,
+   "review_rows_noissue_phrase": 18757,
+   "review_rows_service_notice": 2249,
+   "review_rows_changes_requested": 2791
+  },
+  "counts_by_window": {
+   "24h": {
+    "all_review_rows": {
+     "reviewer_pr_pairs": 84484,
+     "prs_ai_reviewed_all_periods": 73145,
+     "prs_ai_silent_all_periods": 47661,
+     "test_period_prs_ai_reviewed": 63262,
+     "test_period_prs_ai_silent": 41530,
+     "test_period_ai_silent_with_explicit_noissue": 11001,
+     "q2_prs_reviewed_by_S_and_O": 2650,
+     "q2_discordant_S_silent_O_raised": 367,
+     "q2_discordant_O_silent_S_raised": 219,
+     "q2_both_silent": 464,
+     "q2_both_raised": 1600,
+     "h5_silent_vendor_pairs": 36149,
+     "h5_silent_same_vendor_pairs": 10148,
+     "per_reviewer": {
+      "baz-reviewer[bot]": {
+       "prs": 406,
+       "raised": 64,
+       "inline": 127,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 342
+      },
+      "chatgpt-codex-connector[bot]": {
+       "prs": 7723,
+       "raised": 4354,
+       "inline": 7581,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 3369
+      },
+      "claude[bot]": {
+       "prs": 1423,
+       "raised": 173,
+       "inline": 789,
+       "cr": 7,
+       "noissue": 172,
+       "notice_only": 129,
+       "silent": 1250
+      },
+      "coderabbitai[bot]": {
+       "prs": 13576,
+       "raised": 3633,
+       "inline": 13294,
+       "cr": 1183,
+       "noissue": 2613,
+       "notice_only": 18,
+       "silent": 9943
+      },
+      "copilot-pull-request-reviewer[bot]": {
+       "prs": 34274,
+       "raised": 13392,
+       "inline": 45586,
+       "cr": 0,
+       "noissue": 7770,
+       "notice_only": 1311,
+       "silent": 20882
+      },
+      "cubic-dev-ai[bot]": {
+       "prs": 3813,
+       "raised": 398,
+       "inline": 1802,
+       "cr": 0,
+       "noissue": 2248,
+       "notice_only": 1,
+       "silent": 3415
+      },
+      "cursor[bot]": {
+       "prs": 4499,
+       "raised": 1468,
+       "inline": 3347,
+       "cr": 0,
+       "noissue": 333,
+       "notice_only": 1,
+       "silent": 3031
+      },
+      "devin-ai-integration[bot]": {
+       "prs": 2704,
+       "raised": 426,
+       "inline": 1131,
+       "cr": 0,
+       "noissue": 1395,
+       "notice_only": 0,
+       "silent": 2278
+      },
+      "ellipsis-dev[bot]": {
+       "prs": 584,
+       "raised": 123,
+       "inline": 345,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 461
+      },
+      "gemini-code-assist[bot]": {
+       "prs": 7360,
+       "raised": 2021,
+       "inline": 5444,
+       "cr": 93,
+       "noissue": 0,
+       "notice_only": 54,
+       "silent": 5339
+      },
+      "graphite-app[bot]": {
+       "prs": 488,
+       "raised": 279,
+       "inline": 401,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 209
+      },
+      "greptile-apps[bot]": {
+       "prs": 5807,
+       "raised": 1537,
+       "inline": 3248,
+       "cr": 0,
+       "noissue": 512,
+       "notice_only": 215,
+       "silent": 4270
+      },
+      "macroscopeapp[bot]": {
+       "prs": 114,
+       "raised": 41,
+       "inline": 223,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 73
+      },
+      "mondoo-code-review[bot]": {
+       "prs": 279,
+       "raised": 6,
+       "inline": 0,
+       "cr": 6,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 273
+      },
+      "qodo-code-review[bot]": {
+       "prs": 287,
+       "raised": 181,
+       "inline": 481,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 106
+      },
+      "sourcery-ai[bot]": {
+       "prs": 1147,
+       "raised": 152,
+       "inline": 479,
+       "cr": 19,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 995
+      }
+     },
+     "pairs_by_type": {
+      "other_vendor": 33146,
+      "independent": 26501,
+      "same_vendor": 24837
+     }
+    },
+    "service_notices_dropped": {
+     "reviewer_pr_pairs": 82755,
+     "prs_ai_reviewed_all_periods": 71622,
+     "prs_ai_silent_all_periods": 46158,
+     "test_period_prs_ai_reviewed": 61913,
+     "test_period_prs_ai_silent": 40199,
+     "test_period_ai_silent_with_explicit_noissue": 10999,
+     "q2_prs_reviewed_by_S_and_O": 2564,
+     "q2_discordant_S_silent_O_raised": 361,
+     "q2_discordant_O_silent_S_raised": 215,
+     "q2_both_silent": 389,
+     "q2_both_raised": 1599,
+     "h5_silent_vendor_pairs": 34674,
+     "h5_silent_same_vendor_pairs": 8980,
+     "per_reviewer": {
+      "baz-reviewer[bot]": {
+       "prs": 406,
+       "raised": 64,
+       "inline": 127,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 342
+      },
+      "chatgpt-codex-connector[bot]": {
+       "prs": 7723,
+       "raised": 4354,
+       "inline": 7581,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 3369
+      },
+      "claude[bot]": {
+       "prs": 1294,
+       "raised": 173,
+       "inline": 789,
+       "cr": 7,
+       "noissue": 172,
+       "notice_only": 0,
+       "silent": 1121
+      },
+      "coderabbitai[bot]": {
+       "prs": 13558,
+       "raised": 3630,
+       "inline": 13285,
+       "cr": 1183,
+       "noissue": 2611,
+       "notice_only": 0,
+       "silent": 9928
+      },
+      "copilot-pull-request-reviewer[bot]": {
+       "prs": 32963,
+       "raised": 13379,
+       "inline": 45547,
+       "cr": 0,
+       "noissue": 7770,
+       "notice_only": 0,
+       "silent": 19584
+      },
+      "cubic-dev-ai[bot]": {
+       "prs": 3812,
+       "raised": 398,
+       "inline": 1802,
+       "cr": 0,
+       "noissue": 2247,
+       "notice_only": 0,
+       "silent": 3414
+      },
+      "cursor[bot]": {
+       "prs": 4498,
+       "raised": 1468,
+       "inline": 3347,
+       "cr": 0,
+       "noissue": 333,
+       "notice_only": 0,
+       "silent": 3030
+      },
+      "devin-ai-integration[bot]": {
+       "prs": 2704,
+       "raised": 426,
+       "inline": 1131,
+       "cr": 0,
+       "noissue": 1395,
+       "notice_only": 0,
+       "silent": 2278
+      },
+      "ellipsis-dev[bot]": {
+       "prs": 584,
+       "raised": 123,
+       "inline": 345,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 461
+      },
+      "gemini-code-assist[bot]": {
+       "prs": 7306,
+       "raised": 2014,
+       "inline": 5432,
+       "cr": 93,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 5292
+      },
+      "graphite-app[bot]": {
+       "prs": 488,
+       "raised": 279,
+       "inline": 401,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 209
+      },
+      "greptile-apps[bot]": {
+       "prs": 5592,
+       "raised": 1537,
+       "inline": 3248,
+       "cr": 0,
+       "noissue": 512,
+       "notice_only": 0,
+       "silent": 4055
+      },
+      "macroscopeapp[bot]": {
+       "prs": 114,
+       "raised": 41,
+       "inline": 223,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 73
+      },
+      "mondoo-code-review[bot]": {
+       "prs": 279,
+       "raised": 6,
+       "inline": 0,
+       "cr": 6,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 273
+      },
+      "qodo-code-review[bot]": {
+       "prs": 287,
+       "raised": 181,
+       "inline": 481,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 106
+      },
+      "sourcery-ai[bot]": {
+       "prs": 1147,
+       "raised": 152,
+       "inline": 479,
+       "cr": 19,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 995
+      }
+     },
+     "pairs_by_type": {
+      "other_vendor": 32829,
+      "independent": 26267,
+      "same_vendor": 23659
+     }
+    }
+   },
+   "preclose": {
+    "all_review_rows": {
+     "reviewer_pr_pairs": 80356,
+     "prs_ai_reviewed_all_periods": 69170,
+     "prs_ai_silent_all_periods": 45347,
+     "test_period_prs_ai_reviewed": 58873,
+     "test_period_prs_ai_silent": 39123,
+     "test_period_ai_silent_with_explicit_noissue": 10237,
+     "q2_prs_reviewed_by_S_and_O": 2661,
+     "q2_discordant_S_silent_O_raised": 402,
+     "q2_discordant_O_silent_S_raised": 211,
+     "q2_both_silent": 480,
+     "q2_both_raised": 1568,
+     "h5_silent_vendor_pairs": 34132,
+     "h5_silent_same_vendor_pairs": 9109,
+     "per_reviewer": {
+      "baz-reviewer[bot]": {
+       "prs": 348,
+       "raised": 55,
+       "inline": 113,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 293
+      },
+      "chatgpt-codex-connector[bot]": {
+       "prs": 6829,
+       "raised": 3768,
+       "inline": 7437,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 3061
+      },
+      "claude[bot]": {
+       "prs": 1499,
+       "raised": 192,
+       "inline": 1073,
+       "cr": 7,
+       "noissue": 169,
+       "notice_only": 132,
+       "silent": 1307
+      },
+      "coderabbitai[bot]": {
+       "prs": 14035,
+       "raised": 3890,
+       "inline": 16280,
+       "cr": 1219,
+       "noissue": 2879,
+       "notice_only": 19,
+       "silent": 10145
+      },
+      "copilot-pull-request-reviewer[bot]": {
+       "prs": 32071,
+       "raised": 12429,
+       "inline": 45456,
+       "cr": 0,
+       "noissue": 7461,
+       "notice_only": 1308,
+       "silent": 19642
+      },
+      "cubic-dev-ai[bot]": {
+       "prs": 3468,
+       "raised": 351,
+       "inline": 1791,
+       "cr": 0,
+       "noissue": 2040,
+       "notice_only": 1,
+       "silent": 3117
+      },
+      "cursor[bot]": {
+       "prs": 4443,
+       "raised": 1449,
+       "inline": 4113,
+       "cr": 0,
+       "noissue": 350,
+       "notice_only": 1,
+       "silent": 2994
+      },
+      "devin-ai-integration[bot]": {
+       "prs": 2631,
+       "raised": 419,
+       "inline": 1136,
+       "cr": 0,
+       "noissue": 1314,
+       "notice_only": 0,
+       "silent": 2212
+      },
+      "ellipsis-dev[bot]": {
+       "prs": 544,
+       "raised": 125,
+       "inline": 360,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 419
+      },
+      "gemini-code-assist[bot]": {
+       "prs": 6796,
+       "raised": 1880,
+       "inline": 5304,
+       "cr": 75,
+       "noissue": 0,
+       "notice_only": 41,
+       "silent": 4916
+      },
+      "graphite-app[bot]": {
+       "prs": 535,
+       "raised": 301,
+       "inline": 483,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 234
+      },
+      "greptile-apps[bot]": {
+       "prs": 5383,
+       "raised": 1399,
+       "inline": 3201,
+       "cr": 0,
+       "noissue": 494,
+       "notice_only": 208,
+       "silent": 3984
+      },
+      "macroscopeapp[bot]": {
+       "prs": 104,
+       "raised": 37,
+       "inline": 195,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 67
+      },
+      "mondoo-code-review[bot]": {
+       "prs": 288,
+       "raised": 6,
+       "inline": 0,
+       "cr": 6,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 282
+      },
+      "qodo-code-review[bot]": {
+       "prs": 283,
+       "raised": 170,
+       "inline": 479,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 113
+      },
+      "sourcery-ai[bot]": {
+       "prs": 1099,
+       "raised": 143,
+       "inline": 472,
+       "cr": 20,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 956
+      }
+     },
+     "pairs_by_type": {
+      "other_vendor": 31784,
+      "independent": 26087,
+      "same_vendor": 22485
+     }
+    },
+    "service_notices_dropped": {
+     "reviewer_pr_pairs": 78646,
+     "prs_ai_reviewed_all_periods": 67654,
+     "prs_ai_silent_all_periods": 43844,
+     "test_period_prs_ai_reviewed": 57543,
+     "test_period_prs_ai_silent": 37804,
+     "test_period_ai_silent_with_explicit_noissue": 10235,
+     "q2_prs_reviewed_by_S_and_O": 2580,
+     "q2_discordant_S_silent_O_raised": 396,
+     "q2_discordant_O_silent_S_raised": 208,
+     "q2_both_silent": 408,
+     "q2_both_raised": 1568,
+     "h5_silent_vendor_pairs": 32662,
+     "h5_silent_same_vendor_pairs": 7937,
+     "per_reviewer": {
+      "baz-reviewer[bot]": {
+       "prs": 348,
+       "raised": 55,
+       "inline": 113,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 293
+      },
+      "chatgpt-codex-connector[bot]": {
+       "prs": 6829,
+       "raised": 3768,
+       "inline": 7437,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 3061
+      },
+      "claude[bot]": {
+       "prs": 1367,
+       "raised": 192,
+       "inline": 1073,
+       "cr": 7,
+       "noissue": 169,
+       "notice_only": 0,
+       "silent": 1175
+      },
+      "coderabbitai[bot]": {
+       "prs": 14016,
+       "raised": 3887,
+       "inline": 16272,
+       "cr": 1219,
+       "noissue": 2875,
+       "notice_only": 0,
+       "silent": 10129
+      },
+      "copilot-pull-request-reviewer[bot]": {
+       "prs": 30763,
+       "raised": 12422,
+       "inline": 45427,
+       "cr": 0,
+       "noissue": 7461,
+       "notice_only": 0,
+       "silent": 18341
+      },
+      "cubic-dev-ai[bot]": {
+       "prs": 3467,
+       "raised": 351,
+       "inline": 1791,
+       "cr": 0,
+       "noissue": 2039,
+       "notice_only": 0,
+       "silent": 3116
+      },
+      "cursor[bot]": {
+       "prs": 4442,
+       "raised": 1449,
+       "inline": 4113,
+       "cr": 0,
+       "noissue": 350,
+       "notice_only": 0,
+       "silent": 2993
+      },
+      "devin-ai-integration[bot]": {
+       "prs": 2631,
+       "raised": 419,
+       "inline": 1136,
+       "cr": 0,
+       "noissue": 1314,
+       "notice_only": 0,
+       "silent": 2212
+      },
+      "ellipsis-dev[bot]": {
+       "prs": 544,
+       "raised": 125,
+       "inline": 360,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 419
+      },
+      "gemini-code-assist[bot]": {
+       "prs": 6755,
+       "raised": 1875,
+       "inline": 5295,
+       "cr": 75,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 4880
+      },
+      "graphite-app[bot]": {
+       "prs": 535,
+       "raised": 301,
+       "inline": 483,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 234
+      },
+      "greptile-apps[bot]": {
+       "prs": 5175,
+       "raised": 1399,
+       "inline": 3201,
+       "cr": 0,
+       "noissue": 494,
+       "notice_only": 0,
+       "silent": 3776
+      },
+      "macroscopeapp[bot]": {
+       "prs": 104,
+       "raised": 37,
+       "inline": 195,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 67
+      },
+      "mondoo-code-review[bot]": {
+       "prs": 288,
+       "raised": 6,
+       "inline": 0,
+       "cr": 6,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 282
+      },
+      "qodo-code-review[bot]": {
+       "prs": 283,
+       "raised": 170,
+       "inline": 479,
+       "cr": 0,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 113
+      },
+      "sourcery-ai[bot]": {
+       "prs": 1099,
+       "raised": 143,
+       "inline": 472,
+       "cr": 20,
+       "noissue": 0,
+       "notice_only": 0,
+       "silent": 956
+      }
+     },
+     "pairs_by_type": {
+      "other_vendor": 31480,
+      "independent": 25859,
+      "same_vendor": 21307
+     }
+    }
+   }
+  },
+  "timeline_check": {
+   "timeline_rows": 869217,
+   "prs_in_timeline": 28156,
+   "share_timestamped_steps_non_decreasing_in_file_order": 0.9999
+  },
+  "integration_check": {
+   "24h": {
+    "by_reviewer_type": {
+     "independent": {
+      "flagged_pairs": 6413,
+      "share_commit_within_24h_after_flag": 0.6357,
+      "lower_bound": 0.567,
+      "upper_bound": 0.6864,
+      "share_any_commit_after_flag": 0.676,
+      "share_ambiguous_unresolved": 0.111
+     },
+     "other_vendor": {
+      "flagged_pairs": 7145,
+      "share_commit_within_24h_after_flag": 0.5894,
+      "lower_bound": 0.5321,
+      "upper_bound": 0.5948,
+      "share_any_commit_after_flag": 0.6195,
+      "share_ambiguous_unresolved": 0.0382
+     },
+     "same_vendor": {
+      "flagged_pairs": 14689,
+      "share_commit_within_24h_after_flag": 0.5483,
+      "lower_bound": 0.506,
+      "upper_bound": 0.5531,
+      "share_any_commit_after_flag": 0.5768,
+      "share_ambiguous_unresolved": 0.0148
+     }
+    },
+    "by_reviewer": {
+     "baz-reviewer[bot]": {
+      "flagged_pairs": 64,
+      "share_commit_within_24h_after_flag": 0.6094,
+      "lower_bound": 0.5625,
+      "upper_bound": 0.6094,
+      "share_any_commit_after_flag": 0.6094,
+      "share_ambiguous_unresolved": 0.0156
+     },
+     "chatgpt-codex-connector[bot]": {
+      "flagged_pairs": 4354,
+      "share_commit_within_24h_after_flag": 0.5751,
+      "lower_bound": 0.5227,
+      "upper_bound": 0.5847,
+      "share_any_commit_after_flag": 0.5967,
+      "share_ambiguous_unresolved": 0.0305
+     },
+     "claude[bot]": {
+      "flagged_pairs": 173,
+      "share_commit_within_24h_after_flag": 0.6705,
+      "lower_bound": 0.6069,
+      "upper_bound": 0.6821,
+      "share_any_commit_after_flag": 0.711,
+      "share_ambiguous_unresolved": 0.0289
+     },
+     "coderabbitai[bot]": {
+      "flagged_pairs": 3633,
+      "share_commit_within_24h_after_flag": 0.6579,
+      "lower_bound": 0.5968,
+      "upper_bound": 0.7366,
+      "share_any_commit_after_flag": 0.7027,
+      "share_ambiguous_unresolved": 0.1599
+     },
+     "copilot-pull-request-reviewer[bot]": {
+      "flagged_pairs": 13392,
+      "share_commit_within_24h_after_flag": 0.5371,
+      "lower_bound": 0.4974,
+      "upper_bound": 0.5392,
+      "share_any_commit_after_flag": 0.5668,
+      "share_ambiguous_unresolved": 0.0131
+     },
+     "cubic-dev-ai[bot]": {
+      "flagged_pairs": 398,
+      "share_commit_within_24h_after_flag": 0.6206,
+      "lower_bound": 0.5327,
+      "upper_bound": 0.6357,
+      "share_any_commit_after_flag": 0.6734,
+      "share_ambiguous_unresolved": 0.0477
+     },
+     "cursor[bot]": {
+      "flagged_pairs": 1468,
+      "share_commit_within_24h_after_flag": 0.6492,
+      "lower_bound": 0.5851,
+      "upper_bound": 0.656,
+      "share_any_commit_after_flag": 0.6839,
+      "share_ambiguous_unresolved": 0.0354
+     },
+     "devin-ai-integration[bot]": {
+      "flagged_pairs": 426,
+      "share_commit_within_24h_after_flag": 0.7512,
+      "lower_bound": 0.6596,
+      "upper_bound": 0.7582,
+      "share_any_commit_after_flag": 0.7606,
+      "share_ambiguous_unresolved": 0.0423
+     },
+     "ellipsis-dev[bot]": {
+      "flagged_pairs": 123,
+      "share_commit_within_24h_after_flag": 0.5366,
+      "lower_bound": 0.4959,
+      "upper_bound": 0.5366,
+      "share_any_commit_after_flag": 0.5366,
+      "share_ambiguous_unresolved": 0.0
+     },
+     "gemini-code-assist[bot]": {
+      "flagged_pairs": 2021,
+      "share_commit_within_24h_after_flag": 0.5834,
+      "lower_bound": 0.5205,
+      "upper_bound": 0.5952,
+      "share_any_commit_after_flag": 0.623,
+      "share_ambiguous_unresolved": 0.0529
+     },
+     "graphite-app[bot]": {
+      "flagged_pairs": 278,
+      "share_commit_within_24h_after_flag": 0.6978,
+      "lower_bound": 0.5791,
+      "upper_bound": 0.7014,
+      "share_any_commit_after_flag": 0.7338,
+      "share_ambiguous_unresolved": 0.0036
+     },
+     "greptile-apps[bot]": {
+      "flagged_pairs": 1537,
+      "share_commit_within_24h_after_flag": 0.5758,
+      "lower_bound": 0.4932,
+      "upper_bound": 0.5901,
+      "share_any_commit_after_flag": 0.6135,
+      "share_ambiguous_unresolved": 0.0553
+     },
+     "macroscopeapp[bot]": {
+      "flagged_pairs": 41,
+      "share_commit_within_24h_after_flag": 0.561,
+      "lower_bound": 0.561,
+      "upper_bound": 0.6098,
+      "share_any_commit_after_flag": 0.5854,
+      "share_ambiguous_unresolved": 0.0976
+     },
+     "mondoo-code-review[bot]": {
+      "flagged_pairs": 6,
+      "share_commit_within_24h_after_flag": 0.5,
+      "lower_bound": 0.5,
+      "upper_bound": 1.0,
+      "share_any_commit_after_flag": 0.5,
+      "share_ambiguous_unresolved": 0.8333
+     },
+     "qodo-code-review[bot]": {
+      "flagged_pairs": 181,
+      "share_commit_within_24h_after_flag": 0.6906,
+      "lower_bound": 0.6464,
+      "upper_bound": 0.6961,
+      "share_any_commit_after_flag": 0.7072,
+      "share_ambiguous_unresolved": 0.0442
+     },
+     "sourcery-ai[bot]": {
+      "flagged_pairs": 152,
+      "share_commit_within_24h_after_flag": 0.6908,
+      "lower_bound": 0.6382,
+      "upper_bound": 0.7171,
+      "share_any_commit_after_flag": 0.7039,
+      "share_ambiguous_unresolved": 0.0526
+     }
+    },
+    "same_vendor_by_product": {
+     "Claude_Code": {
+      "flagged_pairs": 42,
+      "share_commit_within_24h_after_flag": 0.6429,
+      "lower_bound": 0.4762,
+      "upper_bound": 0.6905,
+      "share_any_commit_after_flag": 0.6667,
+      "share_ambiguous_unresolved": 0.119
+     },
+     "Copilot": {
+      "flagged_pairs": 9835,
+      "share_commit_within_24h_after_flag": 0.5211,
+      "lower_bound": 0.4866,
+      "upper_bound": 0.5231,
+      "share_any_commit_after_flag": 0.5529,
+      "share_ambiguous_unresolved": 0.007
+     },
+     "Cursor": {
+      "flagged_pairs": 787,
+      "share_commit_within_24h_after_flag": 0.6201,
+      "lower_bound": 0.5693,
+      "upper_bound": 0.6277,
+      "share_any_commit_after_flag": 0.6493,
+      "share_ambiguous_unresolved": 0.0203
+     },
+     "Devin": {
+      "flagged_pairs": 263,
+      "share_commit_within_24h_after_flag": 0.7262,
+      "lower_bound": 0.635,
+      "upper_bound": 0.7338,
+      "share_any_commit_after_flag": 0.7376,
+      "share_ambiguous_unresolved": 0.019
+     },
+     "Google_Jules": {
+      "flagged_pairs": 29,
+      "share_commit_within_24h_after_flag": 0.7241,
+      "lower_bound": 0.6552,
+      "upper_bound": 0.7241,
+      "share_any_commit_after_flag": 0.7586,
+      "share_ambiguous_unresolved": 0.0345
+     },
+     "OpenAI_Codex": {
+      "flagged_pairs": 3733,
+      "share_commit_within_24h_after_flag": 0.5899,
+      "lower_bound": 0.5336,
+      "upper_bound": 0.6006,
+      "share_any_commit_after_flag": 0.6105,
+      "share_ambiguous_unresolved": 0.0327
+     }
+    },
+    "pr_level_first_flag": {
+     "flagged_prs": 25484,
+     "in_timeline": 25483,
+     "no_commit_after_first_flag": 9868
+    }
+   },
+   "preclose": {
+    "by_reviewer_type": {
+     "independent": {
+      "flagged_pairs": 6477,
+      "share_commit_within_24h_after_flag": 0.682,
+      "lower_bound": 0.6052,
+      "upper_bound": 0.7338,
+      "share_any_commit_after_flag": 0.7281,
+      "share_ambiguous_unresolved": 0.1166
+     },
+     "other_vendor": {
+      "flagged_pairs": 6761,
+      "share_commit_within_24h_after_flag": 0.6696,
+      "lower_bound": 0.599,
+      "upper_bound": 0.6758,
+      "share_any_commit_after_flag": 0.7085,
+      "share_ambiguous_unresolved": 0.0423
+     },
+     "same_vendor": {
+      "flagged_pairs": 13376,
+      "share_commit_within_24h_after_flag": 0.7055,
+      "lower_bound": 0.6398,
+      "upper_bound": 0.7114,
+      "share_any_commit_after_flag": 0.7505,
+      "share_ambiguous_unresolved": 0.0204
+     }
+    },
+    "by_reviewer": {
+     "baz-reviewer[bot]": {
+      "flagged_pairs": 55,
+      "share_commit_within_24h_after_flag": 0.7091,
+      "lower_bound": 0.6545,
+      "upper_bound": 0.7091,
+      "share_any_commit_after_flag": 0.7091,
+      "share_ambiguous_unresolved": 0.0182
+     },
+     "chatgpt-codex-connector[bot]": {
+      "flagged_pairs": 3768,
+      "share_commit_within_24h_after_flag": 0.6951,
+      "lower_bound": 0.6271,
+      "upper_bound": 0.7065,
+      "share_any_commit_after_flag": 0.7237,
+      "share_ambiguous_unresolved": 0.0366
+     },
+     "claude[bot]": {
+      "flagged_pairs": 192,
+      "share_commit_within_24h_after_flag": 0.7083,
+      "lower_bound": 0.6354,
+      "upper_bound": 0.7188,
+      "share_any_commit_after_flag": 0.7604,
+      "share_ambiguous_unresolved": 0.0312
+     },
+     "coderabbitai[bot]": {
+      "flagged_pairs": 3890,
+      "share_commit_within_24h_after_flag": 0.6763,
+      "lower_bound": 0.609,
+      "upper_bound": 0.7524,
+      "share_any_commit_after_flag": 0.7272,
+      "share_ambiguous_unresolved": 0.1586
+     },
+     "copilot-pull-request-reviewer[bot]": {
+      "flagged_pairs": 12429,
+      "share_commit_within_24h_after_flag": 0.689,
+      "lower_bound": 0.6257,
+      "upper_bound": 0.692,
+      "share_any_commit_after_flag": 0.7362,
+      "share_ambiguous_unresolved": 0.0187
+     },
+     "cubic-dev-ai[bot]": {
+      "flagged_pairs": 351,
+      "share_commit_within_24h_after_flag": 0.7635,
+      "lower_bound": 0.6496,
+      "upper_bound": 0.7806,
+      "share_any_commit_after_flag": 0.8262,
+      "share_ambiguous_unresolved": 0.057
+     },
+     "cursor[bot]": {
+      "flagged_pairs": 1449,
+      "share_commit_within_24h_after_flag": 0.7447,
+      "lower_bound": 0.6598,
+      "upper_bound": 0.7522,
+      "share_any_commit_after_flag": 0.7923,
+      "share_ambiguous_unresolved": 0.0386
+     },
+     "devin-ai-integration[bot]": {
+      "flagged_pairs": 419,
+      "share_commit_within_24h_after_flag": 0.8234,
+      "lower_bound": 0.716,
+      "upper_bound": 0.8305,
+      "share_any_commit_after_flag": 0.8353,
+      "share_ambiguous_unresolved": 0.0453
+     },
+     "ellipsis-dev[bot]": {
+      "flagged_pairs": 125,
+      "share_commit_within_24h_after_flag": 0.584,
+      "lower_bound": 0.544,
+      "upper_bound": 0.584,
+      "share_any_commit_after_flag": 0.592,
+      "share_ambiguous_unresolved": 0.008
+     },
+     "gemini-code-assist[bot]": {
+      "flagged_pairs": 1880,
+      "share_commit_within_24h_after_flag": 0.65,
+      "lower_bound": 0.5798,
+      "upper_bound": 0.6628,
+      "share_any_commit_after_flag": 0.6957,
+      "share_ambiguous_unresolved": 0.0569
+     },
+     "graphite-app[bot]": {
+      "flagged_pairs": 301,
+      "share_commit_within_24h_after_flag": 0.7309,
+      "lower_bound": 0.608,
+      "upper_bound": 0.7342,
+      "share_any_commit_after_flag": 0.7708,
+      "share_ambiguous_unresolved": 0.01
+     },
+     "greptile-apps[bot]": {
+      "flagged_pairs": 1399,
+      "share_commit_within_24h_after_flag": 0.6598,
+      "lower_bound": 0.5654,
+      "upper_bound": 0.6762,
+      "share_any_commit_after_flag": 0.7019,
+      "share_ambiguous_unresolved": 0.0622
+     },
+     "macroscopeapp[bot]": {
+      "flagged_pairs": 37,
+      "share_commit_within_24h_after_flag": 0.6216,
+      "lower_bound": 0.6216,
+      "upper_bound": 0.6757,
+      "share_any_commit_after_flag": 0.6486,
+      "share_ambiguous_unresolved": 0.1081
+     },
+     "mondoo-code-review[bot]": {
+      "flagged_pairs": 6,
+      "share_commit_within_24h_after_flag": 0.5,
+      "lower_bound": 0.5,
+      "upper_bound": 1.0,
+      "share_any_commit_after_flag": 0.5,
+      "share_ambiguous_unresolved": 0.8333
+     },
+     "qodo-code-review[bot]": {
+      "flagged_pairs": 170,
+      "share_commit_within_24h_after_flag": 0.7588,
+      "lower_bound": 0.7059,
+      "upper_bound": 0.7647,
+      "share_any_commit_after_flag": 0.7824,
+      "share_ambiguous_unresolved": 0.0471
+     },
+     "sourcery-ai[bot]": {
+      "flagged_pairs": 143,
+      "share_commit_within_24h_after_flag": 0.7552,
+      "lower_bound": 0.6923,
+      "upper_bound": 0.7832,
+      "share_any_commit_after_flag": 0.7692,
+      "share_ambiguous_unresolved": 0.0629
+     }
+    },
+    "same_vendor_by_product": {
+     "Claude_Code": {
+      "flagged_pairs": 43,
+      "share_commit_within_24h_after_flag": 0.6744,
+      "lower_bound": 0.4884,
+      "upper_bound": 0.7209,
+      "share_any_commit_after_flag": 0.6977,
+      "share_ambiguous_unresolved": 0.1163
+     },
+     "Copilot": {
+      "flagged_pairs": 9020,
+      "share_commit_within_24h_after_flag": 0.7032,
+      "lower_bound": 0.6409,
+      "upper_bound": 0.7064,
+      "share_any_commit_after_flag": 0.7564,
+      "share_ambiguous_unresolved": 0.0132
+     },
+     "Cursor": {
+      "flagged_pairs": 775,
+      "share_commit_within_24h_after_flag": 0.7342,
+      "lower_bound": 0.6645,
+      "upper_bound": 0.7419,
+      "share_any_commit_after_flag": 0.7755,
+      "share_ambiguous_unresolved": 0.0232
+     },
+     "Devin": {
+      "flagged_pairs": 265,
+      "share_commit_within_24h_after_flag": 0.7925,
+      "lower_bound": 0.683,
+      "upper_bound": 0.8,
+      "share_any_commit_after_flag": 0.8075,
+      "share_ambiguous_unresolved": 0.0226
+     },
+     "Google_Jules": {
+      "flagged_pairs": 33,
+      "share_commit_within_24h_after_flag": 0.697,
+      "lower_bound": 0.6364,
+      "upper_bound": 0.697,
+      "share_any_commit_after_flag": 0.7273,
+      "share_ambiguous_unresolved": 0.0303
+     },
+     "OpenAI_Codex": {
+      "flagged_pairs": 3240,
+      "share_commit_within_24h_after_flag": 0.6985,
+      "lower_bound": 0.6293,
+      "upper_bound": 0.7108,
+      "share_any_commit_after_flag": 0.7244,
+      "share_ambiguous_unresolved": 0.0383
+     }
+    },
+    "pr_level_first_flag": {
+     "flagged_prs": 23823,
+     "in_timeline": 23823,
+     "no_commit_after_first_flag": 6127
+    }
+   }
+  }
+ },
+ "label_checks": {
+  "fail_other_rebuilt_from_fail_items_matches": true,
+  "non_self_fail_items": 19102,
+  "non_self_fail_items_naming_or_quoting_ai_reviewer": 552,
+  "closed_prs_fail_other": 10543,
+  "closed_prs_fail_other_nobot": 10360
+ },
+ "record_checks": {
+  "dep_counts_any_label_max_abs_diff_vs_cached_e4": 0.0
+ },
+ "config": {
+  "bootstrap_draws": 2000,
+  "seed": 0,
+  "test_cutoff": "2025-10-01",
+  "record_min_prior_feedback": 5,
+  "unit_min_prs": 20,
+  "pseudo_count_A": 2.0,
+  "configs": [
+   [
+    "primary",
+    "other",
+    "24h",
+    false
+   ],
+   [
+    "label_any",
+    "any",
+    "24h",
+    false
+   ],
+   [
+    "label_third",
+    "third",
+    "24h",
+    false
+   ],
+   [
+    "window_preclose",
+    "other",
+    "preclose",
+    false
+   ],
+   [
+    "label_other_nobot",
+    "other_nobot",
+    "24h",
+    false
+   ],
+   [
+    "sens_no_service_notices",
+    "other",
+    "24h",
+    true
+   ]
+  ]
+ },
+ "results": {
+  "primary": {
+   "label": "other",
+   "feedback_column": "fb_other",
+   "failure_column": "fail_other",
+   "window": "24h",
+   "service_notices_dropped": false,
+   "q1_coverage": {
+    "test_closed_prs": 255907,
+    "test_closed_prs_with_feedback": 103108,
+    "ai_reviewed_test_prs": 63262,
+    "ai_reviewed_with_feedback": 29449,
+    "ai_review_coverage_of_feedback_prs": 0.2856,
+    "ai_review_coverage_of_all_test_prs": 0.2472
+   },
+   "q1": {
+    "population": {
+     "n_prs": 29449,
+     "n_fail": 2326,
+     "n_repos": 3416,
+     "n_owners": 2524,
+     "c_ai_silent_share": 0.6238
+    },
+    "c_by_reviewer_type": {
+     "same_vendor": {
+      "prs_reviewed_by_type": 13954,
+      "share_type_silent": 0.4258
+     },
+     "other_vendor": {
+      "prs_reviewed_by_type": 9667,
+      "share_type_silent": 0.8041
+     },
+     "independent": {
+      "prs_reviewed_by_type": 7845,
+      "share_type_silent": 0.7782
+     }
+    },
+    "pooled": {
+     "units": 1,
+     "unit_min_prs": null,
+     "prs": 29449,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 3416,
+     "lanes": {
+      "population": {
+       "n_prs": 29449,
+       "n_feedback": 29449,
+       "n_fail": 2326,
+       "fail_rate": 0.079,
+       "ci95": [
+        0.0673,
+        0.0927
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 18371,
+       "n_feedback": 18371,
+       "n_fail": 1222,
+       "fail_rate": 0.0665,
+       "ci95": [
+        0.0546,
+        0.0804
+       ]
+      },
+      "b_record": {
+       "n_prs": 18371,
+       "n_feedback": 18371,
+       "n_fail": 1135,
+       "fail_rate": 0.0618,
+       "ci95": [
+        0.0514,
+        0.0749
+       ]
+      },
+      "c_combined": {
+       "n_prs": 9645,
+       "n_feedback": 9645,
+       "n_fail": 388,
+       "fail_rate": 0.0402,
+       "ci95": [
+        0.0318,
+        0.0505
+       ]
+      },
+      "d_random": {
+       "n_prs": 18371,
+       "n_feedback": 18371,
+       "n_fail": 1439,
+       "fail_rate": 0.0783,
+       "ci95": [
+        0.0663,
+        0.0924
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0125,
+       "ci95": [
+        -0.0179,
+        -0.0074
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.0047,
+       "ci95": [
+        -0.0151,
+        0.0061
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0263,
+       "ci95": [
+        -0.0388,
+        -0.0149
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0216,
+       "ci95": [
+        -0.0319,
+        -0.0127
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0007,
+       "ci95": [
+        -0.0031,
+        0.0017
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0172,
+       "ci95": [
+        -0.0275,
+        -0.0078
+       ]
+      }
+     },
+     "lane_c_target_prs": 18371,
+     "combined_lane_size": 9645,
+     "record_lane_from_ineligible_history": 0,
+     "overlap_record_and_ai_silent": 11568,
+     "secondary_explicit_noissue_ai_silent": {
+      "n_prs": 5600,
+      "n_feedback": 5600,
+      "n_fail": 344,
+      "fail_rate": 0.0614,
+      "ci95": [
+       0.0486,
+       0.0777
+      ]
+     },
+     "variant_combined_requires_5_prior_feedback_prs": {
+      "n_prs": 8026,
+      "n_feedback": 8026,
+      "n_fail": 307,
+      "fail_rate": 0.0383,
+      "ci95": [
+       0.0283,
+       0.0503
+      ]
+     }
+    },
+    "within_owner": {
+     "units": 264,
+     "unit_min_prs": 20,
+     "prs": 21726,
+     "bootstrap_cluster": "owner",
+     "n_clusters": 264,
+     "lanes": {
+      "population": {
+       "n_prs": 21726,
+       "n_feedback": 21726,
+       "n_fail": 1733,
+       "fail_rate": 0.0798,
+       "ci95": [
+        0.0606,
+        0.0996
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 13653,
+       "n_feedback": 13653,
+       "n_fail": 934,
+       "fail_rate": 0.0684,
+       "ci95": [
+        0.0502,
+        0.088
+       ]
+      },
+      "b_record": {
+       "n_prs": 13653,
+       "n_feedback": 13653,
+       "n_fail": 988,
+       "fail_rate": 0.0724,
+       "ci95": [
+        0.0564,
+        0.09
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6688,
+       "n_feedback": 6688,
+       "n_fail": 435,
+       "fail_rate": 0.065,
+       "ci95": [
+        0.0484,
+        0.0837
+       ]
+      },
+      "d_random": {
+       "n_prs": 13653,
+       "n_feedback": 13653,
+       "n_fail": 1033,
+       "fail_rate": 0.0757,
+       "ci95": [
+        0.0574,
+        0.095
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0114,
+       "ci95": [
+        -0.019,
+        -0.0032
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.004,
+       "ci95": [
+        -0.0026,
+        0.0106
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0034,
+       "ci95": [
+        -0.0129,
+        0.0064
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0073,
+       "ci95": [
+        -0.0142,
+        0.0008
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0041,
+       "ci95": [
+        -0.0113,
+        0.0032
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0074,
+       "ci95": [
+        -0.0164,
+        0.0002
+       ]
+      }
+     },
+     "lane_c_target_prs": 13653,
+     "combined_lane_size": 6688,
+     "record_lane_from_ineligible_history": 609,
+     "overlap_record_and_ai_silent": 10178
+    },
+    "within_repository": {
+     "units": 293,
+     "unit_min_prs": 20,
+     "prs": 19647,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 293,
+     "lanes": {
+      "population": {
+       "n_prs": 19647,
+       "n_feedback": 19647,
+       "n_fail": 1579,
+       "fail_rate": 0.0804,
+       "ci95": [
+        0.0628,
+        0.1007
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 12302,
+       "n_feedback": 12302,
+       "n_fail": 860,
+       "fail_rate": 0.0699,
+       "ci95": [
+        0.0514,
+        0.0906
+       ]
+      },
+      "b_record": {
+       "n_prs": 12302,
+       "n_feedback": 12302,
+       "n_fail": 943,
+       "fail_rate": 0.0767,
+       "ci95": [
+        0.0581,
+        0.0969
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6018,
+       "n_feedback": 6018,
+       "n_fail": 422,
+       "fail_rate": 0.0701,
+       "ci95": [
+        0.0519,
+        0.0909
+       ]
+      },
+      "d_random": {
+       "n_prs": 12302,
+       "n_feedback": 12302,
+       "n_fail": 960,
+       "fail_rate": 0.078,
+       "ci95": [
+        0.0592,
+        0.0981
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0105,
+       "ci95": [
+        -0.0184,
+        -0.0031
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0067,
+       "ci95": [
+        0.002,
+        0.0125
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": 0.0002,
+       "ci95": [
+        -0.007,
+        0.0088
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0065,
+       "ci95": [
+        -0.0138,
+        0.0014
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0023,
+       "ci95": [
+        -0.0088,
+        0.0035
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0037,
+       "ci95": [
+        -0.0094,
+        0.0013
+       ]
+      }
+     },
+     "lane_c_target_prs": 12302,
+     "combined_lane_size": 6018,
+     "record_lane_from_ineligible_history": 351,
+     "overlap_record_and_ai_silent": 9407
+    }
+   },
+   "q1_unconditional_secondary": {
+    "prs": 63262,
+    "c_ai_silent_share": 0.6565,
+    "feedback_rate": 0.4655,
+    "feedback_rate_ai_silent": 0.4424,
+    "lanes": {
+     "population": {
+      "n_prs": 63262,
+      "n_feedback": 29449,
+      "n_fail": 2326,
+      "fail_rate": 0.079,
+      "ci95": [
+       0.0671,
+       0.0925
+      ]
+     },
+     "a_ai_silent": {
+      "n_prs": 41530,
+      "n_feedback": 18371,
+      "n_fail": 1222,
+      "fail_rate": 0.0665,
+      "ci95": [
+       0.0541,
+       0.0807
+      ]
+     },
+     "b_record": {
+      "n_prs": 41530,
+      "n_feedback": 23232,
+      "n_fail": 1885,
+      "fail_rate": 0.0811,
+      "ci95": [
+       0.0664,
+       0.0979
+      ]
+     },
+     "c_combined": {
+      "n_prs": 21668,
+      "n_feedback": 8504,
+      "n_fail": 312,
+      "fail_rate": 0.0367,
+      "ci95": [
+       0.0287,
+       0.0465
+      ]
+     },
+     "d_random": {
+      "n_prs": 41530,
+      "n_feedback": 19331,
+      "n_fail": 1524,
+      "fail_rate": 0.0788,
+      "ci95": [
+       0.0669,
+       0.0925
+      ]
+     }
+    },
+    "differences": {
+     "a_ai_silent_minus_population": {
+      "diff": -0.0125,
+      "ci95": [
+       -0.0181,
+       -0.0069
+      ]
+     },
+     "b_record_minus_a_ai_silent": {
+      "diff": 0.0146,
+      "ci95": [
+       0.0077,
+       0.0219
+      ]
+     },
+     "c_combined_minus_a_ai_silent": {
+      "diff": -0.0298,
+      "ci95": [
+       -0.0435,
+       -0.0178
+      ]
+     },
+     "c_combined_minus_b_record": {
+      "diff": -0.0444,
+      "ci95": [
+       -0.061,
+       -0.0302
+      ]
+     },
+     "d_random_minus_population": {
+      "diff": -0.0001,
+      "ci95": [
+       -0.0022,
+       0.0019
+      ]
+     },
+     "b_record_minus_population": {
+      "diff": 0.0022,
+      "ci95": [
+       -0.0011,
+       0.0058
+      ]
+     }
+    }
+   },
+   "q2_population": {
+    "prs_S_and_O_all": 2650,
+    "with_feedback": 978
+   },
+   "h4": {
+    "prs_S_and_O": 978,
+    "n_fail_all": 91,
+    "S_silent_O_raised": {
+     "n": 209,
+     "n_fail": 14,
+     "fail_rate": 0.067
+    },
+    "O_silent_S_raised": {
+     "n": 75,
+     "n_fail": 7,
+     "fail_rate": 0.0933
+    },
+    "both_silent": {
+     "n": 208,
+     "n_fail": 18,
+     "fail_rate": 0.0865
+    },
+    "both_raised": {
+     "n": 486,
+     "n_fail": 52,
+     "fail_rate": 0.107
+    },
+    "diff": -0.0263,
+    "ci95": [
+     -0.1182,
+     0.0603
+    ],
+    "n_repos": 268,
+    "n_discordant": 284
+   },
+   "h4_per_product": {
+    "Claude_Code": {
+     "prs_S_and_O": 179,
+     "n_fail_all": 18,
+     "S_silent_O_raised": {
+      "n": 8,
+      "n_fail": 1,
+      "fail_rate": 0.125
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 167,
+      "n_fail": 17,
+      "fail_rate": 0.1018
+     },
+     "both_raised": {
+      "n": 3,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.125,
+     "ci95": [
+      0.0,
+      0.1429
+     ],
+     "n_repos": 46,
+     "n_discordant": 9
+    },
+    "Copilot": {
+     "prs_S_and_O": 309,
+     "n_fail_all": 35,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 5,
+      "fail_rate": 0.1389
+     },
+     "O_silent_S_raised": {
+      "n": 35,
+      "n_fail": 5,
+      "fail_rate": 0.1429
+     },
+     "both_silent": {
+      "n": 23,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 215,
+      "n_fail": 25,
+      "fail_rate": 0.1163
+     },
+     "diff": -0.004,
+     "ci95": [
+      -0.1591,
+      0.1445
+     ],
+     "n_repos": 130,
+     "n_discordant": 71
+    },
+    "Cursor": {
+     "prs_S_and_O": 83,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 3,
+      "fail_rate": 0.0833
+     },
+     "O_silent_S_raised": {
+      "n": 6,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 32,
+      "n_fail": 2,
+      "fail_rate": 0.0625
+     },
+     "diff": 0.0833,
+     "ci95": [
+      0.0,
+      0.1739
+     ],
+     "n_repos": 35,
+     "n_discordant": 42
+    },
+    "Devin": {
+     "prs_S_and_O": 161,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 125,
+      "n_fail": 4,
+      "fail_rate": 0.032
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 1,
+      "fail_rate": 0.1111
+     },
+     "both_raised": {
+      "n": 26,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.032,
+     "ci95": [
+      0.018,
+      0.0726
+     ],
+     "n_repos": 15,
+     "n_discordant": 126,
+     "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
+    },
+    "Google_Jules": {
+     "prs_S_and_O": 1,
+     "n_fail_all": 0,
+     "S_silent_O_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "O_silent_S_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_raised": {
+      "n": 1,
+      "n_fail": 0
+     },
+     "diff": null,
+     "ci95": [
+      null,
+      null
+     ]
+    },
+    "OpenAI_Codex": {
+     "prs_S_and_O": 245,
+     "n_fail_all": 28,
+     "S_silent_O_raised": {
+      "n": 4,
+      "n_fail": 1,
+      "fail_rate": 0.25
+     },
+     "O_silent_S_raised": {
+      "n": 32,
+      "n_fail": 2,
+      "fail_rate": 0.0625
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0,
+      "fail_rate": null
+     },
+     "both_raised": {
+      "n": 209,
+      "n_fail": 25,
+      "fail_rate": 0.1196
+     },
+     "diff": 0.1875,
+     "ci95": [
+      -0.1597,
+      0.8182
+     ],
+     "n_repos": 62,
+     "n_discordant": 36
+    }
+   },
+   "h4_excluding_devin": {
+    "prs_S_and_O": 817,
+    "n_fail_all": 86,
+    "S_silent_O_raised": {
+     "n": 84,
+     "n_fail": 10,
+     "fail_rate": 0.119
+    },
+    "O_silent_S_raised": {
+     "n": 74,
+     "n_fail": 7,
+     "fail_rate": 0.0946
+    },
+    "both_silent": {
+     "n": 199,
+     "n_fail": 17,
+     "fail_rate": 0.0854
+    },
+    "both_raised": {
+     "n": 460,
+     "n_fail": 52,
+     "fail_rate": 0.113
+    },
+    "diff": 0.0245,
+    "ci95": [
+     -0.0722,
+     0.1183
+    ],
+    "n_repos": 255,
+    "n_discordant": 158
+   },
+   "h4_no_commit_after_first_flag": {
+    "prs_S_and_O": 361,
+    "n_fail_all": 29,
+    "S_silent_O_raised": {
+     "n": 27,
+     "n_fail": 1,
+     "fail_rate": 0.037
+    },
+    "O_silent_S_raised": {
+     "n": 28,
+     "n_fail": 2,
+     "fail_rate": 0.0714
+    },
+    "both_silent": {
+     "n": 208,
+     "n_fail": 18,
+     "fail_rate": 0.0865
+    },
+    "both_raised": {
+     "n": 98,
+     "n_fail": 8,
+     "fail_rate": 0.0816
+    },
+    "diff": -0.0344,
+    "ci95": [
+     -0.1578,
+     0.123
+    ],
+    "n_repos": 131,
+    "n_discordant": 55,
+    "discordant_prs_dropped_commit_after_or_unknown": 229
+   },
+   "h5": {
+    "pairs": 16346,
+    "pairs_same_vendor": 6726,
+    "n_fail": 1069,
+    "fail_rate_same_vendor_silent": 0.069,
+    "fail_rate_other_silent": 0.0629,
+    "fe": {
+     "coef_same_vendor": -0.0156,
+     "se_cluster_repo": 0.0169,
+     "ci95": [
+      -0.0487,
+      0.0174
+     ],
+     "n_pairs_used": 15142,
+     "n_repos_used": 1184,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "h5_excluding_devin_same_account": {
+    "pairs": 15901,
+    "pairs_same_vendor": 6281,
+    "n_fail": 1047,
+    "fail_rate_same_vendor_silent": 0.0704,
+    "fail_rate_other_silent": 0.0629,
+    "fe": {
+     "coef_same_vendor": -0.031,
+     "se_cluster_repo": 0.021,
+     "ci95": [
+      -0.0722,
+      0.0102
+     ],
+     "n_pairs_used": 14698,
+     "n_repos_used": 1169,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "informativeness": {
+    "per_reviewer": {
+     "copilot-pull-request-reviewer[bot]": {
+      "own": {
+       "pairs": 13528,
+       "fails": 1311,
+       "within_repo_pairs": 228589,
+       "auc": 0.5841,
+       "ci95": [
+        0.5679,
+        0.6331
+       ]
+      },
+      "other": {
+       "pairs": 6223,
+       "fails": 374,
+       "within_repo_pairs": 24245,
+       "auc": 0.5216,
+       "ci95": [
+        0.4782,
+        0.6227
+       ]
+      },
+      "delta": {
+       "delta": 0.0625,
+       "ci95": [
+        -0.039,
+        0.1259
+       ],
+       "var_bootstrap": 0.0016945484838963199
+      }
+     },
+     "chatgpt-codex-connector[bot]": {
+      "own": {
+       "pairs": 616,
+       "fails": 61,
+       "within_repo_pairs": 4389,
+       "auc": 0.5025,
+       "ci95": [
+        0.4693,
+        0.5619
+       ]
+      },
+      "other": {
+       "pairs": 1510,
+       "fails": 138,
+       "within_repo_pairs": 8661,
+       "auc": 0.483,
+       "ci95": [
+        0.4706,
+        0.5139
+       ]
+      },
+      "delta": {
+       "delta": 0.0195,
+       "ci95": [
+        -0.0201,
+        0.0794
+       ],
+       "var_bootstrap": 0.0005774775451897643
+      }
+     },
+     "cursor[bot]": {
+      "own": {
+       "pairs": 417,
+       "fails": 20,
+       "within_repo_pairs": 165,
+       "auc": 0.5091,
+       "ci95": [
+        0.3762,
+        0.6588
+       ]
+      },
+      "other": {
+       "pairs": 1185,
+       "fails": 49,
+       "within_repo_pairs": 636,
+       "auc": 0.5393,
+       "ci95": [
+        0.4697,
+        0.6534
+       ]
+      },
+      "delta": {
+       "delta": -0.0302,
+       "ci95": [
+        -0.1964,
+        0.1326
+       ],
+       "var_bootstrap": 0.007224988091452929
+      }
+     },
+     "devin-ai-integration[bot]": {
+      "own": {
+       "pairs": 516,
+       "fails": 23,
+       "within_repo_pairs": 2234,
+       "auc": 0.4664,
+       "ci95": [
+        0.3788,
+        0.5322
+       ]
+      },
+      "other": {
+       "pairs": 793,
+       "fails": 13,
+       "within_repo_pairs": 143,
+       "auc": 0.5734,
+       "ci95": [
+        0.4951,
+        0.8002
+       ]
+      },
+      "delta": {
+       "delta": -0.107,
+       "ci95": [
+        -0.3232,
+        0.0044
+       ],
+       "var_bootstrap": 0.006768167741501588
+      }
+     },
+     "claude[bot]": {
+      "own": {
+       "pairs": 460,
+       "fails": 29,
+       "within_repo_pairs": 480,
+       "auc": 0.4844,
+       "ci95": [
+        0.4697,
+        0.5
+       ]
+      },
+      "other": {
+       "pairs": 85,
+       "fails": 10,
+       "within_repo_pairs": 53,
+       "auc": 0.5094,
+       "ci95": [
+        0.4615,
+        0.6667
+       ]
+      },
+      "delta": {
+       "delta": -0.0251,
+       "ci95": [
+        -0.1814,
+        0.023
+       ],
+       "var_bootstrap": 0.0017955629136121429
+      }
+     },
+     "gemini-code-assist[bot]": {
+      "own": {
+       "pairs": 32,
+       "fails": 2,
+       "within_repo_pairs": 4
+      },
+      "other": {
+       "pairs": 2310,
+       "fails": 220,
+       "within_repo_pairs": 25284
+      },
+      "excluded": "too few failures or within-repository pairs (min 5 failures each side), or Jules (prereg)"
+     }
+    },
+    "pooled_delta": {
+     "delta": 0.0116,
+     "ci95_inverse_variance": [
+      -0.0233,
+      0.0464
+     ],
+     "ci95_bootstrap_fixed_weights": [
+      -0.019,
+      0.05
+     ],
+     "reviewers": [
+      "copilot-pull-request-reviewer[bot]",
+      "chatgpt-codex-connector[bot]",
+      "cursor[bot]",
+      "devin-ai-integration[bot]",
+      "claude[bot]"
+     ],
+     "weights": {
+      "copilot-pull-request-reviewer[bot]": 0.1865,
+      "chatgpt-codex-connector[bot]": 0.5472,
+      "cursor[bot]": 0.0437,
+      "devin-ai-integration[bot]": 0.0467,
+      "claude[bot]": 0.176
+     }
+    }
+   },
+   "hypotheses": {
+    "H1_ai_silent_lane_below_population": {
+     "diff": -0.0125,
+     "ci95": [
+      -0.0179,
+      -0.0074
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_record_lane_below_ai_silent_lane": {
+     "diff": -0.0047,
+     "ci95": [
+      -0.0151,
+      0.0061
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H3_combined_below_both": {
+     "c_minus_a": {
+      "diff": -0.0263,
+      "ci95": [
+       -0.0388,
+       -0.0149
+      ]
+     },
+     "c_minus_b": {
+      "diff": -0.0216,
+      "ci95": [
+       -0.0319,
+       -0.0127
+      ]
+     },
+     "verdict": "supported (both CIs exclude 0 below)"
+    },
+    "H4_same_vendor_silent_passes_fail_more": {
+     "diff": -0.0263,
+     "ci95": [
+      -0.1182,
+      0.0603
+     ],
+     "n_discordant": 284,
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H5_same_vendor_coefficient_positive": {
+     "coef": -0.0156,
+     "ci95": [
+      -0.0487,
+      0.0174
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_owner": {
+     "diff": -0.0114,
+     "ci95": [
+      -0.019,
+      -0.0032
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_owner": {
+     "diff": 0.004,
+     "ci95": [
+      -0.0026,
+      0.0106
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_repository": {
+     "diff": -0.0105,
+     "ci95": [
+      -0.0184,
+      -0.0031
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_repository": {
+     "diff": 0.0067,
+     "ci95": [
+      0.002,
+      0.0125
+     ],
+     "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+    },
+    "H4_rerun_no_commit_after_first_flag": {
+     "diff": -0.0344,
+     "ci95": [
+      -0.1578,
+      0.123
+     ],
+     "n_discordant": 55,
+     "verdict": "not supported (CI includes 0)"
+    }
+   }
+  },
+  "label_any": {
+   "label": "any",
+   "feedback_column": "fb_any",
+   "failure_column": "fail_any",
+   "window": "24h",
+   "service_notices_dropped": false,
+   "q1_coverage": {
+    "test_closed_prs": 255907,
+    "test_closed_prs_with_feedback": 125338,
+    "ai_reviewed_test_prs": 63262,
+    "ai_reviewed_with_feedback": 38348,
+    "ai_review_coverage_of_feedback_prs": 0.306,
+    "ai_review_coverage_of_all_test_prs": 0.2472
+   },
+   "q1": {
+    "population": {
+     "n_prs": 38348,
+     "n_fail": 3909,
+     "n_repos": 3982,
+     "n_owners": 2998,
+     "c_ai_silent_share": 0.6416
+    },
+    "c_by_reviewer_type": {
+     "same_vendor": {
+      "prs_reviewed_by_type": 15483,
+      "share_type_silent": 0.4092
+     },
+     "other_vendor": {
+      "prs_reviewed_by_type": 14404,
+      "share_type_silent": 0.803
+     },
+     "independent": {
+      "prs_reviewed_by_type": 12110,
+      "share_type_silent": 0.7588
+     }
+    },
+    "pooled": {
+     "units": 1,
+     "unit_min_prs": null,
+     "prs": 38348,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 3982,
+     "lanes": {
+      "population": {
+       "n_prs": 38348,
+       "n_feedback": 38348,
+       "n_fail": 3909,
+       "fail_rate": 0.1019,
+       "ci95": [
+        0.0851,
+        0.1215
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 24604,
+       "n_feedback": 24604,
+       "n_fail": 2098,
+       "fail_rate": 0.0853,
+       "ci95": [
+        0.0696,
+        0.1022
+       ]
+      },
+      "b_record": {
+       "n_prs": 24604,
+       "n_feedback": 24604,
+       "n_fail": 1990,
+       "fail_rate": 0.0809,
+       "ci95": [
+        0.0673,
+        0.0972
+       ]
+      },
+      "c_combined": {
+       "n_prs": 12966,
+       "n_feedback": 12966,
+       "n_fail": 622,
+       "fail_rate": 0.048,
+       "ci95": [
+        0.0406,
+        0.0564
+       ]
+      },
+      "d_random": {
+       "n_prs": 24604,
+       "n_feedback": 24604,
+       "n_fail": 2514,
+       "fail_rate": 0.1022,
+       "ci95": [
+        0.0855,
+        0.1218
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0167,
+       "ci95": [
+        -0.0251,
+        -0.0087
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.0044,
+       "ci95": [
+        -0.0152,
+        0.0066
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0373,
+       "ci95": [
+        -0.0529,
+        -0.0238
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0329,
+       "ci95": [
+        -0.0465,
+        -0.0215
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": 0.0002,
+       "ci95": [
+        -0.0019,
+        0.0024
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0211,
+       "ci95": [
+        -0.0363,
+        -0.0091
+       ]
+      }
+     },
+     "lane_c_target_prs": 24604,
+     "combined_lane_size": 12966,
+     "record_lane_from_ineligible_history": 0,
+     "overlap_record_and_ai_silent": 16144,
+     "secondary_explicit_noissue_ai_silent": {
+      "n_prs": 6532,
+      "n_feedback": 6532,
+      "n_fail": 458,
+      "fail_rate": 0.0701,
+      "ci95": [
+       0.0565,
+       0.0858
+      ]
+     },
+     "variant_combined_requires_5_prior_feedback_prs": {
+      "n_prs": 10833,
+      "n_feedback": 10833,
+      "n_fail": 499,
+      "fail_rate": 0.0461,
+      "ci95": [
+       0.0377,
+       0.0556
+      ]
+     }
+    },
+    "within_owner": {
+     "units": 356,
+     "unit_min_prs": 20,
+     "prs": 29097,
+     "bootstrap_cluster": "owner",
+     "n_clusters": 356,
+     "lanes": {
+      "population": {
+       "n_prs": 29097,
+       "n_feedback": 29097,
+       "n_fail": 3030,
+       "fail_rate": 0.1041,
+       "ci95": [
+        0.082,
+        0.1287
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 18930,
+       "n_feedback": 18930,
+       "n_fail": 1673,
+       "fail_rate": 0.0884,
+       "ci95": [
+        0.0686,
+        0.1101
+       ]
+      },
+      "b_record": {
+       "n_prs": 18930,
+       "n_feedback": 18930,
+       "n_fail": 1875,
+       "fail_rate": 0.099,
+       "ci95": [
+        0.0768,
+        0.1236
+       ]
+      },
+      "c_combined": {
+       "n_prs": 9304,
+       "n_feedback": 9304,
+       "n_fail": 812,
+       "fail_rate": 0.0873,
+       "ci95": [
+        0.0666,
+        0.1093
+       ]
+      },
+      "d_random": {
+       "n_prs": 18930,
+       "n_feedback": 18930,
+       "n_fail": 1879,
+       "fail_rate": 0.0993,
+       "ci95": [
+        0.0765,
+        0.124
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0158,
+       "ci95": [
+        -0.0264,
+        -0.0053
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0107,
+       "ci95": [
+        0.004,
+        0.017
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0011,
+       "ci95": [
+        -0.0091,
+        0.0062
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0118,
+       "ci95": [
+        -0.0184,
+        -0.0047
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0049,
+       "ci95": [
+        -0.0123,
+        0.0022
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0051,
+       "ci95": [
+        -0.0143,
+        0.0035
+       ]
+      }
+     },
+     "lane_c_target_prs": 18930,
+     "combined_lane_size": 9304,
+     "record_lane_from_ineligible_history": 861,
+     "overlap_record_and_ai_silent": 14727
+    },
+    "within_repository": {
+     "units": 388,
+     "unit_min_prs": 20,
+     "prs": 26615,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 388,
+     "lanes": {
+      "population": {
+       "n_prs": 26615,
+       "n_feedback": 26615,
+       "n_fail": 2811,
+       "fail_rate": 0.1056,
+       "ci95": [
+        0.081,
+        0.1322
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 17301,
+       "n_feedback": 17301,
+       "n_fail": 1567,
+       "fail_rate": 0.0906,
+       "ci95": [
+        0.0689,
+        0.1126
+       ]
+      },
+      "b_record": {
+       "n_prs": 17301,
+       "n_feedback": 17301,
+       "n_fail": 1791,
+       "fail_rate": 0.1035,
+       "ci95": [
+        0.0783,
+        0.1286
+       ]
+      },
+      "c_combined": {
+       "n_prs": 8517,
+       "n_feedback": 8517,
+       "n_fail": 805,
+       "fail_rate": 0.0945,
+       "ci95": [
+        0.0713,
+        0.1171
+       ]
+      },
+      "d_random": {
+       "n_prs": 17301,
+       "n_feedback": 17301,
+       "n_fail": 1791,
+       "fail_rate": 0.1035,
+       "ci95": [
+        0.0779,
+        0.1296
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.015,
+       "ci95": [
+        -0.027,
+        -0.0039
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0129,
+       "ci95": [
+        0.0075,
+        0.0191
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": 0.0039,
+       "ci95": [
+        -0.0014,
+        0.0096
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.009,
+       "ci95": [
+        -0.0155,
+        -0.0019
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0021,
+       "ci95": [
+        -0.0101,
+        0.0056
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0021,
+       "ci95": [
+        -0.0105,
+        0.0059
+       ]
+      }
+     },
+     "lane_c_target_prs": 17301,
+     "combined_lane_size": 8517,
+     "record_lane_from_ineligible_history": 497,
+     "overlap_record_and_ai_silent": 13766
+    }
+   },
+   "q1_unconditional_secondary": {
+    "prs": 63262,
+    "c_ai_silent_share": 0.6565,
+    "feedback_rate": 0.6062,
+    "feedback_rate_ai_silent": 0.5924,
+    "lanes": {
+     "population": {
+      "n_prs": 63262,
+      "n_feedback": 38348,
+      "n_fail": 3909,
+      "fail_rate": 0.1019,
+      "ci95": [
+       0.0853,
+       0.1209
+      ]
+     },
+     "a_ai_silent": {
+      "n_prs": 41530,
+      "n_feedback": 24604,
+      "n_fail": 2098,
+      "fail_rate": 0.0853,
+      "ci95": [
+       0.0698,
+       0.102
+      ]
+     },
+     "b_record": {
+      "n_prs": 41530,
+      "n_feedback": 27494,
+      "n_fail": 2559,
+      "fail_rate": 0.0931,
+      "ci95": [
+       0.0773,
+       0.1099
+      ]
+     },
+     "c_combined": {
+      "n_prs": 21833,
+      "n_feedback": 11723,
+      "n_fail": 545,
+      "fail_rate": 0.0465,
+      "ci95": [
+       0.0384,
+       0.0553
+      ]
+     },
+     "d_random": {
+      "n_prs": 41530,
+      "n_feedback": 25168,
+      "n_fail": 2555,
+      "fail_rate": 0.1015,
+      "ci95": [
+       0.0848,
+       0.1205
+      ]
+     }
+    },
+    "differences": {
+     "a_ai_silent_minus_population": {
+      "diff": -0.0167,
+      "ci95": [
+       -0.0248,
+       -0.0088
+      ]
+     },
+     "b_record_minus_a_ai_silent": {
+      "diff": 0.0078,
+      "ci95": [
+       -0.0011,
+       0.0176
+      ]
+     },
+     "c_combined_minus_a_ai_silent": {
+      "diff": -0.0388,
+      "ci95": [
+       -0.0539,
+       -0.0247
+      ]
+     },
+     "c_combined_minus_b_record": {
+      "diff": -0.0466,
+      "ci95": [
+       -0.0623,
+       -0.0329
+      ]
+     },
+     "d_random_minus_population": {
+      "diff": -0.0004,
+      "ci95": [
+       -0.0025,
+       0.0016
+      ]
+     },
+     "b_record_minus_population": {
+      "diff": -0.0089,
+      "ci95": [
+       -0.0218,
+       0.0005
+      ]
+     }
+    }
+   },
+   "q2_population": {
+    "prs_S_and_O_all": 2650,
+    "with_feedback": 1657
+   },
+   "h4": {
+    "prs_S_and_O": 1657,
+    "n_fail_all": 281,
+    "S_silent_O_raised": {
+     "n": 299,
+     "n_fail": 23,
+     "fail_rate": 0.0769
+    },
+    "O_silent_S_raised": {
+     "n": 129,
+     "n_fail": 21,
+     "fail_rate": 0.1628
+    },
+    "both_silent": {
+     "n": 343,
+     "n_fail": 48,
+     "fail_rate": 0.1399
+    },
+    "both_raised": {
+     "n": 886,
+     "n_fail": 189,
+     "fail_rate": 0.2133
+    },
+    "diff": -0.0859,
+    "ci95": [
+     -0.1631,
+     0.0019
+    ],
+    "n_repos": 356,
+    "n_discordant": 428
+   },
+   "h4_per_product": {
+    "Claude_Code": {
+     "prs_S_and_O": 346,
+     "n_fail_all": 50,
+     "S_silent_O_raised": {
+      "n": 52,
+      "n_fail": 5,
+      "fail_rate": 0.0962
+     },
+     "O_silent_S_raised": {
+      "n": 2,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 288,
+      "n_fail": 45,
+      "fail_rate": 0.1562
+     },
+     "both_raised": {
+      "n": 4,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.0962,
+     "ci95": [
+      0.0,
+      0.5
+     ],
+     "n_repos": 64,
+     "n_discordant": 54
+    },
+    "Copilot": {
+     "prs_S_and_O": 309,
+     "n_fail_all": 35,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 5,
+      "fail_rate": 0.1389
+     },
+     "O_silent_S_raised": {
+      "n": 35,
+      "n_fail": 5,
+      "fail_rate": 0.1429
+     },
+     "both_silent": {
+      "n": 23,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 215,
+      "n_fail": 25,
+      "fail_rate": 0.1163
+     },
+     "diff": -0.004,
+     "ci95": [
+      -0.1591,
+      0.1445
+     ],
+     "n_repos": 130,
+     "n_discordant": 71
+    },
+    "Cursor": {
+     "prs_S_and_O": 166,
+     "n_fail_all": 16,
+     "S_silent_O_raised": {
+      "n": 73,
+      "n_fail": 7,
+      "fail_rate": 0.0959
+     },
+     "O_silent_S_raised": {
+      "n": 10,
+      "n_fail": 1,
+      "fail_rate": 0.1
+     },
+     "both_silent": {
+      "n": 21,
+      "n_fail": 2,
+      "fail_rate": 0.0952
+     },
+     "both_raised": {
+      "n": 62,
+      "n_fail": 6,
+      "fail_rate": 0.0968
+     },
+     "diff": -0.0041,
+     "ci95": [
+      -0.2411,
+      0.1646
+     ],
+     "n_repos": 62,
+     "n_discordant": 83
+    },
+    "Devin": {
+     "prs_S_and_O": 161,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 125,
+      "n_fail": 4,
+      "fail_rate": 0.032
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 1,
+      "fail_rate": 0.1111
+     },
+     "both_raised": {
+      "n": 26,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.032,
+     "ci95": [
+      0.018,
+      0.0726
+     ],
+     "n_repos": 15,
+     "n_discordant": 126,
+     "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
+    },
+    "Google_Jules": {
+     "prs_S_and_O": 1,
+     "n_fail_all": 0,
+     "S_silent_O_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "O_silent_S_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_raised": {
+      "n": 1,
+      "n_fail": 0
+     },
+     "diff": null,
+     "ci95": [
+      null,
+      null
+     ]
+    },
+    "OpenAI_Codex": {
+     "prs_S_and_O": 674,
+     "n_fail_all": 175,
+     "S_silent_O_raised": {
+      "n": 13,
+      "n_fail": 2,
+      "fail_rate": 0.1538
+     },
+     "O_silent_S_raised": {
+      "n": 81,
+      "n_fail": 15,
+      "fail_rate": 0.1852
+     },
+     "both_silent": {
+      "n": 2,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 578,
+      "n_fail": 158,
+      "fail_rate": 0.2734
+     },
+     "diff": -0.0313,
+     "ci95": [
+      -0.2209,
+      0.2392
+     ],
+     "n_repos": 125,
+     "n_discordant": 94
+    }
+   },
+   "h4_excluding_devin": {
+    "prs_S_and_O": 1496,
+    "n_fail_all": 276,
+    "S_silent_O_raised": {
+     "n": 174,
+     "n_fail": 19,
+     "fail_rate": 0.1092
+    },
+    "O_silent_S_raised": {
+     "n": 128,
+     "n_fail": 21,
+     "fail_rate": 0.1641
+    },
+    "both_silent": {
+     "n": 334,
+     "n_fail": 47,
+     "fail_rate": 0.1407
+    },
+    "both_raised": {
+     "n": 860,
+     "n_fail": 189,
+     "fail_rate": 0.2198
+    },
+    "diff": -0.0549,
+    "ci95": [
+     -0.1338,
+     0.0371
+    ],
+    "n_repos": 343,
+    "n_discordant": 302
+   },
+   "h4_no_commit_after_first_flag": {
+    "prs_S_and_O": 577,
+    "n_fail_all": 63,
+    "S_silent_O_raised": {
+     "n": 35,
+     "n_fail": 2,
+     "fail_rate": 0.0571
+    },
+    "O_silent_S_raised": {
+     "n": 43,
+     "n_fail": 2,
+     "fail_rate": 0.0465
+    },
+    "both_silent": {
+     "n": 343,
+     "n_fail": 48,
+     "fail_rate": 0.1399
+    },
+    "both_raised": {
+     "n": 156,
+     "n_fail": 11,
+     "fail_rate": 0.0705
+    },
+    "diff": 0.0106,
+    "ci95": [
+     -0.0828,
+     0.1364
+    ],
+    "n_repos": 178,
+    "n_discordant": 78,
+    "discordant_prs_dropped_commit_after_or_unknown": 350
+   },
+   "h5": {
+    "pairs": 21863,
+    "pairs_same_vendor": 7203,
+    "n_fail": 1736,
+    "fail_rate_same_vendor_silent": 0.0783,
+    "fail_rate_other_silent": 0.0799,
+    "fe": {
+     "coef_same_vendor": 0.0218,
+     "se_cluster_repo": 0.0197,
+     "ci95": [
+      -0.0168,
+      0.0603
+     ],
+     "n_pairs_used": 20523,
+     "n_repos_used": 1454,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "h5_excluding_devin_same_account": {
+    "pairs": 21418,
+    "pairs_same_vendor": 6758,
+    "n_fail": 1714,
+    "fail_rate_same_vendor_silent": 0.0802,
+    "fail_rate_other_silent": 0.0799,
+    "fe": {
+     "coef_same_vendor": 0.0164,
+     "se_cluster_repo": 0.0253,
+     "ci95": [
+      -0.0332,
+      0.0661
+     ],
+     "n_pairs_used": 20078,
+     "n_repos_used": 1439,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "informativeness": {
+    "per_reviewer": {
+     "copilot-pull-request-reviewer[bot]": {
+      "own": {
+       "pairs": 13528,
+       "fails": 1311,
+       "within_repo_pairs": 228589,
+       "auc": 0.5841,
+       "ci95": [
+        0.5681,
+        0.6269
+       ]
+      },
+      "other": {
+       "pairs": 8771,
+       "fails": 720,
+       "within_repo_pairs": 42568,
+       "auc": 0.5442,
+       "ci95": [
+        0.5011,
+        0.5867
+       ]
+      },
+      "delta": {
+       "delta": 0.0399,
+       "ci95": [
+        -0.0046,
+        0.1
+       ],
+       "var_bootstrap": 0.0007401007385041793
+      }
+     },
+     "chatgpt-codex-connector[bot]": {
+      "own": {
+       "pairs": 1728,
+       "fails": 379,
+       "within_repo_pairs": 38854,
+       "auc": 0.6266,
+       "ci95": [
+        0.5428,
+        0.631
+       ]
+      },
+      "other": {
+       "pairs": 2417,
+       "fails": 234,
+       "within_repo_pairs": 30916,
+       "auc": 0.513,
+       "ci95": [
+        0.4973,
+        0.5378
+       ]
+      },
+      "delta": {
+       "delta": 0.1136,
+       "ci95": [
+        0.0192,
+        0.1181
+       ],
+       "var_bootstrap": 0.0011318338877165915
+      }
+     },
+     "cursor[bot]": {
+      "own": {
+       "pairs": 696,
+       "fails": 67,
+       "within_repo_pairs": 653,
+       "auc": 0.4403,
+       "ci95": [
+        0.3708,
+        0.5085
+       ]
+      },
+      "other": {
+       "pairs": 1984,
+       "fails": 155,
+       "within_repo_pairs": 4386,
+       "auc": 0.5359,
+       "ci95": [
+        0.502,
+        0.624
+       ]
+      },
+      "delta": {
+       "delta": -0.0956,
+       "ci95": [
+        -0.201,
+        -0.0123
+       ],
+       "var_bootstrap": 0.0022862304023437644
+      }
+     },
+     "devin-ai-integration[bot]": {
+      "own": {
+       "pairs": 516,
+       "fails": 23,
+       "within_repo_pairs": 2234,
+       "auc": 0.4664,
+       "ci95": [
+        0.377,
+        0.533
+       ]
+      },
+      "other": {
+       "pairs": 1106,
+       "fails": 60,
+       "within_repo_pairs": 2167,
+       "auc": 0.6361,
+       "ci95": [
+        0.508,
+        0.7902
+       ]
+      },
+      "delta": {
+       "delta": -0.1697,
+       "ci95": [
+        -0.3284,
+        -0.0206
+       ],
+       "var_bootstrap": 0.005687651929944308
+      }
+     },
+     "claude[bot]": {
+      "own": {
+       "pairs": 779,
+       "fails": 103,
+       "within_repo_pairs": 4280,
+       "auc": 0.4902,
+       "ci95": [
+        0.4866,
+        0.4997
+       ]
+      },
+      "other": {
+       "pairs": 129,
+       "fails": 22,
+       "within_repo_pairs": 107,
+       "auc": 0.4813,
+       "ci95": [
+        0.4239,
+        0.5325
+       ]
+      },
+      "delta": {
+       "delta": 0.0089,
+       "ci95": [
+        -0.0397,
+        0.0705
+       ],
+       "var_bootstrap": 0.0009817186493399775
+      }
+     },
+     "gemini-code-assist[bot]": {
+      "own": {
+       "pairs": 32,
+       "fails": 2,
+       "within_repo_pairs": 4
+      },
+      "other": {
+       "pairs": 3978,
+       "fails": 498,
+       "within_repo_pairs": 56932
+      },
+      "excluded": "too few failures or within-repository pairs (min 5 failures each side), or Jules (prereg)"
+     }
+    },
+    "pooled_delta": {
+     "delta": 0.0237,
+     "ci95_inverse_variance": [
+      -0.0078,
+      0.0552
+     ],
+     "ci95_bootstrap_fixed_weights": [
+      -0.0105,
+      0.0506
+     ],
+     "reviewers": [
+      "copilot-pull-request-reviewer[bot]",
+      "chatgpt-codex-connector[bot]",
+      "cursor[bot]",
+      "devin-ai-integration[bot]",
+      "claude[bot]"
+     ],
+     "weights": {
+      "copilot-pull-request-reviewer[bot]": 0.3495,
+      "chatgpt-codex-connector[bot]": 0.2285,
+      "cursor[bot]": 0.1131,
+      "devin-ai-integration[bot]": 0.0455,
+      "claude[bot]": 0.2634
+     }
+    }
+   },
+   "hypotheses": {
+    "H1_ai_silent_lane_below_population": {
+     "diff": -0.0167,
+     "ci95": [
+      -0.0251,
+      -0.0087
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_record_lane_below_ai_silent_lane": {
+     "diff": -0.0044,
+     "ci95": [
+      -0.0152,
+      0.0066
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H3_combined_below_both": {
+     "c_minus_a": {
+      "diff": -0.0373,
+      "ci95": [
+       -0.0529,
+       -0.0238
+      ]
+     },
+     "c_minus_b": {
+      "diff": -0.0329,
+      "ci95": [
+       -0.0465,
+       -0.0215
+      ]
+     },
+     "verdict": "supported (both CIs exclude 0 below)"
+    },
+    "H4_same_vendor_silent_passes_fail_more": {
+     "diff": -0.0859,
+     "ci95": [
+      -0.1631,
+      0.0019
+     ],
+     "n_discordant": 428,
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H5_same_vendor_coefficient_positive": {
+     "coef": 0.0218,
+     "ci95": [
+      -0.0168,
+      0.0603
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_owner": {
+     "diff": -0.0158,
+     "ci95": [
+      -0.0264,
+      -0.0053
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_owner": {
+     "diff": 0.0107,
+     "ci95": [
+      0.004,
+      0.017
+     ],
+     "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+    },
+    "H1_within_repository": {
+     "diff": -0.015,
+     "ci95": [
+      -0.027,
+      -0.0039
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_repository": {
+     "diff": 0.0129,
+     "ci95": [
+      0.0075,
+      0.0191
+     ],
+     "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+    },
+    "H4_rerun_no_commit_after_first_flag": {
+     "diff": 0.0106,
+     "ci95": [
+      -0.0828,
+      0.1364
+     ],
+     "n_discordant": 78,
+     "verdict": "not supported (CI includes 0)"
+    }
+   }
+  },
+  "label_third": {
+   "label": "third",
+   "feedback_column": "fb_third",
+   "failure_column": "fail_third",
+   "window": "24h",
+   "service_notices_dropped": false,
+   "q1_coverage": {
+    "test_closed_prs": 255907,
+    "test_closed_prs_with_feedback": 95344,
+    "ai_reviewed_test_prs": 63262,
+    "ai_reviewed_with_feedback": 27648,
+    "ai_review_coverage_of_feedback_prs": 0.29,
+    "ai_review_coverage_of_all_test_prs": 0.2472
+   },
+   "q1": {
+    "population": {
+     "n_prs": 27648,
+     "n_fail": 1463,
+     "n_repos": 3285,
+     "n_owners": 2414,
+     "c_ai_silent_share": 0.6457
+    },
+    "c_by_reviewer_type": {
+     "same_vendor": {
+      "prs_reviewed_by_type": 12278,
+      "share_type_silent": 0.4468
+     },
+     "other_vendor": {
+      "prs_reviewed_by_type": 9545,
+      "share_type_silent": 0.809
+     },
+     "independent": {
+      "prs_reviewed_by_type": 7796,
+      "share_type_silent": 0.7794
+     }
+    },
+    "pooled": {
+     "units": 1,
+     "unit_min_prs": null,
+     "prs": 27648,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 3285,
+     "lanes": {
+      "population": {
+       "n_prs": 27648,
+       "n_feedback": 27648,
+       "n_fail": 1463,
+       "fail_rate": 0.0529,
+       "ci95": [
+        0.0416,
+        0.0658
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 17851,
+       "n_feedback": 17851,
+       "n_fail": 963,
+       "fail_rate": 0.0539,
+       "ci95": [
+        0.042,
+        0.0674
+       ]
+      },
+      "b_record": {
+       "n_prs": 17851,
+       "n_feedback": 17851,
+       "n_fail": 741,
+       "fail_rate": 0.0415,
+       "ci95": [
+        0.0319,
+        0.0538
+       ]
+      },
+      "c_combined": {
+       "n_prs": 9001,
+       "n_feedback": 9001,
+       "n_fail": 260,
+       "fail_rate": 0.0289,
+       "ci95": [
+        0.0229,
+        0.0366
+       ]
+      },
+      "d_random": {
+       "n_prs": 17851,
+       "n_feedback": 17851,
+       "n_fail": 964,
+       "fail_rate": 0.054,
+       "ci95": [
+        0.0424,
+        0.0673
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": 0.001,
+       "ci95": [
+        -0.0026,
+        0.005
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.0124,
+       "ci95": [
+        -0.0217,
+        -0.0042
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0251,
+       "ci95": [
+        -0.0386,
+        -0.0137
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0126,
+       "ci95": [
+        -0.024,
+        -0.0042
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": 0.0011,
+       "ci95": [
+        -0.0008,
+        0.003
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0114,
+       "ci95": [
+        -0.0208,
+        -0.0039
+       ]
+      }
+     },
+     "lane_c_target_prs": 17851,
+     "combined_lane_size": 9001,
+     "record_lane_from_ineligible_history": 0,
+     "overlap_record_and_ai_silent": 11569,
+     "secondary_explicit_noissue_ai_silent": {
+      "n_prs": 5276,
+      "n_feedback": 5276,
+      "n_fail": 176,
+      "fail_rate": 0.0334,
+      "ci95": [
+       0.0251,
+       0.0437
+      ]
+     },
+     "variant_combined_requires_5_prior_feedback_prs": {
+      "n_prs": 7439,
+      "n_feedback": 7439,
+      "n_fail": 190,
+      "fail_rate": 0.0255,
+      "ci95": [
+       0.0189,
+       0.0341
+      ]
+     }
+    },
+    "within_owner": {
+     "units": 251,
+     "unit_min_prs": 20,
+     "prs": 20269,
+     "bootstrap_cluster": "owner",
+     "n_clusters": 251,
+     "lanes": {
+      "population": {
+       "n_prs": 20269,
+       "n_feedback": 20269,
+       "n_fail": 1111,
+       "fail_rate": 0.0548,
+       "ci95": [
+        0.0381,
+        0.0722
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 13257,
+       "n_feedback": 13257,
+       "n_fail": 730,
+       "fail_rate": 0.0551,
+       "ci95": [
+        0.0374,
+        0.0732
+       ]
+      },
+      "b_record": {
+       "n_prs": 13257,
+       "n_feedback": 13257,
+       "n_fail": 717,
+       "fail_rate": 0.0541,
+       "ci95": [
+        0.0381,
+        0.071
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6532,
+       "n_feedback": 6532,
+       "n_fail": 321,
+       "fail_rate": 0.0491,
+       "ci95": [
+        0.0337,
+        0.0652
+       ]
+      },
+      "d_random": {
+       "n_prs": 13257,
+       "n_feedback": 13257,
+       "n_fail": 778,
+       "fail_rate": 0.0587,
+       "ci95": [
+        0.0415,
+        0.0755
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": 0.0003,
+       "ci95": [
+        -0.0052,
+        0.0059
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.001,
+       "ci95": [
+        -0.0059,
+        0.0035
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0059,
+       "ci95": [
+        -0.0133,
+        0.0019
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0049,
+       "ci95": [
+        -0.0102,
+        0.0008
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": 0.0039,
+       "ci95": [
+        -0.0004,
+        0.008
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0007,
+       "ci95": [
+        -0.0077,
+        0.0059
+       ]
+      }
+     },
+     "lane_c_target_prs": 13257,
+     "combined_lane_size": 6532,
+     "record_lane_from_ineligible_history": 604,
+     "overlap_record_and_ai_silent": 10070
+    },
+    "within_repository": {
+     "units": 278,
+     "unit_min_prs": 20,
+     "prs": 18224,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 278,
+     "lanes": {
+      "population": {
+       "n_prs": 18224,
+       "n_feedback": 18224,
+       "n_fail": 1027,
+       "fail_rate": 0.0564,
+       "ci95": [
+        0.0397,
+        0.0761
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 11915,
+       "n_feedback": 11915,
+       "n_fail": 679,
+       "fail_rate": 0.057,
+       "ci95": [
+        0.0396,
+        0.0774
+       ]
+      },
+      "b_record": {
+       "n_prs": 11915,
+       "n_feedback": 11915,
+       "n_fail": 711,
+       "fail_rate": 0.0597,
+       "ci95": [
+        0.043,
+        0.0787
+       ]
+      },
+      "c_combined": {
+       "n_prs": 5807,
+       "n_feedback": 5807,
+       "n_fail": 318,
+       "fail_rate": 0.0548,
+       "ci95": [
+        0.0392,
+        0.0723
+       ]
+      },
+      "d_random": {
+       "n_prs": 11915,
+       "n_feedback": 11915,
+       "n_fail": 708,
+       "fail_rate": 0.0594,
+       "ci95": [
+        0.0423,
+        0.0788
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": 0.0006,
+       "ci95": [
+        -0.0047,
+        0.0063
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0027,
+       "ci95": [
+        -0.0009,
+        0.0065
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0022,
+       "ci95": [
+        -0.0081,
+        0.0036
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0049,
+       "ci95": [
+        -0.0102,
+        0.0004
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": 0.0031,
+       "ci95": [
+        -0.0021,
+        0.0083
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": 0.0033,
+       "ci95": [
+        -0.0022,
+        0.0084
+       ]
+      }
+     },
+     "lane_c_target_prs": 11915,
+     "combined_lane_size": 5807,
+     "record_lane_from_ineligible_history": 345,
+     "overlap_record_and_ai_silent": 9243
+    }
+   },
+   "q1_unconditional_secondary": {
+    "prs": 63262,
+    "c_ai_silent_share": 0.6565,
+    "feedback_rate": 0.437,
+    "feedback_rate_ai_silent": 0.4298,
+    "lanes": {
+     "population": {
+      "n_prs": 63262,
+      "n_feedback": 27648,
+      "n_fail": 1463,
+      "fail_rate": 0.0529,
+      "ci95": [
+       0.0413,
+       0.0666
+      ]
+     },
+     "a_ai_silent": {
+      "n_prs": 41530,
+      "n_feedback": 17851,
+      "n_fail": 963,
+      "fail_rate": 0.0539,
+      "ci95": [
+       0.0422,
+       0.0687
+      ]
+     },
+     "b_record": {
+      "n_prs": 41530,
+      "n_feedback": 21381,
+      "n_fail": 1172,
+      "fail_rate": 0.0548,
+      "ci95": [
+       0.0406,
+       0.0713
+      ]
+     },
+     "c_combined": {
+      "n_prs": 21155,
+      "n_feedback": 7800,
+      "n_fail": 203,
+      "fail_rate": 0.026,
+      "ci95": [
+       0.0206,
+       0.0324
+      ]
+     },
+     "d_random": {
+      "n_prs": 41530,
+      "n_feedback": 18125,
+      "n_fail": 949,
+      "fail_rate": 0.0524,
+      "ci95": [
+       0.0408,
+       0.0662
+      ]
+     }
+    },
+    "differences": {
+     "a_ai_silent_minus_population": {
+      "diff": 0.001,
+      "ci95": [
+       -0.0027,
+       0.0054
+      ]
+     },
+     "b_record_minus_a_ai_silent": {
+      "diff": 0.0009,
+      "ci95": [
+       -0.0045,
+       0.006
+      ]
+     },
+     "c_combined_minus_a_ai_silent": {
+      "diff": -0.0279,
+      "ci95": [
+       -0.0417,
+       -0.0167
+      ]
+     },
+     "c_combined_minus_b_record": {
+      "diff": -0.0288,
+      "ci95": [
+       -0.0445,
+       -0.0152
+      ]
+     },
+     "d_random_minus_population": {
+      "diff": -0.0006,
+      "ci95": [
+       -0.0024,
+       0.0012
+      ]
+     },
+     "b_record_minus_population": {
+      "diff": 0.0019,
+      "ci95": [
+       -0.0014,
+       0.0056
+      ]
+     }
+    }
+   },
+   "q2_population": {
+    "prs_S_and_O_all": 2650,
+    "with_feedback": 933
+   },
+   "h4": {
+    "prs_S_and_O": 933,
+    "n_fail_all": 63,
+    "S_silent_O_raised": {
+     "n": 204,
+     "n_fail": 9,
+     "fail_rate": 0.0441
+    },
+    "O_silent_S_raised": {
+     "n": 67,
+     "n_fail": 3,
+     "fail_rate": 0.0448
+    },
+    "both_silent": {
+     "n": 208,
+     "n_fail": 17,
+     "fail_rate": 0.0817
+    },
+    "both_raised": {
+     "n": 454,
+     "n_fail": 34,
+     "fail_rate": 0.0749
+    },
+    "diff": -0.0007,
+    "ci95": [
+     -0.0755,
+     0.0654
+    ],
+    "n_repos": 256,
+    "n_discordant": 271
+   },
+   "h4_per_product": {
+    "Claude_Code": {
+     "prs_S_and_O": 179,
+     "n_fail_all": 17,
+     "S_silent_O_raised": {
+      "n": 8,
+      "n_fail": 1,
+      "fail_rate": 0.125
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 167,
+      "n_fail": 16,
+      "fail_rate": 0.0958
+     },
+     "both_raised": {
+      "n": 3,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.125,
+     "ci95": [
+      0.0,
+      0.1429
+     ],
+     "n_repos": 46,
+     "n_discordant": 9
+    },
+    "Copilot": {
+     "prs_S_and_O": 268,
+     "n_fail_all": 9,
+     "S_silent_O_raised": {
+      "n": 31,
+      "n_fail": 1,
+      "fail_rate": 0.0323
+     },
+     "O_silent_S_raised": {
+      "n": 28,
+      "n_fail": 1,
+      "fail_rate": 0.0357
+     },
+     "both_silent": {
+      "n": 23,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 186,
+      "n_fail": 7,
+      "fail_rate": 0.0376
+     },
+     "diff": -0.0035,
+     "ci95": [
+      -0.1,
+      0.101
+     ],
+     "n_repos": 121,
+     "n_discordant": 59
+    },
+    "Cursor": {
+     "prs_S_and_O": 82,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 3,
+      "fail_rate": 0.0833
+     },
+     "O_silent_S_raised": {
+      "n": 6,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 31,
+      "n_fail": 2,
+      "fail_rate": 0.0645
+     },
+     "diff": 0.0833,
+     "ci95": [
+      0.0,
+      0.1739
+     ],
+     "n_repos": 35,
+     "n_discordant": 42
+    },
+    "Devin": {
+     "prs_S_and_O": 161,
+     "n_fail_all": 4,
+     "S_silent_O_raised": {
+      "n": 125,
+      "n_fail": 3,
+      "fail_rate": 0.024
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 1,
+      "fail_rate": 0.1111
+     },
+     "both_raised": {
+      "n": 26,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.024,
+     "ci95": [
+      0.0111,
+      0.0617
+     ],
+     "n_repos": 15,
+     "n_discordant": 126,
+     "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
+    },
+    "Google_Jules": {
+     "prs_S_and_O": 1,
+     "n_fail_all": 0,
+     "S_silent_O_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "O_silent_S_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_raised": {
+      "n": 1,
+      "n_fail": 0
+     },
+     "diff": null,
+     "ci95": [
+      null,
+      null
+     ]
+    },
+    "OpenAI_Codex": {
+     "prs_S_and_O": 242,
+     "n_fail_all": 28,
+     "S_silent_O_raised": {
+      "n": 4,
+      "n_fail": 1,
+      "fail_rate": 0.25
+     },
+     "O_silent_S_raised": {
+      "n": 31,
+      "n_fail": 2,
+      "fail_rate": 0.0645
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0,
+      "fail_rate": null
+     },
+     "both_raised": {
+      "n": 207,
+      "n_fail": 25,
+      "fail_rate": 0.1208
+     },
+     "diff": 0.1855,
+     "ci95": [
+      -0.1667,
+      0.75
+     ],
+     "n_repos": 59,
+     "n_discordant": 35
+    }
+   },
+   "h4_excluding_devin": {
+    "prs_S_and_O": 772,
+    "n_fail_all": 59,
+    "S_silent_O_raised": {
+     "n": 79,
+     "n_fail": 6,
+     "fail_rate": 0.0759
+    },
+    "O_silent_S_raised": {
+     "n": 66,
+     "n_fail": 3,
+     "fail_rate": 0.0455
+    },
+    "both_silent": {
+     "n": 199,
+     "n_fail": 16,
+     "fail_rate": 0.0804
+    },
+    "both_raised": {
+     "n": 428,
+     "n_fail": 34,
+     "fail_rate": 0.0794
+    },
+    "diff": 0.0305,
+    "ci95": [
+     -0.0564,
+     0.1085
+    ],
+    "n_repos": 243,
+    "n_discordant": 145
+   },
+   "h4_no_commit_after_first_flag": {
+    "prs_S_and_O": 347,
+    "n_fail_all": 25,
+    "S_silent_O_raised": {
+     "n": 25,
+     "n_fail": 1,
+     "fail_rate": 0.04
+    },
+    "O_silent_S_raised": {
+     "n": 27,
+     "n_fail": 1,
+     "fail_rate": 0.037
+    },
+    "both_silent": {
+     "n": 208,
+     "n_fail": 17,
+     "fail_rate": 0.0817
+    },
+    "both_raised": {
+     "n": 87,
+     "n_fail": 6,
+     "fail_rate": 0.069
+    },
+    "diff": 0.003,
+    "ci95": [
+     -0.0968,
+     0.1799
+    ],
+    "n_repos": 125,
+    "n_discordant": 52,
+    "discordant_prs_dropped_commit_after_or_unknown": 219
+   },
+   "h5": {
+    "pairs": 15811,
+    "pairs_same_vendor": 6245,
+    "n_fail": 784,
+    "fail_rate_same_vendor_silent": 0.0367,
+    "fail_rate_other_silent": 0.058,
+    "fe": {
+     "coef_same_vendor": 0.0088,
+     "se_cluster_repo": 0.0111,
+     "ci95": [
+      -0.013,
+      0.0306
+     ],
+     "n_pairs_used": 14678,
+     "n_repos_used": 1147,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "h5_excluding_devin_same_account": {
+    "pairs": 15367,
+    "pairs_same_vendor": 5801,
+    "n_fail": 763,
+    "fail_rate_same_vendor_silent": 0.0359,
+    "fail_rate_other_silent": 0.058,
+    "fe": {
+     "coef_same_vendor": -0.0015,
+     "se_cluster_repo": 0.0131,
+     "ci95": [
+      -0.0272,
+      0.0243
+     ],
+     "n_pairs_used": 14234,
+     "n_repos_used": 1132,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "informativeness": {
+    "per_reviewer": {
+     "copilot-pull-request-reviewer[bot]": {
+      "own": {
+       "pairs": 11771,
+       "fails": 486,
+       "within_repo_pairs": 86005,
+       "auc": 0.5478,
+       "ci95": [
+        0.5072,
+        0.6167
+       ]
+      },
+      "other": {
+       "pairs": 6170,
+       "fails": 317,
+       "within_repo_pairs": 15587,
+       "auc": 0.5186,
+       "ci95": [
+        0.4697,
+        0.6214
+       ]
+      },
+      "delta": {
+       "delta": 0.0292,
+       "ci95": [
+        -0.0744,
+        0.1125
+       ],
+       "var_bootstrap": 0.0021659646406197107
+      }
+     },
+     "chatgpt-codex-connector[bot]": {
+      "own": {
+       "pairs": 604,
+       "fails": 61,
+       "within_repo_pairs": 4388,
+       "auc": 0.5025,
+       "ci95": [
+        0.4672,
+        0.5563
+       ]
+      },
+      "other": {
+       "pairs": 1450,
+       "fails": 108,
+       "within_repo_pairs": 8529,
+       "auc": 0.4814,
+       "ci95": [
+        0.4586,
+        0.4923
+       ]
+      },
+      "delta": {
+       "delta": 0.0211,
+       "ci95": [
+        -0.0091,
+        0.0871
+       ],
+       "var_bootstrap": 0.0006304507164159225
+      }
+     },
+     "cursor[bot]": {
+      "own": {
+       "pairs": 416,
+       "fails": 20,
+       "within_repo_pairs": 164,
+       "auc": 0.5122,
+       "ci95": [
+        0.3857,
+        0.6605
+       ]
+      },
+      "other": {
+       "pairs": 1176,
+       "fails": 38,
+       "within_repo_pairs": 550,
+       "auc": 0.5591,
+       "ci95": [
+        0.4671,
+        0.7083
+       ]
+      },
+      "delta": {
+       "delta": -0.0469,
+       "ci95": [
+        -0.2354,
+        0.1209
+       ],
+       "var_bootstrap": 0.008158577669906691
+      }
+     },
+     "devin-ai-integration[bot]": {
+      "own": {
+       "pairs": 513,
+       "fails": 22,
+       "within_repo_pairs": 2192,
+       "auc": 0.469,
+       "ci95": [
+        0.44,
+        0.5364
+       ]
+      },
+      "other": {
+       "pairs": 793,
+       "fails": 12,
+       "within_repo_pairs": 120,
+       "auc": 0.525,
+       "ci95": [
+        0.4847,
+        0.7378
+       ]
+      },
+      "delta": {
+       "delta": -0.056,
+       "ci95": [
+        -0.259,
+        0.0352
+       ],
+       "var_bootstrap": 0.005635419027472796
+      }
+     },
+     "claude[bot]": {
+      "own": {
+       "pairs": 457,
+       "fails": 27,
+       "within_repo_pairs": 445,
+       "auc": 0.4831,
+       "ci95": [
+        0.462,
+        0.5
+       ]
+      },
+      "other": {
+       "pairs": 78,
+       "fails": 8,
+       "within_repo_pairs": 39,
+       "auc": 0.5128,
+       "ci95": [
+        0.4615,
+        0.6667
+       ]
+      },
+      "delta": {
+       "delta": -0.0297,
+       "ci95": [
+        -0.1819,
+        0.0216
+       ],
+       "var_bootstrap": 0.0020434342025596824
+      }
+     },
+     "gemini-code-assist[bot]": {
+      "own": {
+       "pairs": 32,
+       "fails": 2,
+       "within_repo_pairs": 4
+      },
+      "other": {
+       "pairs": 2303,
+       "fails": 213,
+       "within_repo_pairs": 25195
+      },
+      "excluded": "too few failures or within-repository pairs (min 5 failures each side), or Jules (prereg)"
+     }
+    },
+    "pooled_delta": {
+     "delta": 0.0059,
+     "ci95_inverse_variance": [
+      -0.0309,
+      0.0427
+     ],
+     "ci95_bootstrap_fixed_weights": [
+      -0.0218,
+      0.0478
+     ],
+     "reviewers": [
+      "copilot-pull-request-reviewer[bot]",
+      "chatgpt-codex-connector[bot]",
+      "cursor[bot]",
+      "devin-ai-integration[bot]",
+      "claude[bot]"
+     ],
+     "weights": {
+      "copilot-pull-request-reviewer[bot]": 0.1627,
+      "chatgpt-codex-connector[bot]": 0.5591,
+      "cursor[bot]": 0.0432,
+      "devin-ai-integration[bot]": 0.0625,
+      "claude[bot]": 0.1725
+     }
+    }
+   },
+   "hypotheses": {
+    "H1_ai_silent_lane_below_population": {
+     "diff": 0.001,
+     "ci95": [
+      -0.0026,
+      0.005
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H2_record_lane_below_ai_silent_lane": {
+     "diff": -0.0124,
+     "ci95": [
+      -0.0217,
+      -0.0042
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H3_combined_below_both": {
+     "c_minus_a": {
+      "diff": -0.0251,
+      "ci95": [
+       -0.0386,
+       -0.0137
+      ]
+     },
+     "c_minus_b": {
+      "diff": -0.0126,
+      "ci95": [
+       -0.024,
+       -0.0042
+      ]
+     },
+     "verdict": "supported (both CIs exclude 0 below)"
+    },
+    "H4_same_vendor_silent_passes_fail_more": {
+     "diff": -0.0007,
+     "ci95": [
+      -0.0755,
+      0.0654
+     ],
+     "n_discordant": 271,
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H5_same_vendor_coefficient_positive": {
+     "coef": 0.0088,
+     "ci95": [
+      -0.013,
+      0.0306
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_owner": {
+     "diff": 0.0003,
+     "ci95": [
+      -0.0052,
+      0.0059
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H2_within_owner": {
+     "diff": -0.001,
+     "ci95": [
+      -0.0059,
+      0.0035
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_repository": {
+     "diff": 0.0006,
+     "ci95": [
+      -0.0047,
+      0.0063
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H2_within_repository": {
+     "diff": 0.0027,
+     "ci95": [
+      -0.0009,
+      0.0065
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H4_rerun_no_commit_after_first_flag": {
+     "diff": 0.003,
+     "ci95": [
+      -0.0968,
+      0.1799
+     ],
+     "n_discordant": 52,
+     "verdict": "not supported (CI includes 0)"
+    }
+   }
+  },
+  "window_preclose": {
+   "label": "other",
+   "feedback_column": "fb_other",
+   "failure_column": "fail_other",
+   "window": "preclose",
+   "service_notices_dropped": false,
+   "q1_coverage": {
+    "test_closed_prs": 255907,
+    "test_closed_prs_with_feedback": 103108,
+    "ai_reviewed_test_prs": 58873,
+    "ai_reviewed_with_feedback": 30144,
+    "ai_review_coverage_of_feedback_prs": 0.2924,
+    "ai_review_coverage_of_all_test_prs": 0.2301
+   },
+   "q1": {
+    "population": {
+     "n_prs": 30144,
+     "n_fail": 2795,
+     "n_repos": 3471,
+     "n_owners": 2530,
+     "c_ai_silent_share": 0.623
+    },
+    "c_by_reviewer_type": {
+     "same_vendor": {
+      "prs_reviewed_by_type": 13859,
+      "share_type_silent": 0.4149
+     },
+     "other_vendor": {
+      "prs_reviewed_by_type": 10188,
+      "share_type_silent": 0.8022
+     },
+     "independent": {
+      "prs_reviewed_by_type": 8327,
+      "share_type_silent": 0.7675
+     }
+    },
+    "pooled": {
+     "units": 1,
+     "unit_min_prs": null,
+     "prs": 30144,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 3471,
+     "lanes": {
+      "population": {
+       "n_prs": 30144,
+       "n_feedback": 30144,
+       "n_fail": 2795,
+       "fail_rate": 0.0927,
+       "ci95": [
+        0.0807,
+        0.1072
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 18779,
+       "n_feedback": 18779,
+       "n_fail": 1396,
+       "fail_rate": 0.0743,
+       "ci95": [
+        0.0611,
+        0.0891
+       ]
+      },
+      "b_record": {
+       "n_prs": 18779,
+       "n_feedback": 18779,
+       "n_fail": 1378,
+       "fail_rate": 0.0734,
+       "ci95": [
+        0.0632,
+        0.0861
+       ]
+      },
+      "c_combined": {
+       "n_prs": 10175,
+       "n_feedback": 10175,
+       "n_fail": 456,
+       "fail_rate": 0.0448,
+       "ci95": [
+        0.0366,
+        0.0547
+       ]
+      },
+      "d_random": {
+       "n_prs": 18779,
+       "n_feedback": 18779,
+       "n_fail": 1803,
+       "fail_rate": 0.096,
+       "ci95": [
+        0.0832,
+        0.1112
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0184,
+       "ci95": [
+        -0.0244,
+        -0.0127
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.001,
+       "ci95": [
+        -0.013,
+        0.0096
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0295,
+       "ci95": [
+        -0.0424,
+        -0.0178
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0286,
+       "ci95": [
+        -0.0388,
+        -0.0196
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": 0.0033,
+       "ci95": [
+        0.0006,
+        0.0061
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0193,
+       "ci95": [
+        -0.0313,
+        -0.009
+       ]
+      }
+     },
+     "lane_c_target_prs": 18779,
+     "combined_lane_size": 10175,
+     "record_lane_from_ineligible_history": 0,
+     "overlap_record_and_ai_silent": 11937,
+     "secondary_explicit_noissue_ai_silent": {
+      "n_prs": 5616,
+      "n_feedback": 5616,
+      "n_fail": 413,
+      "fail_rate": 0.0735,
+      "ci95": [
+       0.0595,
+       0.0913
+      ]
+     },
+     "variant_combined_requires_5_prior_feedback_prs": {
+      "n_prs": 8459,
+      "n_feedback": 8459,
+      "n_fail": 356,
+      "fail_rate": 0.0421,
+      "ci95": [
+       0.033,
+       0.0539
+      ]
+     }
+    },
+    "within_owner": {
+     "units": 265,
+     "unit_min_prs": 20,
+     "prs": 22335,
+     "bootstrap_cluster": "owner",
+     "n_clusters": 265,
+     "lanes": {
+      "population": {
+       "n_prs": 22335,
+       "n_feedback": 22335,
+       "n_fail": 2078,
+       "fail_rate": 0.093,
+       "ci95": [
+        0.0711,
+        0.1136
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 14036,
+       "n_feedback": 14036,
+       "n_fail": 1060,
+       "fail_rate": 0.0755,
+       "ci95": [
+        0.0549,
+        0.0955
+       ]
+      },
+      "b_record": {
+       "n_prs": 14036,
+       "n_feedback": 14036,
+       "n_fail": 1126,
+       "fail_rate": 0.0802,
+       "ci95": [
+        0.0624,
+        0.0963
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6932,
+       "n_feedback": 6932,
+       "n_fail": 503,
+       "fail_rate": 0.0726,
+       "ci95": [
+        0.0535,
+        0.0917
+       ]
+      },
+      "d_random": {
+       "n_prs": 14036,
+       "n_feedback": 14036,
+       "n_fail": 1197,
+       "fail_rate": 0.0853,
+       "ci95": [
+        0.0631,
+        0.1061
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0175,
+       "ci95": [
+        -0.0261,
+        -0.0073
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0047,
+       "ci95": [
+        -0.0043,
+        0.0133
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.003,
+       "ci95": [
+        -0.0124,
+        0.0067
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0077,
+       "ci95": [
+        -0.0147,
+        0.0002
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0078,
+       "ci95": [
+        -0.0142,
+        -0.0013
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0128,
+       "ci95": [
+        -0.025,
+        -0.0024
+       ]
+      }
+     },
+     "lane_c_target_prs": 14036,
+     "combined_lane_size": 6932,
+     "record_lane_from_ineligible_history": 629,
+     "overlap_record_and_ai_silent": 10531
+    },
+    "within_repository": {
+     "units": 299,
+     "unit_min_prs": 20,
+     "prs": 20179,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 299,
+     "lanes": {
+      "population": {
+       "n_prs": 20179,
+       "n_feedback": 20179,
+       "n_fail": 1887,
+       "fail_rate": 0.0935,
+       "ci95": [
+        0.0742,
+        0.1134
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 12639,
+       "n_feedback": 12639,
+       "n_fail": 976,
+       "fail_rate": 0.0772,
+       "ci95": [
+        0.0576,
+        0.0972
+       ]
+      },
+      "b_record": {
+       "n_prs": 12639,
+       "n_feedback": 12639,
+       "n_fail": 1097,
+       "fail_rate": 0.0868,
+       "ci95": [
+        0.0669,
+        0.1075
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6205,
+       "n_feedback": 6205,
+       "n_fail": 491,
+       "fail_rate": 0.0791,
+       "ci95": [
+        0.0581,
+        0.1002
+       ]
+      },
+      "d_random": {
+       "n_prs": 12639,
+       "n_feedback": 12639,
+       "n_fail": 1101,
+       "fail_rate": 0.0871,
+       "ci95": [
+        0.0677,
+        0.1068
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0163,
+       "ci95": [
+        -0.0243,
+        -0.0086
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0096,
+       "ci95": [
+        0.0035,
+        0.0164
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": 0.0019,
+       "ci95": [
+        -0.0052,
+        0.0099
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0077,
+       "ci95": [
+        -0.0157,
+        0.0004
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0064,
+       "ci95": [
+        -0.0124,
+        -0.0005
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0067,
+       "ci95": [
+        -0.0125,
+        -0.0013
+       ]
+      }
+     },
+     "lane_c_target_prs": 12639,
+     "combined_lane_size": 6205,
+     "record_lane_from_ineligible_history": 366,
+     "overlap_record_and_ai_silent": 9700
+    }
+   },
+   "q1_unconditional_secondary": {
+    "prs": 58873,
+    "c_ai_silent_share": 0.6645,
+    "feedback_rate": 0.512,
+    "feedback_rate_ai_silent": 0.48,
+    "lanes": {
+     "population": {
+      "n_prs": 58873,
+      "n_feedback": 30144,
+      "n_fail": 2795,
+      "fail_rate": 0.0927,
+      "ci95": [
+       0.0802,
+       0.1063
+      ]
+     },
+     "a_ai_silent": {
+      "n_prs": 39123,
+      "n_feedback": 18779,
+      "n_fail": 1396,
+      "fail_rate": 0.0743,
+      "ci95": [
+       0.0605,
+       0.0877
+      ]
+     },
+     "b_record": {
+      "n_prs": 39123,
+      "n_feedback": 23804,
+      "n_fail": 2265,
+      "fail_rate": 0.0952,
+      "ci95": [
+       0.0801,
+       0.1126
+      ]
+     },
+     "c_combined": {
+      "n_prs": 20924,
+      "n_feedback": 8735,
+      "n_fail": 367,
+      "fail_rate": 0.042,
+      "ci95": [
+       0.0339,
+       0.0523
+      ]
+     },
+     "d_random": {
+      "n_prs": 39123,
+      "n_feedback": 20033,
+      "n_fail": 1836,
+      "fail_rate": 0.0916,
+      "ci95": [
+       0.0793,
+       0.1057
+      ]
+     }
+    },
+    "differences": {
+     "a_ai_silent_minus_population": {
+      "diff": -0.0184,
+      "ci95": [
+       -0.0242,
+       -0.0127
+      ]
+     },
+     "b_record_minus_a_ai_silent": {
+      "diff": 0.0208,
+      "ci95": [
+       0.0139,
+       0.0284
+      ]
+     },
+     "c_combined_minus_a_ai_silent": {
+      "diff": -0.0323,
+      "ci95": [
+       -0.0464,
+       -0.0195
+      ]
+     },
+     "c_combined_minus_b_record": {
+      "diff": -0.0531,
+      "ci95": [
+       -0.0699,
+       -0.0375
+      ]
+     },
+     "d_random_minus_population": {
+      "diff": -0.0011,
+      "ci95": [
+       -0.0034,
+       0.0014
+      ]
+     },
+     "b_record_minus_population": {
+      "diff": 0.0024,
+      "ci95": [
+       -0.0009,
+       0.0061
+      ]
+     }
+    }
+   },
+   "q2_population": {
+    "prs_S_and_O_all": 2661,
+    "with_feedback": 1138
+   },
+   "h4": {
+    "prs_S_and_O": 1138,
+    "n_fail_all": 139,
+    "S_silent_O_raised": {
+     "n": 237,
+     "n_fail": 18,
+     "fail_rate": 0.0759
+    },
+    "O_silent_S_raised": {
+     "n": 92,
+     "n_fail": 13,
+     "fail_rate": 0.1413
+    },
+    "both_silent": {
+     "n": 235,
+     "n_fail": 24,
+     "fail_rate": 0.1021
+    },
+    "both_raised": {
+     "n": 574,
+     "n_fail": 84,
+     "fail_rate": 0.1463
+    },
+    "diff": -0.0654,
+    "ci95": [
+     -0.1646,
+     0.0248
+    ],
+    "n_repos": 289,
+    "n_discordant": 329
+   },
+   "h4_per_product": {
+    "Claude_Code": {
+     "prs_S_and_O": 211,
+     "n_fail_all": 24,
+     "S_silent_O_raised": {
+      "n": 18,
+      "n_fail": 2,
+      "fail_rate": 0.1111
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 189,
+      "n_fail": 22,
+      "fail_rate": 0.1164
+     },
+     "both_raised": {
+      "n": 3,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.1111,
+     "ci95": [
+      0.0,
+      0.125
+     ],
+     "n_repos": 49,
+     "n_discordant": 19
+    },
+    "Copilot": {
+     "prs_S_and_O": 382,
+     "n_fail_all": 67,
+     "S_silent_O_raised": {
+      "n": 44,
+      "n_fail": 6,
+      "fail_rate": 0.1364
+     },
+     "O_silent_S_raised": {
+      "n": 48,
+      "n_fail": 9,
+      "fail_rate": 0.1875
+     },
+     "both_silent": {
+      "n": 28,
+      "n_fail": 1,
+      "fail_rate": 0.0357
+     },
+     "both_raised": {
+      "n": 262,
+      "n_fail": 51,
+      "fail_rate": 0.1947
+     },
+     "diff": -0.0511,
+     "ci95": [
+      -0.2083,
+      0.0868
+     ],
+     "n_repos": 142,
+     "n_discordant": 92
+    },
+    "Cursor": {
+     "prs_S_and_O": 108,
+     "n_fail_all": 9,
+     "S_silent_O_raised": {
+      "n": 40,
+      "n_fail": 2,
+      "fail_rate": 0.05
+     },
+     "O_silent_S_raised": {
+      "n": 8,
+      "n_fail": 2,
+      "fail_rate": 0.25
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 51,
+      "n_fail": 5,
+      "fail_rate": 0.098
+     },
+     "diff": -0.2,
+     "ci95": [
+      -0.5714,
+      0.0699
+     ],
+     "n_repos": 41,
+     "n_discordant": 48
+    },
+    "Devin": {
+     "prs_S_and_O": 172,
+     "n_fail_all": 8,
+     "S_silent_O_raised": {
+      "n": 130,
+      "n_fail": 6,
+      "fail_rate": 0.0462
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 8,
+      "n_fail": 1,
+      "fail_rate": 0.125
+     },
+     "both_raised": {
+      "n": 33,
+      "n_fail": 1,
+      "fail_rate": 0.0303
+     },
+     "diff": 0.0462,
+     "ci95": [
+      0.0196,
+      0.0902
+     ],
+     "n_repos": 16,
+     "n_discordant": 131,
+     "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
+    },
+    "Google_Jules": {
+     "prs_S_and_O": 3,
+     "n_fail_all": 0,
+     "S_silent_O_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "O_silent_S_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_raised": {
+      "n": 3,
+      "n_fail": 0
+     },
+     "diff": null,
+     "ci95": [
+      null,
+      null
+     ]
+    },
+    "OpenAI_Codex": {
+     "prs_S_and_O": 262,
+     "n_fail_all": 31,
+     "S_silent_O_raised": {
+      "n": 5,
+      "n_fail": 2,
+      "fail_rate": 0.4
+     },
+     "O_silent_S_raised": {
+      "n": 34,
+      "n_fail": 2,
+      "fail_rate": 0.0588
+     },
+     "both_silent": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 222,
+      "n_fail": 27,
+      "fail_rate": 0.1216
+     },
+     "diff": 0.3412,
+     "ci95": [
+      -0.106,
+      0.9444
+     ],
+     "n_repos": 64,
+     "n_discordant": 39
+    }
+   },
+   "h4_excluding_devin": {
+    "prs_S_and_O": 966,
+    "n_fail_all": 131,
+    "S_silent_O_raised": {
+     "n": 107,
+     "n_fail": 12,
+     "fail_rate": 0.1121
+    },
+    "O_silent_S_raised": {
+     "n": 91,
+     "n_fail": 13,
+     "fail_rate": 0.1429
+    },
+    "both_silent": {
+     "n": 227,
+     "n_fail": 23,
+     "fail_rate": 0.1013
+    },
+    "both_raised": {
+     "n": 541,
+     "n_fail": 83,
+     "fail_rate": 0.1534
+    },
+    "diff": -0.0307,
+    "ci95": [
+     -0.1361,
+     0.0579
+    ],
+    "n_repos": 275,
+    "n_discordant": 198
+   },
+   "h4_no_commit_after_first_flag": {
+    "prs_S_and_O": 359,
+    "n_fail_all": 35,
+    "S_silent_O_raised": {
+     "n": 27,
+     "n_fail": 2,
+     "fail_rate": 0.0741
+    },
+    "O_silent_S_raised": {
+     "n": 25,
+     "n_fail": 3,
+     "fail_rate": 0.12
+    },
+    "both_silent": {
+     "n": 235,
+     "n_fail": 24,
+     "fail_rate": 0.1021
+    },
+    "both_raised": {
+     "n": 72,
+     "n_fail": 6,
+     "fail_rate": 0.0833
+    },
+    "diff": -0.0459,
+    "ci95": [
+     -0.2008,
+     0.1087
+    ],
+    "n_repos": 126,
+    "n_discordant": 52,
+    "discordant_prs_dropped_commit_after_or_unknown": 277
+   },
+   "h5": {
+    "pairs": 16888,
+    "pairs_same_vendor": 6689,
+    "n_fail": 1253,
+    "fail_rate_same_vendor_silent": 0.0866,
+    "fail_rate_other_silent": 0.0661,
+    "fe": {
+     "coef_same_vendor": -0.0236,
+     "se_cluster_repo": 0.0173,
+     "ci95": [
+      -0.0575,
+      0.0103
+     ],
+     "n_pairs_used": 15656,
+     "n_repos_used": 1215,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "h5_excluding_devin_same_account": {
+    "pairs": 16387,
+    "pairs_same_vendor": 6188,
+    "n_fail": 1225,
+    "fail_rate_same_vendor_silent": 0.089,
+    "fail_rate_other_silent": 0.0661,
+    "fe": {
+     "coef_same_vendor": -0.038,
+     "se_cluster_repo": 0.0227,
+     "ci95": [
+      -0.0825,
+      0.0065
+     ],
+     "n_pairs_used": 15152,
+     "n_repos_used": 1196,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "informativeness": {
+    "per_reviewer": {
+     "copilot-pull-request-reviewer[bot]": {
+      "own": {
+       "pairs": 13638,
+       "fails": 1751,
+       "within_repo_pairs": 256219,
+       "auc": 0.6025,
+       "ci95": [
+        0.5856,
+        0.6303
+       ]
+      },
+      "other": {
+       "pairs": 6753,
+       "fails": 434,
+       "within_repo_pairs": 27788,
+       "auc": 0.5155,
+       "ci95": [
+        0.4777,
+        0.5883
+       ]
+      },
+      "delta": {
+       "delta": 0.087,
+       "ci95": [
+        0.0114,
+        0.1321
+       ],
+       "var_bootstrap": 0.0009250796064555649
+      }
+     },
+     "chatgpt-codex-connector[bot]": {
+      "own": {
+       "pairs": 649,
+       "fails": 67,
+       "within_repo_pairs": 4858,
+       "auc": 0.4965,
+       "ci95": [
+        0.444,
+        0.6201
+       ]
+      },
+      "other": {
+       "pairs": 1557,
+       "fails": 159,
+       "within_repo_pairs": 9680,
+       "auc": 0.4833,
+       "ci95": [
+        0.4805,
+        0.5377
+       ]
+      },
+      "delta": {
+       "delta": 0.0132,
+       "ci95": [
+        -0.0682,
+        0.1198
+       ],
+       "var_bootstrap": 0.0022580671326814816
+      }
+     },
+     "cursor[bot]": {
+      "own": {
+       "pairs": 507,
+       "fails": 28,
+       "within_repo_pairs": 265,
+       "auc": 0.5151,
+       "ci95": [
+        0.4314,
+        0.6275
+       ]
+      },
+      "other": {
+       "pairs": 1340,
+       "fails": 62,
+       "within_repo_pairs": 853,
+       "auc": 0.6166,
+       "ci95": [
+        0.5017,
+        0.7396
+       ]
+      },
+      "delta": {
+       "delta": -0.1016,
+       "ci95": [
+        -0.249,
+        0.0532
+       ],
+       "var_bootstrap": 0.006415255757192483
+      }
+     },
+     "devin-ai-integration[bot]": {
+      "own": {
+       "pairs": 587,
+       "fails": 30,
+       "within_repo_pairs": 3499,
+       "auc": 0.4606,
+       "ci95": [
+        0.4326,
+        0.53
+       ]
+      },
+      "other": {
+       "pairs": 816,
+       "fails": 18,
+       "within_repo_pairs": 393,
+       "auc": 0.514,
+       "ci95": [
+        0.4577,
+        0.6487
+       ]
+      },
+      "delta": {
+       "delta": -0.0534,
+       "ci95": [
+        -0.1986,
+        0.0717
+       ],
+       "var_bootstrap": 0.005422428224386348
+      }
+     },
+     "claude[bot]": {
+      "own": {
+       "pairs": 521,
+       "fails": 35,
+       "within_repo_pairs": 633,
+       "auc": 0.4874,
+       "ci95": [
+        0.4807,
+        0.5
+       ]
+      },
+      "other": {
+       "pairs": 109,
+       "fails": 12,
+       "within_repo_pairs": 97,
+       "auc": 0.4897,
+       "ci95": [
+        0.3667,
+        0.6667
+       ]
+      },
+      "delta": {
+       "delta": -0.0023,
+       "ci95": [
+        -0.179,
+        0.1178
+       ],
+       "var_bootstrap": 0.00265555204363252
+      }
+     },
+     "gemini-code-assist[bot]": {
+      "own": {
+       "pairs": 36,
+       "fails": 2,
+       "within_repo_pairs": 4
+      },
+      "other": {
+       "pairs": 2344,
+       "fails": 231,
+       "within_repo_pairs": 25056
+      },
+      "excluded": "too few failures or within-repository pairs (min 5 failures each side), or Jules (prereg)"
+     }
+    },
+    "pooled_delta": {
+     "delta": 0.0327,
+     "ci95_inverse_variance": [
+      -0.0087,
+      0.0741
+     ],
+     "ci95_bootstrap_fixed_weights": [
+      -0.0084,
+      0.0759
+     ],
+     "reviewers": [
+      "copilot-pull-request-reviewer[bot]",
+      "chatgpt-codex-connector[bot]",
+      "cursor[bot]",
+      "devin-ai-integration[bot]",
+      "claude[bot]"
+     ],
+     "weights": {
+      "copilot-pull-request-reviewer[bot]": 0.4824,
+      "chatgpt-codex-connector[bot]": 0.1976,
+      "cursor[bot]": 0.0696,
+      "devin-ai-integration[bot]": 0.0823,
+      "claude[bot]": 0.1681
+     }
+    }
+   },
+   "hypotheses": {
+    "H1_ai_silent_lane_below_population": {
+     "diff": -0.0184,
+     "ci95": [
+      -0.0244,
+      -0.0127
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_record_lane_below_ai_silent_lane": {
+     "diff": -0.001,
+     "ci95": [
+      -0.013,
+      0.0096
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H3_combined_below_both": {
+     "c_minus_a": {
+      "diff": -0.0295,
+      "ci95": [
+       -0.0424,
+       -0.0178
+      ]
+     },
+     "c_minus_b": {
+      "diff": -0.0286,
+      "ci95": [
+       -0.0388,
+       -0.0196
+      ]
+     },
+     "verdict": "supported (both CIs exclude 0 below)"
+    },
+    "H4_same_vendor_silent_passes_fail_more": {
+     "diff": -0.0654,
+     "ci95": [
+      -0.1646,
+      0.0248
+     ],
+     "n_discordant": 329,
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H5_same_vendor_coefficient_positive": {
+     "coef": -0.0236,
+     "ci95": [
+      -0.0575,
+      0.0103
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_owner": {
+     "diff": -0.0175,
+     "ci95": [
+      -0.0261,
+      -0.0073
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_owner": {
+     "diff": 0.0047,
+     "ci95": [
+      -0.0043,
+      0.0133
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_repository": {
+     "diff": -0.0163,
+     "ci95": [
+      -0.0243,
+      -0.0086
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_repository": {
+     "diff": 0.0096,
+     "ci95": [
+      0.0035,
+      0.0164
+     ],
+     "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+    },
+    "H4_rerun_no_commit_after_first_flag": {
+     "diff": -0.0459,
+     "ci95": [
+      -0.2008,
+      0.1087
+     ],
+     "n_discordant": 52,
+     "verdict": "not supported (CI includes 0)"
+    }
+   }
+  },
+  "label_other_nobot": {
+   "label": "other_nobot",
+   "feedback_column": "fb_other",
+   "failure_column": "fail_other_nobot",
+   "window": "24h",
+   "service_notices_dropped": false,
+   "q1_coverage": {
+    "test_closed_prs": 255907,
+    "test_closed_prs_with_feedback": 103108,
+    "ai_reviewed_test_prs": 63262,
+    "ai_reviewed_with_feedback": 29449,
+    "ai_review_coverage_of_feedback_prs": 0.2856,
+    "ai_review_coverage_of_all_test_prs": 0.2472
+   },
+   "q1": {
+    "population": {
+     "n_prs": 29449,
+     "n_fail": 2204,
+     "n_repos": 3416,
+     "n_owners": 2524,
+     "c_ai_silent_share": 0.6238
+    },
+    "c_by_reviewer_type": {
+     "same_vendor": {
+      "prs_reviewed_by_type": 13954,
+      "share_type_silent": 0.4258
+     },
+     "other_vendor": {
+      "prs_reviewed_by_type": 9667,
+      "share_type_silent": 0.8041
+     },
+     "independent": {
+      "prs_reviewed_by_type": 7845,
+      "share_type_silent": 0.7782
+     }
+    },
+    "pooled": {
+     "units": 1,
+     "unit_min_prs": null,
+     "prs": 29449,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 3416,
+     "lanes": {
+      "population": {
+       "n_prs": 29449,
+       "n_feedback": 29449,
+       "n_fail": 2204,
+       "fail_rate": 0.0748,
+       "ci95": [
+        0.0636,
+        0.0884
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 18371,
+       "n_feedback": 18371,
+       "n_fail": 1145,
+       "fail_rate": 0.0623,
+       "ci95": [
+        0.0507,
+        0.076
+       ]
+      },
+      "b_record": {
+       "n_prs": 18371,
+       "n_feedback": 18371,
+       "n_fail": 1051,
+       "fail_rate": 0.0572,
+       "ci95": [
+        0.048,
+        0.0694
+       ]
+      },
+      "c_combined": {
+       "n_prs": 9629,
+       "n_feedback": 9629,
+       "n_fail": 344,
+       "fail_rate": 0.0357,
+       "ci95": [
+        0.0291,
+        0.0434
+       ]
+      },
+      "d_random": {
+       "n_prs": 18371,
+       "n_feedback": 18371,
+       "n_fail": 1362,
+       "fail_rate": 0.0741,
+       "ci95": [
+        0.0626,
+        0.0881
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0125,
+       "ci95": [
+        -0.0177,
+        -0.0075
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.0051,
+       "ci95": [
+        -0.0152,
+        0.0053
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0266,
+       "ci95": [
+        -0.0383,
+        -0.016
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0215,
+       "ci95": [
+        -0.0311,
+        -0.0138
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0007,
+       "ci95": [
+        -0.0032,
+        0.0016
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0176,
+       "ci95": [
+        -0.0278,
+        -0.0086
+       ]
+      }
+     },
+     "lane_c_target_prs": 18371,
+     "combined_lane_size": 9629,
+     "record_lane_from_ineligible_history": 0,
+     "overlap_record_and_ai_silent": 11585,
+     "secondary_explicit_noissue_ai_silent": {
+      "n_prs": 5600,
+      "n_feedback": 5600,
+      "n_fail": 332,
+      "fail_rate": 0.0593,
+      "ci95": [
+       0.0468,
+       0.075
+      ]
+     },
+     "variant_combined_requires_5_prior_feedback_prs": {
+      "n_prs": 8062,
+      "n_feedback": 8062,
+      "n_fail": 268,
+      "fail_rate": 0.0332,
+      "ci95": [
+       0.0259,
+       0.0422
+      ]
+     }
+    },
+    "within_owner": {
+     "units": 264,
+     "unit_min_prs": 20,
+     "prs": 21726,
+     "bootstrap_cluster": "owner",
+     "n_clusters": 264,
+     "lanes": {
+      "population": {
+       "n_prs": 21726,
+       "n_feedback": 21726,
+       "n_fail": 1634,
+       "fail_rate": 0.0752,
+       "ci95": [
+        0.057,
+        0.0945
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 13653,
+       "n_feedback": 13653,
+       "n_fail": 871,
+       "fail_rate": 0.0638,
+       "ci95": [
+        0.0463,
+        0.0831
+       ]
+      },
+      "b_record": {
+       "n_prs": 13653,
+       "n_feedback": 13653,
+       "n_fail": 920,
+       "fail_rate": 0.0674,
+       "ci95": [
+        0.0516,
+        0.0841
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6703,
+       "n_feedback": 6703,
+       "n_fail": 389,
+       "fail_rate": 0.058,
+       "ci95": [
+        0.0439,
+        0.0743
+       ]
+      },
+      "d_random": {
+       "n_prs": 13653,
+       "n_feedback": 13653,
+       "n_fail": 964,
+       "fail_rate": 0.0706,
+       "ci95": [
+        0.0529,
+        0.0891
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0114,
+       "ci95": [
+        -0.0189,
+        -0.0035
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0036,
+       "ci95": [
+        -0.0028,
+        0.01
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0058,
+       "ci95": [
+        -0.0138,
+        0.0024
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0094,
+       "ci95": [
+        -0.0149,
+        -0.0037
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0046,
+       "ci95": [
+        -0.0116,
+        0.0025
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0078,
+       "ci95": [
+        -0.0167,
+        -0.0006
+       ]
+      }
+     },
+     "lane_c_target_prs": 13653,
+     "combined_lane_size": 6703,
+     "record_lane_from_ineligible_history": 609,
+     "overlap_record_and_ai_silent": 10190
+    },
+    "within_repository": {
+     "units": 293,
+     "unit_min_prs": 20,
+     "prs": 19647,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 293,
+     "lanes": {
+      "population": {
+       "n_prs": 19647,
+       "n_feedback": 19647,
+       "n_fail": 1483,
+       "fail_rate": 0.0755,
+       "ci95": [
+        0.0584,
+        0.0954
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 12302,
+       "n_feedback": 12302,
+       "n_fail": 798,
+       "fail_rate": 0.0649,
+       "ci95": [
+        0.047,
+        0.0841
+       ]
+      },
+      "b_record": {
+       "n_prs": 12302,
+       "n_feedback": 12302,
+       "n_fail": 878,
+       "fail_rate": 0.0714,
+       "ci95": [
+        0.0539,
+        0.0914
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6037,
+       "n_feedback": 6037,
+       "n_fail": 375,
+       "fail_rate": 0.0621,
+       "ci95": [
+        0.0461,
+        0.0806
+       ]
+      },
+      "d_random": {
+       "n_prs": 12302,
+       "n_feedback": 12302,
+       "n_fail": 890,
+       "fail_rate": 0.0723,
+       "ci95": [
+        0.0544,
+        0.0924
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0106,
+       "ci95": [
+        -0.0181,
+        -0.0036
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0065,
+       "ci95": [
+        0.0019,
+        0.0121
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0028,
+       "ci95": [
+        -0.0087,
+        0.0035
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0093,
+       "ci95": [
+        -0.0148,
+        -0.004
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0031,
+       "ci95": [
+        -0.0089,
+        0.0024
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0041,
+       "ci95": [
+        -0.0094,
+        0.0005
+       ]
+      }
+     },
+     "lane_c_target_prs": 12302,
+     "combined_lane_size": 6037,
+     "record_lane_from_ineligible_history": 351,
+     "overlap_record_and_ai_silent": 9418
+    }
+   },
+   "q1_unconditional_secondary": {
+    "prs": 63262,
+    "c_ai_silent_share": 0.6565,
+    "feedback_rate": 0.4655,
+    "feedback_rate_ai_silent": 0.4424,
+    "lanes": {
+     "population": {
+      "n_prs": 63262,
+      "n_feedback": 29449,
+      "n_fail": 2204,
+      "fail_rate": 0.0748,
+      "ci95": [
+       0.0634,
+       0.0881
+      ]
+     },
+     "a_ai_silent": {
+      "n_prs": 41530,
+      "n_feedback": 18371,
+      "n_fail": 1145,
+      "fail_rate": 0.0623,
+      "ci95": [
+       0.0506,
+       0.0762
+      ]
+     },
+     "b_record": {
+      "n_prs": 41530,
+      "n_feedback": 23235,
+      "n_fail": 1785,
+      "fail_rate": 0.0768,
+      "ci95": [
+       0.0627,
+       0.0934
+      ]
+     },
+     "c_combined": {
+      "n_prs": 21648,
+      "n_feedback": 8459,
+      "n_fail": 266,
+      "fail_rate": 0.0314,
+      "ci95": [
+       0.0265,
+       0.0372
+      ]
+     },
+     "d_random": {
+      "n_prs": 41530,
+      "n_feedback": 19331,
+      "n_fail": 1450,
+      "fail_rate": 0.075,
+      "ci95": [
+       0.0634,
+       0.0888
+      ]
+     }
+    },
+    "differences": {
+     "a_ai_silent_minus_population": {
+      "diff": -0.0125,
+      "ci95": [
+       -0.0177,
+       -0.0072
+      ]
+     },
+     "b_record_minus_a_ai_silent": {
+      "diff": 0.0145,
+      "ci95": [
+       0.0077,
+       0.0211
+      ]
+     },
+     "c_combined_minus_a_ai_silent": {
+      "diff": -0.0309,
+      "ci95": [
+       -0.0441,
+       -0.0198
+      ]
+     },
+     "c_combined_minus_b_record": {
+      "diff": -0.0454,
+      "ci95": [
+       -0.0615,
+       -0.032
+      ]
+     },
+     "d_random_minus_population": {
+      "diff": 0.0002,
+      "ci95": [
+       -0.0018,
+       0.0021
+      ]
+     },
+     "b_record_minus_population": {
+      "diff": 0.002,
+      "ci95": [
+       -0.0012,
+       0.0055
+      ]
+     }
+    }
+   },
+   "q2_population": {
+    "prs_S_and_O_all": 2650,
+    "with_feedback": 978
+   },
+   "h4": {
+    "prs_S_and_O": 978,
+    "n_fail_all": 81,
+    "S_silent_O_raised": {
+     "n": 209,
+     "n_fail": 12,
+     "fail_rate": 0.0574
+    },
+    "O_silent_S_raised": {
+     "n": 75,
+     "n_fail": 3,
+     "fail_rate": 0.04
+    },
+    "both_silent": {
+     "n": 208,
+     "n_fail": 18,
+     "fail_rate": 0.0865
+    },
+    "both_raised": {
+     "n": 486,
+     "n_fail": 48,
+     "fail_rate": 0.0988
+    },
+    "diff": 0.0174,
+    "ci95": [
+     -0.0483,
+     0.0864
+    ],
+    "n_repos": 268,
+    "n_discordant": 284
+   },
+   "h4_per_product": {
+    "Claude_Code": {
+     "prs_S_and_O": 179,
+     "n_fail_all": 18,
+     "S_silent_O_raised": {
+      "n": 8,
+      "n_fail": 1,
+      "fail_rate": 0.125
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 167,
+      "n_fail": 17,
+      "fail_rate": 0.1018
+     },
+     "both_raised": {
+      "n": 3,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.125,
+     "ci95": [
+      0.0,
+      0.1429
+     ],
+     "n_repos": 46,
+     "n_discordant": 9
+    },
+    "Copilot": {
+     "prs_S_and_O": 309,
+     "n_fail_all": 29,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 4,
+      "fail_rate": 0.1111
+     },
+     "O_silent_S_raised": {
+      "n": 35,
+      "n_fail": 1,
+      "fail_rate": 0.0286
+     },
+     "both_silent": {
+      "n": 23,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 215,
+      "n_fail": 24,
+      "fail_rate": 0.1116
+     },
+     "diff": 0.0825,
+     "ci95": [
+      -0.0344,
+      0.2
+     ],
+     "n_repos": 130,
+     "n_discordant": 71
+    },
+    "Cursor": {
+     "prs_S_and_O": 83,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 3,
+      "fail_rate": 0.0833
+     },
+     "O_silent_S_raised": {
+      "n": 6,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 32,
+      "n_fail": 2,
+      "fail_rate": 0.0625
+     },
+     "diff": 0.0833,
+     "ci95": [
+      0.0,
+      0.1739
+     ],
+     "n_repos": 35,
+     "n_discordant": 42
+    },
+    "Devin": {
+     "prs_S_and_O": 161,
+     "n_fail_all": 4,
+     "S_silent_O_raised": {
+      "n": 125,
+      "n_fail": 3,
+      "fail_rate": 0.024
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 1,
+      "fail_rate": 0.1111
+     },
+     "both_raised": {
+      "n": 26,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.024,
+     "ci95": [
+      0.0111,
+      0.0617
+     ],
+     "n_repos": 15,
+     "n_discordant": 126,
+     "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
+    },
+    "Google_Jules": {
+     "prs_S_and_O": 1,
+     "n_fail_all": 0,
+     "S_silent_O_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "O_silent_S_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_raised": {
+      "n": 1,
+      "n_fail": 0
+     },
+     "diff": null,
+     "ci95": [
+      null,
+      null
+     ]
+    },
+    "OpenAI_Codex": {
+     "prs_S_and_O": 245,
+     "n_fail_all": 25,
+     "S_silent_O_raised": {
+      "n": 4,
+      "n_fail": 1,
+      "fail_rate": 0.25
+     },
+     "O_silent_S_raised": {
+      "n": 32,
+      "n_fail": 2,
+      "fail_rate": 0.0625
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0,
+      "fail_rate": null
+     },
+     "both_raised": {
+      "n": 209,
+      "n_fail": 22,
+      "fail_rate": 0.1053
+     },
+     "diff": 0.1875,
+     "ci95": [
+      -0.1597,
+      0.8182
+     ],
+     "n_repos": 62,
+     "n_discordant": 36
+    }
+   },
+   "h4_excluding_devin": {
+    "prs_S_and_O": 817,
+    "n_fail_all": 77,
+    "S_silent_O_raised": {
+     "n": 84,
+     "n_fail": 9,
+     "fail_rate": 0.1071
+    },
+    "O_silent_S_raised": {
+     "n": 74,
+     "n_fail": 3,
+     "fail_rate": 0.0405
+    },
+    "both_silent": {
+     "n": 199,
+     "n_fail": 17,
+     "fail_rate": 0.0854
+    },
+    "both_raised": {
+     "n": 460,
+     "n_fail": 48,
+     "fail_rate": 0.1043
+    },
+    "diff": 0.0666,
+    "ci95": [
+     -0.0154,
+     0.1474
+    ],
+    "n_repos": 255,
+    "n_discordant": 158
+   },
+   "h4_no_commit_after_first_flag": {
+    "prs_S_and_O": 361,
+    "n_fail_all": 27,
+    "S_silent_O_raised": {
+     "n": 27,
+     "n_fail": 1,
+     "fail_rate": 0.037
+    },
+    "O_silent_S_raised": {
+     "n": 28,
+     "n_fail": 1,
+     "fail_rate": 0.0357
+    },
+    "both_silent": {
+     "n": 208,
+     "n_fail": 18,
+     "fail_rate": 0.0865
+    },
+    "both_raised": {
+     "n": 98,
+     "n_fail": 7,
+     "fail_rate": 0.0714
+    },
+    "diff": 0.0013,
+    "ci95": [
+     -0.0909,
+     0.1539
+    ],
+    "n_repos": 131,
+    "n_discordant": 55,
+    "discordant_prs_dropped_commit_after_or_unknown": 229
+   },
+   "h5": {
+    "pairs": 16346,
+    "pairs_same_vendor": 6726,
+    "n_fail": 1003,
+    "fail_rate_same_vendor_silent": 0.0682,
+    "fail_rate_other_silent": 0.0565,
+    "fe": {
+     "coef_same_vendor": -0.013,
+     "se_cluster_repo": 0.017,
+     "ci95": [
+      -0.0462,
+      0.0202
+     ],
+     "n_pairs_used": 15142,
+     "n_repos_used": 1184,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "h5_excluding_devin_same_account": {
+    "pairs": 15901,
+    "pairs_same_vendor": 6281,
+    "n_fail": 982,
+    "fail_rate_same_vendor_silent": 0.0697,
+    "fail_rate_other_silent": 0.0565,
+    "fe": {
+     "coef_same_vendor": -0.026,
+     "se_cluster_repo": 0.0213,
+     "ci95": [
+      -0.0679,
+      0.0158
+     ],
+     "n_pairs_used": 14698,
+     "n_repos_used": 1169,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "informativeness": {
+    "per_reviewer": {
+     "copilot-pull-request-reviewer[bot]": {
+      "own": {
+       "pairs": 13528,
+       "fails": 1291,
+       "within_repo_pairs": 222394,
+       "auc": 0.5828,
+       "ci95": [
+        0.5643,
+        0.6342
+       ]
+      },
+      "other": {
+       "pairs": 6223,
+       "fails": 328,
+       "within_repo_pairs": 17567,
+       "auc": 0.5328,
+       "ci95": [
+        0.4775,
+        0.6448
+       ]
+      },
+      "delta": {
+       "delta": 0.05,
+       "ci95": [
+        -0.0572,
+        0.1251
+       ],
+       "var_bootstrap": 0.00223712647942228
+      }
+     },
+     "chatgpt-codex-connector[bot]": {
+      "own": {
+       "pairs": 616,
+       "fails": 58,
+       "within_repo_pairs": 4288,
+       "auc": 0.4922,
+       "ci95": [
+        0.4567,
+        0.5533
+       ]
+      },
+      "other": {
+       "pairs": 1510,
+       "fails": 133,
+       "within_repo_pairs": 8508,
+       "auc": 0.4831,
+       "ci95": [
+        0.4695,
+        0.5144
+       ]
+      },
+      "delta": {
+       "delta": 0.0091,
+       "ci95": [
+        -0.0329,
+        0.075
+       ],
+       "var_bootstrap": 0.0006711616101224858
+      }
+     },
+     "cursor[bot]": {
+      "own": {
+       "pairs": 417,
+       "fails": 20,
+       "within_repo_pairs": 165,
+       "auc": 0.5091,
+       "ci95": [
+        0.3762,
+        0.6588
+       ]
+      },
+      "other": {
+       "pairs": 1185,
+       "fails": 46,
+       "within_repo_pairs": 603,
+       "auc": 0.5448,
+       "ci95": [
+        0.4733,
+        0.6585
+       ]
+      },
+      "delta": {
+       "delta": -0.0357,
+       "ci95": [
+        -0.1997,
+        0.1284
+       ],
+       "var_bootstrap": 0.00729558591332569
+      }
+     },
+     "devin-ai-integration[bot]": {
+      "own": {
+       "pairs": 516,
+       "fails": 22,
+       "within_repo_pairs": 2192,
+       "auc": 0.469,
+       "ci95": [
+        0.4399,
+        0.5364
+       ]
+      },
+      "other": {
+       "pairs": 793,
+       "fails": 10,
+       "within_repo_pairs": 136,
+       "auc": 0.5735,
+       "ci95": [
+        0.4906,
+        0.8068
+       ]
+      },
+      "delta": {
+       "delta": -0.1046,
+       "ci95": [
+        -0.3244,
+        0.0221
+       ],
+       "var_bootstrap": 0.007210450932482197
+      }
+     },
+     "claude[bot]": {
+      "own": {
+       "pairs": 460,
+       "fails": 29,
+       "within_repo_pairs": 480,
+       "auc": 0.4844,
+       "ci95": [
+        0.4697,
+        0.5
+       ]
+      },
+      "other": {
+       "pairs": 85,
+       "fails": 10,
+       "within_repo_pairs": 53,
+       "auc": 0.5094,
+       "ci95": [
+        0.4615,
+        0.6667
+       ]
+      },
+      "delta": {
+       "delta": -0.0251,
+       "ci95": [
+        -0.1814,
+        0.023
+       ],
+       "var_bootstrap": 0.0017955629136121429
+      }
+     },
+     "gemini-code-assist[bot]": {
+      "own": {
+       "pairs": 32,
+       "fails": 2,
+       "within_repo_pairs": 4
+      },
+      "other": {
+       "pairs": 2310,
+       "fails": 208,
+       "within_repo_pairs": 24611
+      },
+      "excluded": "too few failures or within-repository pairs (min 5 failures each side), or Jules (prereg)"
+     }
+    },
+    "pooled_delta": {
+     "delta": 0.0009,
+     "ci95_inverse_variance": [
+      -0.0363,
+      0.0382
+     ],
+     "ci95_bootstrap_fixed_weights": [
+      -0.0307,
+      0.0429
+     ],
+     "reviewers": [
+      "copilot-pull-request-reviewer[bot]",
+      "chatgpt-codex-connector[bot]",
+      "cursor[bot]",
+      "devin-ai-integration[bot]",
+      "claude[bot]"
+     ],
+     "weights": {
+      "copilot-pull-request-reviewer[bot]": 0.1614,
+      "chatgpt-codex-connector[bot]": 0.538,
+      "cursor[bot]": 0.0495,
+      "devin-ai-integration[bot]": 0.0501,
+      "claude[bot]": 0.2011
+     }
+    }
+   },
+   "hypotheses": {
+    "H1_ai_silent_lane_below_population": {
+     "diff": -0.0125,
+     "ci95": [
+      -0.0177,
+      -0.0075
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_record_lane_below_ai_silent_lane": {
+     "diff": -0.0051,
+     "ci95": [
+      -0.0152,
+      0.0053
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H3_combined_below_both": {
+     "c_minus_a": {
+      "diff": -0.0266,
+      "ci95": [
+       -0.0383,
+       -0.016
+      ]
+     },
+     "c_minus_b": {
+      "diff": -0.0215,
+      "ci95": [
+       -0.0311,
+       -0.0138
+      ]
+     },
+     "verdict": "supported (both CIs exclude 0 below)"
+    },
+    "H4_same_vendor_silent_passes_fail_more": {
+     "diff": 0.0174,
+     "ci95": [
+      -0.0483,
+      0.0864
+     ],
+     "n_discordant": 284,
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H5_same_vendor_coefficient_positive": {
+     "coef": -0.013,
+     "ci95": [
+      -0.0462,
+      0.0202
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_owner": {
+     "diff": -0.0114,
+     "ci95": [
+      -0.0189,
+      -0.0035
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_owner": {
+     "diff": 0.0036,
+     "ci95": [
+      -0.0028,
+      0.01
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_repository": {
+     "diff": -0.0106,
+     "ci95": [
+      -0.0181,
+      -0.0036
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_repository": {
+     "diff": 0.0065,
+     "ci95": [
+      0.0019,
+      0.0121
+     ],
+     "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+    },
+    "H4_rerun_no_commit_after_first_flag": {
+     "diff": 0.0013,
+     "ci95": [
+      -0.0909,
+      0.1539
+     ],
+     "n_discordant": 55,
+     "verdict": "not supported (CI includes 0)"
+    }
+   }
+  },
+  "sens_no_service_notices": {
+   "label": "other",
+   "feedback_column": "fb_other",
+   "failure_column": "fail_other",
+   "window": "24h",
+   "service_notices_dropped": true,
+   "q1_coverage": {
+    "test_closed_prs": 255907,
+    "test_closed_prs_with_feedback": 103108,
+    "ai_reviewed_test_prs": 61913,
+    "ai_reviewed_with_feedback": 28638,
+    "ai_review_coverage_of_feedback_prs": 0.2777,
+    "ai_review_coverage_of_all_test_prs": 0.2419
+   },
+   "q1": {
+    "population": {
+     "n_prs": 28638,
+     "n_fail": 2294,
+     "n_repos": 3350,
+     "n_owners": 2474,
+     "c_ai_silent_share": 0.6136
+    },
+    "c_by_reviewer_type": {
+     "same_vendor": {
+      "prs_reviewed_by_type": 13210,
+      "share_type_silent": 0.3941
+     },
+     "other_vendor": {
+      "prs_reviewed_by_type": 9582,
+      "share_type_silent": 0.8025
+     },
+     "independent": {
+      "prs_reviewed_by_type": 7808,
+      "share_type_silent": 0.7772
+     }
+    },
+    "pooled": {
+     "units": 1,
+     "unit_min_prs": null,
+     "prs": 28638,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 3350,
+     "lanes": {
+      "population": {
+       "n_prs": 28638,
+       "n_feedback": 28638,
+       "n_fail": 2294,
+       "fail_rate": 0.0801,
+       "ci95": [
+        0.0672,
+        0.0942
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 17571,
+       "n_feedback": 17571,
+       "n_fail": 1191,
+       "fail_rate": 0.0678,
+       "ci95": [
+        0.055,
+        0.0817
+       ]
+      },
+      "b_record": {
+       "n_prs": 17571,
+       "n_feedback": 17571,
+       "n_fail": 1089,
+       "fail_rate": 0.062,
+       "ci95": [
+        0.0509,
+        0.0752
+       ]
+      },
+      "c_combined": {
+       "n_prs": 9240,
+       "n_feedback": 9240,
+       "n_fail": 374,
+       "fail_rate": 0.0405,
+       "ci95": [
+        0.0316,
+        0.0512
+       ]
+      },
+      "d_random": {
+       "n_prs": 17571,
+       "n_feedback": 17571,
+       "n_fail": 1462,
+       "fail_rate": 0.0832,
+       "ci95": [
+        0.0692,
+        0.0982
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0123,
+       "ci95": [
+        -0.018,
+        -0.0069
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": -0.0058,
+       "ci95": [
+        -0.017,
+        0.0054
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0273,
+       "ci95": [
+        -0.0398,
+        -0.0155
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0215,
+       "ci95": [
+        -0.0318,
+        -0.0126
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": 0.0031,
+       "ci95": [
+        0.0007,
+        0.0057
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0181,
+       "ci95": [
+        -0.0293,
+        -0.0086
+       ]
+      }
+     },
+     "lane_c_target_prs": 17571,
+     "combined_lane_size": 9240,
+     "record_lane_from_ineligible_history": 0,
+     "overlap_record_and_ai_silent": 10871,
+     "secondary_explicit_noissue_ai_silent": {
+      "n_prs": 5598,
+      "n_feedback": 5598,
+      "n_fail": 344,
+      "fail_rate": 0.0615,
+      "ci95": [
+       0.0486,
+       0.0788
+      ]
+     },
+     "variant_combined_requires_5_prior_feedback_prs": {
+      "n_prs": 7667,
+      "n_feedback": 7667,
+      "n_fail": 296,
+      "fail_rate": 0.0386,
+      "ci95": [
+       0.0282,
+       0.0516
+      ]
+     }
+    },
+    "within_owner": {
+     "units": 260,
+     "unit_min_prs": 20,
+     "prs": 21009,
+     "bootstrap_cluster": "owner",
+     "n_clusters": 260,
+     "lanes": {
+      "population": {
+       "n_prs": 21009,
+       "n_feedback": 21009,
+       "n_fail": 1708,
+       "fail_rate": 0.0813,
+       "ci95": [
+        0.0628,
+        0.1014
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 12987,
+       "n_feedback": 12987,
+       "n_fail": 910,
+       "fail_rate": 0.0701,
+       "ci95": [
+        0.0517,
+        0.0892
+       ]
+      },
+      "b_record": {
+       "n_prs": 12987,
+       "n_feedback": 12987,
+       "n_fail": 963,
+       "fail_rate": 0.0742,
+       "ci95": [
+        0.0578,
+        0.091
+       ]
+      },
+      "c_combined": {
+       "n_prs": 6357,
+       "n_feedback": 6357,
+       "n_fail": 422,
+       "fail_rate": 0.0664,
+       "ci95": [
+        0.0488,
+        0.0844
+       ]
+      },
+      "d_random": {
+       "n_prs": 12987,
+       "n_feedback": 12987,
+       "n_fail": 1005,
+       "fail_rate": 0.0774,
+       "ci95": [
+        0.0586,
+        0.0966
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0112,
+       "ci95": [
+        -0.0196,
+        -0.0035
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0041,
+       "ci95": [
+        -0.0028,
+        0.0111
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0037,
+       "ci95": [
+        -0.0135,
+        0.0063
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0078,
+       "ci95": [
+        -0.0147,
+        0.0002
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0039,
+       "ci95": [
+        -0.0109,
+        0.0024
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0071,
+       "ci95": [
+        -0.017,
+        0.0005
+       ]
+      }
+     },
+     "lane_c_target_prs": 12987,
+     "combined_lane_size": 6357,
+     "record_lane_from_ineligible_history": 595,
+     "overlap_record_and_ai_silent": 9638
+    },
+    "within_repository": {
+     "units": 289,
+     "unit_min_prs": 20,
+     "prs": 18982,
+     "bootstrap_cluster": "repo_url",
+     "n_clusters": 289,
+     "lanes": {
+      "population": {
+       "n_prs": 18982,
+       "n_feedback": 18982,
+       "n_fail": 1553,
+       "fail_rate": 0.0818,
+       "ci95": [
+        0.0637,
+        0.1015
+       ]
+      },
+      "a_ai_silent": {
+       "n_prs": 11674,
+       "n_feedback": 11674,
+       "n_fail": 836,
+       "fail_rate": 0.0716,
+       "ci95": [
+        0.0524,
+        0.0921
+       ]
+      },
+      "b_record": {
+       "n_prs": 11674,
+       "n_feedback": 11674,
+       "n_fail": 921,
+       "fail_rate": 0.0789,
+       "ci95": [
+        0.0597,
+        0.0988
+       ]
+      },
+      "c_combined": {
+       "n_prs": 5749,
+       "n_feedback": 5749,
+       "n_fail": 409,
+       "fail_rate": 0.0711,
+       "ci95": [
+        0.0521,
+        0.0923
+       ]
+      },
+      "d_random": {
+       "n_prs": 11674,
+       "n_feedback": 11674,
+       "n_fail": 902,
+       "fail_rate": 0.0773,
+       "ci95": [
+        0.0577,
+        0.0975
+       ]
+      }
+     },
+     "differences": {
+      "a_ai_silent_minus_population": {
+       "diff": -0.0102,
+       "ci95": [
+        -0.0186,
+        -0.0029
+       ]
+      },
+      "b_record_minus_a_ai_silent": {
+       "diff": 0.0073,
+       "ci95": [
+        0.0023,
+        0.013
+       ]
+      },
+      "c_combined_minus_a_ai_silent": {
+       "diff": -0.0005,
+       "ci95": [
+        -0.0074,
+        0.0085
+       ]
+      },
+      "c_combined_minus_b_record": {
+       "diff": -0.0078,
+       "ci95": [
+        -0.0146,
+        0.0009
+       ]
+      },
+      "d_random_minus_population": {
+       "diff": -0.0045,
+       "ci95": [
+        -0.0109,
+        0.0012
+       ]
+      },
+      "b_record_minus_population": {
+       "diff": -0.0029,
+       "ci95": [
+        -0.0089,
+        0.0026
+       ]
+      }
+     },
+     "lane_c_target_prs": 11674,
+     "combined_lane_size": 5749,
+     "record_lane_from_ineligible_history": 342,
+     "overlap_record_and_ai_silent": 8864
+    }
+   },
+   "q1_unconditional_secondary": {
+    "prs": 61913,
+    "c_ai_silent_share": 0.6493,
+    "feedback_rate": 0.4626,
+    "feedback_rate_ai_silent": 0.4371,
+    "lanes": {
+     "population": {
+      "n_prs": 61913,
+      "n_feedback": 28638,
+      "n_fail": 2294,
+      "fail_rate": 0.0801,
+      "ci95": [
+       0.0676,
+       0.0936
+      ]
+     },
+     "a_ai_silent": {
+      "n_prs": 40199,
+      "n_feedback": 17571,
+      "n_fail": 1191,
+      "fail_rate": 0.0678,
+      "ci95": [
+       0.0549,
+       0.0815
+      ]
+     },
+     "b_record": {
+      "n_prs": 40199,
+      "n_feedback": 22567,
+      "n_fail": 1859,
+      "fail_rate": 0.0824,
+      "ci95": [
+       0.0669,
+       0.099
+      ]
+     },
+     "c_combined": {
+      "n_prs": 21028,
+      "n_feedback": 8096,
+      "n_fail": 298,
+      "fail_rate": 0.0368,
+      "ci95": [
+       0.029,
+       0.0468
+      ]
+     },
+     "d_random": {
+      "n_prs": 40199,
+      "n_feedback": 18597,
+      "n_fail": 1486,
+      "fail_rate": 0.0799,
+      "ci95": [
+       0.0674,
+       0.0928
+      ]
+     }
+    },
+    "differences": {
+     "a_ai_silent_minus_population": {
+      "diff": -0.0123,
+      "ci95": [
+       -0.018,
+       -0.0067
+      ]
+     },
+     "b_record_minus_a_ai_silent": {
+      "diff": 0.0146,
+      "ci95": [
+       0.0075,
+       0.0219
+      ]
+     },
+     "c_combined_minus_a_ai_silent": {
+      "diff": -0.031,
+      "ci95": [
+       -0.0447,
+       -0.0184
+      ]
+     },
+     "c_combined_minus_b_record": {
+      "diff": -0.0456,
+      "ci95": [
+       -0.0622,
+       -0.0301
+      ]
+     },
+     "d_random_minus_population": {
+      "diff": -0.0002,
+      "ci95": [
+       -0.0025,
+       0.0021
+      ]
+     },
+     "b_record_minus_population": {
+      "diff": 0.0023,
+      "ci95": [
+       -0.001,
+       0.0059
+      ]
+     }
+    }
+   },
+   "q2_population": {
+    "prs_S_and_O_all": 2564,
+    "with_feedback": 931
+   },
+   "h4": {
+    "prs_S_and_O": 931,
+    "n_fail_all": 85,
+    "S_silent_O_raised": {
+     "n": 207,
+     "n_fail": 14,
+     "fail_rate": 0.0676
+    },
+    "O_silent_S_raised": {
+     "n": 73,
+     "n_fail": 7,
+     "fail_rate": 0.0959
+    },
+    "both_silent": {
+     "n": 165,
+     "n_fail": 12,
+     "fail_rate": 0.0727
+    },
+    "both_raised": {
+     "n": 486,
+     "n_fail": 52,
+     "fail_rate": 0.107
+    },
+    "diff": -0.0283,
+    "ci95": [
+     -0.115,
+     0.0626
+    ],
+    "n_repos": 258,
+    "n_discordant": 280
+   },
+   "h4_per_product": {
+    "Claude_Code": {
+     "prs_S_and_O": 140,
+     "n_fail_all": 12,
+     "S_silent_O_raised": {
+      "n": 8,
+      "n_fail": 1,
+      "fail_rate": 0.125
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 128,
+      "n_fail": 11,
+      "fail_rate": 0.0859
+     },
+     "both_raised": {
+      "n": 3,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.125,
+     "ci95": [
+      0.0,
+      0.1429
+     ],
+     "n_repos": 38,
+     "n_discordant": 9
+    },
+    "Copilot": {
+     "prs_S_and_O": 302,
+     "n_fail_all": 35,
+     "S_silent_O_raised": {
+      "n": 34,
+      "n_fail": 5,
+      "fail_rate": 0.1471
+     },
+     "O_silent_S_raised": {
+      "n": 33,
+      "n_fail": 5,
+      "fail_rate": 0.1515
+     },
+     "both_silent": {
+      "n": 20,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 215,
+      "n_fail": 25,
+      "fail_rate": 0.1163
+     },
+     "diff": -0.0045,
+     "ci95": [
+      -0.185,
+      0.1524
+     ],
+     "n_repos": 126,
+     "n_discordant": 67
+    },
+    "Cursor": {
+     "prs_S_and_O": 83,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 36,
+      "n_fail": 3,
+      "fail_rate": 0.0833
+     },
+     "O_silent_S_raised": {
+      "n": 6,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 9,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_raised": {
+      "n": 32,
+      "n_fail": 2,
+      "fail_rate": 0.0625
+     },
+     "diff": 0.0833,
+     "ci95": [
+      0.0,
+      0.1739
+     ],
+     "n_repos": 35,
+     "n_discordant": 42
+    },
+    "Devin": {
+     "prs_S_and_O": 160,
+     "n_fail_all": 5,
+     "S_silent_O_raised": {
+      "n": 125,
+      "n_fail": 4,
+      "fail_rate": 0.032
+     },
+     "O_silent_S_raised": {
+      "n": 1,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "both_silent": {
+      "n": 8,
+      "n_fail": 1,
+      "fail_rate": 0.125
+     },
+     "both_raised": {
+      "n": 26,
+      "n_fail": 0,
+      "fail_rate": 0.0
+     },
+     "diff": 0.032,
+     "ci95": [
+      0.018,
+      0.0726
+     ],
+     "n_repos": 15,
+     "n_discordant": 126,
+     "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
+    },
+    "Google_Jules": {
+     "prs_S_and_O": 1,
+     "n_fail_all": 0,
+     "S_silent_O_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "O_silent_S_raised": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0
+     },
+     "both_raised": {
+      "n": 1,
+      "n_fail": 0
+     },
+     "diff": null,
+     "ci95": [
+      null,
+      null
+     ]
+    },
+    "OpenAI_Codex": {
+     "prs_S_and_O": 245,
+     "n_fail_all": 28,
+     "S_silent_O_raised": {
+      "n": 4,
+      "n_fail": 1,
+      "fail_rate": 0.25
+     },
+     "O_silent_S_raised": {
+      "n": 32,
+      "n_fail": 2,
+      "fail_rate": 0.0625
+     },
+     "both_silent": {
+      "n": 0,
+      "n_fail": 0,
+      "fail_rate": null
+     },
+     "both_raised": {
+      "n": 209,
+      "n_fail": 25,
+      "fail_rate": 0.1196
+     },
+     "diff": 0.1875,
+     "ci95": [
+      -0.1597,
+      0.8182
+     ],
+     "n_repos": 62,
+     "n_discordant": 36
+    }
+   },
+   "h4_excluding_devin": {
+    "prs_S_and_O": 771,
+    "n_fail_all": 80,
+    "S_silent_O_raised": {
+     "n": 82,
+     "n_fail": 10,
+     "fail_rate": 0.122
+    },
+    "O_silent_S_raised": {
+     "n": 72,
+     "n_fail": 7,
+     "fail_rate": 0.0972
+    },
+    "both_silent": {
+     "n": 157,
+     "n_fail": 11,
+     "fail_rate": 0.0701
+    },
+    "both_raised": {
+     "n": 460,
+     "n_fail": 52,
+     "fail_rate": 0.113
+    },
+    "diff": 0.0247,
+    "ci95": [
+     -0.0852,
+     0.1226
+    ],
+    "n_repos": 244,
+    "n_discordant": 154
+   },
+   "h4_no_commit_after_first_flag": {
+    "prs_S_and_O": 316,
+    "n_fail_all": 23,
+    "S_silent_O_raised": {
+     "n": 27,
+     "n_fail": 1,
+     "fail_rate": 0.037
+    },
+    "O_silent_S_raised": {
+     "n": 26,
+     "n_fail": 2,
+     "fail_rate": 0.0769
+    },
+    "both_silent": {
+     "n": 165,
+     "n_fail": 12,
+     "fail_rate": 0.0727
+    },
+    "both_raised": {
+     "n": 98,
+     "n_fail": 8,
+     "fail_rate": 0.0816
+    },
+    "diff": -0.0399,
+    "ci95": [
+     -0.1613,
+     0.125
+    ],
+    "n_repos": 120,
+    "n_discordant": 53,
+    "discordant_prs_dropped_commit_after_or_unknown": 227
+   },
+   "h5": {
+    "pairs": 15432,
+    "pairs_same_vendor": 5933,
+    "n_fail": 1025,
+    "fail_rate_same_vendor_silent": 0.0715,
+    "fail_rate_other_silent": 0.0633,
+    "fe": {
+     "coef_same_vendor": -0.0235,
+     "se_cluster_repo": 0.0178,
+     "ci95": [
+      -0.0584,
+      0.0114
+     ],
+     "n_pairs_used": 14291,
+     "n_repos_used": 1142,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "h5_excluding_devin_same_account": {
+    "pairs": 14987,
+    "pairs_same_vendor": 5488,
+    "n_fail": 1003,
+    "fail_rate_same_vendor_silent": 0.0733,
+    "fail_rate_other_silent": 0.0633,
+    "fe": {
+     "coef_same_vendor": -0.0341,
+     "se_cluster_repo": 0.022,
+     "ci95": [
+      -0.0771,
+      0.0089
+     ],
+     "n_pairs_used": 13846,
+     "n_repos_used": 1126,
+     "n_params_non_absorbed": 11,
+     "regressors": [
+      "same_vendor",
+      "rev:claude[bot]",
+      "rev:copilot-pull-request-reviewer[bot]",
+      "rev:cursor[bot]",
+      "rev:devin-ai-integration[bot]",
+      "rev:gemini-code-assist[bot]",
+      "prod:Copilot",
+      "prod:Cursor",
+      "prod:Devin",
+      "prod:Google_Jules",
+      "prod:OpenAI_Codex"
+     ]
+    }
+   },
+   "informativeness": {
+    "per_reviewer": {
+     "copilot-pull-request-reviewer[bot]": {
+      "own": {
+       "pairs": 12783,
+       "fails": 1277,
+       "within_repo_pairs": 207614,
+       "auc": 0.5877,
+       "ci95": [
+        0.5733,
+        0.6157
+       ]
+      },
+      "other": {
+       "pairs": 6127,
+       "fails": 371,
+       "within_repo_pairs": 23933,
+       "auc": 0.5212,
+       "ci95": [
+        0.4784,
+        0.6151
+       ]
+      },
+      "delta": {
+       "delta": 0.0665,
+       "ci95": [
+        -0.0261,
+        0.1162
+       ],
+       "var_bootstrap": 0.0013397503706238853
+      }
+     },
+     "chatgpt-codex-connector[bot]": {
+      "own": {
+       "pairs": 616,
+       "fails": 61,
+       "within_repo_pairs": 4389,
+       "auc": 0.5025,
+       "ci95": [
+        0.4757,
+        0.5598
+       ]
+      },
+      "other": {
+       "pairs": 1510,
+       "fails": 138,
+       "within_repo_pairs": 8661,
+       "auc": 0.483,
+       "ci95": [
+        0.4713,
+        0.5154
+       ]
+      },
+      "delta": {
+       "delta": 0.0195,
+       "ci95": [
+        -0.0192,
+        0.0743
+       ],
+       "var_bootstrap": 0.0004936295440550229
+      }
+     },
+     "cursor[bot]": {
+      "own": {
+       "pairs": 417,
+       "fails": 20,
+       "within_repo_pairs": 165,
+       "auc": 0.5091,
+       "ci95": [
+        0.3777,
+        0.6632
+       ]
+      },
+      "other": {
+       "pairs": 1185,
+       "fails": 49,
+       "within_repo_pairs": 636,
+       "auc": 0.5393,
+       "ci95": [
+        0.4685,
+        0.6522
+       ]
+      },
+      "delta": {
+       "delta": -0.0302,
+       "ci95": [
+        -0.2056,
+        0.1367
+       ],
+       "var_bootstrap": 0.007226991611835822
+      }
+     },
+     "devin-ai-integration[bot]": {
+      "own": {
+       "pairs": 516,
+       "fails": 23,
+       "within_repo_pairs": 2234,
+       "auc": 0.4664,
+       "ci95": [
+        0.369,
+        0.5341
+       ]
+      },
+      "other": {
+       "pairs": 793,
+       "fails": 13,
+       "within_repo_pairs": 143,
+       "auc": 0.5734,
+       "ci95": [
+        0.4943,
+        0.8
+       ]
+      },
+      "delta": {
+       "delta": -0.107,
+       "ci95": [
+        -0.3255,
+        0.0102
+       ],
+       "var_bootstrap": 0.007160756645910105
+      }
+     },
+     "claude[bot]": {
+      "own": {
+       "pairs": 403,
+       "fails": 22,
+       "within_repo_pairs": 406,
+       "auc": 0.4815,
+       "ci95": [
+        0.4545,
+        0.5
+       ]
+      },
+      "other": {
+       "pairs": 78,
+       "fails": 10,
+       "within_repo_pairs": 53,
+       "auc": 0.5094,
+       "ci95": [
+        0.4615,
+        0.6667
+       ]
+      },
+      "delta": {
+       "delta": -0.0279,
+       "ci95": [
+        -0.1842,
+        0.0192
+       ],
+       "var_bootstrap": 0.0017672547164097978
+      }
+     },
+     "gemini-code-assist[bot]": {
+      "own": {
+       "pairs": 32,
+       "fails": 2,
+       "within_repo_pairs": 4
+      },
+      "other": {
+       "pairs": 2290,
+       "fails": 219,
+       "within_repo_pairs": 24485
+      },
+      "excluded": "too few failures or within-repository pairs (min 5 failures each side), or Jules (prereg)"
+     }
+    },
+    "pooled_delta": {
+     "delta": 0.015,
+     "ci95_inverse_variance": [
+      -0.0176,
+      0.0476
+     ],
+     "ci95_bootstrap_fixed_weights": [
+      -0.0147,
+      0.0482
+     ],
+     "reviewers": [
+      "copilot-pull-request-reviewer[bot]",
+      "chatgpt-codex-connector[bot]",
+      "cursor[bot]",
+      "devin-ai-integration[bot]",
+      "claude[bot]"
+     ],
+     "weights": {
+      "copilot-pull-request-reviewer[bot]": 0.2064,
+      "chatgpt-codex-connector[bot]": 0.5602,
+      "cursor[bot]": 0.0383,
+      "devin-ai-integration[bot]": 0.0386,
+      "claude[bot]": 0.1565
+     }
+    }
+   },
+   "hypotheses": {
+    "H1_ai_silent_lane_below_population": {
+     "diff": -0.0123,
+     "ci95": [
+      -0.018,
+      -0.0069
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_record_lane_below_ai_silent_lane": {
+     "diff": -0.0058,
+     "ci95": [
+      -0.017,
+      0.0054
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H3_combined_below_both": {
+     "c_minus_a": {
+      "diff": -0.0273,
+      "ci95": [
+       -0.0398,
+       -0.0155
+      ]
+     },
+     "c_minus_b": {
+      "diff": -0.0215,
+      "ci95": [
+       -0.0318,
+       -0.0126
+      ]
+     },
+     "verdict": "supported (both CIs exclude 0 below)"
+    },
+    "H4_same_vendor_silent_passes_fail_more": {
+     "diff": -0.0283,
+     "ci95": [
+      -0.115,
+      0.0626
+     ],
+     "n_discordant": 280,
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H5_same_vendor_coefficient_positive": {
+     "coef": -0.0235,
+     "ci95": [
+      -0.0584,
+      0.0114
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_owner": {
+     "diff": -0.0112,
+     "ci95": [
+      -0.0196,
+      -0.0035
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_owner": {
+     "diff": 0.0041,
+     "ci95": [
+      -0.0028,
+      0.0111
+     ],
+     "verdict": "not supported (CI includes 0)"
+    },
+    "H1_within_repository": {
+     "diff": -0.0102,
+     "ci95": [
+      -0.0186,
+      -0.0029
+     ],
+     "verdict": "supported (CI excludes 0 in the predicted direction)"
+    },
+    "H2_within_repository": {
+     "diff": 0.0073,
+     "ci95": [
+      0.0023,
+      0.013
+     ],
+     "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+    },
+    "H4_rerun_no_commit_after_first_flag": {
+     "diff": -0.0399,
+     "ci95": [
+      -0.1613,
+      0.125
+     ],
+     "n_discordant": 53,
+     "verdict": "not supported (CI includes 0)"
+    }
+   }
+  }
+ },
+ "summary": {
+  "primary": {
+   "H1_ai_silent_lane_below_population": {
+    "diff": -0.0125,
+    "ci95": [
+     -0.0179,
+     -0.0074
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_record_lane_below_ai_silent_lane": {
+    "diff": -0.0047,
+    "ci95": [
+     -0.0151,
+     0.0061
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H3_combined_below_both": {
+    "c_minus_a": {
+     "diff": -0.0263,
+     "ci95": [
+      -0.0388,
+      -0.0149
+     ]
+    },
+    "c_minus_b": {
+     "diff": -0.0216,
+     "ci95": [
+      -0.0319,
+      -0.0127
+     ]
+    },
+    "verdict": "supported (both CIs exclude 0 below)"
+   },
+   "H4_same_vendor_silent_passes_fail_more": {
+    "diff": -0.0263,
+    "ci95": [
+     -0.1182,
+     0.0603
+    ],
+    "n_discordant": 284,
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H5_same_vendor_coefficient_positive": {
+    "coef": -0.0156,
+    "ci95": [
+     -0.0487,
+     0.0174
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_owner": {
+    "diff": -0.0114,
+    "ci95": [
+     -0.019,
+     -0.0032
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_owner": {
+    "diff": 0.004,
+    "ci95": [
+     -0.0026,
+     0.0106
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_repository": {
+    "diff": -0.0105,
+    "ci95": [
+     -0.0184,
+     -0.0031
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_repository": {
+    "diff": 0.0067,
+    "ci95": [
+     0.002,
+     0.0125
+    ],
+    "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+   },
+   "H4_rerun_no_commit_after_first_flag": {
+    "diff": -0.0344,
+    "ci95": [
+     -0.1578,
+     0.123
+    ],
+    "n_discordant": 55,
+    "verdict": "not supported (CI includes 0)"
+   }
+  },
+  "label_any": {
+   "H1_ai_silent_lane_below_population": {
+    "diff": -0.0167,
+    "ci95": [
+     -0.0251,
+     -0.0087
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_record_lane_below_ai_silent_lane": {
+    "diff": -0.0044,
+    "ci95": [
+     -0.0152,
+     0.0066
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H3_combined_below_both": {
+    "c_minus_a": {
+     "diff": -0.0373,
+     "ci95": [
+      -0.0529,
+      -0.0238
+     ]
+    },
+    "c_minus_b": {
+     "diff": -0.0329,
+     "ci95": [
+      -0.0465,
+      -0.0215
+     ]
+    },
+    "verdict": "supported (both CIs exclude 0 below)"
+   },
+   "H4_same_vendor_silent_passes_fail_more": {
+    "diff": -0.0859,
+    "ci95": [
+     -0.1631,
+     0.0019
+    ],
+    "n_discordant": 428,
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H5_same_vendor_coefficient_positive": {
+    "coef": 0.0218,
+    "ci95": [
+     -0.0168,
+     0.0603
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_owner": {
+    "diff": -0.0158,
+    "ci95": [
+     -0.0264,
+     -0.0053
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_owner": {
+    "diff": 0.0107,
+    "ci95": [
+     0.004,
+     0.017
+    ],
+    "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+   },
+   "H1_within_repository": {
+    "diff": -0.015,
+    "ci95": [
+     -0.027,
+     -0.0039
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_repository": {
+    "diff": 0.0129,
+    "ci95": [
+     0.0075,
+     0.0191
+    ],
+    "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+   },
+   "H4_rerun_no_commit_after_first_flag": {
+    "diff": 0.0106,
+    "ci95": [
+     -0.0828,
+     0.1364
+    ],
+    "n_discordant": 78,
+    "verdict": "not supported (CI includes 0)"
+   }
+  },
+  "label_third": {
+   "H1_ai_silent_lane_below_population": {
+    "diff": 0.001,
+    "ci95": [
+     -0.0026,
+     0.005
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H2_record_lane_below_ai_silent_lane": {
+    "diff": -0.0124,
+    "ci95": [
+     -0.0217,
+     -0.0042
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H3_combined_below_both": {
+    "c_minus_a": {
+     "diff": -0.0251,
+     "ci95": [
+      -0.0386,
+      -0.0137
+     ]
+    },
+    "c_minus_b": {
+     "diff": -0.0126,
+     "ci95": [
+      -0.024,
+      -0.0042
+     ]
+    },
+    "verdict": "supported (both CIs exclude 0 below)"
+   },
+   "H4_same_vendor_silent_passes_fail_more": {
+    "diff": -0.0007,
+    "ci95": [
+     -0.0755,
+     0.0654
+    ],
+    "n_discordant": 271,
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H5_same_vendor_coefficient_positive": {
+    "coef": 0.0088,
+    "ci95": [
+     -0.013,
+     0.0306
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_owner": {
+    "diff": 0.0003,
+    "ci95": [
+     -0.0052,
+     0.0059
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H2_within_owner": {
+    "diff": -0.001,
+    "ci95": [
+     -0.0059,
+     0.0035
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_repository": {
+    "diff": 0.0006,
+    "ci95": [
+     -0.0047,
+     0.0063
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H2_within_repository": {
+    "diff": 0.0027,
+    "ci95": [
+     -0.0009,
+     0.0065
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H4_rerun_no_commit_after_first_flag": {
+    "diff": 0.003,
+    "ci95": [
+     -0.0968,
+     0.1799
+    ],
+    "n_discordant": 52,
+    "verdict": "not supported (CI includes 0)"
+   }
+  },
+  "window_preclose": {
+   "H1_ai_silent_lane_below_population": {
+    "diff": -0.0184,
+    "ci95": [
+     -0.0244,
+     -0.0127
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_record_lane_below_ai_silent_lane": {
+    "diff": -0.001,
+    "ci95": [
+     -0.013,
+     0.0096
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H3_combined_below_both": {
+    "c_minus_a": {
+     "diff": -0.0295,
+     "ci95": [
+      -0.0424,
+      -0.0178
+     ]
+    },
+    "c_minus_b": {
+     "diff": -0.0286,
+     "ci95": [
+      -0.0388,
+      -0.0196
+     ]
+    },
+    "verdict": "supported (both CIs exclude 0 below)"
+   },
+   "H4_same_vendor_silent_passes_fail_more": {
+    "diff": -0.0654,
+    "ci95": [
+     -0.1646,
+     0.0248
+    ],
+    "n_discordant": 329,
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H5_same_vendor_coefficient_positive": {
+    "coef": -0.0236,
+    "ci95": [
+     -0.0575,
+     0.0103
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_owner": {
+    "diff": -0.0175,
+    "ci95": [
+     -0.0261,
+     -0.0073
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_owner": {
+    "diff": 0.0047,
+    "ci95": [
+     -0.0043,
+     0.0133
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_repository": {
+    "diff": -0.0163,
+    "ci95": [
+     -0.0243,
+     -0.0086
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_repository": {
+    "diff": 0.0096,
+    "ci95": [
+     0.0035,
+     0.0164
+    ],
+    "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+   },
+   "H4_rerun_no_commit_after_first_flag": {
+    "diff": -0.0459,
+    "ci95": [
+     -0.2008,
+     0.1087
+    ],
+    "n_discordant": 52,
+    "verdict": "not supported (CI includes 0)"
+   }
+  },
+  "label_other_nobot": {
+   "H1_ai_silent_lane_below_population": {
+    "diff": -0.0125,
+    "ci95": [
+     -0.0177,
+     -0.0075
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_record_lane_below_ai_silent_lane": {
+    "diff": -0.0051,
+    "ci95": [
+     -0.0152,
+     0.0053
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H3_combined_below_both": {
+    "c_minus_a": {
+     "diff": -0.0266,
+     "ci95": [
+      -0.0383,
+      -0.016
+     ]
+    },
+    "c_minus_b": {
+     "diff": -0.0215,
+     "ci95": [
+      -0.0311,
+      -0.0138
+     ]
+    },
+    "verdict": "supported (both CIs exclude 0 below)"
+   },
+   "H4_same_vendor_silent_passes_fail_more": {
+    "diff": 0.0174,
+    "ci95": [
+     -0.0483,
+     0.0864
+    ],
+    "n_discordant": 284,
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H5_same_vendor_coefficient_positive": {
+    "coef": -0.013,
+    "ci95": [
+     -0.0462,
+     0.0202
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_owner": {
+    "diff": -0.0114,
+    "ci95": [
+     -0.0189,
+     -0.0035
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_owner": {
+    "diff": 0.0036,
+    "ci95": [
+     -0.0028,
+     0.01
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_repository": {
+    "diff": -0.0106,
+    "ci95": [
+     -0.0181,
+     -0.0036
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_repository": {
+    "diff": 0.0065,
+    "ci95": [
+     0.0019,
+     0.0121
+    ],
+    "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+   },
+   "H4_rerun_no_commit_after_first_flag": {
+    "diff": 0.0013,
+    "ci95": [
+     -0.0909,
+     0.1539
+    ],
+    "n_discordant": 55,
+    "verdict": "not supported (CI includes 0)"
+   }
+  },
+  "sens_no_service_notices": {
+   "H1_ai_silent_lane_below_population": {
+    "diff": -0.0123,
+    "ci95": [
+     -0.018,
+     -0.0069
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_record_lane_below_ai_silent_lane": {
+    "diff": -0.0058,
+    "ci95": [
+     -0.017,
+     0.0054
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H3_combined_below_both": {
+    "c_minus_a": {
+     "diff": -0.0273,
+     "ci95": [
+      -0.0398,
+      -0.0155
+     ]
+    },
+    "c_minus_b": {
+     "diff": -0.0215,
+     "ci95": [
+      -0.0318,
+      -0.0126
+     ]
+    },
+    "verdict": "supported (both CIs exclude 0 below)"
+   },
+   "H4_same_vendor_silent_passes_fail_more": {
+    "diff": -0.0283,
+    "ci95": [
+     -0.115,
+     0.0626
+    ],
+    "n_discordant": 280,
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H5_same_vendor_coefficient_positive": {
+    "coef": -0.0235,
+    "ci95": [
+     -0.0584,
+     0.0114
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_owner": {
+    "diff": -0.0112,
+    "ci95": [
+     -0.0196,
+     -0.0035
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_owner": {
+    "diff": 0.0041,
+    "ci95": [
+     -0.0028,
+     0.0111
+    ],
+    "verdict": "not supported (CI includes 0)"
+   },
+   "H1_within_repository": {
+    "diff": -0.0102,
+    "ci95": [
+     -0.0186,
+     -0.0029
+    ],
+    "verdict": "supported (CI excludes 0 in the predicted direction)"
+   },
+   "H2_within_repository": {
+    "diff": 0.0073,
+    "ci95": [
+     0.0023,
+     0.013
+    ],
+    "verdict": "contradicted (CI excludes 0 in the opposite direction)"
+   },
+   "H4_rerun_no_commit_after_first_flag": {
+    "diff": -0.0399,
+    "ci95": [
+     -0.1613,
+     0.125
+    ],
+    "n_discordant": 53,
+    "verdict": "not supported (CI includes 0)"
+   }
+  }
+ },
+ "protocol_log": [
+  {
+   "utc": "2026-12-09T23:47:54Z",
+   "event": "stage 1: all reviewer signals built and logged (counts only); no outcome or label file read",
+   "signal_counts_md5": "6a90878cd302aa6a6fb99814f63078f2"
+  },
+  {
+   "utc": "2026-12-09T23:48:17Z",
+   "event": "stage 2 run: signals rebuilt",
+   "signal_counts_md5": "6a90878cd302aa6a6fb99814f63078f2",
+   "matches_stage1_log": false
+  },
+  {
+   "utc": "2026-12-09T23:48:18Z",
+   "event": "outcomes joined (clean_labels.parquet, fail_items.parquet)"
+  },
+  {
+   "utc": "2026-12-09T23:49:11Z",
+   "event": "all estimates computed"
+  }
+ ],
+ "runtime_seconds": 75.1,
+ "changes_after_test": []
+}
