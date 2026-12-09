@@ -126,6 +126,26 @@ labels and no self-report. It covers 25,956 runs with non-empty source patches.
 Pass rate by agreement quintile runs 34% → 49% → 51% → 54% → 62%. Independent agreement is a real but modest label-free
 signal; even one alternative agent gives most of it. Trivial structural features also beat the agent's own word.
 
+### D7. Stacking independent evidence on the hardest cases (`verification_stack.py`)
+The cases are the 200 oversight runs: 100 matched pairs on fresh tasks where both runs confidently claim completion, so
+the agent's own word is constant. Pooled AUC is shown with within-pair accuracy (picking the run that passed).
+| Signal | AUC [95% CI] | Within-pair accuracy |
+|---|---|---|
+| Agent's own claim | 0.50 (constant by design) | 50% |
+| Execution receipts | 0.53 | 54% |
+| Cross-system agreement | 0.55 | 60% |
+| Patch size | 0.59 | 63% |
+| System track record (leave-this-task-out) | 0.69 [0.611, 0.755] | 73% |
+| Blind AI reviewer, PR view (n=150) | 0.74 [0.65, 0.817] | 70% |
+| Blind AI reviewer, trace view | 0.74 [0.675, 0.81] | 74% |
+| Independent signals without a reviewer (logreg, leave-one-pair-out) | 0.69 [0.615, 0.764] | 75% |
+| **Reviewer + track record** (logreg, leave-one-pair-out) | **0.78** [0.71, 0.838] | **82%** |
+| Reviewer + all independent signals (logreg / rank average) | 0.77 / 0.73 | 82% / 83% |
+
+Independent evidence (who did the work, how a blind reviewer reads it, what other systems did) reaches about 0.78 AUC
+and picks the right run in about 82% of pairs, on exactly the cases where the agent's word says nothing. The remaining
+error is the gap that only downstream outcomes close.
+
 ## Study E: the say-do gap in production, 361k agent-authored PRs (AIDev, 2024-12 to 2026-03)
 - **Agents:** Claude Code (173k), Copilot coding agent (98k), Codex (63k), Cursor (13k), Devin (11k), Jules (3k).
 - **Population:** 145k closed PRs with human feedback.
