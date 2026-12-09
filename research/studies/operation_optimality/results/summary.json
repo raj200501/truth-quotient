@@ -1,0 +1,928 @@
+{
+  "schema": "tq-operation-optimality-experiment-v1",
+  "baseline_commit": "a22cb516d240f7dc107b7b60d5baf11afd9a4414",
+  "baseline_root": "bfb4063e1aa8e6f50991e142abeadb4bd10f4f2d0a187875ce7dd31856135574",
+  "candidate_root": "929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90",
+  "toolkit_hashes": {
+    "python_subset.py": "b31e4c47bb403992a14781328430150cc05226ea7015016c18a7a629cd8571f0",
+    "verify_change.py": "9e6b241e9c293b41d321427c1fcf0bc3556ad358adc1abb757a4683b6a3c4c4e",
+    "optimality.py": "7492308a284d7fd2cd6b93ff573a249b073a04439161140dff4b9b6ca7047286",
+    "certify.py": "1f5f95433d6f697b802d3dbd7e76672021a11794a3a62d46b018aa8494c65ef8",
+    "merkle.py": "dabbc49cd05bf35b7bfaa99742661ba1126b141a97a18ed2b835736b854c3a14",
+    "lean/TopK.lean": "edf48f68f9cc30fafc24e43ceeac74783fa8a1d9552cbc56f4220d0122c9cdf2",
+    "lean/SourceExpr.lean.inc": "456692a717642f5522f82a346c44d392a6c48a7bc789fa312b903e93163c31ae",
+    "lean/OperationCost.lean.inc": "2063b1c5eceb19ba49729b075213079b3ff3fbc6e3ad242124430f1fd07a25a4",
+    "lean/SourceRuntime.lean.inc": "55c737b4f33f4977d5d954bd6a3a16afbf04fa1a75b154531db006127909ee4a"
+  },
+  "functions": {
+    "shortlist": {
+      "baseline": {
+        "path": "feed/posts.py",
+        "name": "shortlist",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "take",
+          "child": {
+            "op": "sort",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          }
+        },
+        "representation": "mapping",
+        "ast_sha256": "84935d100c7876b1ac428ab38337e9c6e2f4e561a5bce3e5dd2c044da2a184fe",
+        "source_sha256": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+        "dependencies": [
+          "feed/__init__.py",
+          "feed/posts.py",
+          "feed/ranking.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef rank_key(post):\n    return (-post['score'], post['id'])\n\ndef shortlist(posts, k):\n    return sorted(posts, key=rank_key)[:k]\n",
+        "cost_faithful": true
+      },
+      "candidate": {
+        "path": "feed/posts.py",
+        "name": "shortlist",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "sort",
+          "child": {
+            "op": "take",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          }
+        },
+        "representation": "mapping",
+        "ast_sha256": "fac127bc6081c4df0e01da9a14831b45da56d1b75835a47ca6e941ebbd036143",
+        "source_sha256": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+        "dependencies": [
+          "feed/__init__.py",
+          "feed/posts.py",
+          "feed/ranking.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef rank_key(post):\n    return (-post['score'], post['id'])\n\ndef shortlist(posts, k):\n    return sorted(posts[:k], key=rank_key)\n",
+        "cost_faithful": true
+      },
+      "optimality": {
+        "status": "proven_in_cost_model",
+        "proposed_change_status": "unknown",
+        "grammar": "e ::= input | sort(e) | take(e, k); arbitrary finite nesting; fresh outer list required",
+        "cost_model": {
+          "name": "list-slot-writes-and-ranking-v1",
+          "units": "One output-list slot write or one rank-key evaluation; sort internal work is additional nonnegative units",
+          "input": "0 (aliases input, so ineligible as a fresh result)",
+          "take(e,k)": "cost(e) + min(k, len(eval(e)))",
+          "sort(e)": "cost(e) + 2*len(eval(e)) + S(eval(e))",
+          "sort_work": "S is any nonnegative function, covering rank comparisons and additional internal moves; the theorem holds for every S",
+          "excluded": [
+            "CPU instructions and wall-clock time",
+            "List header allocation and constant control/index/binding overhead"
+          ],
+          "correspondence": "Trusted abstract cost interpretation of builtin sorted and slicing; not a formal CPython cost semantics"
+        },
+        "precondition": [
+          "prefixSorted",
+          "prefixOutranksTail"
+        ],
+        "fresh_outer_list_required": true,
+        "guard_scope": "Body minimum under B; policy minimum only among bodies using the same guard, validation, and reference fallback",
+        "global_guard_strategy_optimality": "unknown",
+        "wall_clock_optimality": "unknown",
+        "search": {
+          "proposal_depth": 3,
+          "proposals": 15,
+          "guarded_small_inputs": 393,
+          "selected": {
+            "op": "take",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          },
+          "outcomes": [
+            {
+              "expression": "posts",
+              "reason": "Input alias violates the fresh-list contract"
+            },
+            {
+              "expression": "take(posts, k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(posts)",
+              "counterexample": {
+                "posts": [
+                  [
+                    -1,
+                    0
+                  ]
+                ],
+                "k": 0
+              }
+            },
+            {
+              "expression": "take(take(posts, k), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(take(posts, k))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(sort(posts), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(sort(posts))",
+              "counterexample": {
+                "posts": [
+                  [
+                    -1,
+                    0
+                  ]
+                ],
+                "k": 0
+              }
+            },
+            {
+              "expression": "take(take(take(posts, k), k), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(take(take(posts, k), k))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(sort(take(posts, k)), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(sort(take(posts, k)))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(take(sort(posts), k), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(take(sort(posts), k))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(sort(sort(posts)), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(sort(sort(posts)))",
+              "counterexample": {
+                "posts": [
+                  [
+                    -1,
+                    0
+                  ]
+                ],
+                "k": 0
+              }
+            }
+          ],
+          "proof_scope": "All finite expressions, not just the enumerated proposals"
+        },
+        "generated_source": {
+          "path": "Optimized.py",
+          "name": "optimized",
+          "arguments": [
+            "posts",
+            "k"
+          ],
+          "expression": {
+            "op": "take",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          },
+          "representation": null,
+          "ast_sha256": "925f89bb6a30a3dd1e99f106d5d0879ad07fa0743c77b617330a45e87e28a647",
+          "source_sha256": "5ea2f8a29419f0613354edef356e7c31b58c06266275ae0154bf1e6f663d3c67",
+          "dependencies": [
+            "Optimized.py"
+          ],
+          "executable_source": "from __future__ import annotations\ndef optimized(posts, k):\n    return posts[:k]\n",
+          "cost_faithful": true
+        },
+        "proof": {
+          "status": "checked",
+          "file_sha256": "ca03f0618490f983e1ec0f908917e12a3e9081df7353d61d221561d90d8258e1",
+          "approved_axioms": [
+            "Classical.choice",
+            "Quot.sound",
+            "propext"
+          ],
+          "theorems": {
+            "TruthQuotient.fresh_output_lower_bound": [
+              "propext",
+              "Quot.sound"
+            ],
+            "TruthQuotient.prefix_minimum": [
+              "propext",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_fresh": [],
+            "TruthQuotient.optimized_equivalent": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_exact_cost": [
+              "propext",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_minimum": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_guarded_equivalent": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_fixed_policy_minimum": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ]
+          },
+          "toolchain": "4.19.0",
+          "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+          "lean_binary_sha256": "5c1fe58db7d10b1cd0ddff1a1cbc49db2396fff9c6c983cc3b49f1c5c1ae241b",
+          "exit_code": 0
+        },
+        "synthesized_expression": {
+          "op": "take",
+          "child": {
+            "op": "input",
+            "child": null
+          }
+        },
+        "body_cost": "min(k,n)",
+        "lower_bound": "min(k,n)",
+        "optimality_gap": 0,
+        "coverage": {
+          "accepted": 60,
+          "total": 105,
+          "fraction": 0.5714285714285714
+        },
+        "condition_comparison": {
+          "A_sorted": 43,
+          "B_prefix_and_boundary": 60,
+          "total": 105,
+          "additional_cases_under_B": 17
+        },
+        "runtime": {
+          "status": "measured",
+          "by_input_length": {
+            "0": {
+              "cases": 21,
+              "median_ns_per_case": {
+                "reference": 129.72190476190477,
+                "raw_candidate": 64.68190476190476,
+                "guarded": 693.0590476190476
+              },
+              "guarded_speedup": 0.18717294753968602
+            },
+            "2": {
+              "cases": 1,
+              "median_ns_per_case": {
+                "reference": 262.5,
+                "raw_candidate": 78.32,
+                "guarded": 1411.66
+              },
+              "guarded_speedup": 0.18595129138744457
+            },
+            "3": {
+              "cases": 1,
+              "median_ns_per_case": {
+                "reference": 367.5,
+                "raw_candidate": 65.84,
+                "guarded": 1384.16
+              },
+              "guarded_speedup": 0.2655039879782684
+            },
+            "4": {
+              "cases": 2,
+              "median_ns_per_case": {
+                "reference": 468.74,
+                "raw_candidate": 81.25,
+                "guarded": 2385.41
+              },
+              "guarded_speedup": 0.1965029072570334
+            },
+            "8": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 653.958,
+                "raw_candidate": 72.916,
+                "guarded": 3522.79
+              },
+              "guarded_speedup": 0.18563638479727715
+            },
+            "64": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 5243.461,
+                "raw_candidate": 94.999,
+                "guarded": 20279.666
+              },
+              "guarded_speedup": 0.2585575620426885
+            },
+            "512": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 55853.57857142857,
+                "raw_candidate": 165.1642857142857,
+                "guarded": 170061.92142857143
+              },
+              "guarded_speedup": 0.328430833323778
+            },
+            "4096": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 633189.65,
+                "raw_candidate": 483.3,
+                "guarded": 1378658.3
+              },
+              "guarded_speedup": 0.4592796126494868
+            }
+          },
+          "includes": "Generated Python guarded function: domain validation, condition check, synthesized body or reference fallback, and common output-length consumption",
+          "raw_candidate": "The synthesized Optimized.py body; correctness requires B",
+          "role": "Timing is separate evidence, not a proof of optimality"
+        },
+        "guard_cost": "G is arbitrary and included on both sides of the fixed-policy theorem; it includes validation and condition checking, is not assumed zero, and is not proved minimal",
+        "artifacts": "optimization/Optimized.py, optimization/Guarded.py, optimization/Optimality.lean",
+        "proposed_change_reason": "The supplied candidate is not the synthesized minimum; no lower-bound certificate for its selected condition"
+      },
+      "coverage": {
+        "accepted": 72,
+        "total": 105,
+        "fraction": 0.6857142857142857
+      },
+      "runtime": {
+        "0": {
+          "cases": 21,
+          "median_ns_per_case": {
+            "reference": 128.49142857142857,
+            "raw_candidate": 126.62761904761904,
+            "guarded": 663.1752380952381
+          },
+          "guarded_speedup": 0.19375184896902922
+        },
+        "2": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 265.0,
+            "raw_candidate": 257.5,
+            "guarded": 1690.0
+          },
+          "guarded_speedup": 0.15680473372781065
+        },
+        "3": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 310.84,
+            "raw_candidate": 124.18,
+            "guarded": 1182.5
+          },
+          "guarded_speedup": 0.2628668076109936
+        },
+        "4": {
+          "cases": 2,
+          "median_ns_per_case": {
+            "reference": 468.34,
+            "raw_candidate": 279.58,
+            "guarded": 2703.33
+          },
+          "guarded_speedup": 0.17324558969863094
+        },
+        "8": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 660.707,
+            "raw_candidate": 209.37600000000003,
+            "guarded": 3713.042
+          },
+          "guarded_speedup": 0.1779422371198602
+        },
+        "64": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 5176.375,
+            "raw_candidate": 427.793,
+            "guarded": 21177.041
+          },
+          "guarded_speedup": 0.24443334647177573
+        },
+        "512": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 57082.735714285714,
+            "raw_candidate": 2761.921428571429,
+            "guarded": 178735.42142857143
+          },
+          "guarded_speedup": 0.3193700233453606
+        },
+        "4096": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 637506.25,
+            "raw_candidate": 3508.25,
+            "guarded": 1445614.55
+          },
+          "guarded_speedup": 0.4409932440151491
+        }
+      }
+    },
+    "top_posts": {
+      "baseline": {
+        "path": "feed/posts.py",
+        "name": "top_posts",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "take",
+          "child": {
+            "op": "sort",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          }
+        },
+        "representation": "mapping",
+        "ast_sha256": "771e5d246a6dafd1e3381632ce21abcd53ae9a8b9050cd856561757a0ea5f2ea",
+        "source_sha256": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+        "dependencies": [
+          "feed/__init__.py",
+          "feed/posts.py",
+          "feed/ranking.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef rank_key(post):\n    return (-post['score'], post['id'])\n\ndef top_posts(posts, k):\n    ranked = sorted(posts, key=rank_key)\n    return ranked[:k]\n",
+        "cost_faithful": true
+      },
+      "candidate": {
+        "path": "feed/posts.py",
+        "name": "top_posts",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "take",
+          "child": {
+            "op": "input",
+            "child": null
+          }
+        },
+        "representation": null,
+        "ast_sha256": "3d07c30946e6548eafe39bd006ff9f97cdae39c5987805eebfdd60250f541e26",
+        "source_sha256": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+        "dependencies": [
+          "feed/posts.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef top_posts(posts, k):\n    return posts[:k]\n",
+        "cost_faithful": true
+      },
+      "optimality": {
+        "status": "proven_in_cost_model",
+        "proposed_change_status": "proven_in_cost_model",
+        "grammar": "e ::= input | sort(e) | take(e, k); arbitrary finite nesting; fresh outer list required",
+        "cost_model": {
+          "name": "list-slot-writes-and-ranking-v1",
+          "units": "One output-list slot write or one rank-key evaluation; sort internal work is additional nonnegative units",
+          "input": "0 (aliases input, so ineligible as a fresh result)",
+          "take(e,k)": "cost(e) + min(k, len(eval(e)))",
+          "sort(e)": "cost(e) + 2*len(eval(e)) + S(eval(e))",
+          "sort_work": "S is any nonnegative function, covering rank comparisons and additional internal moves; the theorem holds for every S",
+          "excluded": [
+            "CPU instructions and wall-clock time",
+            "List header allocation and constant control/index/binding overhead"
+          ],
+          "correspondence": "Trusted abstract cost interpretation of builtin sorted and slicing; not a formal CPython cost semantics"
+        },
+        "precondition": [
+          "prefixSorted",
+          "prefixOutranksTail"
+        ],
+        "fresh_outer_list_required": true,
+        "guard_scope": "Body minimum under B; policy minimum only among bodies using the same guard, validation, and reference fallback",
+        "global_guard_strategy_optimality": "unknown",
+        "wall_clock_optimality": "unknown",
+        "search": {
+          "proposal_depth": 3,
+          "proposals": 15,
+          "guarded_small_inputs": 393,
+          "selected": {
+            "op": "take",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          },
+          "outcomes": [
+            {
+              "expression": "posts",
+              "reason": "Input alias violates the fresh-list contract"
+            },
+            {
+              "expression": "take(posts, k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(posts)",
+              "counterexample": {
+                "posts": [
+                  [
+                    -1,
+                    0
+                  ]
+                ],
+                "k": 0
+              }
+            },
+            {
+              "expression": "take(take(posts, k), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(take(posts, k))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(sort(posts), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(sort(posts))",
+              "counterexample": {
+                "posts": [
+                  [
+                    -1,
+                    0
+                  ]
+                ],
+                "k": 0
+              }
+            },
+            {
+              "expression": "take(take(take(posts, k), k), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(take(take(posts, k), k))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(sort(take(posts, k)), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(sort(take(posts, k)))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(take(sort(posts), k), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(take(sort(posts), k))",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "take(sort(sort(posts)), k)",
+              "status": "survived_bounded_search"
+            },
+            {
+              "expression": "sort(sort(sort(posts)))",
+              "counterexample": {
+                "posts": [
+                  [
+                    -1,
+                    0
+                  ]
+                ],
+                "k": 0
+              }
+            }
+          ],
+          "proof_scope": "All finite expressions, not just the enumerated proposals"
+        },
+        "generated_source": {
+          "path": "Optimized.py",
+          "name": "optimized",
+          "arguments": [
+            "posts",
+            "k"
+          ],
+          "expression": {
+            "op": "take",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          },
+          "representation": null,
+          "ast_sha256": "925f89bb6a30a3dd1e99f106d5d0879ad07fa0743c77b617330a45e87e28a647",
+          "source_sha256": "5ea2f8a29419f0613354edef356e7c31b58c06266275ae0154bf1e6f663d3c67",
+          "dependencies": [
+            "Optimized.py"
+          ],
+          "executable_source": "from __future__ import annotations\ndef optimized(posts, k):\n    return posts[:k]\n",
+          "cost_faithful": true
+        },
+        "proof": {
+          "status": "checked",
+          "file_sha256": "ca03f0618490f983e1ec0f908917e12a3e9081df7353d61d221561d90d8258e1",
+          "approved_axioms": [
+            "Classical.choice",
+            "Quot.sound",
+            "propext"
+          ],
+          "theorems": {
+            "TruthQuotient.fresh_output_lower_bound": [
+              "propext",
+              "Quot.sound"
+            ],
+            "TruthQuotient.prefix_minimum": [
+              "propext",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_fresh": [],
+            "TruthQuotient.optimized_equivalent": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_exact_cost": [
+              "propext",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_minimum": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_guarded_equivalent": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "TruthQuotient.optimized_fixed_policy_minimum": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ]
+          },
+          "toolchain": "4.19.0",
+          "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+          "lean_binary_sha256": "5c1fe58db7d10b1cd0ddff1a1cbc49db2396fff9c6c983cc3b49f1c5c1ae241b",
+          "exit_code": 0
+        },
+        "synthesized_expression": {
+          "op": "take",
+          "child": {
+            "op": "input",
+            "child": null
+          }
+        },
+        "body_cost": "min(k,n)",
+        "lower_bound": "min(k,n)",
+        "optimality_gap": 0,
+        "coverage": {
+          "accepted": 60,
+          "total": 105,
+          "fraction": 0.5714285714285714
+        },
+        "condition_comparison": {
+          "A_sorted": 43,
+          "B_prefix_and_boundary": 60,
+          "total": 105,
+          "additional_cases_under_B": 17
+        },
+        "runtime": {
+          "status": "measured",
+          "by_input_length": {
+            "0": {
+              "cases": 21,
+              "median_ns_per_case": {
+                "reference": 136.78666666666666,
+                "raw_candidate": 66.94571428571429,
+                "guarded": 720.8733333333333
+              },
+              "guarded_speedup": 0.18975132015795654
+            },
+            "2": {
+              "cases": 1,
+              "median_ns_per_case": {
+                "reference": 379.16,
+                "raw_candidate": 79.16,
+                "guarded": 1428.34
+              },
+              "guarded_speedup": 0.26545500371060116
+            },
+            "3": {
+              "cases": 1,
+              "median_ns_per_case": {
+                "reference": 329.16,
+                "raw_candidate": 67.5,
+                "guarded": 1288.34
+              },
+              "guarded_speedup": 0.25549156278622104
+            },
+            "4": {
+              "cases": 2,
+              "median_ns_per_case": {
+                "reference": 437.5,
+                "raw_candidate": 152.5,
+                "guarded": 2351.66
+              },
+              "guarded_speedup": 0.18603879812557939
+            },
+            "8": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 663.042,
+                "raw_candidate": 73.458,
+                "guarded": 3520.499
+              },
+              "guarded_speedup": 0.18833750556384196
+            },
+            "64": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 5488.168,
+                "raw_candidate": 91.833,
+                "guarded": 21060.045000000002
+              },
+              "guarded_speedup": 0.2605962143005867
+            },
+            "512": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 58287.8,
+                "raw_candidate": 158.95,
+                "guarded": 173181.85714285713
+              },
+              "guarded_speedup": 0.33656989803451864
+            },
+            "4096": {
+              "cases": 20,
+              "median_ns_per_case": {
+                "reference": 636289.6,
+                "raw_candidate": 508.25,
+                "guarded": 1428185.3
+              },
+              "guarded_speedup": 0.4455231404496321
+            }
+          },
+          "includes": "Generated Python guarded function: domain validation, condition check, synthesized body or reference fallback, and common output-length consumption",
+          "raw_candidate": "The synthesized Optimized.py body; correctness requires B",
+          "role": "Timing is separate evidence, not a proof of optimality"
+        },
+        "guard_cost": "G is arbitrary and included on both sides of the fixed-policy theorem; it includes validation and condition checking, is not assumed zero, and is not proved minimal",
+        "artifacts": "optimization/Optimized.py, optimization/Guarded.py, optimization/Optimality.lean"
+      },
+      "coverage": {
+        "accepted": 60,
+        "total": 105,
+        "fraction": 0.5714285714285714
+      },
+      "runtime": {
+        "0": {
+          "cases": 21,
+          "median_ns_per_case": {
+            "reference": 135.87428571428572,
+            "raw_candidate": 67.10380952380953,
+            "guarded": 719.3638095238096
+          },
+          "guarded_speedup": 0.18888118072582652
+        },
+        "2": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 285.0,
+            "raw_candidate": 88.34,
+            "guarded": 1621.68
+          },
+          "guarded_speedup": 0.1757436732277638
+        },
+        "3": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 338.34,
+            "raw_candidate": 70.84,
+            "guarded": 1390.0
+          },
+          "guarded_speedup": 0.24341007194244602
+        },
+        "4": {
+          "cases": 2,
+          "median_ns_per_case": {
+            "reference": 451.26,
+            "raw_candidate": 85.84,
+            "guarded": 2479.17
+          },
+          "guarded_speedup": 0.18202059560256054
+        },
+        "8": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 701.958,
+            "raw_candidate": 78.0,
+            "guarded": 3731.4190000000003
+          },
+          "guarded_speedup": 0.1881209266501564
+        },
+        "64": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 5425.8330000000005,
+            "raw_candidate": 92.916,
+            "guarded": 20813.79
+          },
+          "guarded_speedup": 0.26068452694103283
+        },
+        "512": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 57723.22857142857,
+            "raw_candidate": 170.54285714285714,
+            "guarded": 173708.64285714287
+          },
+          "guarded_speedup": 0.3322991166242653
+        },
+        "4096": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 651883.2,
+            "raw_candidate": 435.3,
+            "guarded": 1444398.0
+          },
+          "guarded_speedup": 0.451318265464228
+        }
+      }
+    }
+  },
+  "freshness_after_restoring_helper": {
+    "status": "current",
+    "reasons": [],
+    "certificate_status": "conditional",
+    "candidate_root": "929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90",
+    "all_selected_candidates_have_optimality_proofs": false,
+    "interpretation": "Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim"
+  },
+  "helper_mutation_experiment": {
+    "status": "stale",
+    "reasons": [
+      "worktree input tree changed"
+    ],
+    "certificate_status": "conditional",
+    "candidate_root": "bb494efb93444d6e046c0b03b4bf71d0160364df64eb468f9149c7a10d1cd8ff",
+    "all_selected_candidates_have_optimality_proofs": false,
+    "interpretation": "Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim"
+  },
+  "interpretation": "Minimum in an explicit abstract operation model under B, not optimal Python runtime or arbitrary-code verification",
+  "saved_artifact_hashes": {
+    "shortlist/optimization/Guarded.py": "387aacf0af750280b7f0a5dff48f8151fd265eddd81d6ea783360b90291ecfe4",
+    "shortlist/optimization/Optimality.lean": "ca03f0618490f983e1ec0f908917e12a3e9081df7353d61d221561d90d8258e1",
+    "shortlist/optimization/Optimized.py": "5ea2f8a29419f0613354edef356e7c31b58c06266275ae0154bf1e6f663d3c67",
+    "shortlist/optimization/costs.json": "ea84b48d5bba68dcd0fb4aa1638a7d6d9f6d704de6b86951bb27a83479d6b424",
+    "shortlist/optimization/lean-check.log": "bf85bb53cfdcd7a1698d6d9196098b42dd7145ce4372e94ab6f834409414c888",
+    "shortlist/sources/baseline/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "shortlist/sources/baseline/feed/posts.py": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+    "shortlist/sources/baseline/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4",
+    "shortlist/sources/candidate/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "shortlist/sources/candidate/feed/posts.py": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+    "shortlist/sources/candidate/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4",
+    "top_posts/optimization/Guarded.py": "db9faba63f2cf8f2ea505000e75a65d17af0647dd05e1f9b6d3a643226d8771f",
+    "top_posts/optimization/Optimality.lean": "ca03f0618490f983e1ec0f908917e12a3e9081df7353d61d221561d90d8258e1",
+    "top_posts/optimization/Optimized.py": "5ea2f8a29419f0613354edef356e7c31b58c06266275ae0154bf1e6f663d3c67",
+    "top_posts/optimization/costs.json": "59f822e5d3ecb766e800dc7e5d51bf086919e7e51589865f404ee95202578ded",
+    "top_posts/optimization/lean-check.log": "bf85bb53cfdcd7a1698d6d9196098b42dd7145ce4372e94ab6f834409414c888",
+    "top_posts/sources/baseline/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "top_posts/sources/baseline/feed/posts.py": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+    "top_posts/sources/baseline/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4",
+    "top_posts/sources/candidate/feed/posts.py": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570"
+  }
+}

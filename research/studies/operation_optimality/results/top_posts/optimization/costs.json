@@ -1,0 +1,3047 @@
+[
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        148.34,
+        137.5,
+        137.5
+      ],
+      "raw_candidate": [
+        68.34,
+        70.0,
+        69.16
+      ],
+      "guarded": [
+        725.82,
+        708.34,
+        701.66
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        129.16,
+        134.18,
+        133.34
+      ],
+      "raw_candidate": [
+        65.82,
+        65.0,
+        65.0
+      ],
+      "guarded": [
+        703.34,
+        698.34,
+        705.0
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        126.66,
+        133.34,
+        135.0
+      ],
+      "raw_candidate": [
+        65.84,
+        65.0,
+        64.18
+      ],
+      "guarded": [
+        704.16,
+        704.16,
+        686.66
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        124.18,
+        142.5,
+        132.5
+      ],
+      "raw_candidate": [
+        64.16,
+        64.18,
+        66.66
+      ],
+      "guarded": [
+        707.5,
+        690.0,
+        686.68
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        160.0,
+        134.18,
+        130.82
+      ],
+      "raw_candidate": [
+        72.5,
+        66.66,
+        68.34
+      ],
+      "guarded": [
+        723.34,
+        702.5,
+        710.82
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        125.82,
+        131.68,
+        134.18
+      ],
+      "raw_candidate": [
+        67.5,
+        65.84,
+        70.84
+      ],
+      "guarded": [
+        725.0,
+        729.16,
+        708.34
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        162.5,
+        149.16,
+        136.68
+      ],
+      "raw_candidate": [
+        66.66,
+        67.5,
+        66.66
+      ],
+      "guarded": [
+        726.66,
+        740.84,
+        733.32
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        129.16,
+        146.68,
+        141.66
+      ],
+      "raw_candidate": [
+        69.18,
+        66.66,
+        70.82
+      ],
+      "guarded": [
+        725.82,
+        728.32,
+        719.18
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        130.84,
+        143.34,
+        144.16
+      ],
+      "raw_candidate": [
+        69.16,
+        66.66,
+        69.16
+      ],
+      "guarded": [
+        732.5,
+        715.84,
+        725.84
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        134.18,
+        137.5,
+        135.0
+      ],
+      "raw_candidate": [
+        66.66,
+        63.34,
+        64.16
+      ],
+      "guarded": [
+        715.84,
+        715.0,
+        709.18
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        130.0,
+        140.82,
+        134.18
+      ],
+      "raw_candidate": [
+        65.0,
+        64.18,
+        67.5
+      ],
+      "guarded": [
+        706.68,
+        698.32,
+        705.82
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        125.0,
+        131.66,
+        132.5
+      ],
+      "raw_candidate": [
+        67.5,
+        67.5,
+        67.5
+      ],
+      "guarded": [
+        710.0,
+        701.66,
+        704.16
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        127.5,
+        130.84,
+        134.16
+      ],
+      "raw_candidate": [
+        64.18,
+        64.18,
+        68.34
+      ],
+      "guarded": [
+        714.16,
+        686.66,
+        829.18
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        132.5,
+        145.84,
+        135.84
+      ],
+      "raw_candidate": [
+        65.84,
+        65.84,
+        67.5
+      ],
+      "guarded": [
+        728.34,
+        730.82,
+        726.66
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        129.16,
+        140.0,
+        138.32
+      ],
+      "raw_candidate": [
+        67.5,
+        66.68,
+        66.68
+      ],
+      "guarded": [
+        734.18,
+        733.32,
+        744.18
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        131.66,
+        162.5,
+        145.0
+      ],
+      "raw_candidate": [
+        65.84,
+        74.16,
+        66.66
+      ],
+      "guarded": [
+        981.66,
+        750.0,
+        731.66
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        132.5,
+        140.82,
+        141.68
+      ],
+      "raw_candidate": [
+        70.0,
+        66.68,
+        70.82
+      ],
+      "guarded": [
+        733.32,
+        720.0,
+        720.82
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        132.5,
+        145.0,
+        146.66
+      ],
+      "raw_candidate": [
+        67.5,
+        67.5,
+        71.68
+      ],
+      "guarded": [
+        734.18,
+        739.16,
+        736.66
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        135.84,
+        132.5,
+        135.84
+      ],
+      "raw_candidate": [
+        66.66,
+        64.18,
+        67.5
+      ],
+      "guarded": [
+        746.66,
+        692.5,
+        689.18
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 0,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        125.82,
+        134.18,
+        133.34
+      ],
+      "raw_candidate": [
+        64.18,
+        65.0,
+        64.16
+      ],
+      "guarded": [
+        710.0,
+        694.16,
+        703.34
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        623.34,
+        622.5,
+        615.82
+      ],
+      "raw_candidate": [
+        77.5,
+        72.5,
+        79.16
+      ],
+      "guarded": [
+        3545.0,
+        3515.84,
+        3484.16
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        629.18,
+        638.32,
+        638.34
+      ],
+      "raw_candidate": [
+        71.66,
+        70.84,
+        76.66
+      ],
+      "guarded": [
+        3525.0,
+        3504.18,
+        3535.0
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        624.16,
+        628.34,
+        635.82
+      ],
+      "raw_candidate": [
+        70.0,
+        70.84,
+        76.68
+      ],
+      "guarded": [
+        3494.16,
+        3458.34,
+        3472.5
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        588.34,
+        604.18,
+        623.34
+      ],
+      "raw_candidate": [
+        72.5,
+        70.0,
+        80.0
+      ],
+      "guarded": [
+        3418.32,
+        3373.34,
+        3901.66
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        696.66,
+        695.0,
+        705.0
+      ],
+      "raw_candidate": [
+        73.34,
+        70.0,
+        78.34
+      ],
+      "guarded": [
+        3375.84,
+        3380.0,
+        3525.82
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        656.68,
+        672.5,
+        663.32
+      ],
+      "raw_candidate": [
+        71.66,
+        72.5,
+        77.5
+      ],
+      "guarded": [
+        3463.34,
+        3440.84,
+        3453.34
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        625.84,
+        639.18,
+        653.34
+      ],
+      "raw_candidate": [
+        73.34,
+        68.34,
+        78.32
+      ],
+      "guarded": [
+        3413.34,
+        3469.16,
+        3405.0
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        719.18,
+        704.18,
+        697.5
+      ],
+      "raw_candidate": [
+        72.5,
+        72.5,
+        80.0
+      ],
+      "guarded": [
+        3554.16,
+        3535.82,
+        3614.18
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        604.16,
+        624.16,
+        620.84
+      ],
+      "raw_candidate": [
+        72.5,
+        71.68,
+        80.84
+      ],
+      "guarded": [
+        3528.32,
+        3575.0,
+        3505.82
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        613.32,
+        644.16,
+        635.0
+      ],
+      "raw_candidate": [
+        71.68,
+        80.82,
+        80.0
+      ],
+      "guarded": [
+        3519.16,
+        3739.18,
+        3558.34
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        617.5,
+        654.16,
+        635.84
+      ],
+      "raw_candidate": [
+        72.5,
+        81.66,
+        80.82
+      ],
+      "guarded": [
+        4111.68,
+        3535.82,
+        3540.82
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 1,
+    "eligible_lower_bound": 1,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 1",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        660.0,
+        671.66,
+        665.0
+      ],
+      "raw_candidate": [
+        74.16,
+        72.5,
+        82.5
+      ],
+      "guarded": [
+        3611.66,
+        4453.34,
+        3574.16
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        677.5,
+        677.5,
+        684.16
+      ],
+      "raw_candidate": [
+        74.16,
+        72.5,
+        79.18
+      ],
+      "guarded": [
+        3529.16,
+        3508.32,
+        3507.5
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        651.66,
+        670.84,
+        659.16
+      ],
+      "raw_candidate": [
+        73.34,
+        72.5,
+        79.16
+      ],
+      "guarded": [
+        3490.84,
+        3474.16,
+        3483.32
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        652.5,
+        665.82,
+        667.5
+      ],
+      "raw_candidate": [
+        73.34,
+        72.5,
+        78.32
+      ],
+      "guarded": [
+        3493.34,
+        3482.5,
+        3465.82
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        712.5,
+        723.34,
+        724.18
+      ],
+      "raw_candidate": [
+        74.16,
+        77.5,
+        80.0
+      ],
+      "guarded": [
+        3563.34,
+        3554.16,
+        3557.5
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        670.84,
+        675.84,
+        659.16
+      ],
+      "raw_candidate": [
+        75.0,
+        88.34,
+        75.84
+      ],
+      "guarded": [
+        3573.32,
+        4223.34,
+        3345.0
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        678.34,
+        682.5,
+        677.5
+      ],
+      "raw_candidate": [
+        72.5,
+        70.82,
+        76.68
+      ],
+      "guarded": [
+        3396.66,
+        3375.0,
+        3391.66
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        655.0,
+        659.16,
+        665.84
+      ],
+      "raw_candidate": [
+        73.34,
+        71.66,
+        76.66
+      ],
+      "guarded": [
+        3362.5,
+        3370.0,
+        3389.16
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 8,
+    "k": 1,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 1,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=8, k=1)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        708.34,
+        707.5,
+        756.68
+      ],
+      "raw_candidate": [
+        70.0,
+        69.16,
+        101.66
+      ],
+      "guarded": [
+        3440.84,
+        3430.0,
+        3533.32
+      ]
+    },
+    "checksum": 453
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        3919.16,
+        4443.34,
+        4040.0
+      ],
+      "raw_candidate": [
+        90.82,
+        91.66,
+        95.0
+      ],
+      "guarded": [
+        22123.34,
+        22300.0,
+        28556.68
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        3963.32,
+        4195.84,
+        4122.5
+      ],
+      "raw_candidate": [
+        95.84,
+        97.5,
+        89.16
+      ],
+      "guarded": [
+        23014.16,
+        23452.5,
+        24317.5
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4038.34,
+        4025.82,
+        3947.5
+      ],
+      "raw_candidate": [
+        91.66,
+        85.84,
+        95.0
+      ],
+      "guarded": [
+        22863.32,
+        22891.68,
+        22258.34
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4066.66,
+        4075.0,
+        4053.34
+      ],
+      "raw_candidate": [
+        98.32,
+        86.66,
+        92.5
+      ],
+      "guarded": [
+        22813.34,
+        22282.5,
+        22820.0
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6680.0,
+        7261.68,
+        6723.34
+      ],
+      "raw_candidate": [
+        93.32,
+        93.34,
+        89.16
+      ],
+      "guarded": [
+        23374.18,
+        30750.0,
+        23201.66
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6859.16,
+        8021.66,
+        6932.5
+      ],
+      "raw_candidate": [
+        90.84,
+        95.0,
+        90.0
+      ],
+      "guarded": [
+        24786.68,
+        24634.16,
+        25190.0
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        7295.82,
+        6696.66,
+        7185.0
+      ],
+      "raw_candidate": [
+        96.66,
+        90.0,
+        95.0
+      ],
+      "guarded": [
+        24563.34,
+        23486.68,
+        23977.5
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 4,
+    "eligible_lower_bound": 4,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 4",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6814.16,
+        6599.18,
+        6554.18
+      ],
+      "raw_candidate": [
+        92.5,
+        86.66,
+        95.0
+      ],
+      "guarded": [
+        23112.5,
+        22974.18,
+        24385.0
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4615.82,
+        4609.16,
+        4541.66
+      ],
+      "raw_candidate": [
+        89.18,
+        86.68,
+        93.34
+      ],
+      "guarded": [
+        18595.0,
+        17702.5,
+        18705.84
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4495.84,
+        4648.34,
+        4656.66
+      ],
+      "raw_candidate": [
+        90.82,
+        85.0,
+        90.84
+      ],
+      "guarded": [
+        17433.32,
+        17451.66,
+        17512.5
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4594.18,
+        4590.0,
+        4749.16
+      ],
+      "raw_candidate": [
+        87.5,
+        88.34,
+        86.68
+      ],
+      "guarded": [
+        18463.34,
+        19429.16,
+        17642.5
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4601.66,
+        4700.0,
+        4740.84
+      ],
+      "raw_candidate": [
+        90.84,
+        86.66,
+        91.68
+      ],
+      "guarded": [
+        18000.84,
+        18156.68,
+        18849.16
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4592.5,
+        4565.84,
+        4575.82
+      ],
+      "raw_candidate": [
+        104.16,
+        85.82,
+        91.66
+      ],
+      "guarded": [
+        18765.0,
+        19213.34,
+        18205.0
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4457.5,
+        4476.68,
+        4481.66
+      ],
+      "raw_candidate": [
+        88.32,
+        85.82,
+        90.0
+      ],
+      "guarded": [
+        18105.84,
+        18297.5,
+        18079.18
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        4494.18,
+        4709.16,
+        5305.84
+      ],
+      "raw_candidate": [
+        86.66,
+        84.16,
+        90.0
+      ],
+      "guarded": [
+        18470.0,
+        18333.32,
+        18840.82
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        8935.82,
+        4996.68,
+        4928.34
+      ],
+      "raw_candidate": [
+        93.32,
+        85.84,
+        90.82
+      ],
+      "guarded": [
+        18904.16,
+        19166.68,
+        19886.66
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6855.0,
+        6784.16,
+        7519.16
+      ],
+      "raw_candidate": [
+        91.66,
+        85.84,
+        95.84
+      ],
+      "guarded": [
+        21990.0,
+        20221.68,
+        20230.0
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6475.84,
+        6465.84,
+        6465.84
+      ],
+      "raw_candidate": [
+        94.18,
+        85.0,
+        90.82
+      ],
+      "guarded": [
+        20040.84,
+        20016.66,
+        20171.66
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6638.34,
+        6555.82,
+        7476.68
+      ],
+      "raw_candidate": [
+        86.68,
+        85.0,
+        94.16
+      ],
+      "guarded": [
+        20640.82,
+        19994.18,
+        20134.16
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 64,
+    "k": 4,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 4,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=64, k=4)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        6620.82,
+        6683.32,
+        6763.34
+      ],
+      "raw_candidate": [
+        89.16,
+        85.0,
+        90.0
+      ],
+      "guarded": [
+        21045.84,
+        20445.84,
+        21054.18
+      ]
+    },
+    "checksum": 1812
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        40440.57142857143,
+        78827.42857142857,
+        42101.142857142855
+      ],
+      "raw_candidate": [
+        190.42857142857142,
+        142.85714285714286,
+        154.71428571428572
+      ],
+      "guarded": [
+        185142.85714285713,
+        195886.85714285713,
+        194500.0
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        40494.142857142855,
+        40380.857142857145,
+        40803.57142857143
+      ],
+      "raw_candidate": [
+        154.85714285714286,
+        142.85714285714286,
+        208.28571428571428
+      ],
+      "guarded": [
+        197928.57142857142,
+        194321.42857142858,
+        182160.7142857143
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        40797.71428571428,
+        39303.57142857143,
+        39839.28571428572
+      ],
+      "raw_candidate": [
+        160.71428571428572,
+        136.85714285714286,
+        148.85714285714286
+      ],
+      "guarded": [
+        180440.42857142858,
+        176756.0,
+        180910.7142857143
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        41892.857142857145,
+        44238.142857142855,
+        40006.0
+      ],
+      "raw_candidate": [
+        142.85714285714286,
+        142.85714285714286,
+        178.57142857142858
+      ],
+      "guarded": [
+        183261.85714285713,
+        191601.14285714287,
+        183636.85714285713
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        78041.71428571429,
+        81029.71428571429,
+        79053.57142857143
+      ],
+      "raw_candidate": [
+        172.71428571428572,
+        142.85714285714286,
+        142.85714285714286
+      ],
+      "guarded": [
+        192684.57142857142,
+        184416.7142857143,
+        193345.2857142857
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        78875.0,
+        84821.42857142857,
+        96869.14285714286
+      ],
+      "raw_candidate": [
+        160.71428571428572,
+        142.85714285714286,
+        214.28571428571428
+      ],
+      "guarded": [
+        193851.14285714287,
+        189934.42857142858,
+        192369.0
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        75119.0,
+        83726.14285714286,
+        78392.85714285714
+      ],
+      "raw_candidate": [
+        148.85714285714286,
+        131.0,
+        178.57142857142858
+      ],
+      "guarded": [
+        182952.42857142858,
+        201392.85714285713,
+        190535.7142857143
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        79851.14285714286,
+        80369.14285714286,
+        90279.85714285714
+      ],
+      "raw_candidate": [
+        160.71428571428572,
+        148.71428571428572,
+        291.7142857142857
+      ],
+      "guarded": [
+        190696.42857142858,
+        189559.42857142858,
+        189160.7142857143
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        40160.71428571428,
+        39833.42857142857,
+        39785.71428571428
+      ],
+      "raw_candidate": [
+        178.57142857142858,
+        131.0,
+        136.85714285714286
+      ],
+      "guarded": [
+        141279.85714285713,
+        142142.85714285713,
+        140678.57142857142
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        39452.28571428572,
+        39500.0,
+        39357.142857142855
+      ],
+      "raw_candidate": [
+        148.85714285714286,
+        136.85714285714286,
+        148.71428571428572
+      ],
+      "guarded": [
+        140595.2857142857,
+        140601.14285714287,
+        139892.85714285713
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        41636.857142857145,
+        39232.142857142855,
+        39785.71428571428
+      ],
+      "raw_candidate": [
+        166.71428571428572,
+        148.85714285714286,
+        142.85714285714286
+      ],
+      "guarded": [
+        152672.57142857142,
+        144845.2857142857,
+        137220.14285714287
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        39488.0,
+        41160.71428571428,
+        41494.0
+      ],
+      "raw_candidate": [
+        142.85714285714286,
+        130.85714285714286,
+        166.57142857142858
+      ],
+      "guarded": [
+        140952.42857142858,
+        141547.7142857143,
+        145607.14285714287
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        39988.0,
+        39285.71428571428,
+        39881.0
+      ],
+      "raw_candidate": [
+        154.85714285714286,
+        172.57142857142858,
+        178.57142857142858
+      ],
+      "guarded": [
+        159446.42857142858,
+        142428.57142857142,
+        146654.7142857143
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        40190.42857142857,
+        40035.71428571428,
+        40029.71428571428
+      ],
+      "raw_candidate": [
+        142.85714285714286,
+        154.71428571428572,
+        160.71428571428572
+      ],
+      "guarded": [
+        146047.7142857143,
+        146047.7142857143,
+        148565.57142857142
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        41017.857142857145,
+        40744.142857142855,
+        38994.142857142855
+      ],
+      "raw_candidate": [
+        190.42857142857142,
+        136.85714285714286,
+        142.85714285714286
+      ],
+      "guarded": [
+        147797.7142857143,
+        157256.0,
+        163845.2857142857
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        40535.71428571428,
+        39815.42857142857,
+        41369.0
+      ],
+      "raw_candidate": [
+        148.71428571428572,
+        142.85714285714286,
+        142.85714285714286
+      ],
+      "guarded": [
+        144244.0,
+        148006.0,
+        146446.42857142858
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        81827.28571428571,
+        84059.57142857143,
+        84607.14285714286
+      ],
+      "raw_candidate": [
+        148.85714285714286,
+        142.85714285714286,
+        178.57142857142858
+      ],
+      "guarded": [
+        188565.57142857142,
+        208910.7142857143,
+        197214.2857142857
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        97333.28571428571,
+        77684.57142857143,
+        89875.0
+      ],
+      "raw_candidate": [
+        166.71428571428572,
+        154.71428571428572,
+        184.42857142857142
+      ],
+      "guarded": [
+        204464.2857142857,
+        179047.57142857142,
+        178250.0
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        78279.71428571429,
+        80208.42857142857,
+        85315.42857142857
+      ],
+      "raw_candidate": [
+        148.85714285714286,
+        148.71428571428572,
+        160.71428571428572
+      ],
+      "guarded": [
+        180982.14285714287,
+        211226.2857142857,
+        192833.42857142858
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 512,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=512, k=32)",
+    "repetitions": 7,
+    "ns_per_call": {
+      "reference": [
+        83386.85714285714,
+        93297.57142857143,
+        77916.57142857143
+      ],
+      "raw_candidate": [
+        148.85714285714286,
+        160.71428571428572,
+        142.85714285714286
+      ],
+      "guarded": [
+        209630.85714285713,
+        198767.85714285713,
+        182637.0
+      ]
+    },
+    "checksum": 2112
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        430375.0,
+        396875.0,
+        377250.0
+      ],
+      "raw_candidate": [
+        625.0,
+        375.0,
+        292.0
+      ],
+      "guarded": [
+        1393917.0,
+        1392917.0,
+        1359333.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        390625.0,
+        371666.0,
+        384875.0
+      ],
+      "raw_candidate": [
+        458.0,
+        333.0,
+        250.0
+      ],
+      "guarded": [
+        1454833.0,
+        1368125.0,
+        1351042.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        420542.0,
+        456041.0,
+        439167.0
+      ],
+      "raw_candidate": [
+        333.0,
+        583.0,
+        375.0
+      ],
+      "guarded": [
+        1550292.0,
+        1372250.0,
+        1539334.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        376833.0,
+        375083.0,
+        377250.0
+      ],
+      "raw_candidate": [
+        333.0,
+        292.0,
+        292.0
+      ],
+      "guarded": [
+        1350708.0,
+        1395167.0,
+        1379750.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        964041.0,
+        928792.0,
+        916167.0
+      ],
+      "raw_candidate": [
+        459.0,
+        333.0,
+        292.0
+      ],
+      "guarded": [
+        1530375.0,
+        1413125.0,
+        1391250.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        980292.0,
+        927584.0,
+        940792.0
+      ],
+      "raw_candidate": [
+        416.0,
+        667.0,
+        417.0
+      ],
+      "guarded": [
+        1632708.0,
+        1557291.0,
+        1509583.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        986875.0,
+        990333.0,
+        1010625.0
+      ],
+      "raw_candidate": [
+        500.0,
+        709.0,
+        1750.0
+      ],
+      "guarded": [
+        1649125.0,
+        1436250.0,
+        1451916.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 32,
+    "eligible_lower_bound": 32,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 32",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        1160000.0,
+        1008667.0,
+        1246250.0
+      ],
+      "raw_candidate": [
+        1792.0,
+        583.0,
+        375.0
+      ],
+      "guarded": [
+        1525458.0,
+        1462000.0,
+        1391792.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        424791.0,
+        407541.0,
+        391208.0
+      ],
+      "raw_candidate": [
+        541.0,
+        334.0,
+        459.0
+      ],
+      "guarded": [
+        1220500.0,
+        1372416.0,
+        1212583.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        403000.0,
+        422292.0,
+        403709.0
+      ],
+      "raw_candidate": [
+        500.0,
+        291.0,
+        3791.0
+      ],
+      "guarded": [
+        1181041.0,
+        1504125.0,
+        1193792.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        384333.0,
+        393958.0,
+        432959.0
+      ],
+      "raw_candidate": [
+        375.0,
+        291.0,
+        834.0
+      ],
+      "guarded": [
+        1152750.0,
+        1156542.0,
+        1258458.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        430416.0,
+        382500.0,
+        454833.0
+      ],
+      "raw_candidate": [
+        500.0,
+        292.0,
+        750.0
+      ],
+      "guarded": [
+        1190250.0,
+        1144791.0,
+        1423042.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        403916.0,
+        402041.0,
+        412833.0
+      ],
+      "raw_candidate": [
+        416.0,
+        291.0,
+        334.0
+      ],
+      "guarded": [
+        1173209.0,
+        1185584.0,
+        1238333.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        385375.0,
+        421083.0,
+        411791.0
+      ],
+      "raw_candidate": [
+        375.0,
+        333.0,
+        333.0
+      ],
+      "guarded": [
+        1180125.0,
+        1300292.0,
+        1196750.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        408917.0,
+        384875.0,
+        398208.0
+      ],
+      "raw_candidate": [
+        333.0,
+        292.0,
+        334.0
+      ],
+      "guarded": [
+        1215250.0,
+        1133833.0,
+        1160333.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        412959.0,
+        431000.0,
+        393417.0
+      ],
+      "raw_candidate": [
+        417.0,
+        542.0,
+        417.0
+      ],
+      "guarded": [
+        1308250.0,
+        1217542.0,
+        1347083.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        909042.0,
+        941333.0,
+        965917.0
+      ],
+      "raw_candidate": [
+        416.0,
+        334.0,
+        500.0
+      ],
+      "guarded": [
+        1697042.0,
+        1772500.0,
+        1652750.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        977334.0,
+        1022584.0,
+        893417.0
+      ],
+      "raw_candidate": [
+        459.0,
+        625.0,
+        333.0
+      ],
+      "guarded": [
+        2178916.0,
+        1809000.0,
+        1682916.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        930792.0,
+        996208.0,
+        1161917.0
+      ],
+      "raw_candidate": [
+        417.0,
+        292.0,
+        708.0
+      ],
+      "guarded": [
+        1739875.0,
+        1698042.0,
+        2071916.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4096,
+    "k": 32,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 32,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4096, k=32)",
+    "repetitions": 1,
+    "ns_per_call": {
+      "reference": [
+        945334.0,
+        901208.0,
+        1068875.0
+      ],
+      "raw_candidate": [
+        500.0,
+        708.0,
+        500.0
+      ],
+      "guarded": [
+        1860375.0,
+        1720958.0,
+        1751750.0
+      ]
+    },
+    "checksum": 384
+  },
+  {
+    "n": 4,
+    "k": 2,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 2,
+    "eligible_lower_bound": 2,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 2",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        413.34,
+        447.5,
+        435.82
+      ],
+      "raw_candidate": [
+        261.66,
+        169.16,
+        87.5
+      ],
+      "guarded": [
+        2279.16,
+        2145.0,
+        2132.5
+      ]
+    },
+    "checksum": 906
+  },
+  {
+    "n": 4,
+    "k": 2,
+    "guard_accepts": false,
+    "optimality": "unknown",
+    "body_cost": 2,
+    "eligible_lower_bound": null,
+    "optimality_gap": null,
+    "guarded_cost": "G + cost(reference, n=4, k=2)",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        426.66,
+        438.34,
+        439.18
+      ],
+      "raw_candidate": [
+        75.0,
+        80.84,
+        217.5
+      ],
+      "guarded": [
+        2566.66,
+        2558.32,
+        2540.0
+      ]
+    },
+    "checksum": 906
+  },
+  {
+    "n": 3,
+    "k": 0,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        316.66,
+        337.5,
+        329.16
+      ],
+      "raw_candidate": [
+        67.5,
+        66.66,
+        67.5
+      ],
+      "guarded": [
+        1722.5,
+        1285.84,
+        1288.34
+      ]
+    },
+    "checksum": 0
+  },
+  {
+    "n": 2,
+    "k": 8,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 2,
+    "eligible_lower_bound": 2,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 2",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        443.32,
+        275.84,
+        379.16
+      ],
+      "raw_candidate": [
+        75.84,
+        79.16,
+        85.0
+      ],
+      "guarded": [
+        1503.34,
+        1428.34,
+        1408.34
+      ]
+    },
+    "checksum": 906
+  },
+  {
+    "n": 0,
+    "k": 4,
+    "guard_accepts": true,
+    "optimality": "proven_in_cost_model",
+    "body_cost": 0,
+    "eligible_lower_bound": 0,
+    "optimality_gap": 0,
+    "guarded_cost": "G + 0",
+    "repetitions": 50,
+    "ns_per_call": {
+      "reference": [
+        126.66,
+        137.5,
+        134.16
+      ],
+      "raw_candidate": [
+        65.84,
+        65.84,
+        65.84
+      ],
+      "guarded": [
+        702.5,
+        680.0,
+        760.0
+      ]
+    },
+    "checksum": 0
+  }
+]

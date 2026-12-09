@@ -23,28 +23,17 @@ from . import certify as backend
 from .merkle import compare, digest, list_worktrees, python_impact, snapshot_commit, snapshot_worktree
 from .python_subset import (Expr, INPUT, PREFIX, REFERENCE, SORT_PREFIX, SourceView,
                             Unsupported, ast_digest, extract)
+from .optimality import certify_optimum
 
 
-IR_LIBRARY = """
-namespace TruthQuotient
-inductive SourceExpr where
-  | input : SourceExpr
-  | sort : SourceExpr → SourceExpr
-  | take : SourceExpr → SourceExpr
-  deriving Repr, DecidableEq
-
-def evalSource : SourceExpr → List Post → Nat → List Post
-  | .input, xs, _ => xs
-  | .sort e, xs, k => sort (evalSource e xs k)
-  | .take e, xs, k => (evalSource e xs k).take k
-end TruthQuotient
-"""
+IR_LIBRARY = backend.LEAN_DIR.joinpath("SourceExpr.lean.inc").read_text()
 
 TRUST = [
     "The small Python AST reader/lowerer and Python builtin sort/slice correspondence are trusted, not proved in Lean",
     "Inputs are plain lists of plain score/ID dictionaries or 2-tuples, with integer scores, unique nonnegative integer IDs, and nonnegative integer k",
     "Results are compared as value sequences for two positional arguments; object identity, exceptions outside the domain, module initialization, external callers, and application intent are outside the theorem",
     "Extracted functions execute in an isolated namespace with the captured ranking helper and the unmodified sorting builtin",
+    "Optimality is in the stated sort/take grammar and abstract operation model, assuming builtin slices/sorts return fresh lists; CPython cost correspondence is trusted, and the condition-check strategy is not proved optimal",
     "Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot"]
 
 
@@ -55,7 +44,8 @@ def git(root, *args):
 def toolkit_hashes():
     base = Path(__file__).parent
     return {name:backend.sha256(base/name) for name in
-            ["python_subset.py","verify_change.py","certify.py","merkle.py","lean/TopK.lean","lean/SourceRuntime.lean.inc"]}
+            ["python_subset.py","verify_change.py","optimality.py","certify.py","merkle.py",
+             "lean/TopK.lean","lean/SourceExpr.lean.inc","lean/OperationCost.lean.inc","lean/SourceRuntime.lean.inc"]}
 
 
 def find_lean(explicit=None):
@@ -178,20 +168,20 @@ def in_domain(posts, k):
     return len({{{uid} for p in posts}}) == len(posts)
 
 def _ordered(values):
-    return all(_key(a) <= _key(b) for a, b in zip(values, values[1:]))
+    return all(_key(values[i-1]) <= _key(values[i]) for i in range(1, len(values)))
 
 def _condition_on_validated_inputs(posts, k):
-    prefix, tail = posts[:k], posts[k:]
+    m = min(k, len(posts))
     for name in {selected!r}:
         if name == "sorted" and not _ordered(posts):
             return False
-        if name == "prefixSorted" and not _ordered(prefix):
+        if name == "prefixSorted" and not all(_key(posts[i-1]) <= _key(posts[i]) for i in range(1, m)):
             return False
-        if name == "prefixOutranksTail" and prefix and not all(_key(prefix[-1]) <= _key(p) for p in tail):
+        if name == "prefixOutranksTail" and m and not all(_key(posts[m-1]) <= _key(posts[i]) for i in range(m, len(posts))):
             return False
-        if name == "dominates" and prefix:
-            worst = max(prefix, key=_key)
-            if not all(_key(worst) <= _key(p) for p in tail):
+        if name == "dominates" and m:
+            worst = posts[max(range(m), key=lambda i: _key(posts[i]))]
+            if not all(_key(worst) <= _key(posts[i]) for i in range(m, len(posts))):
                 return False
     return True
 
@@ -243,6 +233,33 @@ def lean_execution(directory,lean,selected,workload_path,proof_hash):
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
+def time_functions(functions,posts,k,rounds):
+    repetitions = max(1,min(50,4000//(len(posts)+1)))
+    timings = {name:[] for name in functions}
+    sink = sum(len(function(posts,k)) for function in functions.values())
+    names = list(functions)
+    for round_index in range(rounds):
+        offset = round_index%len(names)
+        for name in names[offset:]+names[:offset]:
+            start = time.perf_counter_ns()
+            for _ in range(repetitions):
+                sink += len(functions[name](posts,k))
+            timings[name].append((time.perf_counter_ns()-start)/repetitions)
+    return {"repetitions":repetitions,"ns_per_call":timings,"checksum":sink}
+
+
+def summarize_timings(rows,rounds):
+    buckets = {}
+    names = list(rows[0]["ns_per_call"])
+    for size in sorted({row["n"] for row in rows}):
+        subset = [row for row in rows if row["n"]==size]
+        averages = {name:statistics.median([sum(row["ns_per_call"][name][i] for row in subset)/len(subset)
+                                           for i in range(rounds)]) for name in names}
+        buckets[str(size)] = {"cases":len(subset),"median_ns_per_case":averages,
+                              "guarded_speedup":averages["reference"]/averages["guarded"]}
+    return buckets
+
+
 def execute_and_measure(before,after,representation,selected,wrapper,workload,rounds,lean_rows):
     checks = 0
     for values,k in backend.small_inputs(4):
@@ -268,31 +285,11 @@ def execute_and_measure(before,after,representation,selected,wrapper,workload,ro
         if ids(reference)!=lean_row["reference_ids"] or ids(actual)!=lean_row["candidate_ids"] or accepted!=lean_row["guard"]:
             raise Unsupported("Actual Python source or guard disagrees with executed Lean models")
         coverage += accepted
-        repetitions = max(1,min(50,4000//(len(posts)+1)))
         functions = {"reference":before.function,"raw_candidate":after.function,"guarded":wrapper["guarded"]}
-        timings = {name:[] for name in functions}
-        sink = 0
-        names = list(functions)
-        for function in functions.values():
-            sink += len(function(posts,k))
-        for round_index in range(rounds):
-            rotated = names[round_index%3:]+names[:round_index%3]
-            for name in rotated:
-                start = time.perf_counter_ns()
-                for _ in range(repetitions):
-                    sink += len(functions[name](posts,k))
-                timings[name].append((time.perf_counter_ns()-start)/repetitions)
         rows.append({"n":len(posts),"k":k,"group":case["group"],"guard_accepts":accepted,
-                     "raw_candidate_matches_reference":actual==reference,"repetitions":repetitions,
-                     "ns_per_call":timings,"checksum":sink})
-    buckets = {}
-    for size in sorted({row["n"] for row in rows}):
-        subset = [row for row in rows if row["n"]==size]
-        averages = {name:statistics.median([sum(row["ns_per_call"][name][i] for row in subset)/len(subset)
-                                           for i in range(rounds)]) for name in names}
-        buckets[str(size)] = {"cases":len(subset),"median_ns_per_case":averages,
-                              "guarded_speedup":averages["reference"]/averages["guarded"]}
-    return {"status":"measured","bounded_source_ir_comparisons":checks,"cases":rows,"by_input_length":buckets,
+                     "raw_candidate_matches_reference":actual==reference,
+                     **time_functions(functions,posts,k,rounds)})
+    return {"status":"measured","bounded_source_ir_comparisons":checks,"cases":rows,"by_input_length":summarize_timings(rows,rounds),
             "includes":"Actual isolated Python source, domain validation, condition check, shortcut/fallback, and common output-length consumption",
             "coverage":{"accepted":coverage,"total":len(rows),"fraction":coverage/len(rows)},
             "scope":"Differential execution is validation of the trusted translator, not a proof of Python semantics"}
@@ -338,6 +335,7 @@ def verify_function(before_view,after_view,path,name,root,output,lean,workload,r
                    coverage=measurement["coverage"],runtime=measurement["by_input_length"],
                    differential_checks=measurement["bounded_source_ir_comparisons"],
                    artifacts={p.name:backend.sha256(p) for p in directory.iterdir() if p.is_file()})
+        row["optimality"] = certify_optimum(before,after,root,directory,lean,workload,representation,rounds)
         # Keep exact input bytes alongside the certificate, including helpers.
         for view,label,extracted in [(before_view,"baseline",before),(after_view,"candidate",after)]:
             for dependency in extracted.dependencies:
@@ -366,6 +364,7 @@ def check_certificate(path,worktree):
             reasons.append("certificate artifact changed: "+relative)
     return {"status":"stale" if reasons else "current","reasons":reasons,
             "certificate_status":certificate["status"],"candidate_root":observed.root,
+            "all_selected_candidates_have_optimality_proofs":certificate.get("all_selected_candidates_have_optimality_proofs",False),
             "interpretation":"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim"}
 
 
@@ -373,7 +372,10 @@ def verify(args):
     if args.check:
         result = check_certificate(args.check.resolve(),args.worktree)
         print(json.dumps(result,indent=2))
-        return 0 if result["status"]=="current" and result["certificate_status"] in {"conditional","proven_in_extracted_model"} else 2
+        accepted = result["status"]=="current" and result["certificate_status"] in {"conditional","proven_in_extracted_model"}
+        if getattr(args,"require_optimality",False):
+            accepted = accepted and result["all_selected_candidates_have_optimality_proofs"]
+        return 0 if accepted else 2
     root = Path(git(args.worktree or Path.cwd(),"rev-parse","--show-toplevel")).resolve()
     commit = git(root,"rev-parse","--verify","--end-of-options",args.base+"^{commit}")
     output = args.output.resolve()
@@ -435,17 +437,27 @@ def verify(args):
     if not stable:
         for row in rows:
             row.update(status="unknown",reason="Worktree or verifier changed during analysis")
+            if row.get("optimality"):
+                row["optimality"].update(status="unknown",proposed_change_status="unknown",
+                                         reason="Worktree or verifier changed during analysis")
     known = [row for row in rows if row["status"] != "unknown"]
     unknown = [row for row in rows if row["status"] == "unknown"]
     status = "partial" if known and unknown else ("conditional" if known else "unknown")
     if known and not unknown and all(row["status"]=="proven_in_extracted_model" for row in known):
         status = "proven_in_extracted_model"
-    report = {"schema":"tq-source-change-v1","status":status,"worktree":str(root),"base_commit":commit,
+    optimum = [row for row in known if row.get("optimality",{}).get("status")=="proven_in_cost_model"]
+    all_minimal = bool(known) and not unknown and all(
+        row.get("optimality",{}).get("proposed_change_status")=="proven_in_cost_model" for row in known)
+    report = {"schema":"tq-source-change-v2","status":status,"worktree":str(root),"base_commit":commit,
               "baseline_root":baseline.root,"candidate_root":observed.root,"candidate_unknown":observed.unknown,
               "exclusions":exclusions,"worktree_registry":list_worktrees(root),"changes":changes,
               "python_import_impact":impact,"functions":rows,"toolkit_hashes":hashes,
               "workload_sha256":backend.sha256(output/"workload.json"),"trust_assumptions":TRUST,
               "whole_application_verified":False,"all_selected_functions_have_model_proofs":bool(known) and not unknown,
+              "all_selected_candidates_have_optimality_proofs":all_minimal,
+              "optimality_summary":{"synthesized_minima":len(optimum),
+                  "supplied_candidates_proved_minimal":sum(row["optimality"]["proposed_change_status"]=="proven_in_cost_model" for row in optimum),
+                  "scope":"Conditional minimum operation count in the declared grammar/cost model; neither global guard-strategy nor wall-clock optimality"},
               "unguarded_replacement":"disproved" if any(row.get("unconditional_equivalence")=="disproved" for row in known)
                   else ("proven_in_extracted_model" if known and not unknown and status=="proven_in_extracted_model" else "unknown"),
               "selection":{"files":candidates,"functions":args.function or "all paired top-level functions",
@@ -460,7 +472,8 @@ def verify(args):
                  if p.is_file() and p.name not in {"certificate.json","report.txt"}}
     certificate = {key:report[key] for key in ["schema","status","worktree","base_commit","baseline_root",
                    "candidate_root","candidate_unknown","exclusions","toolkit_hashes"]}
-    certificate.update(artifact_hashes=artifacts,trust_assumptions=TRUST)
+    certificate.update(artifact_hashes=artifacts,trust_assumptions=TRUST,
+                       all_selected_candidates_have_optimality_proofs=all_minimal)
     (output/"certificate.json").write_text(json.dumps(certificate,indent=2)+"\n")
     readable = [f"Source-change verification: {status}",f"Base: {commit}",f"Candidate Merkle root: {observed.root}",""]
     readable.append("Unguarded replacement: "+report["unguarded_replacement"])
@@ -471,12 +484,23 @@ def verify(args):
         if row.get("coverage"):
             readable.append(f"  Guard {row['selected_condition']}: {row['coverage']['accepted']}/{row['coverage']['total']} workload cases")
             readable.append("  Unconditional replacement: "+row["unconditional_equivalence"])
+        if row.get("optimality"):
+            optimality = row["optimality"]
+            readable.append("  Synthesized operation minimum: "+optimality["status"])
+            readable.append("  Supplied candidate operation minimum: "+optimality["proposed_change_status"])
+            if optimality.get("coverage"):
+                readable.append(f"  Optimality under B: {optimality['coverage']['accepted']}/{optimality['coverage']['total']} workload cases; body cost = lower bound = min(k,n)")
+            readable.append("  Guard strategy and wall-clock optimality: unknown")
     readable += ["","Whole application verified: false","Trusted boundaries:",*TRUST]
     (output/"report.txt").write_text("\n".join(readable)+"\n")
     print(json.dumps({"status":status,"model_certified_functions":len(known),"unknown_functions":len(unknown),
                       "unguarded_replacement":report["unguarded_replacement"],
+                      "optimality":report["optimality_summary"],
                       "whole_application_verified":False,"report":str(output/"report.json")},indent=2))
-    return 0 if known and not unknown else 2
+    accepted = bool(known) and not unknown
+    if getattr(args,"require_optimality",False):
+        accepted = accepted and all_minimal
+    return 0 if accepted else 2
 
 
 def main(argv=None):
@@ -490,6 +514,8 @@ def main(argv=None):
     parser.add_argument("--lean")
     parser.add_argument("--rounds",type=int,choices=range(1,11),default=3)
     parser.add_argument("--check",type=Path,help="Check an existing certificate's freshness")
+    parser.add_argument("--require-optimality",action="store_true",
+                        help="Exit 2 unless every selected supplied candidate has a checked conditional minimum-operation proof")
     args = parser.parse_args(argv)
     try:
         return verify(args)

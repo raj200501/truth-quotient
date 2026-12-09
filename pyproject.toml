@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "truth-quotient"
 version = "0.2.0"
-description = "Conditional correctness certificates for proposed shortcuts"
+description = "Conditional correctness and minimum-operation certificates for Python shortcuts"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]

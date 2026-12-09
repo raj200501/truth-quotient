@@ -137,13 +137,27 @@ def test_real_pipeline_source_theorems_and_stale_certificate(tmp_path):
     assert row["coverage"]=={"accepted":1,"total":2,"fraction":0.5}
     assert row["unconditional_equivalence"]=="disproved"
     assert "app/ranking.py" in row["baseline"]["dependencies"]
+    optimality = row["optimality"]
+    assert optimality["status"] == "proven_in_cost_model", optimality
+    assert optimality["proposed_change_status"] == "proven_in_cost_model"
+    assert optimality["coverage"] == {"accepted":1,"total":2,"fraction":0.5}
+    assert optimality["global_guard_strategy_optimality"] == "unknown"
+    assert "TruthQuotient.optimized_minimum" in optimality["proof"]["theorems"]
     assert check_certificate(output/"certificate.json",root)["status"]=="current"
+    args.check = output/"certificate.json"
+    args.require_optimality = True
+    assert verify(args)==0
     guard = output/row["artifact_directory"]/"Guard.py"
     original = guard.read_text()
     guard.write_text(original+"# modified after verification\n")
     assert check_certificate(output/"certificate.json",root)["status"]=="stale"
     guard.write_text(original)
     assert check_certificate(output/"certificate.json",root)["status"]=="current"
+    optimized = output/row["artifact_directory"]/"optimization/Optimized.py"
+    original_optimized = optimized.read_text()
+    optimized.write_text(original_optimized.replace("[:k]", ""))
+    assert check_certificate(output/"certificate.json",root)["status"]=="stale"
+    optimized.write_text(original_optimized)
     (root/"app/ranking.py").write_text(KEY+"# changed after proof\n")
     assert check_certificate(output/"certificate.json",root)["status"]=="stale"
 
@@ -167,6 +181,15 @@ def test_same_pipeline_handles_second_shortcut_and_equivalent_refactor(tmp_path,
     row = json.loads((output/"report.json").read_text())["functions"][0]
     assert row["status"]==expected,row
     assert row["coverage"]["fraction"]==1.0
+    assert row["optimality"]["status"]=="proven_in_cost_model"
+    assert row["optimality"]["proposed_change_status"]=="unknown"
+    # The dominates guard covers an unsorted prefix, whereas the generated
+    # minimum requires B. Never transfer the broader correctness coverage.
+    assert row["optimality"]["coverage"]["accepted"]==0
+    # Correctness-only certificates must not pass an explicit minimum gate.
+    args.check = output/"certificate.json"
+    args.require_optimality = True
+    assert verify(args)==2
 
 
 def test_changed_module_initialization_is_an_explicit_unknown_obligation(tmp_path):

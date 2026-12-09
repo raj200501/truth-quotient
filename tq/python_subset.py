@@ -190,6 +190,7 @@ class Extracted:
     source_sha256: str
     dependencies: list[str]
     executable_source: str
+    cost_faithful: bool
     function: object = field(repr=False)
 
     def manifest(self):
@@ -206,6 +207,7 @@ def extract(view: SourceView, path: str, name: str) -> Extracted:
     environment = {arguments[0]:INPUT}
     helpers = {}
     representation = None
+    executed_operations = 0
 
     def read_key(key_node, module, local_environment):
         nonlocal representation
@@ -248,18 +250,21 @@ def extract(view: SourceView, path: str, name: str) -> Extracted:
         representation = shape
 
     def lower(expression):
+        nonlocal executed_operations
         if isinstance(expression,ast.Name) and expression.id in environment:
             return environment[expression.id]
         if isinstance(expression,ast.Subscript) and isinstance(expression.slice,ast.Slice):
             section = expression.slice
             if (section.lower is None and section.step is None and isinstance(section.upper,ast.Name)
                     and section.upper.id == arguments[1]):
+                executed_operations += 1
                 return Expr("take",lower(expression.value))
             raise Unsupported("Only [:k] with nonnegative k is modeled")
         if isinstance(expression,ast.Call) and isinstance(expression.func,ast.Name) and expression.func.id == "sorted":
             if "sorted" in environment or len(expression.args) != 1 or len(expression.keywords) != 1 or expression.keywords[0].arg != "key":
                 raise Unsupported("Only the builtin sorted(values, key=rank_key) form is modeled")
             read_key(expression.keywords[0].value,path,environment)
+            executed_operations += 1
             return Expr("sort",lower(expression.args[0]))
         raise Unsupported(f"Unsupported expression: {type(expression).__name__}")
 
@@ -277,6 +282,11 @@ def extract(view: SourceView, path: str, name: str) -> Extracted:
             raise Unsupported(f"Unsupported statement: {type(statement).__name__}")
     if result is None:
         raise Unsupported("A final return expression is required")
+    # Value lowering can discard unused pure assignments. A cost claim cannot:
+    # every executed sort/slice must occur on the returned unary expression.
+    def operation_count(expression):
+        return 0 if expression.op == "input" else 1 + operation_count(expression.child)
+    cost_faithful = executed_operations == operation_count(result)
     # Compile only validated function bodies, with inert annotation strings.
     # No import, initializer, decorator, default, or other repository code runs.
     cloned = copy.deepcopy(node)
@@ -290,4 +300,4 @@ def extract(view: SourceView, path: str, name: str) -> Extracted:
     # helper paths visited again are included by SourceView.module/bindings.
     return Extracted(path,name,arguments,result,representation,ast_digest(node),
                      hashlib.sha256(view.read(path)).hexdigest(),dependencies,
-                     "from __future__ import annotations\n"+ast.unparse(module)+"\n",namespace[name])
+                     "from __future__ import annotations\n"+ast.unparse(module)+"\n",cost_faithful,namespace[name])
