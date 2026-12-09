@@ -36,6 +36,10 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    lane of that size would carry 20% (E5). A random lane drawn from the same deployments is not safer, so the content of
    the record does the work. A lane built on the product's reputation does no better than random; one built on the
    agent's own claims does worse.
+   - Run live (E6), the lane has to be re-certified continuously against random audits, because deployments drift.
+   - Set once and left alone, a lane sized for a 2.5% target ran at 3.4%.
+   - Re-certified every two weeks with 10% audits, it held 2.35%, but only by fast-tracking 6% of PRs instead of 30%.
+   - Certifying autonomy under drift is the open problem, and only the deployment record could be certified at all.
 
 The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
 say or how their work reads.
@@ -361,7 +365,70 @@ Limits:
 Implication: an outcome record can set an autonomy limit, i.e. a credit limit for an agent. A deployment's record
 fast-tracks a fifth of its PRs at less than half the baseline failure rate, carrying under half the failures a random
 lane of that size would carry. Neither of the signals the market uses today does this. Product leaderboards perform like
-a coin flip here, and agent self-reports are worse.
+a coin flip here, and agent self-reports are worse. E6 tests what happens when the lane runs live.
+
+### E6. Running the fast lane live: drift, random audits and the price of certification (`certified_autonomy.py`)
+E5 had every label in view. A live fast lane removes the labels it needs: PRs that skip review stop producing review
+feedback, so neither the deployment records nor the lane's own failure rate can be observed. E6 replays the stream in
+time order with a controller that sees only what it would see in production.
+- **Onboarding.** A team connects the tool, and its history (all PRs reviewed normally) is imported.
+- **Admission.** A PR enters the fast lane if its deployment has at least 5 observed PRs with feedback and its observed
+  failure record is below the current threshold.
+- **Sentinel audits.** A random 5%, 10% or 20% of fast-lane PRs are still fully reviewed (this is the co-founder's
+  random-sentinel design in `rare_event_assurance/`). Other fast-lane PRs are invisible to the controller. Sentinel
+  outcomes update records with weight 1/pi.
+- **Re-certification every 14 days.** The controller bounds each candidate lane's per-PR failure rate on a lagged
+  trailing window. It uses exact binomial bounds, splitting delta=0.05 between the fully observed stratum and the
+  sentinel-sampled stratum, and tests the candidates in fixed sequence from the most conservative upward. It keeps the
+  largest lane whose bound is at most the target tau, or closes the lane if none qualifies.
+- **Protocol.** The design (score, lag, minimum window) was chosen on Aug–Dec 2025 by a rule fixed in advance:
+  largest coverage with the dev lane at or below target. It was then frozen and run once on Jan–Mar 2026 (188,704 PRs;
+  4.8% of them carry a human-reported failure).
+- **Escapes.** A failure in a non-sentinel fast-lane PR counts as an escape: in production no one would have reviewed
+  it.
+
+| Test period, Jan–Mar 2026, target tau = 2.5% failures per fast-lane PR | Coverage (fast-tracked) | Realized fast-lane failure rate | Escaped failures per 1,000 PRs | Months over target |
+|---|---|---|---|---|
+| Best static lane in hindsight (every label visible; not achievable) | 29.9% | 2.50% | — | — |
+| **Set-and-forget:** deployment record, threshold certified on Jan 1, never re-checked, no audits | 36.3% | **3.37%** | 12.2 | 2 of 3 (5 of 7 two-week periods) |
+| **Live controller:** deployment record, re-certified every 14 days, 10% sentinel audits | 6.4% | **2.35%** | 1.4 | 0 of 3 |
+| Live controller: product record | 0.2% | 3.12% | 0.1 | 1 of 3 |
+| Live controller: the agent's own claim | 0% (never certified) | — | 0 | — |
+
+- **A lane that is not re-checked drifts out of its target.** It was certified on the past and kept running. Its
+  failure rate rose to 3.4% against a 2.5% target as the eligible pool changed: 5 of 7 two-week periods broke the
+  target. At targets of 2% and 3% it also broke (2.5% and 3.5%).
+- **The live controller held its target in every test month, at every target and audit rate.** At tau=2.5% the
+  realized rate was 2.35%. At 2% it was 1.9%, and at 3% it was 2.5%. While open, it fast-tracked 30% of January's PRs
+  at 2.35%. Then its audited evidence weakened, and it closed on Jan 29 and stayed shut through February and March.
+  Those are the two months in which the set-and-forget lane broke its target: 3.4% in February, 3.7% in March. Over the
+  quarter that comes to 6.4% of PRs fast-tracked and 5.8% of reviews skipped at a 10% audit rate, against 30% for the
+  best lane in hindsight.
+- **Audit rate barely matters here.** 5%, 10% and 20% sentinels give the same lane decisions and nearly the same rates.
+  A 5% audit keeps 95% of the fast lane's review savings.
+- **Only the deployment record can be certified at all.** Product-record lanes almost never cleared the bound (0–2%
+  coverage) and broke the target in the month they opened. A lane built on agent claims never cleared it.
+- **Drift, not sampling noise, is the binding constraint.** In development, the more permissive designs passed their
+  95% bound on the trailing window, then broke the target in 72 of 94 open two-week periods. Neither the sentinel
+  weighting nor right-censoring explains it:
+  - giving the records every label does not fix it;
+  - a longer lag makes it worse.
+  - Failing PRs do close later, which is why the selected design uses a 14-day lag.
+- **v0, reported for transparency.** The first design, tried before the dev/test split, broke its target (3.35% at
+  tau=2.5%). The cause was right-censoring: windows of already-closed PRs under-count failures, because failing PRs
+  close later (median 1.2 days vs 0.4 for clean PRs with feedback).
+
+Limits:
+- Replay only: "skipping review" is simulated on PRs that were all reviewed.
+- The test window is three months, and the live controller was open for only two of its seven periods. The evidence
+  that it holds its target rests on those two periods and on the months it correctly stayed shut.
+- Failure means a human reported one.
+
+Implication:
+- E5's offline number, 4.2% at 20% coverage, is what a lane can do with hindsight. A live lane has to be re-certified
+  continuously against random audits, and in this data that cut safe autonomy to about a fifth of the hindsight level.
+- **An autonomy limit is a control loop, not a score.** The part nobody has solved is certifying it under drift. That
+  research problem gets better with data: every customer's sentinel stream is labelled drift data.
 
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
@@ -378,7 +445,9 @@ a coin flip here, and agent self-reports are worse.
    model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2), routes review attention 2.2x
    better than random (E3), and sets autonomy limits: a fast lane for the best-recorded 20% of PRs at less than half
    the baseline failure rate (E5). That is a credit bureau's structure: the claim is the application, outcomes are the
-   repayment history, and the autonomy limit is the credit limit.
+   repayment history, and the autonomy limit is the credit limit. Like a credit limit, it has to be monitored. A lane
+   left alone drifted past its target. A lane re-certified every two weeks against random audits held its target, but
+   at a fifth of the hindsight coverage (E6).
 3. **But reliability is local (E2, E4).** The same agent product's record in other repositories barely predicts a new
    deployment (AUC 0.50–0.54), and inside a multi-agent repo only local failure history ranks the agents (0.63 vs 0.45).
    The data has to come from inside each buyer's own workflow, not from a public product ranking.

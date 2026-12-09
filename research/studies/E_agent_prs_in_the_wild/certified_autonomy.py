@@ -74,7 +74,7 @@ def score_fn(name, f_fb, f_pr, m):
     return f_pr
 
 
-def simulate(X, signal, tau, pi, start, end, score="mix", lag=0, nmin=200, seed=1, mode="controller"):
+def simulate(X, signal, tau, pi, start, end, score="mix", lag=0, nmin=200, seed=1, mode="controller", record_mode="ht"):
     """mode: 'controller' (re-tested every 14 days, sentinels) or 'static' (theta set once at start, never re-tested,
     no sentinels). signal in {'dep', 'agt', 'claim'}."""
     n = len(X)
@@ -151,7 +151,7 @@ def simulate(X, signal, tau, pi, start, end, score="mix", lag=0, nmin=200, seed=
                 if go:
                     inlane[i] = True; inlane_l[i] = True; sentinel[i] = u_l[i] < eff_pi
         else:
-            if not inlane_l[i]:
+            if not inlane_l[i] or record_mode == "full":   # 'full' = diagnostic: records see every label (not deployable)
                 wgt = 1.0
             else:
                 wgt = (1.0 / eff_pi) if (eff_pi > 0 and u_l[i] < eff_pi) else 0.0
