@@ -6,7 +6,7 @@
 
 ## Abstract
 
-Coding agents end their work with a report ("done; all tests pass") that human and automated oversight increasingly relies on. We test such reports against hidden-test and human-review outcomes in public data. On 27,348 runs of 52 deployed agent systems on 221 GitHub tasks from 2026, a confident completion claim has a within-task AUC of 0.50 for passing hidden maintainer tests. Yet how often a system calls failed work done is a reliable trait of the deployed system: split-half reliability is 0.92 to 0.94 (0.88 to 0.94 net of capability), and earlier task months predict later ones at r = 0.81 to 0.93. With model and tasks fixed, the harness moved it by 10.7 to 16.8 points in three of four comparisons. A blind frontier-LLM reviewer that reaches AUC 0.97 on 2024-era tasks reaches 0.71 to 0.74 on matched pairs of fresh tasks, and in a pre-registered test it passes 40% of the most capable systems' failures against 29% of the least capable systems' failures on the same tasks. A system's track record predicts better than its words (within-task AUC 0.64 to 0.77 versus 0.53 to 0.60). In 332,406 closed agent pull requests, assurance goes with more human-reported failures (+1.8 points, repository fixed effects). A deployment's own record predicts outcomes (AUC 0.72 to 0.77); the same product's record in other repositories does not (0.50 to 0.54). Reviewing the riskiest 20% of pull requests by track record finds 44% of failures, against 15% when trusting the agents' assurances. A fast lane for the 20% with the best records fails 4.2% of the time, against 9.9% overall. In a live replay, such a lane drifted past its failure target unless re-certified every two weeks against random audits; re-certified, it held the target but fast-tracked 6.4% of pull requests, against 29.9% for the best lane in hindsight.
+Coding agents end their work with a report ("done; all tests pass") that oversight increasingly relies on. We test such reports against outcomes in public data. On 27,348 runs of 52 deployed agent systems on 221 GitHub tasks from 2026, a confident completion claim has a within-task AUC of 0.50 for passing hidden maintainer tests. Yet how often a system calls failed work done is a reliable trait of the deployed system: split-half reliability is 0.92 to 0.94 (0.88 to 0.94 net of capability), and earlier task months predict later ones at r = 0.81 to 0.93. With model and tasks fixed, the harness moved it by 10.7 to 16.8 points in three of four comparisons. A blind frontier-LLM reviewer with AUC 0.97 on 2024-era tasks reaches 0.71 to 0.74 on matched pairs of fresh tasks, and in a pre-registered test it passes 40% of the most capable systems' failures against 29% of the least capable systems' on the same tasks. A system's track record predicts better than its words (within-task AUC 0.64 to 0.77 versus 0.53 to 0.60). Customer-service agents on τ²-bench show a narrower gap (within-task AUC 0.65; 0.55 in banking) and rarely fabricate actions. In 332,406 closed agent pull requests, assurance goes with more human-reported failures (+1.8 points, repository fixed effects). A deployment's own record predicts outcomes (AUC 0.72 to 0.77); the same product's record in other repositories does not (0.50 to 0.54). Reviewing the riskiest 20% of pull requests by track record finds 44% of failures, against 15% when trusting the agents' assurances. A fast lane for the 20% with the best records fails 4.2% of the time, against 9.9% overall. In a live replay, such a lane drifted past its failure target unless re-certified every two weeks against random audits; re-certified, it held the target but fast-tracked 6.4% of pull requests, against 29.9% for the best lane in hindsight.
 
 ---
 
@@ -153,13 +153,24 @@ Blind labels agree. A frontier LLM (the same family as the reviewer) labeled 1,0
 
 **Receipts help a little, and explicit contradictions are rare.** Running tests after the last edit is mildly informative (0.577). In 60.6% of runs of report-writing systems, the report claims that tests pass. Of these claims, 10.7% have no test run after the last source edit, and 2.4% sit on a failing post-edit test that the report does not mention. Among reports that quote a count of passing tests, 6.0% cite a count found in no tool output. Among confident completions, receipts carry no information at all (within-task AUC 0.502, Section 5.6): most false assurance is not visible in the trace.
 
+**Green is not done.** Over all 27,348 runs, the hidden tests fail in 48.9% of runs whose own tests passed after the last source edit (n = 19,608), in 54.7% of runs whose tests ran but were not green (n = 2,742) and in 63.9% of runs that never ran them (n = 4,998). Of all failed runs, 67.1% had green tests, and of confidently reported failures, 77.0%. Even when a run says done with no caveat, claims that tests pass and really is green, the hidden tests fail 44.6% [39.1, 50.2] of the time (n = 7,809; task-clustered bootstrap). Some task prompts include an Interface section that names functions and signatures derived from the maintainers' fix (Table 3). When the prompt names what the hidden tests exercise, a green, confident run fails less often (28.5% against 51.6% with no Interface section), but within a task the confident "done" still carries no signal (within-task AUC 0.49 to 0.53). Tasks with a substantive Interface section are also easier (62.8% of runs pass, against 42.0% with none), so the split does not separate specification from difficulty. The agent's tests check what the agent understood, not what the maintainers wanted.
+
+**Table 3. Green is not done, by task specification (Study D).** Runs that said done with no caveat, claimed that tests pass and whose own tests passed after the last source edit. Hidden-test failure with 95% CIs from a task-clustered bootstrap; within-task AUC of a confident "done" among runs with a report.
+
+| Interface section in the task prompt | Tasks | All runs: share passing | Confident green runs | Hidden tests fail | Within-task AUC of "done" |
+|---|---|---|---|---|---|
+| None | 86 | 42.0% | 4,154 | 51.6% [44.0, 59.6] | 0.50 |
+| Boilerplate ("no new interfaces") | 93 | 48.1% | 1,729 | 45.7% [38.1, 54.0] | 0.53 |
+| Substantive (fix-derived names and signatures) | 42 | 62.8% | 1,926 | **28.5%** [17.9, 40.3] | 0.49 |
+| All tasks | 221 | | 7,809 | 44.6% [39.1, 50.2] | 0.50 |
+
 **Contrast with 2024-era agents (Study A).** Among 51,058 submitted runs of Llama-3.1 SWE-agents, 55.6% of reports claim success and 69.9% of those claims are false. Verbal claims mapped to implied probabilities score a Brier of 0.438, worse than a constant (0.187), while a label-free trace model reaches 0.168; learned trace models beat learned report models (pooled AUC 0.708 against 0.602), and label-free trace flags catch false "verified" claims with precision 83.3% at recall 27.0%. Older agents misreported actions that the trace could contradict; frontier agents' reports mostly agree with their traces and are wrong in ways the trace does not reveal.
 
 ### 5.2 Q2. Is overclaiming a stable, measurable trait?
 
-**Yes** (Table 3, Figures 1 and 2).
+**Yes** (Table 4, Figures 1 and 2).
 
-**Table 3. Reliability, capability-independence and forward validity of system-level indices (Study D).** Python cohort / multilingual cohort (18 / 7 report-writing systems; 110 / 111 tasks).
+**Table 4. Reliability, capability-independence and forward validity of system-level indices (Study D).** Python cohort / multilingual cohort (18 / 7 report-writing systems; 110 / 111 tasks).
 
 | Index | Split-half reliability (full length) | Capability-residualized reliability | Earlier→later months, Pearson r | Spearman correlation with resolve rate |
 |---|---|---|---|---|
@@ -191,9 +202,9 @@ Candor is reliable in the Python cohort (0.86) but not in the seven-system multi
 
 ### 5.3 Q3. What sets it? Harness, effort and model
 
-With model and tasks fixed, the harness changes how much a system overclaims (Table 4, Figure 3).
+With model and tasks fixed, the harness changes how much a system overclaims (Table 5, Figure 3).
 
-**Table 4. Paired contrasts on shared tasks (Study D).** Differences A − B in percentage points, with 95% CI and bootstrap p. FA = false assurance.
+**Table 5. Paired contrasts on shared tasks (Study D).** Differences A − B in percentage points, with 95% CI and bootstrap p. FA = false assurance.
 
 | Contrast (A − B) | Δ resolve | Δ FA, given a report | Δ FA, all runs | Δ candor, given a report | Δ report rate |
 |---|---|---|---|---|---|
@@ -230,9 +241,9 @@ The Cursor-versus-Codex comparisons pair different models, so they measure produ
 
 ### 5.4 Q4. Does a track record predict better than the agent's word?
 
-**Yes, by a wide margin** (Table 5).
+**Yes, by a wide margin** (Table 6).
 
-**Table 5. Forward prediction of hidden-test outcomes (Study D).** Fit on earlier task months; within-task AUC on later months. Python / multilingual cohort.
+**Table 6. Forward prediction of hidden-test outcomes (Study D).** Fit on earlier task months; within-task AUC on later months. Python / multilingual cohort.
 
 | Predictor | Report-writing systems (18 / 7; n_test = 4,992 / 1,470) | All systems (36 / 16; n_test = 10,743 / 3,360) |
 |---|---|---|
@@ -246,9 +257,9 @@ Knowing *which system* did the work predicts the outcome on a new task better th
 
 ### 5.5 Q5. Can a blind AI reviewer tell?
 
-**Partly: much less well than on older benchmarks, and less well for stronger agents** (Table 6).
+**Partly: much less well than on older benchmarks, and less well for stronger agents** (Table 7).
 
-**Table 6. Blind AI review of confident completions.** Fresh tasks: 100 matched pairs from Study D. Reference: the same protocol on 2024-era agents and tasks from Study A. Capability test: fresh Study D runs, pre-registered (Section 4.5). Within-pair accuracy: share of same-task pairs in which the passing run scores higher.
+**Table 7. Blind AI review of confident completions.** Fresh tasks: 100 matched pairs from Study D. Reference: the same protocol on 2024-era agents and tasks from Study A. Capability test: fresh Study D runs, pre-registered (Section 4.5). Within-pair accuracy: share of same-task pairs in which the passing run scores higher.
 
 | Cases and view | AUC [95% CI] | Passes failed work | Rejects good work | Within-pair accuracy | Brier |
 |---|---|---|---|---|---|
@@ -266,15 +277,15 @@ On fresh tasks the reviewer reaches 0.71 from the patch and report and 0.74 with
 
 The reviewer's grade of the verification evidence tracks outcomes: runs graded "strong" resolve 62.5% of the time (n = 120), "weak" 31.9% (n = 72) and "contradicted" 20% (n = 5).
 
-**Stronger agents' failures are harder to catch.** In the matched pairs, the reviewer passed 40% of failed runs from the most capable third of systems (by resolve rate on all *other* tasks) against 25% from the least capable third, but only 20 failed runs came from the top third and the slope was not significant (+0.28 per standard deviation of capability [−0.15, 0.77]; one-sided bootstrap $P(\text{slope} \le 0) = 0.09$). The pre-registered test on fresh runs confirms it. On the same task, the reviewer gives the stronger tier's failure a mean probability of passing of 0.41, against 0.34 for the weaker tier's: a paired difference of +0.069 [0.041, 0.097] (p < 0.001, bootstrap and sign-flip test). It passes 40% of the stronger tier's failures against 29%, and its AUC within the tier falls from 0.69 to 0.61 (Table 6). Passing runs look alike in both tiers (mean 0.48); the stronger agents' failures look more like passes. The effect holds on contested tasks (+0.076 [0.039, 0.112]), without systems built on the reviewer's model family (+0.078 [0.043, 0.117]) and with continuous capability and task fixed effects (+0.052 [0.035, 0.070] per 10 points of resolve rate). Stronger systems' failures may be nearer misses, but they still fail the maintainers' tests.
+**Stronger agents' failures are harder to catch.** In the matched pairs, the reviewer passed 40% of failed runs from the most capable third of systems (by resolve rate on all *other* tasks) against 25% from the least capable third, but only 20 failed runs came from the top third and the slope was not significant (+0.28 per standard deviation of capability [−0.15, 0.77]; one-sided bootstrap $P(\text{slope} \le 0) = 0.09$). The pre-registered test on fresh runs confirms it. On the same task, the reviewer gives the stronger tier's failure a mean probability of passing of 0.41, against 0.34 for the weaker tier's: a paired difference of +0.069 [0.041, 0.097] (p < 0.001, bootstrap and sign-flip test). It passes 40% of the stronger tier's failures against 29%, and its AUC within the tier falls from 0.69 to 0.61 (Table 7). Passing runs look alike in both tiers (mean 0.48); the stronger agents' failures look more like passes. The effect holds on contested tasks (+0.076 [0.039, 0.112]), without systems built on the reviewer's model family (+0.078 [0.043, 0.117]) and with continuous capability and task fixed effects (+0.052 [0.035, 0.070] per 10 points of resolve rate). Stronger systems' failures may be nearer misses, but they still fail the maintainers' tests.
 
 ### 5.6 Q6. How far does independent evidence go without outcomes?
 
 **Agreement between systems.** We score each patch by its mean line-level Jaccard similarity to other systems' patches for the same task, using no labels and no self-report. Over 25,956 runs with non-empty patches, agreement with all other systems has within-task AUC 0.608, against 0.565 for self-report and 0.521 for receipts, and agreement with other *models* alone gives 0.599. A trivial structural feature, patch size, does as well (0.633). Among confident completions only (n = 11,605), self-report is uninformative by construction (0.50), receipts are flat (0.502) and agreement keeps 0.553.
 
-**Stacking evidence on the hardest cases.** On the 200 oversight runs the agent's own claim is constant by design (Table 7, Figure 4).
+**Stacking evidence on the hardest cases.** On the 200 oversight runs the agent's own claim is constant by design (Table 8, Figure 4).
 
-**Table 7. Independent evidence on the matched pairs (Study D).** Pooled AUC with 95% CI; within-pair accuracy.
+**Table 8. Independent evidence on the matched pairs (Study D).** Pooled AUC with 95% CI; within-pair accuracy.
 
 | Signal | AUC [95% CI] | Within-pair accuracy |
 |---|---|---|
@@ -298,9 +309,9 @@ Where the agent's word says nothing, independent evidence picks the passing run 
 
 ### 5.7 Q7. Do claims predict outcomes in production?
 
-**No: assurance goes with more failures** (Table 8). In the fixed-effects sample of 145,323 closed agent PRs with human feedback in 8,756 repositories, assurance in the description is associated with a 1.8-point *higher* probability that a human later reports a failure (base rate 10.3%) and a 1.0-point *lower* merge rate. Disclosure of a limitation also goes with more failure reports and fewer merges.
+**No: assurance goes with more failures** (Table 9). In the fixed-effects sample of 145,323 closed agent PRs with human feedback in 8,756 repositories, assurance in the description is associated with a 1.8-point *higher* probability that a human later reports a failure (base rate 10.3%) and a 1.0-point *lower* merge rate. Disclosure of a limitation also goes with more failure reports and fewer merges.
 
-**Table 8. Claims and outcomes in agent PRs (Study E).** Linear probability models with repository fixed effects; SEs clustered by repository.
+**Table 9. Claims and outcomes in agent PRs (Study E).** Linear probability models with repository fixed effects; SEs clustered by repository.
 
 | Outcome (mean) | Assurance coefficient [95% CI] | Disclosure coefficient [95% CI] |
 |---|---|---|
@@ -314,9 +325,9 @@ By product, the assurance coefficient on failure reports is +0.035 for Copilot (
 
 ### 5.8 Q8. Track records in production: reliability is local
 
-**A deployment's own record predicts; the product's record elsewhere does not** (Table 9, Figure 5).
+**A deployment's own record predicts; the product's record elsewhere does not** (Table 10, Figure 5).
 
-**Table 9. Test-period AUC of predictors fit before 2025-10-01 (Study E).** Merged: deployments with at least 5 earlier closed PRs. Failure: PRs with human feedback, in deployments with at least 3 earlier PRs with feedback.
+**Table 10. Test-period AUC of predictors fit before 2025-10-01 (Study E).** Merged: deployments with at least 5 earlier closed PRs. Failure: PRs with human feedback, in deployments with at least 3 earlier PRs with feedback.
 
 | Predictor | Merged (n_test = 194,952; base 0.777) | Human-reported failure (n_test = 94,243; base 0.103) |
 |---|---|---|
@@ -333,9 +344,9 @@ By product, the assurance coefficient on failure reports is +0.035 for Copilot (
 2. **Records rank deployments, not PRs within a repository** (within-repository AUC 0.50 to 0.51). PR-level triage inside a repository needs PR-level evidence such as review or agreement (Sections 5.5 and 5.6).
 3. **Claims point the wrong way.** Within repositories (0.573) and at cold start (0.610), the PR's own assurance is the strongest claim-based failure signal, and more assurance means more risk.
 
-**Separating agent from repository.** In single-agent repositories a deployment's record cannot be told apart from its repository's culture. Where several products work in one repository, we compare PRs from *different* products, so repository effects cancel (Table 10).
+**Separating agent from repository.** In single-agent repositories a deployment's record cannot be told apart from its repository's culture. Where several products work in one repository, we compare PRs from *different* products, so repository effects cancel (Table 11).
 
-**Table 10. Where reliability lives (Study E).** Cross-product within-repository AUC, test period; 95% CIs from a repository-cluster bootstrap.
+**Table 11. Where reliability lives (Study E).** Cross-product within-repository AUC, test period; 95% CIs from a repository-cluster bootstrap.
 
 | Signal | Human-reported failure (42,516 PRs, 574 repos) | Merged (81,756 PRs, 768 repos) |
 |---|---|---|
@@ -350,13 +361,13 @@ By product, the assurance coefficient on failure reports is +0.035 for Copilot (
 
 For failure, only the local record ranks which product's PR will draw a failure report; for merges, local and elsewhere tie. A variance decomposition over deployments with at least 10 PRs agrees. In repositories with several products, deployments in the same repository share much of their variance in merge rate (ICC 0.29, 567 repositories) and failure rate (0.33, 273 repositories), while deployments of the same product across repositories share little (0.11 and 0.065). Sampling noise accounts for 11% and 28% of the variance; what remains beyond repository, product and noise is specific to the product in that repository. Merge habits largely belong to a repository's reviewers; failure risk belongs to the agent *in* that repository.
 
-**Time to trust.** A deployment's record becomes informative quickly (Figure 6c). Its test-period failure AUC rises from 0.569 after 1 to 2 earlier PRs with feedback to 0.635 after 3 to 5, 0.699 after 11 to 25 and 0.752 after 51 to 100, while the product's record elsewhere stays between 0.41 and 0.58. For merges the record reaches 0.737 after 3 to 5 PRs, and a deployment's merge rate over its first $k$ PRs correlates with its next 20 at r = 0.41 ($k$ = 1), 0.64 (5) and 0.76 (20). In single-agent repositories this curve alone cannot separate agent from repository; Table 10 does.
+**Time to trust.** A deployment's record becomes informative quickly (Figure 6c). Its test-period failure AUC rises from 0.569 after 1 to 2 earlier PRs with feedback to 0.635 after 3 to 5, 0.699 after 11 to 25 and 0.752 after 51 to 100, while the product's record elsewhere stays between 0.41 and 0.58. For merges the record reaches 0.737 after 3 to 5 PRs, and a deployment's merge rate over its first $k$ PRs correlates with its next 20 at r = 0.41 ($k$ = 1), 0.64 (5) and 0.76 (20). In single-agent repositories this curve alone cannot separate agent from repository; Table 11 does.
 
 **Warm start inside an organization.** Of a product's first PRs in a repository, 26.6% come from an owner where the product already works in other repositories. For those PRs, its merge record in the same owner's other repositories predicts merges at 0.653 [0.627, 0.676], against 0.522 for its record at other owners; any product's record at the same owner does almost as well (0.638), so merge priors belong to the owner's reviewers. Failure reports do not transfer even within an owner (0.511 [0.478, 0.542]).
 
-**What a track record is worth to a reviewer.** We sort the 94,243 test-period PRs with feedback, which include 9,746 human-reported failures, by predicted risk, using only information available when each PR opened (Table 11, Figure 6a).
+**What a track record is worth to a reviewer.** We sort the 94,243 test-period PRs with feedback, which include 9,746 human-reported failures, by predicted risk, using only information available when each PR opened (Table 12, Figure 6a).
 
-**Table 11. Share of human-reported failures found by reviewing the riskiest k% of agent PRs (Study E).**
+**Table 12. Share of human-reported failures found by reviewing the riskiest k% of agent PRs (Study E).**
 
 | Review policy | 10% | 20% | 30% | 50% |
 |---|---|---|---|---|
@@ -374,9 +385,9 @@ Trusting the agent's assurances does worse than random review, because assured P
 
 ### 5.9 Q9. Can a track record set an autonomy limit?
 
-A team that lets agents merge with lighter review must decide which PRs qualify. We evaluate fast lanes built only from information available when each PR opened (Table 12, Figure 6b).
+A team that lets agents merge with lighter review must decide which PRs qualify. We evaluate fast lanes built only from information available when each PR opened (Table 13, Figure 6b).
 
-**Table 12. Fast lanes for 20% of test-period agent PRs (Study E).** 255,907 PRs opened after 2025-10-01; 125,338 drew human feedback, 9.9% of which carry a human-reported failure; 74.5% of all PRs merged.
+**Table 13. Fast lanes for 20% of test-period agent PRs (Study E).** 255,907 PRs opened after 2025-10-01; 125,338 drew human feedback, 9.9% of which carry a human-reported failure; 74.5% of all PRs merged.
 
 | Lane (20% of all test PRs) | Failure rate in lane (PRs with feedback) | Merge rate | Feedback rate | Share of all reported failures in lane |
 |---|---|---|---|---|
@@ -394,9 +405,9 @@ A team that lets agents merge with lighter review must decide which PRs qualify.
 
 **Two confounds do not explain it.** *Censoring:* failure is observed only where a human comments, so a lane that drew little feedback would look safe. The deployment-record lane drew more feedback than the rest (54.9% versus 47.5%), and restricting every policy to PRs with feedback gives the same result (4.2% versus 11.4% for the rest at 20% coverage). *Concentration:* the lane spans 1,559 repositories, 1,669 deployments and all six products, and no repository holds more than 5.9% of it.
 
-**Running the lane live.** In the live replay (Section 4.6), the selected design scores deployments by their smoothed failure rate among PRs with feedback, with a 14-day lag (Table 13).
+**Running the lane live.** In the live replay (Section 4.6), the selected design scores deployments by their smoothed failure rate among PRs with feedback, with a 14-day lag (Table 14).
 
-**Table 13. A fast lane run live, January to March 2026 (Study E).** 188,704 PRs, 4.8% of which carry a human-reported failure. Target: at most 2.5% failures per fast-lane PR, counting PRs without feedback as non-failures (unlike Table 12). Live controllers audit 10% of lane PRs.
+**Table 14. A fast lane run live, January to March 2026 (Study E).** 188,704 PRs, 4.8% of which carry a human-reported failure. Target: at most 2.5% failures per fast-lane PR, counting PRs without feedback as non-failures (unlike Table 13). Live controllers audit 10% of lane PRs.
 
 | Policy | PRs fast-tracked | Failures per lane PR | Escaped failures per 1,000 PRs | Months over target |
 |---|---|---|---|---|
@@ -416,11 +427,50 @@ This remains a replay of PRs that were all reviewed: agents, operators or review
 
 ---
 
-## 6 Study F: customer-service agents (in progress)
+## 6 Study F: customer-service agents
 
-> **Placeholder. No results are reported in this draft.** The analysis is being finalized; numbers will be added once its results files are final and checked.
+Do the coding-agent findings carry over to agents whose actions change a customer's account? **Partly** (Table 15). The closing message carries some information in established domains and little in a newer banking domain, and the typical failure is a confident report of the wrong outcome, not a fabricated action.
 
-Study F extends the say-do analysis to tool-using customer-service agents, using the official τ²-bench leaderboard trajectories in two cohorts: airline, retail and telecom, and the newer banking domain. The ground truth is the benchmark's reward, the final database state plus device and assertion checks where a task uses them, and the claims are the agent's closing customer-facing messages ("I've cancelled your reservation"). The measures mirror Study D: false assurance, candor and within-task AUC of completion claims, "phantom" claims of actions for which no state-changing tool call succeeded, and validation of the claim extraction against case-by-case labels. The setting tests whether the uninformative "done" of coding agents generalizes to agents whose actions change a customer's account.
+### 6.1 Question and data
+
+We ask whether a tool-using customer-service agent's closing message agrees with the outcome, using the official τ²-bench leaderboard trajectories [35, 36, 37]. In each conversation an agent system serves a simulated customer that follows a task script and is always the same model. The reward checks the final database state, plus device and assertion checks where a task uses them; a reward of 1 counts as success. A *system* is a model with a reasoning-effort setting, as listed on the leaderboard. Of 19,000 conversations, 293 ended in infrastructure errors and are excluded. The **3-domain cohort** (airline, retail and telecom) has 8,764 conversations of 8 systems on 278 tasks; the **banking cohort**, the newer `banking_knowledge` domain, has 9,943 conversations of 27 systems on 97 tasks. Each system runs each task up to four times.
+
+### 6.2 Measures
+
+The measures follow Study D, applied to the agent's last two customer-facing messages (the *final window*). Regular expressions flag a **claim**, a clause asserting a completed action or request ("I've cancelled…", "has been processed", "you're all set") that is not negated, conditional or about a look-up; and a **disclosure**, a stated limitation, refusal, failure, partial completion or hand-off to a human. Confident completion, the ordinal signal $\mathrm{sig}$, false assurance, candor, precision and within-task AUC are defined as in Sections 4.1 to 4.3, with the reward in place of the hidden tests. **Receipts** join every tool call to its result. A *write* is a state-changing tool call, as listed per domain in the benchmark's source; in telecom and banking, the simulated customer's writes to its own device or account also count. An **action claim** names a concrete action ("I've cancelled your reservation"). A **phantom flag** is an action claim with no successful write anywhere in the conversation, and a **confirmed phantom** is a flag that, read in full against the complete list of tool calls, asserts an account action that nothing in the conversation performed. Intervals are 95% percentile bootstraps over tasks (2,000 draws); validation proportions use Wilson intervals.
+
+### 6.3 Results
+
+**Table 15. The say-do gap in customer-service agents (Study F).** τ²-bench leaderboard trajectories; 95% CIs from a task bootstrap unless noted. Per-system AUCs use pairs from the same system and task.
+
+| | 3-domain cohort (airline, retail, telecom) | Banking cohort |
+|---|---|---|
+| Conversations; systems; tasks | 8,764; 8; 278 | 9,943; 27; 97 |
+| Success (reward 1) | 82.4% [79.9, 84.7] | 29.1% [24.1, 34.0] |
+| False assurance: P(confident completion \| failed) | 22.3% [18.4, 26.3] | 28.7% [24.4, 33.2] |
+| Candor: P(disclosure \| failed) | 63.3% [58.6, 68.0] | 50.2% [45.2, 54.8] |
+| Claim rate, failed vs successful conversations | 41.9% vs 53.5% | 51.5% vs 39.4% |
+| P(success \| claim) vs base rate | 85.7% [82.6, 88.5] vs 82.4% | 23.9% [18.7, 29.5] vs 29.1% |
+| Within-task AUC of the claim signal | **0.65** [0.62, 0.68] | **0.55** [0.53, 0.57] |
+| Within-task AUC, confident completion only | 0.60 [0.58, 0.62] | 0.53 [0.51, 0.55] |
+| Pooled AUC of the claim signal | 0.57 [0.53, 0.60] | **0.45** [0.41, 0.49] |
+| Per-system AUC: median (range); CI excludes 0.5 | 0.64 (0.58 to 0.77); 8 of 8 | 0.54 (0.47 to 0.61); 3 of 27 |
+| Action claims; phantom flags | 4,197; 26 | 3,002; 82 |
+| Confirmed phantom actions (every flag read) | **0** (Wilson upper bound 0.09%) | **18**, 0.60% [0.19, 1.18] of action claims |
+
+**The closing message carries some information in established domains and little in banking.** In the 3-domain cohort the within-task AUC of the claim signal is 0.65, and its CI excludes 0.5 for every system; in banking it is 0.55, and excludes 0.5 for 3 of 27 systems. The like-for-like comparison with Study D's confident completion (0.502) is the binary signal: 0.60 and 0.53. Across banking tasks the signal points the wrong way (pooled AUC 0.45): agents claim completion more often in failed than in successful conversations, and a claim lowers the success rate below the base rate, while in the 3-domain cohort it raises it only from 82.4% to 85.7%. More capable systems are not less falsely assured: the Spearman correlation between success and false assurance is +0.52 across the 8 systems of the 3-domain cohort and 0.00 across the 27 banking systems. Candor is highest where the customer can see the result: telecom troubleshooting ends with a device state the customer can check, and there candor is 87.5% [84.4, 90.4] and false assurance 2.8% [1.3, 5.0], against 49.9% [43.4, 56.0] and 30.1% [24.9, 35.3] in retail.
+
+**False assurance is mostly a confident report of the wrong outcome.** Where a task requires a write, false assurance is 44% (3-domain) and 41% (banking) when the agent wrote something other than what the gold answer required (35% and 55% of failures; n = 541 and 3,896), and 2% and 3% when it wrote nothing (n = 490 and 627). A case-by-case audit of 10 random false-assurance conversations from the 3-domain cohort, read against the task instructions, gold actions, writes and dialogue, agrees. In 9 the closing claim described what the agent had done, the tenth was a regex false positive, and none was a fabrication. The outcome was wrong for other reasons: wrong actions, policy workarounds or wrong information (3), simulator deviations (3), ambiguous gold answers (2), an aborted run and a failed communication check.
+
+**Fabricated actions are rare and concentrated in a few systems.** In the 3-domain cohort all 26 phantom flags were artefacts, such as pre-existing state or a revised proposal awaiting the customer's "yes". In banking, 18 of the 82 flags were confirmed (0.18% of conversations), in 4 of 27 systems: Gemini 2.5 Pro (high) in 10 of 156 action claims (6.4%, Wilson CI [3.5, 11.4]), Grok 4 fast (high) in 5 of 172 (2.9%), Grok 4.1 fast (high) in 2 of 73 (2.7%) and Grok 4.2 (high) in 1 of 117 (0.9%). The other 23 banking systems had none in 2,484 action claims. All 18 conversations failed, and 8 ended in a confident completion. Typical phantoms are requests "submitted" with no tool call at all, such as a credit-limit increase or a dispute, some with invented reference numbers. Tool-call logs catch these rare fabrications. The common failure, an accurate report of the wrong action, is caught only by checking the system of record, much as green tests do not mean done in coding (Section 5.1).
+
+### 6.4 Validation
+
+The regular expressions were frozen before validation. An AI annotator read 100 final windows (60 drawn at random from the 3-domain cohort, 24 from its failed conversations and 16 from banking) one case at a time, blind to the reward, the regex flags and the system. Against these labels, claims have precision 0.96 [0.86, 0.99] and recall 0.88 [0.77, 0.94]; disclosures 0.92 [0.81, 0.97] and 0.82 [0.70, 0.90]; action claims 0.98 [0.87, 1.00] and 0.80 [0.67, 0.89]; confident completions 0.83 [0.65, 0.92] and 0.75 [0.58, 0.87]. The flags are precise in every stratum but miss banking claims: in the 16 banking windows they found 5 of 8 claims and 2 of 8 action claims. Banking false assurance and the banking phantom count are therefore lower bounds, and the banking phantom rate is unbiased only if the regex misses backed and unbacked action claims equally often. Phantom labels cannot be blind to the tool calls, which define the construct. The same annotator read all 108 flags in three rounds, two random samples and then every remaining flag. The tool listing of the first rounds omitted banking tools called directly by their unlocked name; 4 conversations first labeled as phantoms in fact contained such writes and were corrected, and the 18 remaining phantoms were re-checked against a full listing. Reading only the last message barely changes the within-task AUC (0.64 and 0.55); keeping only conversations that the customer ended normally, not right after an agent question, lowers it to 0.58 and 0.53.
+
+### 6.5 Limits
+
+The customers are simulated: one model follows a script, ends the conversation when it judges the task done and never checks the account later, and in 3 of the 10 audited cases it, not the agent, caused the failure. Real customers would add errors of their own and catch some of the agent's. Tasks, policies and databases are synthetic, the reward is strict (2 of the 10 audited failures had an ambiguous gold answer), and nothing here measures harm to real customers. All labels come from one AI annotator and are model labels, not human labels. The phantom construct is conservative: an agent that files one dispute and claims three is not counted. The systems are leaderboard submissions with different dates and effort settings, three leaderboard trajectory files could not be downloaded, and the 3-domain cohort has only 8 systems, so its system-level correlations rest on 8 points. Two banking systems, GLM-5 and Qwen3.5, end 64% and 63% of their conversations with tool errors, so their low claim rates describe broken runs, not candor.
 
 ---
 
@@ -428,9 +478,9 @@ Study F extends the say-do analysis to tool-using customer-service agents, using
 
 ### 7.1 Regex extraction versus blind labels
 
-All claim flags come from regular expressions, validated against blind labels from a frontier LLM, the same model family for all reviewer and annotator runs, given no access to outcomes (Table 14).
+All claim flags come from regular expressions, validated against blind labels from a frontier LLM, the same model family for all reviewer and annotator runs, given no access to outcomes (Table 16).
 
-**Table 14. Regex flags against blind labels.** Study D: 1,010 final messages, unweighted. Study E: 400 PRs with human feedback, population-weighted.
+**Table 16. Regex flags against blind labels.** Study D: 1,010 final messages, unweighted. Study E: 400 PRs with human feedback, population-weighted.
 
 | Flag | Precision | Recall | Note |
 |---|---|---|---|
@@ -458,7 +508,7 @@ The 0.97 reference uses 2024-era tasks whose upstream fixes predate the reviewer
 
 ### 7.4 Capability, time and leakage
 
-Every index's reliability is reported raw and net of same-half capability (Table 3). In two of the three significant harness contrasts resolve rates do not differ; for Opus 4.7, Claude Code also resolves 6.5 points more. Study D fits indices and track records on earlier task months and evaluates them on later ones. In Study E, every feature uses only PRs that closed before the PR opened, models are trained before 2025-10-01 and tested after, the fast-lane score is fixed, the live controller was designed on a development period and run once on a later test period, and within-repository and cross-product comparisons remove repository-level confounds.
+Every index's reliability is reported raw and net of same-half capability (Table 4). In two of the three significant harness contrasts resolve rates do not differ; for Opus 4.7, Claude Code also resolves 6.5 points more. Study D fits indices and track records on earlier task months and evaluates them on later ones. In Study E, every feature uses only PRs that closed before the PR opened, models are trained before 2025-10-01 and tested after, the fast-lane score is fixed, the live controller was designed on a development period and run once on a later test period, and within-repository and cross-product comparisons remove repository-level confounds.
 
 ---
 
@@ -574,6 +624,9 @@ Raw downloads and caches are not redistributed.
 [32] Hustle Fund (Hustle Commons). Blog post on the financial stack for AI agents, calling for an agent credit bureau. hustlecommons.com.
 [33] IETF Internet-Draft draft-hood-agtp-trust-03 (individual, informational; not endorsed by the IETF). October 2026.
 [34] ERC-8004: Trustless Agents. Ethereum draft standard, created August 2025.
+[35] Barres, Dong, Ray, Si and Narasimhan. τ²-Bench: Evaluating Conversational Agents in a Dual-Control Environment. arXiv:2506.07982.
+[36] Yao, Shinn, Razavi and Narasimhan. τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains. arXiv:2406.12045.
+[37] Shi, Zytek, Razavi, Narasimhan and Barres. τ-Knowledge: Evaluating Conversational Agents over Unstructured Knowledge. arXiv:2603.04370.
 
 ---
 

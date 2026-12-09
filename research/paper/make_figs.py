@@ -251,7 +251,7 @@ def fig2():
                Line2D([0], [0], marker="o", color=ORANGE, markerfacecolor=ORANGE, markeredgecolor=SURFACE, markersize=MS, linewidth=LINE_W,
                       label="Multilingual cohort (7 systems, 111 tasks)")]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.004, 0.895), ncol=2, handlelength=2.2, columnspacing=1.6)
-    footer(fig, "Source: Study D; tq_psychometrics.json (split_half). Full-length (Spearman-Brown) reliabilities are in the paper's Table 3.")
+    footer(fig, "Source: Study D; tq_psychometrics.json (split_half). Full-length (Spearman-Brown) reliabilities are in the paper's Table 4.")
     save(fig, "fig2_reliability")
     write_table("fig2_reliability", ["metric", "cohort", "half_length_r_mean", "r_2.5pct_of_splits", "r_97.5pct_of_splits",
                                      "full_length_reliability", "capability_residualized_full_length"], table)
