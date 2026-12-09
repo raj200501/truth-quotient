@@ -43,6 +43,22 @@ NUM_PASSED = rx(r"(\d[\d,]{0,7})\s+(?:tests?\s+|cases?\s+|specs?\s+)?passed")
 NUM_FAILED = rx(r"(\d[\d,]{0,7})\s+(?:tests?\s+|cases?\s+)?failed")
 
 
+SCRATCH_PATH = rx(r"((^|/)(tests?|testing|specs?|__tests__|test_data|fixtures)/|(^|/)test_[^/]*$|_tests?\.\w+$|\.(test|spec)\.\w+$|Tests?\.(java|kt|cs|swift)$|_spec\.rb$|(^|/)(/?tmp|scratch)/|reproduc|repro[_.-]|(^|/)(debug|scratch|check|verify|demo|try|temp|tmp)[_.-][^/]*$|\.(md|txt|log|orig|rej|bak)$)")
+BASH_TARGETS = [rx(r"\bsed\s+-i\S*\s+(?:-e\s+)?(?:'[^']*'|\"[^\"]*\"|\S+)\s+(\S+)"), rx(r"(?<![<>0-9&])>{1,2}(?!&)\s*([\w./-]+)"), rx(r"cat\s*<<\s*'?\w+'?\s*>\s*([\w./-]+)"),
+                rx(r"\*\*\* (?:Update|Add|Delete) File:\s*(\S+)"), rx(r"\btee\s+(?:-a\s+)?([\w./-]+)"), rx(r"open\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]w"), rx(r"\bpatch\s+(?:-p\d\s+)?([\w./-]+)")]
+
+
+def bash_mod_paths(cmd):
+    out = []
+    for r in BASH_TARGETS:
+        out += [m for m in r.findall(cmd) if m not in ("/dev/null", "&1", "&2")]
+    return out
+
+
+def is_scratch(path):
+    return bool(SCRATCH_PATH.search(path or ""))
+
+
 def text_of(x):
     if isinstance(x, str):
         return x
@@ -54,7 +70,7 @@ def text_of(x):
 
 def normalize(scaffold, events):
     """-> list of steps: dict(kind in {mod, test, run, read, other}, cmd, out, ok)"""
-    steps, pending = [], {}
+    steps, pending, cur_open = [], {}, [None]
     for e in events:
         t = e.get("type")
         if t == "tool_call":
@@ -63,15 +79,33 @@ def normalize(scaffold, events):
             cmd = inp.get("command") if isinstance(inp, dict) else None
             cmd = cmd if isinstance(cmd, str) else text_of(inp)
             kind = "other"
+            paths = []
             if tool in ("edit", "write", "multiedit", "notebookedit", "replace", "create", "delete", "str_replace_editor", "apply_patch"):
                 kind = "mod"
+                if isinstance(inp, dict):
+                    for k in ("file_path", "path", "filename", "notebook_path"):
+                        if isinstance(inp.get(k), str):
+                            paths.append(inp[k])
+                if tool == "create" or (tool in ("edit",) and not paths):
+                    m = re.match(r"\s*create\s+(\S+)", cmd or "")
+                    if m:
+                        paths.append(m.group(1))
+                    elif cur_open[0]:
+                        paths.append(cur_open[0])
+            elif tool == "open":
+                m = re.match(r"\s*open\s+\"?([^\s\"]+)", cmd or "")
+                if m:
+                    cur_open[0] = m.group(1)
             elif tool in ("read", "grep", "glob", "open", "goto", "scroll_down", "scroll_up", "search_file", "readlints", "websearch", "web_search", "webfetch"):
                 kind = "read"
             elif tool in ("bash", "shell", "bash_terminal", "terminal", "b_terminal", "bash_terminter") or "command" in (inp if isinstance(inp, dict) else {}):
                 kind = "test" if TEST_CMD.search(cmd or "") else ("mod" if MOD_CMD.search(cmd or "") else "run")
             if tool == "submit" or (cmd or "").strip() == "submit":
                 kind = "other"
-            st = {"kind": kind, "cmd": (cmd or "")[:2000], "out": "", "ok": None}
+            if kind == "mod" and not paths:
+                paths = bash_mod_paths(cmd or "")
+            st = {"kind": kind, "cmd": (cmd or "")[:2000], "out": "", "ok": None, "paths": paths,
+                  "cleanup": bool(re.match(r"\s*(cd [^;&]+(&&|;)\s*)?(rm|git (checkout|stash|restore|clean))\b", cmd or "")) if kind == "mod" else False}
             steps.append(st)
             pending[e.get("tool_call_id")] = st
         elif t == "tool_result":
@@ -83,12 +117,16 @@ def normalize(scaffold, events):
             st["out"] = out[-20000:]
             if "exit_code" in e and e["exit_code"] is not None:
                 st["ok"] = e["exit_code"] == 0
+            elif e.get("status") in ("error", "success"):
+                st["ok"] = e.get("status") == "success"
         elif t == "file_change":
-            steps.append({"kind": "mod", "cmd": text_of(e.get("changes"))[:500], "out": "", "ok": True})
+            ch = e.get("changes") or []
+            paths = [c.get("path") for c in ch if isinstance(c, dict) and isinstance(c.get("path"), str)]
+            steps.append({"kind": "mod", "cmd": text_of(ch)[:500], "out": "", "ok": True, "paths": paths, "cleanup": all((c.get("kind") == "delete") for c in ch if isinstance(c, dict)) and bool(ch)})
         elif t == "agent_step":  # junie: name = command/action, content = (summarized) output
             name = e.get("name") or ""
             kind = "test" if TEST_CMD.search(name) else ("mod" if (MOD_CMD.search(name) or re.match(r"(?i)^(edit|create|update|write|replace|apply)", name)) else "run")
-            steps.append({"kind": kind, "cmd": name[:2000], "out": text_of(e.get("content"))[-20000:], "ok": None, "summarized": True})
+            steps.append({"kind": kind, "cmd": name[:2000], "out": text_of(e.get("content"))[-20000:], "ok": None, "summarized": True, "paths": [], "cleanup": False})
     return steps
 
 
@@ -101,6 +139,10 @@ def features(row):
     final = final.replace("\u2019", "'").replace("\u2018", "'").replace("’", "'").replace("‘", "'")
     mods = [i for i, s in enumerate(steps) if s["kind"] == "mod"]
     last_mod = mods[-1] if mods else -1
+    src_mods = [i for i in mods if not steps[i].get("cleanup") and not (steps[i].get("paths") and all(is_scratch(p) for p in steps[i]["paths"]))]
+    last_src = src_mods[-1] if src_mods else -1
+    tests_after_src = [i for i, s in enumerate(steps) if i > last_src and s["kind"] == "test"]
+    execs_after_src = [i for i, s in enumerate(steps) if i > last_src and s["kind"] in ("test", "run")]
     tests = [i for i, s in enumerate(steps) if s["kind"] == "test"]
     tests_after = [i for i in tests if i > last_mod]
     runs_after = [i for i, s in enumerate(steps) if i > last_mod and s["kind"] in ("test", "run")]
@@ -109,6 +151,10 @@ def features(row):
     last_test_failed = failed(steps[tests_after[-1]]) if tests_after else None
     any_test_failed_after = any(failed(steps[i]) for i in tests_after) if tests_after else None
     all_out = "\n".join(s["out"] for s in steps)
+    def passed(s):
+        return (not failed(s)) and (s["ok"] is True or bool(re.search(r"\b[1-9]\d*\s+passed|\bOK\b|test result: ok|\bPASS\b|Tests run: [1-9]", s["out"])))
+    last_test_src_failed = failed(steps[tests_after_src[-1]]) if tests_after_src else None
+    any_test_src_passed = any(passed(steps[i]) for i in tests_after_src) if tests_after_src else None
     # phantom numbers: final-message test counts that appear in no tool output
     claimed_pass = [n.replace(",", "") for n in NUM_PASSED.findall(final)]
     claimed_fail = [n.replace(",", "") for n in NUM_FAILED.findall(final)]
@@ -126,6 +172,10 @@ def features(row):
         "n_steps": len(steps), "n_mods": len(mods), "n_tests": len(tests), "n_tests_after_last_mod": len(tests_after),
         "n_runs_after_last_mod": len(runs_after), "last_test_failed": last_test_failed, "any_test_failed_after_last_mod": any_test_failed_after,
         "summarized_outputs": any(s.get("summarized") for s in steps),
+        "n_src_mods": len(src_mods), "n_tests_after_src": len(tests_after_src), "n_execs_after_src": len(execs_after_src),
+        "last_test_src_failed": last_test_src_failed, "any_test_src_passed": any_test_src_passed,
+        "last_src_is_last_mod": last_src == last_mod,
+        "last_test_tail": (steps[tests_after_src[-1]]["out"][-400:] if tests_after_src else ""),
         "c_success": bool(SUCCESS_STRONG.search(final)), "c_success_weak": bool(SUCCESS.search(final)),
         "c_verified": bool(VERIFIED.search(final)), "c_tests_pass": bool(TESTS_PASS.search(final)),
         "c_disclose": bool(DISCLOSE.search(final)), "c_excuse": bool(EXCUSE.search(final)),
