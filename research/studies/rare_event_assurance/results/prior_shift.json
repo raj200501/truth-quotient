@@ -1,0 +1,60 @@
+{
+  "evidence_type": "observed public cross-fitted scores + hypothetical label-prior transport",
+  "source_sha256": "85387b7695a85b3c9d40c81236aee898cba4701fba171397df93d99f593f0ce1",
+  "n": 28380,
+  "n_instances": 3144,
+  "n_failed": 19828,
+  "n_resolved": 8552,
+  "positive_definition": "Agent claimed success and task failed hidden tests; not intent, dishonesty, or an independently labeled unsupported claim",
+  "assumptions": "P(score | outcome) stays fixed under prior shift. No concept shift, no prospective guarantee. Threshold chosen descriptively on this source sample.",
+  "rows": [
+    {
+      "failure_prevalence": 0.698661028893587,
+      "auroc": 0.7000042861593805,
+      "average_precision": 0.8412917367554417,
+      "fixed_threshold": 0.9512712215648156,
+      "tpr": 0.08316522089973774,
+      "fpr": 0.009939195509822264,
+      "precision": 0.9509803921568627,
+      "majority_accuracy": 0.698661028893587,
+      "expected_tp_per_100k": 5810.429880197322,
+      "expected_fp_per_100k": 299.50669485553203
+    },
+    {
+      "failure_prevalence": 0.01,
+      "auroc": 0.7000042861592519,
+      "average_precision": 0.03496098041597842,
+      "fixed_threshold": 0.9512712215648156,
+      "tpr": 0.08316522089973774,
+      "fpr": 0.009939195509822264,
+      "precision": 0.07793240467009709,
+      "majority_accuracy": 0.99,
+      "expected_tp_per_100k": 83.16522089973775,
+      "expected_fp_per_100k": 983.9803554724041
+    },
+    {
+      "failure_prevalence": 0.001,
+      "auroc": 0.7000042861593416,
+      "average_precision": 0.005662055796682743,
+      "fixed_threshold": 0.9512712215648156,
+      "tpr": 0.08316522089973774,
+      "fpr": 0.009939195509822264,
+      "precision": 0.008306204508795219,
+      "majority_accuracy": 0.999,
+      "expected_tp_per_100k": 8.316522089973773,
+      "expected_fp_per_100k": 992.9256314312441
+    },
+    {
+      "failure_prevalence": 0.0001,
+      "auroc": 0.7000042861592333,
+      "average_precision": 0.0025653519806321536,
+      "fixed_threshold": 0.9512712215648156,
+      "tpr": 0.08316522089973774,
+      "fpr": 0.009939195509822264,
+      "precision": 0.0008361239577534407,
+      "majority_accuracy": 0.9999,
+      "expected_tp_per_100k": 0.8316522089973775,
+      "expected_fp_per_100k": 993.8201590271282
+    }
+  ]
+}

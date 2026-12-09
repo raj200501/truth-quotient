@@ -1,10 +1,69 @@
 # Truth Quotient (TQ)
 
-> "A truth quotient instead of some benchmark."
+**Find a checkable condition under which a proposed shortcut is correct.**
 
-**Status:** active research sprint (started 2026-12-09). This repo holds the research, experiments and pitch material.
+**Status:** research prototype. The current demo searches a small condition library, emits exact Lean theorems, and measures workload coverage and runtime separately. Earlier agent-report research remains below.
 
-## The bet (working hypothesis, under adversarial review)
+## Run the shortcut-certification demo
+
+Python 3.11+ and **Lean 4.19.0** are required. No Mathlib download or inference API is needed.
+Install the local package in a virtual environment with `python -m pip install -e .`. The `lean-toolchain` file pins Lean for elan users; alternatively pass `--lean /path/to/lean-4.19.0/bin/lean`.
+
+```sh
+tq certify top-k
+tq certify sort-prefix
+```
+
+The module entry point also works without installing the package:
+
+```sh
+python -m tq certify top-k --lean /path/to/lean
+```
+
+`top-k` compares `sort(posts).take(k)` with `posts.take(k)`, ordered by descending integer score and ascending unique nonnegative post ID. It handles empty inputs, `k = 0`, ties, and `k` beyond the list length.
+
+- **A:** the whole list is sorted.
+- **B:** the prefix is sorted and its last element outranks or ties every tail element under the complete score/ID order. An empty prefix accepts immediately; the tail need not be sorted.
+- `[10, 8, 1, 5]`, `k = 2`, demonstrates B beyond A.
+- `[10, 8, 11, 5]`, `k = 2`, disproves prefix-sorted-only correctness.
+
+The command enumerates conjunctions of `sorted`, `prefixSorted`, `prefixOutranksTail`, and `dominates`. It tries to falsify them on all score assignments in `{-1, 0, 1}`, all ID permutations, lengths 0–4, and `k` through `length + 2`. Survivors require an accepted Lean proof. Missing proof strategies, missing tools, rejected proofs, and disallowed dependencies remain **unknown**.
+
+`sort-prefix` compares the same reference with `sort(posts.take(k))`. Its `dominates` condition allows an unsorted prefix whose members all outrank the tail. The **same rewrite planner** derives this second certificate from partition, take, and sorted-identity lemmas, omitting the final identity rewrite. There is no dedicated second-shortcut proof. This demonstrates reuse within a narrow sort/take DSL, not general program synthesis.
+
+Outputs default to `data/cache/certify/<shortcut>/`:
+
+| Artifact | Meaning |
+|---|---|
+| `Proof.lean` | Standalone definitions, generated theorems, concrete counterexamples, and axiom audits |
+| `report.json` | Separate proof status, coverage fractions, native timings, and stage costs |
+| `report.txt` | Short readable results with coverage and speed kept separate |
+| `workload.json` | Exact held-out workload bytes; use `--workload path.json` to supply your own |
+| `measurements.json` | Per-case guard decisions, outputs, and repeated native timings |
+| `review-context.json` | Observed source hashes, import impact, flow-to-file mapping, and regression cases |
+| `lean-check.log` | Checker output for every emitted theorem |
+
+Checked example artifacts are saved for [top-k](research/studies/shortcut_certification/results/top-k/report.txt) and [sort-prefix](research/studies/shortcut_certification/results/sort-prefix/report.txt), including the exact proof files, workloads, axiom audits, and native measurements.
+
+Workload format:
+
+```json
+{"cases":[{"posts":[{"score":10,"id":0},{"score":8,"id":1},{"score":1,"id":2},{"score":5,"id":3}],"k":2,"group":"example"}]}
+```
+
+The default workload is a fixed-seed synthetic set with sorted, partially sorted, adversarial, random, tied, and edge cases. Its coverage is a fraction of **that workload**, not a production prevalence estimate. Native measurements include the condition check, the shortcut or reference fallback, and a common output checksum. Compilation and JSON parsing are excluded. Repetitions are warmed up, policy order rotates, and all timing rounds are retained. On macOS the matching Lean compiler uses system Clang to avoid the old bundled linker's incompatibility with newer dyld.
+
+Proof acceptance requires the exact artifact to remain unchanged during checking and every theorem's dependency audit to use only the explicit standard allowlist: `propext`, `Quot.sound`, and `Classical.choice`. Custom axioms, `sorry`/`admit`, and trusted native decision procedures are rejected. Lean checks the stated **Lean model**; arbitrary application code is not automatically translated or certified. Benchmarking compiles those same definitions, with the compiler and runtime remaining trusted execution components.
+
+## Review and evaluation practices
+
+Following [Greptile's code-review-agent guide](https://www.greptile.com/blog/how-to-build-a-code-review-agent), the demo records codebase context beyond changed lines, maps code to testable flows, retains diverse regression cases, and validates findings with execution. Deterministic search precedes proof checking, and counterexamples include reproducible inputs and outputs. Lean checking and native execution provide different validation mechanisms; no second reviewer model is invoked. Issue-tracker integrations and an arbitrary-code VM sandbox are outside this demo.
+
+```sh
+TQ_LEAN=/path/to/lean python -m pytest -q
+```
+
+## Earlier research: agent reports and evidence
 
 Benchmarks are failing as a trust signal for AI. They saturate in months, leak into training data, and frontier
 models can now tell when they are being tested. Meanwhile agents run long, autonomous jobs, and humans read only
@@ -32,3 +91,5 @@ so honesty becomes measurable **without human labels**, continuously, from produ
 - **Study A: Agent report fidelity.** Do coding agents claim success when they failed? Public SWE-agent trajectories with ground-truth resolution labels.
 - **Study B: Phantom actions in the wild.** How often do deployed chat models claim actions they had no tools to perform?
 - **Study C: Risk-adjusted leaderboards.** How do rankings change when confident errors cost more than abstentions?
+- **Rare-event assurance experiments.** [Results and candidate VC wedge](research/studies/rare_event_assurance/README.md): prior-shift stress tests, nested repo-disjoint CV, calibration, finite-sample risk gates, budgeted randomized audits, and executable test-contract receipts. Includes counter-evidence and explicit limits on novelty and deployment claims.
+- **Uncertainty across code changes and worktrees.** [Local Merkle/evidence experiment](research/studies/merkle_uncertainty/run_experiment.py): fingerprints dirty worktrees, compares changes with their merge bases, maps literal Python import impact, and checks whether verification evidence still applies after dependency edits or merges. The prospective target is calibrated failure risk under an explicit acceptance contract; the local authored fixtures test evidence freshness, not predictive accuracy.

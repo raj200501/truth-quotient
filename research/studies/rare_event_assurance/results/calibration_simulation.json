@@ -1,0 +1,89 @@
+{
+  "evidence_type": "simulation; a known temperature distortion, favorable to temperature scaling",
+  "n_calibration": 40000,
+  "n_test": 120000,
+  "prevalence": 0.02495,
+  "fitted_temperature": 1.7883783295070406,
+  "raw": {
+    "auroc": 0.881339230090011,
+    "average_precision": 0.2582013718466139,
+    "brier": 0.021947130462232133,
+    "nll": 0.11256449195040727,
+    "ece_uniform_10": 0.017259744328654365,
+    "ece_quantile_10": 0.016724128020745133
+  },
+  "temperature_scaled": {
+    "auroc": 0.881339230090011,
+    "average_precision": 0.2582013718466139,
+    "brier": 0.020992380639608215,
+    "nll": 0.08576382598507101,
+    "ece_uniform_10": 0.0008991260011412946,
+    "ece_quantile_10": 0.0012306479329713773
+  },
+  "argmax_changes": 0,
+  "rank_order_identical": true,
+  "ece_sweep": [
+    {
+      "scheme": "uniform",
+      "bins": 5,
+      "raw": 0.01724497401553314,
+      "scaled": 0.0008769279410651354
+    },
+    {
+      "scheme": "uniform",
+      "bins": 10,
+      "raw": 0.017259744328654365,
+      "scaled": 0.0008991260011412946
+    },
+    {
+      "scheme": "uniform",
+      "bins": 20,
+      "raw": 0.017391971132102363,
+      "scaled": 0.0009816638362906253
+    },
+    {
+      "scheme": "uniform",
+      "bins": 50,
+      "raw": 0.01746039110402292,
+      "scaled": 0.0015806383998869735
+    },
+    {
+      "scheme": "quantile",
+      "bins": 5,
+      "raw": 0.016724128020745133,
+      "scaled": 0.0010670883502009664
+    },
+    {
+      "scheme": "quantile",
+      "bins": 10,
+      "raw": 0.016724128020745133,
+      "scaled": 0.0012306479329713773
+    },
+    {
+      "scheme": "quantile",
+      "bins": 20,
+      "raw": 0.016724128020745133,
+      "scaled": 0.0012512010309710191
+    },
+    {
+      "scheme": "quantile",
+      "bins": 50,
+      "raw": 0.016724196221130742,
+      "scaled": 0.0017369012227117034
+    }
+  ],
+  "exact_brier_counterexample": {
+    "constant_perfectly_calibrated": {
+      "brier": 0.012606927100000002,
+      "reliability": 0.0,
+      "resolution": 0.0,
+      "uncertainty": 0.0126069271
+    },
+    "informative_miscalibrated": {
+      "brier": 0.00640980128,
+      "reliability": 0.0002650082799999997,
+      "resolution": 0.006462134100000002,
+      "uncertainty": 0.0126069271
+    }
+  }
+}

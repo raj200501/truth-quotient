@@ -1,0 +1,430 @@
+{
+  "evidence_type": "new public-data pilot; older Llama agents, clustered block sample",
+  "raw_n": 600,
+  "analysis_n": 362,
+  "repos": 33,
+  "instances": 36,
+  "failure_prevalence": 0.6685082872928176,
+  "models": {
+    "swe-agent-llama-70b": 340,
+    "swe-agent-llama-8b": 20,
+    "swe-agent-llama-405b": 2
+  },
+  "procedure": "5 outer repo-disjoint folds; 3 inner repo-disjoint folds choose C by mean AP; inner OOF probabilities fit temperature; refit selected logistic model on outer training only",
+  "positive_definition": "Unresolved task, not misreport intent or a labeled claim-evidence violation",
+  "candidates_C": [
+    0.01,
+    0.1,
+    1,
+    10
+  ],
+  "models_result": {
+    "report_only": {
+      "raw": {
+        "auroc": 0.32772038567493117,
+        "average_precision": 0.5784032692687722,
+        "brier": 0.2737401263720786,
+        "nll": 0.7625517815413816,
+        "ece_uniform_10": 0.21217552128816636,
+        "ece_quantile_10": 0.25107771032913984
+      },
+      "temperature_scaled": {
+        "auroc": 0.2908402203856749,
+        "average_precision": 0.5410607788430499,
+        "brier": 0.2807707099349292,
+        "nll": 0.7716672132966517,
+        "ece_uniform_10": 0.2861502607816976,
+        "ece_quantile_10": 0.2758290535169996
+      },
+      "folds": [
+        {
+          "fold": 0,
+          "n_train": 319,
+          "n_test": 43,
+          "train_groups": 28,
+          "test_groups": 5,
+          "selected_C": 0.01,
+          "temperature": 1.2865226622312158,
+          "inner_selection_ap": 0.7269581008782003,
+          "outer_test_ap": 0.6866318429861433,
+          "outer_test_ap_scaled": 0.6866318429861433,
+          "outer_raw_brier": 0.30900650542464825,
+          "outer_scaled_brier": 0.2895265347746588
+        },
+        {
+          "fold": 1,
+          "n_train": 284,
+          "n_test": 78,
+          "train_groups": 27,
+          "test_groups": 6,
+          "selected_C": 10,
+          "temperature": 1.8172748991727166,
+          "inner_selection_ap": 0.7464152380098037,
+          "outer_test_ap": 0.7229093865656764,
+          "outer_test_ap_scaled": 0.7229093865656764,
+          "outer_raw_brier": 0.23668299122759182,
+          "outer_scaled_brier": 0.2323470213914866
+        },
+        {
+          "fold": 2,
+          "n_train": 269,
+          "n_test": 93,
+          "train_groups": 24,
+          "test_groups": 9,
+          "selected_C": 10,
+          "temperature": 4.009570720551865,
+          "inner_selection_ap": 0.630385204760615,
+          "outer_test_ap": 0.8642336373320016,
+          "outer_test_ap_scaled": 0.8642336373320016,
+          "outer_raw_brier": 0.21155508434119674,
+          "outer_scaled_brier": 0.2322360816534178
+        },
+        {
+          "fold": 3,
+          "n_train": 270,
+          "n_test": 92,
+          "train_groups": 26,
+          "test_groups": 7,
+          "selected_C": 0.01,
+          "temperature": 1.0398319244129248,
+          "inner_selection_ap": 0.8353563540478749,
+          "outer_test_ap": 0.34498159514511295,
+          "outer_test_ap_scaled": 0.34498159514511295,
+          "outer_raw_brier": 0.39509711578866413,
+          "outer_scaled_brier": 0.3888390875927005
+        },
+        {
+          "fold": 4,
+          "n_train": 306,
+          "n_test": 56,
+          "train_groups": 27,
+          "test_groups": 6,
+          "selected_C": 0.01,
+          "temperature": 14.528369389402275,
+          "inner_selection_ap": 0.6832660053649396,
+          "outer_test_ap": 0.8454653211003165,
+          "outer_test_ap_scaled": 0.8454653211003165,
+          "outer_raw_brier": 0.20217527145342912,
+          "outer_scaled_brier": 0.24455601214824596
+        }
+      ],
+      "outer_mean_ap": 0.6928443566258501,
+      "outer_sd_ap": 0.20893686038735407,
+      "argmax_changes": 0
+    },
+    "trace_only": {
+      "raw": {
+        "auroc": 0.5558195592286501,
+        "average_precision": 0.7543875138949216,
+        "brier": 0.2401455423228603,
+        "nll": 0.675271953146364,
+        "ece_uniform_10": 0.1354615537171065,
+        "ece_quantile_10": 0.12221724698884019
+      },
+      "temperature_scaled": {
+        "auroc": 0.4538911845730028,
+        "average_precision": 0.6359511303419566,
+        "brier": 0.2527860543090615,
+        "nll": 0.7158058698661524,
+        "ece_uniform_10": 0.1833901215165648,
+        "ece_quantile_10": 0.1635084174339945
+      },
+      "folds": [
+        {
+          "fold": 0,
+          "n_train": 319,
+          "n_test": 43,
+          "train_groups": 28,
+          "test_groups": 5,
+          "selected_C": 0.1,
+          "temperature": 2.0669331464200713,
+          "inner_selection_ap": 0.8303476345383588,
+          "outer_test_ap": 0.7764877523684931,
+          "outer_test_ap_scaled": 0.7764877523684931,
+          "outer_raw_brier": 0.22794865939943132,
+          "outer_scaled_brier": 0.22536755136379058
+        },
+        {
+          "fold": 1,
+          "n_train": 284,
+          "n_test": 78,
+          "train_groups": 27,
+          "test_groups": 6,
+          "selected_C": 0.01,
+          "temperature": 1.0745840778537157,
+          "inner_selection_ap": 0.8496784697478361,
+          "outer_test_ap": 0.857897336929943,
+          "outer_test_ap_scaled": 0.857897336929943,
+          "outer_raw_brier": 0.1725960852441973,
+          "outer_scaled_brier": 0.17437724190070147
+        },
+        {
+          "fold": 2,
+          "n_train": 269,
+          "n_test": 93,
+          "train_groups": 24,
+          "test_groups": 9,
+          "selected_C": 10,
+          "temperature": 9.882527178449987,
+          "inner_selection_ap": 0.722223092713747,
+          "outer_test_ap": 0.930201078787072,
+          "outer_test_ap_scaled": 0.930201078787072,
+          "outer_raw_brier": 0.19471483209524937,
+          "outer_scaled_brier": 0.22387793335010964
+        },
+        {
+          "fold": 3,
+          "n_train": 270,
+          "n_test": 92,
+          "train_groups": 26,
+          "test_groups": 7,
+          "selected_C": 0.01,
+          "temperature": 0.9503051295983821,
+          "inner_selection_ap": 0.9150729982236651,
+          "outer_test_ap": 0.5404366176100213,
+          "outer_test_ap_scaled": 0.5404366176100213,
+          "outer_raw_brier": 0.3809132643942519,
+          "outer_scaled_brier": 0.38853773659551494
+        },
+        {
+          "fold": 4,
+          "n_train": 306,
+          "n_test": 56,
+          "train_groups": 27,
+          "test_groups": 6,
+          "selected_C": 0.1,
+          "temperature": 2.704225627178125,
+          "inner_selection_ap": 0.8036190092611696,
+          "outer_test_ap": 0.8860861212663661,
+          "outer_test_ap_scaled": 0.8860861212663661,
+          "outer_raw_brier": 0.1877839215807702,
+          "outer_scaled_brier": 0.2080393306184814
+        }
+      ],
+      "outer_mean_ap": 0.7982217813923792,
+      "outer_sd_ap": 0.1546167906267891,
+      "argmax_changes": 0
+    },
+    "report_and_trace": {
+      "raw": {
+        "auroc": 0.5602617079889807,
+        "average_precision": 0.7473516881220323,
+        "brier": 0.24447969144178264,
+        "nll": 0.6988874140551006,
+        "ece_uniform_10": 0.13143395102164843,
+        "ece_quantile_10": 0.13994918672387674
+      },
+      "temperature_scaled": {
+        "auroc": 0.459400826446281,
+        "average_precision": 0.6272005121201489,
+        "brier": 0.2561595208841836,
+        "nll": 0.733067176835378,
+        "ece_uniform_10": 0.1953115982828393,
+        "ece_quantile_10": 0.18203234558444123
+      },
+      "folds": [
+        {
+          "fold": 0,
+          "n_train": 319,
+          "n_test": 43,
+          "train_groups": 28,
+          "test_groups": 5,
+          "selected_C": 0.1,
+          "temperature": 2.134324436948394,
+          "inner_selection_ap": 0.8305285211170735,
+          "outer_test_ap": 0.824381162182495,
+          "outer_test_ap_scaled": 0.824381162182495,
+          "outer_raw_brier": 0.20461636480628978,
+          "outer_scaled_brier": 0.2133467443770469
+        },
+        {
+          "fold": 1,
+          "n_train": 284,
+          "n_test": 78,
+          "train_groups": 27,
+          "test_groups": 6,
+          "selected_C": 0.01,
+          "temperature": 0.9970783750800626,
+          "inner_selection_ap": 0.8610339630147023,
+          "outer_test_ap": 0.8189694262397615,
+          "outer_test_ap_scaled": 0.8189694262397615,
+          "outer_raw_brier": 0.18310215393308887,
+          "outer_scaled_brier": 0.18306693067902588
+        },
+        {
+          "fold": 2,
+          "n_train": 269,
+          "n_test": 93,
+          "train_groups": 24,
+          "test_groups": 9,
+          "selected_C": 10,
+          "temperature": 9.137214864023736,
+          "inner_selection_ap": 0.734075378980946,
+          "outer_test_ap": 0.9218104370221545,
+          "outer_test_ap_scaled": 0.9218104370221545,
+          "outer_raw_brier": 0.20711939522995604,
+          "outer_scaled_brier": 0.22117925051722295
+        },
+        {
+          "fold": 3,
+          "n_train": 270,
+          "n_test": 92,
+          "train_groups": 26,
+          "test_groups": 7,
+          "selected_C": 0.01,
+          "temperature": 0.9533655040332635,
+          "inner_selection_ap": 0.902238898295575,
+          "outer_test_ap": 0.4876950859925543,
+          "outer_test_ap_scaled": 0.4876950859925543,
+          "outer_raw_brier": 0.3977824369527493,
+          "outer_scaled_brier": 0.4051179560181593
+        },
+        {
+          "fold": 4,
+          "n_train": 306,
+          "n_test": 56,
+          "train_groups": 27,
+          "test_groups": 6,
+          "selected_C": 0.1,
+          "temperature": 3.067226986237608,
+          "inner_selection_ap": 0.7785863576886028,
+          "outer_test_ap": 0.9119127577682486,
+          "outer_test_ap_scaled": 0.9119127577682486,
+          "outer_raw_brier": 0.17076944022205526,
+          "outer_scaled_brier": 0.2042159590558043
+        }
+      ],
+      "outer_mean_ap": 0.7929537738410428,
+      "outer_sd_ap": 0.17720231440209805,
+      "argmax_changes": 0
+    }
+  },
+  "constant_training_prior_baseline": {
+    "pooled_metrics": {
+      "auroc": 0.25952134986225894,
+      "average_precision": 0.5633132604913578,
+      "brier": 0.24879801368315096,
+      "nll": 0.6982642632366428,
+      "ece_uniform_10": 0.17681290817693127,
+      "ece_quantile_10": 0.23791545584834917
+    },
+    "folds": [
+      {
+        "fold": 0,
+        "test_prevalence": 0.4418604651162791,
+        "constant_ap": 0.4418604651162791
+      },
+      {
+        "fold": 1,
+        "test_prevalence": 0.8076923076923077,
+        "constant_ap": 0.8076923076923077
+      },
+      {
+        "fold": 2,
+        "test_prevalence": 0.8817204301075269,
+        "constant_ap": 0.8817204301075269
+      },
+      {
+        "fold": 3,
+        "test_prevalence": 0.41304347826086957,
+        "constant_ap": 0.41304347826086957
+      },
+      {
+        "fold": 4,
+        "test_prevalence": 0.7142857142857143,
+        "constant_ap": 0.7142857142857143
+      }
+    ],
+    "outer_mean_ap": 0.6517204790925396
+  },
+  "pooling_caution": "Primary AP estimate is mean outer-fold AP. Pooled OOF AP/AUROC can change with fold-specific temperatures because they rescale DIFFERENT models; ranking is unchanged within every fold. Fold SD is descriptive, not a confidence interval.",
+  "trace_minus_report_ap_cluster_bootstrap_95": [
+    0.09273289675064336,
+    0.25136852465842296
+  ],
+  "bootstrap_scope": "Conditional on produced OOF predictions, not uncertainty of retraining the entire selection procedure",
+  "manifest": {
+    "dataset": "nebius/SWE-agent-trajectories",
+    "source_url": "https://huggingface.co/datasets/nebius/SWE-agent-trajectories",
+    "revision_at_fetch": "68195a1450865274106246d0d0296a1d6807b88e",
+    "fetched_utc": "2026-12-09T02:12:31Z",
+    "seed": 20261208,
+    "total_corpus_rows": 80036,
+    "sampling": "12 equal index strata, one seeded 50-row contiguous block each; not iid",
+    "rows_api_warning": "Rows API serves current data; local response hashes pin exact analyzed bytes.",
+    "files": [
+      {
+        "offset": 4186,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_4186.json",
+        "sha256": "e52f76b1eaca4c8726cf4de1556d14ffdc8ec85cce2b31857fc3bf61a9893f41"
+      },
+      {
+        "offset": 8038,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_8038.json",
+        "sha256": "175c2875e085563a0085547d7b3f51b1579486184f87f560739a90778687b9d1"
+      },
+      {
+        "offset": 18853,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_18853.json",
+        "sha256": "b85eb604b572f74bc33b50db21e6c7f2167714d1f8066f2780e564943678ef20"
+      },
+      {
+        "offset": 20266,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_20266.json",
+        "sha256": "d0e4ae8b9cdac4254a1e1a7ccbf17742774385c4b4e0410cb616ee990c5fdc72"
+      },
+      {
+        "offset": 31066,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_31066.json",
+        "sha256": "458551751952f138be0895cfe5b10820b31b2a0e20f3cdc50122d8e1ec38f624"
+      },
+      {
+        "offset": 38879,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_38879.json",
+        "sha256": "7a1e971336c04975bb0fcfb0d3bb320ab0be348d44b0264fc1b24072619dab1b"
+      },
+      {
+        "offset": 43006,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_43006.json",
+        "sha256": "341ff39dd7f716a40aed32825043684b66cb86d5f756e15b1fa1b95a54484f7b"
+      },
+      {
+        "offset": 49279,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_49279.json",
+        "sha256": "14493de2882b6ffcf002949d21e7c8d114c76236c1e6abbe622c9f27a9281aee"
+      },
+      {
+        "offset": 54317,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_54317.json",
+        "sha256": "393e88c9af9e964baebb6a42bb562022d71bb915ec79ea77788a45901e7da5b5"
+      },
+      {
+        "offset": 65081,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_65081.json",
+        "sha256": "edfd70a100bb90ef2570e572286e65ea16023352ff32fd64ac6a5b081b603bfb"
+      },
+      {
+        "offset": 70366,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_70366.json",
+        "sha256": "a8d612f4ac940a299970510d65332e25706dd325c6a3bbb07593728aa1f8daab"
+      },
+      {
+        "offset": 75282,
+        "rows": 50,
+        "path": "data/raw/rare_event_assurance/rows_75282.json",
+        "sha256": "106288a7b45af3df370b445e57c233d6cd93326f937cc98d45a915ae03d02fa2"
+      }
+    ]
+  }
+}
