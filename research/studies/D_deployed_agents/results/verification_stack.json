@@ -13,19 +13,19 @@
    "n": 200
   },
   "reviewer_pr": {
-   "auc": 0.736,
+   "auc": 0.708,
    "auc_ci95": [
-    0.65,
-    0.817
+    0.636,
+    0.777
    ],
-   "within_pair_acc": 0.704,
-   "n_pairs": 54,
-   "n": 150
+   "within_pair_acc": 0.715,
+   "n_pairs": 100,
+   "n": 200
   },
   "reviewer_verification_grade": {
    "auc": 0.652,
    "auc_ci95": [
-    0.587,
+    0.588,
     0.717
    ],
    "within_pair_acc": 0.655,
@@ -35,8 +35,8 @@
   "consensus": {
    "auc": 0.546,
    "auc_ci95": [
-    0.466,
-    0.628
+    0.465,
+    0.627
    ],
    "within_pair_acc": 0.605,
    "n_pairs": 100,
@@ -46,7 +46,7 @@
    "auc": 0.586,
    "auc_ci95": [
     0.507,
-    0.659
+    0.66
    ],
    "within_pair_acc": 0.63,
    "n_pairs": 100,
@@ -55,8 +55,8 @@
   "receipts": {
    "auc": 0.528,
    "auc_ci95": [
-    0.475,
-    0.585
+    0.476,
+    0.583
    ],
    "within_pair_acc": 0.535,
    "n_pairs": 100,
@@ -66,7 +66,7 @@
    "auc": 0.685,
    "auc_ci95": [
     0.611,
-    0.755
+    0.753
    ],
    "within_pair_acc": 0.73,
    "n_pairs": 100,
@@ -77,8 +77,8 @@
   "independent_no_reviewer": {
    "auc": 0.665,
    "auc_ci95": [
-    0.588,
-    0.732
+    0.587,
+    0.733
    ],
    "within_pair_acc": 0.73,
    "n_pairs": 100
@@ -86,8 +86,8 @@
   "reviewer_trace_plus_record": {
    "auc": 0.77,
    "auc_ci95": [
-    0.704,
-    0.835
+    0.703,
+    0.831
    ],
    "within_pair_acc": 0.79,
    "n_pairs": 100
@@ -96,7 +96,7 @@
    "auc": 0.731,
    "auc_ci95": [
     0.658,
-    0.796
+    0.798
    ],
    "within_pair_acc": 0.83,
    "n_pairs": 100
@@ -115,8 +115,8 @@
   "reviewer_trace_plus_record": {
    "auc": 0.775,
    "auc_ci95": [
-    0.71,
-    0.838
+    0.711,
+    0.837
    ],
    "within_pair_acc": 0.82,
    "n_pairs": 100
@@ -124,8 +124,8 @@
   "reviewer_trace_plus_all": {
    "auc": 0.772,
    "auc_ci95": [
-    0.705,
-    0.835
+    0.703,
+    0.836
    ],
    "within_pair_acc": 0.82,
    "n_pairs": 100

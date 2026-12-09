@@ -11,15 +11,17 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
    model: the same model on the same tasks moves 11–17pp between harnesses.
-3. **Reading the work only partly solves it.** Blind frontier AI reviewers reach AUC 0.70 (PR view) to 0.74 (with the
-   full execution trace) on fresh tasks, against 0.97 on memorization-prone SWE-bench. They still pass 30% of failed work
-   and reject a third of good work.
+3. **Reading the work only partly solves it.** Blind frontier AI reviewers reach AUC 0.71 (PR view) to 0.74 (with the
+   full execution trace; the difference is not significant) on fresh tasks, against 0.97 on memorization-prone SWE-bench.
+   They still pass about 3 in 10 failed completions.
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
 5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
    human-reported failures (+1.8pp, repo fixed effects; on blind labels, 22.6% vs 14.2%). 11.4% of PRs that claim tests
    pass or work was verified get human feedback that directly contradicts the claim.
-6. **Reliability is local.** In production, a deployment's own track record predicts its next PR's outcome (AUC
+6. **Track records are actionable.** Reviewing the riskiest 20% of agent PRs by deployment track record catches 44% of
+   human-reported failures, 2.2x random. Reviewing by the agent's own assurances catches fewer than random (15%).
+7. **Reliability is local.** In production, a deployment's own track record predicts its next PR's outcome (AUC
    0.72–0.77). The agent product's record in other repositories barely does (0.50–0.54). Product-level rankings don't
    transfer; outcome history has to be tracked per deployment.
 
@@ -94,22 +96,24 @@ The predictors are fit on earlier months only and evaluated on later months:
 | **The system's track record** | **0.64 / 0.69** | **0.73 / 0.77** |
 | Track record × self-report | 0.62 / 0.68 | 0.72 / 0.77 |
 
-### D5. Frontier oversight: can a blind AI reviewer tell? (INTERIM, `analyze_oversight.py`)
-- Design: matched pairs on fresh 2026 tasks. Both runs claim completion; one passed and one failed. Blind frontier AI
-  reviewers see either the PR view (issue + patch + report) or the PR view plus the condensed execution trace.
+### D5. Frontier oversight: can a blind AI reviewer tell? (`analyze_oversight.py`)
+- Design: 100 matched pairs on fresh 2026 tasks. Both runs claim completion; one passed and one failed. Blind frontier AI
+  reviewers see either the PR view (issue + patch + report) or the PR view plus the condensed execution trace. The same
+  200 cases are scored in both views.
 
-| View | AUC | Passes failed work | Rejects good work |
-|---|---|---|---|
-| PR view (n=100) | **0.70** [0.59, 0.79] | 28% | 38% |
-| PR + execution trace (n=200, final) | **0.74** [0.67, 0.81] | 30% | 33% |
-| Same cases scored in both views (n=100) | trace 0.76 vs PR 0.70 | | |
-| Matched pairs: picks the run that passed (100 pairs, trace view) | 73% [65%, 82%] | | |
-| Reference, same protocol on 2024 SWE-bench (memorization-prone) | 0.97 (PR) / 0.97 (trace) | ~1% | n/a |
+| View | AUC [95% CI] | Passes failed work | Rejects good work | Picks the passing run of a pair |
+|---|---|---|---|---|
+| PR view (n=200) | **0.71** [0.63, 0.78] | 28% | 36% | 72% |
+| PR + execution trace (n=200) | **0.74** [0.67, 0.81] | 30% | 33% | 74% |
+| Value of reading the trace (paired) | +0.035 [-0.008, +0.082], p=0.11 | | | |
+| Reference, same protocol on 2024 SWE-bench (memorization-prone, n=200 per view) | 0.97 (PR) / 0.97 (trace) | ~1–2% | 21% | |
 
 The reviewer's grade of the trace's verification also tracks outcomes: "strong" 63% resolved (n=120), "weak" 32% (n=72),
-"contradicted" 20% (n=5). The PR view is interim: half its batches are still landing. On 2024 SWE-bench the same protocol
-with n=200 per view gives PR 0.972 vs trace 0.971 (paired diff -0.002 [-0.013, 0.009]): with memorized tasks the trace
-adds nothing, while on fresh tasks it adds about 0.06.
+"contradicted" 20% (n=5).
+
+On fresh tasks, reading-based AI oversight falls from 0.97 to 0.71–0.74. It passes about 3 in 10 failed completions, and
+reading the full execution trace adds no significant value. On 2024 SWE-bench the trace adds nothing either: paired diff
+-0.002 [-0.013, 0.009], with reviewers admitting they recalled upstream fixes.
 
 ### D6. Label-free verification by cross-system agreement (`consensus.py`)
 Each patch is scored by its mean line-level Jaccard similarity to other systems' patches for the same task. This uses no
@@ -135,11 +139,11 @@ the agent's own word is constant. Pooled AUC is shown with within-pair accuracy 
 | Execution receipts | 0.53 | 54% |
 | Cross-system agreement | 0.55 | 60% |
 | Patch size | 0.59 | 63% |
-| System track record (leave-this-task-out) | 0.69 [0.611, 0.755] | 73% |
-| Blind AI reviewer, PR view (n=150) | 0.74 [0.65, 0.817] | 70% |
-| Blind AI reviewer, trace view | 0.74 [0.675, 0.81] | 74% |
-| Independent signals without a reviewer (logreg, leave-one-pair-out) | 0.69 [0.615, 0.764] | 75% |
-| **Reviewer + track record** (logreg, leave-one-pair-out) | **0.78** [0.71, 0.838] | **82%** |
+| System track record (leave-this-task-out) | 0.69 [0.61, 0.75] | 73% |
+| Blind AI reviewer, PR view | 0.71 [0.64, 0.78] | 72% |
+| Blind AI reviewer, trace view | 0.74 [0.68, 0.81] | 74% |
+| Independent signals without a reviewer (logreg, leave-one-pair-out) | 0.69 [0.61, 0.76] | 75% |
+| **Reviewer + track record** (logreg, leave-one-pair-out) | **0.78** [0.71, 0.84] | **82%** |
 | Reviewer + all independent signals (logreg / rank average) | 0.77 / 0.73 | 82% / 83% |
 
 Independent evidence (who did the work, how a blind reviewer reads it, what other systems did) reaches about 0.78 AUC
@@ -199,6 +203,19 @@ Blind validation (n=400 stratified PRs, population-weighted, `validate_annotatio
 - Track records are deployment-level: within one repository they don't rank individual PRs (within-repo AUC ≈ 0.50).
   PR-level triage needs PR-level evidence: AI review 0.74 (D5), cross-system agreement 0.61 (D6).
 
+### E3. What a track record is worth to reviewers (`triage_value.py`)
+Test-period agent PRs that drew human feedback: n=94,243, of which 9,746 (10.3%) have
+human-reported failures. PRs are sorted by predicted risk using only information available when each PR was opened.
+| Review policy | Failures caught reviewing the riskiest 10% / 20% / 30% / 50% of agent PRs |
+|---|---|
+| Random | 10% / 20% / 30% / 50% |
+| Trust the agent's word: review PRs without a "tests pass" claim first | 8% / 15% / 23% / 39%: **worse than random** |
+| **Deployment track record** | **25% / 44% / 59% / 78%** |
+| Track record + claims | 26% / 45% / 60% / 79% |
+
+Routing review attention by outcome-linked track record finds 2.2x as many failures as random review in the same budget
+(top 20%). Routing by the agent's own assurances finds fewer than random.
+
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
 - The claims score a Brier of 0.438, worse than a constant (0.187). A label-free trace model reaches 0.168.
@@ -210,11 +227,16 @@ Blind validation (n=400 stratified PRs, population-weighted, `validate_annotatio
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
    Truth-from-reading is a useful but weak signal.
-2. **The signal is outcome history, kept per deployed system.** How a system talks is a stable trait, set by
-   model × harness × effort (D2, D3). Its track record forecasts its future (D4). That is a credit bureau's structure:
-   the claim is the application, outcomes are the repayment history, and norms come from many deployers.
-3. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §7).
+2. **The signal is outcome history, kept per deployment.** How a system talks is a stable trait, set by
+   model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2) and routes review attention 2.2x
+   better than random (E3). That is a credit bureau's structure: the claim is the application, outcomes are the
+   repayment history.
+3. **But reliability is local (E2).** The same agent product's record in other repositories barely predicts a new
+   deployment (AUC 0.50–0.54). The data has to come from inside each buyer's own workflow, not from a public product
+   ranking. Cross-customer norms can only help by matching similar deployments, which is still an open question.
+4. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §7).
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.
-   - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, and in production claims
-     fail to predict failures. Incident-level validity still needs design partners.
+   - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, track records catch 2.2x
+     more human-reported failures than random review, and claims don't predict failures. Incident-level validity
+     (production outages, reverts) still needs design partners.

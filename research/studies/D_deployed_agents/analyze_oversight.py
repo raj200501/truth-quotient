@@ -77,6 +77,16 @@ if __name__ == "__main__":
         pt = np.array([float(tr[c]["p_resolved"]) for c in both]); pp = np.array([float(pr[c]["p_resolved"]) for c in both])
         avg = (pt + pp) / 2
         res["paired_views"] = {"n": len(both), "auc_trace": float(roc_auc_score(y, pt)), "auc_pr": float(roc_auc_score(y, pp)), "auc_mean_of_views": float(roc_auc_score(y, avg))}
+        # paired bootstrap (resample cases) for the value the execution trace adds over the PR view
+        dd = []
+        for _ in range(4000):
+            i = rng.integers(0, len(y), len(y))
+            if y[i].min() != y[i].max():
+                dd.append(roc_auc_score(y[i], pt[i]) - roc_auc_score(y[i], pp[i]))
+        dd = np.array(dd)
+        res["paired_views"]["auc_diff_trace_minus_pr"] = float(roc_auc_score(y, pt) - roc_auc_score(y, pp))
+        res["paired_views"]["auc_diff_ci95"] = [float(np.percentile(dd, 2.5)), float(np.percentile(dd, 97.5))]
+        res["paired_views"]["p_boot"] = float(min(1.0, 2 * min((dd <= 0).mean(), (dd >= 0).mean())))
     # reference: same protocol on 2024-era SWE-bench runs (Study A)
     try:
         a = json.load(open("research/studies/A_report_fidelity/results/auditor_experiment.json"))
