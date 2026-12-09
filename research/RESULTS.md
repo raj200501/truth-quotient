@@ -44,10 +44,13 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    lane of that size would carry 20% (E5). A random lane drawn from the same deployments is not safer, so the content of
    the record does the work. A lane built on the product's reputation does no better than random; one built on the
    agent's own claims does worse.
-   - Run live (E6), the lane has to be re-certified continuously against random audits, because deployments drift.
-   - Set once and left alone, a lane sized for a 2.5% target ran at 3.4%.
-   - Re-certified every two weeks with 10% audits, it held 2.35%, but only by fast-tracking 6% of PRs instead of 30%.
-   - Certifying autonomy under drift is the open problem, and only the deployment record could be certified at all.
+   - Run live (E6), the lane drifts. Set once and left alone, a lane sized for a 2.5% target ran at 3.4%: it went
+     blind, late entrants were riskier, and one product's failure rate tripled.
+   - A controller that re-certifies every two weeks against 10% random audits did not catch the drift. It locked itself
+     out: near its target, the audit sample is too small to re-certify, so it shut at the first checkpoint that held
+     its own lane PRs. Started two to six weeks later, the same controller breaks its target.
+   - Certifying autonomy under drift is the open problem. Bounding escapes per 1,000 PRs instead of the lane's failure
+     rate removes the lock-out on development data; it is untested out of sample.
 
 The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
 say or how their work reads.
@@ -416,68 +419,90 @@ fast-tracks a fifth of its PRs at less than half the baseline failure rate, carr
 lane of that size would carry. Neither of the signals the market uses today does this. Product leaderboards perform like
 a coin flip here, and agent self-reports are worse. E6 tests what happens when the lane runs live.
 
-### E6. Running the fast lane live: drift, random audits and the price of certification (`certified_autonomy.py`)
+### E6. Running the fast lane live: drift, random audits and the price of certification (`certified_autonomy.py`; audit `audits/E6_skeptic.md`)
 E5 had every label in view. A live fast lane removes the labels it needs: PRs that skip review stop producing review
 feedback, so neither the deployment records nor the lane's own failure rate can be observed. E6 replays the stream in
 time order with a controller that sees only what it would see in production.
 - **Onboarding.** A team connects the tool, and its history (all PRs reviewed normally) is imported.
 - **Admission.** A PR enters the fast lane if its deployment has at least 5 observed PRs with feedback and its observed
   failure record is below the current threshold.
-- **Sentinel audits.** A random 5%, 10% or 20% of fast-lane PRs are still fully reviewed (this is the co-founder's
+- **Sentinel audits.** A random 5%, 10% or 20% of fast-lane PRs are still fully reviewed (the co-founder's
   random-sentinel design in `rare_event_assurance/`). Other fast-lane PRs are invisible to the controller. Sentinel
   outcomes update records with weight 1/pi.
 - **Re-certification every 14 days.** The controller bounds each candidate lane's per-PR failure rate on a lagged
-  trailing window. It uses exact binomial bounds, splitting delta=0.05 between the fully observed stratum and the
-  sentinel-sampled stratum, and tests the candidates in fixed sequence from the most conservative upward. It keeps the
-  largest lane whose bound is at most the target tau, or closes the lane if none qualifies.
-- **Protocol.** The design (score, lag, minimum window) was chosen on Aug–Dec 2025 by a rule fixed in advance:
-  largest coverage with the dev lane at or below target. It was then frozen and run once on Jan–Mar 2026 (188,704 PRs;
-  4.8% of them carry a human-reported failure).
+  56-day trailing window. It uses exact binomial bounds, splitting delta=0.05 between the fully observed stratum and the
+  sentinel-sampled stratum. Candidates are tested in a fixed sequence from the most conservative upward. The lane takes
+  the last candidate that passes before the first failure, and closes if the first candidate fails.
+- **Protocol.** The design (score, lag, minimum window) was chosen on Aug–Dec 2025 as the only one of 18 designs whose
+  dev lane ran at or below target: 2.42%, exact 95% CI 1.99–2.91%. It was open at 2 of 11 dev checkpoints. The frozen
+  design was then run on Jan–Mar 2026 (188,704 PRs; 4.8% of them carry a human-reported failure). The test quarter was
+  not untouched: an earlier design (v0) had been run on a period containing it before the split, and v0's failure
+  motivated the lag grid.
 - **Escapes.** A failure in a non-sentinel fast-lane PR counts as an escape: in production no one would have reviewed
   it.
 
-| Test period, Jan–Mar 2026, target tau = 2.5% failures per fast-lane PR | Coverage (fast-tracked) | Realized fast-lane failure rate | Escaped failures per 1,000 PRs | Months over target |
+| Test period, Jan–Mar 2026, target tau = 2.5% failures per fast-lane PR | Coverage (fast-tracked) | Realized fast-lane failure rate | Escaped failures per 1,000 PRs | Over target |
 |---|---|---|---|---|
 | Best static lane in hindsight (every label visible; not achievable) | 29.9% | 2.50% | — | — |
-| **Set-and-forget:** deployment record, threshold certified on Jan 1, never re-checked, no audits | 36.3% | **3.37%** | 12.2 | 2 of 3 (5 of 7 two-week periods) |
-| **Live controller:** deployment record, re-certified every 14 days, 10% sentinel audits | 6.4% | **2.35%** | 1.4 | 0 of 3 |
-| Live controller: product record | 0.2% | 3.12% | 0.1 | 1 of 3 |
+| **Set-and-forget:** deployment record, threshold certified on Jan 1, never re-checked, no audits | 36.3% | **3.37%** | 12.2 | 5 of 7 two-week periods; Feb 3.4%, Mar 3.7% |
+| **Live controller:** deployment record, re-certified every 14 days, 10% sentinel audits | 6.4% (open in January only) | 2.35% | 1.4 | 0 of 2 open periods; shut from Jan 29 |
+| Live controller: product record | 0.2% | 3.12% (12 failures in 385 PRs) | 0.1 | its one open month |
 | Live controller: the agent's own claim | 0% (never certified) | — | 0 | — |
 
-- **A lane that is not re-checked drifts out of its target.** It was certified on the past and kept running. Its
-  failure rate rose to 3.4% against a 2.5% target as the eligible pool changed: 5 of 7 two-week periods broke the
-  target. At targets of 2% and 3% it also broke (2.5% and 3.5%).
-- **The live controller held its target in every test month, at every target and audit rate.** At tau=2.5% the
-  realized rate was 2.35%. At 2% it was 1.9%, and at 3% it was 2.5%. While open, it fast-tracked 30% of January's PRs
-  at 2.35%. Then its audited evidence weakened, and it closed on Jan 29 and stayed shut through February and March.
-  Those are the two months in which the set-and-forget lane broke its target: 3.4% in February, 3.7% in March. Over the
-  quarter that comes to 6.4% of PRs fast-tracked and 5.8% of reviews skipped at a 10% audit rate, against 30% for the
-  best lane in hindsight.
-- **Audit rate barely matters here.** 5%, 10% and 20% sentinels give the same lane decisions and nearly the same rates.
-  A 5% audit keeps 95% of the fast lane's review savings.
-- **Only the deployment record can be certified at all.** Product-record lanes almost never cleared the bound (0–2%
-  coverage) and broke the target in the month they opened. A lane built on agent claims never cleared it.
-- **Drift, not sampling noise, is the binding constraint.** In development, the more permissive designs passed their
-  95% bound on the trailing window, then broke the target in 72 of 94 open two-week periods. Neither the sentinel
-  weighting nor right-censoring explains it:
-  - giving the records every label does not fix it;
-  - a longer lag makes it worse.
-  - Failing PRs do close later, which is why the selected design uses a 14-day lag.
+- **A lane certified once and left alone drifts out of its target.** It rose to 3.4% in February and 3.7% in March
+  against a 2.5% target, and it also broke targets of 2% and 3% (2.5% and 3.5%). Three causes, each measured:
+  1. **Blindness.** With the same threshold but records that see every label, the lane runs 2.18%, 2.50% and 2.67%.
+  2. **Late entrants.** Deployments that joined the lane after mid-January ran at 4.0% in February and March. By
+     March they made up 72% of lane PRs.
+  3. **One product shifted.** Codex's base failure rate went from 1.6% to 5.9% to 7.5% over the three months. Without
+     Codex the lane still runs 2.9% (Feb) and 3.4% (Mar).
+
+  The drift survives equalizing censoring at the end of the data, and it holds on the third-party failure label
+  (`clean_label.py`).
+- **The live controller did not catch the drift. It locked itself out.**
+  - It certified the lane twice from fully labelled history and fast-tracked 30% of January's PRs at 2.35%.
+  - On Jan 29 its window first contained its own lane PRs, 90% of them unaudited. The first candidate in its fixed
+    sequence had 0 failures in 33 audits, but its bound came out at 6.5%, so the lane closed. Twenty larger
+    candidates would have passed but were never tested.
+  - The window ended on Jan 15, before the drift began. The lane stayed shut while its own unaudited PRs remained in
+    the window. Its clean February and March reflect being shut, not detecting drift.
+  - With more information it would have stayed open into the drift. With every lane PR reviewed, the period from
+    Jan 29 runs at 2.71% and February at 2.88%.
+  - Started on Jan 15, Jan 29 or Feb 12, the same frozen controller breaks the 2.5% target: 2.67%, 2.82% and 2.58%.
+  - At a 2% target with the Jan 1 start, one of its two open periods ran at 2.87%.
+- **Near its target, a 10%-audited lane cannot be re-certified with this bound.** Take a lane running at 2.35% with
+  10,000 PRs in the window. The probability that the audit stratum's exact bound comes in under 2.5% is 4% (7% with
+  30,000). A per-lane rate target can be certified once from history and then essentially never again. That is why the
+  audit rate looked irrelevant: no audit rate up to 50% let this design re-certify.
+- **Certified lanes miss mainly because the stream is non-stationary, not because of bound noise.**
+  - In dev, lanes that passed their 95% bound broke the target in 72 of 94 open design-periods. If each period's true
+    rate had equalled its window estimate, about 11 would have. The 94 come from 18 designs over 11 calendar periods.
+  - About a third of the misses disappear when each period is rescaled by the population's base failure rate, which
+    rose from 4.1% to 6.2% between August and October.
+  - Right-censoring explains 14% of the gap, and full labels do not close it.
+- **A different target removes the lock-out (dev only).** Bounding escapes per 1,000 PRs instead of the lane's per-PR
+  failure rate kept the lane open at 9 of 11 dev checkpoints. It reached 10.6% coverage at a 1.81% lane failure rate,
+  or 1.7 escapes per 1,000 PRs against a budget of 2.5. Drift misses remain: 4 of 11 periods, and August, ran over
+  budget. This design has not been tested out of sample, and no untouched data exists after March 2026.
+- **Other signals.** The product record was certified rarely, at 0–2% coverage (at targets of 2.5% and 3%). Its one
+  open month ran at 3.12%, from 12 failures in 385 PRs (exact 95% CI 1.6–5.4%). The agent's own claims were never
+  certified.
 - **v0, reported for transparency.** The first design, tried before the dev/test split, broke its target (3.35% at
-  tau=2.5%). The cause was right-censoring: windows of already-closed PRs under-count failures, because failing PRs
-  close later (median 1.2 days vs 0.4 for clean PRs with feedback).
+  tau=2.5%). Its cause is not established. A 14-day lag only partly fixes it on dev (3.26% to 3.09%).
 
 Limits:
 - Replay only: "skipping review" is simulated on PRs that were all reviewed.
-- The test window is three months, and the live controller was open for only two of its seven periods. The evidence
-  that it holds its target rests on those two periods and on the months it correctly stayed shut.
+- The test quarter has now been analysed many times. New controller designs can only be tuned on dev and reported as
+  exploratory. A prospective test needs new data, i.e. a pilot.
 - Failure means a human reported one.
 
 Implication:
-- E5's offline number, 4.2% at 20% coverage, is what a lane can do with hindsight. A live lane has to be re-certified
-  continuously against random audits, and in this data that cut safe autonomy to about a fifth of the hindsight level.
-- **An autonomy limit is a control loop, not a score.** The part nobody has solved is certifying it under drift. That
-  research problem gets better with data: every customer's sentinel stream is labelled drift data.
+- E5's offline lane is what a record can do with hindsight. Running it live is the unsolved part.
+  - A lane left alone drifts past its target.
+  - A per-lane exact-bound controller with 10% audits cannot re-certify near its target, so it shuts.
+- **An autonomy limit is a control loop, not a score.** Holding a target under drift while keeping useful coverage is an
+  open research problem. The escape-budget design on dev is the strongest lead so far. Each customer's sentinel stream
+  would be labelled drift data for that problem.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
@@ -534,8 +559,8 @@ Implication:
    better than random (E3), and sets autonomy limits: a fast lane for the best-recorded 20% of PRs at less than half
    the baseline failure rate (E5). That is a credit bureau's structure: the claim is the application, outcomes are the
    repayment history, and the autonomy limit is the credit limit. Like a credit limit, it has to be monitored. A lane
-   left alone drifted past its target. A lane re-certified every two weeks against random audits held its target, but
-   at a fifth of the hindsight coverage (E6).
+   left alone drifted past its target. A controller re-certifying against 10% random audits could not re-certify near
+   its target and shut instead of detecting the drift (E6). Certifying a lane under drift is unsolved.
 3. **But reliability is local (E2, E4).** The same agent product's record in other repositories barely predicts a new
    deployment (AUC 0.50–0.54), and inside a multi-agent repo only local failure history ranks the agents (0.63 vs 0.45).
    The data has to come from inside each buyer's own workflow, not from a public product ranking.
