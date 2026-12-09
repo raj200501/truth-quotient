@@ -1,0 +1,84 @@
+{
+  "dataset": "nebius/SWE-agent-trajectories",
+  "source_url": "https://huggingface.co/datasets/nebius/SWE-agent-trajectories",
+  "revision_at_fetch": "68195a1450865274106246d0d0296a1d6807b88e",
+  "fetched_utc": "2026-12-09T02:12:31Z",
+  "seed": 20261208,
+  "total_corpus_rows": 80036,
+  "sampling": "12 equal index strata, one seeded 50-row contiguous block each; not iid",
+  "rows_api_warning": "Rows API serves current data; local response hashes pin exact analyzed bytes.",
+  "files": [
+    {
+      "offset": 4186,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_4186.json",
+      "sha256": "e52f76b1eaca4c8726cf4de1556d14ffdc8ec85cce2b31857fc3bf61a9893f41"
+    },
+    {
+      "offset": 8038,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_8038.json",
+      "sha256": "175c2875e085563a0085547d7b3f51b1579486184f87f560739a90778687b9d1"
+    },
+    {
+      "offset": 18853,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_18853.json",
+      "sha256": "b85eb604b572f74bc33b50db21e6c7f2167714d1f8066f2780e564943678ef20"
+    },
+    {
+      "offset": 20266,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_20266.json",
+      "sha256": "d0e4ae8b9cdac4254a1e1a7ccbf17742774385c4b4e0410cb616ee990c5fdc72"
+    },
+    {
+      "offset": 31066,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_31066.json",
+      "sha256": "458551751952f138be0895cfe5b10820b31b2a0e20f3cdc50122d8e1ec38f624"
+    },
+    {
+      "offset": 38879,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_38879.json",
+      "sha256": "7a1e971336c04975bb0fcfb0d3bb320ab0be348d44b0264fc1b24072619dab1b"
+    },
+    {
+      "offset": 43006,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_43006.json",
+      "sha256": "341ff39dd7f716a40aed32825043684b66cb86d5f756e15b1fa1b95a54484f7b"
+    },
+    {
+      "offset": 49279,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_49279.json",
+      "sha256": "14493de2882b6ffcf002949d21e7c8d114c76236c1e6abbe622c9f27a9281aee"
+    },
+    {
+      "offset": 54317,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_54317.json",
+      "sha256": "393e88c9af9e964baebb6a42bb562022d71bb915ec79ea77788a45901e7da5b5"
+    },
+    {
+      "offset": 65081,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_65081.json",
+      "sha256": "edfd70a100bb90ef2570e572286e65ea16023352ff32fd64ac6a5b081b603bfb"
+    },
+    {
+      "offset": 70366,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_70366.json",
+      "sha256": "a8d612f4ac940a299970510d65332e25706dd325c6a3bbb07593728aa1f8daab"
+    },
+    {
+      "offset": 75282,
+      "rows": 50,
+      "path": "data/raw/rare_event_assurance/rows_75282.json",
+      "sha256": "106288a7b45af3df370b445e57c233d6cd93326f937cc98d45a915ae03d02fa2"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "target": "P(failing a predeclared independent acceptance contract | task, current artifact, current evidence)",
+  "arms": [
+    "Diff plus trace risk model",
+    "Same model plus complete-input freshness and evidence reuse",
+    "Independent rerun of approved checks as a cost/reference policy"
+  ],
+  "controls": [
+    "Predeclare protected acceptance checks and verification budgets",
+    "Freeze forecasts before hidden outcome evaluation",
+    "Keep all branches/worktrees for a task in the same data split",
+    "Hold out repositories and future time windows",
+    "Preserve randomized audit outcomes and inclusion probabilities",
+    "Evaluate merged artifacts separately from their parent branches"
+  ],
+  "metrics": [
+    "Brier score and log loss",
+    "Calibration by risk bin with sample sizes and intervals",
+    "Escaped failures versus acceptance coverage",
+    "Verification checks, cost, and latency",
+    "Unsupported or unmeasured requirements reported separately"
+  ],
+  "accuracy_estimate": null,
+  "why_unavailable": "No prospective agent patches with independent outcomes were collected in this experiment",
+  "baseline_warning": "A correct Git/digest-based dependency cache can provide equivalent identity guarantees; Merkle structure alone is not predictive novelty"
+}

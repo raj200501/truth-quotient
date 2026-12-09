@@ -1,0 +1,17 @@
+{
+  "evidence_type": "null simulation, deliberately selecting among 40 irrelevant fixed rankers",
+  "repeats": 100,
+  "n": 360,
+  "prevalence": 0.1,
+  "means": {
+    "selected_inner_cv_ap": 0.20927927083375247,
+    "nested_outer_ap": 0.14347784535011324,
+    "independent_matched_size_ap": 0.13629499509930784
+  },
+  "mean_ap_optimism": 0.06580142548363926,
+  "mean_ap_optimism_approx_95": [
+    0.05928680236611624,
+    0.0723160486011623
+  ],
+  "note": "Finite-sample AP of a random ranker exceeds the asymptotic prevalence baseline. Matched-size independent test is the comparison. Outer mean evaluates the selection procedure, not one final refitted model."
+}

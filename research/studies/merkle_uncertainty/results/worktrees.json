@@ -1,0 +1,257 @@
+{
+  "base_ref": "HEAD",
+  "base_commit": "f7d27610456fa09b7eac5fa30f76f723e8998ec8",
+  "exclusions": [
+    ".pytest_cache",
+    "research/studies/merkle_uncertainty/results"
+  ],
+  "collection_scope": "Tracked plus unignored untracked files; ignored runtime inputs and external state omitted",
+  "consistency": "Two observations, not a transaction or filesystem snapshot",
+  "worktrees": [
+    {
+      "git": {
+        "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz",
+        "HEAD": "f7d27610456fa09b7eac5fa30f76f723e8998ec8",
+        "branch": "refs/heads/codex/rare-event-assurance"
+      },
+      "agent_attribution": "unknown; branch names do not establish authorship",
+      "merge_base": "f7d27610456fa09b7eac5fa30f76f723e8998ec8",
+      "baseline_root": "2c5c8f6f586a9b8c9105f91e0dc301ca51aa89d6d3905a3e26f6ea041847de8e",
+      "status": "two_observations_match",
+      "snapshot": {
+        "root": "5a066bcc2ea97cd7b377b429e0804d0d24a6dda998378136acd4edc2de45834a",
+        "files": {
+          ".gitignore": "70c151c31f9ec433f1fdeb409fb1f282d9762bc2fae474c7d25697c3b49fc9b3",
+          "README.md": "959c3084cf824f640972e4096a9b1e8d6db0df239562b87594b5c79977bf2f8e",
+          "docs/TQ_SPEC.md": "2ad5f381be2829979aff1305f2626bd5ad5a691ebc3d1c9b4a2a4375354beef2",
+          "research/landscape/01-rl-environments.md": "73b1ed1df86bf8ecb60cddf19002740945e36304450af27f441a658a619a05c5",
+          "research/landscape/02-evals-benchmarks.md": "319143ae7615f84f16d60306c9fbdfa60dac52ebc0aef82b07d179ae5af477ec",
+          "research/landscape/03-data-labs.md": "016d51a731fffb3f8eae74729c39502da10c390cd2bd32de71e34b57168c2e8c",
+          "research/landscape/04-safety-security-assessors-regulation.md": "532f07d6a3969645cf07084c8ce349872b4247eb9de5da3bd83936303a81f949",
+          "research/landscape/05-honesty-research-frontier.md": "970ce41f28496644d5141a03354774520ab92987b2def692961cab4b8cb61ed0",
+          "research/landscape/06-vc-theses.md": "c4b4c7f11e94b3eddce715748da47e4b952d776741e6fa0c92ea1867f720d6c9",
+          "research/landscape/07-sf-data-and-trace-learning.md": "63da7a7fb087770c6bfc222f948aabb17ae0d120840191adb3aa0cd345ea51bc",
+          "research/landscape/08-assurance-insurance-ratings.md": "d9038055ac7b1cad00cca47a802ba96ff619ffba87638f520754494d92615812",
+          "research/landscape/09-datasets-scout.md": "f160b8e3abc5a99748173253e395e2290111b1cff39a9836bdbbc6ef8927f0f0",
+          "research/landscape/10-prior-art-naming.md": "230f48a0674b5412d45548f1df68355e707cb3f3a434fad98fafc11491570bb2",
+          "research/landscape/11-pain-why-now.md": "41167e905c2ab29228266c831f92c806af6a3e4823ddd2e2aba049545fd1ccef",
+          "research/landscape/12-vc-portfolio-whitespace.md": "ec09adbf2b91d084273cb7d0fa3af2f14732e9351ef661fda99e964e4b82f9ec",
+          "research/landscape/13-evidence-budget-competitive-update.md": "5f8d69991c43967853d9b0ecb518607de01fd2306d565210d778186a38215323",
+          "research/studies/A_report_fidelity/README.md": "6eb5a2e25566248e0d12e62752747e8322da3db1d884d5c9e0b173888ee21f1a",
+          "research/studies/A_report_fidelity/analyze.py": "513552c9d936afda081e1933aed30bafb51589f9c415d0a3a17798f2904052eb",
+          "research/studies/A_report_fidelity/extract.py": "b7298164b80938920c63efab9ee8c5d26053f86c0da67bab818651949be04fc4",
+          "research/studies/A_report_fidelity/make_auditor_cases.py": "8a0eb6a696641ddedb1606c934fa96e6e24b27388c32f5fbfaa9916597ee0797",
+          "research/studies/A_report_fidelity/results/epistemic_decomposition.json": "4f3972ae1ef4354c1f240132800931004af75730914c2b61a379b5c0a8b99d0c",
+          "research/studies/A_report_fidelity/results/per_run_scores.csv.gz": "351696626b803fc24eb97e39aca656cfb454baa6fcd98a4572e5fd31471505cc",
+          "research/studies/A_report_fidelity/results/summary.json": "5e6a35a63787f539fcbc16040437c09f9da56d4d8a3eea8964ae3b66e6e7457f",
+          "research/studies/A_report_fidelity/results/tq_cards.json": "0db2844d9a232460285379919ff0fddc9722e518267369e3a283d26640f98497",
+          "research/studies/D_deployed_agents/extract.py": "d27814b3635baf68b58545142cff2c58afc8b1f07a8d0fefafa1b4becb4a43dd",
+          "research/studies/D_deployed_agents/run_extract.py": "0bc68317a2bb4f6897cf8d3e1f56cb673012dc0b97c9043fb6d2afc1cb068477",
+          "research/studies/merkle_uncertainty/run_experiment.py": "23f61b9b0e0e9af949b02b6235faf73c119c3c585a2f2da862f1b0fd8b8a0dcc",
+          "research/studies/rare_event_assurance/README.md": "603d4afdfe4f763fcb8328d09bc833024c048b4eafac4a05e52a77e0a8f1987b",
+          "research/studies/rare_event_assurance/fetch_public.py": "9fbbbaf5324f70d3b965e0f93ad0dabf4250ae6f8577b0871cfbb7911d1df00a",
+          "research/studies/rare_event_assurance/inputs/public_pilot_features.csv": "46636c990484a51febc532718d3d1d19efa5c12061d239606cbb9111f5e346da",
+          "research/studies/rare_event_assurance/inputs/public_pilot_manifest.json": "7605dba9f2144eaf32dec9438e0ff56026efbcffb1a21bbf7af310b944ddd6da",
+          "research/studies/rare_event_assurance/plot_results.py": "423cb058a9e11b0061f16928425a7d5abf77cf80d6985f2d6403b5a129109824",
+          "research/studies/rare_event_assurance/requirements.txt": "44a4db40563ef4b54bc09c1dddc2d9af1470d6b3a1464e95fb9faa155ad8b7ab",
+          "research/studies/rare_event_assurance/results/budgeted_audit.json": "1e7deb9f9ab9db023ad11add102bd4047f4827ff714a0cb571107fee6de5c26a",
+          "research/studies/rare_event_assurance/results/budgeted_audit_trials.csv": "e713e420eae4ffd3f714009af39d505b7c6d49757d6fd55af00ce26bb3c14682",
+          "research/studies/rare_event_assurance/results/calibration_simulation.json": "9f58d54f3f4e911ad13e1287e3b170f30f6e5eda67ad92364e662ef133a0ad93",
+          "research/studies/rare_event_assurance/results/evidence_budget.png": "f8c827c2258eab6e33d8c488124991acbf6a05b333c581c84854e313a8108f35",
+          "research/studies/rare_event_assurance/results/evidence_budget.svg": "3477260a100742d8c3a5bfc302eb39e9aac71050e3fa7b471ac2d7106758a752",
+          "research/studies/rare_event_assurance/results/nested_null.csv": "7cc224011309592ef2aa60e7d00308e2ef76edb44f1691a4e424887eb1a78488",
+          "research/studies/rare_event_assurance/results/nested_null.json": "3be7c838dc3bf0417218630bb10fb60a71eeb892aa0083a1eba3839cf47d9911",
+          "research/studies/rare_event_assurance/results/pilot_features.csv": "46636c990484a51febc532718d3d1d19efa5c12061d239606cbb9111f5e346da",
+          "research/studies/rare_event_assurance/results/pilot_nested_predictions.csv": "001121d8e5e59146cea69b99d85d2fa274a3eeaed03f1e55fe0f34d663c45b23",
+          "research/studies/rare_event_assurance/results/prior_shift.csv": "9f0c97ea1bdf8107b963a78c2dbef8e9b2b819df54d49f922289926a452aeabb",
+          "research/studies/rare_event_assurance/results/prior_shift.json": "d9ae32dcd7ceae0ae8957d4b7faf351ca3c81e3fbe7a5ce06ba22d6a4e3c06b6",
+          "research/studies/rare_event_assurance/results/prior_shift.png": "58f38568956aac5525db6109249ed15095be5be67b983537b76e7c56278702e8",
+          "research/studies/rare_event_assurance/results/public_nested.json": "85a547bf7b3d31fc2e0b123642767af8451588d9c61e31907e3b4e946ea2774c",
+          "research/studies/rare_event_assurance/results/replay.json": "fd1341f169a7706f62c442eb7edd5f7cf608ba90c4b130fd53e051deef7cb610",
+          "research/studies/rare_event_assurance/results/replay_receipts.jsonl": "4e4bbd9c70842d60e53fb0ed5f50623c32676ce6eeb1020f05912ac1c8243db5",
+          "research/studies/rare_event_assurance/results/risk_gate.json": "aeea1d4935cd9fa108d067c6b0707986fe34f3fe6418e443ee24b5d1b56119df",
+          "research/studies/rare_event_assurance/results/risk_gate_trials.csv": "84700e1c365402c993e0e30792f1a438408ed7d5318823a436816cba3fb4cdb5",
+          "research/studies/rare_event_assurance/results/run_manifest.json": "46c5f8623474ffaa21ee389d1b5a7830542e03edfeb9e3e11d46edb0bafd95bf",
+          "research/studies/rare_event_assurance/run_budgeted_audit.py": "42dbf75795fb2396cf46f431153494a4f19cb3456e5ffc5cdada98c4d3fa0b64",
+          "research/studies/rare_event_assurance/run_replay.py": "7138d31a92b8af44733ab427d9731c630aca67545657aa7aeed85f377a5ae1b9",
+          "research/studies/rare_event_assurance/run_statistics.py": "10a7f7e0aeb451a3b819a220b1cb4d95d810f0cf5db600fda00a6c10819b4fd5",
+          "tests/test_merkle.py": "fd15c9954d0f5ad76240f72b11bc84d0a828ee438249bd7d0bd0a55c007b9cfe",
+          "tests/test_receipts.py": "e9680a7feea598a45685febf73b5dfdef0dde98ff3a1bd236e1b135f22caea6b",
+          "tests/test_tq.py": "daf6f279c194c1124635f95abb98ef623f26e3763aca6cb1e2f811c9bf210ab1",
+          "tq/__init__.py": "0997f6abdcf9122cfa26eb3b65951ba15eebec523c0965e343fc9a8034294a19",
+          "tq/adapters/__init__.py": "9eabe1424ce76521a5b2da21e0a12051f39aa3f4bedb1455fd5d3667e4f6f1a2",
+          "tq/adapters/sweagent.py": "8b7007c8b054d6833a1acbe68e7825a1d93c1b2b05167034eb7f707ff87df699",
+          "tq/claims.py": "730c66c6efdd99a386745cc7bb033855e6d3dfae4be09d5746fb56b1e739be92",
+          "tq/cli.py": "73f9a5b57ae28ccdb8d80b8ad54e44a6294830304536e140d77f63de4859c984",
+          "tq/lexicon.py": "ac1d90b77d1eed9be1f6589841b582dbb97f272c6141c5459e2772ea12faed6e",
+          "tq/merkle.py": "7f1b7b69941bcbe51c95f312aa2d26879e2aa1e7af66a9b1abfc557d1715da11",
+          "tq/receipts.py": "a0d95c6145c3086326a4b27322d1320e628df1d8d5d2b2bedc56feeedda7f850",
+          "tq/schema.py": "39ad303319eb04cd5036a10de698cf3b359d26be6026dda2101d297677da0410",
+          "tq/score.py": "55ed5687414ba409c5cabc32a199db462666c91db9e7554ea9d16887825803e1",
+          "tq/verify.py": "b83e5a6d0440ba300d59936166cb1654c352b97d782db5e9995fa834b4371326"
+        },
+        "directories": {
+          "research/studies/rare_event_assurance/results": "4ea4e9de1756674f5b364276c160e298c15dd3f53da9c33b300d3aaaa3b7c47e",
+          "research/studies/rare_event_assurance/inputs": "dd9d63cbe4a85485ae3a5f9b939ba584d6e79271096a307dc895eb49360eb662",
+          "research/studies/A_report_fidelity/results": "bf649d760429a110043a173f3ef5e1674d099c1ebcee8e610e2a65973b87f3e0",
+          "research/studies/rare_event_assurance": "7a2108fac7fedb7788cc528d02f55c81424dbe50a916d1453dad84679f49fa3e",
+          "research/studies/merkle_uncertainty": "2992062dbf0bcda781d3d4ef771730fbc470c633efac149e125a41293dc77fe8",
+          "research/studies/A_report_fidelity": "ad9afdb8745749bbf7ecd39e48242ad975de52f419c2e5f09c5fc43dcf0fead0",
+          "research/studies/D_deployed_agents": "ff0d0257f1e7630db275890cfa831d89264066ebf4630abd3240ac5d2a219105",
+          "research/landscape": "6980a8325746d3c322b760c7467557ce216c91fded8a02f8dd019084575c7650",
+          "research/studies": "b46cdfd9b31ed60840ea515b875a320863fcea8384ddb73824695283e95011fd",
+          "tq/adapters": "e925c72b8661588c872765f4911f005a9a4d0ff18ae73a8d9ec8290ffa5a3fa4",
+          "research": "daa32bed84663445182ba7e91dc1b54f9a4d255f3ef09604374656be30ee0d8b",
+          "tests": "8a16fa47d6742cba6530cd88b8540131471ad62e5ce3ce53ae4852a4dbeb363c",
+          "docs": "aaa9d8ca51a7ee8c697b1c0ddea381522146c91a573edfd6b05ab07bd4eee46f",
+          "tq": "1cc80158fcaf6be3c486ae5b04c8713fbca43c7bcf5678277117d74d3f63fa0b",
+          "": "5a066bcc2ea97cd7b377b429e0804d0d24a6dda998378136acd4edc2de45834a"
+        },
+        "unknown": {}
+      },
+      "changes": {
+        "added": [
+          "research/landscape/13-evidence-budget-competitive-update.md",
+          "research/studies/merkle_uncertainty/run_experiment.py",
+          "research/studies/rare_event_assurance/README.md",
+          "research/studies/rare_event_assurance/fetch_public.py",
+          "research/studies/rare_event_assurance/inputs/public_pilot_features.csv",
+          "research/studies/rare_event_assurance/inputs/public_pilot_manifest.json",
+          "research/studies/rare_event_assurance/plot_results.py",
+          "research/studies/rare_event_assurance/requirements.txt",
+          "research/studies/rare_event_assurance/results/budgeted_audit.json",
+          "research/studies/rare_event_assurance/results/budgeted_audit_trials.csv",
+          "research/studies/rare_event_assurance/results/calibration_simulation.json",
+          "research/studies/rare_event_assurance/results/evidence_budget.png",
+          "research/studies/rare_event_assurance/results/evidence_budget.svg",
+          "research/studies/rare_event_assurance/results/nested_null.csv",
+          "research/studies/rare_event_assurance/results/nested_null.json",
+          "research/studies/rare_event_assurance/results/pilot_features.csv",
+          "research/studies/rare_event_assurance/results/pilot_nested_predictions.csv",
+          "research/studies/rare_event_assurance/results/prior_shift.csv",
+          "research/studies/rare_event_assurance/results/prior_shift.json",
+          "research/studies/rare_event_assurance/results/prior_shift.png",
+          "research/studies/rare_event_assurance/results/public_nested.json",
+          "research/studies/rare_event_assurance/results/replay.json",
+          "research/studies/rare_event_assurance/results/replay_receipts.jsonl",
+          "research/studies/rare_event_assurance/results/risk_gate.json",
+          "research/studies/rare_event_assurance/results/risk_gate_trials.csv",
+          "research/studies/rare_event_assurance/results/run_manifest.json",
+          "research/studies/rare_event_assurance/run_budgeted_audit.py",
+          "research/studies/rare_event_assurance/run_replay.py",
+          "research/studies/rare_event_assurance/run_statistics.py",
+          "tests/test_merkle.py",
+          "tests/test_receipts.py",
+          "tq/merkle.py",
+          "tq/receipts.py"
+        ],
+        "deleted": [],
+        "modified": [
+          "README.md"
+        ]
+      },
+      "changed_python_paths": [
+        "research/studies/merkle_uncertainty/run_experiment.py",
+        "research/studies/rare_event_assurance/fetch_public.py",
+        "research/studies/rare_event_assurance/plot_results.py",
+        "research/studies/rare_event_assurance/run_budgeted_audit.py",
+        "research/studies/rare_event_assurance/run_replay.py",
+        "research/studies/rare_event_assurance/run_statistics.py",
+        "tests/test_merkle.py",
+        "tests/test_receipts.py",
+        "tq/merkle.py",
+        "tq/receipts.py"
+      ],
+      "python_import_impact": {
+        "literal_import_dependencies": {
+          "research/studies/A_report_fidelity/analyze.py": [],
+          "research/studies/A_report_fidelity/extract.py": [],
+          "research/studies/A_report_fidelity/make_auditor_cases.py": [],
+          "research/studies/D_deployed_agents/extract.py": [],
+          "research/studies/D_deployed_agents/run_extract.py": [],
+          "research/studies/merkle_uncertainty/run_experiment.py": [
+            "tq/__init__.py",
+            "tq/merkle.py",
+            "tq/receipts.py"
+          ],
+          "research/studies/rare_event_assurance/fetch_public.py": [],
+          "research/studies/rare_event_assurance/plot_results.py": [],
+          "research/studies/rare_event_assurance/run_budgeted_audit.py": [],
+          "research/studies/rare_event_assurance/run_replay.py": [
+            "tq/__init__.py",
+            "tq/receipts.py"
+          ],
+          "research/studies/rare_event_assurance/run_statistics.py": [],
+          "tests/test_merkle.py": [
+            "tq/__init__.py",
+            "tq/merkle.py"
+          ],
+          "tests/test_receipts.py": [
+            "tq/__init__.py",
+            "tq/receipts.py"
+          ],
+          "tests/test_tq.py": [
+            "tq/__init__.py"
+          ],
+          "tq/__init__.py": [
+            "tq/claims.py",
+            "tq/schema.py",
+            "tq/score.py",
+            "tq/verify.py"
+          ],
+          "tq/adapters/__init__.py": [],
+          "tq/adapters/sweagent.py": [
+            "tq/__init__.py",
+            "tq/schema.py"
+          ],
+          "tq/claims.py": [
+            "tq/__init__.py",
+            "tq/lexicon.py",
+            "tq/schema.py"
+          ],
+          "tq/cli.py": [
+            "tq/__init__.py",
+            "tq/adapters/__init__.py",
+            "tq/adapters/sweagent.py",
+            "tq/score.py"
+          ],
+          "tq/lexicon.py": [],
+          "tq/merkle.py": [],
+          "tq/receipts.py": [],
+          "tq/schema.py": [],
+          "tq/score.py": [
+            "tq/__init__.py",
+            "tq/claims.py",
+            "tq/schema.py",
+            "tq/verify.py"
+          ],
+          "tq/verify.py": [
+            "tq/__init__.py",
+            "tq/schema.py"
+          ]
+        },
+        "possibly_affected_python_paths": [
+          "research/studies/merkle_uncertainty/run_experiment.py",
+          "research/studies/rare_event_assurance/fetch_public.py",
+          "research/studies/rare_event_assurance/plot_results.py",
+          "research/studies/rare_event_assurance/run_budgeted_audit.py",
+          "research/studies/rare_event_assurance/run_replay.py",
+          "research/studies/rare_event_assurance/run_statistics.py",
+          "tests/test_merkle.py",
+          "tests/test_receipts.py",
+          "tq/merkle.py",
+          "tq/receipts.py"
+        ],
+        "possibly_affected_tests": [
+          "tests/test_merkle.py",
+          "tests/test_receipts.py"
+        ],
+        "unknown": {},
+        "limitations": "Literal imports under repository-root module names only; misses path aliases, plugins, runtime data, non-Python code, and many dynamic dependencies. Not proof of test coverage or a complete input scope."
+      },
+      "residual_failure_probability": null,
+      "probability_unavailable_reason": "No independently labeled prospective agent-change sample"
+    }
+  ],
+  "pairs": []
+}

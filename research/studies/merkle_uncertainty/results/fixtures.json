@@ -1,0 +1,331 @@
+{
+  "evidence_type": "14 authored executed cases; no live agents or linked-worktree experiment",
+  "scope": [
+    "app.py",
+    "helper.py"
+  ],
+  "approved_checks": 8,
+  "context": {
+    "python": "3.12.7",
+    "implementation": "CPython",
+    "platform": "Darwin",
+    "command": [
+      "/opt/anaconda3/bin/python",
+      "-B",
+      "-m",
+      "unittest",
+      "discover"
+    ],
+    "scope": "Eight authored email normalization examples; local context descriptor only"
+  },
+  "cases": [
+    {
+      "case": "unchanged",
+      "freshness": {
+        "status": "current",
+        "reasons": [],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "identical_other_workspace",
+      "freshness": {
+        "status": "current",
+        "reasons": [],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "docs_outside_declared_scope",
+      "freshness": {
+        "status": "current",
+        "reasons": [],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "top_level_source_broken",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "input tree changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": [
+            "app.py"
+          ]
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": false,
+      "independent_current_contract": "fail",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "imported_helper_broken",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "input tree changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": [
+            "helper.py"
+          ]
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "fail",
+      "unsafe_app_only_reuse": true,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "harmless_source_edit_requires_recheck",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "input tree changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": [
+            "helper.py"
+          ]
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "missing_dependency",
+      "freshness": {
+        "status": "unknown",
+        "reasons": [
+          "incomplete observed inputs, suite, or context"
+        ]
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "unknown",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 0
+    },
+    {
+      "case": "approved_suite_changed",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "approved suite changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": false,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "approved_suite_unavailable",
+      "freshness": {
+        "status": "unknown",
+        "reasons": [
+          "incomplete observed inputs, suite, or context"
+        ]
+      },
+      "app_only_identity_would_reuse_pass": false,
+      "independent_current_contract": "unknown",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 0
+    },
+    {
+      "case": "declared_environment_changed",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "execution context changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": false,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "branch_a_checked",
+      "freshness": {
+        "status": "current",
+        "reasons": [],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "branch_b_checked",
+      "freshness": {
+        "status": "current",
+        "reasons": [],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": []
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "pass",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "merged_against_branch_a_evidence",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "input tree changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": [
+            "helper.py"
+          ]
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": true,
+      "independent_current_contract": "fail",
+      "unsafe_app_only_reuse": true,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    },
+    {
+      "case": "merged_against_branch_b_evidence",
+      "freshness": {
+        "status": "stale",
+        "reasons": [
+          "input tree changed"
+        ],
+        "observed_outcome": "pass",
+        "input_changes": {
+          "added": [],
+          "deleted": [],
+          "modified": [
+            "app.py"
+          ]
+        },
+        "interpretation": "freshness of declared evidence; residual failure risk unestimated"
+      },
+      "app_only_identity_would_reuse_pass": false,
+      "independent_current_contract": "fail",
+      "unsafe_app_only_reuse": false,
+      "unsafe_merkle_reuse": false,
+      "checks_executed": 8
+    }
+  ],
+  "app_only_unsafe_reuses": 2,
+  "merkle_unsafe_reuses": 0,
+  "current_results_reused": 5,
+  "both_branch_contracts_pass": true,
+  "merged_contract_fails": true,
+  "recorded_roots": {
+    "original": "5149b80bc40ad1816f45ba947c7b7151edfabe01dbf675f4e823042e91d54e45",
+    "branch_a": "f90d0aaf46d0756c60a1174b9f062e0b00e37f73c857196c0505a1331330dfe1",
+    "branch_b": "b0c66a1c2679a45a8595c9398cc12c02696783861778ad6690cb9306f313c54b",
+    "merged": "14ecab85b667a9ea3bc8fe6eee8a88460add381c58ffae587253d641ed137b33"
+  },
+  "example_binding": {
+    "input_root": "5149b80bc40ad1816f45ba947c7b7151edfabe01dbf675f4e823042e91d54e45",
+    "input_files": {
+      "app.py": "f8ad95056a514ac913e77ba0c4a81637917f7b214942586e0a0e55c8fed2d857",
+      "helper.py": "4ffcf4e40e6847fa178b508d564f85ec716185350c59f71da0f7d2cad11c5d98"
+    },
+    "suite_digest": "0a3f3ba4141322fcc878cc9cd7fbd522fbd6bf3f286f07ffe8ef7fd127820a7e",
+    "context_digest": "a63bbe246938867409137a7ab8aad2f5431609bf41658d0b62ce14bbadc14452",
+    "outcome": "pass"
+  },
+  "limitations": [
+    "Case mix is authored; proportions are not production accuracy or savings",
+    "Declared suite/context changes are identity perturbations; no alternate runtime was executed",
+    "Input scope is explicitly supplied, not inferred or proven complete",
+    "Current means applicable evidence for the scoped tests, not complete correctness",
+    "Collector and approved tests are not OS-isolated or authenticated"
+  ]
+}
