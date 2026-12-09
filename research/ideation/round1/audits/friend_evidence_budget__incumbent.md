@@ -3,7 +3,7 @@
 *Incumbent lens, 2026-12-09. I checked README numbers against the JSONs, re-ran the audit policy at measured AUCs, attacked `tq/receipts.py` in a scratch directory, and read vendor pages.*
 
 ## 1. Verdict
-**PASS.** Every part already ships on GitHub or in this year's approval products. The role I can't copy, a neutral auditor of AI approvals, is not what this proposal sells.
+**PASS.** Every part except random re-review of approved PRs already ships on GitHub or in this year's approval products, and that part is a sprint. The role I can't copy, a neutral auditor of AI approvals, is not what this proposal sells.
 
 **E4–E6 strengthen the sentinels and weaken the product.** Failure risk is local (E4: 0.63 in the same repo vs 0.45 in other repos), and E5's 4.2% lane needs only PR history that GitHub and Jellyfish already hold. E6's sentinels stop drift (2.35% vs 3.37%) but certify only 6.4% of PRs, against 29.9% in hindsight.
 
