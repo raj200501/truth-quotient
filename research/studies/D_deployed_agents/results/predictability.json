@@ -1,0 +1,106 @@
+{
+ "n_runs_with_report": 14278,
+ "base_rate": 0.5330578512396694,
+ "report": {
+  "auc_pooled": 0.4837617106137204,
+  "auc_within_task": 0.5326299743881396
+ },
+ "receipts": {
+  "auc_pooled": 0.5488857011623207,
+  "auc_within_task": 0.5765067279494263
+ },
+ "report+receipts": {
+  "auc_pooled": 0.5419359205472916,
+  "auc_within_task": 0.5691172032776991
+ },
+ "assure_nd_only": {
+  "auc_pooled": 0.5143469570707511,
+  "auc_within_task": 0.502313578928635
+ },
+ "by_scaffold": {
+  "claude-code": {
+   "report": {
+    "auc_pooled": 0.43504718180781743,
+    "auc_within_task": 0.47585724282715186
+   },
+   "receipts": {
+    "auc_pooled": 0.5444149192735055,
+    "auc_within_task": 0.49370188943317006
+   },
+   "report+receipts": {
+    "auc_pooled": 0.5346381777999947,
+    "auc_within_task": 0.5143456962911127
+   }
+  },
+  "codex": {
+   "report": {
+    "auc_pooled": 0.4455081951626979,
+    "auc_within_task": 0.599290780141844
+   },
+   "receipts": {
+    "auc_pooled": 0.5472983297283898,
+    "auc_within_task": 0.5
+   },
+   "report+receipts": {
+    "auc_pooled": 0.509617898629216,
+    "auc_within_task": 0.49645390070921985
+   }
+  },
+  "cursor": {
+   "report": {
+    "auc_pooled": 0.5300634261964636,
+    "auc_within_task": 0.5609375
+   },
+   "receipts": {
+    "auc_pooled": 0.580357904965759,
+    "auc_within_task": 0.496875
+   },
+   "report+receipts": {
+    "auc_pooled": 0.5773802879785691,
+    "auc_within_task": 0.5
+   }
+  },
+  "junie": {
+   "report": {
+    "auc_pooled": 0.45783618973366563,
+    "auc_within_task": 0.5536912751677853
+   },
+   "receipts": {
+    "auc_pooled": 0.4873306695253874,
+    "auc_within_task": 0.5201342281879194
+   },
+   "report+receipts": {
+    "auc_pooled": 0.47134086067913183,
+    "auc_within_task": 0.5704697986577181
+   }
+  },
+  "swelike": {
+   "report": {
+    "auc_pooled": 0.5478251820471478,
+    "auc_within_task": 0.5392817059483727
+   },
+   "receipts": {
+    "auc_pooled": 0.5841113148493566,
+    "auc_within_task": 0.5701969186817671
+   },
+   "report+receipts": {
+    "auc_pooled": 0.5989438103969734,
+    "auc_within_task": 0.5982042648709316
+   }
+  },
+  "swelike-py": {
+   "report": {
+    "auc_pooled": 0.46189259686253675,
+    "auc_within_task": 0.5288558753739813
+   },
+   "receipts": {
+    "auc_pooled": 0.5199107352413965,
+    "auc_within_task": 0.588796038378211
+   },
+   "report+receipts": {
+    "auc_pooled": 0.5091478538372325,
+    "auc_within_task": 0.5888269885484371
+   }
+  }
+ }
+}
