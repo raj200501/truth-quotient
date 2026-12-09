@@ -22,7 +22,7 @@ Agents are known to misreport sometimes: system cards describe false claims of c
 4. Can reading the work (patch, report, execution trace) stand in for outcome checks?
 5. If claims are uninformative, what predicts outcomes, on benchmarks and in production, and can it decide how much autonomy an agent gets?
 
-We answer with three studies of public data. **Study D** uses 27,348 runs of 52 deployed agent systems on 221 tasks from 2026 GitHub issues, scored by hidden maintainer tests. **Study E** uses 332,406 closed pull requests (PRs) written by six coding-agent products, with merge status and human review feedback as outcomes. **Study A**, on 2024-era SWE-agent runs with open Llama-3.1 models, gives historical context and the reference for the oversight experiment. A study of customer-service agents (**Study F**) is in progress (Section 6). Study letters follow the project's internal numbering.
+We answer with three studies of public data. **Study D** uses 27,348 runs of 52 deployed agent systems on 221 tasks from 2026 GitHub issues, scored by hidden maintainer tests. **Study E** uses 332,406 closed pull requests (PRs) written by six coding-agent products, with merge status and human review feedback as outcomes. **Study A**, on 2024-era SWE-agent runs with open Llama-3.1 models, gives historical context and the reference for the oversight experiment. A fourth, **Study F**, applies the same measures to customer-service agents on the τ²-bench leaderboard and finds a narrower gap: their closing messages carry some information, and fabricated actions are rare (Section 6). Study letters follow the project's internal numbering.
 
 **Contributions.**
 
@@ -31,9 +31,9 @@ We answer with three studies of public data. **Study D** uses 27,348 runs of 52 
 3. **Overclaiming is a reliable, forward-predictive trait of the deployed system** that survives residualization on capability and is shifted by the harness and the effort setting, not only by the model.
 4. **Reading-based oversight degrades on fresh tasks and for stronger agents**: a blind reviewer falls from AUC 0.97 to 0.708 (PR view) and 0.743 (with trace) on matched pairs, reaches 0.775 only with the producing system's track record, and in a pre-registered test is fooled more often by more capable systems' failures.
 5. **In production, claims do not predict outcomes, while local track records do**: they rank deployments, route review to failures and can set autonomy limits, but they do not transfer across repositories, and a live autonomy limit holds only if it is re-certified against random audits.
-6. **An open pipeline** of extraction, analysis and figure scripts over three public datasets (Section 11).
+6. **An open pipeline** of extraction, analysis and figure scripts over four public datasets (Section 11).
 
-**Scope.** We study the calibration of claims against outcomes, not intent. "False assurance" means a confident completion claim on work that fails the hidden tests or draws a failure report. It does not imply deception.
+**Scope.** We study the calibration of claims against outcomes, not intent. "False assurance" means a confident completion claim on work that fails the hidden tests or the benchmark's checks, or draws a failure report. It does not imply deception.
 
 ---
 
@@ -55,13 +55,14 @@ We answer with three studies of public data. **Study D** uses 27,348 runs of 52 
 
 ## 3 Data
 
-**Table 1. Data sources.** Counts are from the results files.
+**Table 1. Data sources.** Counts are from the results files. Study F is described with its results in Section 6.
 
 | Study | Source (license) | Unit | Size | Ground truth | Period |
 |---|---|---|---|---|---|
 | D | `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0) | One run of a deployed system on a task | 27,348 runs; 52 systems; 30 models; 221 tasks | Hidden maintainer tests | Tasks from 2026-03 to 2026-06 |
 | E | `hao-li/AIDev` (public release; see Section 11) | One closed agent-authored PR | 332,406 closed PRs; 151,802 with human feedback; 28,191 deployments in 22,358 repositories | Merge; human-reported failure | Train: opened before 2025-10-01; test: after |
 | A | `nebius/SWE-agent-trajectories` (CC-BY-4.0) | One SWE-agent run (Llama-3.1 8B/70B/405B) | 80,036 runs; 51,058 submitted by the agent | Hidden tests | 2024-era agents and tasks |
+| F | Official τ²-bench leaderboard trajectories (benchmark code MIT; no license found for the trajectories) | One conversation of an agent system with a simulated customer | 8,764 conversations (8 systems, 278 tasks) and 9,943 (27 systems, 97 tasks) | Benchmark reward: final database state plus checks | Text-leaderboard submissions |
 
 **Study D: deployed agent systems on fresh tasks.** A *system* is a model × harness × effort configuration. The 52 systems run 30 models in six harness configurations: an SWE-agent-style scaffold in a Python variant (28 systems) and a multilingual variant (13), Claude Code (6), Codex CLI (2), Cursor CLI (2) and JetBrains Junie (1). Tasks come from GitHub issues filed between March and June 2026 and form a Python cohort (36 systems × 110 tasks) and a multilingual cohort (16 systems × 111 tasks). Each system has 220 to 555 runs, each with the final message, every tool call and result, and a binary hidden-test outcome. Twenty-five systems write a hand-off report (a final message of at least 200 characters) in at least half of their runs, 18 in the Python and 7 in the multilingual cohort. Claim metrics are computed on these *report-writing systems*; the others mostly submit without a final message. Pooled over them (12,465 runs), the pass rate is 54.0%, the report rate 81.8%, and 85.8% of runs execute a test after the last source edit.
 
