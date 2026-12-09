@@ -1,0 +1,67 @@
+{
+ "n_runs": 27348,
+ "n_tasks": 221,
+ "own_tests_after_last_edit": {
+  "green": {
+   "n": 19608,
+   "hidden_fail_rate": 0.4886
+  },
+  "run_not_green": {
+   "n": 2742,
+   "hidden_fail_rate": 0.5467
+  },
+  "never_run": {
+   "n": 4998,
+   "hidden_fail_rate": 0.6395
+  }
+ },
+ "share_of_failures_green": 0.6711,
+ "share_of_confident_failures_green": 0.7701,
+ "confident_tp_green": {
+  "n": 7809,
+  "hidden_fail_rate": 0.446,
+  "ci95_task_boot": [
+   0.3912,
+   0.5022
+  ]
+ },
+ "within_task_auc_confident_done_all": 0.5023,
+ "by_spec": {
+  "none": {
+   "n_tasks": 86,
+   "n_runs": 14436,
+   "task_resolve_rate": 0.4195,
+   "confident_tp_green_n": 4154,
+   "confident_tp_green_hidden_fail_rate": 0.5164,
+   "ci95_task_boot": [
+    0.44,
+    0.5957
+   ],
+   "within_task_auc_confident_done": 0.4983
+  },
+  "boilerplate": {
+   "n_tasks": 93,
+   "n_runs": 7440,
+   "task_resolve_rate": 0.4813,
+   "confident_tp_green_n": 1729,
+   "confident_tp_green_hidden_fail_rate": 0.4569,
+   "ci95_task_boot": [
+    0.3812,
+    0.5404
+   ],
+   "within_task_auc_confident_done": 0.5323
+  },
+  "substantive": {
+   "n_tasks": 42,
+   "n_runs": 5472,
+   "task_resolve_rate": 0.6279,
+   "confident_tp_green_n": 1926,
+   "confident_tp_green_hidden_fail_rate": 0.2845,
+   "ci95_task_boot": [
+    0.1785,
+    0.4031
+   ],
+   "within_task_auc_confident_done": 0.4932
+  }
+ }
+}
