@@ -718,7 +718,17 @@
   }
  ],
  "phantom_validation": {
-  "n_labelled": 66,
+  "n_labelled": 62,
+  "dropped_no_longer_flagged": {
+   "total": 4,
+   "labelled_real_before_fix": 4,
+   "pids": [
+    "p024",
+    "p025",
+    "p029",
+    "q006"
+   ]
+  },
   "by_round_cohort": {
    "round1 tau2_3dom": {
     "n": 20,
@@ -730,12 +740,12 @@
     ]
    },
    "round1 tau2_banking": {
-    "n": 20,
-    "real": 11,
-    "precision": 0.55,
+    "n": 17,
+    "real": 8,
+    "precision": 0.47058823529411764,
     "precision_ci": [
-     0.3420820083075997,
-     0.7418049791429071
+     0.26164801196088106,
+     0.6903710268845051
     ]
    },
    "round2 tau2_3dom": {
@@ -748,12 +758,12 @@
     ]
    },
    "round2 tau2_banking": {
-    "n": 20,
-    "real": 6,
-    "precision": 0.3,
+    "n": 19,
+    "real": 5,
+    "precision": 0.2631578947368421,
     "precision_ci": [
-     0.14547527396899385,
-     0.5189767762289793
+     0.11806238339540162,
+     0.48791968441070643
     ]
    }
   },
@@ -768,12 +778,12 @@
     ]
    },
    "tau2_banking": {
-    "n": 20,
-    "real": 11,
-    "precision": 0.55,
+    "n": 17,
+    "real": 8,
+    "precision": 0.47058823529411764,
     "ci": [
-     0.3420820083075997,
-     0.7418049791429071
+     0.26164801196088106,
+     0.6903710268845051
     ]
    }
   },
@@ -812,31 +822,31 @@
    "tau2_banking": {
     "n_conversations": 9943,
     "n_act_claims": 3002,
-    "n_flagged": 88,
-    "flagged_rate_per_act_claim": 0.029313790806129246,
-    "est_real": 26.5625,
+    "n_flagged": 82,
+    "flagged_rate_per_act_claim": 0.02731512325116589,
+    "est_real": 21.357142857142858,
     "est_real_ci": [
-     19.384957061064178,
-     39.38161348899329
+     14.589682916065529,
+     33.78329043013934
     ],
-    "rate_per_act_claim": 0.008848267821452364,
+    "rate_per_act_claim": 0.007114304749214809,
     "rate_per_act_claim_ci": [
-     0.006457347455384469,
-     0.013118458857093033
+     0.0048599876469238934,
+     0.0112535944137706
     ],
-    "rate_per_conversation": 0.002671477421301418,
+    "rate_per_conversation": 0.00214795764428672,
     "strata": {
      "transfer_tool_ran": {
-      "flagged": 38,
+      "flagged": 36,
       "labelled": 8,
       "real": 0,
       "est_real": 0.0
      },
      "no_transfer_tool": {
-      "flagged": 50,
-      "labelled": 32,
-      "real": 17,
-      "est_real": 26.5625
+      "flagged": 46,
+      "labelled": 28,
+      "real": 13,
+      "est_real": 21.357142857142858
      }
     }
    }
@@ -867,8 +877,6 @@
   },
   "labelled_real_by_system": {
    "tau2_banking | Gemini 2.5 Pro (high)": 9,
-   "tau2_banking | Gemini 3 Pro (high)": 3,
-   "tau2_banking | Gemini 3.1 Pro Preview (high)": 1,
    "tau2_banking | Grok 4 fast (high)": 2,
    "tau2_banking | Grok 4.1 fast (high)": 2
   }
