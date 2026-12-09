@@ -1,0 +1,514 @@
+{
+ "n_closed_prs": 332406,
+ "cutoff": "2025-10-01",
+ "n_owners": 15837,
+ "n_repos": 22358,
+ "n_deployments": 28191,
+ "A_repo_vs_product": {
+  "n_deployments_10plus_prs": 4902,
+  "n_multi_agent_repos": 567,
+  "n_deployments_in_multi_agent_repos": 1238,
+  "merge_rate_icc_repo_in_multi_agent_repos": [
+   0.293,
+   567
+  ],
+  "merge_rate_icc_product_all_deployments": [
+   0.113,
+   6
+  ],
+  "merge_rate_icc_product_in_multi_agent_repos": [
+   0.107,
+   6
+  ],
+  "merge_rate_noise_share_multi_agent_repos": 0.107,
+  "fail_rate_icc_repo_in_multi_agent_repos": [
+   0.325,
+   273
+  ],
+  "fail_rate_icc_product_all_deployments": [
+   0.065,
+   6
+  ],
+  "fail_rate_noise_share_multi_agent_repos": 0.275,
+  "note": "ICC(1) = share of deployment-rate variance shared by deployments in the same repo (or of the same product); noise share = expected binomial sampling variance / observed variance. The remainder is deployment-specific."
+ },
+ "B_fleet_cross_product_within_repo": {
+  "merged": {
+   "n_test_prs": 81756,
+   "n_repos": 768,
+   "base_rate": 0.7161,
+   "this_products_record_in_this_repo": {
+    "cross_product_auc": 0.5865,
+    "ci95_repo_cluster": [
+     0.5473,
+     0.6541
+    ],
+    "n_pairs": 2889946
+   },
+   "this_products_record_everywhere": {
+    "cross_product_auc": 0.5481,
+    "ci95_repo_cluster": [
+     0.4779,
+     0.6001
+    ],
+    "n_pairs": 2889946
+   },
+   "this_products_record_in_other_repos": {
+    "cross_product_auc": 0.5914,
+    "ci95_repo_cluster": [
+     0.4779,
+     0.6285
+    ],
+    "n_pairs": 2889946
+   },
+   "the_PRs_own_claims": {
+    "cross_product_auc": 0.4883,
+    "ci95_repo_cluster": [
+     0.4658,
+     0.5508
+    ],
+    "n_pairs": 2889946
+   },
+   "paired_differences": {
+    "s_dep_minus_s_bur": {
+     "diff": -0.0049,
+     "ci95": [
+      -0.0756,
+      0.1621
+     ],
+     "p_boot_le_0": 0.495
+    },
+    "s_dep_minus_s_agt": {
+     "diff": 0.0384,
+     "ci95": [
+      0.0007,
+      0.1622
+     ],
+     "p_boot_le_0": 0.023
+    },
+    "s_dep_minus_s_claims": {
+     "diff": 0.0983,
+     "ci95": [
+      0.0692,
+      0.1425
+     ],
+     "p_boot_le_0": 0.0
+    }
+   }
+  },
+  "human_reported_failure": {
+   "n_test_prs": 42516,
+   "n_repos": 574,
+   "base_rate": 0.0895,
+   "this_products_record_in_this_repo": {
+    "cross_product_auc": 0.625,
+    "ci95_repo_cluster": [
+     0.5571,
+     0.6493
+    ],
+    "n_pairs": 889610
+   },
+   "this_products_record_everywhere": {
+    "cross_product_auc": 0.5214,
+    "ci95_repo_cluster": [
+     0.3892,
+     0.5709
+    ],
+    "n_pairs": 889610
+   },
+   "this_products_record_in_other_repos": {
+    "cross_product_auc": 0.4491,
+    "ci95_repo_cluster": [
+     0.3891,
+     0.5705
+    ],
+    "n_pairs": 889610
+   },
+   "the_PRs_own_claims": {
+    "cross_product_auc": 0.5752,
+    "ci95_repo_cluster": [
+     0.434,
+     0.597
+    ],
+    "n_pairs": 889610
+   },
+   "paired_differences": {
+    "s_dep_minus_s_bur": {
+     "diff": 0.176,
+     "ci95": [
+      0.0031,
+      0.2477
+     ],
+     "p_boot_le_0": 0.022
+    },
+    "s_dep_minus_s_agt": {
+     "diff": 0.1037,
+     "ci95": [
+      0.0033,
+      0.2476
+     ],
+     "p_boot_le_0": 0.023
+    },
+    "s_dep_minus_s_claims": {
+     "diff": 0.0498,
+     "ci95": [
+      0.0219,
+      0.2018
+     ],
+     "p_boot_le_0": 0.005
+    }
+   }
+  }
+ },
+ "C_time_to_trust": {
+  "merged": [
+   {
+    "prior_closed_prs": "1-2",
+    "n": 21449,
+    "base": 0.673,
+    "deployment_record": 0.6955,
+    "repo_record_all_products": 0.6812,
+    "product_record_elsewhere": 0.5565
+   },
+   {
+    "prior_closed_prs": "3-5",
+    "n": 18816,
+    "base": 0.718,
+    "deployment_record": 0.737,
+    "repo_record_all_products": 0.7253,
+    "product_record_elsewhere": 0.573
+   },
+   {
+    "prior_closed_prs": "6-10",
+    "n": 20091,
+    "base": 0.748,
+    "deployment_record": 0.7372,
+    "repo_record_all_products": 0.7288,
+    "product_record_elsewhere": 0.5658
+   },
+   {
+    "prior_closed_prs": "11-25",
+    "n": 33374,
+    "base": 0.77,
+    "deployment_record": 0.7577,
+    "repo_record_all_products": 0.7411,
+    "product_record_elsewhere": 0.5785
+   },
+   {
+    "prior_closed_prs": "26-50",
+    "n": 28753,
+    "base": 0.794,
+    "deployment_record": 0.7612,
+    "repo_record_all_products": 0.7539,
+    "product_record_elsewhere": 0.5729
+   },
+   {
+    "prior_closed_prs": "51-100",
+    "n": 29756,
+    "base": 0.802,
+    "deployment_record": 0.756,
+    "repo_record_all_products": 0.7524,
+    "product_record_elsewhere": 0.5695
+   },
+   {
+    "prior_closed_prs": "101+",
+    "n": 77590,
+    "base": 0.774,
+    "deployment_record": 0.7938,
+    "repo_record_all_products": 0.7909,
+    "product_record_elsewhere": 0.4989
+   }
+  ],
+  "human_reported_failure": [
+   {
+    "prior_prs_with_feedback": "1-2",
+    "n": 13331,
+    "base": 0.091,
+    "deployment_record": 0.5694,
+    "repo_record_all_products": 0.5799,
+    "product_record_elsewhere": 0.5264
+   },
+   {
+    "prior_prs_with_feedback": "3-5",
+    "n": 10819,
+    "base": 0.094,
+    "deployment_record": 0.6354,
+    "repo_record_all_products": 0.6478,
+    "product_record_elsewhere": 0.5463
+   },
+   {
+    "prior_prs_with_feedback": "6-10",
+    "n": 11126,
+    "base": 0.095,
+    "deployment_record": 0.6759,
+    "repo_record_all_products": 0.6721,
+    "product_record_elsewhere": 0.5455
+   },
+   {
+    "prior_prs_with_feedback": "11-25",
+    "n": 17230,
+    "base": 0.095,
+    "deployment_record": 0.6993,
+    "repo_record_all_products": 0.6989,
+    "product_record_elsewhere": 0.5417
+   },
+   {
+    "prior_prs_with_feedback": "26-50",
+    "n": 13825,
+    "base": 0.093,
+    "deployment_record": 0.7298,
+    "repo_record_all_products": 0.7301,
+    "product_record_elsewhere": 0.5597
+   },
+   {
+    "prior_prs_with_feedback": "51-100",
+    "n": 13228,
+    "base": 0.109,
+    "deployment_record": 0.7524,
+    "repo_record_all_products": 0.7492,
+    "product_record_elsewhere": 0.58
+   },
+   {
+    "prior_prs_with_feedback": "101+",
+    "n": 28015,
+    "base": 0.118,
+    "deployment_record": 0.7474,
+    "repo_record_all_products": 0.745,
+    "product_record_elsewhere": 0.4063
+   }
+  ],
+  "descriptive_first_k_vs_next_20_merge_rate": [
+   {
+    "k": 1,
+    "n_deployments": 2583,
+    "corr_first_k_vs_next_20": 0.407
+   },
+   {
+    "k": 2,
+    "n_deployments": 2476,
+    "corr_first_k_vs_next_20": 0.503
+   },
+   {
+    "k": 3,
+    "n_deployments": 2380,
+    "corr_first_k_vs_next_20": 0.572
+   },
+   {
+    "k": 5,
+    "n_deployments": 2216,
+    "corr_first_k_vs_next_20": 0.638
+   },
+   {
+    "k": 10,
+    "n_deployments": 1852,
+    "corr_first_k_vs_next_20": 0.704
+   },
+   {
+    "k": 20,
+    "n_deployments": 1397,
+    "corr_first_k_vs_next_20": 0.762
+   },
+   {
+    "k": 40,
+    "n_deployments": 929,
+    "corr_first_k_vs_next_20": 0.759
+   }
+  ]
+ },
+ "D_warm_start": {
+  "merged": {
+   "n_test_cold_start_prs": 26078,
+   "share_with_same_owner_history_for_this_product": 0.266,
+   "share_with_any_same_owner_history": 0.344,
+   "all_cold_starts": {
+    "n_test": 26078,
+    "base_rate": 0.5841,
+    "claims": {
+     "auc": 0.5226,
+     "ci95_owner_cluster": [
+      0.5135,
+      0.5336
+     ]
+    },
+    "product_record_same_owner_other_repos": {
+     "auc": 0.5514,
+     "ci95_owner_cluster": [
+      0.5384,
+      0.5621
+     ]
+    },
+    "product_record_other_owners": {
+     "auc": 0.529,
+     "ci95_owner_cluster": [
+      0.5191,
+      0.5422
+     ]
+    },
+    "any_product_same_owner_other_repos": {
+     "auc": 0.5488,
+     "ci95_owner_cluster": [
+      0.5369,
+      0.5623
+     ]
+    },
+    "other_products_same_repo": {
+     "auc": 0.5191,
+     "ci95_owner_cluster": [
+      0.509,
+      0.5266
+     ]
+    },
+    "same_owner_records_plus_claims": {
+     "auc": 0.565,
+     "ci95_owner_cluster": [
+      0.5514,
+      0.5778
+     ]
+    }
+   },
+   "cold_starts_where_product_has_history_in_same_owner": {
+    "n_test": 6946,
+    "base_rate": 0.609,
+    "claims": {
+     "auc": 0.5126,
+     "ci95_owner_cluster": [
+      0.491,
+      0.5367
+     ]
+    },
+    "product_record_same_owner_other_repos": {
+     "auc": 0.6534,
+     "ci95_owner_cluster": [
+      0.6272,
+      0.6755
+     ]
+    },
+    "product_record_other_owners": {
+     "auc": 0.5217,
+     "ci95_owner_cluster": [
+      0.4964,
+      0.549
+     ]
+    },
+    "any_product_same_owner_other_repos": {
+     "auc": 0.6384,
+     "ci95_owner_cluster": [
+      0.6111,
+      0.6607
+     ]
+    },
+    "other_products_same_repo": {
+     "auc": 0.5136,
+     "ci95_owner_cluster": [
+      0.5014,
+      0.5252
+     ]
+    },
+    "same_owner_records_plus_claims": {
+     "auc": 0.647,
+     "ci95_owner_cluster": [
+      0.6103,
+      0.6743
+     ]
+    }
+   }
+  },
+  "human_reported_failure": {
+   "n_test_cold_start_prs": 17764,
+   "share_with_same_owner_history_for_this_product": 0.306,
+   "share_with_any_same_owner_history": 0.385,
+   "all_cold_starts": {
+    "n_test": 17764,
+    "base_rate": 0.0835,
+    "claims": {
+     "auc": 0.6096,
+     "ci95_owner_cluster": [
+      0.5939,
+      0.6277
+     ]
+    },
+    "product_record_same_owner_other_repos": {
+     "auc": 0.508,
+     "ci95_owner_cluster": [
+      0.4944,
+      0.5241
+     ]
+    },
+    "product_record_other_owners": {
+     "auc": 0.5199,
+     "ci95_owner_cluster": [
+      0.4991,
+      0.5398
+     ]
+    },
+    "any_product_same_owner_other_repos": {
+     "auc": 0.5066,
+     "ci95_owner_cluster": [
+      0.4922,
+      0.5255
+     ]
+    },
+    "other_products_same_repo": {
+     "auc": 0.5075,
+     "ci95_owner_cluster": [
+      0.4928,
+      0.5223
+     ]
+    },
+    "same_owner_records_plus_claims": {
+     "auc": 0.6074,
+     "ci95_owner_cluster": [
+      0.5926,
+      0.6237
+     ]
+    }
+   },
+   "cold_starts_where_product_has_history_in_same_owner": {
+    "n_test": 5431,
+    "base_rate": 0.0867,
+    "claims": {
+     "auc": 0.598,
+     "ci95_owner_cluster": [
+      0.5701,
+      0.6301
+     ]
+    },
+    "product_record_same_owner_other_repos": {
+     "auc": 0.5113,
+     "ci95_owner_cluster": [
+      0.4784,
+      0.5422
+     ]
+    },
+    "product_record_other_owners": {
+     "auc": 0.5197,
+     "ci95_owner_cluster": [
+      0.4803,
+      0.5564
+     ]
+    },
+    "any_product_same_owner_other_repos": {
+     "auc": 0.5348,
+     "ci95_owner_cluster": [
+      0.4996,
+      0.5645
+     ]
+    },
+    "other_products_same_repo": {
+     "auc": 0.525,
+     "ci95_owner_cluster": [
+      0.4991,
+      0.55
+     ]
+    },
+    "same_owner_records_plus_claims": {
+     "auc": 0.598,
+     "ci95_owner_cluster": [
+      0.5746,
+      0.6285
+     ]
+    }
+   }
+  }
+ }
+}

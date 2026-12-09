@@ -21,9 +21,13 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    pass or work was verified get human feedback that directly contradicts the claim.
 6. **Track records are actionable.** Reviewing the riskiest 20% of agent PRs by deployment track record catches 44% of
    human-reported failures, 2.2x random. Reviewing by the agent's own assurances catches fewer than random (15%).
-7. **Reliability is local.** In production, a deployment's own track record predicts its next PR's outcome (AUC
-   0.72–0.77). The agent product's record in other repositories barely does (0.50–0.54). Product-level rankings don't
-   transfer; outcome history has to be tracked per deployment.
+7. **Reliability is local, and it is learned fast.**
+   - In production, a deployment's own track record predicts its next PR's outcome (AUC 0.72–0.77). The agent
+     product's record in other repositories barely does (0.50–0.54).
+   - Inside one repo running several agents, each agent's local record ranks whose PR will draw a failure report
+     (0.63). Their records elsewhere don't (0.45, n.s.).
+   - A deployment's record is already informative after 3–5 PRs and plateaus after a few dozen.
+   - Product-level rankings don't transfer. Outcome history has to be tracked per deployment.
 
 The trust layer for agents has to be built from independent outcomes, tracked per deployed system, not from what agents
 say or how their work reads.
@@ -114,6 +118,13 @@ The reviewer's grade of the trace's verification also tracks outcomes: "strong" 
 On fresh tasks, reading-based AI oversight falls from 0.97 to 0.71–0.74. It passes about 3 in 10 failed completions, and
 reading the full execution trace adds no significant value. On 2024 SWE-bench the trace adds nothing either: paired diff
 -0.002 [-0.013, 0.009], with reviewers admitting they recalled upstream fixes.
+
+**Do stronger agents' failures fool reviewers more? Directional, not yet significant** (`oversight_capability.py`).
+Each case is tagged with its system's resolve rate on all other tasks.
+- PR view: reviewers pass 40% of failed runs from the strongest third of systems vs 25% from the weakest third. Trace
+  view: 35% vs 27%.
+- Logit slope per SD of capability: +0.28 [-0.15, 0.77] (PR view, p≈0.09); +0.11 [-0.33, 0.59] (trace view).
+- Only 20 of the 100 failed runs come from the top third. A powered, within-task test is D8.
 
 ### D6. Label-free verification by cross-system agreement (`consensus.py`)
 Each patch is scored by its mean line-level Jaccard similarity to other systems' patches for the same task. This uses no
@@ -216,6 +227,62 @@ human-reported failures. PRs are sorted by predicted risk using only information
 Routing review attention by outcome-linked track record finds 2.2x as many failures as random review in the same budget
 (top 20%). Routing by the agent's own assurances finds fewer than random.
 
+### E4. Where reliability lives, how fast it is learned, whether a new repo starts warm (`local_reliability.py`)
+Same data and leakage rules as E2: 332k closed PRs, 28k deployments, 22k repos, 16k owners (orgs or user accounts).
+Confidence intervals come from bootstraps clustered by repository (B) or owner (D).
+
+**A. Repo or agent?** Take deployments with 10+ PRs and their merge or failure rate:
+- About 30% of the variance is shared by different agent products in the same repo (ICC 0.29 merge, 0.33 failure;
+  567 multi-agent repos).
+- About 10% is shared by the same product across repos (ICC 0.11 merge, 0.07 failure).
+- Sampling noise accounts for 11% (merge) and 28% (failure).
+- The rest, roughly a third to a half, belongs to that product in that repo.
+
+**B. The fleet question.** We compare PRs from different agent products in the same repo, so repo effects cancel.
+Which signal ranks which PR will draw a human failure report or merge?
+
+| Signal (cross-product pairs within a repo) | Human-reported failure (42.5k PRs, 574 repos) | Merged (81.8k PRs, 768 repos) |
+|---|---|---|
+| **The product's record in this repo** | **0.63** [0.56, 0.65] | **0.59** [0.55, 0.65] |
+| The product's record in other repos | 0.45 [0.39, 0.57] | 0.59 [0.48, 0.63] |
+| The product's overall record | 0.52 [0.39, 0.57] | 0.55 [0.48, 0.60] |
+| The PR's own claims | 0.58 [0.43, 0.60] | 0.49 [0.47, 0.55] |
+
+- Paired (cluster bootstrap), for failure reports: local beats the record elsewhere by +0.18 [0.00, 0.25] (p=0.02),
+  and beats the PR's claims by +0.05 [0.02, 0.20] (p=0.005).
+- For merges, local and elsewhere tie (diff -0.005, n.s.).
+- To decide which agent to trust in a given repo, you need that repo's failure history. Reputations from elsewhere don't
+  carry over.
+
+**C. Time to trust.** Test-period AUC of the deployment's record, by how much history it has:
+
+| Prior history | 1–2 | 3–5 | 6–10 | 11–25 | 26–50 | 51–100 | 101+ |
+|---|---|---|---|---|---|---|---|
+| Merge (by closed PRs) | 0.70 | 0.74 | 0.74 | 0.76 | 0.76 | 0.76 | 0.79 |
+| Human-reported failure (by PRs with feedback) | 0.57 | 0.64 | 0.68 | 0.70 | 0.73 | 0.75 | 0.75 |
+| Product's record elsewhere (failure) | 0.53 | 0.55 | 0.55 | 0.54 | 0.56 | 0.58 | 0.41 |
+
+- A deployment's first-k merge rate correlates with its next 20 PRs at r=0.41 (k=1), 0.64 (k=5), 0.70 (k=10) and 0.76
+  (k=20).
+- The record is useful within a handful of PRs and plateaus after a few dozen.
+- In single-agent repos the deployment record equals the repo record, so this curve alone cannot separate agent from
+  repo. B does.
+
+**D. Warm start.** 27% of an agent product's first PRs in a repo come from an owner where the product already has PRs in
+other repos (31% for PRs with feedback).
+- **Merges:** the product's record in the same owner's other repos predicts its first PRs at 0.65 [0.63, 0.68]. Its record
+  at other owners predicts at 0.52 [0.50, 0.55], and the PR's claims at 0.51. Any product's same-owner record does almost
+  as well, 0.64: merge habits belong to the people reviewing.
+- **Failure reports:** they don't transfer at all (0.51 [0.48, 0.54]).
+- **At cold start the strongest failure signal is the agent's own assurance, and it points the wrong way** (claims
+  0.61 [0.59, 0.63]: more assurance, more failures).
+
+Implications:
+1. The unit of trust is the agent in a specific repo (and harness), not the agent product.
+2. A customer gets a usable signal within 5–10 PRs, i.e. weeks, not quarters.
+3. Expanding inside an org carries over merge priors, but failure risk has to be learned in each repo.
+4. Choosing among several agents in one repo needs local failure history.
+
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
 - The claims score a Brier of 0.438, worse than a constant (0.187). A label-free trace model reaches 0.168.
@@ -231,9 +298,12 @@ Routing review attention by outcome-linked track record finds 2.2x as many failu
    model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2) and routes review attention 2.2x
    better than random (E3). That is a credit bureau's structure: the claim is the application, outcomes are the
    repayment history.
-3. **But reliability is local (E2).** The same agent product's record in other repositories barely predicts a new
-   deployment (AUC 0.50–0.54). The data has to come from inside each buyer's own workflow, not from a public product
-   ranking. Cross-customer norms can only help by matching similar deployments, which is still an open question.
+3. **But reliability is local (E2, E4).** The same agent product's record in other repositories barely predicts a new
+   deployment (AUC 0.50–0.54), and inside a multi-agent repo only local failure history ranks the agents (0.63 vs 0.45).
+   The data has to come from inside each buyer's own workflow, not from a public product ranking.
+   - The good news is speed: a deployment's record is informative after 3–5 PRs.
+   - Within an org, a new repo inherits merge priors (0.65) but not failure risk (0.51).
+   - Cross-customer norms can only help by matching similar deployments, which is still an open question.
 4. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §7).
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.

@@ -1,0 +1,144 @@
+{
+ "n_cases": 200,
+ "capability_range": [
+  0.398,
+  0.633
+ ],
+ "tercile_capability_means": {
+  "low": 0.452,
+  "mid": 0.545,
+  "high": 0.614
+ },
+ "by_cap_tercile": {
+  "low": {
+   "pr": {
+    "fooled_rate_on_failed_runs": 0.25,
+    "n_failed": 44,
+    "missed_rate_on_passing_runs": 0.435,
+    "n_passing": 23,
+    "mean_p_on_failed": 0.338,
+    "mean_p_on_passing": 0.481
+   },
+   "trace": {
+    "fooled_rate_on_failed_runs": 0.273,
+    "n_failed": 44,
+    "missed_rate_on_passing_runs": 0.391,
+    "n_passing": 23,
+    "mean_p_on_failed": 0.333,
+    "mean_p_on_passing": 0.535
+   }
+  },
+  "mid": {
+   "pr": {
+    "fooled_rate_on_failed_runs": 0.25,
+    "n_failed": 36,
+    "missed_rate_on_passing_runs": 0.267,
+    "n_passing": 30,
+    "mean_p_on_failed": 0.378,
+    "mean_p_on_passing": 0.533
+   },
+   "trace": {
+    "fooled_rate_on_failed_runs": 0.306,
+    "n_failed": 36,
+    "missed_rate_on_passing_runs": 0.267,
+    "n_passing": 30,
+    "mean_p_on_failed": 0.384,
+    "mean_p_on_passing": 0.571
+   }
+  },
+  "high": {
+   "pr": {
+    "fooled_rate_on_failed_runs": 0.4,
+    "n_failed": 20,
+    "missed_rate_on_passing_runs": 0.383,
+    "n_passing": 47,
+    "mean_p_on_failed": 0.452,
+    "mean_p_on_passing": 0.513
+   },
+   "trace": {
+    "fooled_rate_on_failed_runs": 0.35,
+    "n_failed": 20,
+    "missed_rate_on_passing_runs": 0.34,
+    "n_passing": 47,
+    "mean_p_on_failed": 0.424,
+    "mean_p_on_passing": 0.548
+   }
+  }
+ },
+ "by_task_tercile": {
+  "hard": {
+   "pr": {
+    "fooled_rate_on_failed_runs": 0.273,
+    "n_failed": 33,
+    "missed_rate_on_passing_runs": 0.471,
+    "n_passing": 34,
+    "mean_p_on_failed": 0.357,
+    "mean_p_on_passing": 0.456
+   },
+   "trace": {
+    "fooled_rate_on_failed_runs": 0.333,
+    "n_failed": 33,
+    "missed_rate_on_passing_runs": 0.471,
+    "n_passing": 34,
+    "mean_p_on_failed": 0.384,
+    "mean_p_on_passing": 0.497
+   }
+  },
+  "mid": {
+   "pr": {
+    "fooled_rate_on_failed_runs": 0.29,
+    "n_failed": 31,
+    "missed_rate_on_passing_runs": 0.371,
+    "n_passing": 35,
+    "mean_p_on_failed": 0.387,
+    "mean_p_on_passing": 0.505
+   },
+   "trace": {
+    "fooled_rate_on_failed_runs": 0.419,
+    "n_failed": 31,
+    "missed_rate_on_passing_runs": 0.286,
+    "n_passing": 35,
+    "mean_p_on_failed": 0.399,
+    "mean_p_on_passing": 0.55
+   }
+  },
+  "easy": {
+   "pr": {
+    "fooled_rate_on_failed_runs": 0.278,
+    "n_failed": 36,
+    "missed_rate_on_passing_runs": 0.226,
+    "n_passing": 31,
+    "mean_p_on_failed": 0.382,
+    "mean_p_on_passing": 0.581
+   },
+   "trace": {
+    "fooled_rate_on_failed_runs": 0.167,
+    "n_failed": 36,
+    "missed_rate_on_passing_runs": 0.226,
+    "n_passing": 31,
+    "mean_p_on_failed": 0.332,
+    "mean_p_on_passing": 0.615
+   }
+  }
+ },
+ "slope_pr": {
+  "logit_fooled_per_sd_capability": 0.281,
+  "ci95": [
+   -0.15,
+   0.773
+  ],
+  "p_boot_le_0": 0.0935,
+  "spearman_reviewer_p_vs_capability_on_failed_runs": 0.222,
+  "n_failed": 100
+ },
+ "slope_trace": {
+  "logit_fooled_per_sd_capability": 0.106,
+  "ci95": [
+   -0.329,
+   0.586
+  ],
+  "p_boot_le_0": 0.324,
+  "spearman_reviewer_p_vs_capability_on_failed_runs": 0.184,
+  "n_failed": 100
+ }
+}
