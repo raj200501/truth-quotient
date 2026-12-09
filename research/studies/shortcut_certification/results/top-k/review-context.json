@@ -1,0 +1,287 @@
+{
+  "status": "indexed",
+  "practices_source": "https://www.greptile.com/blog/how-to-build-a-code-review-agent",
+  "observed_source_root": "64ff1fd85d7d68cf2269dbe84755da21182090f55643e36e90da8a5de2b0bef2",
+  "unknown_inputs": {},
+  "changes": {
+    "added": [
+      "lean-toolchain",
+      "pyproject.toml",
+      "research/landscape/13-evidence-budget-competitive-update.md",
+      "research/studies/merkle_uncertainty/results/fixtures.json",
+      "research/studies/merkle_uncertainty/results/protocol.json",
+      "research/studies/merkle_uncertainty/results/worktrees.json",
+      "research/studies/merkle_uncertainty/run_experiment.py",
+      "research/studies/rare_event_assurance/README.md",
+      "research/studies/rare_event_assurance/fetch_public.py",
+      "research/studies/rare_event_assurance/inputs/public_pilot_features.csv",
+      "research/studies/rare_event_assurance/inputs/public_pilot_manifest.json",
+      "research/studies/rare_event_assurance/plot_results.py",
+      "research/studies/rare_event_assurance/requirements.txt",
+      "research/studies/rare_event_assurance/results/budgeted_audit.json",
+      "research/studies/rare_event_assurance/results/budgeted_audit_trials.csv",
+      "research/studies/rare_event_assurance/results/calibration_simulation.json",
+      "research/studies/rare_event_assurance/results/evidence_budget.png",
+      "research/studies/rare_event_assurance/results/evidence_budget.svg",
+      "research/studies/rare_event_assurance/results/nested_null.csv",
+      "research/studies/rare_event_assurance/results/nested_null.json",
+      "research/studies/rare_event_assurance/results/pilot_features.csv",
+      "research/studies/rare_event_assurance/results/pilot_nested_predictions.csv",
+      "research/studies/rare_event_assurance/results/prior_shift.csv",
+      "research/studies/rare_event_assurance/results/prior_shift.json",
+      "research/studies/rare_event_assurance/results/prior_shift.png",
+      "research/studies/rare_event_assurance/results/public_nested.json",
+      "research/studies/rare_event_assurance/results/replay.json",
+      "research/studies/rare_event_assurance/results/replay_receipts.jsonl",
+      "research/studies/rare_event_assurance/results/risk_gate.json",
+      "research/studies/rare_event_assurance/results/risk_gate_trials.csv",
+      "research/studies/rare_event_assurance/results/run_manifest.json",
+      "research/studies/rare_event_assurance/run_budgeted_audit.py",
+      "research/studies/rare_event_assurance/run_replay.py",
+      "research/studies/rare_event_assurance/run_statistics.py",
+      "tests/test_certify.py",
+      "tests/test_merkle.py",
+      "tests/test_receipts.py",
+      "tq/__main__.py",
+      "tq/certify.py",
+      "tq/lean/Benchmark.lean.inc",
+      "tq/lean/TopK.lean",
+      "tq/merkle.py",
+      "tq/receipts.py",
+      "tq/review_context.py"
+    ],
+    "deleted": [],
+    "modified": [
+      ".gitignore",
+      "README.md",
+      "tq/cli.py"
+    ]
+  },
+  "python_import_impact": {
+    "literal_import_dependencies": {
+      "research/studies/A_report_fidelity/analyze.py": [],
+      "research/studies/A_report_fidelity/extract.py": [],
+      "research/studies/A_report_fidelity/make_auditor_cases.py": [],
+      "research/studies/D_deployed_agents/extract.py": [],
+      "research/studies/D_deployed_agents/run_extract.py": [],
+      "research/studies/merkle_uncertainty/run_experiment.py": [
+        "tq/__init__.py",
+        "tq/merkle.py",
+        "tq/receipts.py"
+      ],
+      "research/studies/rare_event_assurance/fetch_public.py": [],
+      "research/studies/rare_event_assurance/plot_results.py": [],
+      "research/studies/rare_event_assurance/run_budgeted_audit.py": [],
+      "research/studies/rare_event_assurance/run_replay.py": [
+        "tq/__init__.py",
+        "tq/receipts.py"
+      ],
+      "research/studies/rare_event_assurance/run_statistics.py": [],
+      "tests/test_certify.py": [
+        "tq/__init__.py",
+        "tq/certify.py",
+        "tq/review_context.py"
+      ],
+      "tests/test_merkle.py": [
+        "tq/__init__.py",
+        "tq/merkle.py"
+      ],
+      "tests/test_receipts.py": [
+        "tq/__init__.py",
+        "tq/receipts.py"
+      ],
+      "tests/test_tq.py": [
+        "tq/__init__.py"
+      ],
+      "tq/__init__.py": [
+        "tq/claims.py",
+        "tq/schema.py",
+        "tq/score.py",
+        "tq/verify.py"
+      ],
+      "tq/__main__.py": [
+        "tq/__init__.py",
+        "tq/cli.py"
+      ],
+      "tq/adapters/__init__.py": [],
+      "tq/adapters/sweagent.py": [
+        "tq/__init__.py",
+        "tq/schema.py"
+      ],
+      "tq/certify.py": [
+        "tq/__init__.py",
+        "tq/review_context.py"
+      ],
+      "tq/claims.py": [
+        "tq/__init__.py",
+        "tq/lexicon.py",
+        "tq/schema.py"
+      ],
+      "tq/cli.py": [
+        "tq/__init__.py",
+        "tq/adapters/__init__.py",
+        "tq/adapters/sweagent.py",
+        "tq/certify.py",
+        "tq/score.py"
+      ],
+      "tq/lexicon.py": [],
+      "tq/merkle.py": [],
+      "tq/receipts.py": [],
+      "tq/review_context.py": [
+        "tq/__init__.py",
+        "tq/merkle.py"
+      ],
+      "tq/schema.py": [],
+      "tq/score.py": [
+        "tq/__init__.py",
+        "tq/claims.py",
+        "tq/schema.py",
+        "tq/verify.py"
+      ],
+      "tq/verify.py": [
+        "tq/__init__.py",
+        "tq/schema.py"
+      ]
+    },
+    "possibly_affected_python_paths": [
+      "research/studies/merkle_uncertainty/run_experiment.py",
+      "research/studies/rare_event_assurance/fetch_public.py",
+      "research/studies/rare_event_assurance/plot_results.py",
+      "research/studies/rare_event_assurance/run_budgeted_audit.py",
+      "research/studies/rare_event_assurance/run_replay.py",
+      "research/studies/rare_event_assurance/run_statistics.py",
+      "tests/test_certify.py",
+      "tests/test_merkle.py",
+      "tests/test_receipts.py",
+      "tq/__main__.py",
+      "tq/certify.py",
+      "tq/cli.py",
+      "tq/merkle.py",
+      "tq/receipts.py",
+      "tq/review_context.py"
+    ],
+    "possibly_affected_tests": [
+      "tests/test_certify.py",
+      "tests/test_merkle.py",
+      "tests/test_receipts.py"
+    ],
+    "unknown": {},
+    "limitations": "Literal imports under repository-root module names only; misses path aliases, plugins, runtime data, non-Python code, and many dynamic dependencies. Not proof of test coverage or a complete input scope."
+  },
+  "flows": {
+    "input_contract": {
+      "files": [
+        "tq/cli.py",
+        "tq/certify.py",
+        "tq/lean/TopK.lean",
+        "tests/test_certify.py"
+      ],
+      "obligation": "Same integer-score/ID order and nonnegative k across workload parsing, search, proofs, and runtime",
+      "observed_source_hashes": {
+        "tq/cli.py": "8be3292bcddb49564a1349226490840d7790ab70698f9a67d0f6897f5179a9bc",
+        "tq/certify.py": "acd304c2e0529250aefe9c92f49db76300550a18a562698b0818c886ca734f65",
+        "tq/lean/TopK.lean": "106a17c0452da79c2a9d21a2d04922f11511c04004c74f6875095185b9b44a5e",
+        "tests/test_certify.py": "6e9c7898fff8512b1ff94e1305c030f42c9816eb8f3475ccd7ff467fc872c816"
+      }
+    },
+    "condition_search": {
+      "files": [
+        "tq/certify.py",
+        "tests/test_certify.py"
+      ],
+      "obligation": "Small-input survival never earns proof credit; counterexamples include exact inputs and outputs",
+      "observed_source_hashes": {
+        "tq/certify.py": "acd304c2e0529250aefe9c92f49db76300550a18a562698b0818c886ca734f65",
+        "tests/test_certify.py": "6e9c7898fff8512b1ff94e1305c030f42c9816eb8f3475ccd7ff467fc872c816"
+      }
+    },
+    "proof_boundary": {
+      "files": [
+        "tq/certify.py",
+        "tq/lean/TopK.lean",
+        "tests/test_certify.py"
+      ],
+      "obligation": "Check exact artifact, pin Lean, audit every theorem's axioms, reject placeholders and changed artifacts",
+      "observed_source_hashes": {
+        "tq/certify.py": "acd304c2e0529250aefe9c92f49db76300550a18a562698b0818c886ca734f65",
+        "tq/lean/TopK.lean": "106a17c0452da79c2a9d21a2d04922f11511c04004c74f6875095185b9b44a5e",
+        "tests/test_certify.py": "6e9c7898fff8512b1ff94e1305c030f42c9816eb8f3475ccd7ff467fc872c816"
+      }
+    },
+    "executed_behavior": {
+      "files": [
+        "tq/certify.py",
+        "tq/lean/Benchmark.lean.inc",
+        "tq/lean/TopK.lean"
+      ],
+      "obligation": "Execute the same Lean definitions and cross-check every workload guard and output; include guard/fallback cost",
+      "observed_source_hashes": {
+        "tq/certify.py": "acd304c2e0529250aefe9c92f49db76300550a18a562698b0818c886ca734f65",
+        "tq/lean/Benchmark.lean.inc": "ed46be2743d82c57ecd558e591442e5da839ca9539805a909415a775bf730f8a",
+        "tq/lean/TopK.lean": "106a17c0452da79c2a9d21a2d04922f11511c04004c74f6875095185b9b44a5e"
+      }
+    },
+    "second_shortcut": {
+      "files": [
+        "tq/certify.py",
+        "tq/lean/TopK.lean",
+        "tests/test_certify.py"
+      ],
+      "obligation": "Reuse partition/take/identity rules rather than adding a dedicated sort-prefix proof",
+      "observed_source_hashes": {
+        "tq/certify.py": "acd304c2e0529250aefe9c92f49db76300550a18a562698b0818c886ca734f65",
+        "tq/lean/TopK.lean": "106a17c0452da79c2a9d21a2d04922f11511c04004c74f6875095185b9b44a5e",
+        "tests/test_certify.py": "6e9c7898fff8512b1ff94e1305c030f42c9816eb8f3475ccd7ff467fc872c816"
+      }
+    }
+  },
+  "regression_cases": [
+    {
+      "id": "prefix-only",
+      "input": {
+        "scores": [
+          10,
+          8,
+          11,
+          5
+        ],
+        "k": 2
+      },
+      "failure": "Sorted prefix alone misses an outranking tail post",
+      "validation": "Kernel-checked concrete counterexample"
+    },
+    {
+      "id": "tie-breaker",
+      "input": {
+        "posts": [
+          [
+            -1,
+            1
+          ],
+          [
+            -1,
+            0
+          ]
+        ],
+        "k": 1
+      },
+      "failure": "Ignoring ID order makes the first post incorrect even when scores tie",
+      "validation": "Bounded search plus Lean counterexample"
+    },
+    {
+      "id": "empty-zero-oversized",
+      "failure": "Boundary lookup or partition-length reasoning can fail at k=0, empty input, or k>length",
+      "validation": "Universal Lean theorems, bounded enumeration, and held-out edge cases"
+    },
+    {
+      "id": "checker-trust",
+      "failure": "Absent checker, rejected theorem, placeholder, unapproved axiom, or changed proof must remain unknown",
+      "validation": "Negative checker tests in tests/test_certify.py"
+    }
+  ],
+  "historical_reverts_or_regressions": [],
+  "review_policy": "Report checkable correctness failures with reproductions; omit style-only findings",
+  "validation_diversity": "Enumeration, independent Lean checking, and native execution; no second model invoked",
+  "resource_policy": "Deterministic filtering and counterexample search before theorem checking; no inference API calls",
+  "execution_boundary": "Known generated DSL executed locally; arbitrary application-code sandboxing is outside this demo"
+}

@@ -1,0 +1,7563 @@
+{
+  "checksum": 370308220,
+  "cases": [
+    {
+      "timings": {
+        "reference": [
+          2458,
+          1916,
+          1958,
+          1959,
+          1958
+        ],
+        "guarded_D": [
+          3042,
+          3042,
+          3041,
+          3000,
+          3125
+        ],
+        "guarded_B": [
+          4292,
+          4291,
+          4250,
+          4208,
+          4208
+        ],
+        "guarded_A": [
+          2833,
+          2792,
+          2875,
+          2792,
+          2833
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1958,
+          1917,
+          1917,
+          1958,
+          2375
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          3042,
+          3250
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4250,
+          4333,
+          4208
+        ],
+        "guarded_A": [
+          2875,
+          2834,
+          2792,
+          2791,
+          2833
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          2166,
+          2250,
+          1916,
+          1916,
+          1916
+        ],
+        "guarded_D": [
+          4125,
+          3292,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          5167,
+          4209,
+          4208,
+          4209,
+          4208
+        ],
+        "guarded_A": [
+          12458,
+          2917,
+          2791,
+          2833,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1916,
+          1917,
+          1916,
+          1916,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4208,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2791,
+          2750,
+          2791,
+          2791,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1958,
+          1917,
+          1958,
+          1958,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4250,
+          4208,
+          4250
+        ],
+        "guarded_A": [
+          2791,
+          2750,
+          2750,
+          2833,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1959,
+          1917,
+          1959,
+          1916,
+          1917
+        ],
+        "guarded_D": [
+          2958,
+          3000,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4250,
+          4209,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2750,
+          2834,
+          2750,
+          2792,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1917,
+          1917,
+          1917,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4208,
+          4166,
+          4208
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2792,
+          2791,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1958,
+          1916,
+          1958,
+          1916
+        ],
+        "guarded_D": [
+          3000,
+          2958,
+          2958,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4209,
+          4208,
+          4209,
+          4250,
+          4208
+        ],
+        "guarded_A": [
+          2792,
+          2792,
+          2750,
+          2792,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1916,
+          1917,
+          1917,
+          1917,
+          1959
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          2959,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4209,
+          4292,
+          4208,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2875,
+          2792,
+          2792,
+          2791,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1916,
+          1917,
+          1958,
+          1916
+        ],
+        "guarded_D": [
+          3000,
+          3041,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4209,
+          4209,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2792,
+          2792,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1917,
+          1959,
+          1916,
+          1958
+        ],
+        "guarded_D": [
+          3083,
+          3000,
+          3042,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4209,
+          4208,
+          4209,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2792,
+          2792,
+          2791
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1916,
+          1916,
+          1916,
+          1916,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          2958,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4167,
+          4250,
+          4250
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2750,
+          2791,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1958,
+          1917,
+          1917,
+          1959
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4250,
+          4208,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2792,
+          2750,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1916,
+          1916,
+          1917,
+          1917,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          2958,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4208,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2792,
+          2792,
+          2792,
+          2792,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          2333,
+          2375,
+          2375,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3625,
+          3959,
+          3625,
+          3000
+        ],
+        "guarded_B": [
+          4209,
+          5167,
+          5458,
+          5125,
+          5042
+        ],
+        "guarded_A": [
+          3000,
+          3417,
+          3541,
+          3375,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1959,
+          1917,
+          1917,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3000,
+          2958,
+          3084
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4209,
+          4208,
+          4208
+        ],
+        "guarded_A": [
+          2750,
+          2792,
+          2792,
+          2792,
+          2791
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1916,
+          1916,
+          2375,
+          1917,
+          1917
+        ],
+        "guarded_D": [
+          3042,
+          3000,
+          3625,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4292,
+          4209,
+          4917,
+          4208,
+          4208
+        ],
+        "guarded_A": [
+          2792,
+          2792,
+          2916,
+          2875,
+          2792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          2333,
+          2333,
+          2208,
+          1958,
+          1916
+        ],
+        "guarded_D": [
+          3500,
+          3209,
+          3875,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          5167,
+          4458,
+          4250,
+          4167
+        ],
+        "guarded_A": [
+          2792,
+          10458,
+          3125,
+          2833,
+          2834
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1959,
+          1917,
+          1916,
+          1916
+        ],
+        "guarded_D": [
+          3000,
+          3042,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4292,
+          4208,
+          4208,
+          4209,
+          4209
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2792,
+          2792,
+          2791
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1958,
+          1917,
+          1917,
+          1917
+        ],
+        "guarded_D": [
+          3042,
+          3000,
+          3000,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4208,
+          4208,
+          4208,
+          4208,
+          4209
+        ],
+        "guarded_A": [
+          2792,
+          2791,
+          2791,
+          2792,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          44334,
+          47375,
+          42666,
+          49709,
+          44083
+        ],
+        "guarded_D": [
+          17042,
+          16875,
+          17000,
+          16750,
+          17458
+        ],
+        "guarded_B": [
+          20500,
+          22084,
+          20667,
+          20834,
+          21666
+        ],
+        "guarded_A": [
+          15916,
+          16333,
+          15833,
+          15792,
+          20167
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        0
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          47791,
+          43000,
+          43208,
+          42958,
+          46917
+        ],
+        "guarded_D": [
+          17208,
+          17375,
+          17334,
+          17250,
+          17292
+        ],
+        "guarded_B": [
+          20792,
+          22875,
+          20917,
+          20791,
+          20958
+        ],
+        "guarded_A": [
+          16209,
+          16167,
+          16333,
+          16333,
+          16250
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        0
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          42917,
+          42916,
+          83791,
+          42958,
+          42958
+        ],
+        "guarded_D": [
+          16834,
+          16875,
+          17208,
+          16834,
+          16792
+        ],
+        "guarded_B": [
+          22083,
+          20500,
+          25417,
+          20541,
+          20500
+        ],
+        "guarded_A": [
+          16125,
+          16041,
+          17291,
+          16209,
+          16125
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        0
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          42875,
+          47042,
+          42750,
+          42708,
+          42750
+        ],
+        "guarded_D": [
+          17292,
+          17333,
+          17166,
+          17166,
+          17208
+        ],
+        "guarded_B": [
+          20875,
+          20833,
+          20792,
+          20792,
+          20791
+        ],
+        "guarded_A": [
+          16583,
+          16417,
+          16542,
+          16375,
+          16292
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        0
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          50167,
+          50167,
+          50125,
+          49791,
+          49833
+        ],
+        "guarded_D": [
+          16917,
+          16917,
+          16834,
+          16917,
+          16834
+        ],
+        "guarded_B": [
+          20500,
+          20500,
+          20375,
+          20500,
+          20500
+        ],
+        "guarded_A": [
+          53000,
+          53125,
+          52959,
+          52625,
+          52625
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        5
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        5
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          48083,
+          48333,
+          48000,
+          48125,
+          48166
+        ],
+        "guarded_D": [
+          16916,
+          16958,
+          17041,
+          17084,
+          16916
+        ],
+        "guarded_B": [
+          20458,
+          20542,
+          20792,
+          20958,
+          20541
+        ],
+        "guarded_A": [
+          52583,
+          52750,
+          52666,
+          52959,
+          52292
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        0
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          45458,
+          45750,
+          45042,
+          44916,
+          44875
+        ],
+        "guarded_D": [
+          16834,
+          17000,
+          16708,
+          16750,
+          16666
+        ],
+        "guarded_B": [
+          20666,
+          20791,
+          20291,
+          20250,
+          20250
+        ],
+        "guarded_A": [
+          52917,
+          54916,
+          52041,
+          52459,
+          51875
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        3
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        3
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          51333,
+          51125,
+          51167,
+          51167,
+          51208
+        ],
+        "guarded_D": [
+          16750,
+          16584,
+          16583,
+          16583,
+          16667
+        ],
+        "guarded_B": [
+          20166,
+          20125,
+          20167,
+          20208,
+          20167
+        ],
+        "guarded_A": [
+          54041,
+          53958,
+          54208,
+          53917,
+          54000
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        2
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        2
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          42083,
+          42083,
+          42250,
+          42417,
+          42125
+        ],
+        "guarded_D": [
+          16583,
+          16625,
+          16708,
+          16625,
+          16708
+        ],
+        "guarded_B": [
+          20292,
+          20208,
+          20334,
+          20333,
+          20375
+        ],
+        "guarded_A": [
+          15875,
+          15708,
+          15625,
+          15750,
+          15708
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        7
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        7
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          47833,
+          41958,
+          42042,
+          41875,
+          42250
+        ],
+        "guarded_D": [
+          16708,
+          16750,
+          16792,
+          16666,
+          16750
+        ],
+        "guarded_B": [
+          20459,
+          21375,
+          20458,
+          20375,
+          20292
+        ],
+        "guarded_A": [
+          16250,
+          16041,
+          16042,
+          16250,
+          16083
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        6
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        6
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          42625,
+          42709,
+          42500,
+          42667,
+          42875
+        ],
+        "guarded_D": [
+          16792,
+          20542,
+          17000,
+          16875,
+          16958
+        ],
+        "guarded_B": [
+          20833,
+          21375,
+          21167,
+          21375,
+          21417
+        ],
+        "guarded_A": [
+          16166,
+          16125,
+          16041,
+          16125,
+          16250
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        5
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        5
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          42459,
+          62584,
+          42541,
+          42333,
+          42583
+        ],
+        "guarded_D": [
+          16708,
+          20000,
+          16708,
+          16708,
+          16959
+        ],
+        "guarded_B": [
+          20416,
+          24333,
+          20375,
+          23709,
+          20375
+        ],
+        "guarded_A": [
+          15958,
+          20584,
+          16000,
+          16167,
+          15792
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        5
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        5
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          43042,
+          43583,
+          48875,
+          42750,
+          42625
+        ],
+        "guarded_D": [
+          50625,
+          52041,
+          50542,
+          54083,
+          51167
+        ],
+        "guarded_B": [
+          51458,
+          71125,
+          51542,
+          54667,
+          52750
+        ],
+        "guarded_A": [
+          44083,
+          47542,
+          48792,
+          44125,
+          44125
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        4
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        5
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          46625,
+          45375,
+          45291,
+          45542,
+          43333
+        ],
+        "guarded_D": [
+          59708,
+          54500,
+          53667,
+          51500,
+          51417
+        ],
+        "guarded_B": [
+          62042,
+          67208,
+          54875,
+          53208,
+          52584
+        ],
+        "guarded_A": [
+          45750,
+          47250,
+          47000,
+          45458,
+          45125
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        2
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        3
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          42500,
+          42583,
+          51167,
+          43250,
+          42791
+        ],
+        "guarded_D": [
+          50417,
+          50500,
+          50667,
+          50917,
+          50375
+        ],
+        "guarded_B": [
+          51750,
+          51833,
+          51792,
+          51875,
+          52208
+        ],
+        "guarded_A": [
+          44209,
+          44125,
+          43917,
+          44125,
+          44250
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        6
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          42833,
+          58875,
+          44959,
+          43000,
+          43000
+        ],
+        "guarded_D": [
+          51292,
+          53167,
+          59583,
+          51042,
+          50875
+        ],
+        "guarded_B": [
+          51833,
+          54125,
+          53917,
+          61708,
+          52500
+        ],
+        "guarded_A": [
+          44459,
+          46416,
+          46250,
+          44584,
+          44625
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        5
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        3
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          51417,
+          50541,
+          50042,
+          50084,
+          50125
+        ],
+        "guarded_D": [
+          58875,
+          58833,
+          58333,
+          58083,
+          57833
+        ],
+        "guarded_B": [
+          59417,
+          59292,
+          59250,
+          58666,
+          59000
+        ],
+        "guarded_A": [
+          52042,
+          52250,
+          52125,
+          51417,
+          51583
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        2
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        0
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          47583,
+          47541,
+          46833,
+          47042,
+          47083
+        ],
+        "guarded_D": [
+          57000,
+          55250,
+          55583,
+          55208,
+          54917
+        ],
+        "guarded_B": [
+          57750,
+          56458,
+          55625,
+          55792,
+          55750
+        ],
+        "guarded_A": [
+          48500,
+          48792,
+          48208,
+          48292,
+          48417
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        3
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          49375,
+          49250,
+          49375,
+          54375,
+          56791
+        ],
+        "guarded_D": [
+          57875,
+          57083,
+          57250,
+          58375,
+          63042
+        ],
+        "guarded_B": [
+          58542,
+          58000,
+          58125,
+          98667,
+          68708
+        ],
+        "guarded_A": [
+          50708,
+          50750,
+          50625,
+          58125,
+          67000
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        2
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        4
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          67000,
+          51042,
+          50666,
+          50542,
+          51500
+        ],
+        "guarded_D": [
+          81041,
+          60125,
+          61541,
+          59250,
+          59750
+        ],
+        "guarded_B": [
+          59792,
+          59583,
+          60417,
+          59334,
+          59958
+        ],
+        "guarded_A": [
+          52542,
+          56000,
+          54084,
+          51916,
+          52584
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        3
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 8,
+      "k": 1,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        7
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          499000,
+          504750,
+          500792,
+          475500,
+          471042
+        ],
+        "guarded_D": [
+          95875,
+          112167,
+          103917,
+          93875,
+          92833
+        ],
+        "guarded_B": [
+          104459,
+          108083,
+          113500,
+          102416,
+          102125
+        ],
+        "guarded_A": [
+          119292,
+          124834,
+          223334,
+          117000,
+          116208
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        35,
+        27,
+        12,
+        57
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        35,
+        27,
+        12,
+        57
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          481292,
+          487333,
+          490250,
+          496625,
+          491542
+        ],
+        "guarded_D": [
+          94625,
+          95542,
+          97083,
+          96917,
+          96875
+        ],
+        "guarded_B": [
+          104125,
+          105583,
+          107083,
+          106834,
+          106750
+        ],
+        "guarded_A": [
+          117625,
+          121375,
+          121833,
+          125333,
+          120625
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        23,
+        40,
+        42,
+        13
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        23,
+        40,
+        42,
+        13
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          482625,
+          485125,
+          480583,
+          538750,
+          469084
+        ],
+        "guarded_D": [
+          96167,
+          95875,
+          96084,
+          96250,
+          95916
+        ],
+        "guarded_B": [
+          107042,
+          105791,
+          106209,
+          109958,
+          106584
+        ],
+        "guarded_A": [
+          117375,
+          117125,
+          117417,
+          117541,
+          114000
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        3,
+        20,
+        38,
+        63
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        3,
+        20,
+        38,
+        63
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          491750,
+          514500,
+          478500,
+          507500,
+          472917
+        ],
+        "guarded_D": [
+          94792,
+          93958,
+          96333,
+          114000,
+          93500
+        ],
+        "guarded_B": [
+          105333,
+          102416,
+          102875,
+          106666,
+          106958
+        ],
+        "guarded_A": [
+          115375,
+          114583,
+          114583,
+          117709,
+          118459
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        51,
+        26,
+        38,
+        61
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        51,
+        26,
+        38,
+        61
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          699875,
+          706000,
+          699917,
+          709584,
+          726500
+        ],
+        "guarded_D": [
+          95583,
+          97542,
+          96000,
+          98000,
+          96375
+        ],
+        "guarded_B": [
+          105459,
+          106291,
+          105375,
+          106000,
+          105084
+        ],
+        "guarded_A": [
+          710000,
+          710041,
+          730500,
+          688667,
+          688667
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        23,
+        31,
+        40,
+        4
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        23,
+        31,
+        40,
+        4
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          719541,
+          720583,
+          716750,
+          715667,
+          717541
+        ],
+        "guarded_D": [
+          101708,
+          95666,
+          95708,
+          116083,
+          96125
+        ],
+        "guarded_B": [
+          107250,
+          105500,
+          105708,
+          106750,
+          105292
+        ],
+        "guarded_A": [
+          711125,
+          725084,
+          726666,
+          725458,
+          754667
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        21,
+        38,
+        49,
+        53
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        21,
+        38,
+        49,
+        53
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          703875,
+          701541,
+          702542,
+          704208,
+          710000
+        ],
+        "guarded_D": [
+          95709,
+          95375,
+          95667,
+          95750,
+          95417
+        ],
+        "guarded_B": [
+          108542,
+          105667,
+          104917,
+          105458,
+          105875
+        ],
+        "guarded_A": [
+          710916,
+          709834,
+          712583,
+          710667,
+          722708
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        26,
+        1,
+        7,
+        51
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        26,
+        1,
+        7,
+        51
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          767625,
+          712667,
+          709250,
+          714167,
+          710000
+        ],
+        "guarded_D": [
+          95709,
+          99292,
+          96458,
+          96042,
+          95791
+        ],
+        "guarded_B": [
+          105792,
+          106209,
+          105791,
+          105542,
+          105209
+        ],
+        "guarded_A": [
+          723958,
+          718417,
+          724166,
+          717542,
+          718500
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        18,
+        37,
+        40,
+        13
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        18,
+        37,
+        40,
+        13
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          489750,
+          506000,
+          486583,
+          487708,
+          487625
+        ],
+        "guarded_D": [
+          96833,
+          100916,
+          96291,
+          96166,
+          96375
+        ],
+        "guarded_B": [
+          497542,
+          522750,
+          550875,
+          500250,
+          495375
+        ],
+        "guarded_A": [
+          496583,
+          520459,
+          488542,
+          493542,
+          497417
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        44,
+        55,
+        12,
+        32
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        44,
+        55,
+        12,
+        32
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          511917,
+          498250,
+          506791,
+          517000,
+          487208
+        ],
+        "guarded_D": [
+          255416,
+          102792,
+          99291,
+          104833,
+          97292
+        ],
+        "guarded_B": [
+          690084,
+          1196042,
+          501000,
+          515250,
+          499916
+        ],
+        "guarded_A": [
+          484000,
+          494584,
+          496417,
+          510416,
+          533791
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0,
+        42,
+        47,
+        46
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        0,
+        42,
+        47,
+        46
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          492500,
+          485916,
+          485916,
+          496041,
+          485208
+        ],
+        "guarded_D": [
+          98000,
+          96541,
+          96875,
+          99125,
+          96500
+        ],
+        "guarded_B": [
+          498667,
+          499875,
+          493375,
+          520167,
+          529417
+        ],
+        "guarded_A": [
+          486958,
+          500292,
+          488000,
+          490750,
+          489958
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0,
+        58,
+        3,
+        17
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        0,
+        58,
+        3,
+        17
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          495042,
+          489750,
+          485250,
+          488458,
+          484833
+        ],
+        "guarded_D": [
+          109042,
+          96250,
+          96209,
+          96000,
+          96083
+        ],
+        "guarded_B": [
+          499375,
+          492250,
+          493125,
+          493083,
+          513583
+        ],
+        "guarded_A": [
+          491667,
+          485667,
+          486375,
+          486459,
+          495167
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        22,
+        35,
+        5,
+        21
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        22,
+        35,
+        5,
+        21
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          489458,
+          484208,
+          494333,
+          484833,
+          485375
+        ],
+        "guarded_D": [
+          511541,
+          518334,
+          514917,
+          513458,
+          528083
+        ],
+        "guarded_B": [
+          505833,
+          504167,
+          506417,
+          533583,
+          518333
+        ],
+        "guarded_A": [
+          479541,
+          490208,
+          496875,
+          491666,
+          514625
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        58,
+        30,
+        48,
+        56
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        30,
+        48,
+        56,
+        34
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          483708,
+          487083,
+          483375,
+          485333,
+          483792
+        ],
+        "guarded_D": [
+          499917,
+          517458,
+          514250,
+          513458,
+          513750
+        ],
+        "guarded_B": [
+          495042,
+          503542,
+          511250,
+          505625,
+          506584
+        ],
+        "guarded_A": [
+          585875,
+          494209,
+          491834,
+          490750,
+          496334
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        10,
+        19,
+        4,
+        37
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        19,
+        4,
+        37,
+        32
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          498375,
+          493833,
+          541458,
+          501875,
+          483208
+        ],
+        "guarded_D": [
+          543458,
+          565416,
+          518000,
+          520375,
+          513792
+        ],
+        "guarded_B": [
+          573041,
+          553292,
+          505833,
+          533125,
+          508875
+        ],
+        "guarded_A": [
+          500333,
+          501084,
+          498125,
+          496916,
+          538458
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        4,
+        41,
+        7,
+        40
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        41,
+        7,
+        40,
+        0
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          535500,
+          506000,
+          515792,
+          486833,
+          485459
+        ],
+        "guarded_D": [
+          568167,
+          526583,
+          521417,
+          519750,
+          516666
+        ],
+        "guarded_B": [
+          500375,
+          507333,
+          518083,
+          554417,
+          548750
+        ],
+        "guarded_A": [
+          513083,
+          505542,
+          502333,
+          492583,
+          510083
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        2,
+        57,
+        13,
+        60
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        57,
+        13,
+        60,
+        53
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          708791,
+          707500,
+          708750,
+          745875,
+          720291
+        ],
+        "guarded_D": [
+          749166,
+          743250,
+          739042,
+          776667,
+          747625
+        ],
+        "guarded_B": [
+          723416,
+          722291,
+          722375,
+          739250,
+          731125
+        ],
+        "guarded_A": [
+          716875,
+          718541,
+          734583,
+          732917,
+          727334
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        5,
+        45,
+        31,
+        50
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        23,
+        58,
+        43,
+        29
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          686584,
+          758250,
+          717125,
+          718375,
+          737000
+        ],
+        "guarded_D": [
+          847000,
+          734542,
+          815167,
+          748417,
+          746042
+        ],
+        "guarded_B": [
+          742834,
+          693292,
+          725166,
+          726834,
+          725750
+        ],
+        "guarded_A": [
+          761209,
+          708291,
+          718666,
+          727958,
+          719333
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        26,
+        42,
+        27,
+        56
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        35,
+        3,
+        15,
+        10
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          754417,
+          699291,
+          709167,
+          706834,
+          694750
+        ],
+        "guarded_D": [
+          739916,
+          733375,
+          725917,
+          749875,
+          749583
+        ],
+        "guarded_B": [
+          696792,
+          705500,
+          703708,
+          737792,
+          774250
+        ],
+        "guarded_A": [
+          750542,
+          700333,
+          700333,
+          696834,
+          705375
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        21,
+        31,
+        53,
+        0
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        60,
+        50,
+        6,
+        58
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          723833,
+          728125,
+          747209,
+          730833,
+          724458
+        ],
+        "guarded_D": [
+          766708,
+          799083,
+          763667,
+          817584,
+          759584
+        ],
+        "guarded_B": [
+          733958,
+          762000,
+          748916,
+          764083,
+          748625
+        ],
+        "guarded_A": [
+          727875,
+          734250,
+          746500,
+          731500,
+          740084
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        7,
+        47,
+        2,
+        56
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 64,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        3,
+        0,
+        42,
+        29
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1006917,
+          976375,
+          973250,
+          961958,
+          959666
+        ],
+        "guarded_D": [
+          182083,
+          155292,
+          157041,
+          157334,
+          158500
+        ],
+        "guarded_B": [
+          177375,
+          166500,
+          168333,
+          166250,
+          172125
+        ],
+        "guarded_A": [
+          197792,
+          236458,
+          197875,
+          193667,
+          194375
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        253,
+        498,
+        71,
+        133,
+        307,
+        374,
+        389,
+        383,
+        0,
+        114,
+        231,
+        299,
+        137,
+        164,
+        200,
+        192,
+        382,
+        386,
+        355,
+        446,
+        367,
+        507,
+        120,
+        447,
+        388,
+        235,
+        296,
+        509,
+        254,
+        45,
+        352,
+        372
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        253,
+        498,
+        71,
+        133,
+        307,
+        374,
+        389,
+        383,
+        0,
+        114,
+        231,
+        299,
+        137,
+        164,
+        200,
+        192,
+        382,
+        386,
+        355,
+        446,
+        367,
+        507,
+        120,
+        447,
+        388,
+        235,
+        296,
+        509,
+        254,
+        45,
+        352,
+        372
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          964416,
+          971333,
+          1028667,
+          973917,
+          969209
+        ],
+        "guarded_D": [
+          154375,
+          154917,
+          154334,
+          156666,
+          156875
+        ],
+        "guarded_B": [
+          164875,
+          164875,
+          167291,
+          167125,
+          167292
+        ],
+        "guarded_A": [
+          194125,
+          194833,
+          200875,
+          197167,
+          196875
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        466,
+        359,
+        474,
+        60,
+        462,
+        4,
+        486,
+        58,
+        11,
+        105,
+        472,
+        172,
+        321,
+        410,
+        152,
+        322,
+        88,
+        194,
+        233,
+        435,
+        319,
+        343,
+        262,
+        285,
+        389,
+        498,
+        354,
+        241,
+        242,
+        467,
+        483,
+        237
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        466,
+        359,
+        474,
+        60,
+        462,
+        4,
+        486,
+        58,
+        11,
+        105,
+        472,
+        172,
+        321,
+        410,
+        152,
+        322,
+        88,
+        194,
+        233,
+        435,
+        319,
+        343,
+        262,
+        285,
+        389,
+        498,
+        354,
+        241,
+        242,
+        467,
+        483,
+        237
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          974125,
+          954375,
+          962083,
+          998292,
+          995750
+        ],
+        "guarded_D": [
+          161167,
+          154250,
+          164791,
+          156417,
+          154750
+        ],
+        "guarded_B": [
+          164250,
+          170541,
+          166708,
+          166959,
+          166125
+        ],
+        "guarded_A": [
+          191000,
+          190666,
+          204459,
+          193583,
+          191292
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        322,
+        128,
+        312,
+        146,
+        339,
+        349,
+        232,
+        174,
+        394,
+        436,
+        86,
+        479,
+        399,
+        307,
+        214,
+        134,
+        304,
+        140,
+        40,
+        240,
+        395,
+        20,
+        311,
+        47,
+        226,
+        1,
+        141,
+        158,
+        380,
+        497,
+        325,
+        413
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        322,
+        128,
+        312,
+        146,
+        339,
+        349,
+        232,
+        174,
+        394,
+        436,
+        86,
+        479,
+        399,
+        307,
+        214,
+        134,
+        304,
+        140,
+        40,
+        240,
+        395,
+        20,
+        311,
+        47,
+        226,
+        1,
+        141,
+        158,
+        380,
+        497,
+        325,
+        413
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1020083,
+          964625,
+          960500,
+          967583,
+          963500
+        ],
+        "guarded_D": [
+          154917,
+          154833,
+          155084,
+          163333,
+          155083
+        ],
+        "guarded_B": [
+          167583,
+          165083,
+          164958,
+          165333,
+          171750
+        ],
+        "guarded_A": [
+          197333,
+          194000,
+          193667,
+          193833,
+          194708
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        409,
+        499,
+        388,
+        411,
+        384,
+        283,
+        2,
+        432,
+        301,
+        493,
+        247,
+        431,
+        164,
+        215,
+        320,
+        391,
+        456,
+        492,
+        279,
+        216,
+        26,
+        178,
+        274,
+        337,
+        126,
+        57,
+        130,
+        294,
+        325,
+        352,
+        462,
+        12
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        409,
+        499,
+        388,
+        411,
+        384,
+        283,
+        2,
+        432,
+        301,
+        493,
+        247,
+        431,
+        164,
+        215,
+        320,
+        391,
+        456,
+        492,
+        279,
+        216,
+        26,
+        178,
+        274,
+        337,
+        126,
+        57,
+        130,
+        294,
+        325,
+        352,
+        462,
+        12
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1694750,
+          1560042,
+          1581208,
+          1613958,
+          1553708
+        ],
+        "guarded_D": [
+          154459,
+          154166,
+          154584,
+          160958,
+          153959
+        ],
+        "guarded_B": [
+          166375,
+          164250,
+          164500,
+          160291,
+          164667
+        ],
+        "guarded_A": [
+          1637250,
+          1576709,
+          1643334,
+          1559250,
+          1571125
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        121,
+        9,
+        482,
+        268,
+        66,
+        500,
+        290,
+        233,
+        168,
+        404,
+        461,
+        262,
+        201,
+        77,
+        253,
+        184,
+        368,
+        153,
+        115,
+        41,
+        339,
+        347,
+        82,
+        475,
+        37,
+        417,
+        309,
+        123,
+        400,
+        392,
+        83,
+        450
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        121,
+        9,
+        482,
+        268,
+        66,
+        500,
+        290,
+        233,
+        168,
+        404,
+        461,
+        262,
+        201,
+        77,
+        253,
+        184,
+        368,
+        153,
+        115,
+        41,
+        339,
+        347,
+        82,
+        475,
+        37,
+        417,
+        309,
+        123,
+        400,
+        392,
+        83,
+        450
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1688167,
+          1669458,
+          1598084,
+          1652083,
+          1592750
+        ],
+        "guarded_D": [
+          154667,
+          156750,
+          156833,
+          154458,
+          154666
+        ],
+        "guarded_B": [
+          165333,
+          167916,
+          167750,
+          165916,
+          165000
+        ],
+        "guarded_A": [
+          1615500,
+          1606792,
+          1609416,
+          1638417,
+          1583333
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        463,
+        502,
+        258,
+        292,
+        407,
+        70,
+        506,
+        441,
+        29,
+        507,
+        99,
+        108,
+        86,
+        288,
+        44,
+        477,
+        252,
+        158,
+        413,
+        473,
+        336,
+        132,
+        58,
+        71,
+        346,
+        267,
+        391,
+        142,
+        335,
+        169,
+        456,
+        464
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        463,
+        502,
+        258,
+        292,
+        407,
+        70,
+        506,
+        441,
+        29,
+        507,
+        99,
+        108,
+        86,
+        288,
+        44,
+        477,
+        252,
+        158,
+        413,
+        473,
+        336,
+        132,
+        58,
+        71,
+        346,
+        267,
+        391,
+        142,
+        335,
+        169,
+        456,
+        464
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1568666,
+          1685750,
+          1570416,
+          1587584,
+          1647458
+        ],
+        "guarded_D": [
+          153875,
+          154250,
+          153959,
+          154125,
+          156708
+        ],
+        "guarded_B": [
+          163542,
+          164041,
+          163542,
+          163542,
+          180416
+        ],
+        "guarded_A": [
+          1576833,
+          1693042,
+          1579041,
+          1577167,
+          1579792
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        411,
+        465,
+        387,
+        12,
+        499,
+        466,
+        52,
+        219,
+        264,
+        361,
+        345,
+        300,
+        206,
+        410,
+        122,
+        159,
+        495,
+        168,
+        50,
+        319,
+        87,
+        486,
+        337,
+        53,
+        456,
+        233,
+        260,
+        458,
+        150,
+        28,
+        161,
+        403
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        411,
+        465,
+        387,
+        12,
+        499,
+        466,
+        52,
+        219,
+        264,
+        361,
+        345,
+        300,
+        206,
+        410,
+        122,
+        159,
+        495,
+        168,
+        50,
+        319,
+        87,
+        486,
+        337,
+        53,
+        456,
+        233,
+        260,
+        458,
+        150,
+        28,
+        161,
+        403
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1566167,
+          1646709,
+          1660959,
+          1589584,
+          1582042
+        ],
+        "guarded_D": [
+          154292,
+          154458,
+          162417,
+          156458,
+          158291
+        ],
+        "guarded_B": [
+          164667,
+          165083,
+          176791,
+          167333,
+          216833
+        ],
+        "guarded_A": [
+          1584625,
+          1636708,
+          1640333,
+          1605291,
+          1694917
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        31,
+        305,
+        120,
+        16,
+        45,
+        294,
+        17,
+        399,
+        4,
+        439,
+        251,
+        125,
+        19,
+        138,
+        316,
+        141,
+        20,
+        394,
+        391,
+        310,
+        64,
+        287,
+        102,
+        339,
+        89,
+        324,
+        96,
+        467,
+        139,
+        452,
+        476,
+        442
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        31,
+        305,
+        120,
+        16,
+        45,
+        294,
+        17,
+        399,
+        4,
+        439,
+        251,
+        125,
+        19,
+        138,
+        316,
+        141,
+        20,
+        394,
+        391,
+        310,
+        64,
+        287,
+        102,
+        339,
+        89,
+        324,
+        96,
+        467,
+        139,
+        452,
+        476,
+        442
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          977417,
+          969375,
+          1024250,
+          982667,
+          968416
+        ],
+        "guarded_D": [
+          158250,
+          158042,
+          156083,
+          158584,
+          156375
+        ],
+        "guarded_B": [
+          983542,
+          983083,
+          976709,
+          1017750,
+          980459
+        ],
+        "guarded_A": [
+          977667,
+          976584,
+          982875,
+          989250,
+          963542
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        350,
+        361,
+        344,
+        427,
+        480,
+        237,
+        374,
+        343,
+        135,
+        391,
+        70,
+        115,
+        118,
+        362,
+        11,
+        318,
+        282,
+        364,
+        27,
+        117,
+        482,
+        406,
+        299,
+        396,
+        72,
+        373,
+        80,
+        232,
+        305,
+        60,
+        157,
+        155
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        350,
+        361,
+        344,
+        427,
+        480,
+        237,
+        374,
+        343,
+        135,
+        391,
+        70,
+        115,
+        118,
+        362,
+        11,
+        318,
+        282,
+        364,
+        27,
+        117,
+        482,
+        406,
+        299,
+        396,
+        72,
+        373,
+        80,
+        232,
+        305,
+        60,
+        157,
+        155
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1007042,
+          1016542,
+          961333,
+          961083,
+          963042
+        ],
+        "guarded_D": [
+          213542,
+          158250,
+          156084,
+          156042,
+          155750
+        ],
+        "guarded_B": [
+          969833,
+          984958,
+          967542,
+          1057917,
+          967750
+        ],
+        "guarded_A": [
+          962500,
+          961042,
+          962458,
+          961333,
+          961625
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        459,
+        67,
+        306,
+        130,
+        391,
+        143,
+        476,
+        472,
+        246,
+        308,
+        313,
+        287,
+        488,
+        461,
+        31,
+        433,
+        226,
+        297,
+        499,
+        72,
+        92,
+        479,
+        121,
+        508,
+        272,
+        198,
+        11,
+        8,
+        251,
+        280,
+        373,
+        384
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        459,
+        67,
+        306,
+        130,
+        391,
+        143,
+        476,
+        472,
+        246,
+        308,
+        313,
+        287,
+        488,
+        461,
+        31,
+        433,
+        226,
+        297,
+        499,
+        72,
+        92,
+        479,
+        121,
+        508,
+        272,
+        198,
+        11,
+        8,
+        251,
+        280,
+        373,
+        384
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          962750,
+          962709,
+          1065334,
+          964125,
+          975208
+        ],
+        "guarded_D": [
+          156208,
+          155833,
+          155791,
+          155834,
+          155625
+        ],
+        "guarded_B": [
+          969000,
+          980916,
+          970000,
+          974250,
+          969500
+        ],
+        "guarded_A": [
+          962125,
+          970333,
+          971500,
+          962750,
+          961709
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        262,
+        378,
+        143,
+        411,
+        48,
+        455,
+        289,
+        354,
+        416,
+        483,
+        421,
+        87,
+        330,
+        303,
+        205,
+        30,
+        69,
+        158,
+        79,
+        145,
+        177,
+        157,
+        261,
+        472,
+        227,
+        226,
+        453,
+        126,
+        53,
+        71,
+        359,
+        66
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        262,
+        378,
+        143,
+        411,
+        48,
+        455,
+        289,
+        354,
+        416,
+        483,
+        421,
+        87,
+        330,
+        303,
+        205,
+        30,
+        69,
+        158,
+        79,
+        145,
+        177,
+        157,
+        261,
+        472,
+        227,
+        226,
+        453,
+        126,
+        53,
+        71,
+        359,
+        66
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          992042,
+          960291,
+          960792,
+          1086125,
+          974875
+        ],
+        "guarded_D": [
+          155333,
+          155666,
+          155667,
+          155750,
+          158041
+        ],
+        "guarded_B": [
+          966084,
+          967291,
+          968458,
+          972959,
+          1058125
+        ],
+        "guarded_A": [
+          960167,
+          959041,
+          982250,
+          981042,
+          972125
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        453,
+        299,
+        195,
+        198,
+        398,
+        114,
+        509,
+        337,
+        390,
+        80,
+        313,
+        174,
+        414,
+        125,
+        386,
+        193,
+        75,
+        124,
+        6,
+        30,
+        110,
+        227,
+        292,
+        116,
+        302,
+        436,
+        209,
+        349,
+        50,
+        69,
+        188,
+        305
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        453,
+        299,
+        195,
+        198,
+        398,
+        114,
+        509,
+        337,
+        390,
+        80,
+        313,
+        174,
+        414,
+        125,
+        386,
+        193,
+        75,
+        124,
+        6,
+        30,
+        110,
+        227,
+        292,
+        116,
+        302,
+        436,
+        209,
+        349,
+        50,
+        69,
+        188,
+        305
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          968709,
+          965708,
+          964542,
+          964792,
+          966750
+        ],
+        "guarded_D": [
+          1020291,
+          1080500,
+          1023333,
+          1016583,
+          1037875
+        ],
+        "guarded_B": [
+          984791,
+          1038375,
+          981292,
+          1033000,
+          988000
+        ],
+        "guarded_A": [
+          983166,
+          1018917,
+          976334,
+          1025750,
+          975792
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        101,
+        464,
+        390,
+        56,
+        142,
+        183,
+        156,
+        303,
+        116,
+        290,
+        423,
+        229,
+        186,
+        382,
+        427,
+        171,
+        272,
+        419,
+        453,
+        213,
+        510,
+        300,
+        280,
+        275,
+        305,
+        496,
+        458,
+        41,
+        215,
+        397,
+        198,
+        147
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        464,
+        390,
+        56,
+        142,
+        183,
+        156,
+        303,
+        116,
+        290,
+        423,
+        229,
+        186,
+        382,
+        427,
+        171,
+        272,
+        419,
+        453,
+        213,
+        510,
+        300,
+        280,
+        275,
+        305,
+        496,
+        458,
+        41,
+        215,
+        397,
+        198,
+        147,
+        420
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          982667,
+          988458,
+          969833,
+          972291,
+          997125
+        ],
+        "guarded_D": [
+          1014083,
+          1043000,
+          1025833,
+          998375,
+          1053041
+        ],
+        "guarded_B": [
+          977334,
+          1040917,
+          1004750,
+          1000833,
+          991750
+        ],
+        "guarded_A": [
+          966583,
+          1007416,
+          979542,
+          981875,
+          968375
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        200,
+        97,
+        259,
+        367,
+        289,
+        355,
+        194,
+        16,
+        323,
+        346,
+        357,
+        45,
+        324,
+        36,
+        173,
+        224,
+        500,
+        431,
+        175,
+        204,
+        344,
+        50,
+        152,
+        315,
+        414,
+        467,
+        265,
+        171,
+        193,
+        284,
+        227,
+        20
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        97,
+        259,
+        367,
+        289,
+        355,
+        194,
+        16,
+        323,
+        346,
+        357,
+        45,
+        324,
+        36,
+        173,
+        224,
+        500,
+        431,
+        175,
+        204,
+        344,
+        50,
+        152,
+        315,
+        414,
+        467,
+        265,
+        171,
+        193,
+        284,
+        227,
+        20,
+        430
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          956709,
+          968375,
+          961625,
+          1022208,
+          957500
+        ],
+        "guarded_D": [
+          1012208,
+          1063750,
+          1012334,
+          1061333,
+          1010750
+        ],
+        "guarded_B": [
+          977333,
+          1036209,
+          955125,
+          999959,
+          988291
+        ],
+        "guarded_A": [
+          1004500,
+          982875,
+          937792,
+          966250,
+          968167
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        145,
+        181,
+        259,
+        381,
+        53,
+        134,
+        269,
+        440,
+        408,
+        426,
+        418,
+        28,
+        168,
+        113,
+        222,
+        60,
+        185,
+        120,
+        356,
+        58,
+        322,
+        377,
+        156,
+        405,
+        46,
+        66,
+        361,
+        36,
+        167,
+        326,
+        59,
+        474
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        181,
+        259,
+        381,
+        53,
+        134,
+        269,
+        440,
+        408,
+        426,
+        418,
+        28,
+        168,
+        113,
+        222,
+        60,
+        185,
+        120,
+        356,
+        58,
+        322,
+        377,
+        156,
+        405,
+        46,
+        66,
+        361,
+        36,
+        167,
+        326,
+        59,
+        474,
+        103
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          952500,
+          1012209,
+          967167,
+          935750,
+          968666
+        ],
+        "guarded_D": [
+          1034542,
+          1011625,
+          1015250,
+          1044041,
+          1026708
+        ],
+        "guarded_B": [
+          1027375,
+          975541,
+          980459,
+          996375,
+          989833
+        ],
+        "guarded_A": [
+          974375,
+          965667,
+          966875,
+          1032792,
+          979584
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        178,
+        30,
+        282,
+        359,
+        92,
+        344,
+        460,
+        261,
+        415,
+        341,
+        406,
+        125,
+        155,
+        158,
+        327,
+        222,
+        83,
+        33,
+        87,
+        5,
+        264,
+        197,
+        257,
+        349,
+        199,
+        65,
+        142,
+        157,
+        186,
+        430,
+        342,
+        183
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        30,
+        282,
+        359,
+        92,
+        344,
+        460,
+        261,
+        415,
+        341,
+        406,
+        125,
+        155,
+        158,
+        327,
+        222,
+        83,
+        33,
+        87,
+        5,
+        264,
+        197,
+        257,
+        349,
+        199,
+        65,
+        142,
+        157,
+        186,
+        430,
+        342,
+        183,
+        25
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1634791,
+          1657834,
+          1636208,
+          1643625,
+          1651875
+        ],
+        "guarded_D": [
+          1737209,
+          1681250,
+          1674375,
+          1765292,
+          1727167
+        ],
+        "guarded_B": [
+          1661459,
+          1601417,
+          1640334,
+          1674416,
+          1632917
+        ],
+        "guarded_A": [
+          1633584,
+          1704667,
+          1607875,
+          1670209,
+          1644625
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        44,
+        60,
+        75,
+        229,
+        135,
+        158,
+        106,
+        322,
+        148,
+        488,
+        333,
+        221,
+        296,
+        245,
+        474,
+        54,
+        74,
+        205,
+        396,
+        160,
+        363,
+        181,
+        483,
+        46,
+        24,
+        472,
+        432,
+        408,
+        217,
+        271,
+        28,
+        59
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        148,
+        408,
+        217,
+        492,
+        129,
+        326,
+        480,
+        13,
+        409,
+        484,
+        131,
+        309,
+        361,
+        257,
+        218,
+        378,
+        400,
+        25,
+        184,
+        192,
+        286,
+        460,
+        165,
+        15,
+        215,
+        490,
+        199,
+        267,
+        225,
+        195,
+        467,
+        37
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1611083,
+          1707334,
+          1633375,
+          1705291,
+          1683250
+        ],
+        "guarded_D": [
+          1681875,
+          1759541,
+          1708542,
+          1682208,
+          1745834
+        ],
+        "guarded_B": [
+          1619958,
+          1635292,
+          1703042,
+          1711750,
+          1676917
+        ],
+        "guarded_A": [
+          1635042,
+          1701000,
+          1636667,
+          1691791,
+          1611750
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        50,
+        416,
+        161,
+        449,
+        312,
+        35,
+        215,
+        173,
+        458,
+        148,
+        451,
+        325,
+        222,
+        254,
+        209,
+        398,
+        289,
+        501,
+        281,
+        328,
+        131,
+        208,
+        86,
+        487,
+        184,
+        393,
+        380,
+        432,
+        84,
+        307,
+        91,
+        408
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        91,
+        277,
+        36,
+        314,
+        344,
+        0,
+        65,
+        85,
+        250,
+        264,
+        71,
+        270,
+        273,
+        323,
+        485,
+        92,
+        72,
+        359,
+        255,
+        45,
+        477,
+        117,
+        479,
+        213,
+        30,
+        220,
+        508,
+        170,
+        318,
+        227,
+        336,
+        330
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1608834,
+          1634917,
+          1617500,
+          1685083,
+          1609583
+        ],
+        "guarded_D": [
+          1642125,
+          1698583,
+          1704167,
+          1686208,
+          1673500
+        ],
+        "guarded_B": [
+          1575792,
+          1652834,
+          1610167,
+          1609834,
+          1644958
+        ],
+        "guarded_A": [
+          1719333,
+          1670125,
+          1697041,
+          1607916,
+          1634792
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        363,
+        412,
+        31,
+        333,
+        321,
+        56,
+        436,
+        177,
+        472,
+        276,
+        379,
+        354,
+        405,
+        74,
+        498,
+        231,
+        38,
+        58,
+        384,
+        406,
+        449,
+        503,
+        508,
+        191,
+        24,
+        289,
+        274,
+        346,
+        132,
+        352,
+        199,
+        49
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        24,
+        274,
+        352,
+        438,
+        458,
+        185,
+        493,
+        385,
+        213,
+        190,
+        398,
+        69,
+        290,
+        149,
+        280,
+        97,
+        452,
+        82,
+        43,
+        372,
+        455,
+        210,
+        22,
+        345,
+        197,
+        80,
+        429,
+        356,
+        16,
+        403,
+        314,
+        36
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1771250,
+          1632292,
+          1604708,
+          1604375,
+          1602500
+        ],
+        "guarded_D": [
+          1743666,
+          1768875,
+          1672958,
+          1757083,
+          1675375
+        ],
+        "guarded_B": [
+          1639334,
+          1736125,
+          1611916,
+          1644625,
+          1683416
+        ],
+        "guarded_A": [
+          1629416,
+          1636667,
+          1678042,
+          1602875,
+          1603875
+        ]
+      },
+      "repetitions": 19,
+      "reference_ids": [
+        396,
+        141,
+        198,
+        164,
+        467,
+        325,
+        476,
+        161,
+        304,
+        117,
+        296,
+        245,
+        251,
+        133,
+        379,
+        366,
+        186,
+        501,
+        112,
+        239,
+        378,
+        462,
+        169,
+        211,
+        499,
+        79,
+        233,
+        253,
+        132,
+        142,
+        350,
+        58
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 512,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        112,
+        211,
+        132,
+        199,
+        19,
+        435,
+        120,
+        21,
+        475,
+        115,
+        302,
+        411,
+        404,
+        291,
+        101,
+        454,
+        260,
+        86,
+        128,
+        51,
+        252,
+        31,
+        322,
+        395,
+        414,
+        477,
+        147,
+        510,
+        398,
+        321,
+        390,
+        163
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1006208,
+          1009709,
+          1008417,
+          1008458,
+          1025542
+        ],
+        "guarded_D": [
+          92542,
+          93250,
+          92666,
+          92667,
+          92709
+        ],
+        "guarded_B": [
+          93667,
+          94000,
+          94416,
+          93625,
+          94084
+        ],
+        "guarded_A": [
+          129792,
+          130875,
+          130666,
+          131041,
+          130875
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1982,
+        3144,
+        1786,
+        2282,
+        837,
+        3573,
+        3896,
+        259,
+        658,
+        2010,
+        3858,
+        605,
+        3945,
+        1146,
+        3053,
+        0,
+        2987,
+        3093,
+        1652,
+        3062,
+        3281,
+        2656,
+        61,
+        1809,
+        623,
+        627,
+        1980,
+        1566,
+        938,
+        965,
+        260,
+        1546
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        1982,
+        3144,
+        1786,
+        2282,
+        837,
+        3573,
+        3896,
+        259,
+        658,
+        2010,
+        3858,
+        605,
+        3945,
+        1146,
+        3053,
+        0,
+        2987,
+        3093,
+        1652,
+        3062,
+        3281,
+        2656,
+        61,
+        1809,
+        623,
+        627,
+        1980,
+        1566,
+        938,
+        965,
+        260,
+        1546
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1035666,
+          1018875,
+          1014917,
+          1065833,
+          1007917
+        ],
+        "guarded_D": [
+          94333,
+          97417,
+          93833,
+          92833,
+          92541
+        ],
+        "guarded_B": [
+          98583,
+          95125,
+          102333,
+          94125,
+          93500
+        ],
+        "guarded_A": [
+          136750,
+          130917,
+          130708,
+          126709,
+          129500
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        2218,
+        2277,
+        3383,
+        3884,
+        1433,
+        1783,
+        1934,
+        551,
+        3363,
+        1534,
+        2704,
+        3479,
+        1859,
+        3847,
+        3891,
+        492,
+        3173,
+        1880,
+        982,
+        3801,
+        46,
+        302,
+        1288,
+        3823,
+        64,
+        2113,
+        2758,
+        3555,
+        3428,
+        68,
+        1837,
+        2209
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        2218,
+        2277,
+        3383,
+        3884,
+        1433,
+        1783,
+        1934,
+        551,
+        3363,
+        1534,
+        2704,
+        3479,
+        1859,
+        3847,
+        3891,
+        492,
+        3173,
+        1880,
+        982,
+        3801,
+        46,
+        302,
+        1288,
+        3823,
+        64,
+        2113,
+        2758,
+        3555,
+        3428,
+        68,
+        1837,
+        2209
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1114417,
+          1046833,
+          1013166,
+          1021125,
+          1077083
+        ],
+        "guarded_D": [
+          93167,
+          97584,
+          103666,
+          94709,
+          94041
+        ],
+        "guarded_B": [
+          94417,
+          95292,
+          99875,
+          95167,
+          98250
+        ],
+        "guarded_A": [
+          137000,
+          132625,
+          134625,
+          131375,
+          132458
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        2522,
+        3705,
+        656,
+        3062,
+        3043,
+        3466,
+        1631,
+        3221,
+        1365,
+        2822,
+        3480,
+        2629,
+        2870,
+        277,
+        3276,
+        3296,
+        1499,
+        314,
+        1599,
+        1786,
+        823,
+        2682,
+        2237,
+        714,
+        279,
+        3317,
+        526,
+        3018,
+        3882,
+        353,
+        3420,
+        490
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        2522,
+        3705,
+        656,
+        3062,
+        3043,
+        3466,
+        1631,
+        3221,
+        1365,
+        2822,
+        3480,
+        2629,
+        2870,
+        277,
+        3276,
+        3296,
+        1499,
+        314,
+        1599,
+        1786,
+        823,
+        2682,
+        2237,
+        714,
+        279,
+        3317,
+        526,
+        3018,
+        3882,
+        353,
+        3420,
+        490
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1023625,
+          1021625,
+          1040916,
+          1024041,
+          1054959
+        ],
+        "guarded_D": [
+          94916,
+          94250,
+          94250,
+          94500,
+          147208
+        ],
+        "guarded_B": [
+          95042,
+          95041,
+          95375,
+          95500,
+          91625
+        ],
+        "guarded_A": [
+          131625,
+          132375,
+          131792,
+          131125,
+          125917
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1909,
+        3601,
+        1558,
+        2826,
+        600,
+        3331,
+        3686,
+        3306,
+        3645,
+        2336,
+        840,
+        3437,
+        83,
+        1751,
+        4058,
+        721,
+        104,
+        117,
+        3353,
+        603,
+        1179,
+        3638,
+        3011,
+        1568,
+        3474,
+        3031,
+        1961,
+        4084,
+        544,
+        3792,
+        2936,
+        2150
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted",
+      "candidate_ids": [
+        1909,
+        3601,
+        1558,
+        2826,
+        600,
+        3331,
+        3686,
+        3306,
+        3645,
+        2336,
+        840,
+        3437,
+        83,
+        1751,
+        4058,
+        721,
+        104,
+        117,
+        3353,
+        603,
+        1179,
+        3638,
+        3011,
+        1568,
+        3474,
+        3031,
+        1961,
+        4084,
+        544,
+        3792,
+        2936,
+        2150
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1833708,
+          1834292,
+          1851000,
+          1852417,
+          1866083
+        ],
+        "guarded_D": [
+          93375,
+          93375,
+          93333,
+          93542,
+          94875
+        ],
+        "guarded_B": [
+          94667,
+          94833,
+          94458,
+          97125,
+          99083
+        ],
+        "guarded_A": [
+          1836625,
+          1863334,
+          1850333,
+          1972334,
+          1877625
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        921,
+        1572,
+        1593,
+        628,
+        1385,
+        3285,
+        963,
+        2542,
+        2393,
+        304,
+        706,
+        1185,
+        2389,
+        647,
+        1464,
+        2718,
+        966,
+        590,
+        2491,
+        2830,
+        2146,
+        1344,
+        2433,
+        19,
+        3297,
+        4003,
+        2629,
+        730,
+        1791,
+        99,
+        610,
+        650
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        921,
+        1572,
+        1593,
+        628,
+        1385,
+        3285,
+        963,
+        2542,
+        2393,
+        304,
+        706,
+        1185,
+        2389,
+        647,
+        1464,
+        2718,
+        966,
+        590,
+        2491,
+        2830,
+        2146,
+        1344,
+        2433,
+        19,
+        3297,
+        4003,
+        2629,
+        730,
+        1791,
+        99,
+        610,
+        650
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1881167,
+          1911250,
+          1851208,
+          1875834,
+          1998333
+        ],
+        "guarded_D": [
+          95209,
+          94834,
+          93458,
+          93375,
+          93292
+        ],
+        "guarded_B": [
+          99875,
+          95875,
+          99625,
+          94625,
+          94583
+        ],
+        "guarded_A": [
+          1979750,
+          1826750,
+          1978125,
+          1906875,
+          1837000
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        956,
+        2946,
+        3294,
+        1415,
+        2126,
+        4043,
+        2766,
+        1819,
+        3282,
+        2436,
+        2267,
+        2332,
+        349,
+        1536,
+        2407,
+        1631,
+        3507,
+        628,
+        1268,
+        1585,
+        755,
+        1726,
+        3586,
+        2486,
+        3176,
+        353,
+        1424,
+        3769,
+        3840,
+        2228,
+        1665,
+        1926
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        956,
+        2946,
+        3294,
+        1415,
+        2126,
+        4043,
+        2766,
+        1819,
+        3282,
+        2436,
+        2267,
+        2332,
+        349,
+        1536,
+        2407,
+        1631,
+        3507,
+        628,
+        1268,
+        1585,
+        755,
+        1726,
+        3586,
+        2486,
+        3176,
+        353,
+        1424,
+        3769,
+        3840,
+        2228,
+        1665,
+        1926
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1843292,
+          1844416,
+          1994542,
+          1866875,
+          1932916
+        ],
+        "guarded_D": [
+          93333,
+          93708,
+          98083,
+          95334,
+          94791
+        ],
+        "guarded_B": [
+          94625,
+          96834,
+          102875,
+          99417,
+          96291
+        ],
+        "guarded_A": [
+          1836417,
+          2003250,
+          1889750,
+          1871792,
+          1862042
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1793,
+        179,
+        3573,
+        2792,
+        3794,
+        3795,
+        340,
+        582,
+        1333,
+        1320,
+        2825,
+        3903,
+        2135,
+        3619,
+        1597,
+        1611,
+        1176,
+        2455,
+        2005,
+        1147,
+        745,
+        2304,
+        3198,
+        838,
+        1336,
+        3138,
+        2813,
+        2982,
+        1026,
+        3817,
+        2626,
+        143
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        1793,
+        179,
+        3573,
+        2792,
+        3794,
+        3795,
+        340,
+        582,
+        1333,
+        1320,
+        2825,
+        3903,
+        2135,
+        3619,
+        1597,
+        1611,
+        1176,
+        2455,
+        2005,
+        1147,
+        745,
+        2304,
+        3198,
+        838,
+        1336,
+        3138,
+        2813,
+        2982,
+        1026,
+        3817,
+        2626,
+        143
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1867541,
+          1872000,
+          1847583,
+          2059667,
+          1862708
+        ],
+        "guarded_D": [
+          93625,
+          93417,
+          93459,
+          93708,
+          95042
+        ],
+        "guarded_B": [
+          104084,
+          94625,
+          94750,
+          94709,
+          94583
+        ],
+        "guarded_A": [
+          2160833,
+          1860416,
+          1845500,
+          1948708,
+          1848084
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        598,
+        2717,
+        2531,
+        596,
+        1654,
+        2606,
+        3316,
+        1144,
+        2457,
+        3194,
+        3354,
+        2422,
+        917,
+        2452,
+        70,
+        3624,
+        1530,
+        2301,
+        2165,
+        3051,
+        1362,
+        2431,
+        2453,
+        3084,
+        4083,
+        3863,
+        3151,
+        2048,
+        3570,
+        2102,
+        1592,
+        3081
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "sorted_prefix_shuffled_tail",
+      "candidate_ids": [
+        598,
+        2717,
+        2531,
+        596,
+        1654,
+        2606,
+        3316,
+        1144,
+        2457,
+        3194,
+        3354,
+        2422,
+        917,
+        2452,
+        70,
+        3624,
+        1530,
+        2301,
+        2165,
+        3051,
+        1362,
+        2431,
+        2453,
+        3084,
+        4083,
+        3863,
+        3151,
+        2048,
+        3570,
+        2102,
+        1592,
+        3081
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1020458,
+          1012500,
+          1068583,
+          1015917,
+          1016125
+        ],
+        "guarded_D": [
+          93417,
+          93292,
+          93459,
+          93500,
+          93500
+        ],
+        "guarded_B": [
+          1015833,
+          1016917,
+          1015166,
+          1033291,
+          1014833
+        ],
+        "guarded_A": [
+          1016834,
+          1015541,
+          1018292,
+          1016583,
+          1016625
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        3547,
+        747,
+        2079,
+        3420,
+        886,
+        2554,
+        1840,
+        251,
+        1578,
+        3456,
+        939,
+        1924,
+        388,
+        1831,
+        2794,
+        3488,
+        2059,
+        31,
+        70,
+        3836,
+        2238,
+        2091,
+        2178,
+        1063,
+        2698,
+        1741,
+        2410,
+        2540,
+        2612,
+        3244,
+        983,
+        914
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        3547,
+        747,
+        2079,
+        3420,
+        886,
+        2554,
+        1840,
+        251,
+        1578,
+        3456,
+        939,
+        1924,
+        388,
+        1831,
+        2794,
+        3488,
+        2059,
+        31,
+        70,
+        3836,
+        2238,
+        2091,
+        2178,
+        1063,
+        2698,
+        1741,
+        2410,
+        2540,
+        2612,
+        3244,
+        983,
+        914
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1037625,
+          1036000,
+          1016083,
+          1117334,
+          1013792
+        ],
+        "guarded_D": [
+          94833,
+          95000,
+          93584,
+          93458,
+          93208
+        ],
+        "guarded_B": [
+          1036500,
+          1047625,
+          1142041,
+          1016792,
+          1017834
+        ],
+        "guarded_A": [
+          1040250,
+          1072791,
+          1030750,
+          1018125,
+          1016958
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        3279,
+        3564,
+        2721,
+        2749,
+        3554,
+        280,
+        4023,
+        393,
+        3109,
+        2885,
+        976,
+        2675,
+        3212,
+        1906,
+        1109,
+        2461,
+        474,
+        31,
+        969,
+        2657,
+        2723,
+        590,
+        761,
+        1489,
+        2513,
+        2913,
+        508,
+        697,
+        1327,
+        2391,
+        211,
+        135
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        3279,
+        3564,
+        2721,
+        2749,
+        3554,
+        280,
+        4023,
+        393,
+        3109,
+        2885,
+        976,
+        2675,
+        3212,
+        1906,
+        1109,
+        2461,
+        474,
+        31,
+        969,
+        2657,
+        2723,
+        590,
+        761,
+        1489,
+        2513,
+        2913,
+        508,
+        697,
+        1327,
+        2391,
+        211,
+        135
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1039875,
+          1035792,
+          1027125,
+          1044959,
+          1018541
+        ],
+        "guarded_D": [
+          106208,
+          101042,
+          94791,
+          96209,
+          93459
+        ],
+        "guarded_B": [
+          1059958,
+          1022208,
+          1037500,
+          1139875,
+          1022666
+        ],
+        "guarded_A": [
+          1161958,
+          1019167,
+          1036125,
+          1101584,
+          1032000
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1966,
+        3464,
+        4014,
+        1437,
+        3888,
+        1484,
+        1806,
+        3729,
+        1622,
+        2798,
+        2600,
+        2267,
+        2776,
+        1555,
+        363,
+        1277,
+        1410,
+        3206,
+        2010,
+        2849,
+        3845,
+        625,
+        2820,
+        2070,
+        3019,
+        3036,
+        1435,
+        3139,
+        3800,
+        3737,
+        1758,
+        408
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        1966,
+        3464,
+        4014,
+        1437,
+        3888,
+        1484,
+        1806,
+        3729,
+        1622,
+        2798,
+        2600,
+        2267,
+        2776,
+        1555,
+        363,
+        1277,
+        1410,
+        3206,
+        2010,
+        2849,
+        3845,
+        625,
+        2820,
+        2070,
+        3019,
+        3036,
+        1435,
+        3139,
+        3800,
+        3737,
+        1758,
+        408
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1114167,
+          1097875,
+          1031625,
+          1039125,
+          1033667
+        ],
+        "guarded_D": [
+          93500,
+          104875,
+          93958,
+          95125,
+          95084
+        ],
+        "guarded_B": [
+          1066750,
+          1024875,
+          1099583,
+          1117667,
+          1105125
+        ],
+        "guarded_A": [
+          1040625,
+          1052541,
+          1036000,
+          1037250,
+          1059333
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        911,
+        1066,
+        3921,
+        209,
+        736,
+        3739,
+        737,
+        2927,
+        3023,
+        221,
+        2582,
+        93,
+        603,
+        2318,
+        2535,
+        2738,
+        2837,
+        4082,
+        766,
+        1055,
+        2482,
+        153,
+        1420,
+        3590,
+        1190,
+        57,
+        798,
+        2426,
+        3176,
+        3729,
+        2390,
+        2807
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": true,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "unsorted_prefix_best_set",
+      "candidate_ids": [
+        911,
+        1066,
+        3921,
+        209,
+        736,
+        3739,
+        737,
+        2927,
+        3023,
+        221,
+        2582,
+        93,
+        603,
+        2318,
+        2535,
+        2738,
+        2837,
+        4082,
+        766,
+        1055,
+        2482,
+        153,
+        1420,
+        3590,
+        1190,
+        57,
+        798,
+        2426,
+        3176,
+        3729,
+        2390,
+        2807
+      ],
+      "D": true,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1322208,
+          1036833,
+          1052834,
+          1021292,
+          1021417
+        ],
+        "guarded_D": [
+          1044042,
+          1041959,
+          1159292,
+          1149542,
+          1219541
+        ],
+        "guarded_B": [
+          1042917,
+          1040458,
+          1039000,
+          1024500,
+          1023916
+        ],
+        "guarded_A": [
+          1047125,
+          1038958,
+          1040375,
+          1026833,
+          1019667
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        2912,
+        3289,
+        991,
+        1700,
+        2576,
+        915,
+        2609,
+        892,
+        1359,
+        3968,
+        1393,
+        376,
+        1593,
+        2420,
+        3251,
+        2742,
+        2169,
+        836,
+        2074,
+        3196,
+        3615,
+        3646,
+        3716,
+        4008,
+        1942,
+        916,
+        3583,
+        213,
+        2702,
+        2928,
+        3171,
+        51
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        3289,
+        991,
+        1700,
+        2576,
+        915,
+        2609,
+        892,
+        1359,
+        3968,
+        1393,
+        376,
+        1593,
+        2420,
+        3251,
+        2742,
+        2169,
+        836,
+        2074,
+        3196,
+        3615,
+        3646,
+        3716,
+        4008,
+        1942,
+        916,
+        3583,
+        213,
+        2702,
+        2928,
+        3171,
+        51,
+        1207
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1048334,
+          1022041,
+          1037708,
+          1034833,
+          1119375
+        ],
+        "guarded_D": [
+          1032541,
+          1033959,
+          1168083,
+          1006875,
+          1060666
+        ],
+        "guarded_B": [
+          1028250,
+          1146916,
+          1057500,
+          1016666,
+          1059709
+        ],
+        "guarded_A": [
+          1028667,
+          1109083,
+          1044208,
+          1089917,
+          1028000
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1674,
+        3401,
+        99,
+        145,
+        1980,
+        2921,
+        3807,
+        3346,
+        3759,
+        1743,
+        915,
+        2950,
+        3794,
+        2010,
+        2308,
+        3713,
+        2597,
+        3622,
+        128,
+        1776,
+        3952,
+        2636,
+        3389,
+        299,
+        864,
+        1476,
+        1632,
+        3697,
+        3726,
+        2725,
+        1157,
+        791
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        3401,
+        99,
+        145,
+        1980,
+        2921,
+        3807,
+        3346,
+        3759,
+        1743,
+        915,
+        2950,
+        3794,
+        2010,
+        2308,
+        3713,
+        2597,
+        3622,
+        128,
+        1776,
+        3952,
+        2636,
+        3389,
+        299,
+        864,
+        1476,
+        1632,
+        3697,
+        3726,
+        2725,
+        1157,
+        791,
+        1615
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1042667,
+          1043375,
+          1039583,
+          1048791,
+          1034750
+        ],
+        "guarded_D": [
+          1065708,
+          1043833,
+          1172916,
+          1028000,
+          1040416
+        ],
+        "guarded_B": [
+          1050042,
+          1043542,
+          1060458,
+          1025625,
+          1040834
+        ],
+        "guarded_A": [
+          1068750,
+          1037542,
+          1044125,
+          1006750,
+          1050167
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        144,
+        3290,
+        3697,
+        2494,
+        318,
+        2732,
+        179,
+        1208,
+        687,
+        3402,
+        1117,
+        1917,
+        3256,
+        3355,
+        2100,
+        3308,
+        1036,
+        2369,
+        3756,
+        877,
+        972,
+        2225,
+        2865,
+        4038,
+        4081,
+        2235,
+        772,
+        3095,
+        3822,
+        3650,
+        139,
+        895
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        3290,
+        3697,
+        2494,
+        318,
+        2732,
+        179,
+        1208,
+        687,
+        3402,
+        1117,
+        1917,
+        3256,
+        3355,
+        2100,
+        3308,
+        1036,
+        2369,
+        3756,
+        877,
+        972,
+        2225,
+        2865,
+        4038,
+        4081,
+        2235,
+        772,
+        3095,
+        3822,
+        3650,
+        139,
+        895,
+        1969
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1046791,
+          1041209,
+          1075750,
+          1034542,
+          1042666
+        ],
+        "guarded_D": [
+          1039500,
+          1027084,
+          1037916,
+          1049000,
+          1043750
+        ],
+        "guarded_B": [
+          1077375,
+          1024167,
+          1029250,
+          1038042,
+          1173833
+        ],
+        "guarded_A": [
+          1036083,
+          1063375,
+          1036041,
+          1041625,
+          1048291
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1891,
+        2002,
+        190,
+        472,
+        653,
+        1718,
+        3381,
+        2046,
+        1117,
+        3799,
+        892,
+        1758,
+        236,
+        2249,
+        3604,
+        1209,
+        1629,
+        1875,
+        1156,
+        499,
+        446,
+        1254,
+        3218,
+        3118,
+        2377,
+        1942,
+        1073,
+        1820,
+        1428,
+        4038,
+        2861,
+        1168
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "bad_tail",
+      "candidate_ids": [
+        2002,
+        190,
+        472,
+        653,
+        1718,
+        3381,
+        2046,
+        1117,
+        3799,
+        892,
+        1758,
+        236,
+        2249,
+        3604,
+        1209,
+        1629,
+        1875,
+        1156,
+        499,
+        446,
+        1254,
+        3218,
+        3118,
+        2377,
+        1942,
+        1073,
+        1820,
+        1428,
+        4038,
+        2861,
+        1168,
+        143
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1917000,
+          1865792,
+          2032083,
+          2041083,
+          1871750
+        ],
+        "guarded_D": [
+          1894417,
+          1981625,
+          1866000,
+          1927125,
+          1870500
+        ],
+        "guarded_B": [
+          1869750,
+          1919542,
+          1900875,
+          2092000,
+          1886291
+        ],
+        "guarded_A": [
+          1857458,
+          1895833,
+          1893458,
+          1840583,
+          1863709
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        3130,
+        2418,
+        3359,
+        3479,
+        3046,
+        1650,
+        324,
+        590,
+        2280,
+        289,
+        3784,
+        2437,
+        1035,
+        3431,
+        220,
+        582,
+        2607,
+        3627,
+        2882,
+        2791,
+        1264,
+        1891,
+        3100,
+        1252,
+        27,
+        2106,
+        695,
+        1709,
+        2326,
+        1136,
+        2257,
+        3337
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        324,
+        1876,
+        1505,
+        746,
+        3941,
+        1673,
+        1367,
+        3126,
+        2789,
+        3840,
+        597,
+        1917,
+        3773,
+        1946,
+        484,
+        3064,
+        2844,
+        1997,
+        1095,
+        2488,
+        2554,
+        141,
+        2989,
+        3746,
+        3979,
+        2724,
+        3706,
+        1033,
+        1293,
+        3026,
+        691,
+        1466
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1898083,
+          1896125,
+          2022875,
+          1949459,
+          1877417
+        ],
+        "guarded_D": [
+          2048292,
+          1903333,
+          1870834,
+          1965166,
+          2035500
+        ],
+        "guarded_B": [
+          1888250,
+          1898083,
+          1897667,
+          1898125,
+          1997208
+        ],
+        "guarded_A": [
+          1868125,
+          1989291,
+          1927750,
+          1873375,
+          1884375
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1537,
+        1313,
+        3260,
+        2152,
+        3294,
+        1375,
+        1880,
+        2526,
+        3161,
+        3854,
+        2380,
+        2624,
+        397,
+        2441,
+        30,
+        122,
+        2168,
+        2280,
+        1426,
+        1679,
+        2725,
+        1346,
+        2395,
+        881,
+        1334,
+        1056,
+        3433,
+        785,
+        887,
+        1514,
+        196,
+        3663
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        2120,
+        3220,
+        3903,
+        2006,
+        2221,
+        605,
+        3992,
+        1712,
+        2790,
+        688,
+        386,
+        2189,
+        127,
+        223,
+        267,
+        1395,
+        103,
+        995,
+        3152,
+        2752,
+        2777,
+        1490,
+        839,
+        2817,
+        907,
+        2617,
+        247,
+        1138,
+        1589,
+        2482,
+        3422,
+        3698
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1881292,
+          1866458,
+          1874000,
+          1897291,
+          1843416
+        ],
+        "guarded_D": [
+          1870542,
+          2086042,
+          1870625,
+          1987625,
+          2037167
+        ],
+        "guarded_B": [
+          1986291,
+          2035000,
+          1951208,
+          1864459,
+          1963417
+        ],
+        "guarded_A": [
+          1859584,
+          1885917,
+          2024750,
+          1862166,
+          2086166
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1530,
+        2686,
+        3187,
+        3839,
+        2095,
+        3924,
+        3953,
+        1880,
+        3893,
+        4063,
+        190,
+        1464,
+        1586,
+        801,
+        2962,
+        3889,
+        273,
+        1783,
+        1702,
+        3995,
+        2959,
+        2799,
+        3903,
+        3503,
+        3875,
+        2866,
+        3421,
+        1765,
+        2637,
+        2297,
+        2997,
+        3168
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        85,
+        1826,
+        2018,
+        2075,
+        1768,
+        3594,
+        1451,
+        1863,
+        2625,
+        2373,
+        3623,
+        3214,
+        931,
+        3556,
+        2238,
+        1713,
+        2104,
+        1517,
+        2540,
+        1221,
+        3130,
+        2791,
+        796,
+        3145,
+        3272,
+        852,
+        634,
+        3325,
+        153,
+        3449,
+        1886,
+        3664
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          1974916,
+          1901166,
+          2036166,
+          1899208,
+          1871042
+        ],
+        "guarded_D": [
+          1974833,
+          1881709,
+          1879208,
+          1891167,
+          1959000
+        ],
+        "guarded_B": [
+          1895459,
+          2005291,
+          1866875,
+          1899375,
+          1960084
+        ],
+        "guarded_A": [
+          1897833,
+          1945041,
+          1869916,
+          1905625,
+          1906500
+        ]
+      },
+      "repetitions": 2,
+      "reference_ids": [
+        1206,
+        1880,
+        33,
+        365,
+        3440,
+        352,
+        3531,
+        1844,
+        2978,
+        1760,
+        3054,
+        529,
+        3119,
+        2754,
+        2954,
+        1439,
+        3539,
+        3592,
+        1627,
+        2037,
+        2468,
+        4004,
+        374,
+        3025,
+        1482,
+        801,
+        2366,
+        236,
+        2804,
+        2485,
+        1469,
+        1769
+      ],
+      "prefixSorted": false,
+      "prefixOutranksTail": false,
+      "n": 4096,
+      "k": 32,
+      "guarded_outputs_match_reference": true,
+      "group": "random",
+      "candidate_ids": [
+        1146,
+        118,
+        1448,
+        1167,
+        3991,
+        831,
+        1005,
+        1733,
+        1260,
+        3344,
+        114,
+        2039,
+        1633,
+        2062,
+        1649,
+        192,
+        2085,
+        2053,
+        1303,
+        2924,
+        3213,
+        3437,
+        2740,
+        4084,
+        3518,
+        1219,
+        3063,
+        1713,
+        10,
+        396,
+        722,
+        333
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          22167,
+          21917,
+          22209,
+          21958,
+          23875
+        ],
+        "guarded_D": [
+          18958,
+          18750,
+          18792,
+          18792,
+          19125
+        ],
+        "guarded_B": [
+          23875,
+          23791,
+          23833,
+          23959,
+          47792
+        ],
+        "guarded_A": [
+          26791,
+          26500,
+          26375,
+          26333,
+          40375
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0,
+        1
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 4,
+      "k": 2,
+      "guarded_outputs_match_reference": true,
+      "group": "edges",
+      "candidate_ids": [
+        0,
+        1
+      ],
+      "D": true,
+      "B": true,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          22834,
+          22666,
+          22750,
+          22667,
+          22667
+        ],
+        "guarded_D": [
+          36709,
+          36916,
+          36625,
+          36750,
+          36875
+        ],
+        "guarded_B": [
+          34542,
+          34542,
+          34583,
+          34500,
+          34542
+        ],
+        "guarded_A": [
+          25917,
+          25625,
+          25666,
+          25667,
+          25584
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        2,
+        0
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": false,
+      "n": 4,
+      "k": 2,
+      "guarded_outputs_match_reference": true,
+      "group": "edges",
+      "candidate_ids": [
+        0,
+        1
+      ],
+      "D": false,
+      "B": false,
+      "A": false
+    },
+    {
+      "timings": {
+        "reference": [
+          13750,
+          13750,
+          13875,
+          13833,
+          13750
+        ],
+        "guarded_D": [
+          3208,
+          3208,
+          3208,
+          3125,
+          3208
+        ],
+        "guarded_B": [
+          4792,
+          4834,
+          4750,
+          4792,
+          4709
+        ],
+        "guarded_A": [
+          6542,
+          6458,
+          6500,
+          6458,
+          6458
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 3,
+      "k": 0,
+      "guarded_outputs_match_reference": true,
+      "group": "edges",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          10125,
+          10041,
+          10041,
+          10083,
+          10000
+        ],
+        "guarded_D": [
+          14875,
+          14708,
+          14792,
+          14708,
+          14667
+        ],
+        "guarded_B": [
+          20042,
+          20542,
+          20708,
+          20709,
+          20125
+        ],
+        "guarded_A": [
+          12250,
+          12291,
+          12291,
+          12375,
+          12250
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [
+        0,
+        1
+      ],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 2,
+      "k": 8,
+      "guarded_outputs_match_reference": true,
+      "group": "edges",
+      "candidate_ids": [
+        0,
+        1
+      ],
+      "D": true,
+      "B": true,
+      "A": true
+    },
+    {
+      "timings": {
+        "reference": [
+          1917,
+          1875,
+          1958,
+          2000,
+          1917
+        ],
+        "guarded_D": [
+          3000,
+          3000,
+          3041,
+          3000,
+          3000
+        ],
+        "guarded_B": [
+          4292,
+          4334,
+          4292,
+          4292,
+          4291
+        ],
+        "guarded_A": [
+          2750,
+          2708,
+          2750,
+          2750,
+          2750
+        ]
+      },
+      "repetitions": 100,
+      "reference_ids": [],
+      "prefixSorted": true,
+      "prefixOutranksTail": true,
+      "n": 0,
+      "k": 4,
+      "guarded_outputs_match_reference": true,
+      "group": "edges",
+      "candidate_ids": [],
+      "D": true,
+      "B": true,
+      "A": true
+    }
+  ]
+}

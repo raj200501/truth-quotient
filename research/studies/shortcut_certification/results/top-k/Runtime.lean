@@ -1,0 +1,530 @@
+import Lean
+import Std
+
+namespace TruthQuotient
+
+structure Post where
+  score : Int
+  id : Nat
+  deriving DecidableEq, Repr
+
+def Before (a b : Post) : Prop :=
+  a.score > b.score ∨ (a.score = b.score ∧ a.id ≤ b.id)
+
+instance (a b : Post) : Decidable (Before a b) := inferInstanceAs (Decidable (_ ∨ _))
+
+def before (a b : Post) : Bool := decide (Before a b)
+
+theorem before_refl (a : Post) : Before a a := by simp [Before]
+
+theorem before_trans (a b c : Post) (hab : Before a b) (hbc : Before b c) : Before a c := by
+  unfold Before at *
+  omega
+
+theorem before_antisymm (a b : Post) (hab : Before a b) (hba : Before b a) : a = b := by
+  cases a with
+  | mk sa ia =>
+    cases b with
+    | mk sb ib =>
+      simp only [Before] at hab hba
+      have hs : sa = sb := by omega
+      have hi : ia = ib := by omega
+      simp [hs, hi]
+
+theorem bool_trans (a b c : Post) (hab : before a b = true) (hbc : before b c = true) :
+    before a c = true := by
+  simpa [before] using before_trans a b c (by simpa [before] using hab) (by simpa [before] using hbc)
+
+theorem bool_total (a b : Post) : (before a b || before b a) = true := by
+  simp only [before, Bool.or_eq_true, decide_eq_true_eq]
+  unfold Before
+  omega
+
+def sort (xs : List Post) : List Post := xs.mergeSort before
+
+theorem sort_sorted (xs : List Post) : (sort xs).Pairwise Before := by
+  have h := List.sorted_mergeSort bool_trans bool_total xs
+  exact h.imp (by intro a b h; simpa [before] using h)
+
+theorem sort_perm (xs : List Post) : (sort xs).Perm xs := List.mergeSort_perm xs before
+
+theorem sort_identity (xs : List Post) (h : xs.Pairwise Before) : sort xs = xs := by
+  apply List.mergeSort_of_sorted
+  exact h.imp (by intro a b h; simpa [before] using h)
+
+theorem sort_length (xs : List Post) : (sort xs).length = xs.length := (sort_perm xs).length_eq
+
+def Separated (p t : List Post) : Prop := ∀ a ∈ p, ∀ b ∈ t, Before a b
+
+theorem sort_append_of_separated (p t : List Post) (h : Separated p t) :
+    sort (p ++ t) = sort p ++ sort t := by
+  apply List.Perm.eq_of_sorted (le := Before)
+  · intro a b _ _ hab hba
+    exact before_antisymm a b hab hba
+  · exact sort_sorted (p ++ t)
+  · apply List.pairwise_append.mpr
+    refine ⟨sort_sorted p, sort_sorted t, ?_⟩
+    intro a ha b hb
+    have hp : a ∈ p := (sort_perm p).mem_iff.mp ha
+    have ht : b ∈ t := (sort_perm t).mem_iff.mp hb
+    exact h a hp b ht
+  · exact (sort_perm (p ++ t)).trans ((sort_perm p).append (sort_perm t)).symm
+
+def sortedCheck : List Post → Bool
+  | [] => true
+  | [_] => true
+  | a :: b :: rest => before a b && sortedCheck (b :: rest)
+
+theorem sortedCheck_sound (xs : List Post) (h : sortedCheck xs = true) : xs.Pairwise Before := by
+  induction xs with
+  | nil => exact .nil
+  | cons a xs ih =>
+    cases xs with
+    | nil => simp
+    | cons b rest =>
+      simp only [sortedCheck, Bool.and_eq_true] at h
+      have ht := ih h.2
+      apply List.Pairwise.cons
+      · intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        · simpa [before] using h.1
+        · exact before_trans a b x (by simpa [before] using h.1) (List.rel_of_pairwise_cons ht hx)
+      · exact ht
+
+theorem sortedCheck_complete (xs : List Post) (h : xs.Pairwise Before) : sortedCheck xs = true := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    cases xs with
+    | nil => rfl
+    | cons b rest =>
+      simp only [sortedCheck, Bool.and_eq_true]
+      exact ⟨by simpa [before] using List.rel_of_pairwise_cons h (List.mem_cons_self ..), ih h.tail⟩
+
+def boundaryCheck (p t : List Post) : Bool :=
+  match p.getLast? with
+  | none => true
+  | some last => t.all (before last)
+
+theorem sorted_before_last (p : List Post) (last : Post) (h : p.Pairwise Before)
+    (hl : p.getLast? = some last) : ∀ a ∈ p, Before a last := by
+  induction p with
+  | nil => simp at hl
+  | cons x xs ih =>
+    cases xs with
+    | nil =>
+      simp at hl
+      subst last
+      simpa using before_refl x
+    | cons y ys =>
+      have hl' : (y :: ys).getLast? = some last := by simpa using hl
+      intro a ha
+      rcases List.mem_cons.mp ha with rfl | ha
+      · exact List.rel_of_pairwise_cons h (List.mem_of_getLast? hl')
+      · exact ih h.tail hl' a ha
+
+theorem boundary_sound (p t : List Post) (hs : p.Pairwise Before)
+    (hb : boundaryCheck p t = true) : Separated p t := by
+  unfold boundaryCheck at hb
+  cases hl : p.getLast? with
+  | none =>
+    have hp : p = [] := List.getLast?_eq_none_iff.mp hl
+    simp [Separated, hp]
+  | some last =>
+    rw [hl] at hb
+    intro a ha b hbmem
+    have hlast : Before last b := by simpa [before] using (List.all_eq_true.mp hb b hbmem)
+    exact before_trans a last b (sorted_before_last p last hs hl a ha) hlast
+
+theorem boundary_complete (p t : List Post) (h : Separated p t) : boundaryCheck p t = true := by
+  unfold boundaryCheck
+  cases hl : p.getLast? with
+  | none => rfl
+  | some last =>
+    apply List.all_eq_true.mpr
+    intro b hb
+    simpa [before] using h last (List.mem_of_getLast? hl) b hb
+
+def guardA (xs : List Post) (_k : Nat) : Bool := sortedCheck xs
+def prefixSorted (xs : List Post) (k : Nat) : Bool := sortedCheck (xs.take k)
+def prefixOutranksTail (xs : List Post) (k : Nat) : Bool := boundaryCheck (xs.take k) (xs.drop k)
+def guardB (xs : List Post) (k : Nat) : Bool := prefixSorted xs k && prefixOutranksTail xs k
+
+def dominates (xs : List Post) (k : Nat) : Bool :=
+  boundaryCheck (sort (xs.take k)) (xs.drop k)
+
+theorem guardA_facts (xs : List Post) (k : Nat) (h : guardA xs k = true) :
+    (xs.take k).Pairwise Before ∧ Separated (xs.take k) (xs.drop k) := by
+  have hs := sortedCheck_sound xs h
+  refine ⟨hs.take, ?_⟩
+  intro a ha b hb
+  exact hs.rel_of_mem_take_of_mem_drop ha hb
+
+theorem guardB_facts (xs : List Post) (k : Nat) (h : guardB xs k = true) :
+    (xs.take k).Pairwise Before ∧ Separated (xs.take k) (xs.drop k) := by
+  have hh : prefixSorted xs k = true ∧ prefixOutranksTail xs k = true := by
+    simpa only [guardB, Bool.and_eq_true] using h
+  have hs := sortedCheck_sound (xs.take k) hh.1
+  exact ⟨hs, boundary_sound _ _ hs hh.2⟩
+
+theorem A_implies_B (xs : List Post) (k : Nat) (h : guardA xs k = true) : guardB xs k = true := by
+  have facts := guardA_facts xs k h
+  simp only [guardB, Bool.and_eq_true]
+  exact ⟨sortedCheck_complete _ facts.1, boundary_complete _ _ facts.2⟩
+
+theorem dominates_facts (xs : List Post) (k : Nat) (h : dominates xs k = true) :
+    Separated (xs.take k) (xs.drop k) := by
+  have hs := boundary_sound (sort (xs.take k)) (xs.drop k) (sort_sorted _) h
+  intro a ha b hb
+  exact hs a ((sort_perm _).mem_iff.mpr ha) b hb
+
+theorem take_sorted_partition (xs : List Post) (k : Nat) :
+    (sort (xs.take k) ++ sort (xs.drop k)).take k = sort (xs.take k) := by
+  by_cases hk : k ≤ xs.length
+  · have hp : (sort (xs.take k)).length = k := by simp [sort_length, List.length_take, Nat.min_eq_left hk]
+    exact List.take_left' hp
+  · have hk' : xs.length ≤ k := by omega
+    rw [List.take_of_length_le hk', List.drop_eq_nil_of_le hk']
+    simp only [sort, List.mergeSort_nil, List.append_nil]
+    exact List.take_of_length_le (by simpa only [List.length_mergeSort] using hk')
+
+theorem topK_zero (xs : List Post) : (sort xs).take 0 = xs.take 0 := by simp
+
+end TruthQuotient
+
+namespace TruthQuotient
+
+theorem cert_unconditional : (true) = true ∧
+    (sort ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post)).take 1 ≠ ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post).take 1 := by
+  simp [guardA, guardB, prefixSorted, prefixOutranksTail, dominates, boundaryCheck, sortedCheck, sort, List.mergeSort, List.merge, before, Before]
+
+theorem cert_sorted (xs : List Post) (k : Nat)
+    (h : (guardA xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_prefixSorted : (prefixSorted ([⟨(-1), 1⟩, ⟨(-1), 0⟩]) 1) = true ∧
+    (sort ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post)).take 1 ≠ ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post).take 1 := by
+  simp [guardA, guardB, prefixSorted, prefixOutranksTail, dominates, boundaryCheck, sortedCheck, sort, List.mergeSort, List.merge, before, Before]
+
+theorem cert_prefixOutranksTail : (prefixOutranksTail ([⟨(-1), 1⟩, ⟨(-1), 0⟩]) 2) = true ∧
+    (sort ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post)).take 2 ≠ ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post).take 2 := by
+  simp [guardA, guardB, prefixSorted, prefixOutranksTail, dominates, boundaryCheck, sortedCheck, sort, List.mergeSort, List.merge, before, Before]
+
+theorem cert_dominates : (dominates ([⟨(-1), 1⟩, ⟨(-1), 0⟩]) 2) = true ∧
+    (sort ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post)).take 2 ≠ ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post).take 2 := by
+  simp [guardA, guardB, prefixSorted, prefixOutranksTail, dominates, boundaryCheck, sortedCheck, sort, List.mergeSort, List.merge, before, Before]
+
+theorem cert_sorted_and_prefixSorted (xs : List Post) (k : Nat)
+    (h : (guardA xs k && prefixSorted xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_sorted_and_prefixOutranksTail (xs : List Post) (k : Nat)
+    (h : (guardA xs k && prefixOutranksTail xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixOutranksTail : prefixOutranksTail xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_sorted_and_dominates (xs : List Post) (k : Nat)
+    (h : (guardA xs k && dominates xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_dominates : dominates xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_prefixSorted_and_prefixOutranksTail (xs : List Post) (k : Nat)
+    (h : (prefixSorted xs k && prefixOutranksTail xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixOutranksTail : prefixOutranksTail xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardB_facts xs k (by simpa only [guardB, Bool.and_eq_true] using And.intro h_prefixSorted h_prefixOutranksTail)
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_prefixSorted_and_dominates (xs : List Post) (k : Nat)
+    (h : (prefixSorted xs k && dominates xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_dominates : dominates xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have sep := dominates_facts xs k h_dominates
+  have hs := sortedCheck_sound (xs.take k) h_prefixSorted
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_prefixOutranksTail_and_dominates : (prefixOutranksTail ([⟨(-1), 1⟩, ⟨(-1), 0⟩]) 2 && dominates ([⟨(-1), 1⟩, ⟨(-1), 0⟩]) 2) = true ∧
+    (sort ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post)).take 2 ≠ ([⟨(-1), 1⟩, ⟨(-1), 0⟩] : List Post).take 2 := by
+  simp [guardA, guardB, prefixSorted, prefixOutranksTail, dominates, boundaryCheck, sortedCheck, sort, List.mergeSort, List.merge, before, Before]
+
+theorem cert_sorted_and_prefixSorted_and_prefixOutranksTail (xs : List Post) (k : Nat)
+    (h : (guardA xs k && prefixSorted xs k && prefixOutranksTail xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixOutranksTail : prefixOutranksTail xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_sorted_and_prefixSorted_and_dominates (xs : List Post) (k : Nat)
+    (h : (guardA xs k && prefixSorted xs k && dominates xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_dominates : dominates xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_sorted_and_prefixOutranksTail_and_dominates (xs : List Post) (k : Nat)
+    (h : (guardA xs k && prefixOutranksTail xs k && dominates xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixOutranksTail : prefixOutranksTail xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_dominates : dominates xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_prefixSorted_and_prefixOutranksTail_and_dominates (xs : List Post) (k : Nat)
+    (h : (prefixSorted xs k && prefixOutranksTail xs k && dominates xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixOutranksTail : prefixOutranksTail xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_dominates : dominates xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardB_facts xs k (by simpa only [guardB, Bool.and_eq_true] using And.intro h_prefixSorted h_prefixOutranksTail)
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem cert_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates (xs : List Post) (k : Nat)
+    (h : (guardA xs k && prefixSorted xs k && prefixOutranksTail xs k && dominates xs k) = true) : (sort xs).take k = xs.take k := by
+  have h_sorted : guardA xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixSorted : prefixSorted xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_prefixOutranksTail : prefixOutranksTail xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have h_dominates : dominates xs k = true := by
+    simp_all only [Bool.and_eq_true]
+  have facts := guardA_facts xs k h_sorted
+  have hs := facts.1
+  have sep := facts.2
+  have split : sort xs = sort (xs.take k) ++ sort (xs.drop k) := by
+    calc
+      sort xs = sort (xs.take k ++ xs.drop k) := by rw [List.take_append_drop]
+      _ = sort (xs.take k) ++ sort (xs.drop k) := sort_append_of_separated _ _ sep
+  calc
+    (sort xs).take k = (sort (xs.take k) ++ sort (xs.drop k)).take k := congrArg (List.take k) split
+    _ = sort (xs.take k) := take_sorted_partition xs k
+    _ = xs.take k := sort_identity _ hs
+
+theorem example_B_beyond_A :
+  guardB [⟨10,0⟩,⟨8,1⟩,⟨1,2⟩,⟨5,3⟩] 2 = true ∧
+  guardA [⟨10,0⟩,⟨8,1⟩,⟨1,2⟩,⟨5,3⟩] 2 = false := by decide
+
+theorem example_prefix_only_fails :
+  prefixSorted [⟨10,0⟩,⟨8,1⟩,⟨11,2⟩,⟨5,3⟩] 2 = true ∧
+  (sort [⟨10,0⟩,⟨8,1⟩,⟨11,2⟩,⟨5,3⟩]).take 2 ≠
+    ([⟨10,0⟩,⟨8,1⟩,⟨11,2⟩,⟨5,3⟩] : List Post).take 2 := by
+  simp [prefixSorted, sortedCheck, sort, List.mergeSort, List.merge, before, Before]
+end TruthQuotient
+
+#print axioms TruthQuotient.cert_unconditional
+#print axioms TruthQuotient.cert_sorted
+#print axioms TruthQuotient.cert_prefixSorted
+#print axioms TruthQuotient.cert_prefixOutranksTail
+#print axioms TruthQuotient.cert_dominates
+#print axioms TruthQuotient.cert_sorted_and_prefixSorted
+#print axioms TruthQuotient.cert_sorted_and_prefixOutranksTail
+#print axioms TruthQuotient.cert_sorted_and_dominates
+#print axioms TruthQuotient.cert_prefixSorted_and_prefixOutranksTail
+#print axioms TruthQuotient.cert_prefixSorted_and_dominates
+#print axioms TruthQuotient.cert_prefixOutranksTail_and_dominates
+#print axioms TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail
+#print axioms TruthQuotient.cert_sorted_and_prefixSorted_and_dominates
+#print axioms TruthQuotient.cert_sorted_and_prefixOutranksTail_and_dominates
+#print axioms TruthQuotient.cert_prefixSorted_and_prefixOutranksTail_and_dominates
+#print axioms TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates
+#print axioms TruthQuotient.A_implies_B
+#print axioms TruthQuotient.topK_zero
+#print axioms TruthQuotient.example_B_beyond_A
+#print axioms TruthQuotient.example_prefix_only_fails
+
+open Lean TruthQuotient
+deriving instance FromJson for TruthQuotient.Post
+
+structure WorkCase where
+  posts : List Post
+  k : Nat
+  group : String
+  deriving FromJson, Inhabited
+
+@[noinline] def referenceRun (xs : List Post) (k : Nat) : List Post := (sort xs).take k
+@[noinline] def shortcutRun (kind : String) (xs : List Post) (k : Nat) : List Post :=
+  if kind == "top-k" then xs.take k else sort (xs.take k)
+
+@[noinline] def guardedRun (policy kind : String) (xs : List Post) (k : Nat) : List Post :=
+  if policy == "D" then
+    let p := sort (xs.take k)
+    if boundaryCheck p (xs.drop k) then
+      if kind == "sort-prefix" then p else
+        if sortedCheck (xs.take k) then xs.take k else referenceRun xs k
+    else referenceRun xs k
+  else
+    let accepted := if policy == "A" then guardA xs k else guardB xs k
+    if accepted then shortcutRun kind xs k else referenceRun xs k
+
+def checksum (xs : List Post) : Nat := xs.foldl (fun acc p => acc + p.id + p.score.natAbs) 0
+
+def timed (f : List Post → Nat → List Post) (c : WorkCase) (repetitions : Nat) : IO (Nat × Nat) := do
+  let start ← IO.monoNanosNow
+  let mut sink := 0
+  for _ in [:repetitions] do
+    sink := sink + checksum (f c.posts c.k)
+  let stop ← IO.monoNanosNow
+  pure (stop - start, sink)
+
+def natJson (n : Nat) : Json := toJson n
+
+def main (args : List String) : IO Unit := do
+  let path := args[0]!
+  let kind := args[1]!
+  let rounds := args[2]!.toNat!
+  let contents ← IO.FS.readFile path
+  let cases : Array WorkCase ← match Json.parse contents >>= fun j => j.getObjValAs? (Array WorkCase) "cases" with
+    | .ok rows => pure rows
+    | .error message => throw (IO.userError message)
+  let mut rows : Array Json := #[]
+  let mut totalSink := 0
+  for caseIndex in [:cases.size] do
+    let c := cases[caseIndex]!
+    let repetitions := max 1 (min 100 (10000 / (c.posts.length + 1)))
+    let policies := #["reference", "guarded_A", "guarded_B", "guarded_D"]
+    let funcs : Array (List Post → Nat → List Post) :=
+      #[referenceRun, guardedRun "A" kind, guardedRun "B" kind, guardedRun "D" kind]
+    let mut times : Array (Array Json) := #[#[], #[], #[], #[]]
+    for f in funcs do
+      totalSink := totalSink + checksum (f c.posts c.k)
+    for round in [:rounds] do
+      for offset in [:4] do
+        let index := (round + caseIndex + offset) % 4
+        let (elapsed, sink) ← timed funcs[index]! c repetitions
+        totalSink := totalSink + sink
+        times := times.set! index (times[index]!.push (natJson elapsed))
+    let ref := referenceRun c.posts c.k
+    let fast := shortcutRun kind c.posts c.k
+    rows := rows.push (Json.mkObj [
+      ("n", natJson c.posts.length), ("k", natJson c.k), ("group", toJson c.group),
+      ("repetitions", natJson repetitions),
+      ("A", toJson (guardA c.posts c.k)), ("B", toJson (guardB c.posts c.k)),
+      ("prefixSorted", toJson (prefixSorted c.posts c.k)),
+      ("prefixOutranksTail", toJson (prefixOutranksTail c.posts c.k)),
+      ("D", toJson (dominates c.posts c.k)),
+      ("reference_ids", toJson (ref.map Post.id)), ("candidate_ids", toJson (fast.map Post.id)),
+      ("guarded_outputs_match_reference", toJson (decide ((guardedRun "A" kind c.posts c.k = ref) ∧
+        (guardedRun "B" kind c.posts c.k = ref) ∧ (guardedRun "D" kind c.posts c.k = ref)))),
+      ("timings", Json.mkObj ((List.range 4).map fun i => (policies[i]!, Json.arr times[i]!)))])
+  IO.println (Json.mkObj [("cases", Json.arr rows), ("checksum", natJson totalSink)]).compress

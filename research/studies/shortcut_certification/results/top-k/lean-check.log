@@ -1,0 +1,28 @@
+'TruthQuotient.cert_unconditional' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.cert_sorted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_prefixSorted' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.cert_prefixOutranksTail' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.cert_dominates' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.cert_sorted_and_prefixSorted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_sorted_and_prefixOutranksTail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_sorted_and_dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_prefixSorted_and_prefixOutranksTail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_prefixSorted_and_dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_prefixOutranksTail_and_dominates' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'TruthQuotient.cert_sorted_and_prefixSorted_and_dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.cert_sorted_and_prefixOutranksTail_and_dominates' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'TruthQuotient.cert_prefixSorted_and_prefixOutranksTail_and_dominates' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'TruthQuotient.A_implies_B' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.topK_zero' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.example_B_beyond_A' does not depend on any axioms
+'TruthQuotient.example_prefix_only_fails' depends on axioms: [propext, Quot.sound]

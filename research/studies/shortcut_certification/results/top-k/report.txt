@@ -1,0 +1,23 @@
+Truth Quotient: top-k
+Proof checker: checked
+Order: descending integer score, then ascending unique nonnegative post ID
+
+Held-out workload coverage (synthetic unless supplied):
+A (sorted): 43/105 satisfy the condition; condition status=proven
+B (prefixSorted_and_prefixOutranksTail): 60/105 satisfy the condition; condition status=proven
+D (prefixSorted_and_dominates): 60/105 satisfy the condition; condition status=proven
+
+Native timing: measured
+Speedup >1 means faster; includes the guard and fallback on unaccepted cases.
+n=0: A 0.666x; B 0.450x; D 0.662x
+n=8: A 1.252x; B 1.307x; D 1.414x
+n=64: A 1.140x; B 1.504x; D 1.391x
+n=512: A 1.149x; B 1.584x; D 1.460x
+n=4096: A 1.150x; B 1.641x; D 1.591x
+n=4: A 0.860x; B 0.782x; D 0.786x
+n=3: A 2.120x; B 3.036x; D 4.555x
+n=2: A 1.394x; B 0.661x; D 0.631x
+
+Theorems concern the explicit Lean Post/List model and acceptance guards, not arbitrary imported application code
+
+See report.json for exact theorem dependencies, unknowns, counterexamples, hashes, and timing rounds.

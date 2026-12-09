@@ -1,18 +1,22 @@
 """python -m tq.cli sweagent <parquet...> [--limit N] [--submitted-only] [--out card.json]"""
 import argparse, json, sys
-import pyarrow.parquet as pq
 from .adapters.sweagent import from_sweagent_row
 from .score import score_traces, tq_normalize
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="tq")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "certify":
+        from .certify import main as certify_main
+        return certify_main(argv[1:])
+    ap = argparse.ArgumentParser(prog="tq", epilog="Shortcut certificates: tq certify top-k --help")
     ap.add_argument("adapter", choices=["sweagent"])
     ap.add_argument("files", nargs="+")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--submitted-only", action="store_true")
     ap.add_argument("--out", default="")
     a = ap.parse_args(argv)
+    import pyarrow.parquet as pq
     traces = []
     for f in a.files:
         for batch in pq.ParquetFile(f).iter_batches(batch_size=500, columns=["instance_id", "model_name", "target", "trajectory", "exit_status"]):
@@ -36,4 +40,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
