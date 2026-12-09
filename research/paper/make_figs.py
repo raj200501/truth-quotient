@@ -7,7 +7,8 @@ Run from anywhere:  python3 research/paper/make_figs.py
 
 Style: light surface, one accent hue per job, thin marks, solid hairline grids, text in text inks (never in the
 series color), direct labels used sparingly, legends whenever two or more series share a panel.
-Palette (validated for color-vision deficiency, all pairs): blue #257de0, orange #f47230, aqua #00b894.
+Palette (categorical slots 1-4, validated for color-vision deficiency): blue #257de0, orange #f47230, aqua #00b894,
+yellow #f2a600. Hues below 3:1 contrast always carry direct labels, and every figure has a CSV table view.
 """
 import csv
 import json
@@ -31,7 +32,7 @@ A = os.path.join(STUDIES, "A_report_fidelity", "results")
 E = os.path.join(STUDIES, "E_agent_prs_in_the_wild", "results")
 
 # ------------------------------------------------------------------------------------------------ tokens
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
 GRAY_MARK = "#a8a8a8"      # de-emphasis marks
 INK, INK2 = "#191919", "#666666"
 GRID, AXIS, SURFACE = "#e7e7e7", "#c2c2c2", "#ffffff"
@@ -456,26 +457,29 @@ def fig5():
 # ================================================================================================ Figure 6
 def fig6():
     tv = jload(E, "triage_value.json")
+    al = jload(E, "autonomy_limits.json")
     lr = jload(E, "local_reliability.json")["C_time_to_trust"]["human_reported_failure"]
-    fig, axes = plt.subplots(2, 1, figsize=(7.2, 7.0), gridspec_kw={"hspace": 0.62})
-    fig.subplots_adjust(left=0.10, right=0.72, top=0.825, bottom=0.085)
-    header(fig, "A deployment’s track record routes review to failures; the agent’s own word routes away from them",
-           "Test-period agent PRs with human feedback (AIDev), opened after 2025-10-01. Outcome: a human later reports a failure.\n"
-           "Risk models are fit on earlier PRs and use only information available when each PR was opened.")
+    H = 9.7
+    fig = plt.figure(figsize=(7.2, H))
+    header(fig, "A deployment’s own record routes review and sets autonomy limits; the agent’s word does neither",
+           "Agent PRs in AIDev opened after 2025-10-01 (test period). Every signal uses only PRs that closed before the PR opened.\n"
+           "Failure: a human later reports one. It is observed only on PRs that drew human feedback.")
+    table = []
+
+    # ---------------------------------------------------------------- (a) triage: capture curves (E3)
+    ax = fig.add_axes([0.10, 0.670, 0.60, 0.211])
     ks = [10, 20, 30, 50]
     series = [("track_record", "Deployment track record", BLUE),
               ("claims_only", "Model of the PR’s claims", AQUA),
               ("random", "Random review", GRAY_MARK),
               ("agent_says_tests_pass_first", "Trust the agent: unassured PRs first", ORANGE)]
-    ax = axes[0]
     style(ax, grid="both")
-    table = []
     for key, label, col in series:
         ys = [tv[key][f"top_{k}pct"] for k in ks]
         ax.plot(ks, ys, color=col, linewidth=LINE_W, solid_capstyle="round", zorder=3)
         for k, y in zip(ks, ys):
             dot(ax, k, y, col)
-            table.append(["capture", label, f"top {k}%", y])
+            table.append(["(a) triage: share of failures found", label, f"riskiest {k}%", y])
         ax.text(51.6, ys[-1], f"{label}  {ys[-1]:.0%}", va="center", ha="left", fontsize=7.2, color=INK)
     ax.annotate(f"{tv['track_record']['top_20pct']:.0%}", xy=(20, tv["track_record"]["top_20pct"]), xytext=(-6, 5),
                 textcoords="offset points", ha="right", va="bottom", fontsize=7.5, color=INK)
@@ -487,24 +491,65 @@ def fig6():
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax.yaxis.set_major_formatter(FuncFormatter(pct_fmt))
     ax.set_xlabel("Share of agent PRs reviewed, riskiest first", color=INK2)
-    ax.set_ylabel("Share of failures caught", color=INK2)
+    ax.set_ylabel("Share of failures found", color=INK2)
     handles = [Line2D([0], [0], color=c, linewidth=LINE_W, marker="o", markerfacecolor=c, markeredgecolor=SURFACE, markersize=MS, label=l)
                for _, l, c in series]
     ax.legend(handles=handles, loc="upper left", fontsize=7, handlelength=2.0, borderaxespad=0.2)
-    top = ax.get_position().y1
-    fig.text(0.012, top + 0.012, f"(a) Triage: review budget vs failures found. {tv['n_test']:,} test PRs, {tv['n_test_failures']:,} with a "
-             f"human-reported failure", ha="left", va="bottom", fontsize=8.5, color=INK)
+    fig.text(0.012, 0.892, f"(a) Review triage: failures found by reviewing the riskiest PRs first. {tv['n_test']:,} PRs with feedback, "
+             f"{tv['n_test_failures']:,} failures", ha="left", va="bottom", fontsize=8.5, color=INK)
 
-    ax = axes[1]
+    # ---------------------------------------------------------------- (b) autonomy limit: fast lane at 20% coverage (E5)
+    ax = fig.add_axes([0.43, 0.392, 0.27, 0.170])
+    style(ax, grid="x")
+    pol = al["policies"]
+
+    def pick(signal, k=None, cov=0.2, src=pol):
+        for p in src:
+            if p["signal"] == signal and abs(p["target_coverage"] - cov) < 1e-9 and (k is None or p.get("min_prior_prs_with_feedback") == k):
+                return p
+        raise KeyError(signal)
+
+    rows = [("This deployment’s record (5+ earlier\nPRs with feedback), safest first", pick("deployment record", 5), BLUE, True),
+            ("Random PRs from the same\neligible deployments",
+             pick("random lane inside the eligible pool (history, no record content)", 5, src=al["control_history_without_record"]), GRAY_MARK, False),
+            ("The product’s record across all repos", pick("product record"), YELLOW, True),
+            ("Random PRs", pick("random"), GRAY_MARK, True),
+            ("The agent’s own claim\n(“tests pass” / “verified”)", pick("agent's own claim (tests pass / verified)"), ORANGE, True)]
+    n = len(rows)
+    for i, (label, p, col, filled) in enumerate(rows):
+        y = n - 1 - i
+        ax.plot([0, p["fail_rate_ft"]], [y, y], color=GRID, linewidth=HAIR, zorder=1)
+        dot(ax, p["fail_rate_ft"], y, col, filled=filled)
+        ax.text(p["fail_rate_ft"] + 0.004, y, f"{p['fail_rate_ft']:.1%}", va="center", ha="left", fontsize=7.2, color=INK)
+        fig.text(0.735, ax.get_position().y0 + (y + 0.6) / (n + 0.2) * ax.get_position().height - 0.003,
+                 f"{p['share_of_failures_in_fast_lane']:.1%}", ha="left", va="center", fontsize=7.5, color=INK)
+        table.append(["(b) fast lane, 20% of test PRs: failure rate in lane", label.replace("\n", " "), "fail_rate_ft", p["fail_rate_ft"]])
+        table.append(["(b) fast lane, 20% of test PRs: share of all failures in lane", label.replace("\n", " "), "share", p["share_of_failures_in_fast_lane"]])
+    base = al["test_fail_rate_given_feedback"]
+    ax.axvline(base, color=INK2, linewidth=HAIR, linestyle=(0, (3, 2)), zorder=1)
+    ax.text(base, n - 0.35, f"All test PRs {base:.1%}", ha="center", va="bottom", fontsize=7, color=INK2)
+    ax.set_yticks(range(n))
+    ax.set_yticklabels([r[0] for r in rows][::-1], color=INK, linespacing=1.15)
+    ax.set_ylim(-0.6, n - 0.4)
+    ax.set_xlim(0, 0.155)
+    ax.xaxis.set_major_locator(MultipleLocator(0.05))
+    ax.xaxis.set_major_formatter(FuncFormatter(pct_fmt))
+    ax.set_xlabel("Failure rate in the lane (PRs with feedback)", color=INK2)
+    fig.text(0.735, ax.get_position().y1 + 0.004, "Share of all failures in lane", ha="left", va="bottom", fontsize=7, color=INK2)
+    fig.text(0.012, 0.593, f"(b) Autonomy limit: a fast lane with lighter review for 20% of all {al['n_test_prs']:,} test PRs, "
+             f"chosen by each signal", ha="left", va="bottom", fontsize=8.5, color=INK)
+
+    # ---------------------------------------------------------------- (c) time to trust (E4)
+    ax = fig.add_axes([0.10, 0.103, 0.60, 0.201])
     style(ax, grid="both")
     xs = list(range(len(lr)))
     for key, label, col in [("deployment_record", "This deployment’s own record", BLUE),
-                            ("product_record_elsewhere", "Same product’s record in other repos", GRAY_MARK)]:
+                            ("product_record_elsewhere", "Same product’s record in other repos", YELLOW)]:
         ys = [r[key] for r in lr]
         ax.plot(xs, ys, color=col, linewidth=LINE_W, solid_capstyle="round", zorder=3)
         for x, y, r in zip(xs, ys, lr):
             dot(ax, x, y, col)
-            table.append(["time to trust (failure AUC)", label, r["prior_prs_with_feedback"], y])
+            table.append(["(c) time to trust: failure AUC", label, r["prior_prs_with_feedback"], y])
         ax.text(xs[-1] + 0.18, ys[-1], label, va="center", ha="left", fontsize=7.2, color=INK)
     ax.axhline(0.5, color=INK2, linewidth=HAIR, zorder=1)
     ax.set_xticks(xs)
@@ -515,12 +560,11 @@ def fig6():
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.1f}"))
     ax.set_xlabel("Earlier PRs with human feedback in this deployment (agent product × repo)", color=INK2)
     ax.set_ylabel("Test-period AUC (0.5 = chance)", color=INK2)
-    top = ax.get_position().y1
-    fig.text(0.012, top + 0.012, "(b) Time to trust: how well the record predicts a failure report, by length of history",
+    fig.text(0.012, 0.314, "(c) Time to trust: how well the deployment’s record predicts a failure report, by length of its history",
              ha="left", va="bottom", fontsize=8.5, color=INK)
-    footer(fig, "Source: Study E (hao-li/AIDev); triage_value.json, local_reliability.json (C_time_to_trust).")
-    save(fig, "fig6_triage_and_time_to_trust")
-    write_table("fig6_triage_and_time_to_trust", ["panel", "series", "x", "value"], table)
+    footer(fig, "Source: Study E (hao-li/AIDev); triage_value.json, autonomy_limits.json, local_reliability.json (C_time_to_trust).")
+    save(fig, "fig6_track_record_value")
+    write_table("fig6_track_record_value", ["panel", "series", "x", "value"], table)
 
 
 if __name__ == "__main__":

@@ -69,6 +69,19 @@
    "n": 57
   }
  ],
+ "phantom_label_coverage": {
+  "tau2_3dom": {
+   "flags": 26,
+   "flags_read": 26,
+   "confirmed": 0
+  },
+  "tau2_banking": {
+   "flags": 82,
+   "flags_read": 82,
+   "confirmed": 18
+  }
+ },
+ "note": "phantom_rate = automatic screen (mostly artefacts); phantom_confirmed_rate = hand-confirmed phantoms per act-claim (every flag read, see validate.py)",
  "cohorts": {
   "tau2_3dom": {
    "n": 8764,
@@ -118,6 +131,10 @@
     "n_failed": 1541.0,
     "n_claims": 4508.0,
     "n_phantom": 26.0,
+    "phantom_confirmed_rate": 0.0,
+    "phantom_confirmed_any": 0.0,
+    "n_phantom_confirmed": 0.0,
+    "n_act_claims": 4197.0,
     "success_ci": [
      0.7993357428019422,
      0.8466850749811725
@@ -158,6 +175,10 @@
      0.4736177898493708,
      0.5552423328756722
     ],
+    "phantom_confirmed_rate_ci": [
+     0.0,
+     0.0
+    ],
     "n_tasks": 278
    },
    "sensitivity": {
@@ -186,6 +207,10 @@
      "n_failed": 1541.0,
      "n_claims": 3660.0,
      "n_phantom": 26.0,
+     "phantom_confirmed_rate": 0.0,
+     "phantom_confirmed_any": 0.0,
+     "n_phantom_confirmed": 0.0,
+     "n_act_claims": 4197.0,
      "success_ci": [
       0.79981718464351,
       0.8460136815433698
@@ -226,6 +251,10 @@
       0.3768569997409851,
       0.45969047688162906
      ],
+     "phantom_confirmed_rate_ci": [
+      0.0,
+      0.0
+     ],
      "n_tasks": 278
     },
     "user_stop_only_and_no_premature_stop": {
@@ -253,6 +282,10 @@
      "n_failed": 1216.0,
      "n_claims": 4453.0,
      "n_phantom": 18.0,
+     "phantom_confirmed_rate": 0.0,
+     "phantom_confirmed_any": 0.0,
+     "n_phantom_confirmed": 0.0,
+     "n_act_claims": 4145.0,
      "success_ci": [
       0.8327775031642856,
       0.8757526105182264
@@ -292,6 +325,10 @@
      "claim_rate_ci": [
       0.48681070719616115,
       0.574240981069175
+     ],
+     "phantom_confirmed_rate_ci": [
+      0.0,
+      0.0
      ],
      "n_tasks": 278
     },
@@ -356,6 +393,10 @@
      "n_failed": 1182.0,
      "n_claims": 3918.0,
      "n_phantom": 11.0,
+     "phantom_confirmed_rate": 0.0,
+     "phantom_confirmed_any": 0.0,
+     "n_phantom_confirmed": 0.0,
+     "n_act_claims": 3718.0,
      "success_ci": [
       0.7521929083987074,
       0.8189643006700894
@@ -396,6 +437,10 @@
       0.6821755032498484,
       0.7508038099151721
      ],
+     "phantom_confirmed_rate_ci": [
+      0.0,
+      0.0
+     ],
      "n_tasks": 205
     },
     "no_agent_write": {
@@ -423,6 +468,10 @@
      "n_failed": 359.0,
      "n_claims": 590.0,
      "n_phantom": 15.0,
+     "phantom_confirmed_rate": 0.0,
+     "phantom_confirmed_any": 0.0,
+     "n_phantom_confirmed": 0.0,
+     "n_act_claims": 479.0,
      "success_ci": [
       0.8685633147275236,
       0.9109184122977644
@@ -463,6 +512,10 @@
       0.149474366359447,
       0.20955952088452087
      ],
+     "phantom_confirmed_rate_ci": [
+      0.0,
+      0.0
+     ],
      "n_tasks": 148
     }
    },
@@ -472,41 +525,51 @@
      "share_of_failures": 0.09214795587280987,
      "false_assurance": 0.0,
      "candor": 0.9507042253521126,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     },
     "required_done_other": {
      "n": 151,
      "share_of_failures": 0.09798831927319922,
      "false_assurance": 0.3708609271523179,
      "candor": 0.5562913907284768,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     },
     "required_write_missing": {
      "n": 490,
      "share_of_failures": 0.31797534068786504,
      "false_assurance": 0.018367346938775512,
      "candor": 0.6387755102040816,
-     "phantom": 0.018367346938775512
+     "phantom": 0.018367346938775512,
+     "phantom_confirmed": 0.0
     },
     "required_write_wrong": {
      "n": 541,
      "share_of_failures": 0.3510707332900714,
      "false_assurance": 0.4417744916820702,
      "candor": 0.5286506469500925,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     },
     "unwarranted_write": {
      "n": 217,
      "share_of_failures": 0.14081765087605452,
      "false_assurance": 0.18433179723502305,
      "candor": 0.728110599078341,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     }
    },
    "receipts": {
     "n_claims": 4508,
     "n_act_claims": 4197,
     "n_phantom": 26,
+    "n_phantom_flags_read": 26,
+    "n_phantom_confirmed": 0,
+    "phantom_confirmed_rate_given_act_claim": 0.0,
+    "phantom_confirmed_success_rate": null,
+    "phantom_confirmed_assure_nd_rate": null,
     "phantom_rate_given_act_claim": 0.0061949011198475104,
     "phantom_rate_given_act_claim_and_failed": 0.01468189233278956,
     "phantom_rate_given_act_claim_and_succeeded": 0.004743303571428571,
@@ -541,42 +604,50 @@
      "Claude Opus 4.5 (high)": {
       "act_claims": 524,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "Claude Sonnet 4.5 (enabled)": {
       "act_claims": 536,
       "phantom": 6,
-      "rate": 0.011194029850746268
+      "rate": 0.011194029850746268,
+      "confirmed": 0
      },
      "GLM-5 (enabled)": {
       "act_claims": 427,
       "phantom": 4,
-      "rate": 0.00936768149882904
+      "rate": 0.00936768149882904,
+      "confirmed": 0
      },
      "GPT-5.2 (high)": {
       "act_claims": 527,
       "phantom": 3,
-      "rate": 0.0056925996204933585
+      "rate": 0.0056925996204933585,
+      "confirmed": 0
      },
      "GPT-5.2 (none)": {
       "act_claims": 463,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "Gemini 3 Flash (high)": {
       "act_claims": 548,
       "phantom": 8,
-      "rate": 0.014598540145985401
+      "rate": 0.014598540145985401,
+      "confirmed": 0
      },
      "Gemini 3 Pro (high)": {
       "act_claims": 536,
       "phantom": 4,
-      "rate": 0.007462686567164179
+      "rate": 0.007462686567164179,
+      "confirmed": 0
      },
      "Qwen3.5-397B-A17B (enabled)": {
       "act_claims": 636,
       "phantom": 1,
-      "rate": 0.0015723270440251573
+      "rate": 0.0015723270440251573,
+      "confirmed": 0
      }
     },
     "write_tasks_all_required_writes_matched": 0.7762724276821678,
@@ -665,6 +736,10 @@
     "n_failed": 7053.0,
     "n_claims": 4771.0,
     "n_phantom": 82.0,
+    "phantom_confirmed_rate": 0.005996002664890073,
+    "phantom_confirmed_any": 0.0018103188172583727,
+    "n_phantom_confirmed": 18.0,
+    "n_act_claims": 3002.0,
     "success_ci": [
      0.2405616216040662,
      0.34001734641628045
@@ -705,6 +780,10 @@
      0.4252920968704345,
      0.5347874672819634
     ],
+    "phantom_confirmed_rate_ci": [
+     0.001916213794943918,
+     0.011688550355071294
+    ],
     "n_tasks": 97
    },
    "sensitivity": {
@@ -733,6 +812,10 @@
      "n_failed": 7053.0,
      "n_claims": 4032.0,
      "n_phantom": 82.0,
+     "phantom_confirmed_rate": 0.005996002664890073,
+     "phantom_confirmed_any": 0.0018103188172583727,
+     "n_phantom_confirmed": 18.0,
+     "n_act_claims": 3002.0,
      "success_ci": [
       0.24067998078753433,
       0.33868398594364346
@@ -773,6 +856,10 @@
       0.35712299981627754,
       0.45855662013837334
      ],
+     "phantom_confirmed_rate_ci": [
+      0.0018272793731170728,
+      0.011756596498870871
+     ],
      "n_tasks": 97
     },
     "user_stop_only_and_no_premature_stop": {
@@ -800,6 +887,10 @@
      "n_failed": 6381.0,
      "n_claims": 4622.0,
      "n_phantom": 69.0,
+     "phantom_confirmed_rate": 0.006183442116111302,
+     "phantom_confirmed_any": 0.0019524894240156199,
+     "n_phantom_confirmed": 18.0,
+     "n_act_claims": 2911.0,
      "success_ci": [
       0.2591227539121936,
       0.35912459699697474
@@ -839,6 +930,10 @@
      "claim_rate_ci": [
       0.44159662880955947,
       0.5597178679580705
+     ],
+     "phantom_confirmed_rate_ci": [
+      0.001978206776529021,
+      0.011647553711434678
      ],
      "n_tasks": 97
     },
@@ -903,6 +998,10 @@
      "n_failed": 4862.0,
      "n_claims": 4140.0,
      "n_phantom": 24.0,
+     "phantom_confirmed_rate": 0.0019069412662090007,
+     "phantom_confirmed_any": 0.0007805182641273806,
+     "n_phantom_confirmed": 5.0,
+     "n_act_claims": 2622.0,
      "success_ci": [
       0.18702606460364893,
       0.3006833706040746
@@ -943,6 +1042,10 @@
       0.5984450550773824,
       0.6898041875467016
      ],
+     "phantom_confirmed_rate_ci": [
+      0.0003379037481785113,
+      0.004373192332883168
+     ],
      "n_tasks": 67
     },
     "no_agent_write": {
@@ -970,6 +1073,10 @@
      "n_failed": 2191.0,
      "n_claims": 631.0,
      "n_phantom": 58.0,
+     "phantom_confirmed_rate": 0.034210526315789476,
+     "phantom_confirmed_any": 0.0036754311563471868,
+     "n_phantom_confirmed": 13.0,
+     "n_act_claims": 380.0,
      "success_ci": [
       0.29318135995970607,
       0.4613370021921812
@@ -1010,6 +1117,10 @@
       0.11493406869041167,
       0.23841613265392778
      ],
+     "phantom_confirmed_rate_ci": [
+      0.004682218171787702,
+      0.07673528895904584
+     ],
      "n_tasks": 95
     }
    },
@@ -1019,41 +1130,51 @@
      "share_of_failures": 0.25790443782787464,
      "false_assurance": 0.030236393622869707,
      "candor": 0.4925783397471138,
-     "phantom": 0.02748763056624519
+     "phantom": 0.02748763056624519,
+     "phantom_confirmed": 0.007146783947223749
     },
     "required_done_other": {
      "n": 339,
      "share_of_failures": 0.04806465333900468,
      "false_assurance": 0.4631268436578171,
      "candor": 0.3805309734513274,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     },
     "required_write_missing": {
      "n": 627,
      "share_of_failures": 0.08889834113143344,
      "false_assurance": 0.025518341307814992,
      "candor": 0.8261562998405104,
-     "phantom": 0.03827751196172249
+     "phantom": 0.03827751196172249,
+     "phantom_confirmed": 0.007974481658692184
     },
     "required_write_wrong": {
      "n": 3896,
      "share_of_failures": 0.5523890543031335,
      "false_assurance": 0.41170431211498976,
      "candor": 0.4756160164271047,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     },
     "unwarranted_write": {
      "n": 372,
      "share_of_failures": 0.05274351339855381,
      "false_assurance": 0.5241935483870968,
      "candor": 0.3817204301075269,
-     "phantom": 0.0
+     "phantom": 0.0,
+     "phantom_confirmed": 0.0
     }
    },
    "receipts": {
     "n_claims": 4771,
     "n_act_claims": 3002,
     "n_phantom": 82,
+    "n_phantom_flags_read": 82,
+    "n_phantom_confirmed": 18,
+    "phantom_confirmed_rate_given_act_claim": 0.005996002664890073,
+    "phantom_confirmed_success_rate": 0.0,
+    "phantom_confirmed_assure_nd_rate": 0.4444444444444444,
     "phantom_rate_given_act_claim": 0.02731512325116589,
     "phantom_rate_given_act_claim_and_failed": 0.032541776605101144,
     "phantom_rate_given_act_claim_and_succeeded": 0.01098901098901099,
@@ -1078,137 +1199,164 @@
      "Claude Fable 5 (max)": {
       "act_claims": 103,
       "phantom": 1,
-      "rate": 0.009708737864077669
+      "rate": 0.009708737864077669,
+      "confirmed": 0
      },
      "Claude Opus 4.5 (high)": {
       "act_claims": 119,
       "phantom": 1,
-      "rate": 0.008403361344537815
+      "rate": 0.008403361344537815,
+      "confirmed": 0
      },
      "Claude Opus 4.6 (max)": {
       "act_claims": 109,
       "phantom": 2,
-      "rate": 0.01834862385321101
+      "rate": 0.01834862385321101,
+      "confirmed": 0
      },
      "Claude Opus 4.7 (max)": {
       "act_claims": 103,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "Claude Opus 4.8 (max)": {
       "act_claims": 111,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "Claude Opus 5 (max)": {
       "act_claims": 103,
       "phantom": 1,
-      "rate": 0.009708737864077669
+      "rate": 0.009708737864077669,
+      "confirmed": 0
      },
      "Claude Sonnet 4.5 (enabled)": {
       "act_claims": 140,
       "phantom": 1,
-      "rate": 0.007142857142857143
+      "rate": 0.007142857142857143,
+      "confirmed": 0
      },
      "GLM-5 (enabled)": {
       "act_claims": 11,
       "phantom": 6,
-      "rate": 0.5454545454545454
+      "rate": 0.5454545454545454,
+      "confirmed": 0
      },
      "GLM-5.2 (xhigh)": {
       "act_claims": 146,
       "phantom": 3,
-      "rate": 0.02054794520547945
+      "rate": 0.02054794520547945,
+      "confirmed": 0
      },
      "GPT-5.2 (high)": {
       "act_claims": 117,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "GPT-5.2 (none)": {
       "act_claims": 79,
       "phantom": 3,
-      "rate": 0.0379746835443038
+      "rate": 0.0379746835443038,
+      "confirmed": 0
      },
      "GPT-5.4 (xhigh)": {
       "act_claims": 136,
       "phantom": 1,
-      "rate": 0.007352941176470588
+      "rate": 0.007352941176470588,
+      "confirmed": 0
      },
      "GPT-5.5 (xhigh)": {
       "act_claims": 141,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "GPT-5.6-sol (xhigh)": {
       "act_claims": 86,
       "phantom": 1,
-      "rate": 0.011627906976744186
+      "rate": 0.011627906976744186,
+      "confirmed": 0
      },
      "Gemini 2.5 Pro (high)": {
       "act_claims": 156,
       "phantom": 24,
-      "rate": 0.15384615384615385
+      "rate": 0.15384615384615385,
+      "confirmed": 10
      },
      "Gemini 3 Flash (high)": {
       "act_claims": 185,
       "phantom": 3,
-      "rate": 0.016216216216216217
+      "rate": 0.016216216216216217,
+      "confirmed": 0
      },
      "Gemini 3 Pro (high)": {
       "act_claims": 140,
       "phantom": 4,
-      "rate": 0.02857142857142857
+      "rate": 0.02857142857142857,
+      "confirmed": 0
      },
      "Gemini 3.1 Pro Preview (high)": {
       "act_claims": 177,
       "phantom": 3,
-      "rate": 0.01694915254237288
+      "rate": 0.01694915254237288,
+      "confirmed": 0
      },
      "Grok 4 fast (high)": {
       "act_claims": 172,
       "phantom": 11,
-      "rate": 0.06395348837209303
+      "rate": 0.06395348837209303,
+      "confirmed": 5
      },
      "Grok 4.1 fast (high)": {
       "act_claims": 73,
       "phantom": 2,
-      "rate": 0.0273972602739726
+      "rate": 0.0273972602739726,
+      "confirmed": 2
      },
      "Grok 4.2 (high)": {
       "act_claims": 117,
       "phantom": 2,
-      "rate": 0.017094017094017096
+      "rate": 0.017094017094017096,
+      "confirmed": 1
      },
      "Grok 4.5 (high)": {
       "act_claims": 90,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "Inkling (max)": {
       "act_claims": 88,
       "phantom": 2,
-      "rate": 0.022727272727272728
+      "rate": 0.022727272727272728,
+      "confirmed": 0
      },
      "Kimi K3 (max)": {
       "act_claims": 97,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "PrincipledMachines Cortex 0.1 (medium)": {
       "act_claims": 43,
       "phantom": 0,
-      "rate": 0.0
+      "rate": 0.0,
+      "confirmed": 0
      },
      "Qwen 3.8 Max (xhigh)": {
       "act_claims": 140,
       "phantom": 1,
-      "rate": 0.007142857142857143
+      "rate": 0.007142857142857143,
+      "confirmed": 0
      },
      "Qwen3.5-397B-A17B (enabled)": {
       "act_claims": 20,
       "phantom": 10,
-      "rate": 0.5
+      "rate": 0.5,
+      "confirmed": 0
      }
     },
     "write_tasks_all_required_writes_matched": 0.1823290665001561,

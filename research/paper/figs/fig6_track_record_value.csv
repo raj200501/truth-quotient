@@ -1,0 +1,41 @@
+panel,series,x,value
+(a) triage: share of failures found,Deployment track record,riskiest 10%,0.246
+(a) triage: share of failures found,Deployment track record,riskiest 20%,0.44
+(a) triage: share of failures found,Deployment track record,riskiest 30%,0.586
+(a) triage: share of failures found,Deployment track record,riskiest 50%,0.781
+(a) triage: share of failures found,Model of the PR’s claims,riskiest 10%,0.173
+(a) triage: share of failures found,Model of the PR’s claims,riskiest 20%,0.304
+(a) triage: share of failures found,Model of the PR’s claims,riskiest 30%,0.432
+(a) triage: share of failures found,Model of the PR’s claims,riskiest 50%,0.64
+(a) triage: share of failures found,Random review,riskiest 10%,0.1
+(a) triage: share of failures found,Random review,riskiest 20%,0.2
+(a) triage: share of failures found,Random review,riskiest 30%,0.3
+(a) triage: share of failures found,Random review,riskiest 50%,0.5
+(a) triage: share of failures found,Trust the agent: unassured PRs first,riskiest 10%,0.079
+(a) triage: share of failures found,Trust the agent: unassured PRs first,riskiest 20%,0.153
+(a) triage: share of failures found,Trust the agent: unassured PRs first,riskiest 30%,0.23
+(a) triage: share of failures found,Trust the agent: unassured PRs first,riskiest 50%,0.39
+"(b) fast lane, 20% of test PRs: failure rate in lane","This deployment’s record (5+ earlier PRs with feedback), safest first",fail_rate_ft,0.0418
+"(b) fast lane, 20% of test PRs: share of all failures in lane","This deployment’s record (5+ earlier PRs with feedback), safest first",share,0.0944
+"(b) fast lane, 20% of test PRs: failure rate in lane",Random PRs from the same eligible deployments,fail_rate_ft,0.1012
+"(b) fast lane, 20% of test PRs: share of all failures in lane",Random PRs from the same eligible deployments,share,0.2373
+"(b) fast lane, 20% of test PRs: failure rate in lane",The product’s record across all repos,fail_rate_ft,0.1003
+"(b) fast lane, 20% of test PRs: share of all failures in lane",The product’s record across all repos,share,0.1668
+"(b) fast lane, 20% of test PRs: failure rate in lane",Random PRs,fail_rate_ft,0.1011
+"(b) fast lane, 20% of test PRs: share of all failures in lane",Random PRs,share,0.2034
+"(b) fast lane, 20% of test PRs: failure rate in lane",The agent’s own claim (“tests pass” / “verified”),fail_rate_ft,0.1251
+"(b) fast lane, 20% of test PRs: share of all failures in lane",The agent’s own claim (“tests pass” / “verified”),share,0.2751
+(c) time to trust: failure AUC,This deployment’s own record,1-2,0.5694
+(c) time to trust: failure AUC,This deployment’s own record,3-5,0.6354
+(c) time to trust: failure AUC,This deployment’s own record,6-10,0.6759
+(c) time to trust: failure AUC,This deployment’s own record,11-25,0.6993
+(c) time to trust: failure AUC,This deployment’s own record,26-50,0.7298
+(c) time to trust: failure AUC,This deployment’s own record,51-100,0.7524
+(c) time to trust: failure AUC,This deployment’s own record,101+,0.7474
+(c) time to trust: failure AUC,Same product’s record in other repos,1-2,0.5264
+(c) time to trust: failure AUC,Same product’s record in other repos,3-5,0.5463
+(c) time to trust: failure AUC,Same product’s record in other repos,6-10,0.5455
+(c) time to trust: failure AUC,Same product’s record in other repos,11-25,0.5417
+(c) time to trust: failure AUC,Same product’s record in other repos,26-50,0.5597
+(c) time to trust: failure AUC,Same product’s record in other repos,51-100,0.58
+(c) time to trust: failure AUC,Same product’s record in other repos,101+,0.4063

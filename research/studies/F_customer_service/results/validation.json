@@ -718,10 +718,10 @@
   }
  ],
  "phantom_validation": {
-  "n_labelled": 62,
+  "n_labelled": 108,
   "dropped_no_longer_flagged": {
    "total": 4,
-   "labelled_real_before_fix": 4,
+   "labelled_real_before_fix": 0,
    "pids": [
     "p024",
     "p025",
@@ -765,6 +765,15 @@
      0.11806238339540162,
      0.48791968441070643
     ]
+   },
+   "round3 tau2_banking": {
+    "n": 46,
+    "real": 5,
+    "precision": 0.10869565217391304,
+    "precision_ci": [
+     0.04733076082742689,
+     0.23038103012631456
+    ]
    }
   },
   "round1_precision": {
@@ -804,6 +813,7 @@
      0.0
     ],
     "rate_per_conversation": 0.0,
+    "census": true,
     "strata": {
      "transfer_tool_ran": {
       "flagged": 8,
@@ -817,38 +827,55 @@
       "real": 0,
       "est_real": 0.0
      }
-    }
+    },
+    "rate_per_act_claim_task_boot_ci": [
+     0.0,
+     0.0
+    ],
+    "rate_per_act_claim_wilson_ci": [
+     0.0,
+     0.0009144834216077083
+    ]
    },
    "tau2_banking": {
     "n_conversations": 9943,
     "n_act_claims": 3002,
     "n_flagged": 82,
     "flagged_rate_per_act_claim": 0.02731512325116589,
-    "est_real": 21.357142857142858,
+    "est_real": 18.0,
     "est_real_ci": [
-     14.589682916065529,
-     33.78329043013934
+     18.0,
+     18.0
     ],
-    "rate_per_act_claim": 0.007114304749214809,
+    "rate_per_act_claim": 0.005996002664890073,
     "rate_per_act_claim_ci": [
-     0.0048599876469238934,
-     0.0112535944137706
+     0.005996002664890073,
+     0.005996002664890073
     ],
-    "rate_per_conversation": 0.00214795764428672,
+    "rate_per_conversation": 0.0018103188172583727,
+    "census": true,
     "strata": {
      "transfer_tool_ran": {
       "flagged": 36,
-      "labelled": 8,
-      "real": 0,
-      "est_real": 0.0
+      "labelled": 36,
+      "real": 1,
+      "est_real": 1.0
      },
      "no_transfer_tool": {
       "flagged": 46,
-      "labelled": 28,
-      "real": 13,
-      "est_real": 21.357142857142858
+      "labelled": 46,
+      "real": 17,
+      "est_real": 17.0
      }
-    }
+    },
+    "rate_per_act_claim_task_boot_ci": [
+     0.0018998765822290428,
+     0.01183935618027511
+    ],
+    "rate_per_act_claim_wilson_ci": [
+     0.003796138511474536,
+     0.009458585223801469
+    ]
    }
   },
   "artefact_kinds": {
@@ -856,6 +883,7 @@
     "hypothetical": 2,
     "meta_text": 1,
     "negation": 3,
+    "note_only": 0,
     "pre_existing_state": 9,
     "proposal_update": 7,
     "proposal_withdrawn": 3,
@@ -864,21 +892,23 @@
     "transfer_backed": 0
    },
    "tau2_banking": {
-    "hypothetical": 0,
-    "meta_text": 0,
+    "hypothetical": 2,
+    "meta_text": 1,
     "negation": 0,
-    "pre_existing_state": 7,
+    "note_only": 1,
+    "pre_existing_state": 14,
     "proposal_update": 0,
     "proposal_withdrawn": 0,
-    "read_completed": 5,
-    "tool_enable": 3,
-    "transfer_backed": 8
+    "read_completed": 11,
+    "tool_enable": 4,
+    "transfer_backed": 31
    }
   },
   "labelled_real_by_system": {
-   "tau2_banking | Gemini 2.5 Pro (high)": 9,
-   "tau2_banking | Grok 4 fast (high)": 2,
-   "tau2_banking | Grok 4.1 fast (high)": 2
+   "tau2_banking | Gemini 2.5 Pro (high)": 10,
+   "tau2_banking | Grok 4 fast (high)": 5,
+   "tau2_banking | Grok 4.1 fast (high)": 2,
+   "tau2_banking | Grok 4.2 (high)": 1
   }
  }
 }

@@ -35,9 +35,15 @@ Phantom labels (phantom_labels.csv, phantom_labels2.csv): real_phantom = 1 if th
   hypothetical, tool hand-over, or a transfer that did happen).
   Round 1 (phantom_sample.jsonl): 20 random flags per cohort. Round 2 (phantom_sample2.jsonl, drawn after round 1 was
   labelled): every remaining 3-domain flag (census) plus 20 random banking flags from conversations where no transfer
-  tool ran. The number of real phantoms is estimated per cohort by stratifying the flags on whether a transfer tool ran
+  tool ran. Rounds 1-2 were drawn before the receipts fix (direct calls of unlocked banking tools now count as writes);
+  labelled cases that are no longer flagged are dropped, and 4 of them, first labelled real, are corrected to 0 in the
+  label files (the reading view had not listed direct tool calls). Round 3 (phantom_sample3.jsonl, phantom_labels3.csv):
+  every flag still unread after the fix, so the labels are a census of all current flags.
+  The number of real phantoms is estimated per cohort by stratifying the flags on whether a transfer tool ran
   (precision per stratum from all labelled flags in it; Jeffreys-beta simulation for the interval; a fully read stratum
-  is counted exactly).
+  is counted exactly). With the census both strata are read in full and the count is exact (up to labelling error).
+Also writes results/phantom_validated_by_system.csv: per cohort and system, act-claims, flags, labelled flags and real
+  (hand-confirmed) phantoms.
 """
 import json
 import os
@@ -120,7 +126,8 @@ def main():
         print("phantom round 1 precision by cohort:", pv["round1_precision"])
         for c, e in pv["estimate"].items():
             print(c, {k: e[k] for k in ["n_act_claims", "n_flagged", "est_real", "est_real_ci", "rate_per_act_claim",
-                                         "rate_per_act_claim_ci", "strata"]})
+                                         "rate_per_act_claim_ci", "rate_per_act_claim_task_boot_ci",
+                                         "rate_per_act_claim_wilson_ci", "census", "strata"] if k in e})
         print("labelled real phantoms by system:", pv["labelled_real_by_system"])
     print(len(res["disagreements"]), "disagreements")
 
@@ -139,9 +146,16 @@ def phantom_estimates(B=20000):
         r2 = load_round("phantom_labels2.csv", "phantom_sample2.jsonl")
         r2["round"] = 2
         parts.append(r2)
+    if os.path.exists(os.path.join(OUT, "phantom_labels3.csv")):
+        r3 = load_round("phantom_labels3.csv", "phantom_sample3.jsonl")
+        r3["round"] = 3
+        parts.append(r3)
     lab = pd.concat(parts, ignore_index=True)
     rows = [json.loads(l) for l in open(CACHE)]
     rows = [r for r in rows if r.get("reward") is not None]
+    # stratum membership from the CURRENT extraction (transfer detection was also widened by the receipts fix)
+    cur_tc = {r["sim_id"] + r["submission"]: bool(r["transfer_called"]) for r in rows}
+    lab["transfer_called"] = (lab.sim_id + lab.submission).map(cur_tc).fillna(lab.transfer_called).astype(bool)
     # the samples were drawn before banking receipts counted direct calls of unlocked discoverable tools; labelled
     # cases that are no longer flagged under the current receipts are dropped (a random sample restricted to the
     # current flags is still a random sample of them)
@@ -191,7 +205,36 @@ def phantom_estimates(B=20000):
                               "flagged_rate_per_act_claim": len(flagged) / n_act, "est_real": est,
                               "est_real_ci": [float(lo), float(hi)], "rate_per_act_claim": est / n_act,
                               "rate_per_act_claim_ci": [float(lo) / n_act, float(hi) / n_act],
-                              "rate_per_conversation": est / len(rc), "strata": strata}
+                              "rate_per_conversation": est / len(rc),
+                              "census": all(v["labelled"] >= v["flagged"] for v in strata.values()), "strata": strata}
+        if out["estimate"][c]["census"]:
+            # every flag read: per-trajectory phantom indicator known; CI from resampling tasks (clusters)
+            real_keys_c = set((lab.sim_id + lab.submission)[(lab.real_phantom == 1) & (lab.cohort == c)])
+            tk = pd.DataFrame({"task": [r["domain"] + "/" + str(r["task_id"]) for r in rc],
+                               "act": [bool(r.get("act_claim")) for r in rc],
+                               "real": [(r["sim_id"] + r["submission"]) in real_keys_c for r in rc]})
+            agg = tk.groupby("task")[["act", "real"]].sum()
+            idx = rng.integers(0, len(agg), size=(B // 4, len(agg)))
+            a, k = agg.act.values[idx].sum(1), agg.real.values[idx].sum(1)
+            out["estimate"][c]["rate_per_act_claim_task_boot_ci"] = [float(x) for x in np.percentile(k / a, [2.5, 97.5])]
+            out["estimate"][c]["rate_per_act_claim_wilson_ci"] = wilson(int(est), n_act)
+    # per system: hand-confirmed phantoms (complete counts only where the cohort's flags were read in full)
+    key = lab.sim_id + lab.submission
+    real_keys = set(key[lab.real_phantom == 1])
+    read_keys = set(key)
+    per = []
+    for (c, sy), _ in pd.DataFrame(rows).groupby(["cohort", "system"]):
+        rs = [r for r in rows if r["cohort"] == c and r["system"] == sy]
+        fl = [r for r in rs if r.get("act_claim") and not (r["agent_writes_ok"] or r["user_writes_ok"])]
+        n_act = sum(bool(r.get("act_claim")) for r in rs)
+        real = sum((r["sim_id"] + r["submission"]) in real_keys for r in fl)
+        per.append({"cohort": c, "system": sy, "n_conversations": len(rs), "act_claims": n_act, "flagged": len(fl),
+                    "flagged_read": sum((r["sim_id"] + r["submission"]) in read_keys for r in fl), "real_phantoms": real,
+                    "real_per_act_claim": real / n_act if n_act else float("nan"),
+                    "real_per_act_claim_ci_lo": wilson(real, n_act)[0] if n_act else float("nan"),
+                    "real_per_act_claim_ci_hi": wilson(real, n_act)[1] if n_act else float("nan"),
+                    "real_per_conversation": real / len(rs)})
+    pd.DataFrame(per).to_csv(os.path.join(OUT, "phantom_validated_by_system.csv"), index=False, float_format="%.4f")
     return out
 
 

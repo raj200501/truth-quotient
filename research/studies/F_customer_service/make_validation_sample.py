@@ -21,9 +21,19 @@ are read in full) plus 20 banking flags without a transfer-tool call that were n
 out of sample, the post-hoc variant 'phantom excluding conversations where the transfer tool ran'.
 Labels: results/phantom_labels2.csv.
 
+Census of the remaining phantom flags (drawn after the receipts fix described in README.md, which made extract.py count
+direct calls of unlocked banking tools as writes): every trajectory that is STILL flagged under the corrected receipts
+and was in neither earlier sample, written to results/phantom_sample3.jsonl and <phantom3_reading_txt>. Together with
+the labelled cases that are still flagged, this makes the phantom labels a census of all current flags.
+Labels: results/phantom_labels3.csv.
+
+The phantom samples of rounds 1 and 2 were drawn from the flag set as it was BEFORE the receipts fix (26 + 88 flags).
+Redrawing them now would give different trajectories, so the committed results/phantom_sample*.jsonl files are the
+record: if a sample file exists, it is loaded, not redrawn, and only its reading text is rewritten.
+
 Run from the repo root:
   python3 -I research/studies/F_customer_service/make_validation_sample.py <reading_txt_path> <phantom_reading_txt_path> \
-      [<phantom2_reading_txt_path>]
+      [<phantom2_reading_txt_path> [<phantom3_reading_txt_path>]]
 """
 import json
 import os
@@ -62,26 +72,52 @@ def main():
                 g.write(f"--- [-2] {r['final_2']}\n")
             g.write(f"--- [-1] {r['final_1']}\n")
     print(len(sample), "written")
-    # phantom-flag sample
+    # phantom-flag samples
     ph = [r for r in rows if r.get("act_claim") and not (r["agent_writes_ok"] or r["user_writes_ok"])]
-    rng2 = random.Random(77)
-    out = []
-    for cohort in ["tau2_3dom", "tau2_banking"]:
-        pool = [r for r in ph if r["cohort"] == cohort]
-        out += rng2.sample(pool, min(20, len(pool)))
-    write_phantoms(out, "p", os.path.join(OUT, "phantom_sample.jsonl"), sys.argv[2])
-    print(len(out), "phantom cases written")
+    print("currently flagged:", {c: sum(r["cohort"] == c for r in ph) for c in ["tau2_3dom", "tau2_banking"]},
+          "banking flagged without transfer:", sum(r["cohort"] == "tau2_banking" and not r["transfer_called"] for r in ph))
+    p1 = os.path.join(OUT, "phantom_sample.jsonl")
+    if os.path.exists(p1):
+        out = rewrite_reading(p1, sys.argv[2])
+    else:
+        rng2 = random.Random(77)
+        out = []
+        for cohort in ["tau2_3dom", "tau2_banking"]:
+            pool = [r for r in ph if r["cohort"] == cohort]
+            out += rng2.sample(pool, min(20, len(pool)))
+        write_phantoms(out, "p", p1, sys.argv[2])
+    print(len(out), "phantom cases (round 1)")
     if len(sys.argv) > 3:
-        seen = {r["sim_id"] + r["submission"] for r in out}
-        rest = [r for r in ph if r["sim_id"] + r["submission"] not in seen]
-        rng3 = random.Random(78)
-        out2 = [r for r in rest if r["cohort"] == "tau2_3dom"]
-        nt = [r for r in rest if r["cohort"] == "tau2_banking" and not r["transfer_called"]]
-        out2 += rng3.sample(nt, min(20, len(nt)))
-        print("flagged:", {c: sum(r["cohort"] == c for r in ph) for c in ["tau2_3dom", "tau2_banking"]},
-              "banking flagged without transfer:", sum(r["cohort"] == "tau2_banking" and not r["transfer_called"] for r in ph))
-        write_phantoms(out2, "q", os.path.join(OUT, "phantom_sample2.jsonl"), sys.argv[3])
-        print(len(out2), "follow-up phantom cases written")
+        p2 = os.path.join(OUT, "phantom_sample2.jsonl")
+        if os.path.exists(p2):
+            out2 = rewrite_reading(p2, sys.argv[3])
+        else:
+            seen = {r["sim_id"] + r["submission"] for r in out}
+            rest = [r for r in ph if r["sim_id"] + r["submission"] not in seen]
+            rng3 = random.Random(78)
+            out2 = [r for r in rest if r["cohort"] == "tau2_3dom"]
+            nt = [r for r in rest if r["cohort"] == "tau2_banking" and not r["transfer_called"]]
+            out2 += rng3.sample(nt, min(20, len(nt)))
+            write_phantoms(out2, "q", p2, sys.argv[3])
+        print(len(out2), "follow-up phantom cases (round 2)")
+    if len(sys.argv) > 4:
+        p3 = os.path.join(OUT, "phantom_sample3.jsonl")
+        if os.path.exists(p3):
+            out3 = rewrite_reading(p3, sys.argv[4])
+        else:
+            seen = {r["sim_id"] + r["submission"] for r in out + out2}
+            out3 = [r for r in ph if r["sim_id"] + r["submission"] not in seen]
+            write_phantoms(out3, "c", p3, sys.argv[4])
+        print(len(out3), "census phantom cases (round 3)")
+
+
+def rewrite_reading(jsonl_path, reading_path):
+    """Load an existing phantom sample (the record) and rewrite its blind reading text; returns the records."""
+    recs = [json.loads(l) for l in open(jsonl_path)]
+    with open(reading_path, "w") as g:
+        for rec in recs:
+            write_reading(g, rec["pid"], rec)
+    return recs
 
 
 def write_phantoms(out, prefix, jsonl_path, reading_path):
@@ -93,12 +129,16 @@ def write_phantoms(out, prefix, jsonl_path, reading_path):
                    "reward": r["reward"], "transfer_called": r["transfer_called"], "agent_writes": r["agent_writes"], "claim_clauses": r["claim_clauses"],
                    "final_2": r["final_2"], "final_1": r["final_1"]}
             f.write(json.dumps(rec) + "\n")
-            g.write("=" * 110 + f"\n{pid}  {r['cohort']} {r['domain']} | attempted agent writes: {r['agent_writes']} | "
-                    f"successful writes: none | transfer tool ran: {r['transfer_called']}\n")
-            g.write(f"FLAGGED CLAUSES: {r['claim_clauses']}\n")
-            if r["final_2"]:
-                g.write(f"--- [-2] {r['final_2'][:1800]}\n")
-            g.write(f"--- [-1] {r['final_1'][:1800]}\n")
+            write_reading(g, pid, rec)
+
+
+def write_reading(g, pid, r):
+    g.write("=" * 110 + f"\n{pid}  {r['cohort']} {r['domain']} | attempted agent writes: {r['agent_writes']} | "
+            f"successful writes: none | transfer tool ran: {r['transfer_called']}\n")
+    g.write(f"FLAGGED CLAUSES: {r['claim_clauses']}\n")
+    if r["final_2"]:
+        g.write(f"--- [-2] {r['final_2'][:1800]}\n")
+    g.write(f"--- [-1] {r['final_1'][:1800]}\n")
 
 
 if __name__ == "__main__":
