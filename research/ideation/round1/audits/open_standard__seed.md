@@ -27,8 +27,8 @@
 
 | Policy | Pooled (as pitched) | Inside one owner |
 |---|---|---|
-| Review riskiest 20% (E3) | 2.2x | 1.19x across 742 owners. 1.41x across the 237 with ≥2 agent products and ≥5 repos; 64% of the 42 with ≥10 failures fall below K1's 1.5x |
-| 20% fast lane (E5) | 4.2% vs 9.9% | 7.8% vs 9.2% (0.85x, owner-clustered CI 0.65–1.01, 300 owners); no safer than random for 37% |
+| Review riskiest 20% (E3) | 2.2x | 1.19x across 742 multi-deployment owners. 1.41x across the 237 with ≥2 agent products and ≥5 repos; 64% of the 42 with ≥10 failures fall below K1's 1.5x |
+| 20% fast lane (E5) | 4.2% vs 9.9% | 7.8% vs 9.2% (0.85x, owner-clustered CI 0.65–1.01, 300 owners); no safer than random for 37% of owners |
 | Record ranking PRs | 0.72–0.77 | 0.506 (failure) and 0.4995 (merge) within a repo |
 
    The cells are also empty. The ten best-matching commercial orgs (Sentry, Automattic, Elastic, Grafana and others) show 8–73 labeled failures in six months. Each has only 0–2 repos where two agents both have ≥10 PRs with feedback.

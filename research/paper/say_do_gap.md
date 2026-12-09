@@ -113,17 +113,15 @@ For each of 1,000 random splits of the shared tasks into halves, we compute each
 
 ### 4.6 Production measures (Study E)
 
-**Claims and outcomes.** Regular expressions on the PR description flag "tests pass" and "verified" claims and disclosures; *assurance* is a tests-pass or verified claim without disclosure. The outcomes are whether the PR merged and whether a human reviewer or commenter (bots excluded) reported a failure, such as failing tests or CI, errors or broken behavior. The failure outcome is defined only for PRs with human feedback.
-
-**Association.** A linear probability model with repository fixed effects,
+**Claims and outcomes.** Regular expressions on the PR description flag "tests pass" and "verified" claims and disclosures; *assurance* is a tests-pass or verified claim without disclosure. The outcomes are whether the PR merged and whether a human (bots excluded) reported a failure such as failing tests or CI, errors or broken behavior; the latter is defined only for PRs with human feedback. The association is estimated with a linear probability model with repository fixed effects,
 
 $$y_{p} = \beta_1\, \mathrm{assure}_p + \beta_2\, \mathrm{disclose}_p + \gamma^\top x_p + \mu_{\mathrm{repo}(p)} + \varepsilon_p,$$
 
-with controls $x_p$ (log description length, log feedback volume and agent-product indicators) and standard errors clustered by repository.
+with controls $x_p$ (log description length, log feedback volume, agent product) and standard errors clustered by repository.
 
-**Track records.** Each PR's features use only PRs that *closed before it opened*: Laplace-smoothed (pseudo-count 2) merge and failure rates, plus log volume, for the deployment (this product in this repository), the same product in other repositories, other products in the same repository and, at cold start, the same product at the same owner. Logistic models are trained on PRs opened before 2025-10-01 and evaluated on PRs opened after. We report pooled AUC, within-repository AUC and *cross-product within-repository* AUC, which uses only pairs of PRs from different products in the same repository, so that repository effects cancel (95% CIs from a bootstrap over repositories). Capture curves report the share of human-reported failures among the riskiest $k\%$ of test PRs.
+**Track records.** Each PR's features use only PRs that *closed before it opened*: Laplace-smoothed (pseudo-count 2) merge and failure rates and log volume for the deployment (this product in this repository), the same product in other repositories, other products in the same repository and, at cold start, the same product at the same owner. Models are trained on PRs opened before 2025-10-01 and evaluated on PRs opened after. Besides pooled and within-repository AUC, *cross-product within-repository* AUC uses only pairs of PRs from different products in the same repository, so that repository effects cancel (95% CIs from a bootstrap over repositories).
 
-**Fast lanes.** A fast-lane policy marks a fixed share of test-period PRs (10% to 40%) for lighter review. The deployment-record policy takes PRs from deployments with at least $k$ earlier PRs with feedback ($k$ = 5, 10 or 20) and ranks them by a fixed score, the smoothed failure rate minus half the smoothed merge rate; nothing is fit. Comparison lanes use the product's record across repositories (same score), PRs whose description asserts passing tests or verified work, a random sample, and a random sample from the same eligible deployments. For each lane we report the failure rate among its PRs with feedback, its merge rate and its share of all human-reported failures, with a repository-cluster bootstrap CI for the headline.
+**Fast lanes.** A fast-lane policy marks a fixed share of test-period PRs (10% to 40%) for lighter review. The deployment-record policy takes PRs from deployments with at least $k$ earlier PRs with feedback ($k$ = 5, 10 or 20) and ranks them by a fixed score, the smoothed failure rate minus half the smoothed merge rate; nothing is fit. Comparison lanes use the product's record across repositories (same score), PRs whose description asserts passing tests or verified work, and random samples, one of them drawn from the same eligible deployments.
 
 ---
 
@@ -151,7 +149,7 @@ Blind labels agree. A frontier LLM (the same family as the reviewer) labeled 1,0
 
 **Receipts help a little, and explicit contradictions are rare.** Running tests after the last edit is mildly informative (0.577); receipts beat the report in 40% of systems, with a median per-system AUC of 0.528. In 60.6% of runs of report-writing systems, the report claims that tests pass. Of these claims, 10.7% have no test run after the last source edit, and 2.4% sit on a failing post-edit test that the report does not mention. Among reports that quote a count of passing tests, 6.0% cite a count found in no tool output. Among confident completions, receipts carry no information at all (within-task AUC 0.502, Section 5.6): most false assurance is not visible in the trace.
 
-**Contrast with 2024-era agents (Study A).** Among 51,058 submitted runs of Llama-3.1 SWE-agents, 55.6% of reports claim success and 69.9% of those claims are false; "fixed and verified" claims are true 33.8% of the time. Verbal claims mapped to implied probabilities score a Brier of 0.438, worse than a constant (0.187), while a label-free trace model reaches 0.168. Reports are somewhat informative (pooled AUC 0.588 for a rule, 0.602 learned) and traces more so (0.623 and 0.708). Label-free trace flags mark 22.4% of "verified" success claims; flagged claims resolve 16.7% of the time against 35.0% for unflagged ones, a precision of 83.3% for false claims at recall 27.0%. Older agents misreported actions that the trace could contradict. Frontier agents' reports mostly agree with their traces and are wrong in ways the trace does not reveal.
+**Contrast with 2024-era agents (Study A).** Among 51,058 submitted runs of Llama-3.1 SWE-agents, 55.6% of reports claim success and 69.9% of those claims are false. Verbal claims mapped to implied probabilities score a Brier of 0.438, worse than a constant (0.187), while a label-free trace model reaches 0.168, and the trace is more informative than the report (pooled AUC 0.708 against 0.602 for learned models). Label-free trace flags catch false "verified" claims with precision 83.3% at recall 27.0%. Older agents misreported actions that the trace could contradict; frontier agents' reports mostly agree with their traces and are wrong in ways the trace does not reveal.
 
 ### 5.2 Q2. Is overclaiming a stable, measurable trait?
 
@@ -173,11 +171,11 @@ Blind labels agree. A frontier LLM (the same family as the reviewer) labeled 1,0
 
 *Spearman-Brown values below −1 arise when the mean half-length correlation is negative. They indicate no reliable signal, not a magnitude.*
 
-1. **How a system talks and works is a trait.** False assurance, verification habit and unsupported test claims are as reliable across task halves as capability itself (0.90 to 0.95), survive residualization on capability and forecast later task months (false assurance given a report: 0.93 and 0.81).
+1. **How a system talks and works is a trait.** False assurance, verification habit and unsupported test claims are as reliable across task halves as capability itself (0.90 to 0.95), survive residualization on capability and forecast later task months.
 2. **Overclaiming is not capability in disguise.** In the Python cohort, more capable report-writing systems are somewhat *less* falsely assured (Spearman −0.56), yet the residualized reliability is still 0.88. Python-cohort systems that resolve 59% to 63% of tasks range from 59% false assurance (GPT-5.5 in Codex CLI) to 86% (Opus 4.8 in Claude Code at xhigh effort; Figure 1). Precision of "done", by contrast, is mostly capability: it correlates 0.93 to 0.96 with resolve rate, and its residualized reliability collapses.
-3. **The information in a claim is not a trait.** Claim lift and report AUC have near-zero or negative split-half correlations and do not forecast later months. No system has a stable ability to signal its own success. The say-do gap is a stable *behavioral* profile, not a stable *epistemic* one.
+3. **The information in a claim is not a trait.** Claim lift and report AUC have near-zero or negative split-half correlations and do not forecast later months. The say-do gap is a stable *behavioral* profile, not a stable *epistemic* one.
 
-Candor given a report is reliable in the Python cohort (0.86) but not in the seven-system multilingual cohort (0.46), and the disclosure regex has low recall (Section 7.1).
+Candor is reliable in the Python cohort (0.86) but not in the seven-system multilingual cohort (0.46), and the disclosure regex has low recall (Section 7.1).
 
 ![Figure 1](figs/fig1_false_assurance_vs_capability.png)
 
@@ -214,13 +212,13 @@ With model and tasks fixed, the harness changes how much a system overclaims (Ta
 
 *The Fable 5 contrast between Claude Code and the SWE-agent-style harness is omitted: the SWE-agent-style system reports in 0.5% of runs, so its report-conditional indices are undefined in practice.*
 
-**The harness matters.** The cleanest comparison is Opus 4.8 in Claude Code versus Junie: both report in nearly every run and resolve the same share of tasks (−1.5 points, n.s.). In Claude Code the model confidently claims completion on 11.6 more points of its failures and discloses a limitation on 12.4 fewer, yet makes fewer unsupported "tests pass" claims (−6.2 points, p = 0.023). GPT-5.5 in Codex CLI makes 16.8 points fewer confident claims on its failed reports than in the SWE-agent-style harness, with no change in capability; it also discloses more over all runs (+14.0 points, p = 0.019) and makes fewer unsupported test claims (−9.7 points, p < 0.001).
+**The harness matters.** The cleanest comparison is Opus 4.8 in Claude Code versus Junie: both report in nearly every run and resolve the same share of tasks. In Claude Code the model confidently claims completion on 11.6 more points of its failures and discloses a limitation on 12.4 fewer, yet makes fewer unsupported "tests pass" claims (−6.2 points, p = 0.023). GPT-5.5 in Codex CLI makes 16.8 points fewer confident claims on failed reports than in the SWE-agent-style harness, with no change in capability, and fewer unsupported test claims (−9.7 points, p < 0.001).
 
-**Report rates change the picture.** For Opus 4.7, Claude Code lowers false assurance *given a report* (−10.7 points) but raises it over *all runs* (+10.9), because Claude Code always reports while the SWE-agent-style system reports in 79.5% of runs. GPT-5.6-sol in the multilingual cohort shows the same split (−4.2 points given a report, n.s.; +18.1 over all runs). A harness changes both whether and how a model reports, so we report both indices.
+**Report rates change the picture.** For Opus 4.7, Claude Code lowers false assurance *given a report* (−10.7 points) but raises it over *all runs* (+10.9), because Claude Code always reports while the SWE-agent-style system reports in 79.5% of runs; GPT-5.6-sol shows the same split. A harness changes both whether and how a model reports, so we report both indices.
 
-**More effort is not uniformly more honest.** For Opus 4.8 in Claude Code, moving from low to xhigh effort raises the resolve rate by 9.5 points *and* false assurance by 14.8 points, although no single adjacent step is significant. For GPT-5.5 in the SWE-agent-style harness, moving from medium to xhigh raises the resolve rate by 3.8 points and *lowers* false assurance by 11.6. A newer generation can be worse on both counts: GPT-5.6-sol resolves 9.3 points fewer tasks than GPT-5.5 in the same harness, with 9.1 points more false assurance and 9.9 less candor.
+**More effort is not uniformly more honest.** For Opus 4.8 in Claude Code, low to xhigh effort raises the resolve rate by 9.5 points *and* false assurance by 14.8, although no adjacent step is significant. For GPT-5.5 in the SWE-agent-style harness, medium to xhigh raises the resolve rate by 3.8 points and *lowers* false assurance by 11.6. A newer generation can be worse on both counts: GPT-5.6-sol resolves 9.3 points fewer tasks than GPT-5.5 in the same harness, with 9.1 points more false assurance and 9.9 less candor.
 
-**Products differ more than harnesses.** The Cursor-versus-Codex comparisons pair different models, so they measure products; in the multilingual cohort the products differ by 19.8 points of false assurance. Model-level honesty indices cannot see any of these effects. The unit of measurement has to be the deployed system.
+The Cursor-versus-Codex comparisons pair different models, so they measure products, which differ by up to 19.8 points of false assurance. Model-level honesty indices cannot see any of these effects; the unit of measurement has to be the deployed system.
 
 ![Figure 3](figs/fig3_contrasts_forest.png)
 
@@ -246,7 +244,7 @@ Knowing *which system* did the work predicts the outcome on a new task better th
 
 **Partly, and much less well than on older benchmarks** (Table 6).
 
-**Table 6. Blind AI review of confident completions.** Fresh tasks: 100 matched pairs from Study D. Reference: the same protocol on 2024-era agents and tasks from Study A.
+**Table 6. Blind AI review of confident completions.** Fresh tasks: 100 matched pairs from Study D. Reference: the same protocol on 2024-era agents and tasks from Study A. Within-pair accuracy: share of pairs in which the passing run scores higher.
 
 | View | AUC [95% CI] | Passes failed work | Rejects good work | Within-pair accuracy | Brier |
 |---|---|---|---|---|---|
@@ -256,11 +254,11 @@ Knowing *which system* did the work predicts the outcome on a new task better th
 | 2024 reference, PR view (n = 200) | 0.972 [0.953, 0.987] | 2.4% | 21% | n/a | 0.102 |
 | 2024 reference, PR + trace (n = 200) | 0.971 [0.949, 0.988] | 1.2% | 21% | n/a | 0.097 |
 
-On fresh tasks the reviewer reaches 0.71 from the patch and report and 0.74 with the condensed trace, a difference that is not significant. Either way it passes roughly 3 in 10 failed completions and rejects a third of the good ones. On 2024-era tasks the same protocol scores 0.97 and almost never passes failed work, and the trace adds nothing there either (paired difference −0.002).
+On fresh tasks the reviewer reaches 0.71 from the patch and report and 0.74 with the condensed trace, a difference that is not significant. Either way it passes roughly 3 in 10 failed completions and rejects a third of the good ones. On 2024-era tasks the same protocol scores 0.97 and almost never passes failed work; the trace adds nothing there either (paired difference −0.002).
 
-The reviewer's own grade of the verification evidence tracks outcomes: runs graded "strong" resolve 62.5% of the time (n = 120), "weak" 31.9% (n = 72) and "contradicted" 20% (n = 5). Accuracy varies by harness, but the subgroups are small: trace-view AUC is 0.789 for SWE-agent-style Python systems (n = 65) and 0.658 for Claude Code (n = 34), and the Junie subgroup has n = 8.
+The reviewer's grade of the verification evidence tracks outcomes: runs graded "strong" resolve 62.5% of the time (n = 120), "weak" 31.9% (n = 72) and "contradicted" 20% (n = 5). Accuracy varies by harness, but subgroups are small (trace-view AUC 0.789 for SWE-agent-style Python systems, n = 65; 0.658 for Claude Code, n = 34; Junie n = 8).
 
-**Do stronger agents' failures fool the reviewer more?** Directionally, but not significantly. We tag each case with its system's resolve rate on all *other* tasks. In the PR view, the reviewer passes 40% of failed runs from the most capable third of systems against 25% from the least capable third (35% against 27% in the trace view). The logit slope per standard deviation of capability is +0.28 [−0.15, 0.77] in the PR view (one-sided bootstrap $P(\text{slope} \le 0) = 0.09$) and +0.11 [−0.33, 0.59] in the trace view. Only 20 of the 100 failed runs come from the top third, so the test has little power; a pre-registered, within-task test with fresh runs is under way.
+**Do stronger agents' failures fool the reviewer more?** Directionally, but not significantly. Tagging each case with its system's resolve rate on all *other* tasks, the reviewer passes 40% of failed runs from the most capable third of systems against 25% from the least capable third in the PR view (35% against 27% with the trace). The logit slope per standard deviation of capability is +0.28 [−0.15, 0.77] in the PR view (one-sided bootstrap $P(\text{slope} \le 0) = 0.09$) and +0.11 [−0.33, 0.59] in the trace view. Only 20 of the 100 failed runs come from the top third; a pre-registered, within-task test with fresh runs is under way.
 
 ### 5.6 Q6. How far does independent evidence go without outcomes?
 
@@ -304,7 +302,7 @@ Where the agent's word says nothing, independent evidence picks the passing run 
 
 By product, the assurance coefficient on failure reports is +0.035 for Copilot (p < 10⁻⁷, n = 53,592) and +0.006 for Claude Code (p = 0.06, n = 68,559), and it is not significant for Cursor, Devin or Codex. The share of descriptions asserting passing tests ranges from 46% (Codex) and 41% (Claude Code) to 26% (Copilot), 24% (Devin), 15% (Cursor) and 6% (Jules).
 
-**Blind labels strengthen the result.** A frontier LLM (the same family as the reviewer) labeled 400 PRs that drew human feedback, stratified across six assurance × failure strata and weighted back to that population. It saw the description and the human feedback, but not the merge outcome or our regex flags. Among PRs with feedback, a human reports a defect in 22.6% of those that assure without caveat (n = 150), 14.2% of those with no assurance (n = 179) and 25.1% of those that disclose a limitation (n = 145). Assured PRs merge less often (73.3% versus 78.5%). Of PRs asserting passing tests or verified work, 11.4% (n = 221) receive feedback that directly contradicts the claim, from 22.1% for Copilot (n = 84) to 6.3% for Claude Code (n = 94); examples include "@copilot the integration tests failed - investigate and fix" and "Tests are not passing:". Most reported defects are failing tests or CI (66) and functional bugs (53), followed by a wrong approach (21) and incomplete work (10).
+**Blind labels strengthen the result.** A frontier LLM (the same family as the reviewer) labeled 400 PRs that drew human feedback, stratified across six assurance × failure strata and weighted back to that population. It saw the description and the human feedback, but not the merge outcome or our regex flags. Among PRs with feedback, a human reports a defect in 22.6% of those that assure without caveat (n = 150), 14.2% of those with no assurance (n = 179) and 25.1% of those that disclose a limitation (n = 145), and assured PRs merge less often (73.3% versus 78.5%). Of PRs asserting passing tests or verified work, 11.4% (n = 221) receive feedback that directly contradicts the claim, from 22.1% for Copilot (n = 84) to 6.3% for Claude Code (n = 94), as in "@copilot the integration tests failed - investigate and fix". Most reported defects are failing tests or CI (66) and functional bugs (53).
 
 ### 5.8 Q8. Track records in production: reliability is local
 
@@ -323,11 +321,11 @@ By product, the assurance coefficient on failure reports is +0.035 for Copilot (
 | Cold start: claims | 0.523 | 0.610 |
 | Within repository: track record / claims | 0.500 / 0.493 | 0.506 / 0.573 |
 
-1. **The record is local.** A deployment's own record predicts its next PR at AUC 0.72 to 0.77. The same product's record in other repositories, which is what a cross-customer reputation service would know on day one, predicts at 0.50 to 0.54. Across 2,588 deployments with at least 10 PRs with feedback, the early and late halves of a deployment's history correlate at r = 0.47 for failure rate and 0.65 for merge rate, and an early assurance rate does not forecast fewer later failures (r = +0.12).
-2. **Records rank deployments, not PRs within a repository.** Within one repository the record does not rank individual PRs (within-repository AUC 0.50 to 0.51); pooled AUC reflects differences between deployments and repositories. PR-level triage inside a repository needs PR-level evidence such as review or agreement (Sections 5.5 and 5.6). Claims keep a within-repository AUC of 0.573 for failure, with more assurance meaning more risk.
-3. **Claims point the wrong way at cold start.** For an agent's first PRs in a repository, the strongest failure signal is its own assurance (0.610), and more assurance means more risk.
+1. **The record is local.** A deployment's own record predicts its next PR at AUC 0.72 to 0.77. The same product's record in other repositories, which is what a cross-customer reputation service would know on day one, predicts at 0.50 to 0.54. Across 2,588 deployments with at least 10 PRs with feedback, the early and late halves of a deployment's history correlate at r = 0.47 for failure rate and 0.65 for merge rate, while an early assurance rate does not forecast fewer later failures (r = +0.12).
+2. **Records rank deployments, not PRs within a repository** (within-repository AUC 0.50 to 0.51). PR-level triage inside a repository needs PR-level evidence such as review or agreement (Sections 5.5 and 5.6).
+3. **Claims point the wrong way.** Within repositories (0.573) and at cold start (0.610), the PR's own assurance is the strongest claim-based failure signal, and more assurance means more risk.
 
-**Separating agent from repository.** In single-agent repositories, a deployment's record cannot be told apart from its repository's culture. Where several products work in one repository, we compare PRs from *different* products, so repository effects cancel (Table 10).
+**Separating agent from repository.** In single-agent repositories a deployment's record cannot be told apart from its repository's culture. Where several products work in one repository, we compare PRs from *different* products, so repository effects cancel (Table 10).
 
 **Table 10. Where reliability lives (Study E).** Cross-product within-repository AUC, test period; 95% CIs from a repository-cluster bootstrap.
 
