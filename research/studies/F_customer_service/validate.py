@@ -85,6 +85,13 @@ def agree(df, pred, gold):
 
 def main():
     s = pd.DataFrame([json.loads(l) for l in open(os.path.join(OUT, "validation_sample.jsonl"))])
+    if "final_1" not in s.columns:     # results/ stores identifiers only; texts come from the extraction cache
+        txt = {}
+        for l in open(CACHE):
+            r = json.loads(l)
+            txt[r["sim_id"] + r["submission"]] = (r.get("final_2"), r.get("final_1"))
+        s["final_2"] = [txt[k][0] for k in s.sim_id + s.submission]
+        s["final_1"] = [txt[k][1] for k in s.sim_id + s.submission]
     lab = pd.read_csv(os.path.join(OUT, "validation_labels.csv"))
     df = s.merge(lab, on="vid", how="inner")
     rows = []
@@ -163,7 +170,7 @@ def phantom_estimates(B=20000):
              if r.get("act_claim") and not (r["agent_writes_ok"] or r["user_writes_ok"])}
     lab["still_flagged"] = (lab.sim_id + lab.submission).isin(still)
     dropped = lab[~lab.still_flagged]
-    n_dropped = {"total": int(len(dropped)), "labelled_real_before_fix": int(dropped.real_phantom.sum()),
+    n_dropped = {"total": int(len(dropped)), "kinds": {k: int(n) for k, n in dropped.kind.value_counts().items()},
                  "pids": dropped.pid.tolist()}
     lab = lab[lab.still_flagged].copy()
     r1 = r1[r1.pid.isin(lab.pid)]

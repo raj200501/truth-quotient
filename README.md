@@ -4,8 +4,12 @@
 evidence is actually worth, from the agent's own word up to a machine-checked proof. It also builds the pieces that
 produce stronger evidence.
 
-Working thesis: the agent's word is worth nothing, reading the work helps somewhat, and outcome records kept per
-deployment are worth the most. Where a change is narrow enough, a proof settles it. The pitch is still under
+Working thesis:
+- The agent's word is worth nothing.
+- Reading the work helps somewhat, and helps less as agents get stronger.
+- Outcome records kept per deployment are worth the most. They can set how much autonomy an agent gets, provided random
+  audits keep re-checking that limit.
+- Where a change is narrow enough, a proof settles it. The pitch is still under
 adversarial review in [`research/ideation/`](research/ideation/). All numbers and their limits are in
 [`research/RESULTS.md`](research/RESULTS.md). Everything was run on public data, CPU only, with $0 of API or compute
 spend.
@@ -16,9 +20,10 @@ spend.
 |---|---|---|
 | The agent's own "done" | Within-task AUC **0.50**, i.e. chance, across 52 deployed frontier systems. In production, assurances come with *more* failures | Studies D, E |
 | The agent's own green tests | Weak: runs that said done, claimed tests pass and really had green tests still failed the hidden tests **45%** of the time (n=7,809) | Study D |
-| A blind frontier AI reviewer | AUC **0.71–0.74**. It passes about 3 in 10 failed completions, and reading the full trace adds no significant value | Study D (D5, D8 pending) |
+| A blind frontier AI reviewer | AUC **0.71–0.74**. It passes about 3 in 10 failed completions, and reading the full trace adds no significant value. **It gets worse as agents get better:** stronger agents' failures fool it 40% of the time vs 29% (pre-registered, p<0.001 on the primary test) | Study D (D5, D8) |
 | Receipts binding approved checks to the current artifact | Prototype: rejects stale, weakened or faked test evidence on 16 authored cases | `tq/receipts.py`, `tq/merkle.py` |
 | **The deployment's own outcome record** | AUC **0.72–0.77** on 332k production PRs. Informative after 3–5 PRs. The agent product's record elsewhere gets 0.50–0.54. Routing review by it catches 2.2x more failures | Study E (E2–E4) |
+| **An autonomy limit set by that record and kept honest by random audits** | Offline, a fast lane of the best-recorded 20% of PRs fails 4.2% vs 9.9%. Product reputation is no better than random, and agent claims are worse. Run live, a lane left alone drifted past its target (3.4% vs 2.5%). Re-certified every 2 weeks against 10% random audits, it held 2.35%, at a fifth of the hindsight coverage | Study E (E5, E6) |
 | A machine-checked proof (narrow transformations) | Exact, for the stated Lean model: certified conditions under which a shortcut equals the reference | `tq/certify.py`, `tq/lean/` |
 
 Other findings:

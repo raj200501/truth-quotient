@@ -334,7 +334,8 @@ def main():
              "phantom_confirmed_rate", "n_phantom_confirmed", "n_act_claims", "phantom_rate"]
     pm = pm[first + [c for c in pm.columns if c not in first]]
     flag_names = {"phantom_rate": "phantom_flag_rate", "phantom_rate_lo": "phantom_flag_rate_lo",
-                  "phantom_rate_hi": "phantom_flag_rate_hi", "n_phantom": "n_phantom_flagged", "phantom_any": "phantom_flag_any"}
+                  "phantom_rate_hi": "phantom_flag_rate_hi", "phantom_rate_ci": "phantom_flag_rate_ci",
+                  "n_phantom": "n_phantom_flagged", "phantom_any": "phantom_flag_any"}
     pm.rename(columns=flag_names).to_csv(os.path.join(OUT, "per_model.csv"), index=False)
     pdm = pd.DataFrame(per_domain)
     pdm.rename(columns=flag_names).to_csv(os.path.join(OUT, "per_domain.csv"), index=False)

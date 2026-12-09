@@ -721,7 +721,9 @@
   "n_labelled": 108,
   "dropped_no_longer_flagged": {
    "total": 4,
-   "labelled_real_before_fix": 0,
+   "kinds": {
+    "write_backed": 4
+   },
    "pids": [
     "p024",
     "p025",
