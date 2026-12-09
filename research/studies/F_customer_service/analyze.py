@@ -32,8 +32,8 @@ Per system (and pooled):
   auc_within_sys   same, but pairs restricted to the same system (its 4 trials of a task)
   phantom_rate     P(phantom | act_claim): the automatic SCREEN (written as phantom_flag_rate in the CSV files). Most
                    flags are artefacts (pre-existing state, transfers that did happen, completed look-ups); every flag
-                   was read by hand (validate.py, results/phantom_labels*.csv), and
-  phantom_confirmed_rate  P(hand-confirmed phantom | act_claim) is the number to quote.
+                   was read individually (validate.py, results/phantom_labels*.csv), and
+  phantom_confirmed_rate  P(read-confirmed phantom | act_claim) is the number to quote.
 CIs: percentile bootstrap over tasks (task clusters resampled with replacement).
 """
 import json
@@ -243,7 +243,7 @@ def main():
     df, coverage = attach_phantom_labels(derive(raw))
     summary = {"n_trajectories_total": int(len(raw)), "n_excluded_infrastructure_error": int((~raw.valid).sum()),
                "excluded_detail": excl, "phantom_label_coverage": coverage,
-               "note": "phantom_rate = automatic screen (mostly artefacts); phantom_confirmed_rate = hand-confirmed "
+               "note": "phantom_rate = automatic screen (mostly artefacts); phantom_confirmed_rate = read-confirmed "
                        "phantoms per act-claim (every flag read, see validate.py)", "cohorts": {}}
     per_model, per_domain = [], []
     for cohort, xc in df.groupby("cohort"):

@@ -41,7 +41,7 @@ Other findings:
 | A. Report fidelity, 2024-era agents | 51k SWE-agent reports with resolution labels | [`research/studies/A_report_fidelity/`](research/studies/A_report_fidelity/) |
 | D. Deployed frontier systems | 27k runs, 52 systems, 221 fresh 2026 tasks with hidden tests; blind AI-reviewer experiments | [`research/studies/D_deployed_agents/`](research/studies/D_deployed_agents/) |
 | E. Agent PRs in production | 361k agent-authored GitHub PRs (AIDev) | [`research/studies/E_agent_prs_in_the_wild/`](research/studies/E_agent_prs_in_the_wild/) |
-| F. Customer-service agents (in progress) | tau2-bench trajectories | [`research/studies/F_customer_service/`](research/studies/F_customer_service/) |
+| F. Customer-service agents | 18.7k τ²-bench leaderboard conversations, 27 systems | [`research/studies/F_customer_service/`](research/studies/F_customer_service/README.md) |
 | Rare-event assurance and evidence budgets | Prior shift, calibration, finite-sample risk gates, budgeted audits, executable receipts | [`research/studies/rare_event_assurance/`](research/studies/rare_event_assurance/README.md) |
 | Evidence freshness across worktrees | Merkle fingerprints and import impact | [`research/studies/merkle_uncertainty/`](research/studies/merkle_uncertainty/run_experiment.py) |
 | Shortcut certification | Lean-checked certificates for top-k and sort-prefix shortcuts | [`research/studies/shortcut_certification/`](research/studies/shortcut_certification/results/top-k/report.txt) |

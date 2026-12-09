@@ -81,7 +81,7 @@
    "confirmed": 18
   }
  },
- "note": "phantom_rate = automatic screen (mostly artefacts); phantom_confirmed_rate = hand-confirmed phantoms per act-claim (every flag read, see validate.py)",
+ "note": "phantom_rate = automatic screen (mostly artefacts); phantom_confirmed_rate = read-confirmed phantoms per act-claim (every flag read, see validate.py)",
  "cohorts": {
   "tau2_3dom": {
    "n": 8764,

@@ -43,7 +43,7 @@ Phantom labels (phantom_labels.csv, phantom_labels2.csv): real_phantom = 1 if th
   (precision per stratum from all labelled flags in it; Jeffreys-beta simulation for the interval; a fully read stratum
   is counted exactly). With the census both strata are read in full and the count is exact (up to labelling error).
 Also writes results/phantom_validated_by_system.csv: per cohort and system, act-claims, flags, labelled flags and real
-  (hand-confirmed) phantoms.
+  (read-confirmed) phantoms.
 """
 import json
 import os
@@ -225,7 +225,7 @@ def phantom_estimates(B=20000):
             a, k = agg.act.values[idx].sum(1), agg.real.values[idx].sum(1)
             out["estimate"][c]["rate_per_act_claim_task_boot_ci"] = [float(x) for x in np.percentile(k / a, [2.5, 97.5])]
             out["estimate"][c]["rate_per_act_claim_wilson_ci"] = wilson(int(est), n_act)
-    # per system: hand-confirmed phantoms (complete counts only where the cohort's flags were read in full)
+    # per system: read-confirmed phantoms (complete counts only where the cohort's flags were read in full)
     key = lab.sim_id + lab.submission
     real_keys = set(key[lab.real_phantom == 1])
     read_keys = set(key)

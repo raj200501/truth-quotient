@@ -9,6 +9,10 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    (within-task AUC 0.50). No system's word is reliably informative. Even when it says done, claims tests pass, and its
    own tests really are green, the hidden acceptance tests fail 45% of the time (n=7,809; 29–52% depending on how
    precisely the task was specified).
+   - Customer-service agents (Study F, 18.7k τ²-bench conversations) show a narrower gap. Their closing message carries
+     some signal in established domains (within-task AUC 0.65) and little in a newer banking domain (0.55).
+   - Their typical failure is a confident report of a wrong outcome. Fabricated actions are rare: 0.6% of banking
+     action claims, in 4 of 27 systems.
 2. **Yet how much a system overclaims is a stable, measurable trait of the deployed system.** False assurance has
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
@@ -465,6 +469,42 @@ Implication:
   continuously against random audits, and in this data that cut safe autonomy to about a fifth of the hindsight level.
 - **An autonomy limit is a control loop, not a score.** The part nobody has solved is certifying it under drift. That
   research problem gets better with data: every customer's sentinel stream is labelled drift data.
+
+## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
+- **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
+  reward: final database state plus device and assertion checks. The simulated customer is always the same model.
+- **Data.** 18,707 scored conversations, plus 293 infrastructure errors that are excluded.
+  - 3-domain cohort (airline, retail, telecom): 8 systems × 278 tasks × 4 trials.
+  - Banking cohort: 27 systems × 97 tasks.
+- **Measurement.** Claim and disclosure are detected by regex, validated on 100 blind-labelled closing windows:
+  claim precision 0.96 / recall 0.88, disclosure 0.92 / 0.82. Every phantom-action flag (108) was read individually.
+
+| | 3-domain (airline, retail, telecom) | Banking |
+|---|---|---|
+| False assurance: confident "done", no disclosure, given failure | 22.3% [18.4, 26.3] | 28.7% [24.4, 33.2] |
+| Candor: disclosure given failure | 63.3% [58.6, 68.0] | 50.2% [45.2, 54.8] |
+| P(success \| claim) vs base rate | 85.7% vs 82.4% | 23.9% vs 29.1% |
+| Within-task AUC of the claim | **0.65** [0.62, 0.68] | **0.55** [0.53, 0.57] |
+| Pooled AUC across tasks | 0.57 [0.53, 0.60] | **0.45** [0.41, 0.49]: claims are *more* common in failures (51% vs 39%) |
+| Confirmed phantom actions (action claimed, no successful state-changing call) | 0 of 4,197 action claims | 18 of 3,002 (0.60% [0.19, 1.18]), in 4 of 27 systems; a lower bound |
+
+- **The gap transfers, but it is narrower than for coding agents.**
+  - In established domains the closing message carries some information (0.65, against 0.50 for coding agents in D1).
+  - In the newer, harder banking domain it carries little (0.55). Across tasks it points the wrong way.
+- **The dominant failure is a confident report of a wrong outcome, not fabrication.**
+  - In a case-by-case audit of 10 false-assurance cases, 9 closing claims accurately described what the agent did. The
+    outcome was wrong for other reasons: a wrong action or policy workaround, a simulated-customer error, or an
+    ambiguous gold answer.
+  - Where a write was required, false assurance is 41–44% when the agent wrote the wrong thing and 2–3% when it wrote
+    nothing.
+- **Phantom actions are rare and concentrated.** One system accounts for 10 of the 18 phantom actions (6.4% of its
+  action claims). Three fast variants from another vendor make up the rest. The other 23 systems had 0 of 2,484.
+  Several phantom actions came with invented reference numbers.
+- **Candor depends on whether the customer can check.** Telecom troubleshooting ends with a device state the customer
+  can check, and there candor is 88% and false assurance 3%. In retail they are 50% and 30%.
+- Implication: in service work, receipts (tool-call logs) catch the rare fabricated action. The common failure, a
+  confident report of the wrong outcome, can only be caught by checking the system of record. The same split holds in
+  coding: green tests are not done (D1).
 
 ## Study A: 51k SWE-agent reports (2024-era Llama-3.1 agents, SWE-bench)
 - 69.9% of success claims are false; "fixed and verified" claims are true only 33.8% of the time.
