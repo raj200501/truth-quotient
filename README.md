@@ -78,6 +78,8 @@ It discovers both shortcuts without a shortcut-name argument, checks their sourc
 For another demo run, pass a new `--output` directory; existing fixture repositories are preserved.
 The [saved integrated report](research/studies/change_verification/results/verified/report.txt) and [helper-change experiment](research/studies/change_verification/results/summary.json) include exact source snapshots and checked proof artifacts. In this fixture, full Python input validation and guarding cost more than sorting; correctness coverage is not a speed claim.
 
+An [independent reproduction of cf7e1c4](research/studies/change_verification/results/retest-cf7e1c4/test-summary.json) records 49 passing tests and 16 additional checks, including 1,000 randomized guard/fallback cases. Its archived artifacts retain their original hashes and machine-local paths. After running the demo with a fresh output directory, run `python research/studies/change_verification/run_additional_checks.py --output <same-output-directory> --lean /path/to/lean` to repeat the additional checks.
+
 ## Run the shortcut-certification demo
 
 Python 3.11+ and **Lean 4.19.0** are required. No Mathlib download or inference API is needed.

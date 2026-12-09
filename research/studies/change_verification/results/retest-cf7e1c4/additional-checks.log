@@ -1,0 +1,101 @@
+{
+  "passed": 16,
+  "checks": [
+    {
+      "name": "fresh certificate",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "passed": true
+    },
+    {
+      "name": "tampered guard: shortlist",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "random guard/fallback outputs: shortlist",
+      "passed": true,
+      "cases": 500,
+      "guard_accepts": 392,
+      "guard_rejects": 108
+    },
+    {
+      "name": "invalid domain: shortlist",
+      "passed": true,
+      "cases": 7
+    },
+    {
+      "name": "tampered guard: top_posts",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "random guard/fallback outputs: top_posts",
+      "passed": true,
+      "cases": 500,
+      "guard_accepts": 244,
+      "guard_rejects": 256
+    },
+    {
+      "name": "invalid domain: top_posts",
+      "passed": true,
+      "cases": 7
+    },
+    {
+      "name": "unrelated input stales certificate",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "restored inputs and artifacts are fresh",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "passed": true
+    },
+    {
+      "name": "unsupported source: side-effect",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "unsupported source: loop",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "unsupported source: reverse-order",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "unsupported source: wrong-slice",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "unsupported source: import-initialization",
+      "exit_code": 2,
+      "expected_exit_code": 2,
+      "passed": true
+    },
+    {
+      "name": "fresh certificate after restoring source",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "passed": true
+    },
+    {
+      "name": "tuple inputs with aliases and renamed parameters",
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "passed": true
+    }
+  ]
+}

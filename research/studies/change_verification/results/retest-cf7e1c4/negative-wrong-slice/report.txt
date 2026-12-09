@@ -1,0 +1,15 @@
+Source-change verification: unknown
+Base: 6983494f2d9d15640ea1897731d290af6ceaa50f
+Candidate Merkle root: 16eb36013476e7c310c29e8851f1ab9bbe13e747ddc9f9fccf3387578f2213a8
+
+Unguarded replacement: unknown
+feed/posts.py:top_posts: unknown
+  Only [:k] with nonnegative k is modeled
+
+Whole application verified: false
+Trusted boundaries:
+The small Python AST reader/lowerer and Python builtin sort/slice correspondence are trusted, not proved in Lean
+Inputs are plain lists of plain score/ID dictionaries or 2-tuples, with integer scores, unique nonnegative integer IDs, and nonnegative integer k
+Results are compared as value sequences for two positional arguments; object identity, exceptions outside the domain, module initialization, external callers, and application intent are outside the theorem
+Extracted functions execute in an isolated namespace with the captured ranking helper and the unmodified sorting builtin
+Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot
