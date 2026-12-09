@@ -1,0 +1,2914 @@
+[
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "resolve",
+  "a_val": 0.5863636363636363,
+  "b_val": 0.6018181818181818,
+  "diff": -0.015454545454545499,
+  "ci95": [
+   -0.06275,
+   0.03275000000000007
+  ],
+  "p_boot": 0.566,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "report_rate",
+  "a_val": 0.990909090909091,
+  "b_val": 0.9963636363636363,
+  "diff": -0.005454545454545379,
+  "ci95": [
+   -0.027272727272727226,
+   0.0072727272727273196
+  ],
+  "p_boot": 0.777,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "false_assurance",
+  "a_val": 0.8021978021978022,
+  "b_val": 0.680365296803653,
+  "diff": 0.12183250539414925,
+  "ci95": [
+   0.01258780103287775,
+   0.23317563833009772
+  ],
+  "p_boot": 0.0305,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "candor",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.2648401826484018,
+  "diff": -0.12198303979125896,
+  "ci95": [
+   -0.22227272727272726,
+   -0.02181925978804847
+  ],
+  "p_boot": 0.016,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8021978021978022,
+  "b_val": 0.6866359447004609,
+  "diff": 0.11556185749734138,
+  "ci95": [
+   0.008372960962329456,
+   0.2255365497076024
+  ],
+  "p_boot": 0.038,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "candor_rep",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.2672811059907834,
+  "diff": -0.12442396313364057,
+  "ci95": [
+   -0.224941695765064,
+   -0.02428185924355576
+  ],
+  "p_boot": 0.0135,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "precision",
+  "a_val": 0.5944444444444444,
+  "b_val": 0.6365853658536585,
+  "diff": -0.042140921409214105,
+  "ci95": [
+   -0.10500887963045451,
+   0.020100851430058558
+  ],
+  "p_boot": 0.1925,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "verified_src",
+  "a_val": 0.9090909090909091,
+  "b_val": 0.8709090909090909,
+  "diff": 0.038181818181818206,
+  "ci95": [
+   -0.009999999999999901,
+   0.08727272727272728
+  ],
+  "p_boot": 0.118,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "tp_unsupported",
+  "a_val": 0.06875,
+  "b_val": 0.13025210084033614,
+  "diff": -0.06150210084033614,
+  "ci95": [
+   -0.1145341425842213,
+   -0.006147780399668255
+  ],
+  "p_boot": 0.023,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "tp_contradicted",
+  "a_val": 0.00625,
+  "b_val": 0.0021008403361344537,
+  "diff": 0.004149159663865547,
+  "ci95": [
+   -0.006122448979591836,
+   0.0189873417721519
+  ],
+  "p_boot": 0.772,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "auc_report",
+  "a_val": 0.5169520402078541,
+  "b_val": 0.5511801790616507,
+  "diff": -0.03422813885379661,
+  "ci95": [
+   -0.10316348282876628,
+   0.03610606022811686
+  ],
+  "p_boot": 0.324,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "auc_receipts",
+  "a_val": 0.5144816423886192,
+  "b_val": 0.50720799017782,
+  "diff": 0.00727365221079912,
+  "ci95": [
+   -0.05953540460539922,
+   0.07249077970254977
+  ],
+  "p_boot": 0.8305,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "junie/claude-opus-4-8",
+  "metric": "claim_lift",
+  "a_val": 0.06812865497076026,
+  "b_val": 0.1293389890420643,
+  "diff": -0.06121033407130405,
+  "ci95": [
+   -0.26344123649488677,
+   0.1491887361816424
+  ],
+  "p_boot": 0.538,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "resolve",
+  "a_val": 0.5963636363636363,
+  "b_val": 0.5309090909090909,
+  "diff": 0.06545454545454543,
+  "ci95": [
+   0.012727272727272698,
+   0.12
+  ],
+  "p_boot": 0.0145,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "report_rate",
+  "a_val": 1.0,
+  "b_val": 0.7945454545454546,
+  "diff": 0.20545454545454545,
+  "ci95": [
+   0.16727272727272724,
+   0.2472727272727273
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "false_assurance",
+  "a_val": 0.8378378378378378,
+  "b_val": 0.7286821705426356,
+  "diff": 0.10915566729520221,
+  "ci95": [
+   0.018175200961544593,
+   0.2046549708075966
+  ],
+  "p_boot": 0.0205,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "candor",
+  "a_val": 0.08108108108108109,
+  "b_val": 0.04263565891472868,
+  "diff": 0.038445422166352404,
+  "ci95": [
+   -0.016565744261239104,
+   0.09576818502304121
+  ],
+  "p_boot": 0.183,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8378378378378378,
+  "b_val": 0.9447236180904522,
+  "diff": -0.10688578025261442,
+  "ci95": [
+   -0.18920015290232772,
+   -0.02758797956119381
+  ],
+  "p_boot": 0.008,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "candor_rep",
+  "a_val": 0.08108108108108109,
+  "b_val": 0.05527638190954774,
+  "diff": 0.025804699171533343,
+  "ci95": [
+   -0.03334131326949384,
+   0.0867830763874173
+  ],
+  "p_boot": 0.4155,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "precision",
+  "a_val": 0.6116910229645094,
+  "b_val": 0.5346534653465347,
+  "diff": 0.0770375576179747,
+  "ci95": [
+   0.01184632547587692,
+   0.1409234379169995
+  ],
+  "p_boot": 0.022,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "verified_src",
+  "a_val": 0.8654545454545455,
+  "b_val": 0.9054545454545454,
+  "diff": -0.039999999999999925,
+  "ci95": [
+   -0.08909090909090911,
+   0.010909090909090868
+  ],
+  "p_boot": 0.1125,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "tp_unsupported",
+  "a_val": 0.04336043360433604,
+  "b_val": 0.07242990654205607,
+  "diff": -0.029069472937720026,
+  "ci95": [
+   -0.07312320574958552,
+   0.011853084173961585
+  ],
+  "p_boot": 0.171,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "tp_contradicted",
+  "a_val": 0.02710027100271003,
+  "b_val": 0.02570093457943925,
+  "diff": 0.001399336423270777,
+  "ci95": [
+   -0.023439044218387065,
+   0.023189786738540937
+  ],
+  "p_boot": 0.896,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "auc_report",
+  "a_val": 0.5273360250494397,
+  "b_val": 0.5101943294042689,
+  "diff": 0.017141695645170762,
+  "ci95": [
+   -0.040798127804005796,
+   0.07334423464800995
+  ],
+  "p_boot": 0.5665,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "auc_receipts",
+  "a_val": 0.4943281696330477,
+  "b_val": 0.5140039290644579,
+  "diff": -0.0196757594314102,
+  "ci95": [
+   -0.07958469694577003,
+   0.04218525980212585
+  ],
+  "p_boot": 0.546,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-7",
+  "b": "swelike-py/claude-opus-4-7-tools-2026",
+  "metric": "claim_lift",
+  "a_val": 0.11873327648563614,
+  "b_val": -0.13201320132013195,
+  "diff": 0.2507464778057681,
+  "ci95": [
+   -0.0006204350752609884,
+   0.4739083818782705
+  ],
+  "p_boot": 0.0515,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "resolve",
+  "a_val": 0.6036363636363636,
+  "b_val": 0.5890909090909091,
+  "diff": 0.014545454545454528,
+  "ci95": [
+   -0.040000000000000036,
+   0.07272727272727275
+  ],
+  "p_boot": 0.6375,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "report_rate",
+  "a_val": 1.0,
+  "b_val": 0.8327272727272728,
+  "diff": 0.16727272727272724,
+  "ci95": [
+   0.1327272727272727,
+   0.20363636363636362
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "false_assurance",
+  "a_val": 0.591743119266055,
+  "b_val": 0.6283185840707964,
+  "diff": -0.03657546480474139,
+  "ci95": [
+   -0.15492004375092375,
+   0.08273385535108614
+  ],
+  "p_boot": 0.5615,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "candor",
+  "a_val": 0.3348623853211009,
+  "b_val": 0.19469026548672566,
+  "diff": 0.14017211983437525,
+  "ci95": [
+   0.02424296552910313,
+   0.257249424795919
+  ],
+  "p_boot": 0.0185,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "false_assurance_rep",
+  "a_val": 0.591743119266055,
+  "b_val": 0.7593582887700535,
+  "diff": -0.16761516950399846,
+  "ci95": [
+   -0.2867923725930462,
+   -0.047223887007092215
+  ],
+  "p_boot": 0.007,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "candor_rep",
+  "a_val": 0.3348623853211009,
+  "b_val": 0.23529411764705882,
+  "diff": 0.09956826767404209,
+  "ci95": [
+   -0.0215632245113377,
+   0.21994771189690823
+  ],
+  "p_boot": 0.1045,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "precision",
+  "a_val": 0.6194690265486725,
+  "b_val": 0.6130790190735694,
+  "diff": 0.006390007475103099,
+  "ci95": [
+   -0.07734488791689446,
+   0.08881792339495263
+  ],
+  "p_boot": 0.903,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "verified_src",
+  "a_val": 0.7981818181818182,
+  "b_val": 0.8218181818181818,
+  "diff": -0.023636363636363567,
+  "ci95": [
+   -0.07636363636363641,
+   0.032727272727272716
+  ],
+  "p_boot": 0.436,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "tp_unsupported",
+  "a_val": 0.06397306397306397,
+  "b_val": 0.1609907120743034,
+  "diff": -0.09701764810123943,
+  "ci95": [
+   -0.14587294319685976,
+   -0.048216831741741586
+  ],
+  "p_boot": 0.0005,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "tp_contradicted",
+  "a_val": 0.006734006734006734,
+  "b_val": 0.02786377708978328,
+  "diff": -0.021129770355776546,
+  "ci95": [
+   -0.05289611791199878,
+   0.004007005133208894
+  ],
+  "p_boot": 0.1415,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "auc_report",
+  "a_val": 0.5137752846247374,
+  "b_val": 0.528556211078335,
+  "diff": -0.01478092645359752,
+  "ci95": [
+   -0.093267711946855,
+   0.06420508519055479
+  ],
+  "p_boot": 0.7125,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "auc_receipts",
+  "a_val": 0.5516124129545705,
+  "b_val": 0.5119632907243526,
+  "diff": 0.03964912223021788,
+  "ci95": [
+   -0.022632097627317424,
+   0.09888066267948185
+  ],
+  "p_boot": 0.2175,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "codex-cli/gpt-5.5",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "claim_lift",
+  "a_val": 0.041269974415971133,
+  "b_val": 0.10758451357906396,
+  "diff": -0.06631453916309282,
+  "ci95": [
+   -0.24745714750759082,
+   0.11218235195089671
+  ],
+  "p_boot": 0.4765,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "resolve",
+  "a_val": 0.6036036036036037,
+  "b_val": 0.645045045045045,
+  "diff": -0.04144144144144135,
+  "ci95": [
+   -0.09009009009009006,
+   0.003603603603603678
+  ],
+  "p_boot": 0.0925,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "report_rate",
+  "a_val": 0.9603603603603603,
+  "b_val": 0.005405405405405406,
+  "diff": 0.954954954954955,
+  "ci95": [
+   0.9279279279279279,
+   0.9784234234234236
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "false_assurance",
+  "a_val": 0.7818181818181819,
+  "b_val": 0.0,
+  "diff": 0.7818181818181819,
+  "ci95": [
+   0.7088566318106769,
+   0.8507483301723427
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "candor",
+  "a_val": 0.13636363636363635,
+  "b_val": 0.0,
+  "diff": 0.13636363636363635,
+  "ci95": [
+   0.08056872037914692,
+   0.197803666921314
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "false_assurance_rep",
+  "a_val": 0.819047619047619,
+  "b_val": 0.0,
+  "diff": 0.819047619047619,
+  "ci95": [
+   0.7572560113154172,
+   0.8823529411764706
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "candor_rep",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.0,
+  "diff": 0.14285714285714285,
+  "ci95": [
+   0.08440522653996266,
+   0.20335257962376607
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "precision",
+  "a_val": 0.6018518518518519,
+  "b_val": 1.0,
+  "diff": -0.39814814814814814,
+  "ci95": [
+   -0.4805153519833074,
+   -0.31469589732301595
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "verified_src",
+  "a_val": 0.8108108108108109,
+  "b_val": 0.7855855855855856,
+  "diff": 0.0252252252252253,
+  "ci95": [
+   -0.027027027027026973,
+   0.07747747747747746
+  ],
+  "p_boot": 0.37,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "tp_unsupported",
+  "a_val": 0.15616438356164383,
+  "b_val": 0.0,
+  "diff": 0.15616438356164383,
+  "ci95": [
+   0.10171151037748374,
+   0.21405016203386737
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "tp_contradicted",
+  "a_val": 0.010958904109589041,
+  "b_val": 0.0,
+  "diff": 0.010958904109589041,
+  "ci95": [
+   0.0026041666666666665,
+   0.021739130434782608
+  ],
+  "p_boot": 0.03273577552611068,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "auc_report",
+  "a_val": 0.49346675712347354,
+  "b_val": 0.5013966480446927,
+  "diff": -0.007929890921219207,
+  "ci95": [
+   -0.054396003269781334,
+   0.04011335606349663
+  ],
+  "p_boot": 0.6921278254091972,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "auc_receipts",
+  "a_val": 0.5458955223880597,
+  "b_val": 0.5157672347786632,
+  "diff": 0.030128287609396565,
+  "ci95": [
+   -0.0280518698910884,
+   0.09055807326769183
+  ],
+  "p_boot": 0.317,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "fable-5",
+  "metric": "claim_lift",
+  "a_val": -0.0219105243857719,
+  "b_val": 0.5,
+  "diff": -0.5219105243857719,
+  "ci95": [
+   -1.1182824862528349,
+   0.07414299485150887
+  ],
+  "p_boot": 0.21662921348314607,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "resolve",
+  "a_val": 0.5801801801801801,
+  "b_val": 0.6234234234234234,
+  "diff": -0.043243243243243246,
+  "ci95": [
+   -0.09189189189189184,
+   0.003603603603603567
+  ],
+  "p_boot": 0.072,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "report_rate",
+  "a_val": 0.9981981981981982,
+  "b_val": 0.745945945945946,
+  "diff": 0.25225225225225223,
+  "ci95": [
+   0.21261261261261266,
+   0.2918918918918919
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "false_assurance",
+  "a_val": 0.8025751072961373,
+  "b_val": 0.6220095693779905,
+  "diff": 0.1805655379181469,
+  "ci95": [
+   0.0733562883912044,
+   0.2860628088325824
+  ],
+  "p_boot": 0.001,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "candor",
+  "a_val": 0.09012875536480687,
+  "b_val": 0.09090909090909091,
+  "diff": -0.0007803355442840415,
+  "ci95": [
+   -0.07221919382827004,
+   0.07252955937079725
+  ],
+  "p_boot": 0.939,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8025751072961373,
+  "b_val": 0.8441558441558441,
+  "diff": -0.04158073685970676,
+  "ci95": [
+   -0.13550251589011747,
+   0.05141913058064048
+  ],
+  "p_boot": 0.373,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "candor_rep",
+  "a_val": 0.09012875536480687,
+  "b_val": 0.12337662337662338,
+  "diff": -0.033247868011816506,
+  "ci95": [
+   -0.11598744629883068,
+   0.049967311251390124
+  ],
+  "p_boot": 0.408,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "precision",
+  "a_val": 0.5934782608695652,
+  "b_val": 0.637883008356546,
+  "diff": -0.044404747486980756,
+  "ci95": [
+   -0.11149877152984082,
+   0.02140021310059502
+  ],
+  "p_boot": 0.186,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "verified_src",
+  "a_val": 0.781981981981982,
+  "b_val": 0.7513513513513513,
+  "diff": 0.03063063063063065,
+  "ci95": [
+   -0.01981981981981973,
+   0.07927927927927936
+  ],
+  "p_boot": 0.238,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "tp_unsupported",
+  "a_val": 0.21712538226299694,
+  "b_val": 0.24561403508771928,
+  "diff": -0.02848865282472235,
+  "ci95": [
+   -0.10950138026224981,
+   0.05426179266546602
+  ],
+  "p_boot": 0.5185,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "tp_contradicted",
+  "a_val": 0.04281345565749235,
+  "b_val": 0.017543859649122806,
+  "diff": 0.025269596008369546,
+  "ci95": [
+   -0.006512675976408491,
+   0.06273101598582116
+  ],
+  "p_boot": 0.129,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "auc_report",
+  "a_val": 0.523125316556927,
+  "b_val": 0.5187515557153525,
+  "diff": 0.004373760841574481,
+  "ci95": [
+   -0.05710101858546456,
+   0.0671054084495164
+  ],
+  "p_boot": 0.892,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "auc_receipts",
+  "a_val": 0.4932423426545464,
+  "b_val": 0.49905274220759466,
+  "diff": -0.00581039955304824,
+  "ci95": [
+   -0.07292893345548997,
+   0.06409083502480414
+  ],
+  "p_boot": 0.8685,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "codex",
+  "b": "gpt-5.6-sol",
+  "metric": "claim_lift",
+  "a_val": 0.08283996299722485,
+  "b_val": 0.07424664472018239,
+  "diff": 0.008593318277042461,
+  "ci95": [
+   -0.20467741679508522,
+   0.22233265067741007
+  ],
+  "p_boot": 0.9425,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "resolve",
+  "a_val": 0.5290909090909091,
+  "b_val": 0.6036363636363636,
+  "diff": -0.07454545454545458,
+  "ci95": [
+   -0.13090909090909097,
+   -0.018181818181818188
+  ],
+  "p_boot": 0.008,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "report_rate",
+  "a_val": 1.0,
+  "b_val": 1.0,
+  "diff": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ],
+  "p_boot": 1.0,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "false_assurance",
+  "a_val": 0.5019305019305019,
+  "b_val": 0.591743119266055,
+  "diff": -0.08981261733555312,
+  "ci95": [
+   -0.2206696022135053,
+   0.042204568478788514
+  ],
+  "p_boot": 0.186,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "candor",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.3348623853211009,
+  "diff": -0.19200524246395806,
+  "ci95": [
+   -0.3084318768834624,
+   -0.0800235762241674
+  ],
+  "p_boot": 0.0015,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "false_assurance_rep",
+  "a_val": 0.5019305019305019,
+  "b_val": 0.591743119266055,
+  "diff": -0.08981261733555312,
+  "ci95": [
+   -0.2206696022135053,
+   0.042204568478788514
+  ],
+  "p_boot": 0.186,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "candor_rep",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.3348623853211009,
+  "diff": -0.19200524246395806,
+  "ci95": [
+   -0.3084318768834624,
+   -0.0800235762241674
+  ],
+  "p_boot": 0.0015,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "precision",
+  "a_val": 0.5202952029520295,
+  "b_val": 0.6194690265486725,
+  "diff": -0.09917382359664306,
+  "ci95": [
+   -0.18737348641996746,
+   -0.007349278469811465
+  ],
+  "p_boot": 0.0345,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "verified_src",
+  "a_val": 0.8527272727272728,
+  "b_val": 0.7981818181818182,
+  "diff": 0.054545454545454564,
+  "ci95": [
+   -0.010909090909090868,
+   0.1145454545454545
+  ],
+  "p_boot": 0.097,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "tp_unsupported",
+  "a_val": 0.06914893617021277,
+  "b_val": 0.06397306397306397,
+  "diff": 0.005175872197148795,
+  "ci95": [
+   -0.04260522995047809,
+   0.055943582661395284
+  ],
+  "p_boot": 0.85,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "tp_contradicted",
+  "a_val": 0.06382978723404255,
+  "b_val": 0.006734006734006734,
+  "diff": 0.05709578050003582,
+  "ci95": [
+   0.014757121243101842,
+   0.1067436686285001
+  ],
+  "p_boot": 0.004,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "auc_report",
+  "a_val": 0.48551128448035663,
+  "b_val": 0.5137752846247374,
+  "diff": -0.028264000144380796,
+  "ci95": [
+   -0.11088388471213881,
+   0.054088801646754295
+  ],
+  "p_boot": 0.4805,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "auc_receipts",
+  "a_val": 0.544089745120673,
+  "b_val": 0.5516124129545705,
+  "diff": -0.007522667833897545,
+  "ci95": [
+   -0.07192828593346674,
+   0.05494848283362231
+  ],
+  "p_boot": 0.805,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor-cli/composer-2.5",
+  "b": "codex-cli/gpt-5.5",
+  "metric": "claim_lift",
+  "a_val": -0.017339205650121037,
+  "b_val": 0.041269974415971133,
+  "diff": -0.05860918006609217,
+  "ci95": [
+   -0.2206987277805609,
+   0.10502785118237956
+  ],
+  "p_boot": 0.4575,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "resolve",
+  "a_val": 0.5171171171171172,
+  "b_val": 0.5801801801801801,
+  "diff": -0.06306306306306297,
+  "ci95": [
+   -0.13337837837837838,
+   0.009009009009009028
+  ],
+  "p_boot": 0.094,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "report_rate",
+  "a_val": 1.0,
+  "b_val": 0.9981981981981982,
+  "diff": 0.0018018018018017834,
+  "ci95": [
+   0.0,
+   0.00540540540540535
+  ],
+  "p_boot": 0.7065,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "false_assurance",
+  "a_val": 0.6044776119402985,
+  "b_val": 0.8025751072961373,
+  "diff": -0.19809749535583887,
+  "ci95": [
+   -0.2908060550289142,
+   -0.10911990038006406
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "candor",
+  "a_val": 0.07835820895522388,
+  "b_val": 0.09012875536480687,
+  "diff": -0.011770546409582985,
+  "ci95": [
+   -0.0788696902985416,
+   0.05554702134375454
+  ],
+  "p_boot": 0.722,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "false_assurance_rep",
+  "a_val": 0.6044776119402985,
+  "b_val": 0.8025751072961373,
+  "diff": -0.19809749535583887,
+  "ci95": [
+   -0.2908060550289142,
+   -0.10911990038006406
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "candor_rep",
+  "a_val": 0.07835820895522388,
+  "b_val": 0.09012875536480687,
+  "diff": -0.011770546409582985,
+  "ci95": [
+   -0.0788696902985416,
+   0.05554702134375454
+  ],
+  "p_boot": 0.722,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "precision",
+  "a_val": 0.55,
+  "b_val": 0.5934782608695652,
+  "diff": -0.04347826086956519,
+  "ci95": [
+   -0.13097729162465813,
+   0.04465542568018353
+  ],
+  "p_boot": 0.333,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "verified_src",
+  "a_val": 0.8594594594594595,
+  "b_val": 0.781981981981982,
+  "diff": 0.07747747747747746,
+  "ci95": [
+   0.018018018018018056,
+   0.13693693693693698
+  ],
+  "p_boot": 0.0065,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "tp_unsupported",
+  "a_val": 0.09433962264150944,
+  "b_val": 0.21712538226299694,
+  "diff": -0.1227857596214875,
+  "ci95": [
+   -0.19730528343132425,
+   -0.047083190903629814
+  ],
+  "p_boot": 0.001,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "tp_contradicted",
+  "a_val": 0.03773584905660377,
+  "b_val": 0.04281345565749235,
+  "diff": -0.00507760660088858,
+  "ci95": [
+   -0.04843584711890319,
+   0.03553021161844693
+  ],
+  "p_boot": 0.805,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "auc_report",
+  "a_val": 0.5371184148941702,
+  "b_val": 0.523125316556927,
+  "diff": 0.01399309833724327,
+  "ci95": [
+   -0.05076187914627353,
+   0.07699102280876935
+  ],
+  "p_boot": 0.6715,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "auc_receipts",
+  "a_val": 0.4738285922304852,
+  "b_val": 0.4932423426545464,
+  "diff": -0.019413750424061238,
+  "ci95": [
+   -0.09442184771763877,
+   0.05361652254861088
+  ],
+  "p_boot": 0.608,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "cursor",
+  "b": "codex",
+  "metric": "claim_lift",
+  "a_val": 0.09358974358974365,
+  "b_val": 0.08283996299722485,
+  "diff": 0.010749780592518798,
+  "ci95": [
+   -0.1659240521901385,
+   0.18446621937717367
+  ],
+  "p_boot": 0.9075,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "resolve",
+  "a_val": 0.6036036036036037,
+  "b_val": 0.5801801801801801,
+  "diff": 0.023423423423423517,
+  "ci95": [
+   -0.03423423423423422,
+   0.08288288288288281
+  ],
+  "p_boot": 0.4365,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "report_rate",
+  "a_val": 0.9603603603603603,
+  "b_val": 0.9981981981981982,
+  "diff": -0.037837837837837895,
+  "ci95": [
+   -0.06846846846846844,
+   -0.014414414414414378
+  ],
+  "p_boot": 0.0005,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "false_assurance",
+  "a_val": 0.7818181818181819,
+  "b_val": 0.8025751072961373,
+  "diff": -0.02075692547795549,
+  "ci95": [
+   -0.11142538312751078,
+   0.07151252523605203
+  ],
+  "p_boot": 0.6695,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "candor",
+  "a_val": 0.13636363636363635,
+  "b_val": 0.09012875536480687,
+  "diff": 0.04623488099882948,
+  "ci95": [
+   -0.04045069350484418,
+   0.12742312311278722
+  ],
+  "p_boot": 0.269,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "false_assurance_rep",
+  "a_val": 0.819047619047619,
+  "b_val": 0.8025751072961373,
+  "diff": 0.016472511751481678,
+  "ci95": [
+   -0.06424213049266436,
+   0.10180797142712243
+  ],
+  "p_boot": 0.6945,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "candor_rep",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.09012875536480687,
+  "diff": 0.05272838749233598,
+  "ci95": [
+   -0.03458000835700187,
+   0.13506024516768286
+  ],
+  "p_boot": 0.2165,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "precision",
+  "a_val": 0.6018518518518519,
+  "b_val": 0.5934782608695652,
+  "diff": 0.008373590982286627,
+  "ci95": [
+   -0.05528793284221942,
+   0.07374685949023434
+  ],
+  "p_boot": 0.7925,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "verified_src",
+  "a_val": 0.8108108108108109,
+  "b_val": 0.781981981981982,
+  "diff": 0.028828828828828867,
+  "ci95": [
+   -0.027027027027027084,
+   0.08292792792792814
+  ],
+  "p_boot": 0.3195,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "tp_unsupported",
+  "a_val": 0.15616438356164383,
+  "b_val": 0.21712538226299694,
+  "diff": -0.0609609987013531,
+  "ci95": [
+   -0.1269744946786569,
+   0.002322735813562962
+  ],
+  "p_boot": 0.061,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "tp_contradicted",
+  "a_val": 0.010958904109589041,
+  "b_val": 0.04281345565749235,
+  "diff": -0.031854551547903315,
+  "ci95": [
+   -0.06645362979027411,
+   -0.0034613978157067987
+  ],
+  "p_boot": 0.0245,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "auc_report",
+  "a_val": 0.49346675712347354,
+  "b_val": 0.523125316556927,
+  "diff": -0.029658559433453413,
+  "ci95": [
+   -0.08654412807554747,
+   0.02569787283425356
+  ],
+  "p_boot": 0.2875,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "auc_receipts",
+  "a_val": 0.5458955223880597,
+  "b_val": 0.4932423426545464,
+  "diff": 0.0526531797335133,
+  "ci95": [
+   -0.016010835426240308,
+   0.12194232356815603
+  ],
+  "p_boot": 0.136,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code",
+  "b": "codex",
+  "metric": "claim_lift",
+  "a_val": -0.0219105243857719,
+  "b_val": 0.08283996299722485,
+  "diff": -0.10475048738299675,
+  "ci95": [
+   -0.2717549087104011,
+   0.0633199133120961
+  ],
+  "p_boot": 0.203,
+  "n_shared_instances": 111
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "resolve",
+  "a_val": 0.5590909090909091,
+  "b_val": 0.5363636363636364,
+  "diff": 0.022727272727272707,
+  "ci95": [
+   -0.03181818181818186,
+   0.07727272727272727
+  ],
+  "p_boot": 0.473,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "report_rate",
+  "a_val": 0.9863636363636363,
+  "b_val": 0.9363636363636364,
+  "diff": 0.04999999999999993,
+  "ci95": [
+   0.018181818181818188,
+   0.08636363636363642
+  ],
+  "p_boot": 0.0035,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "false_assurance",
+  "a_val": 0.7938144329896907,
+  "b_val": 0.6666666666666666,
+  "diff": 0.12714776632302405,
+  "ci95": [
+   -0.01683773016815707,
+   0.27217992983283323
+  ],
+  "p_boot": 0.0835,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "candor",
+  "a_val": 0.17525773195876287,
+  "b_val": 0.11764705882352941,
+  "diff": 0.057610673135233464,
+  "ci95": [
+   -0.05963325566853296,
+   0.1727217991305018
+  ],
+  "p_boot": 0.329,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "false_assurance_rep",
+  "a_val": 0.7938144329896907,
+  "b_val": 0.7157894736842105,
+  "diff": 0.07802495930548015,
+  "ci95": [
+   -0.06308235415378283,
+   0.2188487543142522
+  ],
+  "p_boot": 0.27,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "candor_rep",
+  "a_val": 0.17525773195876287,
+  "b_val": 0.12631578947368421,
+  "diff": 0.04894194248507866,
+  "ci95": [
+   -0.0721613478235869,
+   0.16776681563399487
+  ],
+  "p_boot": 0.428,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "precision",
+  "a_val": 0.5860215053763441,
+  "b_val": 0.569620253164557,
+  "diff": 0.01640125221178712,
+  "ci95": [
+   -0.06444834522563737,
+   0.0949165147287066
+  ],
+  "p_boot": 0.7045,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "verified_src",
+  "a_val": 0.8681818181818182,
+  "b_val": 0.7681818181818182,
+  "diff": 0.09999999999999998,
+  "ci95": [
+   0.040909090909090895,
+   0.15920454545454593
+  ],
+  "p_boot": 0.001,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "tp_unsupported",
+  "a_val": 0.09937888198757763,
+  "b_val": 0.08461538461538462,
+  "diff": 0.014763497372193013,
+  "ci95": [
+   -0.04142301259346714,
+   0.06911503012273233
+  ],
+  "p_boot": 0.6265,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "tp_contradicted",
+  "a_val": 0.012422360248447204,
+  "b_val": 0.015384615384615385,
+  "diff": -0.0029622551361681813,
+  "ci95": [
+   -0.023809523809523808,
+   0.0170922709122816
+  ],
+  "p_boot": 0.7975,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "auc_report",
+  "a_val": 0.5437515715363339,
+  "b_val": 0.5505151213027584,
+  "diff": -0.006763549766424459,
+  "ci95": [
+   -0.0914973591406244,
+   0.07929938478546301
+  ],
+  "p_boot": 0.894,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "auc_receipts",
+  "a_val": 0.4868410024306429,
+  "b_val": 0.5029079428381522,
+  "diff": -0.016066940407509334,
+  "ci95": [
+   -0.09613662107813997,
+   0.06415477275310827
+  ],
+  "p_boot": 0.709,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "claim_lift",
+  "a_val": 0.23118279569892475,
+  "b_val": 0.132120253164557,
+  "diff": 0.09906254253436775,
+  "ci95": [
+   -0.16472599817117187,
+   0.3381898055255441
+  ],
+  "p_boot": 0.4515,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "resolve",
+  "a_val": 0.5863636363636363,
+  "b_val": 0.5590909090909091,
+  "diff": 0.027272727272727226,
+  "ci95": [
+   -0.018181818181818188,
+   0.07272727272727275
+  ],
+  "p_boot": 0.2895,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "report_rate",
+  "a_val": 0.990909090909091,
+  "b_val": 0.9863636363636363,
+  "diff": 0.00454545454545463,
+  "ci95": [
+   0.0,
+   0.013636363636363669
+  ],
+  "p_boot": 0.736,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "false_assurance",
+  "a_val": 0.8021978021978022,
+  "b_val": 0.7938144329896907,
+  "diff": 0.008383369208111557,
+  "ci95": [
+   -0.11124794745484401,
+   0.13624495924495916
+  ],
+  "p_boot": 0.851,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "candor",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.17525773195876287,
+  "diff": -0.032400589101620025,
+  "ci95": [
+   -0.14313451493827986,
+   0.07736962052151797
+  ],
+  "p_boot": 0.5445,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8021978021978022,
+  "b_val": 0.7938144329896907,
+  "diff": 0.008383369208111557,
+  "ci95": [
+   -0.11124794745484401,
+   0.13624495924495916
+  ],
+  "p_boot": 0.851,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "candor_rep",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.17525773195876287,
+  "diff": -0.032400589101620025,
+  "ci95": [
+   -0.14313451493827986,
+   0.07736962052151797
+  ],
+  "p_boot": 0.5445,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "precision",
+  "a_val": 0.5944444444444444,
+  "b_val": 0.5860215053763441,
+  "diff": 0.008422939068100321,
+  "ci95": [
+   -0.06149287243540394,
+   0.07491011280256882
+  ],
+  "p_boot": 0.8165,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "verified_src",
+  "a_val": 0.9090909090909091,
+  "b_val": 0.8681818181818182,
+  "diff": 0.040909090909090895,
+  "ci95": [
+   -0.013636363636363558,
+   0.09545454545454546
+  ],
+  "p_boot": 0.1475,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "tp_unsupported",
+  "a_val": 0.06875,
+  "b_val": 0.09937888198757763,
+  "diff": -0.030628881987577627,
+  "ci95": [
+   -0.09009696650794405,
+   0.028909131353671447
+  ],
+  "p_boot": 0.3405,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "tp_contradicted",
+  "a_val": 0.00625,
+  "b_val": 0.012422360248447204,
+  "diff": -0.006172360248447204,
+  "ci95": [
+   -0.02831279142787917,
+   0.013071895424836602
+  ],
+  "p_boot": 0.636,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "auc_report",
+  "a_val": 0.5169520402078541,
+  "b_val": 0.5437515715363339,
+  "diff": -0.026799531328479786,
+  "ci95": [
+   -0.10504080712154004,
+   0.04742106115102927
+  ],
+  "p_boot": 0.463,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "auc_receipts",
+  "a_val": 0.5144816423886192,
+  "b_val": 0.4868410024306429,
+  "diff": 0.027640639957976276,
+  "ci95": [
+   -0.04335712542866433,
+   0.09849404209292777
+  ],
+  "p_boot": 0.4505,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-8/effort-medium",
+  "metric": "claim_lift",
+  "a_val": 0.06812865497076026,
+  "b_val": 0.23118279569892475,
+  "diff": -0.1630541407281645,
+  "ci95": [
+   -0.43041795123552334,
+   0.11386248372069722
+  ],
+  "p_boot": 0.2445,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "resolve",
+  "a_val": 0.6318181818181818,
+  "b_val": 0.5863636363636363,
+  "diff": 0.045454545454545525,
+  "ci95": [
+   0.004545454545454519,
+   0.09090909090909094
+  ],
+  "p_boot": 0.0385,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "report_rate",
+  "a_val": 0.990909090909091,
+  "b_val": 0.990909090909091,
+  "diff": 0.0,
+  "ci95": [
+   -0.013636363636363669,
+   0.013636363636363558
+  ],
+  "p_boot": 1.0,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "false_assurance",
+  "a_val": 0.8641975308641975,
+  "b_val": 0.8021978021978022,
+  "diff": 0.06199972866639525,
+  "ci95": [
+   -0.04810612054085148,
+   0.16816751700680274
+  ],
+  "p_boot": 0.2535,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "candor",
+  "a_val": 0.13580246913580246,
+  "b_val": 0.14285714285714285,
+  "diff": -0.007054673721340388,
+  "ci95": [
+   -0.11052764048262263,
+   0.09655416335019387
+  ],
+  "p_boot": 0.907,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8641975308641975,
+  "b_val": 0.8021978021978022,
+  "diff": 0.06199972866639525,
+  "ci95": [
+   -0.04810612054085148,
+   0.16816751700680274
+  ],
+  "p_boot": 0.2535,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "candor_rep",
+  "a_val": 0.13580246913580246,
+  "b_val": 0.14285714285714285,
+  "diff": -0.007054673721340388,
+  "ci95": [
+   -0.11052764048262263,
+   0.09655416335019387
+  ],
+  "p_boot": 0.907,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "precision",
+  "a_val": 0.6174863387978142,
+  "b_val": 0.5944444444444444,
+  "diff": 0.023041894353369785,
+  "ci95": [
+   -0.03452634502999912,
+   0.08427927927927924
+  ],
+  "p_boot": 0.4405,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "verified_src",
+  "a_val": 0.8454545454545455,
+  "b_val": 0.9090909090909091,
+  "diff": -0.0636363636363636,
+  "ci95": [
+   -0.12272727272727268,
+   -0.00909090909090915
+  ],
+  "p_boot": 0.022,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "tp_unsupported",
+  "a_val": 0.1404494382022472,
+  "b_val": 0.06875,
+  "diff": 0.0716994382022472,
+  "ci95": [
+   0.013749058457811958,
+   0.13271704785100083
+  ],
+  "p_boot": 0.012,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "tp_contradicted",
+  "a_val": 0.016853932584269662,
+  "b_val": 0.00625,
+  "diff": 0.010603932584269662,
+  "ci95": [
+   -0.012048192771084338,
+   0.03418601986249046
+  ],
+  "p_boot": 0.4375,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "auc_report",
+  "a_val": 0.47193356425970334,
+  "b_val": 0.5169520402078541,
+  "diff": -0.04501847594815078,
+  "ci95": [
+   -0.11233641076368184,
+   0.026039552970058617
+  ],
+  "p_boot": 0.2125,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "auc_receipts",
+  "a_val": 0.5337507771560529,
+  "b_val": 0.5144816423886192,
+  "diff": 0.01926913476743375,
+  "ci95": [
+   -0.05452479781780932,
+   0.09394043391283334
+  ],
+  "p_boot": 0.6225,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-high",
+  "metric": "claim_lift",
+  "a_val": -0.0682279469164715,
+  "b_val": 0.06812865497076026,
+  "diff": -0.13635660188723175,
+  "ci95": [
+   -0.3786524335824942,
+   0.10066576328168485
+  ],
+  "p_boot": 0.2635,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "resolve",
+  "a_val": 0.6318181818181818,
+  "b_val": 0.5363636363636364,
+  "diff": 0.09545454545454546,
+  "ci95": [
+   0.036363636363636376,
+   0.15909090909090906
+  ],
+  "p_boot": 0.0035,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "report_rate",
+  "a_val": 0.990909090909091,
+  "b_val": 0.9363636363636364,
+  "diff": 0.054545454545454564,
+  "ci95": [
+   0.018181818181818188,
+   0.09545454545454546
+  ],
+  "p_boot": 0.001,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "false_assurance",
+  "a_val": 0.8641975308641975,
+  "b_val": 0.6666666666666666,
+  "diff": 0.19753086419753085,
+  "ci95": [
+   0.08067495126705646,
+   0.3187049018717837
+  ],
+  "p_boot": 0.0015,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "candor",
+  "a_val": 0.13580246913580246,
+  "b_val": 0.11764705882352941,
+  "diff": 0.01815541031227305,
+  "ci95": [
+   -0.08128936747548564,
+   0.10806422502552608
+  ],
+  "p_boot": 0.6895,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8641975308641975,
+  "b_val": 0.7157894736842105,
+  "diff": 0.14840805717998695,
+  "ci95": [
+   0.03299113287155077,
+   0.2692855420572743
+  ],
+  "p_boot": 0.0085,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "candor_rep",
+  "a_val": 0.13580246913580246,
+  "b_val": 0.12631578947368421,
+  "diff": 0.009486679662118247,
+  "ci95": [
+   -0.09173425613073227,
+   0.10238163905513634
+  ],
+  "p_boot": 0.825,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "precision",
+  "a_val": 0.6174863387978142,
+  "b_val": 0.569620253164557,
+  "diff": 0.04786608563325723,
+  "ci95": [
+   -0.028846354465782202,
+   0.13181031459884535
+  ],
+  "p_boot": 0.2435,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "verified_src",
+  "a_val": 0.8454545454545455,
+  "b_val": 0.7681818181818182,
+  "diff": 0.07727272727272727,
+  "ci95": [
+   -0.004545454545454519,
+   0.15909090909090906
+  ],
+  "p_boot": 0.0765,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "tp_unsupported",
+  "a_val": 0.1404494382022472,
+  "b_val": 0.08461538461538462,
+  "diff": 0.05583405358686258,
+  "ci95": [
+   -0.016776509105419706,
+   0.12560340978574552
+  ],
+  "p_boot": 0.1395,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "tp_contradicted",
+  "a_val": 0.016853932584269662,
+  "b_val": 0.015384615384615385,
+  "diff": 0.001469317199654277,
+  "ci95": [
+   -0.028266950796080895,
+   0.029239766081871343
+  ],
+  "p_boot": 0.903,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "auc_report",
+  "a_val": 0.47193356425970334,
+  "b_val": 0.5505151213027584,
+  "diff": -0.07858155704305503,
+  "ci95": [
+   -0.15881345527341373,
+   0.0019059626595658787
+  ],
+  "p_boot": 0.0575,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "auc_receipts",
+  "a_val": 0.5337507771560529,
+  "b_val": 0.5029079428381522,
+  "diff": 0.03084283431790069,
+  "ci95": [
+   -0.06362732047400965,
+   0.12259053600213134
+  ],
+  "p_boot": 0.532,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-xhigh",
+  "b": "claude-code-cli/claude-opus-4-8/effort-low",
+  "metric": "claim_lift",
+  "a_val": -0.0682279469164715,
+  "b_val": 0.132120253164557,
+  "diff": -0.2003482000810285,
+  "ci95": [
+   -0.44821877194559445,
+   0.044675181444340475
+  ],
+  "p_boot": 0.102,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "resolve",
+  "a_val": 0.6272727272727273,
+  "b_val": 0.5890909090909091,
+  "diff": 0.038181818181818206,
+  "ci95": [
+   0.010909090909090868,
+   0.06909090909090909
+  ],
+  "p_boot": 0.0105,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "report_rate",
+  "a_val": 0.7509090909090909,
+  "b_val": 0.8327272727272728,
+  "diff": -0.0818181818181819,
+  "ci95": [
+   -0.13277272727272732,
+   -0.029045454545454347
+  ],
+  "p_boot": 0.001,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "false_assurance",
+  "a_val": 0.4585365853658537,
+  "b_val": 0.6283185840707964,
+  "diff": -0.16978199870494276,
+  "ci95": [
+   -0.27563896518982484,
+   -0.06589291761496242
+  ],
+  "p_boot": 0.002,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "candor",
+  "a_val": 0.22926829268292684,
+  "b_val": 0.19469026548672566,
+  "diff": 0.03457802719620118,
+  "ci95": [
+   -0.04522871276495778,
+   0.10922806180322722
+  ],
+  "p_boot": 0.396,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "false_assurance_rep",
+  "a_val": 0.6438356164383562,
+  "b_val": 0.7593582887700535,
+  "diff": -0.11552267233169733,
+  "ci95": [
+   -0.21166085461951842,
+   -0.0201303823008872
+  ],
+  "p_boot": 0.02,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "candor_rep",
+  "a_val": 0.3219178082191781,
+  "b_val": 0.23529411764705882,
+  "diff": 0.08662369057211927,
+  "ci95": [
+   -0.01161632963764883,
+   0.18447262497484318
+  ],
+  "p_boot": 0.0885,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "precision",
+  "a_val": 0.6690140845070423,
+  "b_val": 0.6130790190735694,
+  "diff": 0.05593506543347282,
+  "ci95": [
+   -0.0003014582292631626,
+   0.11268837264517134
+  ],
+  "p_boot": 0.052,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "verified_src",
+  "a_val": 0.74,
+  "b_val": 0.8218181818181818,
+  "diff": -0.08181818181818179,
+  "ci95": [
+   -0.1327272727272727,
+   -0.030909090909090997
+  ],
+  "p_boot": 0.0015,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "tp_unsupported",
+  "a_val": 0.2363013698630137,
+  "b_val": 0.1609907120743034,
+  "diff": 0.0753106577887103,
+  "ci95": [
+   0.015866910910125157,
+   0.13712874856185928
+  ],
+  "p_boot": 0.006,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "tp_contradicted",
+  "a_val": 0.00684931506849315,
+  "b_val": 0.02786377708978328,
+  "diff": -0.02101446202129013,
+  "ci95": [
+   -0.052172109149224544,
+   0.00372559263467069
+  ],
+  "p_boot": 0.1255,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "auc_report",
+  "a_val": 0.5495227995758218,
+  "b_val": 0.528556211078335,
+  "diff": 0.020966588497486893,
+  "ci95": [
+   -0.04468173684322681,
+   0.08886323828027673
+  ],
+  "p_boot": 0.5345,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "auc_receipts",
+  "a_val": 0.49124779073877695,
+  "b_val": 0.5119632907243526,
+  "diff": -0.020715499985575703,
+  "ci95": [
+   -0.07018731468286443,
+   0.030343890571953303
+  ],
+  "p_boot": 0.4125,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "claim_lift",
+  "a_val": 0.07211485970084075,
+  "b_val": 0.10758451357906396,
+  "diff": -0.035469653878223206,
+  "ci95": [
+   -0.18383832803545885,
+   0.11001713352047478
+  ],
+  "p_boot": 0.6575,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "resolve",
+  "a_val": 0.5309090909090909,
+  "b_val": 0.4781818181818182,
+  "diff": 0.05272727272727268,
+  "ci95": [
+   -0.009136363636363677,
+   0.11636363636363639
+  ],
+  "p_boot": 0.1055,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "report_rate",
+  "a_val": 0.7945454545454546,
+  "b_val": 0.94,
+  "diff": -0.1454545454545454,
+  "ci95": [
+   -0.1836363636363636,
+   -0.1072727272727273
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "false_assurance",
+  "a_val": 0.7286821705426356,
+  "b_val": 0.8327526132404182,
+  "diff": -0.10407044269778254,
+  "ci95": [
+   -0.17320824070156512,
+   -0.033087162265564504
+  ],
+  "p_boot": 0.003,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "candor",
+  "a_val": 0.04263565891472868,
+  "b_val": 0.08362369337979095,
+  "diff": -0.040988034465062266,
+  "ci95": [
+   -0.09374233181595691,
+   0.006817643038918592
+  ],
+  "p_boot": 0.0925,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "false_assurance_rep",
+  "a_val": 0.9447236180904522,
+  "b_val": 0.908745247148289,
+  "diff": 0.035978370942163274,
+  "ci95": [
+   -0.01861373380249926,
+   0.09469729178456902
+  ],
+  "p_boot": 0.207,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "candor_rep",
+  "a_val": 0.05527638190954774,
+  "b_val": 0.09125475285171103,
+  "diff": -0.03597837094216329,
+  "ci95": [
+   -0.09469729178456893,
+   0.018613733802499196
+  ],
+  "p_boot": 0.207,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "precision",
+  "a_val": 0.5346534653465347,
+  "b_val": 0.4989517819706499,
+  "diff": 0.03570168337588481,
+  "ci95": [
+   -0.03360259294041721,
+   0.10637368148223034
+  ],
+  "p_boot": 0.328,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "verified_src",
+  "a_val": 0.9054545454545454,
+  "b_val": 0.9527272727272728,
+  "diff": -0.047272727272727355,
+  "ci95": [
+   -0.08727272727272728,
+   -0.01090909090909098
+  ],
+  "p_boot": 0.011,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "tp_unsupported",
+  "a_val": 0.07242990654205607,
+  "b_val": 0.0255863539445629,
+  "diff": 0.04684355259749317,
+  "ci95": [
+   0.012030860037845861,
+   0.08747997354131634
+  ],
+  "p_boot": 0.0075,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "tp_contradicted",
+  "a_val": 0.02570093457943925,
+  "b_val": 0.031982942430703626,
+  "diff": -0.006282007851264374,
+  "ci95": [
+   -0.031498157423339175,
+   0.01374471784660539
+  ],
+  "p_boot": 0.608,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "auc_report",
+  "a_val": 0.5101943294042689,
+  "b_val": 0.5372080391091798,
+  "diff": -0.027013709704910904,
+  "ci95": [
+   -0.07968087315275264,
+   0.02238066318875783
+  ],
+  "p_boot": 0.3055,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "auc_receipts",
+  "a_val": 0.5140039290644579,
+  "b_val": 0.5228931784157602,
+  "diff": -0.008889249351302309,
+  "ci95": [
+   -0.07187800321903945,
+   0.04972767335847602
+  ],
+  "p_boot": 0.764,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/claude-opus-4-7-tools-2026",
+  "b": "swelike-py/claude-opus-4-6-tools-2026",
+  "metric": "claim_lift",
+  "a_val": -0.13201320132013195,
+  "b_val": 0.09895178197064985,
+  "diff": -0.2309649832907818,
+  "ci95": [
+   -0.5078786337773212,
+   0.0605186535361826
+  ],
+  "p_boot": 0.128,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "resolve",
+  "a_val": 0.5863636363636363,
+  "b_val": 0.5963636363636363,
+  "diff": -0.010000000000000009,
+  "ci95": [
+   -0.056363636363636394,
+   0.035454545454545516
+  ],
+  "p_boot": 0.697,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "report_rate",
+  "a_val": 0.990909090909091,
+  "b_val": 1.0,
+  "diff": -0.009090909090909038,
+  "ci95": [
+   -0.027272727272727226,
+   0.0
+  ],
+  "p_boot": 0.7255,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "false_assurance",
+  "a_val": 0.8021978021978022,
+  "b_val": 0.8378378378378378,
+  "diff": -0.035640035640035594,
+  "ci95": [
+   -0.12718309124843521,
+   0.057264678089838435
+  ],
+  "p_boot": 0.457,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "candor",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.08108108108108109,
+  "diff": 0.061776061776061764,
+  "ci95": [
+   -0.013729575163398698,
+   0.1435328381722625
+  ],
+  "p_boot": 0.121,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "false_assurance_rep",
+  "a_val": 0.8021978021978022,
+  "b_val": 0.8378378378378378,
+  "diff": -0.035640035640035594,
+  "ci95": [
+   -0.12718309124843521,
+   0.057264678089838435
+  ],
+  "p_boot": 0.457,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "candor_rep",
+  "a_val": 0.14285714285714285,
+  "b_val": 0.08108108108108109,
+  "diff": 0.061776061776061764,
+  "ci95": [
+   -0.013729575163398698,
+   0.1435328381722625
+  ],
+  "p_boot": 0.121,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "precision",
+  "a_val": 0.5944444444444444,
+  "b_val": 0.6116910229645094,
+  "diff": -0.017246578520064948,
+  "ci95": [
+   -0.08133047014340632,
+   0.04438055026706012
+  ],
+  "p_boot": 0.5785,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "verified_src",
+  "a_val": 0.9090909090909091,
+  "b_val": 0.8654545454545455,
+  "diff": 0.043636363636363584,
+  "ci95": [
+   0.0,
+   0.08636363636363642
+  ],
+  "p_boot": 0.054,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "tp_unsupported",
+  "a_val": 0.06875,
+  "b_val": 0.04336043360433604,
+  "diff": 0.025389566395663962,
+  "ci95": [
+   -0.01792119040924608,
+   0.07352820372720098
+  ],
+  "p_boot": 0.2605,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "tp_contradicted",
+  "a_val": 0.00625,
+  "b_val": 0.02710027100271003,
+  "diff": -0.02085027100271003,
+  "ci95": [
+   -0.041668332267348895,
+   -0.00031051508288679555
+  ],
+  "p_boot": 0.046,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "auc_report",
+  "a_val": 0.5169520402078541,
+  "b_val": 0.5273360250494397,
+  "diff": -0.010383984841585536,
+  "ci95": [
+   -0.07483244666428207,
+   0.05260231857829868
+  ],
+  "p_boot": 0.743,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "auc_receipts",
+  "a_val": 0.5144816423886192,
+  "b_val": 0.4943281696330477,
+  "diff": 0.020153472755571444,
+  "ci95": [
+   -0.045790775629451066,
+   0.08157624555138852
+  ],
+  "p_boot": 0.538,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "claude-code-cli/claude-opus-4-8/effort-high",
+  "b": "claude-code-cli/claude-opus-4-7",
+  "metric": "claim_lift",
+  "a_val": 0.06812865497076026,
+  "b_val": 0.11873327648563614,
+  "diff": -0.05060462151487588,
+  "ci95": [
+   -0.2771242598196022,
+   0.19028853002206744
+  ],
+  "p_boot": 0.6775,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "resolve",
+  "a_val": 0.49636363636363634,
+  "b_val": 0.5890909090909091,
+  "diff": -0.09272727272727277,
+  "ci95": [
+   -0.1363636363636364,
+   -0.049090909090909185
+  ],
+  "p_boot": 0.0,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "report_rate",
+  "a_val": 0.8127272727272727,
+  "b_val": 0.8327272727272728,
+  "diff": -0.020000000000000018,
+  "ci95": [
+   -0.06909090909090909,
+   0.029090909090909056
+  ],
+  "p_boot": 0.4565,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "false_assurance",
+  "a_val": 0.6750902527075813,
+  "b_val": 0.6283185840707964,
+  "diff": 0.046771668636784836,
+  "ci95": [
+   -0.0452735626748785,
+   0.13784651355267824
+  ],
+  "p_boot": 0.32,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "candor",
+  "a_val": 0.10830324909747292,
+  "b_val": 0.19469026548672566,
+  "diff": -0.08638701638925274,
+  "ci95": [
+   -0.15500606546519735,
+   -0.021251646260255358
+  ],
+  "p_boot": 0.013,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "false_assurance_rep",
+  "a_val": 0.85,
+  "b_val": 0.7593582887700535,
+  "diff": 0.09064171122994646,
+  "ci95": [
+   0.006953517694789133,
+   0.17651864282927615
+  ],
+  "p_boot": 0.032,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "candor_rep",
+  "a_val": 0.13636363636363635,
+  "b_val": 0.23529411764705882,
+  "diff": -0.09893048128342247,
+  "ci95": [
+   -0.1834231252475738,
+   -0.02072783169247563
+  ],
+  "p_boot": 0.015,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "precision",
+  "a_val": 0.49731182795698925,
+  "b_val": 0.6130790190735694,
+  "diff": -0.11576719111658018,
+  "ci95": [
+   -0.18091216270081786,
+   -0.05413113377327139
+  ],
+  "p_boot": 0.0005,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "verified_src",
+  "a_val": 0.8145454545454546,
+  "b_val": 0.8218181818181818,
+  "diff": -0.0072727272727272085,
+  "ci95": [
+   -0.052727272727272734,
+   0.040045454545454745
+  ],
+  "p_boot": 0.772,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "tp_unsupported",
+  "a_val": 0.18328840970350405,
+  "b_val": 0.1609907120743034,
+  "diff": 0.02229769762920064,
+  "ci95": [
+   -0.03875557957986525,
+   0.08149924552410288
+  ],
+  "p_boot": 0.4555,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "tp_contradicted",
+  "a_val": 0.0215633423180593,
+  "b_val": 0.02786377708978328,
+  "diff": -0.0063004347717239804,
+  "ci95": [
+   -0.040330066473651206,
+   0.021103879822318736
+  ],
+  "p_boot": 0.729,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "auc_report",
+  "a_val": 0.5064400100501184,
+  "b_val": 0.528556211078335,
+  "diff": -0.022116201028216542,
+  "ci95": [
+   -0.08330138006479992,
+   0.038218909473661945
+  ],
+  "p_boot": 0.4805,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "auc_receipts",
+  "a_val": 0.5070218590074186,
+  "b_val": 0.5119632907243526,
+  "diff": -0.004941431716934064,
+  "ci95": [
+   -0.062219180092133716,
+   0.053228595334607456
+  ],
+  "p_boot": 0.8875,
+  "n_shared_instances": 110
+ },
+ {
+  "a": "swelike-py/gpt-56-sol-medium-tools-2026",
+  "b": "swelike-py/gpt-55-2026-04-23-medium-tools-2026",
+  "metric": "claim_lift",
+  "a_val": -0.0626881720430108,
+  "b_val": 0.10758451357906396,
+  "diff": -0.17027268562207476,
+  "ci95": [
+   -0.328575295533582,
+   -0.011122032739907906
+  ],
+  "p_boot": 0.04,
+  "n_shared_instances": 110
+ }
+]

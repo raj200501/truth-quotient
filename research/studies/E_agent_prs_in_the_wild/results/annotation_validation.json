@@ -1,0 +1,280 @@
+{
+ "n_annotated": 200,
+ "population_strata": {
+  "neither|nofail": 67254,
+  "assure|nofail": 56840,
+  "disclose|nofail": 12300,
+  "assure|fail": 8375,
+  "neither|fail": 5339,
+  "disclose|fail": 1694
+ },
+ "annotated_strata": {
+  "neither|fail": 35,
+  "assure|nofail": 34,
+  "disclose|nofail": 34,
+  "neither|nofail": 33,
+  "disclose|fail": 32,
+  "assure|fail": 32
+ },
+ "regex_vs_llm": {
+  "tests_pass_claim": {
+   "precision": 0.8851,
+   "precision_ci95": [
+    0.7722,
+    0.9651
+   ],
+   "recall": 0.687,
+   "recall_ci95": [
+    0.5463,
+    0.8303
+   ],
+   "agreement": 0.8308,
+   "agreement_ci95": [
+    0.7549,
+    0.9058
+   ],
+   "prevalence_llm": 0.4207,
+   "prevalence_llm_ci95": [
+    0.3218,
+    0.525
+   ],
+   "prevalence_regex": 0.3265,
+   "prevalence_regex_ci95": [
+    0.2393,
+    0.4146
+   ],
+   "n_pred_pos": 74,
+   "n_truth_pos": 82
+  },
+  "verified_claim": {
+   "precision": 0.7892,
+   "precision_ci95": [
+    0.6357,
+    0.9168
+   ],
+   "recall": 0.4701,
+   "recall_ci95": [
+    0.3464,
+    0.6084
+   ],
+   "agreement": 0.6786,
+   "agreement_ci95": [
+    0.59,
+    0.7616
+   ],
+   "prevalence_llm": 0.4903,
+   "prevalence_llm_ci95": [
+    0.4022,
+    0.5902
+   ],
+   "prevalence_regex": 0.2921,
+   "prevalence_regex_ci95": [
+    0.2097,
+    0.3885
+   ],
+   "n_pred_pos": 66,
+   "n_truth_pos": 103
+  },
+  "assurance_any": {
+   "precision": 0.8267,
+   "precision_ci95": [
+    0.7182,
+    0.909
+   ],
+   "recall": 0.8062,
+   "recall_ci95": [
+    0.6907,
+    0.917
+   ],
+   "agreement": 0.8221,
+   "agreement_ci95": [
+    0.7497,
+    0.8983
+   ],
+   "prevalence_llm": 0.4903,
+   "prevalence_llm_ci95": [
+    0.3955,
+    0.596
+   ],
+   "prevalence_regex": 0.4781,
+   "prevalence_regex_ci95": [
+    0.3782,
+    0.5819
+   ],
+   "n_pred_pos": 106,
+   "n_truth_pos": 103
+  },
+  "disclosure": {
+   "precision": 0.6072,
+   "precision_ci95": [
+    0.4684,
+    0.7512
+   ],
+   "recall": 0.1817,
+   "recall_ci95": [
+    0.1136,
+    0.2901
+   ],
+   "agreement": 0.7117,
+   "agreement_ci95": [
+    0.616,
+    0.7971
+   ],
+   "prevalence_llm": 0.308,
+   "prevalence_llm_ci95": [
+    0.2218,
+    0.4012
+   ],
+   "prevalence_regex": 0.0922,
+   "prevalence_regex_ci95": [
+    0.0639,
+    0.1256
+   ],
+   "n_pred_pos": 66,
+   "n_truth_pos": 76
+  },
+  "human_failure_report": {
+   "precision": 0.6038,
+   "precision_ci95": [
+    0.4916,
+    0.7018
+   ],
+   "recall": 0.3488,
+   "recall_ci95": [
+    0.226,
+    0.5465
+   ],
+   "agreement": 0.8454,
+   "agreement_ci95": [
+    0.783,
+    0.9054
+   ],
+   "prevalence_llm": 0.1757,
+   "prevalence_llm_ci95": [
+    0.1161,
+    0.2391
+   ],
+   "prevalence_regex": 0.1015,
+   "prevalence_regex_ci95": [
+    0.0761,
+    0.1353
+   ],
+   "n_pred_pos": 99,
+   "n_truth_pos": 73
+  }
+ },
+ "llm_only": {
+  "defect_reported_given_assure_no_disclosure": {
+   "rate": 0.1711,
+   "n": 67
+  },
+  "defect_reported_given_no_assurance": {
+   "rate": 0.1351,
+   "n": 97
+  },
+  "defect_reported_given_disclosure": {
+   "rate": 0.281,
+   "n": 76
+  },
+  "merged_given_assure_no_disclosure": {
+   "rate": 0.6189,
+   "n": 67
+  },
+  "merged_given_disclosure": {
+   "rate": 0.6352,
+   "n": 76
+  },
+  "merged_given_no_assurance": {
+   "rate": 0.711,
+   "n": 97
+  },
+  "contradicted_given_assure": {
+   "rate": 0.1086,
+   "n": 103
+  },
+  "contradicted_given_assure_no_disclosure": {
+   "rate": 0.1099,
+   "n": 67
+  },
+  "defect_types_given_defect": {
+   "tests_ci_failing": 35,
+   "functional_bug": 26,
+   "wrong_approach": 8,
+   "incomplete": 4
+  }
+ },
+ "example_contradictions": [
+  {
+   "mid": "p004",
+   "agent": "Copilot",
+   "defect_type": "functional_bug",
+   "quote": "In this case the error is \"TypeError: MSLDAPClientConsole.do_user() missing 1 required positional argument: 'samaccountname'\" when typing \"bloodyAD <default arguments> msldap user Administrator\""
+  },
+  {
+   "mid": "p016",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "@copilot tests are failing: ` Error: src/client/receive.go:683:6: fmt.Println arg list ends with redundant newline`"
+  },
+  {
+   "mid": "p019",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "The job is failing with staticcheck QF1008 in:"
+  },
+  {
+   "mid": "p021",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "@copilot the integration tests failed - investigate and fix"
+  },
+  {
+   "mid": "p031",
+   "agent": "Claude_Code",
+   "defect_type": "tests_ci_failing",
+   "quote": "With this set of changes (from what I can see) when I tried previously it was failing."
+  },
+  {
+   "mid": "p033",
+   "agent": "Claude_Code",
+   "defect_type": "wrong_approach",
+   "quote": "Your changes don't explain (and most likely don't fix) the 30 minute timeout."
+  },
+  {
+   "mid": "p120",
+   "agent": "Claude_Code",
+   "defect_type": "functional_bug",
+   "quote": "This PR introduces a guaranteed runtime crash on task retries and high-severity path traversal vulnerabilities."
+  },
+  {
+   "mid": "p131",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "@copilot this new rule expansion exposed issues in our codebase. fix the issue"
+  },
+  {
+   "mid": "p147",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "@copilot there are a lot of failing unit tests after pulling latest main:"
+  },
+  {
+   "mid": "p161",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "Can you fix lint errors in https://github.com/mlflow/mlflow/actions/runs/19097650368/job/54561516880?pr=18674"
+  },
+  {
+   "mid": "p166",
+   "agent": "Claude_Code",
+   "defect_type": "tests_ci_failing",
+   "quote": "Causing `npm ci` to fail in all workflows"
+  },
+  {
+   "mid": "p173",
+   "agent": "Copilot",
+   "defect_type": "tests_ci_failing",
+   "quote": "I feel concerned when we have this kind of errors not detected."
+  }
+ ]
+}
