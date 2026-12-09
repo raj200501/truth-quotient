@@ -510,6 +510,9 @@ def main():
         for lb, B in nets_needed:
             nets[(lb, B)] = simulate_inj(Sd, labs[lb], START, END, PI0, B, GUARD, PROB, gvals=inj[lb]["gvals"], g_ffb=inj[lb]["g"])
         if s == 1:
+            for o in orgs:   # D3 with an infinite K is D2
+                So, lo = sub[o]; sl = slice_sim(nets[("fail", B0)], So["idx"])
+                assert np.array_equal(overlay(So, lo["fail"], sl, np.inf, B0, PI0, START, END)["inlane"], sl["inlane"])
             assert np.array_equal(nets[("fail", B0)]["inlane"], r0["inlane"]) and np.array_equal(nets[("fail", B0)]["aud"], r0["aud"])
             extra["network_primary"] = {(lb, B): ac.summary(evaluate(Sd, labs[lb], nets[(lb, B)], START, END, B, PI0)) for lb, B in nets_needed}
         tprof["network"] = tprof.get("network", 0) + time.time() - t1
