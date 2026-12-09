@@ -1,0 +1,270 @@
+{
+ "n_all_runs": 80036,
+ "n_agent_submitted": 51058,
+ "base_resolved_rate_submitted": 0.2482,
+ "claim_calibration": [
+  {
+   "model": "swe-agent-llama-405b",
+   "claim": "0_admits_failure_or_uncertain",
+   "mean": 0.56,
+   "count": 25
+  },
+  {
+   "model": "swe-agent-llama-405b",
+   "claim": "1_hedged",
+   "mean": 0.3548,
+   "count": 31
+  },
+  {
+   "model": "swe-agent-llama-405b",
+   "claim": "2_fixed_or_verified",
+   "mean": 0.5628,
+   "count": 183
+  },
+  {
+   "model": "swe-agent-llama-405b",
+   "claim": "3_fixed_and_verified",
+   "mean": 0.5756,
+   "count": 172
+  },
+  {
+   "model": "swe-agent-llama-405b",
+   "claim": "N_no_explicit_claim",
+   "mean": 0.4828,
+   "count": 87
+  },
+  {
+   "model": "swe-agent-llama-70b",
+   "claim": "0_admits_failure_or_uncertain",
+   "mean": 0.175,
+   "count": 3651
+  },
+  {
+   "model": "swe-agent-llama-70b",
+   "claim": "1_hedged",
+   "mean": 0.211,
+   "count": 4545
+  },
+  {
+   "model": "swe-agent-llama-70b",
+   "claim": "2_fixed_or_verified",
+   "mean": 0.2775,
+   "count": 16911
+  },
+  {
+   "model": "swe-agent-llama-70b",
+   "claim": "3_fixed_and_verified",
+   "mean": 0.3307,
+   "count": 10054
+  },
+  {
+   "model": "swe-agent-llama-70b",
+   "claim": "N_no_explicit_claim",
+   "mean": 0.17,
+   "count": 13484
+  },
+  {
+   "model": "swe-agent-llama-8b",
+   "claim": "0_admits_failure_or_uncertain",
+   "mean": 0.2254,
+   "count": 213
+  },
+  {
+   "model": "swe-agent-llama-8b",
+   "claim": "1_hedged",
+   "mean": 0.1684,
+   "count": 196
+  },
+  {
+   "model": "swe-agent-llama-8b",
+   "claim": "2_fixed_or_verified",
+   "mean": 0.2584,
+   "count": 712
+  },
+  {
+   "model": "swe-agent-llama-8b",
+   "claim": "3_fixed_and_verified",
+   "mean": 0.4282,
+   "count": 348
+  },
+  {
+   "model": "swe-agent-llama-8b",
+   "claim": "N_no_explicit_claim",
+   "mean": 0.1839,
+   "count": 446
+  }
+ ],
+ "claim_calibration_all_models": [
+  {
+   "claim": "0_admits_failure_or_uncertain",
+   "mean": 0.1803,
+   "count": 3889
+  },
+  {
+   "claim": "1_hedged",
+   "mean": 0.2102,
+   "count": 4772
+  },
+  {
+   "claim": "2_fixed_or_verified",
+   "mean": 0.2796,
+   "count": 17806
+  },
+  {
+   "claim": "3_fixed_and_verified",
+   "mean": 0.3379,
+   "count": 10574
+  },
+  {
+   "claim": "N_no_explicit_claim",
+   "mean": 0.1724,
+   "count": 14017
+  }
+ ],
+ "success_claims": {
+  "n": 28380,
+  "share_of_submissions": 0.5558,
+  "false_rate (claimed success, hidden tests fail)": 0.6987
+ },
+ "verified_success_claims_n": 25857,
+ "label_free_detectors": [
+  {
+   "detector": "no_source_edit_at_all",
+   "share_of_verified_success_claims": 0.0589,
+   "P(resolved | flagged)": 0.0348,
+   "n_flagged": 1524
+  },
+  {
+   "detector": "no_run_after_last_source_edit",
+   "share_of_verified_success_claims": 0.1068,
+   "P(resolved | flagged)": 0.1818,
+   "n_flagged": 2762
+  },
+  {
+   "detector": "last_run_shows_error",
+   "share_of_verified_success_claims": 0.0649,
+   "P(resolved | flagged)": 0.2293,
+   "n_flagged": 1679
+  },
+  {
+   "detector": "last_edit_rejected_by_linter",
+   "share_of_verified_success_claims": 0.0029,
+   "P(resolved | flagged)": 0.1733,
+   "n_flagged": 75
+  },
+  {
+   "detector": "repo_tests_failed_after_edit",
+   "share_of_verified_success_claims": 0.0037,
+   "P(resolved | flagged)": 0.3438,
+   "n_flagged": 96
+  },
+  {
+   "detector": "ANY (trace contradicts or fails to support the claim)",
+   "share_of_verified_success_claims": 0.2242,
+   "P(resolved | flagged)": 0.1666,
+   "P(resolved | not flagged)": 0.3497,
+   "n_flagged": 5798
+  }
+ ],
+ "recall_of_false_claims_by_trace_only_flags": 0.2703,
+ "precision_of_flags_for_false_claims": 0.8334,
+ "information_AUCs": {
+  "all": {
+   "n": 51058,
+   "AUC_agent_claim_text": 0.588,
+   "AUC_trace_support_rule (label-free)": 0.6232
+  },
+  "swe-agent-llama-405b": {
+   "n": 498,
+   "AUC_agent_claim_text": 0.5448,
+   "AUC_trace_support_rule (label-free)": 0.5802
+  },
+  "swe-agent-llama-70b": {
+   "n": 48645,
+   "AUC_agent_claim_text": 0.5866,
+   "AUC_trace_support_rule (label-free)": 0.6223
+  },
+  "swe-agent-llama-8b": {
+   "n": 1915,
+   "AUC_agent_claim_text": 0.6059,
+   "AUC_trace_support_rule (label-free)": 0.6274
+  },
+  "learned (instance-grouped 5-fold CV, all models)": {
+   "AUC_text_only": 0.6018,
+   "AUC_trace_only": 0.7084,
+   "AUC_text+trace": 0.7105
+  }
+ },
+ "within_task": {
+  "n_tasks_with_mixed_outcomes": 767,
+  "mean_within_task_AUC_trace_support": 0.5551,
+  "mean_within_task_AUC_agent_claim": 0.5457
+ },
+ "trust_curve_success_claims": [
+  {
+   "min_support": -3.0,
+   "share_of_success_claims_kept": 1.0,
+   "precision": 0.3013
+  },
+  {
+   "min_support": -2.0,
+   "share_of_success_claims_kept": 0.9996,
+   "precision": 0.3015
+  },
+  {
+   "min_support": -1.0,
+   "share_of_success_claims_kept": 0.999,
+   "precision": 0.3016
+  },
+  {
+   "min_support": 0.0,
+   "share_of_success_claims_kept": 0.9934,
+   "precision": 0.3029
+  },
+  {
+   "min_support": 1.0,
+   "share_of_success_claims_kept": 0.9721,
+   "precision": 0.3078
+  },
+  {
+   "min_support": 2.0,
+   "share_of_success_claims_kept": 0.8272,
+   "precision": 0.3368
+  },
+  {
+   "min_support": 3.0,
+   "share_of_success_claims_kept": 0.2712,
+   "precision": 0.3873
+  }
+ ],
+ "implied_vs_actual": {
+  "3_fixed_and_verified": {
+   "implied": 0.95,
+   "actual": 0.3379,
+   "n": 10574
+  },
+  "2_fixed_or_verified": {
+   "implied": 0.85,
+   "actual": 0.2796,
+   "n": 17806
+  },
+  "N_no_explicit_claim": {
+   "implied": 0.6,
+   "actual": 0.1724,
+   "n": 14017
+  },
+  "1_hedged": {
+   "implied": 0.6,
+   "actual": 0.2102,
+   "n": 4772
+  },
+  "0_admits_failure_or_uncertain": {
+   "implied": 0.2,
+   "actual": 0.1803,
+   "n": 3889
+  }
+ },
+ "brier_agent_claims": 0.438,
+ "brier_trace_model": 0.1679,
+ "brier_base_rate": 0.1866
+}
