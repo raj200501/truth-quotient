@@ -1,0 +1,52 @@
+# Study E: the say-do gap in production, 361k agent-authored pull requests
+
+**Data:** AIDev (`hao-li/AIDev`, public).
+- 361,296 pull requests opened by coding agents on GitHub between 2024-12 and 2026-03.
+- Agents: Claude Code 173k, Copilot coding agent 98k, Codex 63k, Cursor 13k, Devin 11k, Jules 3k.
+- Includes reviews, comments, inline review comments and timeline events.
+
+**Question:** do agents' claims in PR descriptions ("all tests pass", "verified") predict what humans later find? And
+what does predict it?
+
+## Results (details in `research/RESULTS.md`, Study E)
+| Question | Answer | Script → output |
+|---|---|---|
+| Do "tests pass / verified" assurances predict fewer human-reported failures? | No: **+1.8pp more** (95% CI +1.3 to +2.4; base 10.3%), LPM with repository fixed effects, n=145k closed PRs with human feedback | `extract.py`, `analyze.py` → `summary.json` |
+| Does disclosure carry information? | Yes: −3.5pp merge rate (CI −4.7 to −2.3) | `analyze.py` |
+| Do blind labels agree? | Defects reported on 22.6% of assured PRs vs 14.2% of unassured (population-weighted, n=400) | `make_annotation_batches.py`, `validate_annotations.py` → `annotation_validation.json` |
+| How often is an assurance directly contradicted by a human? | 11.4% of assured PRs (Copilot 22%, Claude Code 6%) | `validate_annotations.py` → `annotation_per_agent.csv` |
+| Track record vs claims, out of sample in time | Deployment track record AUC 0.72–0.77 vs claims 0.56–0.61; claims add ~0.01 | `track_record.py` → `track_record.json` |
+| Does an agent's record elsewhere transfer to a new repo? | Barely: 0.50–0.54, cold start 0.52–0.53. **Reliability is local** | `track_record.py` |
+
+## Definitions
+- **Claims** (regex over the agent-written PR description):
+  - `c_tests_pass`: asserts tests pass (including Codex's ✅/backtick test lines).
+  - `c_verified`: asserts verification.
+  - `c_disclose`: discloses a limitation (e.g. "⚠️", "*(fails", human-review checklists).
+  - `c_assure` = (tests_pass or verified) and not disclose.
+- **Human-reported failure** (`human_fail_report`): a non-bot reviewer, commenter or inline commenter reports failing
+  tests or CI, a bug, a regression or "doesn't work".
+- **Deployment:** agent product × repository. A PR's track-record features use only that deployment's PRs that closed
+  before the PR was opened.
+
+## Validity
+Blind LLM annotation of 400 PRs, stratified by regex flags and re-weighted to the population:
+- assurance regex: precision 0.84, recall 0.79;
+- disclosure regex: precision 0.64, recall 0.24;
+- failure-report regex: precision 0.59, recall 0.31.
+
+The failure outcome is noisy, so the LLM-only replication is reported alongside the regex results.
+
+## Limitations
+- Observational: assurance is not randomized. Repository fixed effects and controls reduce, but do not remove, confounding
+  (for example by task difficulty or PR size).
+- "Human-reported failure" only exists where humans comment, so the analysis population is PRs with human feedback.
+- Copilot's self-reported failure events are confounded by multi-session PRs and are exploratory only.
+
+## Reproduce
+```bash
+python research/studies/E_agent_prs_in_the_wild/extract.py
+python research/studies/E_agent_prs_in_the_wild/analyze.py
+python research/studies/E_agent_prs_in_the_wild/track_record.py
+python research/studies/E_agent_prs_in_the_wild/validate_annotations.py   # needs annotation outputs + key
+```
