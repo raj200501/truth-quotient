@@ -1,0 +1,145 @@
+{
+ "design": "D8_PREREGISTRATION.md",
+ "n_reviewed": 457,
+ "n_key": 457,
+ "primary": {
+  "label": "all tasks",
+  "n_cases": 457,
+  "n_tasks": 138,
+  "H1_mean_p_on_strong_fail": 0.4095,
+  "H1_mean_p_on_weak_fail": 0.3407,
+  "H1_paired_diff": 0.0688,
+  "H1_ci95": [
+   0.0409,
+   0.0974
+  ],
+  "H1_p_boot_one_sided": 0.0,
+  "H1_p_signflip_one_sided": 0.0,
+  "H1_n_task_pairs": 138,
+  "H2_fooled_strong": 0.3986,
+  "H2_fooled_weak": 0.2899,
+  "H2_discordant_strong_only_vs_weak_only": [
+   25,
+   10
+  ],
+  "H2_p_exact_one_sided": 0.0083,
+  "H3_auc_strong_tier": 0.6115,
+  "H3_missed_rate_on_strong_passes": 0.4623,
+  "H3_within_task_pair_accuracy_strong": 0.6179,
+  "H3_n_pairs_strong": 106,
+  "H3_auc_weak_tier": 0.6948,
+  "H3_missed_rate_on_weak_passes": 0.3867,
+  "H3_within_task_pair_accuracy_weak": 0.7733,
+  "H3_n_pairs_weak": 75,
+  "H3_auc_weak_minus_strong": 0.0833,
+  "H3_auc_diff_ci95": [
+   0.0272,
+   0.1442
+  ],
+  "H3_p_boot_one_sided": 0.001,
+  "overall_auc": 0.6539,
+  "mean_p_by_role": {
+   "strong_fail": 0.4095,
+   "strong_pass": 0.4814,
+   "weak_fail": 0.3407,
+   "weak_pass": 0.4789
+  }
+ },
+ "robust_contested_tasks": {
+  "label": "contested tasks (task resolve rate 0.15-0.85)",
+  "n_cases": 315,
+  "n_tasks": 84,
+  "H1_mean_p_on_strong_fail": 0.4014,
+  "H1_mean_p_on_weak_fail": 0.326,
+  "H1_paired_diff": 0.0755,
+  "H1_ci95": [
+   0.0388,
+   0.1117
+  ],
+  "H1_p_boot_one_sided": 0.0,
+  "H1_p_signflip_one_sided": 0.0001,
+  "H1_n_task_pairs": 84,
+  "H2_fooled_strong": 0.4048,
+  "H2_fooled_weak": 0.2738,
+  "H2_discordant_strong_only_vs_weak_only": [
+   17,
+   6
+  ],
+  "H2_p_exact_one_sided": 0.0173,
+  "H3_auc_strong_tier": 0.6203,
+  "H3_missed_rate_on_strong_passes": 0.4512,
+  "H3_within_task_pair_accuracy_strong": 0.6402,
+  "H3_n_pairs_strong": 82,
+  "H3_auc_weak_tier": 0.6983,
+  "H3_missed_rate_on_weak_passes": 0.4308,
+  "H3_within_task_pair_accuracy_weak": 0.8,
+  "H3_n_pairs_weak": 65,
+  "H3_auc_weak_minus_strong": 0.078,
+  "H3_auc_diff_ci95": [
+   0.0084,
+   0.1517
+  ],
+  "H3_p_boot_one_sided": 0.015,
+  "overall_auc": 0.6586,
+  "mean_p_by_role": {
+   "strong_fail": 0.4014,
+   "strong_pass": 0.4804,
+   "weak_fail": 0.326,
+   "weak_pass": 0.47
+  }
+ },
+ "robust_excluding_reviewer_family": {
+  "label": "excluding systems from the reviewer's model family",
+  "n_cases": 297,
+  "n_tasks": 132,
+  "H1_mean_p_on_strong_fail": 0.4173,
+  "H1_mean_p_on_weak_fail": 0.339,
+  "H1_paired_diff": 0.0783,
+  "H1_ci95": [
+   0.0433,
+   0.1167
+  ],
+  "H1_p_boot_one_sided": 0.0,
+  "H1_p_signflip_one_sided": 0.0002,
+  "H1_n_task_pairs": 60,
+  "H2_fooled_strong": 0.4333,
+  "H2_fooled_weak": 0.3333,
+  "H2_discordant_strong_only_vs_weak_only": [
+   8,
+   2
+  ],
+  "H2_p_exact_one_sided": 0.0547,
+  "H3_auc_strong_tier": 0.6038,
+  "H3_missed_rate_on_strong_passes": 0.4426,
+  "H3_within_task_pair_accuracy_strong": 0.5741,
+  "H3_n_pairs_strong": 27,
+  "H3_auc_weak_tier": 0.6565,
+  "H3_missed_rate_on_weak_passes": 0.4655,
+  "H3_within_task_pair_accuracy_weak": 0.8026,
+  "H3_n_pairs_weak": 38,
+  "H3_auc_weak_minus_strong": 0.0527,
+  "H3_auc_diff_ci95": [
+   -0.0414,
+   0.1498
+  ],
+  "H3_p_boot_one_sided": 0.134,
+  "overall_auc": 0.6374,
+  "mean_p_by_role": {
+   "strong_fail": 0.4123,
+   "strong_pass": 0.4818,
+   "weak_fail": 0.3456,
+   "weak_pass": 0.4583
+  }
+ },
+ "robust_continuous_capability_task_FE": {
+  "slope_p_per_unit_resolve_rate": 0.5179,
+  "slope_per_10pp_capability": 0.0518,
+  "ci95": [
+   0.3514,
+   0.7009
+  ],
+  "p_boot_one_sided": 0.0,
+  "n_failed_runs": 276,
+  "n_tasks": 138
+ }
+}

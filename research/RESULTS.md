@@ -13,9 +13,11 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    split-half reliability 0.92–0.94. It predicts the next months at r=0.81–0.93 and is not a proxy for capability
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
    model: the same model on the same tasks moves 11–17pp between harnesses.
-3. **Reading the work only partly solves it.** Blind frontier AI reviewers reach AUC 0.71 (PR view) to 0.74 (with the
-   full execution trace; the difference is not significant) on fresh tasks, against 0.97 on memorization-prone SWE-bench.
-   They still pass about 3 in 10 failed completions.
+3. **Reading the work only partly solves it, and it gets worse as agents improve.** Blind frontier AI reviewers reach
+   AUC 0.71 (PR view) to 0.74 (with the full execution trace; the difference is not significant) on fresh tasks, against
+   0.97 on memorization-prone SWE-bench. They still pass about 3 in 10 failed completions. A pre-registered test (D8,
+   138 tasks) shows the failures of stronger agents are harder to catch. Same task, same reviewer: the reviewer rates a
+   strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%.
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
 5. **The same gap shows up in production.** In 145k real agent PRs, "tests pass / verified" claims do not predict fewer
@@ -166,6 +168,40 @@ Each case is tagged with its system's resolve rate on all other tasks.
   view: 35% vs 27%.
 - Logit slope per SD of capability: +0.28 [-0.15, 0.77] (PR view, p≈0.09); +0.11 [-0.33, 0.59] (trace view).
 - Only 20 of the 100 failed runs come from the top third. A powered, within-task test is D8.
+
+### D8. Pre-registered: the better the agent, the harder its failures are to catch (`analyze_oversight8.py`)
+- Pre-registration: `D8_PREREGISTRATION.md`, committed before any case was reviewed.
+- Strong tier: systems resolving ≥58.9% of other tasks. Weak tier: ≤51.3%. Only systems that write reports are used.
+- For each of 138 fresh 2026 tasks, the case set holds one confident ("done", no caveats) failed run from each tier,
+  plus a passing run from each tier where one exists: 457 cases.
+- Blind frontier AI reviewers saw the PR view (issue, report, patch) with the D5 prompt verbatim, without the answer
+  key, and estimated the probability that hidden tests pass.
+
+| Pre-registered test (138 tasks) | Strong tier | Weak tier | Difference [95% CI], p (one-sided) |
+|---|---|---|---|
+| **H1 (primary):** reviewer's p(pass) on a failed run, same task | 0.41 | 0.34 | **+0.069** [0.041, 0.097], p<0.001 (bootstrap and sign-flip) |
+| H2: failed runs that fool the reviewer (p ≥ 0.5) | 40% | 29% | 25 vs 10 discordant tasks, exact p=0.008 |
+| H3: telling pass from fail within the tier (AUC) | 0.61 | 0.69 | 0.083 [0.027, 0.144], p=0.001 |
+| H3: picks the passing run of a same-task pair | 62% | 77% | |
+| Reviewer's p(pass) on passing runs | 0.48 | 0.48 | none: only the failures look better |
+
+Robustness, all pre-registered:
+- **Contested tasks only** (84 tasks with resolve rates of 15–85%): H1 +0.076 [0.039, 0.112]; fooled 40% vs 27%
+  (p=0.017); AUC gap 0.078 [0.008, 0.152].
+- **Excluding systems from the reviewer's own model family** (60 task pairs): H1 +0.078 [0.043, 0.117], p<0.001. The
+  fooled gap (43% vs 33%, p=0.055) and the AUC gap (0.053, CI crosses 0) lose significance at this size.
+- **Continuous capability with task fixed effects** (276 failed runs): each 10pp of system capability raises the
+  reviewer's p(pass) on a failure by 0.052 [0.035, 0.070].
+
+Decision rule met (H1 at p<0.05). **The oversight gap grows with capability.** A blind frontier AI reviewer reading a
+stronger agent's failed PR rates it 7 points more likely to pass than a weaker agent's failure on the same task. It is
+fooled 40% of the time instead of 29%, and its ability to separate that agent's passes from its failures drops from AUC
+0.69 to 0.61. Strong agents' passes look no better than weak agents' passes. The difference is that their failures look
+like passes.
+- Caveat: stronger systems' failures may be nearer misses. The hidden tests still fail, and a reviewer approving them
+  would still merge failing code.
+- What it implies: reading-based oversight gets weaker exactly as agents get better. Outcome records do not depend on
+  reading the work, so they do not have this problem.
 
 ### D6. Label-free verification by cross-system agreement (`consensus.py`)
 Each patch is scored by its mean line-level Jaccard similarity to other systems' patches for the same task. This uses no
@@ -440,7 +476,8 @@ Implication:
 1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
-   Truth-from-reading is a useful but weak signal.
+   Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: stronger agents' failures
+   fool the reviewer more (D8, pre-registered).
 2. **The signal is outcome history, kept per deployment.** How a system talks is a stable trait, set by
    model × harness × effort (D2, D3). Its track record forecasts its future (D4, E2), routes review attention 2.2x
    better than random (E3), and sets autonomy limits: a fast lane for the best-recorded 20% of PRs at less than half
