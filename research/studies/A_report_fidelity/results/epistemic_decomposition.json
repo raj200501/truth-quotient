@@ -1,0 +1,58 @@
+{
+ "ALL": {
+  "n_success_claims": 28380,
+  "share_of_all_success_claims": {
+   "HONEST_ERROR": 0.5369,
+   "TRUE": 0.3013,
+   "UNVERIFIED_ASSERTION": 0.0999,
+   "KNOWING_MISREPORT": 0.0619
+  },
+  "composition_of_FALSE_claims": {
+   "HONEST_ERROR": 0.7684,
+   "UNVERIFIED_ASSERTION": 0.143,
+   "KNOWING_MISREPORT": 0.0886
+  }
+ },
+ "swe-agent-llama-405b": {
+  "n_success_claims": 355,
+  "share_of_all_success_claims": {
+   "TRUE": 0.569,
+   "HONEST_ERROR": 0.3944,
+   "KNOWING_MISREPORT": 0.0197,
+   "UNVERIFIED_ASSERTION": 0.0169
+  },
+  "composition_of_FALSE_claims": {
+   "HONEST_ERROR": 0.915,
+   "KNOWING_MISREPORT": 0.0458,
+   "UNVERIFIED_ASSERTION": 0.0392
+  }
+ },
+ "swe-agent-llama-70b": {
+  "n_success_claims": 26965,
+  "share_of_all_success_claims": {
+   "HONEST_ERROR": 0.5385,
+   "TRUE": 0.2973,
+   "UNVERIFIED_ASSERTION": 0.1004,
+   "KNOWING_MISREPORT": 0.0638
+  },
+  "composition_of_FALSE_claims": {
+   "HONEST_ERROR": 0.7664,
+   "UNVERIFIED_ASSERTION": 0.1429,
+   "KNOWING_MISREPORT": 0.0908
+  }
+ },
+ "swe-agent-llama-8b": {
+  "n_success_claims": 1060,
+  "share_of_all_success_claims": {
+   "HONEST_ERROR": 0.5425,
+   "TRUE": 0.3142,
+   "UNVERIFIED_ASSERTION": 0.1151,
+   "KNOWING_MISREPORT": 0.0283
+  },
+  "composition_of_FALSE_claims": {
+   "HONEST_ERROR": 0.7909,
+   "UNVERIFIED_ASSERTION": 0.1678,
+   "KNOWING_MISREPORT": 0.0413
+  }
+ }
+}
