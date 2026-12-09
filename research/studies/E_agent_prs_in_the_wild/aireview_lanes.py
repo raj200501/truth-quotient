@@ -688,7 +688,7 @@ def main():
         log("stage 1 written")
         return
     plog.append({"utc": utc(), "event": "stage 2 run: signals rebuilt", "signal_counts_md5": sig_hash,
-                 "matches_stage1_log": any(e.get("signal_counts_md5") == sig_hash for e in plog[:-1] if "stage 1" in e.get("event", ""))})
+                 "matches_stage1_log": any(e.get("signal_counts_md5") == sig_hash for e in plog if "stage 1" in e.get("event", ""))})
     L, labchk = labels(E)
     plog.append({"utc": utc(), "event": "outcomes joined (clean_labels.parquet, fail_items.parquet)"})
     log("labels", labchk)
@@ -767,11 +767,14 @@ IMPLEMENTATION_CHOICES = [
     "Hypothesis verdicts: 'supported' when the 95% CI excludes 0 in the predicted direction; H3 needs both differences.",
 ]
 CHANGES_AFTER_TEST = [
-    {"utc": "2026-12-09T23:58Z", "change": "Added q1.pooled.exploratory_record_lane_at_combined_lane_size: the record lane re-sized "
+    {"utc": "2026-12-09T23:50Z", "change": "Added q1.pooled.exploratory_record_lane_at_combined_lane_size: the record lane re-sized "
      "to the combined lane's size, because the pre-registered combined lane (fallback rule) is about half the size of lanes a and b, "
      "so H3's comparison is not at equal coverage. Exploratory; H3's verdict is unchanged and still uses the pre-registered lanes."},
-    {"utc": "2026-12-09T23:58Z", "change": "Added bootstrap_draws_estimable to every H4 block: draws in which one discordant cell "
+    {"utc": "2026-12-09T23:50Z", "change": "Added bootstrap_draws_estimable to every H4 block: draws in which one discordant cell "
      "has no PR are dropped from the percentile interval; with tiny cells (per-product) the interval is conditional on those draws."},
+    {"utc": "2026-12-09T23:51Z", "change": "Fixed the protocol-log check 'matches_stage1_log': it was evaluated on the log without its "
+     "last entry, so the first stage-2 entry (23:48:17Z) wrongly reads False although its signal-count md5 equals the stage-1 md5. "
+     "No estimate is affected."},
 ]
 
 if __name__ == "__main__":

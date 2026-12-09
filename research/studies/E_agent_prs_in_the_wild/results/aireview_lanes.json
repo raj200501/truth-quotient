@@ -1406,6 +1406,25 @@
        0.0283,
        0.0503
       ]
+     },
+     "exploratory_record_lane_at_combined_lane_size": {
+      "lane": {
+       "n_prs": 9645,
+       "n_feedback": 9645,
+       "n_fail": 371,
+       "fail_rate": 0.0385,
+       "ci95": [
+        0.0313,
+        0.0484
+       ]
+      },
+      "c_combined_minus_this_lane": {
+       "diff": 0.0018,
+       "ci95": [
+        -0.0043,
+        0.0078
+       ]
+      }
      }
     },
     "within_owner": {
@@ -1758,7 +1777,8 @@
      0.0603
     ],
     "n_repos": 268,
-    "n_discordant": 284
+    "n_discordant": 284,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_per_product": {
     "Claude_Code": {
@@ -1790,7 +1810,8 @@
       0.1429
      ],
      "n_repos": 46,
-     "n_discordant": 9
+     "n_discordant": 9,
+     "bootstrap_draws_estimable": 1077
     },
     "Copilot": {
      "prs_S_and_O": 309,
@@ -1821,7 +1842,8 @@
       0.1445
      ],
      "n_repos": 130,
-     "n_discordant": 71
+     "n_discordant": 71,
+     "bootstrap_draws_estimable": 2000
     },
     "Cursor": {
      "prs_S_and_O": 83,
@@ -1852,7 +1874,8 @@
       0.1739
      ],
      "n_repos": 35,
-     "n_discordant": 42
+     "n_discordant": 42,
+     "bootstrap_draws_estimable": 1988
     },
     "Devin": {
      "prs_S_and_O": 161,
@@ -1884,6 +1907,7 @@
      ],
      "n_repos": 15,
      "n_discordant": 126,
+     "bootstrap_draws_estimable": 1289,
      "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
     },
     "Google_Jules": {
@@ -1940,7 +1964,8 @@
       0.8182
      ],
      "n_repos": 62,
-     "n_discordant": 36
+     "n_discordant": 36,
+     "bootstrap_draws_estimable": 1967
     }
    },
    "h4_excluding_devin": {
@@ -1972,7 +1997,8 @@
      0.1183
     ],
     "n_repos": 255,
-    "n_discordant": 158
+    "n_discordant": 158,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_no_commit_after_first_flag": {
     "prs_S_and_O": 361,
@@ -2004,6 +2030,7 @@
     ],
     "n_repos": 131,
     "n_discordant": 55,
+    "bootstrap_draws_estimable": 2000,
     "discordant_prs_dropped_commit_after_or_unknown": 229
    },
    "h5": {
@@ -2515,6 +2542,25 @@
        0.0377,
        0.0556
       ]
+     },
+     "exploratory_record_lane_at_combined_lane_size": {
+      "lane": {
+       "n_prs": 12966,
+       "n_feedback": 12966,
+       "n_fail": 615,
+       "fail_rate": 0.0474,
+       "ci95": [
+        0.04,
+        0.0575
+       ]
+      },
+      "c_combined_minus_this_lane": {
+       "diff": 0.0005,
+       "ci95": [
+        -0.0054,
+        0.0056
+       ]
+      }
      }
     },
     "within_owner": {
@@ -2867,7 +2913,8 @@
      0.0019
     ],
     "n_repos": 356,
-    "n_discordant": 428
+    "n_discordant": 428,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_per_product": {
     "Claude_Code": {
@@ -2899,7 +2946,8 @@
       0.5
      ],
      "n_repos": 64,
-     "n_discordant": 54
+     "n_discordant": 54,
+     "bootstrap_draws_estimable": 1731
     },
     "Copilot": {
      "prs_S_and_O": 309,
@@ -2930,7 +2978,8 @@
       0.1445
      ],
      "n_repos": 130,
-     "n_discordant": 71
+     "n_discordant": 71,
+     "bootstrap_draws_estimable": 2000
     },
     "Cursor": {
      "prs_S_and_O": 166,
@@ -2961,7 +3010,8 @@
       0.1646
      ],
      "n_repos": 62,
-     "n_discordant": 83
+     "n_discordant": 83,
+     "bootstrap_draws_estimable": 1998
     },
     "Devin": {
      "prs_S_and_O": 161,
@@ -2993,6 +3043,7 @@
      ],
      "n_repos": 15,
      "n_discordant": 126,
+     "bootstrap_draws_estimable": 1289,
      "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
     },
     "Google_Jules": {
@@ -3049,7 +3100,8 @@
       0.2392
      ],
      "n_repos": 125,
-     "n_discordant": 94
+     "n_discordant": 94,
+     "bootstrap_draws_estimable": 2000
     }
    },
    "h4_excluding_devin": {
@@ -3081,7 +3133,8 @@
      0.0371
     ],
     "n_repos": 343,
-    "n_discordant": 302
+    "n_discordant": 302,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_no_commit_after_first_flag": {
     "prs_S_and_O": 577,
@@ -3113,6 +3166,7 @@
     ],
     "n_repos": 178,
     "n_discordant": 78,
+    "bootstrap_draws_estimable": 2000,
     "discordant_prs_dropped_commit_after_or_unknown": 350
    },
    "h5": {
@@ -3624,6 +3678,25 @@
        0.0189,
        0.0341
       ]
+     },
+     "exploratory_record_lane_at_combined_lane_size": {
+      "lane": {
+       "n_prs": 9001,
+       "n_feedback": 9001,
+       "n_fail": 221,
+       "fail_rate": 0.0246,
+       "ci95": [
+        0.0194,
+        0.0308
+       ]
+      },
+      "c_combined_minus_this_lane": {
+       "diff": 0.0043,
+       "ci95": [
+        0.0002,
+        0.0089
+       ]
+      }
      }
     },
     "within_owner": {
@@ -3976,7 +4049,8 @@
      0.0654
     ],
     "n_repos": 256,
-    "n_discordant": 271
+    "n_discordant": 271,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_per_product": {
     "Claude_Code": {
@@ -4008,7 +4082,8 @@
       0.1429
      ],
      "n_repos": 46,
-     "n_discordant": 9
+     "n_discordant": 9,
+     "bootstrap_draws_estimable": 1077
     },
     "Copilot": {
      "prs_S_and_O": 268,
@@ -4039,7 +4114,8 @@
       0.101
      ],
      "n_repos": 121,
-     "n_discordant": 59
+     "n_discordant": 59,
+     "bootstrap_draws_estimable": 2000
     },
     "Cursor": {
      "prs_S_and_O": 82,
@@ -4070,7 +4146,8 @@
       0.1739
      ],
      "n_repos": 35,
-     "n_discordant": 42
+     "n_discordant": 42,
+     "bootstrap_draws_estimable": 1988
     },
     "Devin": {
      "prs_S_and_O": 161,
@@ -4102,6 +4179,7 @@
      ],
      "n_repos": 15,
      "n_discordant": 126,
+     "bootstrap_draws_estimable": 1289,
      "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
     },
     "Google_Jules": {
@@ -4158,7 +4236,8 @@
       0.75
      ],
      "n_repos": 59,
-     "n_discordant": 35
+     "n_discordant": 35,
+     "bootstrap_draws_estimable": 1967
     }
    },
    "h4_excluding_devin": {
@@ -4190,7 +4269,8 @@
      0.1085
     ],
     "n_repos": 243,
-    "n_discordant": 145
+    "n_discordant": 145,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_no_commit_after_first_flag": {
     "prs_S_and_O": 347,
@@ -4222,6 +4302,7 @@
     ],
     "n_repos": 125,
     "n_discordant": 52,
+    "bootstrap_draws_estimable": 2000,
     "discordant_prs_dropped_commit_after_or_unknown": 219
    },
    "h5": {
@@ -4733,6 +4814,25 @@
        0.033,
        0.0539
       ]
+     },
+     "exploratory_record_lane_at_combined_lane_size": {
+      "lane": {
+       "n_prs": 10175,
+       "n_feedback": 10175,
+       "n_fail": 445,
+       "fail_rate": 0.0437,
+       "ci95": [
+        0.0367,
+        0.0524
+       ]
+      },
+      "c_combined_minus_this_lane": {
+       "diff": 0.0011,
+       "ci95": [
+        -0.0047,
+        0.0073
+       ]
+      }
      }
     },
     "within_owner": {
@@ -5085,7 +5185,8 @@
      0.0248
     ],
     "n_repos": 289,
-    "n_discordant": 329
+    "n_discordant": 329,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_per_product": {
     "Claude_Code": {
@@ -5117,7 +5218,8 @@
       0.125
      ],
      "n_repos": 49,
-     "n_discordant": 19
+     "n_discordant": 19,
+     "bootstrap_draws_estimable": 1203
     },
     "Copilot": {
      "prs_S_and_O": 382,
@@ -5148,7 +5250,8 @@
       0.0868
      ],
      "n_repos": 142,
-     "n_discordant": 92
+     "n_discordant": 92,
+     "bootstrap_draws_estimable": 2000
     },
     "Cursor": {
      "prs_S_and_O": 108,
@@ -5179,7 +5282,8 @@
       0.0699
      ],
      "n_repos": 41,
-     "n_discordant": 48
+     "n_discordant": 48,
+     "bootstrap_draws_estimable": 1999
     },
     "Devin": {
      "prs_S_and_O": 172,
@@ -5211,6 +5315,7 @@
      ],
      "n_repos": 16,
      "n_discordant": 131,
+     "bootstrap_draws_estimable": 1307,
      "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
     },
     "Google_Jules": {
@@ -5267,7 +5372,8 @@
       0.9444
      ],
      "n_repos": 64,
-     "n_discordant": 39
+     "n_discordant": 39,
+     "bootstrap_draws_estimable": 1990
     }
    },
    "h4_excluding_devin": {
@@ -5299,7 +5405,8 @@
      0.0579
     ],
     "n_repos": 275,
-    "n_discordant": 198
+    "n_discordant": 198,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_no_commit_after_first_flag": {
     "prs_S_and_O": 359,
@@ -5331,6 +5438,7 @@
     ],
     "n_repos": 126,
     "n_discordant": 52,
+    "bootstrap_draws_estimable": 2000,
     "discordant_prs_dropped_commit_after_or_unknown": 277
    },
    "h5": {
@@ -5842,6 +5950,25 @@
        0.0259,
        0.0422
       ]
+     },
+     "exploratory_record_lane_at_combined_lane_size": {
+      "lane": {
+       "n_prs": 9629,
+       "n_feedback": 9629,
+       "n_fail": 335,
+       "fail_rate": 0.0348,
+       "ci95": [
+        0.0296,
+        0.0411
+       ]
+      },
+      "c_combined_minus_this_lane": {
+       "diff": 0.0009,
+       "ci95": [
+        -0.0051,
+        0.0071
+       ]
+      }
      }
     },
     "within_owner": {
@@ -6194,7 +6321,8 @@
      0.0864
     ],
     "n_repos": 268,
-    "n_discordant": 284
+    "n_discordant": 284,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_per_product": {
     "Claude_Code": {
@@ -6226,7 +6354,8 @@
       0.1429
      ],
      "n_repos": 46,
-     "n_discordant": 9
+     "n_discordant": 9,
+     "bootstrap_draws_estimable": 1077
     },
     "Copilot": {
      "prs_S_and_O": 309,
@@ -6257,7 +6386,8 @@
       0.2
      ],
      "n_repos": 130,
-     "n_discordant": 71
+     "n_discordant": 71,
+     "bootstrap_draws_estimable": 2000
     },
     "Cursor": {
      "prs_S_and_O": 83,
@@ -6288,7 +6418,8 @@
       0.1739
      ],
      "n_repos": 35,
-     "n_discordant": 42
+     "n_discordant": 42,
+     "bootstrap_draws_estimable": 1988
     },
     "Devin": {
      "prs_S_and_O": 161,
@@ -6320,6 +6451,7 @@
      ],
      "n_repos": 15,
      "n_discordant": 126,
+     "bootstrap_draws_estimable": 1289,
      "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
     },
     "Google_Jules": {
@@ -6376,7 +6508,8 @@
       0.8182
      ],
      "n_repos": 62,
-     "n_discordant": 36
+     "n_discordant": 36,
+     "bootstrap_draws_estimable": 1967
     }
    },
    "h4_excluding_devin": {
@@ -6408,7 +6541,8 @@
      0.1474
     ],
     "n_repos": 255,
-    "n_discordant": 158
+    "n_discordant": 158,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_no_commit_after_first_flag": {
     "prs_S_and_O": 361,
@@ -6440,6 +6574,7 @@
     ],
     "n_repos": 131,
     "n_discordant": 55,
+    "bootstrap_draws_estimable": 2000,
     "discordant_prs_dropped_commit_after_or_unknown": 229
    },
    "h5": {
@@ -6951,6 +7086,25 @@
        0.0282,
        0.0516
       ]
+     },
+     "exploratory_record_lane_at_combined_lane_size": {
+      "lane": {
+       "n_prs": 9240,
+       "n_feedback": 9240,
+       "n_fail": 361,
+       "fail_rate": 0.0391,
+       "ci95": [
+        0.0313,
+        0.0488
+       ]
+      },
+      "c_combined_minus_this_lane": {
+       "diff": 0.0014,
+       "ci95": [
+        -0.0046,
+        0.0078
+       ]
+      }
      }
     },
     "within_owner": {
@@ -7303,7 +7457,8 @@
      0.0626
     ],
     "n_repos": 258,
-    "n_discordant": 280
+    "n_discordant": 280,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_per_product": {
     "Claude_Code": {
@@ -7335,7 +7490,8 @@
       0.1429
      ],
      "n_repos": 38,
-     "n_discordant": 9
+     "n_discordant": 9,
+     "bootstrap_draws_estimable": 1076
     },
     "Copilot": {
      "prs_S_and_O": 302,
@@ -7366,7 +7522,8 @@
       0.1524
      ],
      "n_repos": 126,
-     "n_discordant": 67
+     "n_discordant": 67,
+     "bootstrap_draws_estimable": 2000
     },
     "Cursor": {
      "prs_S_and_O": 83,
@@ -7397,7 +7554,8 @@
       0.1739
      ],
      "n_repos": 35,
-     "n_discordant": 42
+     "n_discordant": 42,
+     "bootstrap_draws_estimable": 1988
     },
     "Devin": {
      "prs_S_and_O": 160,
@@ -7429,6 +7587,7 @@
      ],
      "n_repos": 15,
      "n_discordant": 126,
+     "bootstrap_draws_estimable": 1289,
      "note": "devin-ai-integration[bot] is both the same vendor and the same account on Devin PRs"
     },
     "Google_Jules": {
@@ -7485,7 +7644,8 @@
       0.8182
      ],
      "n_repos": 62,
-     "n_discordant": 36
+     "n_discordant": 36,
+     "bootstrap_draws_estimable": 1967
     }
    },
    "h4_excluding_devin": {
@@ -7517,7 +7677,8 @@
      0.1226
     ],
     "n_repos": 244,
-    "n_discordant": 154
+    "n_discordant": 154,
+    "bootstrap_draws_estimable": 2000
    },
    "h4_no_commit_after_first_flag": {
     "prs_S_and_O": 316,
@@ -7549,6 +7710,7 @@
     ],
     "n_repos": 120,
     "n_discordant": 53,
+    "bootstrap_draws_estimable": 2000,
     "discordant_prs_dropped_commit_after_or_unknown": 227
    },
    "h5": {
@@ -8479,8 +8641,63 @@
   {
    "utc": "2026-12-09T23:49:11Z",
    "event": "all estimates computed"
+  },
+  {
+   "utc": "2026-12-09T23:50:19Z",
+   "event": "stage 2 run: signals rebuilt",
+   "signal_counts_md5": "6a90878cd302aa6a6fb99814f63078f2",
+   "matches_stage1_log": true
+  },
+  {
+   "utc": "2026-12-09T23:50:19Z",
+   "event": "outcomes joined (clean_labels.parquet, fail_items.parquet)"
+  },
+  {
+   "utc": "2026-12-09T23:51:10Z",
+   "event": "all estimates computed"
+  },
+  {
+   "utc": "2026-12-09T23:51:42Z",
+   "event": "stage 2 run: signals rebuilt",
+   "signal_counts_md5": "6a90878cd302aa6a6fb99814f63078f2",
+   "matches_stage1_log": true
+  },
+  {
+   "utc": "2026-12-09T23:51:42Z",
+   "event": "outcomes joined (clean_labels.parquet, fail_items.parquet)"
+  },
+  {
+   "utc": "2026-12-09T23:52:37Z",
+   "event": "all estimates computed"
+  },
+  {
+   "utc": "2026-12-09T23:52:59Z",
+   "event": "stage 2 run: signals rebuilt",
+   "signal_counts_md5": "6a90878cd302aa6a6fb99814f63078f2",
+   "matches_stage1_log": true
+  },
+  {
+   "utc": "2026-12-09T23:53:00Z",
+   "event": "outcomes joined (clean_labels.parquet, fail_items.parquet)"
+  },
+  {
+   "utc": "2026-12-09T23:53:50Z",
+   "event": "all estimates computed"
   }
  ],
- "runtime_seconds": 75.1,
- "changes_after_test": []
+ "runtime_seconds": 66.3,
+ "changes_after_test": [
+  {
+   "utc": "2026-12-09T23:50Z",
+   "change": "Added q1.pooled.exploratory_record_lane_at_combined_lane_size: the record lane re-sized to the combined lane's size, because the pre-registered combined lane (fallback rule) is about half the size of lanes a and b, so H3's comparison is not at equal coverage. Exploratory; H3's verdict is unchanged and still uses the pre-registered lanes."
+  },
+  {
+   "utc": "2026-12-09T23:50Z",
+   "change": "Added bootstrap_draws_estimable to every H4 block: draws in which one discordant cell has no PR are dropped from the percentile interval; with tiny cells (per-product) the interval is conditional on those draws."
+  },
+  {
+   "utc": "2026-12-09T23:51Z",
+   "change": "Fixed the protocol-log check 'matches_stage1_log': it was evaluated on the log without its last entry, so the first stage-2 entry (23:48:17Z) wrongly reads False although its signal-count md5 equals the stage-1 md5. No estimate is affected."
+  }
+ ]
 }
