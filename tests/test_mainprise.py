@@ -1,5 +1,6 @@
 """Tests for the Mainprise prototype (no network, no research data)."""
 import json
+import re
 import math
 
 import numpy as np
@@ -676,3 +677,241 @@ def test_cli_end_to_end(tmp_path):
     md = (tmp_path / "rf.md").read_text()
     assert "Running Fix" in md and "certif" not in md.lower() and "In defect units" not in md
     assert "Labels as of:** 2027-03-01" in md and stored["config_hash"] in md
+
+
+# ------------------------------------------------------------------------------------------------------- second review
+def _probation_rows(fail_rate=0.0, seed=8, outcome="comment_fail"):
+    """200 PRs audited at 100% (probation), then 2,000 at 5%; outcome known for designated PRs."""
+    rng = np.random.default_rng(seed)
+    t = holdout.to_ts("2026-01-01T00:00:00Z")
+    rows = []
+    for i, pi in enumerate(np.r_[np.ones(200), np.full(2000, 0.05)]):
+        des = bool(rng.random() < pi)
+        rows.append({"key": f"o/r#{i + 1}", "period": "P1", "lane_at": holdout.iso(t + 60 * i),
+                     "stratum": "probation" if pi == 1 else "regular", "share": float(pi), "inclusion_prob": float(pi),
+                     "designated": des, outcome: bool(rng.random() < fail_rate) if des else None})
+    return rows
+
+
+def test_defect_units_keep_the_label_interval():
+    """New 1 / F15: the rate is drawn so that it keeps its reported interval. With no escape under unequal shares,
+    the defect-unit upper end is not below the label-unit upper end times the smallest plausible precision / recall."""
+    V = dict(OWN_VALIDATION, outcome="comment_fail")
+    rows = _probation_rows()
+    e = estimate.escape_rate(rows, "comment_fail")
+    o = e["overall"]
+    assert o["escapes"] == 0 and o["method"].startswith("Fay-Feuer")
+    md = report.build(rows, None, None, outcomes=("comment_fail",), defect_for="comment_fail", defect_validation=V)
+    d = estimate.defect_units(0, o["audited"], V["precision"], V["recall"], rate=o["rate"],
+                              ff_weights=o["ff_weights"], ff_counts=o["ff_counts"])
+    assert d["rate"] is None
+    assert d["hi"] >= o["hi"] * V["precision"][1] / V["recall"][2]
+    assert f"0.0 to {1000 * d['hi']:.1f}" in md
+    # the rate draws reproduce the Fay-Feuer and Clopper-Pearson intervals
+    rng = np.random.default_rng(1)
+    for w, x in (([0.0005, 0.004], [0, 3]), ([0.001, 0.01], [2, 1]), ([0.0036], [0])):
+        _, lo, hi = estimate.fay_feuer(w, x)
+        r = estimate.rate_draws(rng, 200_000, ff_weights=w, ff_counts=x)
+        assert np.quantile(r, 0.975) == pytest.approx(hi, rel=0.02)
+        assert np.quantile(r, 0.025) == pytest.approx(lo, rel=0.03, abs=1e-6)
+    lo, hi = estimate.clopper_pearson(3, 300)
+    r = estimate.rate_draws(rng, 200_000, 3, 300)
+    assert np.quantile(r, 0.975) == pytest.approx(hi, rel=0.02) and np.quantile(r, 0.025) == pytest.approx(lo, rel=0.03)
+
+
+def test_defect_refuses_figures_near_study_e():
+    """New 2 / 12: rounded Study E figures, a source citing Study E, or a file measured for another outcome are
+    refused for the metadata labels."""
+    prs, sch, des, labs, audits = _report_inputs(n=800)
+    rounded = {"precision": [0.59, 0.52, 0.67], "recall": [0.31, 0.24, 0.40], "source": "my own", "unit": "defects"}
+    for v in (rounded, dict(rounded, recall=[0.31, 0.23, 0.42], precision=[0.7, 0.6, 0.8]),
+              dict(OWN_VALIDATION, source="Study E")):
+        with pytest.raises(ValueError, match="Study E"):
+            report.build(des, labs, audits, outcomes=("fail",), defect_for="fail", defect_validation=v)
+    with pytest.raises(ValueError, match="measured for `fail_other`"):
+        report.build(des, labs, audits, outcomes=("fail",), defect_for="fail",
+                     defect_validation=dict(OWN_VALIDATION, outcome="fail_other"))
+    assert "In defect units" in report.build(des, labs, audits, outcomes=("fail",), defect_for="fail",
+                                             defect_validation=dict(OWN_VALIDATION, outcome="fail"))
+
+
+def test_pending_audits_and_zero_share_periods():
+    """New 3: the equal-share bound leaves out pending audits and says so, with the worst case. New 4: a share-0
+    period is left out of the anytime bound (no division by zero, no vacuous lane bound printed)."""
+    import warnings
+    rng = np.random.default_rng(11)
+    rows = _rows_from(np.full(1500, 0.1), rng.random(1500) < 0.05, rng)
+    pend = [r for r in rows if r["designated"]][-10:]
+    for r in pend:
+        r["fail"] = None
+    av = estimate.escape_rate(rows, "fail")["anytime_valid"]
+    assert av["pending"] == 10 and av["upper_if_pending_failed"] > av["upper"]
+    md = report.build(rows, None, None, outcomes=("fail",))
+    assert "leaves out the 10 designated PRs with no outcome yet" in md
+    assert f"anytime-valid bound {1000 * av['upper_if_pending_failed']:.1f} per 1,000" in md
+    # a paused period (share 0) next to an audited one
+    pis = np.r_[np.zeros(500), np.full(1500, 0.1)]
+    rows = _rows_from(pis, rng.random(2000) < 0.05, rng)
+    for r in rows[:500]:
+        r["period"] = "P0"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        e = estimate.escape_rate(rows, "fail")
+    av = e["anytime_valid"]
+    assert av["zero_share_prs"] == 500 and av["covered_prs"] == 1500 and av["upper"] < 0.5
+    md = report.build(rows, None, None, outcomes=("fail",))
+    assert "500 lane PRs in periods with share 0 are not covered" in md and "below 1000.0" not in md
+    # nothing could be audited: no bound at all
+    for r in rows:
+        r.update(share=0.0, inclusion_prob=0.0, designated=False, fail=None)
+    assert estimate.escape_rate(rows, "fail")["anytime_valid"]["upper"] is None
+    assert "1000.0 (lane)" not in report.build(rows, None, None, outcomes=("fail",))
+
+
+def test_audits_file_cannot_change_designations():
+    """New 5 / F07c: an audit record may carry outcomes only; records for undesignated PRs are not counted."""
+    prs, sch, des, labs, audits = _report_inputs(n=800)
+    fails = [a for a in audits if a["audit_fail"]]
+    assert fails
+    for extra in ({"designated": False}, {"inclusion_prob": 0.5}, {"stratum": "probation"}, {"period": "P9"}):
+        bad = [dict(a, **extra) if a in fails else a for a in audits]
+        with pytest.raises(ValueError, match="designation field"):
+            report.build(des, labs, bad, outcomes=("audit_fail",))
+    undesignated = next(r for r in des if not r["designated"])
+    more = audits + [{"key": undesignated["key"], "audited": True, "audit_fail": True}]
+    e1 = estimate.escape_rate(report.merge_rows(des, labs, audits), "audit_fail")["overall"]
+    e2 = estimate.escape_rate(report.merge_rows(des, labs, more), "audit_fail")["overall"]
+    assert (e1["escapes"], e1["audited"]) == (e2["escapes"], e2["audited"])
+    assert "1 audit records are for PRs that were not designated" in report.build(des, labs, more,
+                                                                                  outcomes=("audit_fail",))
+
+
+def test_verifier_catches_a_dropped_period_and_a_stripped_cap_flag():
+    """New 6 / F07a: a period removed from the schedule (with its rows) is caught by --published and, between two
+    kept periods, by the gap check. New 8 / F07b: the 'capped' flag is re-derived."""
+    seeds = {"P1": SEED, "P2": SEED2, "P3": "33" * 32}
+    d = _schedule_dict(seeds=tuple(seeds.values()), starts=("2026-01-01", "2026-01-05", "2026-01-10", "2026-01-20"))
+    sch = holdout.Schedule.from_dict(d)
+    pub = {p.id: p.config_hash for p in sch.periods}
+    prs = _lane(400, repo="org/app", step_s=3600)
+    rows = holdout.designate(prs, sch, seeds)
+    assert holdout.verify_designations(rows, sch, seeds, prs=prs, published=pub) == []
+    for drop in ("P2", "P3"):
+        d2 = {**d, "periods": [p for p in d["periods"] if p["id"] != drop]}
+        sch2 = holdout.Schedule.from_dict(d2)
+        rows2 = [r for r in rows if r["period"] != drop]
+        probs = holdout.verify_designations(rows2, sch2, seeds, prs=prs, published=pub)
+        assert any(f"period {drop}: has a published configuration hash but is not in the schedule" in p for p in probs)
+    sch2 = holdout.Schedule.from_dict({**d, "periods": [p for p in d["periods"] if p["id"] != "P2"]})
+    probs = holdout.verify_designations([r for r in rows if r["period"] != "P2"], sch2, seeds, prs=prs)
+    assert probs and all("in a gap between scheduled periods" in p for p in probs)
+    # a binding cap: stripping 'capped' would turn an audited-stream bound into a lane bound
+    sch = _schedule(share=0.2, cap=3)
+    prs = _lane(100)
+    rows = holdout.designate(prs, sch, {"P1": SEED})
+    assert any(r.get("capped") for r in rows)
+    assert holdout.verify_designations(rows, sch, {"P1": SEED}, prs=prs) == []
+    stripped = [{k: v for k, v in r.items() if k != "capped"} for r in rows]
+    assert any("capped" in p for p in holdout.verify_designations(stripped, sch, {"P1": SEED}, prs=prs))
+
+
+def test_seeds_are_exactly_32_bytes():
+    """New 7 / F10: HMAC zero-pads short keys, so S and S||00 would give the same u. Only 32-byte seeds are taken."""
+    with pytest.raises(ValueError, match="exactly 32 bytes"):
+        holdout.commitment(SEED + "00")
+    with pytest.raises(ValueError, match="exactly 32 bytes"):
+        holdout.commitment("ab" * 16)
+    assert not holdout.verify_commitment(SEED + "00", holdout.commitment(SEED))
+    assert len(bytes.fromhex(holdout.new_seed())) == 32
+
+
+def test_renamed_repository_matched_by_repo_id(tmp_path):
+    """F13: the designation file keeps the name at merge time; a verifier who lists the current name matches it by
+    repo_id, and the rename is reported for checking."""
+    prs = [dict(p, repo_id=111) for p in _lane(200, repo="org/app", step_s=3600)]
+    sch = _schedule()
+    rows = holdout.designate(prs, sch, {"P1": SEED})
+    renamed = [dict(p, repo="org/app-renamed") for p in prs]
+    info = {}
+    assert holdout.verify_designations(rows, sch, {"P1": SEED}, prs=renamed, info=info) == []
+    assert info["renamed"] == {"org/app-renamed": "org/app"}
+    # a different repository id under the old name is not matched
+    other = [dict(p, repo="org/app-renamed", repo_id=222) for p in prs]
+    assert holdout.verify_designations(rows, sch, {"P1": SEED}, prs=other)
+    # one repo_id recorded under two names is a problem
+    t = [dict(r) for r in rows]
+    t[0]["key"] = "org/other#" + t[0]["key"].split("#")[1]
+    assert any("several names" in p for p in holdout.verify_designations(t, sch, {"P1": SEED}, prs=renamed))
+
+
+def test_units_with_empty_statuses_and_no_commits():
+    """F23: an empty statuses file does not claim red main; leaving out main-branch commits is stated."""
+    prs = [dict(p, title="Change", author="dev", merge_commit_sha=f"{i:040x}") for i, p in enumerate(_lane(50))]
+    rows = labels.label_prs(prs, commits=None, statuses=[])
+    assert all(r["red_main"] is None and r["main_commits_seen"] is False for r in rows)
+    sch = _schedule()
+    des = holdout.designate(_lane(50), sch, {"P1": SEED})
+    md = report.build(des, rows, None)
+    assert "red main not computed" in md and "no main-branch commits supplied" in md
+    rows = labels.label_prs(prs, commits=[{"repo": "acme/app", "sha": "f" * 40, "title": "Update", "date": None}],
+                            statuses=[{"sha": f"{0:040x}", "context": "ci", "state": "success"}])
+    md = report.build(des, rows, None)
+    assert "red main not computed" not in md and "no main-branch commits supplied" not in md
+
+
+def test_lane_rule_is_committed_and_the_printed_verify_command_works(tmp_path, monkeypatch):
+    """New 10/11: the lane rule and AI reviewer list are in the configuration hash and in the report; the report
+    prints a verify command built from the real inputs, which works with the verifier's own PR list. New 17: a missing
+    file is a one-line error with exit 2."""
+    d = _schedule_dict()
+    base = {"periods": [dict(p, config_hash=None) for p in d["periods"]]}
+    a = holdout.Schedule.from_dict(holdout.seal_dict({**base, "lane": {"rule": "ai_only_approved",
+                                                                        "ai_reviewers": ["coderabbitai[bot]"]}}))
+    b = holdout.Schedule.from_dict(holdout.seal_dict({**base, "lane": {"rule": "ai_only_approved",
+                                                                        "ai_reviewers": ["CodeRabbitAI[bot]",
+                                                                                         "other[bot]"]}}))
+    assert a.periods[0].config_hash != b.periods[0].config_hash
+    monkeypatch.chdir(tmp_path)
+    sched = {"periods": [{"id": "P1", "start": "2026-01-01T00:00:00Z", "end": "2027-01-01T00:00:00Z", "share": 0.2}],
+             "lane": {"rule": "ai_only_approved", "ai_reviewers": ["coderabbitai[bot]"]}}
+    (tmp_path / "schedule.json").write_text(json.dumps(sched))
+    assert cli_main(["commit-seed", "--period", "P1", "--seeds", "seeds.json", "--seed", SEED,
+                     "--schedule", "schedule.json", "--published", "published.json"]) == 0
+    prs = []
+    for i, p in enumerate(_lane(300, step_s=3600)):
+        who = "coderabbitai[bot]" if i % 3 else "alice"
+        prs.append(dict(p, title="Change", author="Copilot", reviews=[{"user": who, "state": "APPROVED",
+                                                                       "submitted_at": "2025-12-31T00:00:00Z"}]))
+    (tmp_path / "prs.jsonl").write_text("".join(json.dumps(p) + "\n" for p in prs))
+    (tmp_path / "verifier_prs.jsonl").write_text("".join(json.dumps(p) + "\n" for p in prs))
+    assert cli_main(["designate", "--prs", "prs.jsonl", "--schedule", "schedule.json", "--seeds", "seeds.json",
+                     "--out", "designations.jsonl"]) == 0
+    n = sum(1 for _ in open("designations.jsonl"))
+    assert n == 200                                       # the committed rule was applied without --lane-rule
+    assert cli_main(["designate", "--prs", "prs.jsonl", "--schedule", "schedule.json", "--seeds", "seeds.json",
+                     "--lane-rule", "no_human_approval", "--out", "x.jsonl"]) == 1
+    assert cli_main(["report", "--designations", "designations.jsonl", "--schedule", "schedule.json",
+                     "--seeds-revealed", "--out", "rf.md"]) == 0
+    md = open("rf.md").read()
+    assert "rule `ai_only_approved`" in md and "coderabbitai[bot]" in md
+    import re
+    cmd = re.search(r"To re-derive every designation: `python -m mainprise (designate [^`]+)`", md).group(1).split()
+    assert "--prs" in cmd and cmd[cmd.index("--prs") + 1] == "verifier_prs.jsonl"
+    assert cli_main(cmd) == 0
+    assert cli_main(["report", "--designations", "nope.jsonl", "--out", "x.md"]) == 2
+    assert cli_main(["designate", "--schedule", "nope.json", "--seeds", "seeds.json", "--verify", "x",
+                     "--lane-from-file"]) == 2
+
+
+def test_report_wording_and_units_of_secondary_rates():
+    """New 13/15/16: approver and drift rates say they are per audited PR, not reweighted; the fixed text avoids
+    'safe'; the data list names commit titles, check names and account logins."""
+    prs, sch, des, labs, audits = _report_inputs(n=1500)
+    for k, pr in enumerate(prs):
+        pr["reviews"] = [{"user": "coderabbitai[bot]", "state": "APPROVED", "submitted_at": "2025-12-31T00:00:00Z"}]
+    md = report.build(des, labs, audits, outcomes=("fail", "audit_fail"), approvers=ledger.approvers_by_pr(prs),
+                      ai_reviewers={"coderabbitai[bot]"}, schedule=sch)
+    assert "Per 1,000 audited PRs (not reweighted)" in md
+    assert not re.search(r"\bsafe\b", md, re.I)
+    for must in ("first line of main-branch commit messages", "check-run names", "account logins"):
+        assert must in md
