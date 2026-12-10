@@ -98,6 +98,15 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      shrinking the lane by the same amount. The drifts that broke E10's budget were local. A faster local guard
      (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
 
+9. **Choosing between agents: outcomes can rank them, self-reports cannot (E13, pre-registered, exploratory).**
+   - In Study D bake-offs of 25–100 tasks, picking the better of two systems by their own test receipts was wrong about
+     half the time, even when they were 10 points apart. Hidden tests were wrong 15–19% of the time. Picking by
+     completion claims was wrong about 4 times in 10, and bigger bake-offs did not help either proxy.
+   - In all six public organisations that run two agent products at scale, the products' merge rates differ by at
+     least 4 points inside the same repositories. Their failure-report gaps vanish without operators' own comments.
+     The products are not randomly assigned, so these are not causal agent effects. A quarter of PRs detects about a
+     5-point gap.
+
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
 
@@ -1070,6 +1079,91 @@ Implication:
   lanes safer.
 - What works is fast monitoring of each organisation's own reviewed PRs, and any single organisation can run that. A
   moat has to come from somewhere else: independence, attestation, or ratings of approvers across organisations.
+
+### E13. Do two agents differ inside one organisation, and can a cheap grader pick the better one? (pre-registered, exploratory; `config_trials.py` and `D_deployed_agents/grader_ranking.py`; pre-registration `research/thesis/E13_PREREG.md`; independent check `research/thesis/audits/E13_verify.md`)
+A buyer running two coding agents wants to know which one to pay for. One venture candidate (T5) sells that answer: a
+randomized trial inside the buyer, graded by outcomes. E13 tests its two premises.
+- **Part A (AIDev):** inside organisations that run two agent products, do the products differ by enough for a trial to
+  find, and can one quarter of the organisation's PRs detect it?
+  - Eligible owners had at least 1,000 agent PRs in Q1 2026 and at least 50 from each of two products. Ten owners had
+    1,000 PRs; six of them also ran a second product at that scale.
+  - The two largest products are compared inside the same repositories, then shrunk toward the average across owners.
+  - The registered kill test: fewer than 25% of owners with a gap of at least 4 points in merge rate or failure reports.
+- **Part B (Study D):** can the cheap ways a buyer might grade a bake-off pick the better of two systems?
+  - A simulated bake-off draws one run per system on 25, 50 or 100 shared tasks. It grades the pair by the agents'
+    confident completion claims, by their own test receipts, by agreement with other systems' patches, or by hidden
+    tests.
+  - Truth comes from the systems' other runs, which the bake-off never sees. Pairs within 3 points are ties and are
+    excluded.
+- **Checked:** an independent re-implementation, written before reading the builder's code, matches Part A to the last
+  digit and Part B within simulation error. No leak was found.
+
+| Part A: Q1 2026, 6 eligible owners | Owners with a gap of at least 4 points (shrunk) | Median detectable gap, one quarter split 50/50 |
+|---|---|---|
+| Merge rate | 6 of 6 | 5.1 points |
+| Failure reports per closed PR | 2 of 6 | 2.8 points |
+| The same, without the PR account's own comments (`other`) | 0 of 6 | — |
+| Failure reports per PR with human feedback | — | 5.0 points |
+
+| Part B: grader, bake-off of 50 tasks (Study D) | Pairs | Wrong pick | Hidden tests, same pairs |
+|---|---|---|---|
+| The agents' own test receipts | 750 pairs within a task cohort | 0.50 | 0.16 |
+| Agreement with other systems' patches (not recomputed by the verifier) | 750 | 0.42 | 0.16 |
+| Confident completion claims | 174 pairs of report-writing systems | 0.41 | 0.24 |
+
+- **Trials have something to find, mostly in merge rate (H1 held).**
+  - In all six owners, the two products' merge rates differ by at least 4 points inside the same repositories, raw and
+    shrunk. T5's kill criterion does not fire.
+  - Failure reports differ by at least 4 points in 2 of 6 owners. Both differences vanish when the PR account's own
+    comments are excluded: they reflect how operators talk to each product, not failures others report.
+  - The merge-rate gaps share one sign. In every owner the main product merged 6–33 points less than the second one,
+    whichever product was main. That fits a workflow pattern (the main agent gets drafts and experiments) as well as
+    a quality gap, and this data cannot separate the two.
+  - Only six organisations qualify. In three of them the second product has 54–159 PRs.
+- **One quarter detects about a 5-point gap, not 3 (H2 held only on the looser denominator).**
+  - Counted per closed PR, the median detectable difference in failure reports is 2.8 points, so H2 holds. Base rates
+    are low on that denominator (2.0–15.3%), which shrinks the detectable gap in points.
+  - Counted per PR with human feedback, as T5's own arithmetic does, it is 5.0 points and H2 fails. The
+    pre-registration did not fix the denominator; the builder logged the choice.
+  - Merge rate needs 5.1 points. Both figures assume the owner randomizes all its agent PRs into two arms.
+- **Self-reports cannot rank agents; hidden tests can (H3 and H4 held).**
+  - Graded by their own test receipts, bake-offs picked the worse system about half the time (0.49–0.50 at 25–100
+    tasks), against 0.15–0.19 for hidden tests. In the 395 pairs at least 10 points apart, receipts picked wrong 47% of
+    the time and hidden tests 1%. Receipts minus hidden tests at 50 tasks: +33.9 points (95% CI +27.6 to +38.8; +24.1
+    to +42.7 when systems rather than tasks are resampled).
+  - Graded by confident completion claims, bake-offs among report-writing systems picked wrong 0.40–0.42 of the time,
+    against 0.22–0.29 for hidden tests. The gap at 50 tasks is +16.3 points (CI +6.3 to +24.4). That passes the
+    registered rule, but the interval does not exclude a gap under 10 points, and resampling systems gives −1.4 to
+    +33.9.
+  - Bigger bake-offs do not fix the proxies. From 25 to 100 tasks, hidden-test errors fell (0.29 to 0.22 on report
+    pairs) while claim errors (0.40 to 0.42) and receipt errors (0.49 to 0.50) did not. Their errors are bias, not
+    noise.
+  - In the three same-model harness contrasts at least 3 points apart, receipts picked the worse harness all three
+    times. Claims were right in 1 of the 2 where they apply.
+  - What signal claims have comes from whether a run ends with a report at all, not from what the report says (the
+    verifier's exploratory check). Ranked by the confident-claim rate among runs that wrote a report, the pick was
+    wrong 65% of the time.
+
+Limits:
+- Exploratory. AIDev and Study D were both analysed before.
+- Part A is observational: six owners, one quarter, and products not randomly assigned. The gaps are not causal agent
+  effects. Each owner's estimate rests on 1–4 repositories, and for dotnet and microsoft on under 10% of their PRs.
+- Part B covers 52 systems on 221 tasks. Because the data are fixed, held-out truth is negatively tied to the
+  bake-off draw. That inflates hidden-test errors most, so H3 and H4 are conservative on this point. With truth from
+  all runs, hidden tests pick wrong 0.07 of the time and receipts 0.50.
+- The builder's table of same-model contrasts ignores the registered 3-point tie rule. Four of its 11 contrasts are
+  ties under the rule, and their picks are not reported here.
+- Agreement with other systems' patches needs runs from systems a buyer would not have.
+- No AI grader was tested in the bake-off. E13 says nothing about AI-graded replay.
+
+Implication:
+- **T5 survives its own kill test, narrowly and mostly on merge rate.** Two agents in the same repositories do differ,
+  but only six public organisations are large enough to test, and the gap may be how teams use each agent. At these
+  volumes a quarter-long trial detects a 5-point gap, not a 3-point one.
+- **The stronger result is the anti-proxy half.** On 52 real systems with hidden tests, a bake-off graded by the agents'
+  own test receipts picked the better system no more often than a coin, even 10 points apart, and a bigger bake-off
+  did not help. A pitch may say: "Your agents' self-reports cannot rank your agents. Outcomes can." It must not say
+  that AI-graded replay fails: E13 did not test it.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's

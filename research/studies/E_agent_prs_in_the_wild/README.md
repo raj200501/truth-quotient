@@ -22,6 +22,7 @@ what does predict it?
 | Is an AI reviewer's silence an approval signal? | Weakly: before humans engage, silence lowers failure from 6.9% to 6.4%, less than picking the smallest PRs; no detectable same-vendor leniency (E9) | `aireview_lanes.py` → `aireview_lanes.json` |
 | Do signals known before review buy a larger certified lane? | No: stratifying by size, file kind, AI silence, record or product lowered coverage in every case (best: −6.9% on test). Size and file kind make the lane safer at its size (E11, exploratory) | `signal_lanes.py` → `signal_lanes.json` |
 | Does a network see an agent's regression before one organisation does? | No: other organisations' failures on the same product do not predict an organisation's next failures (p = 0.45 on test), and a network guard does no better than shrinking the lane. The drifts that broke budgets were local; a faster local guard helps (E12, pre-registered) | `network_radar.py` → `network_radar.json` |
+| Do two agent products differ inside one organisation, and can a quarter detect it? | In all 6 organisations that run two products at scale, merge rates differ by at least 4 points inside the same repositories; failure-report gaps vanish without operators' own comments. Not causal: products are not randomized. A quarter detects about a 5-point gap (E13, pre-registered, exploratory) | `config_trials.py` → `config_trials.json` |
 
 ## Definitions
 - **Claims** (regex over the agent-written PR description):
