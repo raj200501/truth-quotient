@@ -44,9 +44,10 @@ budget is optional. Until E15 runs, every research number in this file is in com
 outcomes (section 3, Units).
 
 **One paragraph.** Since 28 Oct 2026, Copilot's approval can count toward required reviews (off by default), and
-Dash0, Qodo, CodeRabbit, Devin and Claude Approvals approve too. No vendor publishes a post-merge escape rate, and we
-found no product that runs a random holdout of live approvals (note 15 §1, §5). Mainprise sits beside whichever
-approvers a customer runs. It records who or what cast each approval. It sends a verifiable random share of the
+Dash0, Qodo, CodeRabbit, Devin and Claude Approvals approve too. We found no vendor that publishes a post-merge escape
+rate for its own approvals, and no product that runs a random holdout of live approvals (searches of 9–10 Dec 2026;
+note 15 §1, §5). Mainprise sits beside whichever approvers a customer runs. It records who or what cast each approval.
+It sends a verifiable random share of the
 AI-approved PRs to a human audit, which estimates what the lane lets through, per 1,000 lane PRs, with an interval and
 in stated units. It never calls an approver lane certified: in replay, no large organisation could hold a stand-in
 approver lane of 20% of PRs under 5 escapes per 1,000 of its agent PRs with a holdout of 10% or less (L-E14-2). A
@@ -86,9 +87,9 @@ settings and grades each arm by outcomes, such as merged with no follow-up fix. 
 | Safety, assurance | AIUC (NFDG), Goodfire (Menlo) | Quarterly vendor certification; model internals |
 | AI code review | Dash0 (Balderton), CodeRabbit (Atomico, Smash), Greptile (Menlo), Qodo (Qumra) | Sell the approval |
 
-**The gap.** None runs a randomized control on live approvals or states a per-organisation escape rate. Approvers
-grade themselves with pre-merge proxies: GitHub's "no later human change request", Dash0's "agreement with humans"
-(note 15 §1). D8 (L-D8-1) is a reason to want randomized ground truth, not evidence about any portfolio product.
+**The gap.** None we found runs a randomized control on live approvals or states a per-organisation escape rate.
+Approvers grade themselves with pre-merge proxies: GitHub's "no later human change request", Dash0's "agreement with
+humans" (note 15 §1). D8 (L-D8-1) is a reason to want randomized ground truth, not evidence about any portfolio product.
 
 **Why now (note 15).** Copilot approvals: preview 1 Sep, GA 28 Oct 2026. Agents started over 40% of GitHub PRs in
 September. GitHub's outcome metrics (17 Nov) stop at merge. Dash0 AutoMerge GA and Qodo Auto Approval 18 Nov; Claude
@@ -336,7 +337,7 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
 
 1. **Mainprise: autonomy for coding agents, on a warrant**
    - AI approvals can count toward required reviews (28 Oct 2026; off by default).
-   - No vendor publishes what its approvals let through.
+   - We found no vendor that publishes what its approvals let through.
    - We measure it with a random holdout, with intervals.
 2. **The agent's word is weak evidence; AI review is partial**
    - "Done" predicted hidden tests at chance (L-D-1).
@@ -415,7 +416,7 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
 | K2 | Buyers name a budget | Fewer than 3 of 20 will write a budget in a stated unit, co-signed by CISO and counsel. If none accepts 5 or more per 1,000 agent PRs, drop the venture case for the lane and run it as a niche product. | 29 Jan 2027 | Open |
 | K3 | Volume exists | Fewer than 5 of 20 run an AI approver on 5,000+ agent PRs a quarter: wait for volume | 29 Jan 2027 | Open |
 | K4 | Independence has a buyer | Under 2 of 5 SOC 2 firms would weight an independent re-review, or 3 of 5 say a vendor-run holdout with an exportable log and seed suffices: drop the independent tier | 12 Feb 2027 | Open |
-| K5 | The label holds | On 200 pilot PRs judged blind by the buyer's engineers, the metadata (revert and fix-forward) label's precision is under 70% or its recall under 0.31: reports use audit units only (NEXT_EXPERIMENTS §2.7). The 0.31 threshold is the comment label's recall against one AI annotator's blind labels of 400 PRs (L-E14-4) | 12 Mar 2027 | Open; E15 informs the unit before pilots start |
+| K5 | The label holds | On 200 pilot PRs judged blind by the buyer's engineers, the metadata (revert and fix-forward) label's precision is under 70% or its recall under 0.31: reports use audit units only (NEXT_EXPERIMENTS §2.7). The 0.31 threshold is the comment label's recall against one AI annotator's blind labels of 400 PRs (L-E14-4) | 8 Mar 2027 | Open; E15 informs the unit before pilots start |
 | K6 | Drift is catchable | CUSUM, tuned on dev, brings neither of E10's two expectation-over organisations within budget, in label units, on test: shadow and approver rates only, no live lanes | 8 Jan 2027 | Did not fire: concurrent accounting and the CUSUM both did (L-E14-8). The CUSUM test is circular; X7 rechecks it. |
 | K7 | An incumbent closes the gap | This is the integration plan: ingest any vendor holdout. Stop the controller only if GitHub or Dash0 ships a holdout with a post-merge escape report before we have 3 paying customers, refuses an assignment API, and 2 of 3 partners call it sufficient | Weekly to 8 Mar 2027 | Open |
 | K8 | Grafts | E13 (T5's test): under 25% of owners with 2+ products show a 4-point within-repository difference: drop wedge B. E12 shows no lead time: drop network claims. | On each check | E13 did not fire: 6 of 6 owners on merge rate (L-E13-2). E12 fired: network claims dropped (L-E12-2, L-E12-4). |
@@ -478,7 +479,8 @@ is 25%+ more coverage in both halves of a quarter, net of the placebo.
 ## 15. Appendix
 
 **Judges' scores.** GP and MOAT totals are out of 10. DD's total is out of 100. Thesis names are as judged;
-"certified" is no longer used for any lane (L-E14-2, L-E14-11).
+"certified" is no longer used for approver lanes or in the pitch; RESULTS.md keeps it as a technical term for the
+statistically sized lanes of E6–E11 and for E14's registered X1 test (L-E14-2, L-E14-11).
 
 | Thesis | GP fund. | GP total | MOAT copy safety | MOAT total | DD evidence | DD total | Judges' verdict |
 |---|---|---|---|---|---|---|---|

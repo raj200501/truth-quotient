@@ -106,16 +106,17 @@ has not been run. Study F asks the same questions of customer-service agents, fo
      every case. The best signal on dev lost 6.9% on test. Each smaller group is certified on fewer PRs, and the
      signals are too weak to repay that. Some did make the lane safer at its size (2.1–2.3% of lane PRs failing vs
      3.0%).
-   - **A network did not see an organisation's drift first (E12, pre-registered).** Other organisations' failures on
-     the same agent product did not predict an organisation's next failures. A network guard bought nothing beyond
-     shrinking the lane by the same amount. The drifts that broke E10's budget were local. A faster local guard
+   - **A network did not see an organisation's drift first (E12, pre-registered, exploratory).** Other organisations'
+     failures on the same agent product did not predict an organisation's next failures. A network guard bought nothing
+     beyond shrinking the lane by the same amount. The drifts that broke E10's budget were local. A faster local guard
      (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
-   - **Stand-in versions of the AI-approval lanes buyers already run could not be certified (E14, exploratory).** At
-     20% of PRs, no organisation could certify a stand-in approver lane at a budget of 5 with a holdout of 10% or
-     less. At that size the stand-ins' median escapes were 10–16 per 1,000 of the organisation's agent PRs with the
-     lane's failure rate taken among its PRs with human feedback, the registered unit (4–8 with it taken over all lane
-     PRs). At 40% they were 22–32 in the registered unit. They are not real approvers. The strict lane
-     breaks even only if an escaped defect costs less than about $500–1,000, close to a buyer's estimate of $870.
+   - **Stand-in versions of the AI-approval lanes buyers already run could not be shown to stay under a strict budget
+     (E14, exploratory).** At 20% of PRs, no organisation could show a stand-in approver lane under a budget of 5 with a
+     holdout of 10% or less. At that size the stand-ins' median escapes were 10–16 per 1,000 of the organisation's agent
+     PRs with the lane's failure rate taken among its PRs with human feedback, the registered unit (4–8 with it taken
+     over all lane PRs). At 40% they were 22–32 in the registered unit. They are not real approvers. The strict lane
+     breaks even only if an escaped defect costs less than about $500–1,000, close to a role-played buyer's estimate of
+     $870 (red team, not a customer interview).
    - **A bound a live system can compute bought no coverage: concurrent accounting did no better than a smaller lane
      (E14 part B, exploratory).** Escapes here are in label units. E10's bound was beaten by the next two weeks' failure
      rate in 19.5% of organisation-periods, about twice the 7–11% expected without drift, so only expected escapes can
@@ -149,13 +150,13 @@ has not been run. Study F asks the same questions of customer-service agents, fo
      assigned, so these are not causal agent effects. At these six owners' volumes, a quarter-long trial detects about
      a 5-point gap in merge rate. That assumes each owner splits all its agent PRs 50/50 between the two products.
 
-What agents say about their own work neither flags its failures nor ranks the agents (D1, E13). Reading the work is
-a different matter. On 14 benchmark systems (110 tasks), an AI judge picked the worse of two in 23.5% of non-tie
-pairs in 50-task bake-offs, against 13.4% for hidden tests; the test could not separate the two (excess −3.0 to +21.1
-points; D9). On the same task, a reviewer blind to system, model and outcome rates a stronger agent's failure as more
-likely to pass (D8). Hidden tests do not exist where agents are deployed, and outcome rates are set by where agents
-work and drift (E4, E6, E10). So the case for a trust layer rests on independent outcomes, measured inside each
-buyer's workflow and kept current.
+What agents say about their own work neither flags its failures nor ranks the agents (D1, E13). Reading the work is a
+different matter. On 14 benchmark systems (110 tasks), an AI judge picked the worse of two in 23.5% of non-tie pairs in
+50-task bake-offs, against 13.4% for hidden tests; the test could not separate the two (10.1-point excess, 95% CI −3.0
+to +21.1 points) and did not show them equal (D9). On the same task, a reviewer blind to system, model and outcome rates
+a stronger agent's failure as more likely to pass (D8). Hidden tests do not exist where agents are deployed, and outcome
+rates are set by where agents work and drift (E4, E6, E10). So the case for a trust layer rests on independent outcomes,
+measured inside each buyer's workflow and kept current.
 
 ---
 
@@ -1557,7 +1558,7 @@ rate taken over all lane PRs, the 20% lanes run at 4–8 per 1,000 agent PRs.
 - **Break-even is a coin flip, not a margin (X6).**
   - A skipped review is worth about $29 net (ECONOMICS.md). The strict lane pays only if an escaped defect costs less
     than about $29 ÷ (0.9 × the lane's failure rate). That is about $500–1,000 for a typical organisation, against a
-    buyer's estimate of $870.
+    role-played buyer's estimate of $870 (red team, not a customer interview).
   - Loosening the budget does not help, because coverage and escapes grow together.
   - The registered median ($1,809, "survives") rests on 13 organisations with no escapes, whose break-even is
     infinite. Over the 19 organisations with escapes the median is $536, and a smoothed estimate gives $990.

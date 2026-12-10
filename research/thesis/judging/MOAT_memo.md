@@ -178,7 +178,9 @@ hands the evidence to their auditor.
 
 **What VCs' portfolios are not doing.** Dash0 (Balderton), CodeRabbit (Atomico, Smash), Qodo (Qumra) and Greptile
 (Menlo) sell the approval. Braintrust, Judgment Labs, Raindrop and LangChain grade by reading, which D8 shows weakens as
-agents improve (L-D8-1). Arena rates models on its own traffic. AIUC certifies vendors quarterly without production
+agents improve (L-D8-1). [Superseded: D8 used one reviewer model family on benchmark tasks and tested no vendor's product; D9 did
+not find this pattern at the system level (RESULTS.md D9).] Arena rates models on its own traffic. AIUC certifies
+vendors quarterly without production
 telemetry. None runs a randomized control on live AI approvals or states a per-organisation escape rate (note 15 §5;
 note 12). Least-conflicted leads: Redpoint, Conviction, NEA, Bessemer, Basis Set (note 12 §6).
 

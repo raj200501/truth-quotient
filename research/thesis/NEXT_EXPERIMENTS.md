@@ -109,8 +109,8 @@ in the pitch. Thresholds marked "proposed" are this plan's; each must be fixed i
   points or more H2 falls to 23 vs 14 discordant tasks (p = 0.094; L-D8-6). In D8 the harness text tracks tier: all
   weak-tier systems are swelike-family. D9's reviews were blind to system, model and outcome, not to harness class
   (630 of 660 swelike-py cases marked).
-- **Hypotheses.** (a) D8's H1 replicates: a blind reviewer rates the strong tier's failed run more likely to pass than
-  the weak tier's on the same task. (b) For D9, a registered margin: the judge's wrong-pick rate exceeds hidden
+- **Hypotheses.** (a) D8's H1 replicates: an outcome-blind reviewer rates the strong tier's failed run more likely to
+  pass than the weak tier's on the same task. (b) For D9, a registered margin: the judge's wrong-pick rate exceeds hidden
   tests' by at most 5 points (proposed), which needs a non-inferiority test that D9 did not register.
 - **Data.** Study D's 52 systems and 221 tasks; D8's 457 cases and D9's 1,540 cases rebuilt with the issue cleaner
   fixed so that no harness instructions remain.
@@ -274,9 +274,9 @@ expected count; rates are escapes per 1,000 lane PRs in audit units:
 - Only PR metadata is read; no code or comment text is kept. Only the lane's PR keys and merge times (for designation
   and verification), the designation file and aggregate reports leave the perimeter.
 - The approval ledger file lists approvals per account, human logins included, so it stays inside the perimeter, and
-  reports pool human approvers. The prototype writes those per-person rows to `ledger.json` today, which sits badly with
-  its README's "It never ranks people"; pooling or hashing human logins when the file is written is a code change to
-  make before the first install.
+  reports pool human approvers. The prototype writes those per-person rows to `ledger.json` today, sorted by approvals
+  (its README says so); pooling or hashing human logins when the file is written is a code change to make before the
+  first install.
 - Labels for PRs merged in the last 30 days are marked incomplete, as the Running Fix does today.
 
 ### 2.7 The 200-PR blind label check (K5)
@@ -323,7 +323,7 @@ Per pilot (proposed, fixed in the analysis plan):
 Across pilots (FINAL_THESIS §9):
 - K1: under 3 of 20 qualified leaders sign a $10k+ pilot by 23 Feb 2027.
 - K5: the metadata (revert and fix-forward) label's precision under 70% on the 200 PRs, or its recall under 0.31, by
-  12 Mar 2027: reports use audit units only.
+  8 Mar 2027: reports use audit units only.
 - K4: under 2 of 5 SOC 2 firms value an independent holdout, or 3 of 5 accept a vendor-run one, by 12 Feb 2027.
 - At day 60, a buyer names no decision the estimate would change (customer question 2). Two of the first three
   pilots saying so ends wedge A as a paid product (proposed).
@@ -461,22 +461,23 @@ its limits in the abstract.
    - Replaces the dated draft [`say_do_gap.md`](../paper/say_do_gap.md), whose framing and three findings were
      superseded.
    - Ready now. Preprint target: 31 Jan 2027.
-2. **"A blind AI reviewer rates stronger agents' failures as likelier to pass" (D8, with the replication).**
+2. **"An outcome-blind AI reviewer rates stronger agents' failures as likelier to pass" (D8, with the replication).**
    - Evidence: D8's pre-registered H1–H3 (L-D8-1 to L-D8-3); the post hoc harness check with its MAY CLAIM lists;
      J1's replication across families.
    - Waits for J1. Without J1 it can only be a short note with the one-family and harness caveats.
 3. **"Measuring AI-approved code changes with a verifiable random holdout."**
    - Method: commit-reveal HMAC designation, anytime-valid bounds, the prototype. Evidence, all for a random lane in
      replay and in label units: the randomization worked (lane PRs failed at 0.98 times the reviewed rate; L-E10-5);
-     escapes estimated from the reviewed PRs matched realized escapes, pooled (49.3 vs 49.7; L-E14-10), as
-     randomization makes them unbiased by design; realized escapes beat the bound about one time in nine (L-E14-11).
+     in a live-accounting version (E14 X5(b)), escapes estimated from the reviewed PRs matched realized escapes, pooled
+     (49.3 vs 49.7; L-E14-10), as randomization makes them unbiased by design; realized escapes beat the bound about one
+     time in nine (L-E14-11).
      For stand-in approver lanes: 0 of 32 organisations could show, with a holdout of 10% or less, that a 20% lane
      stays under 5 escapes per 1,000 agent PRs (L-E14-2). Negative results: no network lead time (L-E12-2), no
      stratification gain (L-E14-14).
    - Preprint as exploratory now; a confirmatory version after X7.
 4. **"What comment-based failure labels measure."**
-   - Evidence: precision 0.59 and recall 0.31 against 400 PRs blind-annotated by one AI annotator, without human
-     adjudication (L-E14-4); E15; the pilots' 200-PR human checks, if any.
+   - Evidence: precision 0.59 (0.52–0.67) and recall 0.31 (0.24–0.40) against 400 PRs blind-annotated by one AI
+     annotator, without human adjudication (L-E14-4); E15; the pilots' 200-PR human checks, if any.
    - After E15.
 5. **"Online-record bias in within-unit evaluations of agent track records" (E7b).**
    - Evidence: within-repository AUC moved from 0.506 as first computed to 0.519 once the bias was removed (L-E7b-1,

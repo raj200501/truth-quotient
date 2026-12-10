@@ -3,9 +3,10 @@
 Measures what an AI-approval lane lets through.
 
 Many teams already run approval lanes in which agent PRs merge without a human: an AI reviewer's approval is enough,
-or auto-merge follows an AI review. Nobody measures what those lanes let through without bias. Mainprise holds out a
-verifiable random share of the lane's merged PRs for a human audit. Its recurring report, the **Running Fix**, gives
-escaped failures per 1,000 lane PRs with intervals, always in stated label units.
+or auto-merge follows an AI review. In searches of 9–10 Dec 2026 we found no product that measures what those lanes
+let through with a random holdout run by someone other than the lane owner (searches cannot prove absence). Mainprise
+holds out a verifiable random share of the lane's merged PRs for a human audit. Its recurring report, the **Running
+Fix**, gives escaped failures per 1,000 lane PRs with intervals, always in stated label units.
 
 ## What it does
 - **Verifiable holdout** (`holdout.py`).
@@ -71,11 +72,16 @@ escaped failures per 1,000 lane PRs with intervals, always in stated label units
   message (with `--commits`); PR references and commit SHAs; review states; account logins of PR authors, reviewers
   and commit authors; repository ids; timestamps; and CI status context names, check-run names and their states. The
   fetcher downloads PR bodies and commit messages, extracts references, and drops the rest of the text.
-- It never says a lane meets a budget. In this research (E14), stand-in approver lanes covering 20% of PRs could not
-  be shown to stay under a budget of 5 escapes per 1,000 lane PRs in any of 32 organisations, with a holdout of 10%
-  or less. With holdouts of up to 50%, a few could (1–2 organisations in the registered unit, 6.5–8.5 counted per
-  lane PR). The stand-ins were not real approvers. So Mainprise reports measured escape rates with intervals instead.
-- It never ranks people. Human approvers are pooled in the report.
+- It never says a lane meets a budget. In this research (E14, an exploratory replay), stand-in approver lanes covering
+  20% of PRs could not be shown to stay under a budget of 5 escapes per 1,000 of the organisation's agent PRs (about
+  25–28 per 1,000 lane PRs) in any of 32 organisations, with a holdout of 10% or less. With holdouts of up to 50%,
+  some could: 1–2 organisations with the lane's failure rate taken among its PRs with human feedback, as registered,
+  and 6.5–8.5 with it taken over all lane PRs. The stand-ins were not real approvers. So Mainprise reports measured
+  escape rates with intervals instead.
+- Its reports never rank people: human approvers are pooled. The ledger file (`ledger.json`), which stays inside the
+  buyer's perimeter, still lists approvals per account, human logins included and sorted by approvals; pooling or
+  hashing human logins there is a planned change before a first install
+  ([NEXT_EXPERIMENTS.md](../research/thesis/NEXT_EXPERIMENTS.md) §2.6).
 
 Vocabulary guard: the report generator refuses to emit any word that starts with "certif". In text you supply (lane
 name, banner, notes), it also replaces these whole words with `[term not used]`: words starting with "certif" or
@@ -196,8 +202,8 @@ The report never prints a rate without its units.
 - **The labels are noisy.** The metadata label has not been validated on its own. It misses failures that nobody
   reverted or fixed within 30 days, and fixes that do not reference the PR. The closest measured label is a different
   one: Study E's comment-based failure-report label. Against 400 closed agent PRs with human feedback, annotated by
-  one AI annotator without human adjudication, it had precision 0.59 (0.52–0.67) and recall 0.31 (0.23–0.42). By
-  agent, the ratio of the two ran from 1.3 to 3.5.
+  one AI annotator without human adjudication, it had precision 0.59 (0.52–0.67) and recall 0.31 (0.24–0.40) (E14
+  X2). By agent, the ratio of the two ran from 1.3 to 3.5.
 - **Recent labels can still change.** Labels for PRs merged less than 30 days before the data were taken are
   incomplete, and the report says how many PRs this affects.
 - **The anytime-valid bounds have conditions.** The equal-probability bound assumes a constant failure rate, and it

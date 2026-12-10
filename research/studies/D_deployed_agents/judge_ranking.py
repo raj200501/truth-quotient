@@ -37,11 +37,11 @@ from analyze import load, OUT  # noqa: E402   (Study D's resolved / trace_pass /
 from make_judge_cases import SYSTEMS as CASE_SYSTEMS  # noqa: E402
 
 PREREG = "research/studies/D_deployed_agents/D9_PREREGISTRATION.md"
-KEY = os.environ.get("JUDGE9_KEY", "/tmp/claude-0/s/069309310786/scratchpad/D9_judge_key.json")
+KEY = os.environ.get("JUDGE9_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "D9_judge_key.json"))
 BATCHES = "data/cache/D/judge9/batches.json"
 CASES = "data/cache/D/judge9/pr"
 REVIEWS_DEFAULT = "data/cache/D/judge9/out"
-SCRATCH = "/tmp/claude-0/s/069309310786/scratchpad/d9_dry"
+SCRATCH = os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "d9_dry")
 OUTF = os.path.join(OUT, "judge_ranking.json")
 NO_REPORT = "(No final report.)"
 

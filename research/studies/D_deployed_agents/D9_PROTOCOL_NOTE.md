@@ -49,3 +49,9 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   reproduced every number; H1 fails, H2 and H3 hold. It also found that leftover harness text in the issue section
   (from D5's case builder) let reviewers tell swelike-py runs from CLI-agent runs (validity problem 1). Its may-claim
   and may-not-claim lists govern every D9 statement in the repository.
+- Later on 2026-12-10, after every run above (release hygiene, no output change): only the default paths in
+  `judge_ranking.py` (`KEY`, `SCRATCH`) and `make_judge_cases.py` (`KEY`) were changed to the repository's usual
+  `$TQ_SCRATCH` default. Nothing else in either file changed and no result was regenerated. The md5s recorded above and
+  in `results/judge_ranking.json` (`3be29ee7…` for `judge_ranking.py`, `65bf5b07…` for `make_judge_cases.py`) are of
+  the files as run, at commit 8312f07; `git diff 8312f07 -- <file>` shows the change. A rerun needs `JUDGE9_KEY` set,
+  as before.

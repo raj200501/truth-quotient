@@ -42,7 +42,7 @@ SYSTEMS = [  # registered order (D9_PREREGISTRATION.md, Design)
 ]
 N_BATCHES = 31
 PATCH_MAX = 15000
-KEY = os.environ.get("JUDGE9_KEY", "/tmp/claude-0/s/069309310786/scratchpad/D9_judge_key.json")
+KEY = os.environ.get("JUDGE9_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "D9_judge_key.json"))
 OUT = "data/cache/D/judge9"
 
 

@@ -3,18 +3,17 @@
 **Measures what an AI-approval lane lets through: escaped failures per 1,000 AI-approved pull requests, from a
 verifiable random holdout.**
 
-Companies now let AI approve agent-written pull requests (PRs); at least six that published figures let AI approve 19%
-to over 60% of their PRs without a human. In searches of 9–10 Dec 2026 we found no approver vendor that publishes a
-post-merge escape rate, and no product that measures these lanes with a random holdout (landscape [note 15][n15] §1,
-§4, §5; searches cannot prove absence). Mainprise sends a verifiable random share of a buyer's existing lane to human
-audit and reports escapes per 1,000 lane PRs as estimates with intervals in stated units, never certificates. The same
-randomizer could later run neutral, outcome-graded trials of agent products for whoever owns agent spend; that second
-product is unsized and has not run at any buyer.
+Companies now let AI approve agent-written pull requests (PRs); at least six that published figures (one post now
+offline) let AI approve 19% to over 60% of their PRs or merges without a human. In searches of 9–10 Dec 2026 we found no
+approver vendor that publishes a post-merge escape rate for its own approvals (some lane owners publish their own revert
+rates), and no product that measures these lanes with a random holdout run by someone other than the lane owner
+(landscape [note 15][n15] §1, §4, §5; searches cannot prove absence). Mainprise, which sells no approver or agent, sends
+a verifiable random share of a buyer's existing lane to audit by the buyer's own engineers and reports escapes per
+1,000 lane PRs as estimates with intervals in stated units, never certificates. The same randomizer could later run
+neutral, outcome-graded trials of agent products for whoever owns agent spend; that second product is unsized and has
+not run at any buyer.
 
 Research prototype. $0 spend, public data, CPU only. No customer pilots and no revenue.
-
-This repository started as Truth Quotient; that framing is kept in [`research/ideation/`](research/ideation/) for the
-record.
 
 ## What we found
 
@@ -22,31 +21,36 @@ Numbers come from [`research/RESULTS.md`](research/RESULTS.md), which governs, a
 benchmark (52 agent systems, 221 fresh 2026 tasks with hidden tests); Study E is 361k public agent PRs (AIDev), where a
 "failure" is one a human reported in review.
 
-- **An agent's word carries no signal.** A confident "done" predicted hidden tests at chance (within-task AUC 0.50
-  across 52 systems), and runs that said done, claimed tests pass and had green tests still failed the hidden tests
-  44.6% of the time (n = 7,809 runs) ([D1][d1]; computed once, benchmark tasks).
+- **A coding agent's "done" carried no signal on benchmark tasks.** A confident "done" predicted hidden tests at chance
+  (within-task AUC 0.50 across 52 systems), and runs that said done, claimed tests pass and had green tests still failed
+  the hidden tests 44.6% of the time (n = 7,809 runs) ([D1][d1]; computed once).
 - **Agents' own receipts and claims mis-rank agents** (pre-registered, exploratory): in bake-offs of 25–100 tasks,
   picking the better of two systems by their own test receipts was wrong about half the time (hidden tests: 15–19%),
   and by completion claims about 4 times in 10 (hidden tests on the same pairs: 2–3 in 10) ([E13][e13]).
 - **An AI judge was not shown to rank agents worse than hidden tests** (pre-registered; H1 failed): at 50 tasks a
-  blind frontier AI judge picked the worse of two of 14 systems in 23.5% of non-tie pairs, against 13.4% for hidden
-  tests on the same runs, and the test could not separate the two (10.1-point excess, 95% CI −3.0 to +21.1 points); it
-  did not show them equal, so we do not claim AI judges cannot rank agents ([D9][d9]).
-- **AI review weakens as agents get stronger** (pre-registered): on the same task, a blind frontier AI reviewer rated a
-  strong agent's failed PR 7 points more likely to pass than a weak agent's (0.41 vs 0.34, p < 0.001); the reviewer
-  could see harness text, which a post hoc, exploratory check found does not explain this result ([D8][d8]).
+  frontier AI judge, blind to system, model and outcome but not to harness class, picked the worse of two of 14 systems
+  in 23.5% of non-tie pairs, against 13.4% for hidden tests on the same runs; the test could not separate the two
+  (10.1-point excess, 95% CI −3.0 to +21.1 points) and did not show them equal, so we do not claim AI judges cannot
+  rank agents ([D9][d9]).
+- **An AI reviewer passed about 3 in 10 failed completions, and stronger agents' failures looked likelier to pass**
+  (benchmark tasks; one reviewer model family and prompt; [D5][d5]). Pre-registered: on the same task, the reviewer,
+  blind to system, model and outcome, rated a strong agent's failed PR 7 points more likely to pass than a weak agent's
+  (0.41 vs 0.34; 95% CI 4.1 to 9.7 points; p < 0.001); stronger agents' failures may be nearer misses. It could see
+  harness text, which a post hoc, exploratory check found does not explain the 7 points ([D8][d8]).
 - **Outcome records route review mostly by choosing where to look** (pre-registered): the riskiest 20% of agent PRs by
-  deployment record hold 2.11x the human-reported failures of a random 20% across organisations, 1.33x inside one
-  organisation [1.21, 1.42] and 1.10x inside one repository ([E7b][e7b]).
+  deployment record hold 2.11x [1.88, 2.34] the human-reported failures of a random 20% across organisations, 1.33x
+  inside one organisation [1.21, 1.42] and 1.10x inside one repository [1.01, 1.19] ([E7b][e7b]).
 - **A randomized lane can be measured from its control group** (exploratory replay of one public quarter): a random
   fast lane sized by each organisation's still-reviewed PRs opened in all 32 large organisations at 1.70 escapes per
-  1,000 agent PRs in label units (about 2.3–3.3 in defect units if the label's annotated precision and recall apply,
-  against a budget of 2.5), and escapes estimated from the reviewed PRs matched realized escapes (49.3 vs 49.7, pooled
-  over 32 organisations) ([E10][e10]; [E14][e14] X2; [E14 part B][e14b]).
+  1,000 agent PRs in label units (5–95% over draws 1.41–2.04; about 2.3–3.3 in defect units if the label's annotated
+  precision and recall apply), against a label-unit budget of 2.5 that it stayed within in expectation in 30 of 32
+  ([E10][e10]; [E14][e14] X2). In a live-accounting version of the lane, escapes estimated from the reviewed PRs
+  matched realized escapes (49.3 vs 49.7, label units, pooled over 32 organisations; [E14 part B][e14b]).
 - **What did not work** (exploratory unless marked): no organisation could show, with a holdout of 10% or less, that a
-  stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs (0 of 32; [E14][e14]);
-  pooling other organisations' data gave no earlier drift warning (pre-registered, exploratory; [E12][e12]); and a
-  strict lane breaks even only if an escape costs under about $500–1,000, a coin flip ([E14][e14] X6).
+  stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32;
+  [E14][e14]); pooling other organisations' data gave no earlier drift warning (pre-registered, exploratory;
+  [E12][e12]); and a strict lane breaks even only if an escape costs under about $500–1,000, a coin flip, not a margin
+  ([E14][e14] X6).
 
 ## The product
 
@@ -62,7 +66,9 @@ The [`mainprise/`](mainprise/) prototype implements the measurement layer:
 
 What it never does: cast an approval, block a PR, or gate or perform a merge; keep code or comment bodies; say a lane
 meets a budget. A vocabulary guard refuses any word starting "certif" and redacts guarantee, safety and "within budget"
-wording in user-supplied text. Human approvers are pooled, never ranked.
+wording in user-supplied text. Reports pool human approvers; the ledger file, which stays inside the buyer's perimeter,
+still lists approvals per account, human logins included, until a planned change pools them
+([NEXT_EXPERIMENTS](research/thesis/NEXT_EXPERIMENTS.md) §2.6).
 
 The demo is a replay on public data: the microsoft organisation in AIDev, Oct–Dec 2025, with a 10% simulated holdout
 and fixed public demo seeds. Of 1,368 lane PRs, 131 were designated; a stand-in audit label found 9 escapes, 68.7 per
@@ -85,17 +91,17 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 
 | Evidence about an agent's work | What it is worth (Study D: fresh 2026 benchmark tasks with hidden tests; Study E: public production PRs) | Source |
 |---|---|---|
-| The agent's own "done" | Within-task AUC 0.50 across 52 deployed systems, i.e. chance. In 145k production PRs that drew human feedback, "tests pass" claims came with 1.8 points more human-reported failures, not fewer (base 10.3%). | [D1][d1], [Study E][se] |
+| The agent's own "done" | Within-task AUC 0.50 across 52 deployed systems, i.e. chance. In 145k production PRs that drew human feedback, "tests pass" claims came with 1.8 points more human-reported failures (95% CI +1.3 to +2.3; base 10.3%), not fewer; on third-party reports alone, +0.2 to +0.5 points (base 5.3%), depending on controls. | [D1][d1], [Study E][se] |
 | The agent's own green tests and receipts | Runs that said done, claimed tests pass and had green tests still failed the hidden tests 44.6% of the time (n = 7,809). Picking the better of two systems by their own test receipts was wrong about half the time, against 15–19% for hidden tests (pre-registered, exploratory). | [D1][d1], [E13][e13] |
-| A blind frontier AI reviewer reading the work | AUC 0.71 (PR view) to 0.74 (with the trace); it passes about 3 in 10 failed completions. Pre-registered: it rates a stronger agent's failure 7 points more likely to pass (p < 0.001); a post hoc check found visible harness text does not explain this, but the fooled-rate result (40% vs 29%) is fragile to it. | [D5][d5], [D8][d8] |
-| A blind frontier AI judge ranking whole systems | Pre-registered H1 failed: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests, and the test could not separate the two. It beat the agents' receipts (48.9% wrong), but resampling systems gives −4.2 to +46.2 points, so that depends on the 14 systems. | [D9][d9] |
-| An AI reviewer's silence in production | Among PRs an AI reviewed before any human spoke, those it was silent on drew failure reports at 6.40% vs 6.89%, a smaller gain than picking the smallest PRs (observational). The data predate the approval features shipped in late 2026; silence is not an approval. | [E9][e9] |
-| Receipts binding approved checks to the artifact (co-founder's track) | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) |
-| The deployment's own outcome record | It predicted human-reported failures at AUC 0.72 (0.77 for merge), against 0.50–0.54 for the agent product's record elsewhere. Routing review by it finds 2.11x random across organisations, 1.33x inside one and 1.10x inside one repository (pre-registered): mostly it picks where to look. | [E2][e2], [E7b][e7b] |
-| A fast lane set by that record | Offline, the best-recorded 20% of PRs failed 4.2% vs 9.9%, mostly by picking low-failure repositories. Live, a lane left alone drifted past its target (3.4% vs 2.5%), a controller re-checking the lane's failure rate against 10% random audits every two weeks locked itself out, and an error budget with probation held 1.65 escapes per 1,000 PRs against 2.5 in one replayed quarter (exploratory). | [E5][e5], [E6][e6], [E6b][e6b] |
+| A frontier AI reviewer reading the work (blind to outcome, not to harness) | AUC 0.71 (PR view; 0.65 within one harness-text status, 0.52 to 0.77) to 0.74 (with the trace); it passes about 3 in 10 failed completions. Pre-registered: it rates a stronger agent's failure 7 points more likely to pass (p < 0.001); a post hoc, exploratory check found visible harness text does not explain this, but the fooled-rate result (40% vs 29%) is fragile to it. | [D5][d5], [D8][d8] |
+| A frontier AI judge ranking whole systems (blind to system, model and outcome, not to harness class) | Pre-registered H1 failed: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests, and the test could not separate the two (10.1-point excess, 95% CI −3.0 to +21.1 points); it did not show them equal. It beat the agents' receipts (48.9% vs 23.5% wrong; +25.4 points, 95% CI +4.0 to +40.9), but resampling systems gives −4.2 to +46.2 points, so that depends on the 14 systems. | [D9][d9] |
+| An AI reviewer's silence in production | Among PRs an AI reviewed before any human spoke, those it was silent on drew failure reports at 6.40% vs 6.89% (−0.49 points [−0.84, −0.12]), a smaller gain than picking the smallest PRs (observational). The data predate the approval features shipped in late 2026; silence is not an approval. | [E9][e9] |
+| Receipts binding approved checks to the artifact | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) |
+| The deployment's own outcome record | It predicted human-reported failures at AUC 0.72 (0.77 for merge), against 0.50–0.54 for the agent product's record elsewhere. Routing review by it finds 2.11x [1.88, 2.34] random across organisations, 1.33x [1.21, 1.42] inside one and 1.10x [1.01, 1.19] inside one repository (pre-registered): mostly it picks where to look. | [E2][e2], [E7b][e7b] |
+| A fast lane set by that record | Offline, the best-recorded 20% of PRs failed 4.2% vs 9.9%, mostly by picking low-failure repositories. Replayed as if live, a lane left alone drifted past its target (3.4% vs 2.5%), a controller re-checking the lane's failure rate against 10% random audits every two weeks locked itself out, and an error budget with probation held 1.65 escapes per 1,000 PRs in label units against 2.5 in one replayed quarter (exploratory). | [E5][e5], [E6][e6], [E6b][e6b] |
 | That lane inside one organisation, the buyer's unit | Run on one organisation's PRs, E6b's controller almost never opened; run on the network it broke the budget in most organisations where it took 5% or more of PRs. A random lane sized by the organisation's still-reviewed PRs opened in all 32 large organisations (6.35% of PRs pooled, 3.5% at the median) at 1.70 escapes per 1,000 PRs in label units; expected escapes stayed under the budget of 2.5 per 1,000 PRs, in label units, in 30 of 32 (exploratory). | [E8][e8], [E10][e10] |
-| Signals, networks and live bounds on that lane | Steering the lane with signals known before review lowered coverage in every case, and a network of organisations did not see drift first (pre-registered, exploratory). A live always-valid bound bought no coverage beyond a smaller lane: only expected escapes can be promised, not realized escapes per organisation (exploratory). | [E11][e11], [E12][e12], [E14 part B][e14b] |
-| Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
+| Signals, networks and live bounds on that lane | Steering the lane with signals known before review lowered coverage in every case (exploratory), and a network of organisations did not see drift first (pre-registered, exploratory). A live always-valid bound bought no coverage beyond a smaller lane: only expected escapes can be promised, not realized escapes per organisation (exploratory). | [E11][e11], [E12][e12], [E14 part B][e14b] |
+| Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
 | A machine-checked proof (narrow transformations) | Not measured on agent work. Lean checks conditional equivalence and an operation-count minimum for a restricted Python sort/take subset, on hand-written models and an owned Git fixture. | [Lean guide](docs/LEAN_VERIFICATION.md) |
 
 ## Two tracks in this repository
@@ -105,14 +111,14 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | Study | Data | Code and results |
 |---|---|---|
 | A. Report fidelity, 2024-era agents (historical) | 51k SWE-agent reports with resolution labels | [`research/studies/A_report_fidelity/`](research/studies/A_report_fidelity/) |
-| D. Deployed frontier systems | 27,348 runs of 52 systems on 221 fresh 2026 tasks with hidden tests; blind AI-reviewer and AI-judge experiments (D5, D8, D9) | [`research/studies/D_deployed_agents/`](research/studies/D_deployed_agents/) |
+| D. Deployed frontier systems | 27,348 runs of 52 systems on 221 fresh 2026 tasks with hidden tests; outcome-blind AI-reviewer and AI-judge experiments (D5, D8, D9) | [`research/studies/D_deployed_agents/`](research/studies/D_deployed_agents/) |
 | E. Agent PRs in production | 361k agent-authored GitHub PRs (AIDev, Dec 2024 to Mar 2026); lane replays E5–E14 | [`research/studies/E_agent_prs_in_the_wild/`](research/studies/E_agent_prs_in_the_wild/) |
 | F. Customer-service agents | 18.7k τ²-bench leaderboard conversations, 27 systems | [`research/studies/F_customer_service/`](research/studies/F_customer_service/README.md) |
 
 The [`mainprise/`](mainprise/) prototype is this track's product. The market and investor landscape is in
 [`research/landscape/`](research/landscape/).
 
-### (b) Lean-checked verification of code changes: the co-founder's track
+### (b) Lean-checked verification of narrow code changes
 
 *Find a checkable condition under which Python operations are correct and provably minimal in an explicit cost model.*
 - **What it proves.** For a restricted Python sort/take subset, the pipeline reads real baseline and worktree source,
@@ -120,22 +126,23 @@ The [`mainprise/`](mainprise/) prototype is this track's product. The market and
   `sorted(posts, key=rank_key)[:k]`) is equivalent under a stated condition, and that every equivalent expression in a
   small sort/take grammar that returns a fresh list costs at least as much in an explicit unit-cost model (operation
   minimality). Correctness, optimality, workload coverage, measured runtime and unknowns are separate results.
-- **Trusted boundary.** In the co-founder's words: "Lean proves the theorem about the source-derived IR. The AST
+- **Trusted boundary.** In the guide's words: "Lean proves the theorem about the source-derived IR. The AST
   translator and its correspondence with Python's builtin sorting/slicing and abstract costs remain trusted;
   differential execution does not replace a formal Python-semantics proof." The cost model is "a trusted abstract
   interpretation of Python builtins, not a proved CPython cost semantics", and "A conditional certificate does not
   approve the unguarded patch."
-- **Demo commands** (Python 3.11+ and Lean 4.19.0, pinned in `lean-toolchain`):
+- **Demo commands** (Python 3.11+ and Lean 4.19.0, pinned in `lean-toolchain`; a "certificate" here is a Lean-checked
+  proof about a code transformation, not a statement about an approval lane):
   ```sh
   tq certify top-k
   tq certify sort-prefix
   tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py --function top_posts --require-optimality
-  python research/studies/change_verification/run_demo.py
-  python research/studies/operation_optimality/run_demo.py
+  python research/studies/change_verification/run_demo.py --lean "$(command -v lean)"
+  python research/studies/operation_optimality/run_demo.py --lean "$(command -v lean)"
   ```
-- **Status.** Research prototype. It has not been run on agent-written changes or production PRs, and it is not
-  summarised in RESULTS.md. The full guide, with the grammar, cost model, artifacts and exit codes, is
-  [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
+- **Status.** Research prototype, built by the co-founder. It has not been run on agent-written changes or production
+  PRs, it is not summarised in RESULTS.md, and the pitch documents do not draw on it. The full guide, with the grammar,
+  cost model, artifacts and exit codes, is [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
 
 ## Status and limits
 
@@ -148,8 +155,8 @@ The [`mainprise/`](mainprise/) prototype is this track's product. The market and
   ([audit](research/studies/D_deployed_agents/audits/harness_cue_verify.md)).
 - **Pending.** [E15][e15], whether comment-based failure labels track post-merge reverts and fix-forwards, is
   pre-registered and has not been run. Until it runs, every budget is in comment-label units. Against blind annotation
-  of 400 PRs by one AI annotator, without human adjudication, that label has precision 0.59 and recall 0.31 ([E14][e14]
-  X2). No label in this program has a human reference yet.
+  of 400 PRs by one AI annotator, without human adjudication, that label has precision 0.59 (0.52–0.67) and recall 0.31
+  (0.24–0.40) ([E14][e14] X2). No label in this program has a human reference yet.
 - **Replay, public data.** Lane results replay one public quarter, reused across many designs. Private repositories are
   absent. Study D is benchmark tasks, not a buyer's production. The approver lanes are stand-ins, not real approvers.
 - **No customer pilots, no revenue.** No organisation has run the prototype.
@@ -165,11 +172,11 @@ The [`mainprise/`](mainprise/) prototype is this track's product. The market and
 | `mainprise/` | The measurement prototype: holdout, label, estimates, ledger, Running Fix report, read-only fetcher |
 | `research/RESULTS.md` | All results, with intervals and limits |
 | `research/thesis/` | Current thesis, pitch memo, plan, claim ledger, audits; the selection process that led to them |
-| `research/studies/` | One folder per study: code, results JSON, pre-registrations, independent checks (`audits/`) |
+| [`research/studies/`](research/studies/README.md) | One folder per study: code, results JSON, pre-registrations, independent checks (`audits/`) |
 | `research/landscape/` | Market, funding, VC theses, competitors, compliance (notes 00–17) |
 | `research/paper/` | Paper draft (dated 9 Dec 2026; predates later corrections) |
-| `research/ideation/` | Round-1 proposals and adversarial audits under the old working name (historical) |
-| `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/` | Say-do measurement reference implementation (`python -m tq --help`) |
+| [`research/ideation/`](research/ideation/) | Round-1 proposals and adversarial audits under the old working name, Truth Quotient, which the repository started as (historical) |
+| `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/`, `tq/cli.py` | Say-do measurement reference implementation (`python -m tq --help`; the same command also runs the Lean track's `certify` and `verify-change`) |
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
@@ -181,7 +188,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. The market and
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,test]"
-python -m pytest -q                          # 91 passed, 6 skipped on 10 Dec 2026; the 6 need Lean
+python -m pytest -q                          # 91 passed, 6 skipped in a git clone on 10 Dec 2026; the 6 need Lean
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
 # re-derive every designation in the demo holdout from the committed lane PR list and revealed demo seeds

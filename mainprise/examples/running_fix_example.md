@@ -55,8 +55,8 @@ ASSUMPTION: the label's precision and recall, measured on another sample, apply 
 
 - From: research label units: a failure reported in review comments by any non-bot account (Study E's comment label).
 - Defect unit: reported defects of any kind, as judged by the research annotator.
-- Precision and recall were measured for Study E's comment-based failure-report label (a failure reported in review comments by any non-bot account; Study E fail_any): precision 0.59 (0.52 to 0.67), recall 0.31 (0.23 to 0.42), drawn jointly (correlation 0.30). Source: 400 closed agent PRs with human feedback (AIDev), stratified, annotated blind by one AI annotator without human adjudication; by agent the conversion ratio (precision / recall) runs from 1.3 to 3.5 (E14). Measured on closed PRs with human feedback; here it is applied to all lane PRs, 142 of which had no human feedback (an assumption).
-- Result: about **133.5 per 1,000 lane PRs** in reported defects of any kind, as judged by the research annotator (95% simulation interval 56.7 to 257.5), with the uncertainty in the rate, the precision and the recall carried through.
+- Precision and recall were measured for Study E's comment-based failure-report label (a failure reported in review comments by any non-bot account; Study E fail_any): precision 0.59 (0.52 to 0.67), recall 0.31 (0.24 to 0.40), drawn jointly (correlation 0.30). Source: 400 closed agent PRs with human feedback (AIDev), stratified, annotated blind by one AI annotator without human adjudication; by agent the conversion ratio (precision / recall) runs from 1.3 to 3.5 (E14). Measured on closed PRs with human feedback; here it is applied to all lane PRs, 142 of which had no human feedback (an assumption).
+- Result: about **133.5 per 1,000 lane PRs** in reported defects of any kind, as judged by the research annotator (95% simulation interval 57.7 to 253.3), with the uncertainty in the rate, the precision and the recall carried through.
 
 ## Lane vs reviewed control
 
@@ -109,7 +109,7 @@ _AI reviewer list is configurable; defaults are common review bots, given as exa
 ## Label quality
 
 - Mainprise's metadata label (30-day revert, fix-forward; red main not computed here; no main-branch commits supplied, so reverts pushed straight to main are not seen) has not been validated on its own. It misses any failure nobody reverted or fixed within 30 days, and any fix that does not reference the PR. Rates in label units are not defect rates.
-- The closest measured label is a different one: Study E's comment-based failure-report label (a failure reported in review comments by any non-bot account; Study E fail_any). Against 400 closed agent PRs with human feedback, annotated blind by one AI annotator without human adjudication, it had precision 0.59 (0.52 to 0.67) and recall 0.31 (0.23 to 0.42): roughly 4 in 10 of its flags were not defects, and about 7 in 10 defects were never flagged. By agent, the conversion ratio (precision / recall) ran from 1.3 to 3.5. Those figures describe that comment label, not this one.
+- The closest measured label is a different one: Study E's comment-based failure-report label (a failure reported in review comments by any non-bot account; Study E fail_any). Against 400 closed agent PRs with human feedback, annotated blind by one AI annotator without human adjudication, it had precision 0.59 (0.52 to 0.67) and recall 0.31 (0.24 to 0.40): roughly 4 in 10 of its flags were not defects, and about 7 in 10 defects were never flagged. By agent, the conversion ratio (precision / recall) ran from 1.3 to 3.5. Those figures describe that comment label, not this one.
 
 ## Drift
 

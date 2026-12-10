@@ -457,3 +457,7 @@ repository root with `nice -n 10 python`. Each takes seconds to a minute.
 The builder's run is `research/studies/D_deployed_agents/judge_ranking.py --final`. It needs the answer key at
 `$JUDGE9_KEY` (md5 `16bb1dd2d99987141d1467be90b13735`). If the key is lost, running `make_judge_cases.py` with
 `JUDGE9_KEY` set regenerates it deterministically, together with the same case files and batches.
+
+Added on 2026-12-10, after this check: the default key and dry-run paths in `judge_ranking.py` and
+`make_judge_cases.py` were later changed to the repository's `$TQ_SCRATCH` default, and nothing else. The md5s above
+are of the files as run (commit 8312f07); see the last entry of `../D9_PROTOCOL_NOTE.md`.

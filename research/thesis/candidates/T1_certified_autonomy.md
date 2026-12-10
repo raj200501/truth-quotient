@@ -128,7 +128,8 @@ compounding asset, and it does not exist yet.
 ## 8. What the VCs' portfolios are not doing
 - **Evals and judges:** Lightspeed (Judgment Labs, Raindrop, Arena, Patronus); a16z (Arena, Braintrust, Preference
   Model); Felicis and Khosla (Arena); Greylock, ICONIQ, Elad Gil (Braintrust); Benchmark, Sequoia, Amplify (LangChain);
-  YC (Raindrop, Laminar, HUD). They grade outputs by reading, which D8 shows weakens.
+  YC (Raindrop, Laminar, HUD). They grade outputs by reading, which D8 shows weakens. [Superseded: D8 used one reviewer model family
+  on benchmark tasks and tested no vendor's product; D9 did not find this pattern at the system level (RESULTS.md D9).]
 - **Data and environments:** Kleiner (Applied Compute), Felicis and General Catalyst (Mercor), Radical and Founders Fund
   (Prime Intellect), Index and Accel (Scale). They train agents, not gate them.
 - **Safety and assurance:** Menlo (Goodfire), NFDG (AIUC: quarterly vendor audits, no production telemetry).

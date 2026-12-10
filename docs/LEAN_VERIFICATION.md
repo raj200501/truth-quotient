@@ -1,4 +1,8 @@
-# Full guide to the Lean-checked verification track (moved verbatim from the repository README; only relative link paths were adjusted for this folder)
+# Lean-checked verification track
+
+*Full guide, moved verbatim from the repository README on 10 Dec 2026; only relative link paths were adjusted for this
+folder. "Earlier agent-report research remains below" referred to that README; that research is now summarised in
+[the README](../README.md) and [research/RESULTS.md](../research/RESULTS.md).*
 
 ### Lean-checked verification of code changes
 

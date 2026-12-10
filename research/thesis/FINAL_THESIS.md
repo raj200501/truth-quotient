@@ -3,21 +3,23 @@
 *10 December 2026. Each number carries its unit and source: a section of [`research/RESULTS.md`](../RESULTS.md), an ID
 in [`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md) (such as L-E10-2), a [landscape note](../landscape/) or
 [`ECONOMICS.md`](ECONOMICS.md). RESULTS.md and the audits it cites govern. Public data only; no customer pilots, no
-revenue. Study E results are exploratory replays in which a "failure" is one a human reported in review. No post-merge
-outcome has been measured (E15 is pre-registered, not run). The red-team seats and judging memos cited here are
-internal role-play exercises, not interviews with buyers or investors.*
+revenue. Study E's lane results are exploratory replays (RESULTS.md marks E7, E7b and E9 pre-registered); in all of
+Study E a "failure" is one a human reported in review. No post-merge outcome has been measured (E15 is pre-registered,
+not run). The red-team seats and judging memos cited here are internal role-play exercises, not interviews with buyers
+or investors.*
 
 ## 1. The thesis in three sentences
 
-1. Companies now let AI approve agent-written pull requests (PRs); at least six that published figures let AI approve
-   19% to over 60% of their PRs without a human. In searches of 9–10 Dec 2026 we found no approver vendor that
-   publishes a post-merge escape rate, and no product that measures these lanes with a random holdout (note 15 §1, §4,
-   §5).
+1. Companies now let AI approve agent-written pull requests (PRs); at least six that published figures (one post now
+   offline) let AI approve 19% to over 60% of their PRs or merges without a human. In searches of 9–10 Dec 2026 we
+   found no approver vendor that publishes a post-merge escape rate for its own approvals, and no product that measures
+   these lanes with a random holdout run by someone other than the lane owner (note 15 §1, §4, §5).
 2. Mainprise sends a verifiable random share of a buyer's existing lane to human audit and reports escapes per 1,000
-   lane PRs as estimates with intervals in stated units, never certificates. In replay of a random lane, escapes
-   estimated from the still-reviewed PRs matched realized escapes, pooled over 32 organisations (49.3 vs 49.7, label
-   units; L-E14-10); but no large organisation could show, with a holdout of 10% or less, that a stand-in approver lane
-   of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs (0 of 32; L-E14-2).
+   lane PRs as estimates with intervals in stated units, never certificates. In an exploratory replay of a random lane
+   with live accounting (E14 X5(b)), escapes estimated from the still-reviewed PRs matched realized escapes, pooled
+   over 32 organisations (49.3 vs 49.7, label units; L-E14-10); but no large organisation could show, with a holdout of
+   10% or less, that a stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs in
+   label units (0 of 32; L-E14-2).
 3. The same randomizer could then run neutral, outcome-graded trials of agent products for the owner of agent spend.
    That case rests on production, where no hidden tests exist (on benchmark tasks, agents' own receipts and claims
    mis-ranked them; L-E13-5, L-E13-6), and on independence as a design property, not on AI judges failing, which D9
@@ -39,19 +41,21 @@ rate for its own approvals (searches of 9–10 Dec 2026; absence from public pag
 one fintech, 71 of 263 gated merges (27%) rested on an approval an agent cast through a human's account (note 15 §6).
 
 Measuring a lane without bias needs randomization. The approver picks its lane, so lane and reviewed PRs differ, and
-nobody reviews lane PRs, so pre-merge proxies miss their escapes. In replay, stand-in approval lanes of 20% of PRs let
-through 10–16 escapes per 1,000 of the organisation's agent PRs when the lane's failure rate is taken among its PRs
-with human feedback, the registered unit, or 4–8 when it is taken over all lane PRs, against strict budgets of 2.5–5
-per 1,000 agent PRs (L-E14-3). Per lane PR, the unit Mainprise reports, they failed at about 22–46 per 1,000, or
-54–89 per 1,000 lane PRs with feedback (median over organisations; E14 X1's
-[`redteam_checks.json`](../studies/E_agent_prs_in_the_wild/results/redteam_checks.json)). These are stand-ins ranked
-by signals known before review, not any vendor's approver, and the label is a review comment.
+nobody reviews lane PRs, so pre-merge proxies miss their escapes. In replay (exploratory), stand-in approval lanes of
+20% of PRs let through 10–16 escapes per 1,000 of the organisation's agent PRs in label units when the lane's failure
+rate is taken among its PRs with human feedback, the registered unit, or 4–8 when it is taken over all lane PRs (one
+stand-in, at 4.0, is then under 5), against strict budgets of 2.5–5 per 1,000 agent PRs (L-E14-3). Per lane PR, the
+unit Mainprise reports, they failed at about 22–46 per 1,000, or 54–89 per 1,000 lane PRs with feedback (median over
+organisations; E14 X1's [`redteam_checks.json`](../studies/E_agent_prs_in_the_wild/results/redteam_checks.json)). The
+top of each range is a random lane kept for reference; the others are stand-ins ranked by signals known before review,
+not any vendor's approver, and the label is a review comment.
 
 ## 3. What we found: the evidence ladder
 
 **1. Self-reports** (Study D: 52 publicly available coding-agent configurations, 30 models in 6 harnesses, run on one
-public benchmark of 221 fresh 2026 tasks with hidden tests; 27,348 runs. Rungs 1, 2 and 6 and the D5 and D8 parts of
-rung 3 rest on this one dataset; D9 uses its Python cohort. None of it is a buyer's production.)
+public benchmark of 221 fresh 2026 tasks with hidden tests; 27,348 runs. Rungs 1 (except its 145k-PR figure, from
+Study E), 2 and 6 and the D5 and D8 parts of rung 3 rest on this one dataset; D9 uses its Python cohort. None of it
+is a buyer's production.)
 - A confident "done" predicted hidden tests at chance: within-task AUC 0.50 (L-D-1). With "done", a tests-pass claim
   and green own tests, hidden tests still failed in 44.6% of 7,809 runs (L-D-3).
 - A system's record predicts later outcomes (AUC 0.64–0.77) better than its words (0.53–0.60; L-D-8). In 145k agent
@@ -59,9 +63,10 @@ rung 3 rest on this one dataset; D9 uses its Python cohort. None of it is a buye
   regex label (base 10.3%; +2.1 on the most precise label, +0.2 to +0.5 on third-party reports; L-E1-1).
 
 **2. Receipts.** In bake-offs of 25–100 fresh tasks, picking the better of two systems by their own test receipts was
-wrong in 49–50% of comparisons (47% even when the two were at least 10 points apart); hidden tests were wrong in 15–19%
-(L-E13-5). Completion claims
-were wrong about 4 times in 10 (L-E13-6). Limit: benchmark tasks, not a buyer's repositories.
+wrong in 49–50% of comparisons (49% at 50 tasks even when the two were at least 10 points apart, against 11% for hidden
+tests); hidden tests were wrong in 15–19% (L-E13-5; E13 was pre-registered on data used before, so it is
+exploratory). Completion claims were wrong about 4 times in 10 (L-E13-6). Limit: benchmark tasks, not a buyer's
+repositories.
 
 **3. AI review.**
 - A frontier AI reviewer, blind to outcomes, reached AUC 0.71–0.74 on fresh tasks and passed 28–30% of failed
@@ -70,7 +75,7 @@ were wrong about 4 times in 10 (L-E13-6). Limit: benchmark tasks, not a buyer's 
   weak agent's failure on the same task (0.41 vs 0.34, p<0.001; L-D8-1). It was also fooled by 40% vs 29% of those
   failures (exact p=0.008; L-D8-2), a fragile result (see limits).
 - In public PRs, an AI reviewer's silence before any human spoke lowered the failure-report rate only from 6.89% to
-  6.40% (L-E9-3).
+  6.40% (−0.49 points [−0.84, −0.12]; observational, computed by E9's independent check; L-E9-3).
 - Limits: one reviewer model family, one prompt; without that family's systems, H1 held but the fooled gap (43% vs
   33%) had p=0.055. Stronger agents' failures may be nearer misses. The reviewer could tell the harness: its text sat
   in 119 of 200 D5 and 319 of 457 D8 case files, and in D8 it tracks tier (all weak-tier systems are swelike-family)
@@ -84,7 +89,8 @@ were wrong about 4 times in 10 (L-E13-6). Limit: benchmark tasks, not a buyer's 
 **4. Outcome records** (Study E). Pooled across deployments, a deployment's record predicted human-reported failures
 at AUC 0.72, against 0.61 for the PR's claims, but 0.52 within one repository (L-E2-1); inside one organisation the
 riskiest 20% by record held 1.33x random [1.21, 1.42], about 1.25x for the typical large owner (owners with at least 2
-deployments and 5 failures in the evaluation half of a random split; L-E7b-3). Records route a little; they do not measure a lane.
+deployments and 5 failures in the evaluation half of a random split; pre-registered; L-E7b-3). Records route a little;
+they do not measure a lane.
 
 **5. Randomized lanes** (E10, E14; replay of one public quarter).
 - A random fast lane sized by each organisation's still-reviewed PRs opened in all 32 large organisations: 6.35% of
@@ -95,10 +101,10 @@ deployments and 5 failures in the evaluation half of a random split; L-E7b-3). R
   recall measured against one AI annotator's blind labels of 400 PRs apply to lane PRs, its pooled 1.70 escapes per
   1,000 agent PRs in label units are about 2.3 (bugs and failing tests) to 3.3 (any reported defect) per 1,000 in
   defect units, against a budget of 2.5 (L-E14-5).
-- Escapes estimated from the still-reviewed PRs matched realized escapes, pooled over 32 organisations (49.3 vs 49.7,
-  label units; L-E14-10). Randomization makes such an estimate unbiased by design; the replay checks the
-  implementation, not any one organisation. The lagged bound was beaten by the next two weeks in 59 of 303
-  organisation-periods (19.5%; L-E14-9).
+- In a live-accounting version of the lane (E14 X5(b)), escapes estimated from the still-reviewed PRs matched realized
+  escapes, pooled over 32 organisations (49.3 vs 49.7, label units; L-E14-10). Randomization makes such an estimate
+  unbiased by design; the replay checks the implementation, not any one organisation. The lagged bound was beaten by
+  the next two weeks in 59 of 303 organisation-periods (19.5%; L-E14-9).
 - Limit: this lane ignored any approver (L-E10-5); real approver lanes are selected. A holdout of an approver's lane
   has not been run on any organisation's outcomes; the prototype's demo (§4) is a replay.
 
@@ -123,8 +129,8 @@ deployments and 5 failures in the evaluation half of a random split; L-E7b-3). R
   another run of the same task, against the registered batch rule; no effect was detectable. Scope: 14 python-cohort
   systems, 110 tasks with hidden tests, one reviewer model family, one prompt.
 
-**Across the ladder.** Study E's label is a non-author review comment: precision 0.59 and recall 0.31 against blind
-annotation of 400 PRs by one AI annotator, without human adjudication (L-E14-4). No label in this program has a human
+**Across the ladder.** Study E's label is a non-author review comment: precision 0.59 (0.52–0.67) and recall 0.31
+(0.24–0.40) against blind annotation of 400 PRs by one AI annotator, without human adjudication (L-E14-4). No label in this program has a human
 reference yet; the pilot's 200-PR check (K5) would be the first. E15 will test the comment label against reverts and
 fix-forwards. Lane results replay one public quarter reused across 40+ designs (red team attack 11). Private
 repositories are absent.
@@ -136,8 +142,8 @@ cut the ground-truth labels needed by more than half (Dorner et al.; note 17). E
 work: after RLHF, time-limited human evaluators' false-positive rate on wrong APPS programs rose from 29.6% to 47.9%
 (Wen et al., 2024; note 17). The sampling and sequential statistics are classical (§7). New as far as our searches
 found (notes 05 and 17; searches cannot prove absence): a ground-truthed census of completion claims across 52 systems
-(D1), and a capability-stratified test of a blind AI reviewer on natural coding-agent failures (D8; we found no prior
-test). We did not search for prior work on ranking agents by receipts, claims and an AI judge (E13, D9), or on the
+(D1), and a capability-stratified test of an outcome-blind AI reviewer on natural coding-agent failures (D8; we found no
+prior test). We did not search for prior work on ranking agents by receipts, claims and an AI judge (E13, D9), or on the
 track-record bias E7b corrects (the ranking analogue of Nickell bias, a known econometric bias), so we claim no novelty
 for them.
 
@@ -249,7 +255,7 @@ agent-spend owner willing to randomize dispatch, wedge B stays a story (NEXT_EXP
 | AI code review, gating | GitHub Copilot, Dash0 (Balderton), CodeRabbit (Atomico), Greptile (Menlo), Qodo (Qumra), MergeShield | Sell the approval; report pre-merge proxies | Each grades its own approvals. In one dataset, mostly from 2024–25, 208,145 of 248,641 AI-reviewed agent PRs were reviewed by the product that wrote them, which its authors say may be an integrated workflow (note 15). Our own test found no evidence that same-vendor review is softer and cannot see gaps under about 10 points (L-E9-7) |
 | Engineering analytics | Jellyfish, Swarmia, Faros, LinearB, DX (Atlassian) | Mostly buyer-paid; measure AI-only review, reverts, rework and incidents, mostly at company level (note 15 §2–3) | Do not randomize or hold out approvals. A holdout would be a feature for them, paid by the same buyer. DX belongs to Atlassian, which sells a coding agent |
 | In-house designs | PagerDuty (planned), Rootly (proposed), Rewind | PagerDuty and Rootly design sampled audits of their own AI-approved changes; Rewind reviews revert rates quarterly and reads a sample of bot comments for drift (note 15 §4–5) | A demand signal and a build-it-ourselves risk; run by the lane owner |
-| Experiments and agent routing (wedge B) | Faros Time Machine, LaunchDarkly AgentControl, Statsig (OpenAI), GitHub Agent HQ | AI-graded replay of merged work (Faros); production experiments across models and prompts (LaunchDarkly); experimentation (Statsig); one issue sent to several agents (Agent HQ) (note 15 §3; candidates/T5 §7) | Randomized dispatch of coding-agent tasks, graded by post-merge outcomes, by a party that sells no agent. Agent HQ could randomize, but GitHub sells Copilot |
+| Experiments and agent routing (wedge B) | Faros Time Machine, LaunchDarkly AgentControl, Statsig (OpenAI), GitHub Agent HQ | AI-graded replay of merged work (Faros); runtime configuration and evaluation of agents' prompts and models in production (LaunchDarkly); experimentation (Statsig); one task sent to several agents to compare (Agent HQ) (Faros, LaunchDarkly and Agent HQ: note 15 §3; Statsig: note 02) | Randomized dispatch of coding-agent tasks, graded by post-merge outcomes, by a party that sells no agent. Agent HQ could randomize, but GitHub sells Copilot |
 
 **The gap.** In searches of 9–10 Dec 2026 we found no product that runs a randomized holdout of AI-approved PRs graded
 by post-merge outcomes, run by a party other than the lane owner. PagerDuty and Rootly have designed sampled audits
@@ -285,8 +291,9 @@ sequences (Robbins, 1970; Howard et al., 2021) and CUSUM. GitHub could build thi
 weeks, a buyer for about $16k (estimates of role-played seats in our internal red team, attack 7). We publish the rule.
 
 **No network effect.** Inside one organisation a network-selected lane did no better than a random lane of the same
-size (2.10 vs 2.22 escapes per 1,000 PRs; L-E8-5), a network drift guard no better than shrinking every lane (1.49 vs
-1.51; L-E12-3), and budget-breaking drifts were local (L-E12-4).
+size (2.10 vs 2.22 escapes per 1,000 PRs, label units, exploratory replay; L-E8-5), a network drift guard no better
+than shrinking every lane (1.49 vs 1.51 escapes per 1,000 PRs, label units; L-E12-3), and budget-breaking drifts were
+local (L-E12-4).
 
 **What compounds, and who owns it.**
 - The buyer's own randomized record. A quarter not held out cannot be backfilled: the random designations and the
@@ -357,7 +364,7 @@ Kill criteria (status 10 Dec 2026):
 - K3 (29 Jan 2027, open): under 5 of 20 run an AI approver on 5,000+ agent PRs a quarter.
 - K4 (12 Feb 2027, open): under 2 of 5 SOC 2 firms value independent re-review, or 3 of 5 accept a vendor holdout:
   drop the independent tier.
-- K5 (12 Mar 2027, open): on 200 pilot PRs judged blind by the buyer's engineers, the metadata (revert and
+- K5 (8 Mar 2027, open): on 200 pilot PRs judged blind by the buyer's engineers, the metadata (revert and
   fix-forward) label's precision is under 70% or its recall under 0.31: reports use audit units only
   (NEXT_EXPERIMENTS §2.7). This would be the program's first human reference for any label; the 0.31 threshold is the
   comment label's recall against one AI annotator (L-E14-4). E15 informs the unit before pilots start.

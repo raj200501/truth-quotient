@@ -235,8 +235,8 @@ def test_defect_units_and_comparisons():
     assert d["source"] == V["source"] and d["unit"] == V["unit"]
     # F04: the Beta margins reproduce the source intervals (unrounded, skewed), not a symmetric approximation
     a, b = estimate.beta_from_quantiles(*V["recall"][1:])
-    assert beta_dist.ppf(0.025, a, b) == pytest.approx(0.2275, abs=1e-5)
-    assert beta_dist.ppf(0.975, a, b) == pytest.approx(0.4211, abs=1e-5)
+    assert beta_dist.ppf(0.025, a, b) == pytest.approx(0.2384, abs=1e-5)
+    assert beta_dist.ppf(0.975, a, b) == pytest.approx(0.4009, abs=1e-5)
     # joint draws: positive correlation between precision and recall narrows the ratio's interval
     d0 = estimate.defect_units(17, 10000, V["precision"], V["recall"], rho=0.0)
     assert (d["hi"] - d["lo"]) < (d0["hi"] - d0["lo"])

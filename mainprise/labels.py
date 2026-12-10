@@ -24,7 +24,7 @@ Labels for PRs merged less than `window_days` before `as_of` are incomplete (`la
 Noise: this metadata label has NOT been validated. The closest measured label is a different one: Study E's
 comment-based failure-report label (a failure reported in review comments by any non-bot account). Against 400 closed
 agent PRs with human feedback, annotated by one AI annotator without human adjudication, it had precision 0.59
-(0.52-0.67) and recall 0.31 (0.23-0.42); by agent the conversion ratio (precision / recall) ran from 1.3 to 3.5 (E14). Those
+(0.52-0.67) and recall 0.31 (0.24-0.40); by agent the conversion ratio (precision / recall) ran from 1.3 to 3.5 (E14). Those
 figures describe that comment label only. Expect the metadata label to miss failures nobody reverted or fixed within
 the window, and fixes that do not reference the PR.
 """
@@ -36,15 +36,16 @@ from collections import defaultdict
 from ._util import DAY, iso, pr_key, to_ts
 
 WINDOW_DAYS = 30
-# Validation of Study E's comment-based failure-report label (NOT of this module's metadata label), from
-# research/studies/E_agent_prs_in_the_wild/results/annotation_validation.json, key human_failure_report: point and
-# 95% bootstrap interval. RHO is the normal-score correlation of precision and recall across a joint bootstrap of the
-# same 400 annotated PRs (they share the true positives).
+# Validation of Study E's comment-based failure-report label (NOT of this module's metadata label), as RESULTS.md E14
+# X2 reports it: research/studies/E_agent_prs_in_the_wild/results/redteam_checks.json, key X2.precision_recall.fail,
+# point and 95% stratified-bootstrap interval (the same points as annotation_validation.json, whose plain bootstrap
+# gives a slightly wider recall interval). RHO is the normal-score correlation of precision and recall across a joint
+# bootstrap of the same 400 annotated PRs (they share the true positives).
 STUDY_E_COMMENT_LABEL = {
     "name": "Study E's comment-based failure-report label (a failure reported in review comments by any non-bot "
             "account; Study E fail_any)",
-    "precision": (0.5932, 0.5157, 0.6711),
-    "recall": (0.3053, 0.2275, 0.4211),
+    "precision": (0.5932, 0.5177, 0.6663),
+    "recall": (0.3053, 0.2384, 0.4009),
     "rho": 0.30,
     "unit": "reported defects of any kind, as judged by the research annotator",
     "source": ("400 closed agent PRs with human feedback (AIDev), stratified, annotated blind by one AI annotator "
