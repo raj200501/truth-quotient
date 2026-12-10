@@ -61,7 +61,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    - **Offline (E5).** The 20% of agent PRs with the best records fail 4.2% of the time, against 9.9% overall (3.4% vs
      7.9% on the most precise label).
      - A repository's own record picks the same lane. Within a repository, lane PRs fail 1.25 points less often than
-       the repository's other PRs (E7b); most of the lane's gap lies between repositories.
+       the repository's other PRs (E7b), though not significantly on third-party reports. Most of the lane's gap lies
+       between repositories.
      - A multi-repository "fleet" owner gets a lane 17–30% safer than its own base, by choosing among its
        repositories.
      - Lanes built on the agent's own claims are worse than random.
@@ -75,8 +76,10 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      lane stayed open all quarter and ran at 1.65 escapes per 1,000 PRs against a budget of 2.5. It fast-tracked 11% of
      PRs (8–9% in steady state), at an audit cost of 2.8% of PRs.
      - Probation held the budget. Without it the lane broke the budget in 3 of 7 periods. In replay a threshold
-       frozen on Jan 1 also held while audits kept each deployment's record current; in a calibrated simulation it
-       did not. The simulation's world was easier than the data, so it does not show the controller holds under drift.
+       frozen on Jan 1 also held while audits kept each deployment's record current. In a calibrated simulation it did
+       not (exploratory), because re-certifying shrank the start-up lane, with or without drift. The simulation does
+       not show the controller holds under drift: its world was easier than the data, and its registered drifts left
+       two-thirds of the budget unused.
      - This is one quarter, already studied, in replay. A live pilot is the real test.
    - **Inside one organisation, the buyer's unit, neither version held the organisation's own budget (E8,
      exploratory).** Run on one organisation's PRs alone, the controller almost never opened. Its exact certificate
@@ -88,8 +91,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      reviewed PRs are the lane's control group, so their failure rate bounds the lane's. Every one of the 32 large
      organisations got a lane: 6.4% of PRs pooled, 3.5% for the median organisation, at 1.70 escapes per 1,000. It
      stayed within budget in expectation in 30 of 32 organisations, against 22 for the network lane. The two misses
-     were sudden drift that the 7-day guard did not catch. The budget is in label units: in defect units the 1.70 is
-     about 2.3 (bugs and failing tests) to 3.3 (any reported defect) per 1,000 (E14).
+     were sudden drift that the 7-day guard did not catch. The budget is in label units. If the annotated sample's
+     precision and recall apply to lane PRs, the 1.70 is about 2.3 (bugs and failing tests) to 3.3 (any reported
+     defect) per 1,000 in defect units (E14).
    - **Steering that lane with signals known before review did not buy coverage (E11, exploratory).** Splitting each
      organisation's lane by size, file kind, AI-reviewer silence, deployment record or product lowered coverage in
      every case. The best signal on dev lost 6.9% on test. Each smaller group is certified on fewer PRs, and the
@@ -99,19 +103,22 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      the same agent product did not predict an organisation's next failures. A network guard bought nothing beyond
      shrinking the lane by the same amount. The drifts that broke E10's budget were local. A faster local guard
      (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
-   - **The AI-approval lanes buyers already run cannot be certified (E14, exploratory).** At 20% of PRs, no
-     organisation could certify a stand-in approver lane at a budget of 5 with a holdout of 10% or less. Such lanes let
-     through 10–16 failures per 1,000 PRs, 22–32 at 40%. The strict lane breaks even only if an escaped defect costs
-     less than about $500–1,000, close to a buyer's estimate of $870.
+   - **Stand-in versions of the AI-approval lanes buyers already run could not be certified (E14, exploratory).** At
+     20% of PRs, no organisation could certify a stand-in approver lane at a budget of 5 with a holdout of 10% or
+     less. The stand-ins let through 10–16 failures per 1,000 lane PRs with human feedback (4–8 per 1,000 lane PRs),
+     and 22–32 at 40%. They are not real approvers. The strict lane breaks even only if an escaped defect costs less
+     than about $500–1,000, close to a buyer's estimate of $870.
 
 9. **Choosing between agents: outcomes can rank them, self-reports cannot (E13, pre-registered, exploratory).**
    - In Study D bake-offs of 25–100 tasks, picking the better of two systems by their own test receipts was wrong about
-     half the time, even when they were 10 points apart. Hidden tests were wrong 15–19% of the time. Picking by
-     completion claims was wrong about 4 times in 10, and bigger bake-offs did not help either proxy.
-   - In all six public organisations that run two agent products at scale, the products' merge rates differ by at
-     least 4 points inside the same repositories. Their failure-report gaps vanish without operators' own comments.
-     The products are not randomly assigned, so these are not causal agent effects. A quarter of PRs detects about a
-     5-point gap.
+     half the time, even when they were 10 points apart. Hidden tests were wrong 15–19% of the time. Among systems that
+     write reports, picking by completion claims was wrong about 4 times in 10, against 2–3 in 10 for hidden tests on
+     the same pairs. Bigger bake-offs did not help either proxy.
+   - In all six AIDev organisations that ran two agent products at scale in Q1 2026, the products' merge rates differ
+     by at least 4 points inside the same repositories. Failure reports differ in only 2 of the 6, and both gaps
+     vanish without operators' own comments. The products are not randomly assigned, so these are not causal agent
+     effects. At these six owners' volumes, a quarter-long trial detects about a 5-point gap in merge rate. That
+     assumes each owner splits all its agent PRs 50/50 between the two products.
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -415,8 +422,10 @@ failures caught in the riskiest 20% of PRs:
   computed, sat on nulls of 0.86x and 0.78x. Across organisations E7b gives 2.11x [1.88, 2.34], so the 2.2x stands.
 - **The PR description looks better inside an owner, but it is not.** Ranking by the PR description catches 29% / 32%
   / 23% within an owner. Its edge comes from review volume: long descriptions draw more comments, and so more chances
-  of a flagged one. Per unit of review, neither the description nor the record enriches failures. Within strata of
-  equal comment counts, the record ranks slightly better.
+  of a flagged one. Per unit of review, neither the description nor the record enriches failures: no per-comment
+  ratio's interval excludes 1. Within strata of equal comment counts, the record ranks slightly better. These
+  within-owner comparisons use online records, which E7b found biased against the record, and they were not
+  re-estimated.
 
 ### E4. Where outcome rates live, how fast they are learned, whether a new repo starts warm (`local_reliability.py`; audit `audits/E4_skeptic.md`)
 Same data and leakage rules as E2: 332k closed PRs, 28k deployments, 22k repos and 16k owners (orgs or user accounts).
@@ -544,9 +553,10 @@ Every record is rebuilt on the label it is scored on. Random comparators are exp
     same online records and was not re-estimated.
   - Half of the lane comes from 78 repositories, an effective number of 128.
 - **For a single customer, the gain is choosing where to allow auto-merge.**
-  - **Typical owners gain nothing.** An owner with two or more deployments that builds a lane from its own PRs gets no
-    safer lane than its own base. The ratios are 1.05 / 0.99 / 0.97 on the three labels (online records; not
-    re-estimated in E7b).
+  - **On the original online records, typical owners showed no gain.** An owner with two or more deployments that built
+    a lane from its own PRs got no safer lane than its own base. The ratios were 1.05 / 0.99 / 0.97 on the three
+    labels. E7b found that within-unit figures on these records lean toward chance or against the record. This one was
+    not re-estimated, so it is not evidence that typical owners gain nothing.
   - **"Fleet" owners gain 17–30%.** These are 245 owners with two or more agent products and five or more
     repositories. Their lanes run 17–30% below their own base (0.83 / 0.75 / 0.70).
   - **That gain comes from choosing among their repositories.** Against each lane PR's own repository, the lane is
@@ -571,7 +581,9 @@ Limits:
 Implication: an outcome record can set a fast lane, but what it identifies is a low-failure environment. That means
 repositories whose agent PRs rarely draw failure reports, because of the code or because of the reviewers.
 - This helps a multi-repository organisation decide where auto-merge can run.
-- It does not show that the record picks safer agents or safer PRs.
+- It does not show that the record picks safer agents. Within a repository it picks slightly safer PRs: 1.25pp less
+  failure than the repository's other PRs, and 0.92pp less on fail_other [−1.70, −0.22] (E7b). On third-party
+  reports the difference is −0.59pp [−1.26, +0.05], not significant. Most of the gap lies between repositories.
 - Product leaderboards perform like a coin flip here, and agent self-reports are worse.
 - E6 and E6b test what happens when the lane runs live.
 
@@ -708,7 +720,9 @@ The base failure rate was 4.8% per PR. The audits cost 2.8% of all PRs, 1.7 poin
   - A threshold frozen on Jan 1 still holds (2.19, one period over), as long as random audits and probation keep
     updating each deployment's record.
   - Re-certifying every two weeks buys margin (2.19 to 1.65 per 1,000) at a cost in coverage (14.4% to 11.2%).
-  - In the simulation below, a frozen threshold did not hold: it was over budget in 19–31% of the first seven periods.
+  - In the simulation below (exploratory, 60 worlds), a frozen threshold did not hold: it was over budget in 19–31% of
+    the first seven periods. Re-certification helped there by shrinking the start-up lane once the lane's own audited
+    PRs reached the window. That happens with no drift too, so it does not show that re-certification tracks drift.
 - **What the loop does is earned, revocable autonomy per deployment.**
   - A new deployment is audited heavily until it has a record.
   - Random audits keep every deployment's record current, so a deployment that starts failing leaves the lane.
@@ -733,9 +747,11 @@ The base failure rate was 4.8% per PR. The audits cost 2.8% of all PRs, 1.7 poin
     escapes), half or more of them in the first two periods. Its long-run escapes were 0.97–1.04 per 1,000, and no
     run's long-run average exceeded the budget.
   - It covered 11.1–12.8% of PRs, audited PRs included, and skipped review on 8.7–10.1%. Its lane was closed at
-    3.4–5.3% of checkpoints, but 27–43% of runs closed at least once.
-  - Without probation it was over budget in 14–17% of periods, two-thirds of them in the first two. Probation explains
-    nearly all of the selected design's advantage; the product guard adds under one point.
+    3.4–5.3% of checkpoints, but 27–43% of runs closed at least once and 1.3–4.7% closed at 3 or more checkpoints in
+    a row.
+  - With neither probation nor the product guard, the lane was over budget in 14–17% of periods, two-thirds of them in
+    the first two. Probation explains nearly all of the selected design's advantage over that design; the product guard
+    adds under one point.
   - E6's controller was closed at 65% of checkpoints even in the stationary world, nearly always with its own lane PRs
     in the window. Its lock-out is structural.
   - Re-certifying every 14 days held the budget where a threshold frozen at the start did not (exploratory). It did so
@@ -798,8 +814,8 @@ the ranking analogue of the fixed-effects bias with lagged outcomes (Nickell bia
 
 ### E7b. The within-unit figures without the online-record bias (pre-registered; `within_unit_bias.py`; pre-registration `E7b_PREREG.md`; independent check `audits/within_unit_bias_verify.md`)
 E7's check found that within-unit comparisons built on online records are biased by construction. A failing PR and a
-clean PR from the same repository often carry each other's outcomes in their records. E7b re-estimates the earlier
-within-unit figures (E2, E3, E5) with three designs that remove the bias:
+clean PR from the same repository form a pair. In such pairs, one PR's record often already holds the other's outcome.
+E7b re-estimates the earlier within-unit figures (E2, E3, E5) with three designs that remove the bias:
 - a split sample: records built from one random half of PRs and evaluated on the other half, three seeds;
 - frozen records;
 - leaving each pair's partner out of the records.
@@ -809,8 +825,9 @@ Each design was calibrated on labels shuffled inside the unit. The reading rule 
   within-organisation capture below 1.4x.
 - The 2.2x headline stands if it moves by less than 0.2x.
 
-An independent split-sample engine, written before reading the builder's code, reproduces every value. On 20 other
-random splits it gives the same picture.
+An independent split-sample engine, written before reading the builder's code, reproduces the registered values and
+every split-sample value. Its nulls for the registered design come close (0.478 and 0.87x). It did not rerun the 0.78x
+and +2.45pp nulls or the leave-partner-out values. On 20 other random splits it gives the same picture.
 
 | Original label | As first computed | Null of that computation | Without the bias (split sample, mean of 3 seeds) |
 |---|---|---|---|
@@ -823,7 +840,8 @@ random splits it gives the same picture.
 
 - **The first within-unit figures were biased.** With labels shuffled inside the unit, those computations average 0.477
   AUC, 0.86x and 0.78x capture, and +2.45pp, not 0.5, 1.0x and 0. The split-sample, frozen and leave-partner-out
-  designs pass that check on every metric and label.
+  designs pass that check, with one exception. One seed's lane figure was flagged (−0.21pp). The independent check
+  traced that flag to replicate noise.
 - **What a record captures is still mostly the environment (the registered reading holds).**
   - Inside one repository the record ranks PRs barely above chance (0.52).
   - Inside one organisation it finds 1.33x random, about 1.25x for the typical owner. That is below the 1.4x threshold
@@ -1172,7 +1190,7 @@ randomized trial inside the buyer, graded by outcomes. E13 tests its two premise
 - **Part A (AIDev):** inside organisations that run two agent products, do the products differ by enough for a trial to
   find, and can one quarter of the organisation's PRs detect it?
   - Eligible owners had at least 1,000 agent PRs in Q1 2026 and at least 50 from each of two products. Ten owners had
-    1,000 PRs; six of them also ran a second product at that scale.
+    at least 1,000 PRs. Six of them also had at least 50 PRs from a second product.
   - The two largest products are compared inside the same repositories, then shrunk toward the average across owners.
   - The registered kill test: fewer than 25% of owners with a gap of at least 4 points in merge rate or failure reports.
 - **Part B (Study D):** can the cheap ways a buyer might grade a bake-off pick the better of two systems?
@@ -1214,9 +1232,10 @@ randomized trial inside the buyer, graded by outcomes. E13 tests its two premise
   - Merge rate needs 5.1 points. Both figures assume the owner randomizes all its agent PRs into two arms.
 - **Self-reports cannot rank agents; hidden tests can (H3 and H4 held).**
   - Graded by their own test receipts, bake-offs picked the worse system about half the time (0.49–0.50 at 25–100
-    tasks), against 0.15–0.19 for hidden tests. In the 395 pairs at least 10 points apart, receipts picked wrong 47% of
-    the time and hidden tests 1%. Receipts minus hidden tests at 50 tasks: +33.9 points (95% CI +27.6 to +38.8; +24.1
-    to +42.7 when systems rather than tasks are resampled).
+    tasks), against 0.15–0.19 for hidden tests. In pairs at least 10 points apart, receipts picked wrong 49% of the
+    time at 50 tasks and hidden tests 11%. With truth from all runs, which favours hidden tests, the figures are 47% and
+    1% (395 pairs). Receipts minus hidden tests at 50 tasks: +33.9 points (95% CI +27.6 to +38.8; +24.1 to +42.7 when
+    systems rather than tasks are resampled).
   - Graded by confident completion claims, bake-offs among report-writing systems picked wrong 0.40–0.42 of the time,
     against 0.22–0.29 for hidden tests. The gap at 50 tasks is +16.3 points (CI +6.3 to +24.4). That passes the
     registered rule, but the interval does not exclude a gap under 10 points, and resampling systems gives −1.4 to
@@ -1244,8 +1263,9 @@ Limits:
 
 Implication:
 - **T5 survives its own kill test, narrowly and mostly on merge rate.** Two agents in the same repositories do differ,
-  but only six public organisations are large enough to test, and the gap may be how teams use each agent. At these
-  volumes a quarter-long trial detects a 5-point gap, not a 3-point one.
+  but only six AIDev organisations were large enough to test in Q1 2026, and the gap may be how teams use each agent.
+  At these volumes a quarter-long trial detects a 5-point gap in merge rate, not a 3-point one, if each owner splits
+  all its agent PRs 50/50 between the two products.
 - **The stronger result is the anti-proxy half.** On 52 real systems with hidden tests, a bake-off graded by the agents'
   own test receipts picked the better system no more often than a coin, even 10 points apart, and a bigger bake-off
   did not help. A pitch may say: "Your agents' self-reports cannot rank your agents. Outcomes can." It must not say

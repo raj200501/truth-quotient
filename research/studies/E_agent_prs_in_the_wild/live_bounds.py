@@ -601,7 +601,12 @@ PRE_RUN_LOG = [
     "any X8 run on PR data, by the best of five candidates including SLSQP on a smooth form (synthetic p95 gap 0.1%, max 1.3%).",
     "~2026-12-10 02:05 UTC: profile run (--profile 2) of the final code: timings and the same checks only. Then this full run.",
 ]
-CHANGES_AFTER_TEST = []
+CHANGES_AFTER_TEST = [
+    "2026-12-10 02:15 UTC, after the first full run (02:06-02:13 UTC) had written every number: three reporting-only fields were "
+    "added: X8.placebo_gain_note (the placebo gained 5.9% on test instead of losing ~0%), X8.gains_net_of_placebo_pooled_coverage, "
+    "and X5_readings.exceedance_context (no-drift and significance references for the exceedance share). No lane, draw, design, "
+    "parameter, measure or reading rule changed. The second run's numbers were compared with the first run's JSON.",
+]
 
 
 def ic(s):
@@ -970,11 +975,17 @@ def main():
     s0ff = {pn: 1.0 - ratio_med(SUM["X8_S0-FF"][pn]["_per_draw_pooled_cov"], SUM["E10_R-ALL"][pn]["_per_draw_pooled_cov"])["median_per_draw_ratio"]
             for pn in PS}
     stop = any(x_ > PLACEBO_MAX_LOSS for x_ in ploss.values())
+    pl_gain_note = ("The placebo does not lose; it gains " + ", ".join(f"{pn} {-x_:.1%}" for pn, x_ in ploss.items()) +
+                    " over S0. The stop rule (loss > 2%) does not fire, but a gain from a random split means the optimizer "
+                    "partly spends the budget on strata whose window rates are low by chance: the shares are chosen after seeing the "
+                    "window counts, and a fixed-weight bound does not account for that selection. Signal gains should be read "
+                    "against the placebo's (reporting only, added after the first full run).") if min(ploss.values()) < -0.005 else None
     ev(f"X8 placebo loss vs S0: {ploss}; stop = {stop}")
     x8 = {"placebo_check": {"loss_vs_S0_median_per_draw": ploss, "threshold": PLACEBO_MAX_LOSS, "stopped": stop,
                             "S0_FF_loss_vs_S0": s0ff,
                             "note": "S0 = E10's R-ALL (Clopper-Pearson). S0-FF = one stratum under the Fay-Feuer machinery (Poisson-gamma), "
                                     "the part of any loss due to the bound family rather than to splitting."},
+          "placebo_gain_note": pl_gain_note,
           "candidate_picks": {pn: {dn: {k_: int(v_[i_]) for i_, k_ in enumerate(("proportional", "E11_rescaled", "sorted_caps", "SLSQP_from_best_of_first_two", "SLSQP_from_sorted_caps"))} for dn, v_ in d_.items()}
                               for pn, d_ in picks.items()}}
     if not stop:
@@ -1000,6 +1011,11 @@ def main():
             gains[sn] = {pn: {"pooled_coverage_vs_S0": ratio_med(SUM[f"X8_{sn}"][pn]["_per_draw_pooled_cov"], SUM["E10_R-ALL"][pn]["_per_draw_pooled_cov"]),
                               "median_org_coverage_vs_S0": ratio_med(SUM[f"X8_{sn}"][pn]["_per_draw_median_cov"], SUM["E10_R-ALL"][pn]["_per_draw_median_cov"])}
                          for pn in PS}
+        gains_net = {sn: {pn: ratio_med(SUM[f"X8_{sn}"][pn]["_per_draw_pooled_cov"], SUM["X8_placebo"][pn]["_per_draw_pooled_cov"])["median_per_draw_ratio"]
+                          for pn in PS} for sn in X8_SIGNALS}
+        x8["gains_net_of_placebo_pooled_coverage"] = {"note": "median per-draw ratio of the signal's pooled focal coverage to the random-split "
+                                                              "placebo's (reporting only, added after the first full run; no reading uses it)",
+                                                      **gains_net}
         meets = {sn: all(gains[sn][pn]["pooled_coverage_vs_S0"]["median_per_draw_ratio"] >= 1 + X8_GAIN for pn in PS) for sn in X8_SIGNALS}
         x8["gains"] = gains
         x8["reading"] = {"meets_plus_25pct_both_periods": meets,
@@ -1046,6 +1062,11 @@ def main():
                           "success_rule": "median organisation coverage >= 4.4% (E10 3.49% + 25%), <= 2 over budget in expectation, <= 6 realized over (median over draws); "
                                           "the pre-registration's 'median pooled focal coverage' is also evaluated literally",
                           "exceedance_reading": wfa["reading"]["text"],
+                          "exceedance_context": (f"Under no drift (next-period failures binomial at the window's rate) the expected raw exceedance "
+                                                 f"share is {wfa['primary_focal_guarded_bound']['no_drift_expected_share']:.1%}, not 5%, because a "
+                                                 f"14-day realized rate is noisy; the share significantly above the bound (one-sided binomial "
+                                                 f"p < 0.05) is {wfa['primary_focal_guarded_bound']['share_significant']:.1%} against 5% "
+                                                 f"(reporting only, added after the first full run)."),
                           "K6_fires": bool(k6),
                           "K6_text": ("K6 fires: no design brings nodetool-ai and vm0-ai within budget in expectation; shadow mode and approver rates only."
                                       if k6 else "K6 does not fire: at least one design brings both nodetool-ai and vm0-ai within budget in expectation.")}

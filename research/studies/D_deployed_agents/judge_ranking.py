@@ -210,16 +210,35 @@ def ci(v):
     return [r6(np.percentile(v, 2.5)), r6(np.percentile(v, 97.5))] if len(v) else [None, None]
 
 
+def p5(v):
+    """secondary: one-sided 95% lower bound (5th percentile); the registered decision uses ci() (2.5th-97.5th)."""
+    v = np.asarray(v, float); v = v[np.isfinite(v)]
+    return r6(np.percentile(v, 5)) if len(v) else None
+
+
 PI, PJ = (np.array(x, np.int64) for x in zip(*itertools.combinations(range(len(SYSTEMS)), 2)))
 NP = len(PI)
 PIDX = {(int(i), int(j)): p for p, (i, j) in enumerate(zip(PI, PJ))}
 
 
 # ------------------------------------------------------------------------------------------------------- inputs
+RR_PREFIX = "rr_"   # re-review files: <review dir>/rr_*.json (fixed before any real review was read)
+
+
+def _valid_p(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and bool(np.isfinite(x)) and 0 <= x <= 1
+
+
 def load_reviews(rdir, key):
+    """Precedence rule (fixed before any real review was read; see IMPLEMENTATION_CHOICES):
+    tier 1 = re-review files rr_*.json, tier 0 = every other *.json file. A case is scored from its highest tier that
+    holds any record for it. Within that tier: no valid record -> invalid; exactly one distinct valid value (alone, or
+    with only invalid records, or repeated identically) -> scored; two or more different valid values -> duplicate
+    conflict, unscored."""
     files = sorted(glob.glob(os.path.join(rdir, "*.json")))
     recs, bad_files = {}, []
     for f in files:
+        tier = 1 if os.path.basename(f).startswith(RR_PREFIX) else 0
         try:
             arr = json.load(open(f))
             assert isinstance(arr, list)
@@ -230,24 +249,42 @@ def load_reviews(rdir, key):
             if not isinstance(it, dict) or "case_id" not in it:
                 bad_files.append({"file": os.path.basename(f), "error": "record without case_id"})
                 continue
-            recs.setdefault(str(it["case_id"]), []).append(it.get("p_resolved"))
+            recs.setdefault(str(it["case_id"]), {0: [], 1: []})[tier].append(it.get("p_resolved"))
     unknown = sorted(c for c in recs if c not in key)
-    dup = sorted(c for c in recs if c in key and len(recs[c]) > 1)
-    invalid, p = [], {}
-    for c, v in recs.items():
-        if c not in key or len(v) != 1:
+    p, invalid, dup_conflict, dup_identical, multi_with_invalid, rerev, rerev_overrode = {}, [], [], [], [], [], []
+    for c, by in recs.items():
+        if c not in key:
             continue
-        x = v[0]
-        ok = isinstance(x, (int, float)) and not isinstance(x, bool) and np.isfinite(x) and 0 <= x <= 1
-        if ok:
-            p[c] = float(x)
-        else:
+        tier = 1 if by[1] else 0
+        if tier == 1:
+            rerev.append(c)
+            if by[0]:
+                rerev_overrode.append(c)
+        v = by[tier]
+        good = [float(x) for x in v if _valid_p(x)]
+        distinct = sorted(set(good))
+        if not good:
             invalid.append(c)
+        elif len(distinct) > 1:
+            dup_conflict.append(c)
+        else:
+            p[c] = distinct[0]
+            if len(good) > 1:
+                dup_identical.append(c)
+            if len(good) < len(v):
+                multi_with_invalid.append(c)
     missing = sorted(c for c in key if c not in recs)
-    val = {"n_files": len(files), "unreadable_or_malformed": bad_files, "n_cases_in_key": len(key),
+    val = {"n_files": len(files), "n_rereview_files": sum(os.path.basename(f).startswith(RR_PREFIX) for f in files),
+           "unreadable_or_malformed": bad_files, "n_cases_in_key": len(key),
            "n_valid": len(p), "missing_case_ids": missing, "invalid_p_case_ids": sorted(invalid),
-           "duplicate_case_ids": dup, "unknown_case_ids": unknown,
-           "all_cases_exactly_one_valid_review": len(p) == len(key)}
+           "duplicate_conflicting_case_ids": sorted(dup_conflict),
+           "duplicate_identical_value_case_ids": sorted(dup_identical),
+           "valid_plus_invalid_records_case_ids": sorted(multi_with_invalid),
+           "rereviewed_case_ids": sorted(rerev), "rereview_overrode_original_case_ids": sorted(rerev_overrode),
+           "unknown_case_ids": unknown,
+           "needs_rereview_case_ids": sorted(set(missing) | set(invalid) | set(dup_conflict)),
+           "all_cases_exactly_one_valid_review": (len(p) == len(key) and not dup_identical and not multi_with_invalid
+                                                  and not rerev and not bad_files and not unknown)}
     return p, val, files
 
 
@@ -378,7 +415,18 @@ def analyse(rdir, outf, dry_mode=None):
     val["n_tasks_available"] = Ta
     res["validation"] = val
     ev(f"reviews: {val['n_valid']}/{len(key)} valid, missing {len(val['missing_case_ids'])}, invalid {len(val['invalid_p_case_ids'])}, "
-       f"duplicate {len(val['duplicate_case_ids'])}, unknown {len(val['unknown_case_ids'])}; dropped tasks {dropped}; available {Ta}")
+       f"conflicting duplicates {len(val['duplicate_conflicting_case_ids'])}, re-reviewed {len(val['rereviewed_case_ids'])} "
+       f"{val['rereviewed_case_ids']}, unknown {len(val['unknown_case_ids'])}, unreadable files {len(val['unreadable_or_malformed'])}; "
+       f"dropped tasks {dropped}; available {Ta}")
+    if not dry_mode and not val["all_cases_exactly_one_valid_review"]:
+        if not final:
+            vf = os.path.join(SCRATCH, "judge_ranking_validation_refused.json")
+            os.makedirs(SCRATCH, exist_ok=True)
+            json.dump({"utc": now_utc(), "validation": val}, open(vf, "w"), indent=1)
+            log(f"REFUSED: not every case has exactly one valid review and --final was not given. Nothing written to "
+                f"results/. Validation written to {vf}; re-review needs_rereview_case_ids once as rr_*.json, then rerun with --final.")
+            sys.exit(2)
+        ev("--final given: applying the registered drop rule after the single re-review round")
 
     B = build(d14, key, pmap, tasks, avail)
     H, Sc = B["H"], B["Sc"]
@@ -426,20 +474,27 @@ def analyse(rdir, outf, dry_mode=None):
 
     # ---- task bootstrap ----
     brng = np.random.default_rng(ss[0])
-    Hav = H[:, B["a"]]
+    T_all = len(tasks)
+    amap = np.full(T_all, -1, np.int64); amap[B["a"]] = np.arange(Ta)     # task index (all 110) -> available index
     W = np.full((B_TASK, len(NS_BOOT), len(GRADERS), NP), np.nan, np.float32)
     NT = np.zeros((B_TASK, NP), bool)
-    ident = np.zeros(B_TASK, bool)
+    ident = np.ones(B_TASK, bool)
+    n_avail_pos = np.zeros(B_TASK, np.int64)
     tb = time.time()
     for b in range(B_TASK):
-        idx = brng.integers(0, Ta, Ta)
-        tr = Hav[:, idx].mean(axis=1)
+        idx = brng.integers(0, T_all, T_all)          # resample all 110 tasks (literal reading)
+        tr = H[:, idx].mean(axis=1)                   # truth on every resampled task
         tdb = tr[PI] - tr[PJ]
         NT[b] = tie_mask(tdb)
-        Scb = Sc[:, :, idx]
+        pos = amap[idx]; pos = pos[pos >= 0]          # bake-off positions: resampled positions whose task is available
+        n_avail_pos[b] = len(pos)
+        Scb = Sc[:, :, pos]
         same = True
         for k, N in enumerate(NS_BOOT):
-            M, coin = draws(brng, REPS_BOOT, Ta, N)
+            if N > len(pos):
+                same = False
+                continue
+            M, coin = draws(brng, REPS_BOOT, len(pos), N)
             win = winners(sums_of(M, Scb), coin)
             W[b, k] = wrong_shares(win, tdb)
             same &= bool(np.array_equal(win[GJ], win[GH]))
@@ -464,7 +519,9 @@ def analyse(rdir, outf, dry_mode=None):
                              "n_replicates_without_non_tie_pairs": int((~NT.any(axis=1)).sum()),
                              "non_tie_pairs_per_replicate": {"mean": r6(NT.sum(1).mean()), "min": int(NT.sum(1).min()), "max": int(NT.sum(1).max())},
                              "judge_winners_identical_to_hidden_in_replicates": int(ident.sum()),
-                             **{h: {"point": r6(pt[h]), "ci95": ci(bs[h]), "boot_mean": r6(np.nanmean(bs[h]))} for h in ("H1", "H2", "H3")}}
+                             "available_task_positions_per_replicate": {"mean": r6(n_avail_pos.mean()), "min": int(n_avail_pos.min()), "max": int(n_avail_pos.max())},
+                             **{h: {"point": r6(pt[h]), "ci95": ci(bs[h]), "one_sided_lower95_p5": p5(bs[h]),
+                                    "boot_mean": r6(np.nanmean(bs[h]))} for h in ("H1", "H2", "H3")}}
     ev(f"task bootstrap done: " + ", ".join(f"{h} {r6(pt[h])} {ci(bs[h])}" for h in ("H1", "H2", "H3")))
 
     # ---- system bootstrap ----
@@ -490,19 +547,23 @@ def analyse(rdir, outf, dry_mode=None):
     h1_mat = bool(h1_holds and pt["H1"] >= MATERIAL - 1e-12)
     h2_holds = bool(pt["H2"] >= H2_MIN - 1e-12 and h2["ci95"][0] is not None and h2["ci95"][0] > 0)
     h3_holds = bool(pt["H3"] > 0 and h3["ci95"][0] is not None and h3["ci95"][0] > 0)
+    def one_sided(h, thr):  # noqa: E306   secondary reading only (5th percentile); never the registered verdict
+        lo = tbs[h]["one_sided_lower95_p5"]
+        return bool(pt[h] >= thr and lo is not None and lo > 0)
+    sec = {"H1": one_sided("H1", EPS), "H2": one_sided("H2", H2_MIN - 1e-12), "H3": one_sided("H3", EPS)}
     res["hypotheses"] = {
         "H1": {"statement": "N = 50: wrong(G-judge) - wrong(G-hidden) > 0 over non-tie pairs, task-bootstrap 95% CI excluding 0; material if >= 5 points",
-               "G-judge": b50["G-judge"], "G-hidden": b50["G-hidden"], "difference": r6(pt["H1"]), "ci95": h1["ci95"],
+               "G-judge": b50["G-judge"], "G-hidden": b50["G-hidden"], "difference": r6(pt["H1"]), "ci95": h1["ci95"], "one_sided_lower95_p5": h1["one_sided_lower95_p5"], "holds_under_one_sided_p5_reading": sec["H1"],
                "holds": h1_holds, "material": h1_mat,
                "decision": ("H1 holds and is material: the pitch may say a frontier AI judge picked the worse agent more often than a hidden-test bake-off of the same size, with the two rates" if h1_mat else
                             "H1 holds but is under 5 points: report the excess as small; no pitch claim beyond the numbers" if h1_holds else
                             "H1 fails: an AI judge ranked these systems about as well as hidden tests; no pitch may claim AI judges cannot rank agents")},
         "H2": {"statement": "N = 50: wrong(G-receipt) - wrong(G-judge) >= 10 points, task-bootstrap 95% CI excluding 0",
-               "G-receipt": b50["G-receipt"], "G-judge": b50["G-judge"], "difference": r6(pt["H2"]), "ci95": h2["ci95"], "holds": h2_holds,
+               "G-receipt": b50["G-receipt"], "G-judge": b50["G-judge"], "difference": r6(pt["H2"]), "ci95": h2["ci95"], "one_sided_lower95_p5": h2["one_sided_lower95_p5"], "holds_under_one_sided_p5_reading": sec["H2"], "holds": h2_holds,
                "decision": "the judge ranked better than receipts" if h2_holds else "H2 fails: the judge ranked no better than receipts"},
         "H3": {"statement": "[wrong(G-hidden,25) - wrong(G-hidden,50)] - [wrong(G-judge,25) - wrong(G-judge,50)] > 0, task-bootstrap 95% CI excluding 0",
                "G-hidden_25": b25["G-hidden"], "G-hidden_50": b50["G-hidden"], "G-judge_25": b25["G-judge"], "G-judge_50": b50["G-judge"],
-               "difference": r6(pt["H3"]), "ci95": h3["ci95"], "holds": h3_holds},
+               "difference": r6(pt["H3"]), "ci95": h3["ci95"], "one_sided_lower95_p5": h3["one_sided_lower95_p5"], "holds_under_one_sided_p5_reading": sec["H3"], "holds": h3_holds},
     }
     if dropped:
         tav = H[:, B["a"]].mean(axis=1); tda = tav[PI] - tav[PJ]; nta = tie_mask(tda)
