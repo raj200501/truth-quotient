@@ -1358,8 +1358,9 @@ PRs. The budget goes first to the strata with the lowest bounds.
 - **AI silence adds nothing where AI review is common (H4 failed).** In the 7 test organisations where at least 30% of
   PRs are AI-reviewed, S3 fast-tracked 5.03% against 6.43% with no signal. Its gains elsewhere sit in a few
   organisations (mlflow +3.2pp, jdx +2.5pp) and are anecdotes.
-- **Every lane kept passing its bound test (H2 held).** Under any signal, at most 1 of 32 focal organisations was significantly
-  over budget. Pooled escapes were 0.90–1.56 per 1,000.
+- **Splitting did not break the budget check (H2 held).** Under any signal, at most 1 of 32 focal organisations was
+  significantly over budget (one-sided Poisson test), and pooled escapes were 0.90–1.56 per 1,000 PRs against a budget
+  of 2.5.
 - **A strong enough signal would pay.** An illustrative split that cannot be deployed, "drew human feedback" vs not,
   gains 63%. The signals available before review are far weaker than that.
 - **Dev cannot separate the signals.** It has 4 focal organisations, and one with no failures sits at the 0.5 cap.
