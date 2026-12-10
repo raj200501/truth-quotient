@@ -2,10 +2,11 @@
 
 Commit-reveal design
 --------------------
-1. Before a period starts, a seed holder draws a secret 32-byte seed. Two values are published: the seed commitment
-   sha256(seed), and the period's configuration hash, which binds the period id, its start and end, its share, its
-   cap, the probation rule (k, share, deployment keys, the list of established deployments), the seed commitment and
-   the optional public beacon round (see `config_hash`). The configuration cannot be changed after the PRs are seen.
+1. Before a period starts, a seed holder draws a secret seed of exactly 32 bytes. Two values are published: the seed
+   commitment sha256(seed), and the period's configuration hash, which binds the period id, its start and end, its
+   share, its cap, the probation rule (k, share, deployment keys, the list of established deployments), the lane
+   definition (the lane rule and the AI reviewer list), the seed commitment and the optional public beacon round (see
+   `config_hash`). The configuration cannot be changed after the PRs are seen.
 2. PR `owner/repo#N` is designated for a human audit iff
        u = int(HMAC-SHA256(seed, "owner/repo#N")) / 2**256  <  s
    where s is the PR's share (the period's share, or the probation share, see below). If the period names a public
@@ -22,12 +23,15 @@ What this does and does not stop
   merge into another period) unless the period uses a public beacon or the seed is held by the auditor, not by the
   audited organisation.
 - Lane membership and merge times are self-reported unless the verifier enumerates the lane from the platform
-  (`verify_designations(..., prs=...)`). Omitted PRs are only detectable that way, or against the published per-period
-  lane digest.
+  (`verify_designations(..., prs=...)`). Omitted PRs are only detectable that way. A digest of the lane list written
+  by the organisation after the period would prove nothing about omissions, so none is used.
+- Seeds are exactly 32 bytes. HMAC pads shorter keys with zero bytes, so a seed S and S followed by zero bytes would
+  be different seeds with different commitments but the same designations; a fixed length rules that out.
 
 Shares, cap and probation
 -------------------------
-- Each period has its own share s_t and its own seed. A seed may not be reused across periods.
+- Each period has its own share s_t and its own seed. A seed may not be reused across periods. A share of 0 pauses
+  the audit for that period: its lane PRs are counted, never designated, and the report says they are not covered.
 - Probation: the first K lane PRs of a new deployment (a new agent product, or a new repository; both by default) are
   audited at a higher share max(s_t, s_probation). "First" is by lane-entry time (merge time), ties by PR key, counted
   over the lane PRs of the scheduled periods only (PRs before the first period do not count; deployments that predate
@@ -58,13 +62,18 @@ def new_seed() -> str:
     return secrets.token_hex(32)
 
 
+SEED_BYTES = 32
+
+
 def _seed_bytes(seed_hex: str) -> bytes:
+    """Seed hex -> bytes. Exactly 32 bytes: HMAC-SHA256 zero-pads shorter keys (and hashes longer ones), so with a
+    free length two different seeds could give the same designations."""
     try:
         b = bytes.fromhex(str(seed_hex).strip())
     except ValueError as e:
         raise ValueError("seed must be hex") from e
-    if len(b) < 16:
-        raise ValueError("seed must be at least 16 bytes (32 hex characters)")
+    if len(b) != SEED_BYTES:
+        raise ValueError(f"seed must be exactly {SEED_BYTES} bytes ({2 * SEED_BYTES} hex characters), got {len(b)}")
     return b
 
 
@@ -127,6 +136,39 @@ class Probation:
                 "established": {k: sorted(v) for k, v in sorted(self.established.items()) if v}}
 
 
+LANE_RULES = ("ai_only_approved", "no_human_approval")
+
+
+@dataclass
+class LaneDef:
+    """Which merged PRs are in the lane. rule None: every merged PR in the PR list (or its explicit `lane` field).
+    rule 'ai_only_approved' / 'no_human_approval': inferred from review states with the AI reviewer list
+    (ledger.in_lane). Committed in every period's configuration hash, so neither can be chosen after the period."""
+    rule: str | None = None
+    ai_reviewers: tuple = ()           # lower case, sorted; only used with a rule
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "LaneDef":
+        if not d:
+            return cls()
+        rule = d.get("rule") or None
+        if rule is not None and rule not in LANE_RULES:
+            raise ValueError(f"lane rule must be one of {LANE_RULES} or null, got {rule!r}")
+        ai = d.get("ai_reviewers")
+        if rule is not None and ai is None:
+            from .ledger import DEFAULT_AI_REVIEWERS      # the default list, written out so the hash binds its content
+            ai = DEFAULT_AI_REVIEWERS
+        return cls(rule=rule, ai_reviewers=tuple(sorted({_norm(x) for x in (ai or ()) if _norm(x)})))
+
+    def canonical(self) -> dict | None:
+        if self.rule is None:
+            return None
+        return {"rule": self.rule, "ai_reviewers": list(self.ai_reviewers)}
+
+    def ai_sha256(self) -> str:
+        return hashlib.sha256("\n".join(self.ai_reviewers).encode("utf-8")).hexdigest()
+
+
 @dataclass
 class Period:
     id: str
@@ -157,13 +199,13 @@ class Period:
                 "commitment": self.commitment, "cap": self.cap, "beacon": self.beacon, "config_hash": self.config_hash}
 
 
-def config_hash(period: Period, probation: "Probation") -> str:
+def config_hash(period: Period, probation: "Probation", lane: "LaneDef | None" = None) -> str:
     """sha256 of the canonical JSON of everything that decides a designation in this period except the seed itself:
-    id, start, end, share, cap, the seed commitment, the beacon round and the probation rule. Publish it with the seed
-    commitment before the period starts."""
-    obj = {"v": 1, "id": period.id, "start": iso(period.start), "end": iso(period.end), "share": float(period.share),
+    id, start, end, share, cap, the seed commitment, the beacon round, the probation rule and the lane definition (lane
+    rule and AI reviewer list). Publish it with the seed commitment before the period starts."""
+    obj = {"v": 2, "id": period.id, "start": iso(period.start), "end": iso(period.end), "share": float(period.share),
            "cap": period.cap, "seed_commitment": period.commitment, "beacon": period.beacon,
-           "probation": probation.canonical()}
+           "probation": probation.canonical(), "lane": (lane or LaneDef()).canonical()}
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -171,6 +213,7 @@ def config_hash(period: Period, probation: "Probation") -> str:
 class Schedule:
     periods: list[Period]
     probation: Probation = field(default_factory=Probation)
+    lane: LaneDef = field(default_factory=LaneDef)
 
     @classmethod
     def from_dict(cls, d: dict) -> "Schedule":
@@ -186,9 +229,9 @@ class Schedule:
         cs = [p.commitment for p in ps if p.commitment]
         if len(set(cs)) != len(cs):
             raise ValueError("the same seed commitment appears in two periods: a seed may not be reused")
-        sch = cls(periods=ps, probation=Probation.from_dict(d.get("probation")))
+        sch = cls(periods=ps, probation=Probation.from_dict(d.get("probation")), lane=LaneDef.from_dict(d.get("lane")))
         for p in ps:
-            if p.config_hash and p.config_hash != config_hash(p, sch.probation):
+            if p.config_hash and p.config_hash != sch.hash_of(p):
                 raise ValueError(f"period {p.id}: the schedule does not match its published configuration hash")
         return sch
 
@@ -201,12 +244,17 @@ class Schedule:
         pr = self.probation
         return {"periods": [p.to_dict() for p in self.periods],
                 "probation": {"k": pr.k, "share": pr.share, "by": list(pr.by),
-                              "established": {k: sorted(v) for k, v in pr.established.items()}}}
+                              "established": {k: sorted(v) for k, v in pr.established.items()}},
+                "lane": self.lane.canonical()}
+
+    def hash_of(self, p: Period) -> str:
+        """The configuration hash of period `p` under this schedule's probation rule and lane definition."""
+        return config_hash(p, self.probation, self.lane)
 
     def seal(self) -> "Schedule":
         """Fill in every period's config_hash (after its commitment is set)."""
         for p in self.periods:
-            p.config_hash = config_hash(p, self.probation)
+            p.config_hash = self.hash_of(p)
         return self
 
     def period_of(self, ts: float) -> Period | None:
@@ -318,19 +366,36 @@ def designate(prs: list[dict], schedule: Schedule, seeds: dict[str, str], requir
     return out
 
 
-def lane_digest(rows: list[dict], period_id: str) -> str:
-    """sha256 over the sorted lines 'key<TAB>lane_at<TAB>agent' of one period's lane PRs. Published with the seed, it
-    lets anyone who enumerates the lane from the platform detect omitted or added PRs."""
-    lines = sorted(f"{r['key']}\t{r['lane_at']}\t{r.get('agent') or ''}" for r in rows if r["period"] == period_id)
-    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+_FIELDS = ("period", "lane_at", "stratum", "share", "u", "provisional", "designated", "inclusion_prob", "capped")
 
 
-_FIELDS = ("period", "lane_at", "stratum", "share", "u", "provisional", "designated", "inclusion_prob")
+def rename_map(rows: list[dict], prs: list[dict]) -> tuple[dict, list[str]]:
+    """Match renamed or transferred repositories by their immutable repository id. rows: the designation file (keys
+    use the repository name at merge time, with `repo_id`); prs: the verifier's lane PR list (current names, with
+    `repo_id`). Returns ({current name: name recorded in the file}, problems). A repo_id recorded under two names is a
+    problem. The caller should check that each listed rename is real (the old name redirects to the repository)."""
+    names: dict = {}
+    for r in rows:
+        if r.get("repo_id") is None or not _parses(r.get("key")):
+            continue
+        names.setdefault(str(r["repo_id"]), set()).add(parse_key(r["key"])[0])
+    problems = [f"repo_id {rid}: recorded under several names in the designation file: {', '.join(sorted(v))}"
+                for rid, v in sorted(names.items()) if len(v) > 1]
+    renames = {}
+    for p in prs:
+        rid = p.get("repo_id")
+        if rid is None or str(rid) not in names or len(names[str(rid)]) != 1:
+            continue
+        recorded = next(iter(names[str(rid)]))
+        current = pr_key(p["repo"], 1).split("#")[0]
+        if current != recorded:
+            renames[current] = recorded
+    return renames, problems
 
 
 def verify_designations(rows: list[dict], schedule: Schedule, seeds: dict[str, str], *, prs: list[dict] | None = None,
                         beacons: dict[str, str] | None = None, published: dict[str, str] | None = None,
-                        require_config_hash: bool = True) -> list[str]:
+                        require_config_hash: bool = True, info: dict | None = None) -> list[str]:
     """Re-derive every designation from the schedule and the revealed seeds; return the discrepancies (empty =
     verified).
 
@@ -340,14 +405,23 @@ def verify_designations(rows: list[dict], schedule: Schedule, seeds: dict[str, s
     prs: the lane PR list as the verifier enumerated it (ideally from the platform, not from the audited
     organisation). Without it the re-derivation trusts the file's lane membership, lane times and agents, so omitted
     PRs cannot be detected.
+    Lane PRs are matched to the designation file's keys by `repo_id` when both carry it, so a repository renamed
+    after the period still verifies; the renames are listed in `info["renamed"]`. A lane PR merged in a gap between
+    scheduled periods is a problem (a period may have been removed from the schedule).
     published: period id -> configuration hash as published before the period. Without it the stored config_hash is
-    checked against the schedule only.
+    checked against the schedule only. With it, the schedule must hold exactly the published periods.
+    info: optional dict, filled with {"renamed": {current name: recorded name}}.
     """
     problems = []
+    if published is not None:
+        ids = {p.id for p in schedule.periods}
+        for pid in sorted(set(map(str, published)) - ids):
+            problems.append(f"period {pid}: has a published configuration hash but is not in the schedule (a period "
+                            "may have been removed)")
     for p in schedule.periods:
         if not verify_commitment(seeds.get(p.id, ""), p.commitment):
             problems.append(f"period {p.id}: revealed seed does not match commitment {p.commitment}")
-        want = config_hash(p, schedule.probation)
+        want = schedule.hash_of(p)
         if p.config_hash is None:
             if require_config_hash:
                 problems.append(f"period {p.id}: no configuration hash, so its share, cap and probation rule were "
@@ -391,7 +465,24 @@ def verify_designations(rows: list[dict], schedule: Schedule, seeds: dict[str, s
             repo, num = parse_key(r["key"])
             source.append({"repo": repo, "number": num, "lane_at": r["lane_at"], "agent": r.get("agent")})
     else:
-        source = prs
+        renames, rp = rename_map(rows, prs)
+        if rp:
+            return rp
+        if info is not None:
+            info["renamed"] = dict(sorted(renames.items()))
+        source = []
+        for p in prs:
+            cur = pr_key(p["repo"], p["number"]).split("#")[0]
+            source.append(dict(p, repo=renames[cur]) if cur in renames else p)
+        first = schedule.periods[0].start if schedule.periods else 0.0
+        last = schedule.periods[-1].end if schedule.periods else 0.0
+        for p in source:
+            t = lane_time(p)
+            if t is not None and first <= t < last and schedule.period_of(t) is None:
+                problems.append(f"{pr_key(p['repo'], p['number'])}: lane PR merged at {iso(t)}, in a gap between "
+                                "scheduled periods (a period may have been removed from the schedule)")
+        if problems:
+            return problems
     try:
         expected = {r["key"]: r for r in designate(source, schedule, seeds, beacons=beacons)}
     except ValueError as e:
@@ -404,8 +495,11 @@ def verify_designations(rows: list[dict], schedule: Schedule, seeds: dict[str, s
     for k in sorted(set(by_key) & set(expected)):
         got, exp = by_key[k], expected[k]
         for f in _FIELDS:
-            a, b = got.get(f), exp[f]
-            if isinstance(b, float):
+            a, b = got.get(f), exp.get(f)
+            if f == "capped":
+                ok = bool(a) == bool(b)
+                b = bool(b)
+            elif isinstance(b, float):
                 ok = isinstance(a, (int, float)) and not isinstance(a, bool) and abs(a - b) <= 1e-12
             elif f == "lane_at":
                 ok = to_ts(a) == to_ts(b)
@@ -415,6 +509,9 @@ def verify_designations(rows: list[dict], schedule: Schedule, seeds: dict[str, s
                 problems.append(f"{k}: {f} is {a!r} in the file, {b!r} re-derived")
         if prs is not None and _norm(got.get("agent") or "") != _norm(exp.get("agent") or ""):
             problems.append(f"{k}: agent is {got.get('agent')!r} in the file, {exp.get('agent')!r} in the lane list")
+        if (prs is not None and got.get("repo_id") is not None and exp.get("repo_id") is not None
+                and str(got["repo_id"]) != str(exp["repo_id"])):
+            problems.append(f"{k}: repo_id is {got['repo_id']!r} in the file, {exp['repo_id']!r} in the lane list")
     return problems
 
 
