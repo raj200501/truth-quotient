@@ -306,8 +306,10 @@ def main():
                "escapes the organisation's reviewed eligible PRs failed above the bound in force (2.7% vs 1.5% from "
                "Mar 12; 10.9% vs 0.73% from Mar 26). A per-period reason for each period with escapes "
                "('why_escape_periods', 'escapes_by_why', same rule applied to the period's own numbers) was added. "
-               "Reporting only: no lane, draw, measure, aggregate or hypothesis changed; the rerun is deterministic and "
-               "the aggregates and hypotheses are identical to the first run."]}
+               "Reporting only: no lane, draw, measure, aggregate or hypothesis changed. The first rerun stopped at a log "
+               "line that still named the old key (fixed); the second rerun (00:08 UTC) gave aggregates, hypotheses, "
+               "organisation tables and significance lists identical to the first run (checked by comparing the JSONs). "
+               "This file is the third, final run of the same code with this note."]}
 
     # ---- data ----
     S, labs = ac.prepare()
