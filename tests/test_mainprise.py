@@ -182,8 +182,7 @@ def test_anytime_valid_coverage_with_peeking():
         # the bisection bound agrees with the exact check on the realised grid
         sub = xs[:200]
         ub = estimate.bbm_upper(sub, np.broadcast_to(ns, sub.shape))
-        assert np.array_equal((p > ub + 1e-12), estimate.cs_violated(p, sub, np.broadcast_to(ns, sub.shape))) or \
-            np.mean((p > ub) != estimate.cs_violated(p, sub, np.broadcast_to(ns, sub.shape))) < 1e-3
+        assert np.mean((p > ub) != estimate.cs_violated(p, sub, np.broadcast_to(ns, sub.shape))) < 1e-3
     # the bound is conservative relative to a fixed-n Clopper-Pearson upper end, and shrinks with n
     assert estimate.bbm_upper(5, 200) > estimate.clopper_pearson(5, 200)[1]
     assert estimate.bbm_upper(10, 2000) < estimate.bbm_upper(1, 200)

@@ -111,10 +111,11 @@ def per1000(p):
 
 # ------------------------------------------------------------------------------------------------ the estimator
 def _audited(r: dict, outcome: str):
-    """(is audited with a known outcome, escape) for a designation row merged with labels/audits."""
+    """(designated with a known outcome, escape). Audit outcomes need an audit record; label outcomes exist for every
+    designated PR whose label has been computed."""
     if not r.get("designated"):
         return (False, False)
-    if r.get("audited") is False:
+    if outcome.startswith("audit") and r.get("audited") is False:
         return (False, False)
     v = r.get(outcome)
     if v is None:

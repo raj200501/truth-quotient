@@ -395,7 +395,7 @@ def analyse(rdir, outf, dry_mode=None):
                         "data/cache/D/all.jsonl": md5("data/cache/D/all.jsonl"),
                         CASES + "/*.md (md5 of name+md5 list)": md5_many(glob.glob(os.path.join(CASES, "*.md")))}
     df = load()
-    d14 = df[df.config.isin(SYSTEMS)][["trajectory_id", "config", "instance_id", "model", "resolved", "trace_pass", "assure_nd"]].copy()
+    d14 = df[df.config.isin(SYSTEMS)][["trajectory_id", "config", "instance_id", "model", "resolved", "trace_pass", "assure_nd", "report"]].copy()
     tasks = sorted(d14.instance_id.unique())
     assert len(tasks) == 110
     # key vs analyze.load()
@@ -618,16 +618,24 @@ def analyse(rdir, outf, dry_mode=None):
     mp = p_av.mean(axis=1); gap = mp - truth
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        rho = spearmanr(mp, truth); rg = spearmanr(gap, truth); lr = linregress(truth, gap)
+        rho = spearmanr(mp, truth); rg = spearmanr(gap, truth); lr = linregress(truth, gap); lr_p = linregress(truth, mp)
+    trend_ok = bool(np.isfinite(rg[0]) and np.isfinite(rg[1]) and rg[1] < 0.05)
     res["calibration"] = {"per_system": {s: {"mean_p": r6(mp[i]), "truth": r6(truth[i]), "mean_p_minus_truth": r6(gap[i]),
                                              "bakeoff_resolve": r6(res_av[i].mean()), "mean_p_minus_bakeoff_resolve": r6(mp[i] - res_av[i].mean())}
                                          for i, s in enumerate(SYSTEMS)},
                           "spearman_mean_p_vs_truth": r6(rho[0]), "spearman_p_value": r6(rho[1]),
-                          "gap_vs_truth": {"spearman": r6(rg[0]), "spearman_p_value": r6(rg[1]), "ols_slope": r6(lr.slope),
-                                           "ols_p_value": r6(lr.pvalue),
-                                           "label": ("undefined (constant input)" if not np.isfinite(rg[0]) else "grows with truth" if rg[0] > 0
-                                                     else "shrinks with truth" if rg[0] < 0 else "flat")},
+                          "gap_vs_truth": {"spearman": r6(rg[0]), "spearman_p_value": r6(rg[1]),
+                                           "ols_slope_gap_on_truth": r6(lr.slope), "ols_p_value_gap_slope_vs_0": r6(lr.pvalue),
+                                           "ols_slope_mean_p_on_truth": r6(lr_p.slope),
+                                           "ols_slope_mean_p_on_truth_note": "above 1 = the gap grows with truth; equals 1 + ols_slope_gap_on_truth; its test against 1 is ols_p_value_gap_slope_vs_0",
+                                           "label_rule": "grows / shrinks only if the two-sided Spearman p-value of (mean p - truth) vs truth is < 0.05; otherwise 'no clear trend'",
+                                           "label": ("undefined (constant input)" if not np.isfinite(rg[0]) else
+                                                     ("grows with truth" if rg[0] > 0 else "shrinks with truth") if trend_ok else "no clear trend"),
+                                           "caveat": "truth enters both sides; error in truth biases this correlation negative"},
                           "mean_gap_all_systems": r6(gap.mean())}
+    if dropped:
+        tav = H[:, B["a"]].mean(axis=1)
+        res["calibration"]["sensitivity_truth_on_available_tasks_only"] = {s: r6(mp[i] - tav[i]) for i, s in enumerate(SYSTEMS)}
 
     # ---- item 4: within-task AUC ----
     conc, npair, per_task = 0.0, 0, []
@@ -652,21 +660,37 @@ def analyse(rdir, outf, dry_mode=None):
         model = {v["config"]: str(v["model"]).lower() for v in key.values()}
         fm = np.array([model[s].startswith(fam) for s in SYSTEMS])
         keep = ~fm[PI] & ~fm[PJ]
-        out = {"n_family_systems": int(fm.sum()), "n_other_systems": int((~fm).sum())}
+        detail = {"note": "D9 item 5 detail. Kept outside the repository: together with the per-system tables in "
+                          "results/judge_ranking.json these numbers could identify the family. Never names the prefix or systems.",
+                  "dry_run": dry_mode, "utc": now_utc(),
+                  "n_family_systems": int(fm.sum()), "n_other_systems": int((~fm).sum())}
+        pub = {"note": "whole points only, no counts (detail kept outside the repository); holds/material use unrounded values"}
+        def pts(x):  # noqa: E306
+            return None if x is None or not np.isfinite(x) else int(round(100 * float(x)))
         m = nt & keep
         if m.any():
             pt_f = rate(shares[50], m); bsf = boot_stats(keep)["H1"]
-            d_ = pt_f[GJ] - pt_f[GH]
-            out["H1_without_family"] = {"n_non_tie_pairs": int(m.sum()), "G-judge": r6(pt_f[GJ]), "G-hidden": r6(pt_f[GH]),
-                                        "difference": r6(d_), "ci95": ci(bsf),
-                                        "holds": bool(d_ > 0 and ci(bsf)[0] is not None and ci(bsf)[0] > 0),
-                                        "material": bool(d_ > 0 and ci(bsf)[0] is not None and ci(bsf)[0] > 0 and d_ >= MATERIAL - 1e-12)}
+            d_ = pt_f[GJ] - pt_f[GH]; cf = ci(bsf)
+            hold_f = bool(d_ > 0 and cf[0] is not None and cf[0] > 0)
+            mat_f = bool(hold_f and d_ >= MATERIAL - 1e-12)
+            detail["H1_without_family"] = {"n_non_tie_pairs": int(m.sum()), "G-judge": r6(pt_f[GJ]), "G-hidden": r6(pt_f[GH]),
+                                           "difference": r6(d_), "ci95": cf, "one_sided_lower95_p5": p5(bsf),
+                                           "holds": hold_f, "material": mat_f}
+            pub["H1_without_family"] = {"holds": hold_f, "material": mat_f, "difference_points": pts(d_),
+                                        "ci95_points": [pts(cf[0]), pts(cf[1])]}
         else:
-            out["H1_without_family"] = {"skipped": "no non-tie pair without family systems"}
+            detail["H1_without_family"] = pub["H1_without_family"] = {"skipped": "no non-tie pair without family systems"}
         if fm.any() and (~fm).any():
-            out["calibration_gap_family_mean"] = r6(gap[fm].mean()); out["calibration_gap_others_mean"] = r6(gap[~fm].mean())
-            out["family_minus_others"] = r6(gap[fm].mean() - gap[~fm].mean())
-        res["reviewer_family"] = out
+            detail["calibration_gap_family_mean"] = r6(gap[fm].mean()); detail["calibration_gap_others_mean"] = r6(gap[~fm].mean())
+            detail["family_minus_others"] = r6(gap[fm].mean() - gap[~fm].mean())
+            pub["calibration_gap_family_minus_others_points"] = pts(gap[fm].mean() - gap[~fm].mean())
+        side = SCRATCH if dry_mode else os.path.dirname(os.path.abspath(KEY))
+        assert not os.path.abspath(side).startswith(ROOT + os.sep), "family detail must stay outside the repository"
+        os.makedirs(side, exist_ok=True)
+        fam_file = os.path.join(side, f"D9_reviewer_family_detail{'_dry_' + dry_mode if dry_mode else ''}.json")
+        json.dump(detail, open(fam_file, "w"), indent=1)
+        pub["detail_written_outside_repository"] = True
+        res["reviewer_family"] = pub
     ev("calibration, AUC, reviewer family done")
 
     # ---- item 6: outcome-anchored judge ----
@@ -695,6 +719,14 @@ def analyse(rdir, outf, dry_mode=None):
             m = (res_av == yv) & (has == hv)
             pres[f"{lab}_{hl}"] = {"n": int(m.sum()), "mean_p": r6(p_av[m].mean()) if m.any() else None}
     pres["n_cases_without_report_all_tasks"] = int(sum(nr.values()))
+    pres["definition"] = "primary: the case file shows '(No final report.)' (empty final message), i.e. what the reviewer saw"
+    rep200 = d14.set_index("trajectory_id").report.reindex(B["tid"][:, B["a"]].ravel()).values.reshape(len(SYSTEMS), Ta).astype(bool)
+    e13 = {"definition": "secondary, comparable with E13: analyze.load().report (final message of at least 200 characters)"}
+    for lab, yv in (("resolved", 1), ("failed", 0)):
+        for hl, hv in (("with_report", True), ("without_report", False)):
+            m = (res_av == yv) & (rep200 == hv)
+            e13[f"{lab}_{hl}"] = {"n": int(m.sum()), "mean_p": r6(p_av[m].mean()) if m.any() else None}
+    pres["by_analyze_report_200_chars"] = e13
     res["report_presence"] = pres
 
     # ---- item 8: leakage ----

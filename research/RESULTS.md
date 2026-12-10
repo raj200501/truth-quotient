@@ -90,7 +90,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    - **A random lane sized by the organisation's still-reviewed PRs held where both failed (E10, exploratory).** The
      reviewed PRs are the lane's control group, so their failure rate bounds the lane's. Every one of the 32 large
      organisations got a lane: 6.4% of PRs pooled, 3.5% for the median organisation, at 1.70 escapes per 1,000. It
-     stayed within budget in expectation in 30 of 32 organisations, against 22 for the network lane. The two misses
+     stayed within budget in expectation, in label units, in 30 of 32 organisations, against 22 for the network lane.
+     The two misses
      were sudden drift that the 7-day guard did not catch. The budget is in label units. If the annotated sample's
      precision and recall apply to lane PRs, the 1.70 is about 2.3 (bugs and failing tests) to 3.3 (any reported
      defect) per 1,000 in defect units (E14).
