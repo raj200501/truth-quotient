@@ -7,15 +7,22 @@ holdout is designated per month with fixed, published demo seeds (so anyone can 
     a lower bound.
   - `audit_fail`: a stand-in for the human audit's verdict: Study E's author-aware failure label (`fail_other`, a failure
     reported in review by someone other than the PR's own account), read from the research cache.
+  - `study_e_fail`: Study E's comment-based failure-report label (`fail_any`, the label whose precision and recall were
+    measured), read from the research cache for every lane PR. It is the only outcome converted to defect units, with
+    its own precision and recall and their source.
+Comment text is read by the research pipeline only, never by Mainprise.
 
 Inputs: data/raw/aidev/*.parquet and data/cache/E/clean_labels.parquet (both gitignored).
-Output: mainprise/examples/running_fix_example.md (committed); working JSONL goes to --work (not committed).
+Outputs: mainprise/examples/running_fix_example.md and the verification inputs in mainprise/examples/demo/
+(schedule.json, seeds.json, published.json, lane_prs.jsonl, designations.jsonl: public PR keys, merge times, agent
+product names and u values only; no bodies, no account names). Other working JSONL goes to --work (not committed).
 Run from the repo root: python mainprise/examples/build_demo.py [--org microsoft] [--work DIR]
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import sys
 
@@ -29,6 +36,7 @@ from mainprise._util import extract_refs, write_jsonl  # noqa: E402
 RAW = os.path.join(ROOT, "data/raw/aidev")
 CACHE = os.path.join(ROOT, "data/cache/E")
 OUT = os.path.join(ROOT, "mainprise/examples/running_fix_example.md")
+DEMO = os.path.join(ROOT, "mainprise/examples/demo")
 MONTHS = [("2025-10", "2025-10-01", "2025-11-01"), ("2025-11", "2025-11-01", "2025-12-01"),
           ("2025-12", "2025-12-01", "2026-01-01")]
 SHARE = 0.10
@@ -85,22 +93,42 @@ def main() -> int:
     t0, t1 = holdout.to_ts(MONTHS[0][1] + "T00:00:00Z"), holdout.to_ts(MONTHS[-1][2] + "T00:00:00Z")
     lane = [p for p in recs if p["merged_at"] and t0 <= holdout.to_ts(p["merged_at"]) < t1]
     seeds = {m: demo_seed(m) for m, _, _ in MONTHS}
-    sch = holdout.Schedule.from_dict({"periods": [
-        {"id": m, "start": s + "T00:00:00Z", "end": e + "T00:00:00Z", "share": SHARE,
+    sched_d = holdout.seal_dict({"periods": [
+        {"id": m, "start": s + "T00:00:00Z", "end": e + "T00:00:00Z", "share": SHARE, "cap": None, "beacon": None,
          "commitment": holdout.commitment(seeds[m])} for m, s, e in MONTHS]})
-    des = holdout.designate(lane, sch, seeds)
-    assert holdout.verify_designations(des, sch, seeds) == []
-    write_jsonl(os.path.join(a.work, "designations.jsonl"), des)
+    sch = holdout.Schedule.from_dict(sched_d)
+    published = {p.id: p.config_hash for p in sch.periods}
+    des = holdout.designate(lane, sch, seeds, require_config_hash=True)
+    lane_min = [{"repo": p["repo"], "number": p["number"], "merged_at": p["merged_at"], "agent": p["agent"]}
+                for p in sorted(lane, key=lambda p: (p["merged_at"], p["repo"], p["number"]))]
+    assert holdout.verify_designations(des, sch, seeds, prs=lane_min, published=published) == []
+    os.makedirs(DEMO, exist_ok=True)
+    with open(os.path.join(DEMO, "schedule.json"), "w", encoding="utf-8") as f:
+        json.dump(sched_d, f, indent=1, sort_keys=True)
+        f.write("\n")
+    for name, obj in (("seeds.json", seeds), ("published.json", published)):
+        with open(os.path.join(DEMO, name), "w", encoding="utf-8") as f:
+            json.dump(obj, f, indent=1, sort_keys=True)
+            f.write("\n")
+    write_jsonl(os.path.join(DEMO, "lane_prs.jsonl"), lane_min)
+    write_jsonl(os.path.join(DEMO, "designations.jsonl"), des)
 
     labs = labels.label_prs(recs, as_of=as_of)
     write_jsonl(os.path.join(a.work, "labels.jsonl"), labs)
 
-    # stand-in audit verdicts for designated PRs: Study E's fail_other (research cache)
-    cl = pd.read_parquet(f"{CACHE}/clean_labels.parquet", columns=["id", "fail_other"]).set_index("id").fail_other
+    # research labels from the Study E cache (comment text read by the research pipeline, not by Mainprise)
+    cl = pd.read_parquet(f"{CACHE}/clean_labels.parquet", columns=["id", "fb_any", "fail_any", "fail_other"]).set_index("id")
     id_of = {holdout.pr_key(p["repo"], p["number"]): p["_id"] for p in recs}
-    audits = [{"key": d["key"], "audited": True, "audit_fail": bool(cl.get(id_of[d["key"]], False))}
-              for d in des if d["designated"]]
+
+    def col(k, c):
+        v = cl[c].get(id_of[k])
+        return False if v is None else bool(v)
+    # stand-in audit verdicts for designated PRs: Study E's fail_other
+    audits = [{"key": d["key"], "audited": True, "audit_fail": col(d["key"], "fail_other")} for d in des if d["designated"]]
     write_jsonl(os.path.join(a.work, "audits.jsonl"), audits)
+    rows = [dict(d, study_e_fail=col(d["key"], "fail_any")) for d in des]
+    agree = sum(col(d["key"], "fail_any") == col(d["key"], "fail_other") for d in des)
+    no_fb = sum(not col(d["key"], "fb_any") for d in des)
 
     L = ledger.build_ledger(lane)
     ai = {x.lower() for x in ledger.DEFAULT_AI_REVIEWERS}
@@ -109,26 +137,39 @@ def main() -> int:
         f"The merged agent PRs of the `{org}` organisation in the public AIDev dataset (hao-li/AIDev), "
         "October to December 2025, are treated as if an AI-approval lane had admitted them. The 10% holdout uses fixed, "
         "published demo seeds, so it is verifiable but was never secret. `audit_fail` is a stand-in for a human audit: "
-        "a failure reported in review by someone other than the PR's own account (the research label, read from "
-        "comment text by the research pipeline, not by Mainprise). AIDev holds agent-authored PRs only, so reverts and "
-        "fix-forwards written by humans are invisible and the `fail` label is a lower bound.")
-    md = report.build(des, labs, audits, outcomes=("fail", "audit_fail"),
+        "a failure reported in review by someone other than the PR's own account. `study_e_fail` is Study E's "
+        "comment-based failure-report label (any non-bot account). Both were read from comment text by the research "
+        "pipeline, not by Mainprise. AIDev holds agent-authored PRs only, so reverts and fix-forwards written by "
+        "humans are invisible and the `fail` label is a lower bound. No CI statuses are available, so red main was not "
+        "computed.")
+    rel = "mainprise/examples/demo"
+    verify_cmd = (f"python -m mainprise designate --schedule {rel}/schedule.json --seeds {rel}/seeds.json "
+                  f"--verify {rel}/designations.jsonl --prs {rel}/lane_prs.jsonl --published {rel}/published.json")
+    validation = dict(labels.STUDY_E_COMMENT_LABEL)
+    validation["source"] = (validation["source"] + ". Measured on closed PRs with human feedback; here it is applied "
+                            f"to all lane PRs, {no_fb:,} of which had no human feedback (an assumption)")
+    md = report.build(rows, labs, audits, outcomes=("fail", "audit_fail", "study_e_fail"),
                       units={"audit_fail": "audit units (stand-in): a failure reported in review by someone other than "
-                                           "the PR's own account"},
+                                           "the PR's own account",
+                             "study_e_fail": "research label units: a failure reported in review comments by any "
+                                             "non-bot account (Study E's comment label)"},
                       lane_name=f"{org} agent PRs, 2025-Q4 (replay)", schedule=sch, seeds_revealed=True,
                       as_of=as_of[:10], banner=banner, approvers=ledger.approvers_by_pr(lane), ai_reviewers=ai,
-                      ledger=L, defect_for="audit_fail",
+                      bot_accounts=ledger.bot_accounts(lane), ledger=L, defect_for="study_e_fail",
+                      defect_validation=validation, verify_command=verify_cmd,
                       notes=["In this replay the lane is every merged agent PR of one organisation, not a real "
                              "approver's lane; its numbers are not an approver's escape rate. In the data, "
                              f"{100 * L['merges']['human_approved'] / max(L['merged_prs'], 1):.1f}% of these PRs had a "
                              "human approval; the replay ignores that.",
-                             "Defect units are applied to the stand-in audit label because the 0.59 / 0.31 precision "
-                             "and recall were measured for that research label."])
+                             f"`audit_fail` (author-aware) and `study_e_fail` (any author) agree on {agree:,} of the "
+                             f"{len(des):,} lane PRs here. Defect units are applied to `study_e_fail` only, because "
+                             "its precision and recall were measured for that label.",
+                             "The verification inputs are committed in mainprise/examples/demo/. The lane PR list "
+                             "there comes from the same replay; an independent check re-enumerates it from AIDev."])
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(md)
-    o = {e: sum(1 for d in des if d["designated"]) for e in ("designated",)}
-    print({"lane_prs": len(des), **o, "label_fail_all_lane": sum(1 for x in labs if x["fail"] and x["key"] in
-                                                                {d["key"] for d in des}), "out": OUT}, file=sys.stderr)
+    print(json.dumps({"lane_prs": len(des), "designated": sum(d["designated"] for d in des), "no_feedback": no_fb,
+                      "agree_fail_any_fail_other": agree, "out": OUT}), file=sys.stderr)
     return 0
 
 

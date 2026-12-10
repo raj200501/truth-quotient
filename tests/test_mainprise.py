@@ -21,13 +21,18 @@ def _lane(n, repo="acme/app", start="2026-01-01T00:00:00Z", agent="Copilot", ste
             for i in range(n)]
 
 
-def _schedule(share=0.1, cap=None, probation=None, seeds=(SEED,), starts=("2026-01-01", "2027-01-01")):
+def _schedule_dict(share=0.1, cap=None, probation=None, seeds=(SEED,), starts=("2026-01-01", "2027-01-01")):
     periods = []
     for i, s in enumerate(seeds):
         periods.append({"id": f"P{i + 1}", "start": f"{starts[i]}T00:00:00Z", "end": f"{starts[i + 1]}T00:00:00Z",
                         "share": share if not isinstance(share, (list, tuple)) else share[i],
                         "commitment": holdout.commitment(s), "cap": cap})
-    return holdout.Schedule.from_dict({"periods": periods, "probation": probation})
+    return holdout.seal_dict({"periods": periods, "probation": probation})
+
+
+def _schedule(*args, **kw):
+    """A schedule whose periods carry their committed configuration hash (as commit-seed writes it)."""
+    return holdout.Schedule.from_dict(_schedule_dict(*args, **kw))
 
 
 # ------------------------------------------------------------------------------------------------------- holdout
@@ -41,6 +46,14 @@ def test_designation_reproducible_and_key_canonical():
     assert holdout.uniform(SEED, "acme/app#7") == holdout.uniform(SEED, pr_key("ACME/app", "7"))
     assert holdout.uniform(SEED, "acme/app#7") != holdout.uniform(SEED2, "acme/app#7")
     assert holdout.verify_designations(a, sch, {"P1": SEED}) == []
+    assert holdout.verify_designations(a, sch, {"P1": SEED}, prs=prs) == []
+    # F13: strict canonical keys
+    assert pr_key("Acme/App.git", "12") == "acme/app#12"
+    for bad in (5.9, True, "5a", 0, -3, None):
+        with pytest.raises(ValueError):
+            pr_key("acme/app", bad)
+    with pytest.raises(ValueError):
+        pr_key("acme", 3)
 
 
 def test_share_accuracy():
@@ -214,9 +227,21 @@ def test_escape_rate_weights_and_units():
 
 
 def test_defect_units_and_comparisons():
-    d = estimate.defect_units(17, 10000)
-    assert d["rate"] == pytest.approx(0.0017 * 0.59 / 0.31)
+    V = labels.STUDY_E_COMMENT_LABEL
+    d = estimate.defect_units(17, 10000, V["precision"], V["recall"], rho=V["rho"], unit=V["unit"], source=V["source"])
+    assert d["rate"] == pytest.approx(0.0017 * 0.5932 / 0.3053)
     assert d["lo"] < d["rate"] < d["hi"] and "ASSUMPTION" in d["assumption"]
+    assert d["source"] == V["source"] and d["unit"] == V["unit"]
+    # F04: the Beta margins reproduce the source intervals (unrounded, skewed), not a symmetric approximation
+    a, b = estimate.beta_from_quantiles(*V["recall"][1:])
+    assert beta_dist.ppf(0.025, a, b) == pytest.approx(0.2275, abs=1e-5)
+    assert beta_dist.ppf(0.975, a, b) == pytest.approx(0.4211, abs=1e-5)
+    # joint draws: positive correlation between precision and recall narrows the ratio's interval
+    d0 = estimate.defect_units(17, 10000, V["precision"], V["recall"], rho=0.0)
+    assert (d["hi"] - d["lo"]) < (d0["hi"] - d0["lo"])
+    # no escape found: no point value, only an interval
+    z = estimate.defect_units(0, 500, V["precision"], V["recall"])
+    assert z["rate"] is None and z["hi"] > 0
     c = estimate.lane_vs_control([{"fail": i < 30} for i in range(1000)], [{"fail": i < 10} for i in range(1000)])
     assert c["difference"]["rate"] == pytest.approx(0.02) and c["difference"]["lo"] > 0
     rows = [{"key": f"o/r#{i}", "designated": True, "fail": i % 4 == 0, "period": "P", "lane_at": "x"} for i in range(40)]
@@ -225,6 +250,10 @@ def test_defect_units_and_comparisons():
     assert {a["approver"]: a["escapes"] for a in pa} == {estimate.HUMANS: 10, "coderabbitai[bot]": 0}
     pa = estimate.per_approver(rows, appr, "fail", ai_reviewers={"coderabbitai[bot]"}, pool_humans=False)
     assert {a["approver"]: a["escapes"] for a in pa} == {"alice": 10, "coderabbitai[bot]": 0}
+    # F17: a bot that is not on the AI list keeps its own row; it is never pooled with humans
+    appr2 = {k: (["acme-ai-reviewer[bot]"] if v == ["alice"] else v) for k, v in appr.items()}
+    pa = {a["approver"]: a for a in estimate.per_approver(rows, appr2, "fail", ai_reviewers={"coderabbitai[bot]"})}
+    assert estimate.HUMANS not in pa and pa["acme-ai-reviewer[bot]"]["kind"] == "unlisted_bot"
 
 
 def test_ledger():
@@ -242,7 +271,8 @@ def test_ledger():
     ]
     L = ledger.build_ledger(prs)
     assert L["merged_prs"] == 3
-    assert L["merges"] == {"human_approved": 1, "ai_only_approved": 1, "ai_reviewed_no_approval": 1, "no_review": 0}
+    assert L["merges"] == {"human_approved": 1, "ai_only_approved": 1, "unlisted_bot_approved": 0,
+                           "ai_reviewed_no_approval": 1, "unlisted_bot_reviewed_no_approval": 0, "no_review": 0}
     assert L["ai_only_merge_share"] == pytest.approx(1 / 3)
     acc = {a["account"]: a for a in L["accounts"]}
     assert acc["coderabbitai[bot]"]["ai_reviewer"] and acc["coderabbitai[bot]"]["sole_approver_merges"] == 1
@@ -265,50 +295,384 @@ def _report_inputs(n=3000, share=0.1, p=0.02, seed=3):
     return prs, sch, des, labs, audits
 
 
+OWN_VALIDATION = {"name": "the buyer's comment label (test figures)", "precision": (0.7, 0.6, 0.8),
+                  "recall": (0.5, 0.4, 0.6), "rho": 0.2, "unit": "reported defects of any kind (test unit)",
+                  "source": "test validation: 300 PRs double-annotated by the buyer's reviewers"}
+
+
 def test_report_never_says_certif():
     prs, sch, des, labs, audits = _report_inputs()
     for k, pr in enumerate(prs):
         pr["reviews"] = [{"user": "coderabbitai[bot]" if k % 3 else "alice", "state": "APPROVED",
                           "submitted_at": "2025-12-31T00:00:00Z"}]
-    md = report.build(des, labs, audits, outcomes=("fail", "audit_fail"),
+    rng = np.random.default_rng(9)
+    for a in audits:
+        a["comment_fail"] = bool(rng.random() < 0.05)                 # a research-style label with its own validation
+    md = report.build(des, labs, audits, outcomes=("fail", "audit_fail", "comment_fail"),
                       lane_name="Certified lane of CertifyCo", schedule=sch, seeds_revealed=True,
                       as_of="2027-02-01", banner="A certified banner.\nSecond line.",
                       approvers=ledger.approvers_by_pr(prs), ai_reviewers={"coderabbitai[bot]"},
                       ledger=ledger.build_ledger(prs), control_rows=[{"fail": i < 5} for i in range(500)],
-                      notes=["certification is not offered"])
+                      notes=["certification is not offered"], defect_for="comment_fail",
+                      defect_validation=OWN_VALIDATION)
     assert "certif" not in md.lower()
     for must in ("per 1,000", "label units", "Clopper-Pearson", "Anytime-valid", "precision 0.59", "recall 0.31",
-                 "What this report cannot claim", "Drift", "ASSUMPTION", "audit units"):
+                 "What this report cannot claim", "Drift", "ASSUMPTION", "audit units",
+                 OWN_VALIDATION["source"], OWN_VALIDATION["unit"], "Outcome compared: `fail`",
+                 "red main not computed", "one AI annotator without human adjudication"):
         assert must in md, must
     with pytest.raises(ValueError):
         report._guard("this lane is certified")
 
 
+def test_vocabulary_guard_redacts_whole_words():
+    """F22: user text cannot carry certification, guarantee, safety or within-budget claims; whole words go."""
+    out = report._clean("This lane is safe, guaranteed and within budget. Certified. Safety first; within the budget.")
+    for bad in ("safe", "guarant", "within budget", "certif", "ied", "within the budget"):
+        assert bad not in out.lower(), (bad, out)
+    assert out.count("[term not used]") == 6
+    prs, sch, des, labs, audits = _report_inputs(n=400)
+    md = report.build(des, labs, audits, lane_name="Guaranteed safe lane",
+                      banner="This lane is safe, guaranteed and within budget. Certified.")
+    assert "# Running Fix: [term not used] [term not used] lane" in md
+
+
+def test_defect_units_opt_in_and_refusals(tmp_path):
+    """F02/F15: no defect units by default; refused for the metadata label without its own validation, refused with
+    Study E's comment-label figures, refused for a human audit verdict; allowed with the outcome's own figures,
+    whose source the report prints."""
+    prs, sch, des, labs, audits = _report_inputs(n=1500)
+    md = report.build(des, labs, audits, outcomes=("fail", "audit_fail"))
+    assert "In defect units" not in md and "defects per 1,000" not in md
+    with pytest.raises(ValueError, match="no precision / recall of its own"):
+        report.build(des, labs, audits, outcomes=("fail",), defect_for="fail")
+    with pytest.raises(ValueError, match="different label"):
+        report.build(des, labs, audits, outcomes=("fail",), defect_for="fail",
+                     defect_validation=labels.STUDY_E_COMMENT_LABEL)
+    with pytest.raises(ValueError, match="reference standard"):
+        report.build(des, labs, audits, outcomes=("audit_fail",), defect_for="audit_fail",
+                     defect_validation=OWN_VALIDATION)
+    with pytest.raises(ValueError):
+        report.build(des, labs, audits, outcomes=("fail",), defect_for="fail",
+                     defect_validation={k: v for k, v in OWN_VALIDATION.items() if k != "source"})
+    md = report.build(des, labs, audits, outcomes=("fail",), defect_for="fail", defect_validation=OWN_VALIDATION)
+    assert "In defect units" in md and OWN_VALIDATION["source"] in md and OWN_VALIDATION["unit"] in md
+    # the CLI is off by default and refuses --defect-for fail without that label's own figures
+    _write = lambda name, rows: (tmp_path / name).write_text("".join(json.dumps(r) + "\n" for r in rows))  # noqa: E731
+    _write("des.jsonl", des)
+    _write("lab.jsonl", labs)
+    base = ["report", "--designations", str(tmp_path / "des.jsonl"), "--labels", str(tmp_path / "lab.jsonl"),
+            "--out", str(tmp_path / "rf.md")]
+    assert cli_main(base) == 0 and "In defect units" not in (tmp_path / "rf.md").read_text()
+    assert cli_main(base + ["--defect-for", "fail"]) == 1
+    (tmp_path / "v.json").write_text(json.dumps(OWN_VALIDATION))
+    assert cli_main(base + ["--defect-for", "fail", "--defect-validation", str(tmp_path / "v.json")]) == 0
+    assert OWN_VALIDATION["source"] in (tmp_path / "rf.md").read_text()
+
+
+def _rows_from(pis, y, rng, key_prefix="o/r#", t0="2026-01-01T00:00:00Z"):
+    """Lane rows in lane order with pre-set inclusion probabilities and true outcomes y (label known if designated)."""
+    t = holdout.to_ts(t0)
+    rows = []
+    for i, (pi, yi) in enumerate(zip(pis, y)):
+        des = bool(rng.random() < pi)
+        rows.append({"key": f"{key_prefix}{i + 1}", "period": "P1", "lane_at": holdout.iso(t + 60 * i),
+                     "stratum": "probation" if pi > min(pis) else "regular", "share": pi, "inclusion_prob": pi,
+                     "designated": des, "fail": bool(yi) if des else None})
+    return rows
+
+
+def test_weighted_confidence_sequence_coverage():
+    """F01/F16: with unequal inclusion probabilities the anytime-valid bound must still cover the lane's running
+    rate. Adversarial probation case: the first 200 PRs (audited at 100%) never fail, the next 2,000 (audited at 5%)
+    fail at 8%. 1,000 simulated lanes, the bound checked after every lane PR."""
+    rng = np.random.default_rng(20261210)
+    for pis, ps in ((np.r_[np.ones(200), np.full(2000, 0.05)], np.r_[np.zeros(200), np.full(2000, 0.08)]),
+                    (np.r_[np.full(800, 0.05), np.full(800, 0.5)], np.r_[np.full(800, 0.02), np.full(800, 0.19)]),
+                    (np.r_[np.full(800, 0.5), np.full(800, 0.05)], np.r_[np.full(800, 0.19), np.full(800, 0.02)])):
+        S = 1000
+        viol = 0
+        for _ in range(S):
+            y = rng.random(len(ps)) < ps
+            d = rng.random(len(pis)) < pis
+            viol += estimate.ipw_violated(y, pis, (d & y).astype(float))
+        assert viol / S <= 0.05, viol / S
+    # the bisection bound agrees with the violation check
+    y = rng.random(2200) < np.r_[np.zeros(200), np.full(2000, 0.08)]
+    pis = np.r_[np.ones(200), np.full(2000, 0.05)]
+    dy = ((rng.random(2200) < pis) & y).astype(float)
+    ub = float(estimate.ipw_upper(pis, dy)[0])
+    cx = float(np.sum(dy / pis))
+    thr = math.log(1 / 0.05)
+    assert estimate.ipw_log_mixture(2200 * ub * 1.001, cx, 0.05) >= thr > estimate.ipw_log_mixture(2200 * ub * 0.999,
+                                                                                                     cx, 0.05)
+
+
+def test_anytime_bound_labelled_lane_or_stream():
+    """F01/F16: the bound is called a bound on the lane's rate only when it is one."""
+    rng = np.random.default_rng(4)
+    # unequal shares (probation): weighted bound, scope lane, never below the weighted point estimate here
+    pis = np.r_[np.ones(200), np.full(2000, 0.05)]
+    y = rng.random(2200) < np.r_[np.zeros(200), np.full(2000, 0.08)]
+    rows = _rows_from(pis, y, rng)
+    e = estimate.escape_rate(rows, "fail", "label units: test")
+    av = e["anytime_valid"]
+    assert av["scope"] == "lane" and av["method"].startswith("design-based") and not av["assumes_constant_rate"]
+    assert av["upper"] >= e["overall"]["rate"] and av["upper"] >= y.mean()
+    assert "5%, 100%" in av["note"]
+    md = report.build(rows, None, None, outcomes=("fail",))
+    assert "no constant-rate assumption" in md
+    # equal shares in every row, but in two strata: still the equal-probability (beta-binomial) lane bound
+    rows_eq = _rows_from(np.full(1000, 0.1), rng.random(1000) < 0.05, rng)
+    for r in rows_eq[:100]:
+        r["stratum"] = "probation"
+    e = estimate.escape_rate(rows_eq, "fail")
+    assert e["anytime_valid"]["scope"] == "lane" and e["anytime_valid"]["assumes_constant_rate"]
+    assert "assuming a constant failure rate" in report.build(rows_eq, None, None, outcomes=("fail",))
+    # a binding cap: the bound describes the audited PRs only; no 'the lane's rate is below' sentence
+    sch = _schedule(share=0.3, cap=40)
+    des = holdout.designate(_lane(1000), sch, {"P1": SEED})
+    labs = [{"key": r["key"], "fail": bool(rng.random() < 0.05)} for r in des]
+    e = estimate.escape_rate(report.merge_rows(des, labs), "fail")
+    assert e["anytime_valid"]["scope"] == "audited_stream" and e["cap_binding"]
+    md = report.build(des, labs, None, outcomes=("fail",), schedule=sch)
+    assert "the lane's rate is below" not in md
+    assert "not a bound on the lane's rate" in md and "audited PRs only, not the lane" in md
+
+
+def test_uncovered_strata_are_reported():
+    """F05: lane PRs in strata with no audited PR are counted and the extrapolation is stated."""
+    rng = np.random.default_rng(5)
+    rows = _rows_from(np.full(600, 0.2), rng.random(600) < 0.05, rng)
+    for r in rows[:50]:
+        r.update(stratum="probation", share=0.5, inclusion_prob=0.5, designated=False, fail=None)
+    e = estimate.escape_rate(rows, "fail")
+    assert e["overall"]["lane_prs_without_audits"] == 50
+    assert "50 of the 600 lane PRs are in periods or strata with no audited PR" in report.build(rows, None, None)
+
+
+def test_lane_vs_control_uses_its_own_outcome():
+    """F06: the comparison outcome is its own setting, printed in the report, not the defect-units outcome."""
+    prs, sch, des, labs, audits = _report_inputs(n=800)
+    ctrl = [{"fail": i < 5, "fail_other": i < 50} for i in range(500)]
+    md = report.build(des, labs, audits, outcomes=("fail",), control_rows=ctrl, control_outcome="fail_other")
+    assert "Outcome compared: `fail_other`" in md and "| Human-reviewed control | 500 | 50 |" in md
+
+
+def test_ledger_unlisted_bot_is_not_no_review():
+    """F17: an approval by a bot that is not on the AI list is its own category, never 'no review'."""
+    pr = {"repo": "o/r", "number": 9, "merged_at": "2026-01-02T00:00:00Z",
+          "reviews": [{"user": "acme-ai-reviewer[bot]", "user_type": "Bot", "state": "APPROVED",
+                       "submitted_at": "2026-01-01T00:00:00Z"}]}
+    ai = {a.lower() for a in ledger.DEFAULT_AI_REVIEWERS}
+    assert ledger.classify_merge(pr, ai) == "unlisted_bot_approved"
+    L = ledger.build_ledger([pr])
+    assert L["merges"]["no_review"] == 0 and L["merges"]["unlisted_bot_approved"] == 1
+    assert L["unlisted_bot_approvers"] == {"acme-ai-reviewer[bot]": 1}
+    typed = dict(pr, reviews=[dict(pr["reviews"][0], user="reviewbot-acme")])          # Bot by user_type only
+    assert ledger.classify_merge(typed, ai) == "unlisted_bot_approved"
+    assert "reviewbot-acme" in ledger.bot_accounts([typed])
+
+
+def test_label_units_say_when_red_main_was_not_computed():
+    """F23: without CI statuses the units text does not claim red main."""
+    assert "red main not computed" in labels.label_units(False)["fail"]
+    assert "red main not computed" not in labels.label_units(True)["fail"]
+    prs, sch, des, labs, audits = _report_inputs(n=300)
+    assert "red main not computed" in report.build(des, labs, audits)
+
+
+# ------------------------------------------------------------------------------------------------------- verifier
+def _verify_case(n=400, probation=None):
+    prs = _lane(n, repo="org/app", step_s=3600)
+    sch = _schedule(share=0.1, probation=probation)
+    rows = holdout.designate(prs, sch, {"P1": SEED})
+    return prs, sch, rows
+
+
+def test_verifier_catches_tampering():
+    """F07/F14: verification re-derives every row from the lane PR list, the schedule and the revealed seeds and
+    diffs it field by field. Each tampering below passed the old verifier."""
+    import copy
+    seeds = {"P1": SEED}
+    prs, sch, rows = _verify_case()
+    assert holdout.verify_designations(rows, sch, seeds, prs=prs) == []
+    target = next(r for r in rows if r["designated"])
+    k = target["key"]
+
+    # 1. a designated PR quietly un-designated by lowering its share
+    t = copy.deepcopy(rows)
+    r = next(x for x in t if x["key"] == k)
+    r.update(share=r["u"] * 0.999, inclusion_prob=r["u"] * 0.999, provisional=False, designated=False)
+    assert any(k in p and "share" in p for p in holdout.verify_designations(t, sch, seeds, prs=prs))
+    assert holdout.verify_designations(t, sch, seeds)                  # caught even without the lane list
+    # 2. a designated PR omitted from the file: caught against the lane PR list
+    t = [x for x in rows if x["key"] != k]
+    probs = holdout.verify_designations(t, sch, seeds, prs=prs)
+    assert probs == [f"{k}: lane PR missing from the designation file (it would have been designated)"]
+    # 3. key rewritten in a non-canonical form (changes u)
+    t = copy.deepcopy(rows)
+    r = next(x for x in t if x["key"] == k)
+    r["key"] = k.upper()
+    r["u"] = holdout.uniform(SEED, r["key"])
+    assert any("not a canonical PR key" in p for p in holdout.verify_designations(t, sch, seeds, prs=prs))
+    # 4. duplicated rows
+    t = rows + [copy.deepcopy(x) for x in rows if not x["designated"]][:5]
+    assert any("listed more than once" in p for p in holdout.verify_designations(t, sch, seeds, prs=prs))
+    # 5. period relabelled: lane time outside the stated period
+    sch2 = _schedule(share=0.1, seeds=(SEED, SEED2), starts=("2026-01-01", "2026-01-10", "2027-01-01"))
+    rows2 = holdout.designate(prs, sch2, {"P1": SEED, "P2": SEED2})
+    t = copy.deepcopy(rows2)
+    r = next(x for x in t if x["period"] == "P1" and x["designated"])
+    r["period"] = "P2"
+    r["u"] = holdout.uniform(SEED2, r["key"])
+    r["designated"] = r["provisional"] = r["u"] < 0.1
+    assert any("outside its period" in p
+               for p in holdout.verify_designations(t, sch2, {"P1": SEED, "P2": SEED2}, prs=prs))
+    # 6. probation rows relabelled as regular
+    prs6, sch6, rows6 = _verify_case(probation={"k": 20, "share": 1.0, "by": ["repo"]})
+    assert sum(x["stratum"] == "probation" for x in rows6) == 20
+    t = copy.deepcopy(rows6)
+    for x in t:
+        if x["stratum"] == "probation":
+            x.update(stratum="regular", share=0.1, inclusion_prob=0.1, provisional=x["u"] < 0.1,
+                     designated=x["u"] < 0.1)
+    assert any("stratum" in p for p in holdout.verify_designations(t, sch6, seeds, prs=prs6))
+    # 7. a PR in the file that the lane list does not have, and an agent changed
+    t = copy.deepcopy(rows)
+    t[0]["agent"] = "Other"
+    assert any("agent" in p for p in holdout.verify_designations(t, sch, seeds, prs=prs))
+    assert any("not in the lane PR list" in p for p in holdout.verify_designations(rows, sch, seeds, prs=prs[1:]))
+
+
+def test_config_hash_binds_share_cap_and_probation():
+    """F08: share, cap, dates and probation are committed with the seed; changing them after the fact is caught."""
+    seeds = {"P1": SEED}
+    d = _schedule_dict(share=0.1, probation={"k": 5, "share": 1.0, "by": ["agent"]})
+    sch = holdout.Schedule.from_dict(d)
+    pub = {"P1": sch.periods[0].config_hash}
+    prs = _lane(400, repo="org/app", step_s=3600)
+    rows = holdout.designate(prs, sch, seeds, require_config_hash=True)
+    assert holdout.verify_designations(rows, sch, seeds, prs=prs, published=pub) == []
+    # share lowered after seeing u, with the stored hash left in place: the schedule no longer loads
+    for change in ({"share": 0.019}, {"cap": 3}, {"end": "2026-12-01T00:00:00Z"}):
+        bad = {**d, "periods": [dict(d["periods"][0], **change)]}
+        with pytest.raises(ValueError, match="configuration hash"):
+            holdout.Schedule.from_dict(bad)
+    bad = {**d, "probation": {"k": 5, "share": 1.0, "by": ["agent"], "established": {"agent": ["Copilot"]}}}
+    with pytest.raises(ValueError, match="configuration hash"):
+        holdout.Schedule.from_dict(bad)
+    # ... and re-sealed: it loads, but no longer matches the hash published before the period
+    resealed = holdout.Schedule.from_dict(holdout.seal_dict({**d, "periods": [dict(d["periods"][0], share=0.019)]}))
+    rows_b = holdout.designate(prs, resealed, seeds)
+    probs = holdout.verify_designations(rows_b, resealed, seeds, prs=prs, published=pub)
+    assert probs == ["period P1: configuration differs from the published configuration hash"]
+    # a schedule with no configuration hash at all is not verified, and the CLI path refuses to designate with it
+    raw = holdout.Schedule.from_dict({**d, "periods": [dict(d["periods"][0], config_hash=None)]})
+    assert any("no configuration hash" in p for p in holdout.verify_designations(rows, raw, seeds, prs=prs))
+    with pytest.raises(ValueError, match="no configuration hash"):
+        holdout.designate(prs, raw, seeds, require_config_hash=True)
+
+
+def test_seed_reuse_and_duplicate_prs_rejected():
+    """F10, F12: a seed may not serve two periods; a PR may not appear twice."""
+    with pytest.raises(ValueError, match="reused"):
+        _schedule(seeds=(SEED, SEED), starts=("2026-01-01", "2026-02-01", "2026-03-01"))
+    sch = _schedule(seeds=(SEED, SEED2), starts=("2026-01-01", "2026-02-01", "2026-03-01"))
+    nocommit = holdout.Schedule(periods=[holdout.Period(p.id, p.start, p.end, p.share, "") for p in sch.periods])
+    with pytest.raises(ValueError, match="reused"):
+        holdout.designate(_lane(10), nocommit, {"P1": SEED, "P2": SEED}, require_commitment=False)
+    prs = _lane(100)
+    with pytest.raises(ValueError, match="more than once"):
+        holdout.designate(prs + prs[:5], _schedule(), {"P1": SEED})
+    with pytest.raises(ValueError, match="more than once"):              # same PR, key spelled differently
+        holdout.designate(prs + [dict(prs[0], repo="ACME/app.git")], _schedule(), {"P1": SEED})
+
+
+def test_probation_is_case_insensitive_and_window_bound():
+    """F11: 'Copilot' and 'copilot' share one probation budget; PRs before the first period do not count."""
+    prs = [dict(p, agent=("Copilot" if i % 2 else "copilot")) for i, p in enumerate(_lane(40))]
+    rows = holdout.designate(prs, _schedule(probation={"k": 5, "share": 1.0, "by": ["agent"]}), {"P1": SEED})
+    assert sum(r["stratum"] == "probation" for r in rows) == 5
+    early = _lane(10, start="2025-12-01T00:00:00Z")
+    rows = holdout.designate(early + _lane(40, start="2026-01-01T00:00:00Z")[10:],
+                             _schedule(probation={"k": 5, "share": 1.0, "by": ["agent"]}), {"P1": SEED})
+    assert [r["key"] for r in rows if r["stratum"] == "probation"] == [f"acme/app#{i}" for i in range(11, 16)]
+    est = _schedule(probation={"k": 5, "share": 1.0, "by": ["agent"], "established": {"agent": ["COPILOT"]}})
+    assert sum(r["stratum"] == "probation" for r in holdout.designate(prs, est, {"P1": SEED})) == 0
+
+
+def test_beacon_changes_designations_and_is_required():
+    """F09: with a public beacon round, designations depend on a value published after the period."""
+    d = _schedule_dict()
+    d = holdout.seal_dict({**d, "periods": [dict(d["periods"][0], beacon="drand:quicknet:round 123")]})
+    sch = holdout.Schedule.from_dict(d)
+    prs = _lane(300)
+    with pytest.raises(ValueError, match="beacon"):
+        holdout.designate(prs, sch, {"P1": SEED})
+    a = holdout.designate(prs, sch, {"P1": SEED}, beacons={"P1": "beacon-value-1"})
+    b = holdout.designate(prs, sch, {"P1": SEED}, beacons={"P1": "beacon-value-2"})
+    assert [r["designated"] for r in a] != [r["designated"] for r in b]
+    assert holdout.verify_designations(a, sch, {"P1": SEED}, prs=prs, beacons={"P1": "beacon-value-1"}) == []
+    assert holdout.verify_designations(a, sch, {"P1": SEED}, prs=prs, beacons={"P1": "beacon-value-2"})
+
+
 def test_cli_end_to_end(tmp_path):
     prs, sch, des, labs, audits = _report_inputs(n=800)
     sched = {"periods": [{"id": "P1", "start": "2026-01-01T00:00:00Z", "end": "2027-01-01T00:00:00Z", "share": 0.1}]}
+    # F20: commit-seed without the schedule fails cleanly and writes nothing
+    assert cli_main(["commit-seed", "--period", "P1", "--seeds", str(tmp_path / "seeds.json"), "--seed", SEED,
+                     "--schedule", str(tmp_path / "schedule.json")]) == 2
+    assert not (tmp_path / "seeds.json").exists()
     (tmp_path / "schedule.json").write_text(json.dumps(sched))
     assert cli_main(["commit-seed", "--period", "P1", "--seeds", str(tmp_path / "seeds.json"), "--seed", SEED,
-                     "--schedule", str(tmp_path / "schedule.json")]) == 0
-    assert json.loads((tmp_path / "schedule.json").read_text())["periods"][0]["commitment"] == holdout.commitment(SEED)
+                     "--schedule", str(tmp_path / "schedule.json"), "--published", str(tmp_path / "pub.json")]) == 0
+    stored = json.loads((tmp_path / "schedule.json").read_text())["periods"][0]
+    assert stored["commitment"] == holdout.commitment(SEED)
+    assert json.loads((tmp_path / "pub.json").read_text()) == {"P1": stored["config_hash"]}
     with open(tmp_path / "prs.jsonl", "w") as f:
         for p in prs:
             f.write(json.dumps(dict(p, title="Change", author="Copilot")) + "\n")
-    assert cli_main(["designate", "--prs", str(tmp_path / "prs.jsonl"), "--schedule", str(tmp_path / "schedule.json"),
-                     "--seeds", str(tmp_path / "seeds.json"), "--out", str(tmp_path / "des.jsonl")]) == 0
-    assert cli_main(["designate", "--schedule", str(tmp_path / "schedule.json"), "--seeds", str(tmp_path / "seeds.json"),
-                     "--verify", str(tmp_path / "des.jsonl")]) == 0
+    S, D, P = str(tmp_path / "schedule.json"), str(tmp_path / "des.jsonl"), str(tmp_path / "prs.jsonl")
+    assert cli_main(["designate", "--prs", P, "--schedule", S, "--seeds", str(tmp_path / "seeds.json"),
+                     "--out", D]) == 0
+    verify = ["designate", "--schedule", S, "--seeds", str(tmp_path / "seeds.json"), "--verify", D]
+    assert cli_main(verify) == 2                                         # needs the lane PR list
+    assert cli_main(verify + ["--prs", P, "--published", str(tmp_path / "pub.json")]) == 0
+    assert cli_main(verify + ["--lane-from-file"]) == 0
     (tmp_path / "bad.json").write_text(json.dumps({"P1": SEED2}))
-    assert cli_main(["designate", "--schedule", str(tmp_path / "schedule.json"), "--seeds", str(tmp_path / "bad.json"),
-                     "--verify", str(tmp_path / "des.jsonl")]) == 1
-    assert cli_main(["label", "--prs", str(tmp_path / "prs.jsonl"), "--out", str(tmp_path / "lab.jsonl"),
-                     "--as-of", "2027-03-01"]) == 0
-    assert cli_main(["ledger", "--prs", str(tmp_path / "prs.jsonl"), "--out", str(tmp_path / "ledger.json")]) == 0
+    assert cli_main(["designate", "--schedule", S, "--seeds", str(tmp_path / "bad.json"), "--verify", D,
+                     "--prs", P]) == 1
+    # an un-designated PR in the published file fails verification
+    rows = [json.loads(x) for x in open(D)]
+    victim = next(r for r in rows if r["designated"])
+    victim.update(designated=False, provisional=False, share=0.0, inclusion_prob=0.0)
+    (tmp_path / "tampered.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows if r is not None))
+    assert cli_main(["designate", "--schedule", S, "--seeds", str(tmp_path / "seeds.json"),
+                     "--verify", str(tmp_path / "tampered.jsonl"), "--prs", P]) == 1
+    # editing the share after the hash was committed: the schedule no longer loads
+    edited = json.loads((tmp_path / "schedule.json").read_text())
+    edited["periods"][0]["share"] = 0.05
+    (tmp_path / "edited.json").write_text(json.dumps(edited))
+    assert cli_main(["designate", "--prs", P, "--schedule", str(tmp_path / "edited.json"), "--seeds",
+                     str(tmp_path / "seeds.json"), "--out", str(tmp_path / "x.jsonl")]) == 1
+    # seed reuse across periods is refused by commit-seed
+    two = {"periods": [sched["periods"][0], {"id": "P2", "start": "2027-01-01T00:00:00Z",
+                                             "end": "2028-01-01T00:00:00Z", "share": 0.1}]}
+    (tmp_path / "two.json").write_text(json.dumps(two))
+    assert cli_main(["commit-seed", "--period", "P1", "--seeds", str(tmp_path / "s2.json"), "--seed", SEED,
+                     "--schedule", str(tmp_path / "two.json")]) == 0
+    assert cli_main(["commit-seed", "--period", "P2", "--seeds", str(tmp_path / "s2.json"), "--seed", SEED,
+                     "--schedule", str(tmp_path / "two.json")]) == 2
+    assert cli_main(["label", "--prs", P, "--out", str(tmp_path / "lab.jsonl"), "--as-of", "2027-03-01"]) == 0
+    assert cli_main(["ledger", "--prs", P, "--out", str(tmp_path / "ledger.json")]) == 0
     with open(tmp_path / "aud.jsonl", "w") as f:
         for a in audits:
             f.write(json.dumps(a) + "\n")
-    assert cli_main(["report", "--designations", str(tmp_path / "des.jsonl"), "--labels", str(tmp_path / "lab.jsonl"),
-                     "--audits", str(tmp_path / "aud.jsonl"), "--schedule", str(tmp_path / "schedule.json"),
-                     "--ledger", str(tmp_path / "ledger.json"), "--out", str(tmp_path / "rf.md")]) == 0
+    assert cli_main(["report", "--designations", D, "--labels", str(tmp_path / "lab.jsonl"),
+                     "--audits", str(tmp_path / "aud.jsonl"), "--schedule", S, "--seeds-revealed",
+                     "--ledger", str(tmp_path / "ledger.json"), "--prs", P, "--as-of", "2027-03-01",
+                     "--out", str(tmp_path / "rf.md")]) == 0
     md = (tmp_path / "rf.md").read_text()
-    assert "Running Fix" in md and "certif" not in md.lower()
+    assert "Running Fix" in md and "certif" not in md.lower() and "In defect units" not in md
+    assert "Labels as of:** 2027-03-01" in md and stored["config_hash"] in md

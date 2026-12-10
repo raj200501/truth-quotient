@@ -71,17 +71,31 @@ def merge_rows(designations: list[dict], labels: list[dict] | None = None, audit
 
 
 def check_defect_request(outcome: str, validation: dict | None) -> dict:
-    """Defect units are opt-in and need precision and recall measured for THAT outcome. Refused for the metadata
-    labels (never validated) and for a human audit verdict (the reference standard). Returns the validation dict."""
-    if outcome in NO_DEFECT_CONVERSION:
-        raise ValueError(f"no defect-unit conversion for `{outcome}`: {NO_DEFECT_CONVERSION[outcome]}")
-    if not validation or not all(k in validation for k in ("precision", "recall", "source", "unit")):
-        raise ValueError(f"defect units for `{outcome}` need that outcome's own precision, recall (point, lo, hi), "
-                         "the source of those figures and the defect unit they count")
+    """Defect units are opt-in and need precision and recall measured for THAT outcome, with their source.
+    - A human audit verdict (`audit_fail`, any `audit*` column) is the reference standard: never converted.
+    - Every other outcome needs `validation` = {"precision": (point, lo, hi), "recall": (point, lo, hi), "source": str,
+      "unit": str, optional "name" and "rho"} measured for that outcome. The metadata labels (`fail`, ...) have none
+      of their own, so they are refused unless the caller has validated them; Study E's comment-label figures are
+      refused for them, because they describe a different label.
+    Returns the validation dict."""
+    if outcome.startswith("audit"):
+        raise ValueError(f"no defect-unit conversion for `{outcome}`: {NO_DEFECT_CONVERSION['audit_fail']}")
+    need = ("precision", "recall", "source", "unit")
+    if not validation or not all(validation.get(k) for k in need):
+        why = NO_DEFECT_CONVERSION.get(outcome, "no precision / recall was supplied for it")
+        raise ValueError(f"no defect-unit conversion for `{outcome}`: {why}. Pass that outcome's own precision and "
+                         "recall (point, lo, hi), the source of those figures and the defect unit they count")
+    if outcome in NO_DEFECT_CONVERSION and (
+            tuple(validation["precision"]) == tuple(STUDY_E_COMMENT_LABEL["precision"])
+            or tuple(validation["recall"]) == tuple(STUDY_E_COMMENT_LABEL["recall"])):
+        raise ValueError(f"no defect-unit conversion for `{outcome}` with Study E's comment-label figures: they were "
+                         "measured for a different label")
     for k in ("precision", "recall"):
-        v = validation[k]
+        v = tuple(float(x) for x in validation[k])
         if len(v) != 3 or not 0 < v[1] <= v[0] <= v[2] < 1:
-            raise ValueError(f"{k} must be (point, lo, hi) with 0 < lo <= point <= hi < 1, got {v}")
+            raise ValueError(f"{k} must be (point, lo, hi) with 0 < lo <= point <= hi < 1, got {validation[k]}")
+    if not isinstance(validation["source"], str) or not validation["source"].strip():
+        raise ValueError("the source of the precision and recall must be a non-empty string")
     return validation
 
 
@@ -124,7 +138,7 @@ def build(designations, labels=None, audits=None, *, outcomes=("fail",), units=N
         if e["outcome"].startswith("audit"):
             continue
         v = [bool(r[e["outcome"]]) for r in rows if r.get(e["outcome"]) is not None]
-        if v:
+        if v and len(v) == len(rows):     # only when the label exists for every lane PR, not just the holdout
             x, n = sum(v), len(v)
             e["lane_wide"] = {"n": n, "x": x, "rate": x / n, "ci": clopper_pearson(x, n, alpha)}
     return render(lane_name=lane_name, estimates=ests, rows=rows, schedule=schedule, seeds_revealed=seeds_revealed,
@@ -183,12 +197,14 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
             w(f"- `{e['outcome']}`: no designated PR has been audited yet; no rate can be given.")
             continue
         line = (f"- `{e['outcome']}`: the lane admitted {o['lane_prs']:,} PRs. {o['designated']:,} were designated at "
-                f"random for a human audit and {o['audited']:,} have an outcome. {o['escapes']} escapes were found: "
+                f"random for a human audit and {o['audited']:,} have an outcome. {o['escapes']} "
+                f"{'escape was' if o['escapes'] == 1 else 'escapes were'} found: "
                 f"{f1k(o['rate'])} per 1,000 lane PRs ({conf}% interval {f1k(o['lo'])} to {f1k(o['hi'])}), in "
                 f"{_clean(e['units'])}.")
         if av["scope"] == "lane":
             line += (f" Read at any time, the lane's rate is below {f1k(av['upper'])} per 1,000 with {conf}% "
-                     "confidence.")
+                     "confidence" + (", assuming a constant failure rate." if av.get("assumes_constant_rate")
+                                     else " (weighted bound; it needs no constant-rate assumption)."))
             if av["upper"] < o["hi"]:
                 line += (" (This is below the fixed-time interval's upper end: the two are different procedures, "
                          "a one-sided mixture bound and a two-sided interval, and each holds at its own level.)")
@@ -233,9 +249,11 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
             continue
         seen_methods.add((av["method"], av["scope"]))
         prior = (f", prior Beta({av['prior_beta'][0]:g}, {av['prior_beta'][1]:g})" if av.get("prior_beta") else "")
+        const = (" It assumes a constant failure rate over the stream." if av.get("assumes_constant_rate", True)
+                 else "")
         w(f"The anytime-valid bound is a {av['method']}{prior}. It holds simultaneously at every audit, so the report "
-          "may be read after every PR without inflating the error. It assumes a constant failure rate over the "
-          f"stream. Scope: {'the lane' if av['scope'] == 'lane' else 'the audited PRs only'}; {av['note']}.")
+          f"may be read after every PR without inflating the error.{const} Scope: "
+          f"{'the lane' if av['scope'] == 'lane' else 'the audited PRs only'}; {av['note']}.")
         w("")
 
     # ---------------------------------------------------------------- defect units
@@ -434,8 +452,9 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
         "per-approver counts are small.",
         "It does not judge any individual PR or person. Designation is random and says nothing about the PR.",
         "Lane membership is self-reported unless it was checked against the platform.",
-        "Mainprise never approved, blocked or merged anything here, and read no code or comment bodies; only PR "
-        "titles, references, review states, timestamps and CI states.",
+        "Mainprise never approved, blocked or merged anything here, and kept no code or comment bodies: only PR "
+        "titles, references, review states, timestamps and CI states. Its fetcher downloads PR bodies and commit "
+        "messages, extracts PR references and SHAs, and drops the text.",
     ]:
         w(f"- {s_}")
     if notes:

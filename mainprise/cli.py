@@ -28,6 +28,16 @@ def _ai_list(path):
 
 
 def cmd_commit_seed(a) -> int:
+    """Draw (or take) a seed for one period, write its commitment and the period's configuration hash into the
+    schedule, and print what to publish. The schedule is loaded and checked before anything is written."""
+    try:
+        sch = _load_json(a.schedule)
+    except FileNotFoundError:
+        print(f"schedule file {a.schedule} not found: create it first (see the README quickstart)", file=sys.stderr)
+        return 2
+    if not any(str(p.get("id")) == a.period for p in sch.get("periods", [])):
+        print(f"period {a.period} is not in {a.schedule}", file=sys.stderr)
+        return 2
     seeds = {}
     try:
         seeds = _load_json(a.seeds)
@@ -37,17 +47,34 @@ def cmd_commit_seed(a) -> int:
         print(f"period {a.period} already has a seed in {a.seeds} (use --force to replace)", file=sys.stderr)
         return 2
     seed = a.seed or holdout.new_seed()
+    c = holdout.commitment(seed)                       # validates the seed
+    if any(holdout.commitment(v) == c for k, v in seeds.items() if k != a.period):
+        print("this seed is already used for another period: a seed may not be reused", file=sys.stderr)
+        return 2
+    for p in sch["periods"]:
+        if str(p["id"]) == a.period:
+            p["commitment"] = c
+            p["config_hash"] = None
+    full = holdout.Schedule.from_dict({**sch, "periods": [dict(p, config_hash=None) if str(p["id"]) == a.period else p
+                                                          for p in sch["periods"]]})   # validates everything
+    per = next(p for p in full.periods if p.id == a.period)
+    h = holdout.config_hash(per, full.probation)
+    for p in sch["periods"]:
+        if str(p["id"]) == a.period:
+            p["config_hash"] = h
     seeds[a.period] = seed
     _dump_json(a.seeds, seeds)
-    c = holdout.commitment(seed)
-    if a.schedule:
-        sch = _load_json(a.schedule)
-        for p in sch.get("periods", []):
-            if str(p["id"]) == a.period:
-                p["commitment"] = c
-        _dump_json(a.schedule, sch)
-    print(json.dumps({"period": a.period, "commitment": c, "publish": "commitment only; keep the seed secret until "
-                      "the period ends"}))
+    _dump_json(a.schedule, sch)
+    if a.published:
+        try:
+            pub = _load_json(a.published)
+        except FileNotFoundError:
+            pub = {}
+        pub[a.period] = h
+        _dump_json(a.published, pub)
+    print(json.dumps({"period": a.period, "seed_commitment": c, "config_hash": h,
+                      "publish": "the seed commitment and the configuration hash, before the period starts; keep the "
+                                 "seed secret until the period ends"}))
     return 0
 
 
@@ -64,21 +91,51 @@ def _lane_prs(prs, rule, ai):
     return out
 
 
+def _warn_unlisted(prs, ai):
+    ub = ledger.unlisted_bot_approvers(prs, ai)
+    if ub:
+        print("warning: bots not on the AI reviewer list approved merges; their approvals do not count as AI "
+              "approvals for the lane rule: " + ", ".join(f"{k} ({v})" for k, v in list(ub.items())[:10]),
+              file=sys.stderr)
+
+
 def cmd_designate(a) -> int:
     sch = holdout.Schedule.load(a.schedule)
     seeds = _load_json(a.seeds)
+    beacons = _load_json(a.beacons) if a.beacons else None
+    ai = _ai_list(a.ai_reviewers)
     if a.verify:
         rows = read_jsonl(a.verify)
-        probs = holdout.verify_designations(rows, sch, seeds)
+        lane = None
+        if a.prs:
+            allp = read_jsonl(a.prs)
+            if a.lane_rule:
+                _warn_unlisted(allp, ai)
+            lane = _lane_prs(allp, a.lane_rule, ai)
+        elif not a.lane_from_file:
+            print("--verify needs the lane PR list (--prs), ideally enumerated from the platform, not from the "
+                  "audited organisation. Use --lane-from-file to trust the file's lane membership and merge times "
+                  "(omitted PRs are then not detectable).", file=sys.stderr)
+            return 2
+        published = _load_json(a.published) if a.published else None
+        probs = holdout.verify_designations(rows, sch, seeds, prs=lane, beacons=beacons, published=published)
         if probs:
             for p in probs[:50]:
                 print(p, file=sys.stderr)
             print(json.dumps({"verified": False, "problems": len(probs)}))
             return 1
-        print(json.dumps({"verified": True, "rows": len(rows)}))
+        print(json.dumps({"verified": True, "rows": len(rows),
+                          "lane_membership": "checked against --prs" if lane is not None else
+                          "taken from the designation file (omitted PRs not detectable)",
+                          "configuration": "checked against --published" if published is not None else
+                          "checked against the schedule's own configuration hashes"}))
         return 0
-    prs = _lane_prs(read_jsonl(a.prs), a.lane_rule, _ai_list(a.ai_reviewers))
-    rows = holdout.designate(prs, sch, seeds, require_commitment=not a.no_commitment_check)
+    allp = read_jsonl(a.prs)
+    if a.lane_rule:
+        _warn_unlisted(allp, ai)
+    prs = _lane_prs(allp, a.lane_rule, ai)
+    rows = holdout.designate(prs, sch, seeds, require_commitment=not a.no_commitment_check, beacons=beacons,
+                             require_config_hash=not a.no_commitment_check)
     write_jsonl(a.out, rows)
     print(json.dumps({"lane_prs": len(rows), "designated": sum(r["designated"] for r in rows),
                       "realised_share": round(holdout.realised_share(rows), 4), "out": a.out}))
@@ -93,7 +150,7 @@ def cmd_label(a) -> int:
     write_jsonl(a.out, rows)
     print(json.dumps({"merged_prs": len(rows), "fail": sum(r["fail"] for r in rows),
                       "fail_other": sum(r["fail_other"] for r in rows), "fail_third": sum(r["fail_third"] for r in rows),
-                      "units": labels.LABEL_UNITS["fail"], "out": a.out}))
+                      "units": labels.label_units(statuses is not None)["fail"], "out": a.out}))
     return 0
 
 
@@ -113,18 +170,25 @@ def cmd_report(a) -> int:
     aud = read_jsonl(a.audits) if a.audits else None
     sch = holdout.Schedule.load(a.schedule) if a.schedule else None
     led = _load_json(a.ledger) if a.ledger else None
-    approvers = ai = None
+    approvers = ai = bots = None
     if a.prs:
-        approvers = ledger.approvers_by_pr(read_jsonl(a.prs))
+        prs = read_jsonl(a.prs)
+        approvers = ledger.approvers_by_pr(prs)
         ai = {x.lower() for x in _ai_list(a.ai_reviewers)}
+        bots = ledger.bot_accounts(prs)
     control = read_jsonl(a.control) if a.control else None
     outcomes = a.outcome or (["fail"] + (["audit_fail"] if aud else []))
+    validation = _load_json(a.defect_validation) if a.defect_validation else None
+    if validation is not None and not a.defect_for:
+        print("--defect-validation needs --defect-for (the outcome those figures were measured for)", file=sys.stderr)
+        return 2
     md = report.build(des, lab, aud, outcomes=outcomes, lane_name=a.lane_name, schedule=sch,
                       seeds_revealed=a.seeds_revealed, as_of=a.as_of, banner=a.banner, approvers=approvers,
-                      ai_reviewers=ai, ledger=led, control_rows=control, defect_for=a.defect_for)
+                      ai_reviewers=ai, bot_accounts=bots, ledger=led, control_rows=control,
+                      control_outcome=a.control_outcome, defect_for=a.defect_for, defect_validation=validation)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write(md)
-    print(json.dumps({"out": a.out, "outcomes": outcomes}))
+    print(json.dumps({"out": a.out, "outcomes": outcomes, "defect_units": a.defect_for}))
     return 0
 
 
@@ -134,20 +198,27 @@ def parser() -> argparse.ArgumentParser:
         "approval ledger and the Running Fix report. Read-only: never approves, never gates a merge."))
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("commit-seed", help="draw a period seed and print its public commitment")
+    s = sub.add_parser("commit-seed", help="draw a period seed; print its commitment and configuration hash")
     s.add_argument("--period", required=True)
     s.add_argument("--seeds", required=True, help="secret seeds JSON (period -> hex); created or updated")
     s.add_argument("--seed", help="use this hex seed instead of drawing one (demos, tests)")
-    s.add_argument("--schedule", help="also write the commitment into this schedule JSON")
+    s.add_argument("--schedule", required=True,
+                   help="schedule JSON (must exist); the commitment and configuration hash are written into it")
+    s.add_argument("--published", help="public JSON (period -> configuration hash); created or updated")
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_commit_seed)
 
     s = sub.add_parser("designate", help="designate lane PRs for human audit (or --verify a designation file)")
-    s.add_argument("--prs", help="PR JSONL (lane PRs, or all PRs with --lane-rule)")
+    s.add_argument("--prs", help="PR JSONL (lane PRs, or all PRs with --lane-rule); with --verify, the lane PR list "
+                                 "the verifier enumerated")
     s.add_argument("--schedule", required=True)
-    s.add_argument("--seeds", required=True, help="revealed seeds JSON")
+    s.add_argument("--seeds", required=True, help="seeds JSON (period -> hex); revealed seeds for --verify")
+    s.add_argument("--beacons", help="JSON period -> published beacon value, for periods that name a beacon round")
     s.add_argument("--out", help="designations JSONL")
-    s.add_argument("--verify", help="re-derive and check an existing designations JSONL")
+    s.add_argument("--verify", help="re-derive an existing designations JSONL from --prs, the schedule and the seeds")
+    s.add_argument("--published", help="with --verify: JSON period -> configuration hash as published beforehand")
+    s.add_argument("--lane-from-file", action="store_true",
+                   help="with --verify and no --prs: trust the file's lane membership and merge times")
     s.add_argument("--lane-rule", choices=["ai_only_approved", "no_human_approval"],
                    help="infer lane membership from reviews (default: every merged PR, or its `lane` field)")
     s.add_argument("--ai-reviewers", help="file with one AI reviewer account per line")
@@ -175,13 +246,19 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--labels")
     s.add_argument("--audits", help="JSONL: key, audited, audit_fail")
     s.add_argument("--outcome", action="append", help="outcome column(s): fail, fail_other, fail_third, audit_fail")
-    s.add_argument("--defect-for", default="fail", help="outcome converted to defect units (assumption)")
+    s.add_argument("--defect-for", default=None,
+                   help="opt-in: outcome to convert to defect units (an assumption); needs --defect-validation. "
+                        "Refused for audit_fail, and for the metadata labels unless you validated them")
+    s.add_argument("--defect-validation",
+                   help="JSON with that outcome's own precision and recall [point, lo, hi], source, unit (optional "
+                        "name, rho)")
     s.add_argument("--schedule")
     s.add_argument("--seeds-revealed", action="store_true")
     s.add_argument("--ledger", help="ledger JSON from `ledger`")
     s.add_argument("--prs", help="PR JSONL, for escapes by approver")
     s.add_argument("--ai-reviewers")
     s.add_argument("--control", help="labels JSONL of human-reviewed control PRs")
+    s.add_argument("--control-outcome", default="fail", help="label compared between lane and control (default fail)")
     s.add_argument("--lane-name", default="AI-approval lane")
     s.add_argument("--banner")
     s.add_argument("--as-of")
@@ -197,6 +274,6 @@ def main(argv=None) -> int:
         return 2
     try:
         return a.fn(a)
-    except ValueError as e:
+    except (ValueError, KeyError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

@@ -1,0 +1,34 @@
+{
+ "periods": [
+  {
+   "beacon": null,
+   "cap": null,
+   "commitment": "ef33909ae9f718873123c136c7d426187569e8c453031c194b64fab6f59487fa",
+   "config_hash": "ff0839fb522498fc8141d4317b1895b991ae52b33442fdf92b8a5d4b35b2118e",
+   "end": "2025-11-01T00:00:00Z",
+   "id": "2025-10",
+   "share": 0.1,
+   "start": "2025-10-01T00:00:00Z"
+  },
+  {
+   "beacon": null,
+   "cap": null,
+   "commitment": "7bcfb4f62b3b118065395a3ab98a45fb33df0b6f9ee2da67c0fc63a8b699788f",
+   "config_hash": "c573d506ea099252d2b353b3a0dad1d75883c3c38962c1e13a9345fe974903af",
+   "end": "2025-12-01T00:00:00Z",
+   "id": "2025-11",
+   "share": 0.1,
+   "start": "2025-11-01T00:00:00Z"
+  },
+  {
+   "beacon": null,
+   "cap": null,
+   "commitment": "e257cdbe83c0d1903980bbea3ca31dbb824f8431ce4354c8d14ed4af0bcd169d",
+   "config_hash": "6d445835832c703d4067ea8a80ce5d38bc79f384dd6cd1e8b43d8d080fe268c1",
+   "end": "2026-01-01T00:00:00Z",
+   "id": "2025-12",
+   "share": 0.1,
+   "start": "2025-12-01T00:00:00Z"
+  }
+ ]
+}

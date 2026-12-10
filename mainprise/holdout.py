@@ -244,15 +244,21 @@ def _check_seeds(schedule: Schedule, seeds: dict, beacons: dict | None, require_
 
 
 def designate(prs: list[dict], schedule: Schedule, seeds: dict[str, str], require_commitment: bool = True,
-              beacons: dict[str, str] | None = None) -> list[dict]:
+              beacons: dict[str, str] | None = None, require_config_hash: bool = False) -> list[dict]:
     """Designate lane PRs for the human audit.
 
     prs: lane PRs (dicts with repo, number, merged_at or lane_at; optional agent, repo_id). seeds: period id -> seed
     hex. beacons: period id -> published beacon value, for periods that name one. Returns one row per lane PR that
     falls in a scheduled period, with u, share, stratum, designated and the inclusion probability the estimator uses.
-    Raises ValueError if a seed does not match its commitment, a seed is reused, or a PR appears twice.
+    Raises ValueError if a seed does not match its commitment, a seed is reused, or a PR appears twice; with
+    `require_config_hash`, also if a period has no committed configuration hash.
     """
     _check_seeds(schedule, seeds, beacons, require_commitment)
+    if require_config_hash:
+        for p in schedule.periods:
+            if not p.config_hash:
+                raise ValueError(f"period {p.id} has no configuration hash: run commit-seed for it (its share, cap "
+                                 "and probation rule must be committed before the period)")
     beacons = beacons or {}
     rows = []
     seen_keys = set()

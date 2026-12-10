@@ -8,14 +8,19 @@
 - Anytime-valid upper bound, valid at every audit simultaneously, so the report can be re-read after every PR:
   * equal-probability holdout (one inclusion probability for every lane PR, no binding cap): the beta-binomial
     mixture confidence sequence (Robbins 1970; Howard et al. 2021) on the audited stream in lane order. The audited
-    PRs are then a random sample of the lane, so this bounds the lane's rate.
-  * unequal but pre-set probabilities (period shares that differ, probation): an inverse-probability-weighted betting
-    confidence sequence over all lane PRs in lane order (Waudby-Smith & Ramdas 2023). Its wealth for a candidate rate
-    m is a mixture over c of prod_i (1 + c (pi_i m - D_i Y_i)), with pi_i the PR's inclusion probability and D_i Y_i =
-    1 for an audited escape. Designated PRs without an outcome count as escapes here (conservative).
+    PRs are then a random sample of the lane, so, if the failure rate is constant over the stream, this bounds the
+    lane's rate.
+  * unequal but pre-set probabilities (period shares that differ, probation): a design-based inverse-probability-
+    weighted mixture confidence sequence over all lane PRs in lane order. It treats every lane PR's outcome Y_i as
+    fixed and uses only the randomness of the holdout draw (D_i ~ Bernoulli(pi_i), independent of Y_i). With
+    X_i = D_i Y_i / pi_i and pi_min the smallest inclusion probability, each
+        exp(pi_min (1 - e^{-g}) Y_i - g pi_min X_i)
+    has conditional mean <= 1, so the mixture over g of their running products is a nonnegative supermartingale, and
+    by Ville's inequality the running lane rate (1/t) sum_{i<=t} Y_i stays below the bound at every t with
+    probability >= 1 - alpha. No constant-rate assumption is needed. Designated PRs without an outcome count as
+    escapes in it (conservative). Coverage is checked by simulation in the tests.
   * a binding cap makes inclusion depend on the whole period, so no lane bound is given: the beta-binomial bound is
     shown for the audited stream only, labelled as such.
-  Both bounds assume a constant failure rate over the stream.
 - Defect units (opt-in): rate x precision / recall of the label, using precision and recall measured FOR THAT LABEL,
   drawn jointly; the result is an ASSUMPTION that the label's validation sample carries over to this lane.
 """
@@ -33,7 +38,7 @@ from scipy.stats import norm
 PER = 1000.0
 ALPHA = 0.05
 CS_PRIOR = (1.0, 19.0)   # mixture prior for the confidence sequence: mean 5%, worth 20 pseudo-PRs (as in E14)
-CS_BET_GRID = np.geomspace(0.02, 0.95, 24)   # betting fractions c mixed with equal weight in the weighted CS
+CS_IPW_GRID = np.geomspace(0.005, 8.0, 48)   # g values mixed with equal weight in the weighted CS (lambda = g pi_min)
 
 
 # ------------------------------------------------------------------------------------------------ intervals
@@ -102,36 +107,40 @@ def cs_violated(p: float, x, n, prior=CS_PRIOR, alpha: float = ALPHA):
     return (p * n > x) & (ll < thr)
 
 
-def ipw_log_wealth(m: float, pis, dy, grid=CS_BET_GRID):
-    """Log mixture wealth after each lane PR, for candidate rate m: log mean_c prod_{i<=t} (1 + c (pi_i m - dy_i)).
-    pis: inclusion probabilities in lane order; dy: 1 if the PR was designated and is an escape, else 0. For the
-    true rate p, each factor has conditional mean 1 (E[D_i Y_i] = pi_i p), so the wealth is a nonnegative martingale
-    and, by Ville's inequality, P(it ever reaches 1/alpha) <= alpha. Every factor is >= 1 - c > 0."""
-    pis = np.asarray(pis, float)
-    dy = np.asarray(dy, float)
+def ipw_log_mixture(cum_y, cum_x, pi_min: float, grid=CS_IPW_GRID):
+    """log mean_g exp(pi_min (1 - e^{-g}) cum_y - g pi_min cum_x), elementwise over arrays cum_y, cum_x.
+    cum_y: candidate (or true) number of lane failures among the first t lane PRs; cum_x: sum_{i<=t} D_i Y_i / pi_i.
+    At the true cum_y this is the log of a nonnegative supermartingale with initial value 1 (see the module notes)."""
     g = np.asarray(grid, float)
-    f = 1.0 + g[None, :] * (pis[:, None] * m - dy[:, None])
-    return logsumexp(np.cumsum(np.log(f), axis=0), axis=1) - math.log(len(g))
+    c = pi_min * (1.0 - np.exp(-g))
+    lam = pi_min * g
+    cy = np.asarray(cum_y, float)[..., None]
+    cx = np.asarray(cum_x, float)[..., None]
+    return logsumexp(c * cy - lam * cx, axis=-1) - math.log(len(g))
 
 
-def ipw_upper(pis, dy, alpha: float = ALPHA, at=None, grid=CS_BET_GRID) -> np.ndarray:
-    """Upper end of the weighted confidence sequence after the lane PRs at indices `at` (default: the last):
-    inf{m in [0, 1] : wealth_t(m) >= 1/alpha}. The wealth increases with m, so bisection is exact."""
+def ipw_upper(pis, dy, alpha: float = ALPHA, at=None, pi_min: float | None = None, grid=CS_IPW_GRID) -> np.ndarray:
+    """Upper end of the weighted confidence sequence on the running lane rate after the lane PRs at indices `at`
+    (default: the last): inf{m in [0, 1] : mixture(t m) >= 1/alpha}. The mixture increases with m, so bisection is
+    exact. pis: inclusion probabilities in lane order; dy: 1 if the PR was designated and is an escape (or has no
+    outcome yet), else 0; pi_min: a lower bound on every inclusion probability (default: the smallest in `pis`)."""
     pis = np.asarray(pis, float)
     dy = np.asarray(dy, float)
+    pm = float(pis.min()) if pi_min is None else float(pi_min)
+    cx = np.cumsum(dy / pis)
     if at is None:
         at = [len(pis) - 1]
     thr = math.log(1 / alpha)
     out = []
-    for t in at:
-        P, D = pis[: t + 1], dy[: t + 1]
-        if ipw_log_wealth(1.0, P, D, grid)[-1] < thr:
+    for i in at:
+        t = i + 1
+        if ipw_log_mixture(t * 1.0, cx[i], pm, grid) < thr:
             out.append(1.0)
             continue
         lo, hi = 0.0, 1.0
         for _ in range(50):
             mid = (lo + hi) / 2
-            if ipw_log_wealth(mid, P, D, grid)[-1] >= thr:
+            if ipw_log_mixture(t * mid, cx[i], pm, grid) >= thr:
                 hi = mid
             else:
                 lo = mid
@@ -139,9 +148,13 @@ def ipw_upper(pis, dy, alpha: float = ALPHA, at=None, grid=CS_BET_GRID) -> np.nd
     return np.array(out)
 
 
-def ipw_violated(p: float, pis, dy, alpha: float = ALPHA, grid=CS_BET_GRID) -> bool:
-    """True iff the weighted confidence sequence ever excludes the true rate p (wealth at p reaches 1/alpha)."""
-    return bool(np.max(ipw_log_wealth(p, pis, dy, grid)) >= math.log(1 / alpha))
+def ipw_violated(y, pis, dy, alpha: float = ALPHA, pi_min: float | None = None, grid=CS_IPW_GRID) -> bool:
+    """True iff the weighted confidence sequence ever excludes the realised running lane rate: y holds every lane
+    PR's true outcome (0/1) in lane order, audited or not."""
+    pis = np.asarray(pis, float)
+    pm = float(pis.min()) if pi_min is None else float(pi_min)
+    lm = ipw_log_mixture(np.cumsum(np.asarray(y, float)), np.cumsum(np.asarray(dy, float) / pis), pm, grid)
+    return bool(np.max(lm) >= math.log(1 / alpha))
 
 
 def newcombe_diff(x1, n1, x2, n2, alpha: float = ALPHA) -> tuple[float, float, float]:
@@ -254,10 +267,11 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
         av = {"method": "beta-binomial mixture confidence sequence (Robbins 1970; Howard et al. 2021)",
               "prior_beta": list(cs_prior)}
         if equal:
-            av.update(scope="lane", note=("every lane PR had the same inclusion probability, so the audited PRs are a "
-                                          "random sample of the lane and the bound applies to the lane's rate"))
+            av.update(scope="lane", assumes_constant_rate=True, note=(
+                "every lane PR had the same inclusion probability, so the audited PRs are a random sample of the lane "
+                "and the bound applies to the lane's rate, assuming the failure rate is constant over the stream"))
         else:
-            av.update(scope="audited_stream", note=(
+            av.update(scope="audited_stream", assumes_constant_rate=True, note=(
                 "a cap was binding, so inclusion depended on the whole period: this bound describes the audited PRs "
                 "only (not reweighted to the lane) and is not a bound on the lane's rate"))
     else:
@@ -273,11 +287,13 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
             path.append({"period": p, "audited_so_far": n_aud, "escapes_so_far": x_aud, "upper": float(u)})
         cs_final = float(ub[-1]) if len(ub) else 1.0
         cs_min = float(np.min(ub)) if len(ub) else 1.0
-        av = {"method": ("inverse-probability-weighted betting confidence sequence over all lane PRs "
-                         "(Waudby-Smith & Ramdas 2023)"), "prior_beta": None, "scope": "lane",
+        av = {"method": ("design-based inverse-probability-weighted mixture confidence sequence over all lane PRs "
+                         "(Ville's inequality; conservative, it uses the smallest inclusion probability)"),
+              "prior_beta": None, "scope": "lane", "assumes_constant_rate": False,
               "note": ("inclusion probabilities differ across PRs (" + ", ".join(f"{100 * v:g}%" for v in sorted(probs))
-                       + "), so the bound weights each audited PR by 1 / its inclusion probability; designated PRs "
-                       "without an outcome count as escapes in it")}
+                       + "), so the bound weights each audited PR by 1 / its inclusion probability and bounds the "
+                       "lane's running rate using only the randomness of the holdout draw (no constant-rate "
+                       "assumption); designated PRs without an outcome count as escapes in it")}
     av.update({"upper": cs_final, "running_min_upper": cs_min, "path": path})
     return {
         "outcome": outcome, "units": units or outcome, "alpha": alpha, "confidence": 1 - alpha,

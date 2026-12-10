@@ -4,6 +4,10 @@ Only GET requests are made (`gh api <endpoint>?per_page=100&page=N`). Bodies of 
 references (PR numbers, URLs, SHAs) and then dropped; review bodies and comment bodies are never requested beyond the
 review list, whose `body` field is discarded on arrival. Tests never call this module.
 
+Permissions (fine-grained token, read only): Pull requests: read; Contents: read for --commits (and possibly for PR
+commits on private repositories); Commit statuses: read and Checks: read for --statuses. Nothing is written to
+GitHub. See mainprise/README.md, Permissions.
+
 Usage:
     python -m mainprise.github --repo owner/name --since 2026-01-01 --out prs.jsonl [--commits commits.jsonl]
                                [--statuses statuses.jsonl] [--branch main]
@@ -72,6 +76,7 @@ def fetch_prs(repo: str, since=None, with_reviews: bool = True, with_commits: bo
                "author": (pr.get("user") or {}).get("login"), "agent": agent_of(pr),
                "created_at": pr.get("created_at"), "merged_at": pr.get("merged_at"),
                "merge_commit_sha": pr.get("merge_commit_sha") if pr.get("merged_at") else None,
+               "repo_id": ((pr.get("base") or {}).get("repo") or {}).get("id"),   # survives renames and transfers
                "refs": extract_refs(pr.get("body"), repo)}       # body scanned for references, then dropped
         if with_reviews:
             rec["reviews"] = [{"user": (r.get("user") or {}).get("login"), "user_type": (r.get("user") or {}).get("type"),
