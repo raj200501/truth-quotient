@@ -20,3 +20,11 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   the 30 missing half-batches (49-50 cases, the same size as a first-round reviewer), with the first-round prompt text
   unchanged apart from the file list and output paths. Outputs are rr_<half>.json. The 798 first-round reviews are kept as
   they are; no case was reviewed twice. Run over 8 workflows (2 reviewers each, one with 1).
+- 03:37: the re-review round finished. Validity check without the answer key: 62 files, 1,540 cases, each
+  case exactly once (798 first-round, 742 re-review), every p_resolved numeric in [0, 1], no unknown or misfiled ids. No
+  case needed the registered drop rule.
+- Then judge_ranking.py (md5 3be29ee7a54d3e3d7c9cf43793246a71, unchanged since it was frozen) was run. The first
+  invocation, without --final, was refused by the script's run guard, as designed once any rr_ file exists; it wrote only
+  a case-id validation summary and no scores. It was rerun with --final, which marks the single re-review round as done.
+  That run scored all 1,540 reviews once against the answer key; the drop rule dropped no task (110 available). Its output
+  is results/judge_ranking.json. No analysis was run before it, and none has been rerun since.
