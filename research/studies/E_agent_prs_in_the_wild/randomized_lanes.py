@@ -268,7 +268,9 @@ IMPLEMENTATION_CHOICES = [
     "escapes. 'Why' is classified mechanically from the period's numbers: drift = the failure rate of the "
     "organisation's eligible reviewed (non-lane) PRs opened in the evaluation period exceeds the lane-weighted mean "
     "of the guarded bound U_t x R used for its lane PRs; lane draw = it does not, but the lane's own failure rate "
-    "does; neither = both are within the bound (then the eligible share or small numbers carry the excess).",
+    "does; neither = both are within the bound (then the eligible share or small numbers carry the excess). The same "
+    "rule is also applied to each 14-day period that carried escapes, with that period's own rates and bound "
+    "(added after the first full run, see changes_after_test).",
     "Periods for 'when': 14-day intervals from the start, the last cut at the period end (dev Dec 19-31, test Mar "
     "26-31).",
 ]
@@ -297,7 +299,15 @@ def main():
                             "r_fixed_share": S_FIXED, "poisson_alpha": ALPHA, "seeds": [seeds[0], seeds[-1]],
                             "lane_uniforms": "default_rng(1000 + s).random(n)", "audit_uniforms": "default_rng(s).random(n)",
                             "periods": {k: {"evaluate": v["label"], "start": ac.day(v["start"]), "focal_min_prs": v["focal_min"]} for k, v in PERIODS.items()}},
-           "implementation_choices": IMPLEMENTATION_CHOICES, "changes_after_test": []}
+           "implementation_choices": IMPLEMENTATION_CHOICES, "changes_after_test": [
+               "2026-12-10 00:06 UTC, after the first full run (00:02-00:05 UTC) had written every number: the drift-case "
+               "reason was only computed over the whole evaluation period ('why', now 'why_whole_period'). For the one "
+               "detailed test case (nodetool-ai) it said 'lane draw', although in both 14-day periods that carried its "
+               "escapes the organisation's reviewed eligible PRs failed above the bound in force (2.7% vs 1.5% from "
+               "Mar 12; 10.9% vs 0.73% from Mar 26). A per-period reason for each period with escapes "
+               "('why_escape_periods', 'escapes_by_why', same rule applied to the period's own numbers) was added. "
+               "Reporting only: no lane, draw, measure, aggregate or hypothesis changed; the rerun is deterministic and "
+               "the aggregates and hypotheses are identical to the first run."]}
 
     # ---- data ----
     S, labs = ac.prepare()
@@ -618,6 +628,11 @@ def main():
                              "lane_failures": int((Lm & F[i0:i1]).sum()), "escapes": int(esc.sum()),
                              "reviewed_eligible_fail_per_pr": float(F[i0:i1][Rv].mean()) if Rv.any() else None,
                              "lane_fail_per_pr": float(F[i0:i1][Lm].mean()) if Lm.any() else None})
+                r_ = rows[-1]
+                if r_["escapes"] > 0:     # per-period reason (added after the first full run; see changes_after_test)
+                    r_["why"] = ("no bound in force" if bound is None else
+                                 "drift" if r_["reviewed_eligible_fail_per_pr"] is not None and r_["reviewed_eligible_fail_per_pr"] > bound else
+                                 "lane draw" if r_["lane_fail_per_pr"] > bound else "neither")
             m = og[a:b_] == o
             Lm = lane[a:b_] & m; Rv = elig[a:b_] & m & ~lane[a:b_]
             f_lane = float(F[a:b_][Lm].mean()) if Lm.any() else None
@@ -635,7 +650,9 @@ def main():
             cases.append({"owner": nm, "n_prs": int(p["N"][o]), "volume_band": p["band_of"][o], "focal": bool(o in set(p["focal"].tolist())),
                           "escapes": int(c0["esc"][o]), "escapes_per_1000_prs": float(m0["epk"][o]), "poisson_p": float(m0["p_pois"][o]),
                           "coverage": float(m0["coverage"][o]), "lane_fail_per_pr": f_lane, "reviewed_eligible_fail_per_pr_period": f_rev,
-                          "lane_weighted_bound": bw, "why": why,
+                          "lane_weighted_bound": bw, "why_whole_period": why,
+                          "why_escape_periods": {r["period_start"]: r["why"] for r in rows if r["escapes"] > 0},
+                          "escapes_by_why": {w_: int(sum(r["escapes"] for r in rows if r.get("why") == w_)) for w_ in ("drift", "lane draw", "neither", "no bound in force")},
                           "when": [r["period_start"] for r in rows if r["escapes"] > 0],
                           "share_draws_significantly_over_B": tables[pn][nm]["over_draws"]["R-ALL"]["share_draws_significantly_over_B"],
                           "periods": rows})
