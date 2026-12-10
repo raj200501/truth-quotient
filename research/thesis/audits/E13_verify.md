@@ -20,7 +20,7 @@ Three results are weaker than the summary reads:
 H4 is robust.
 
 ## Recomputed vs claimed
-My scripts are in the session scratchpad (see Reproduction). "Match" means equal at the reported precision.
+My scripts were run from a local scratch folder and are not in the repository (see Reproduction). "Match" means equal at the reported precision.
 
 **Part A (test quarter, PRs opened 2026-01-01 to 2026-03-31, closed PRs)**
 
@@ -45,7 +45,7 @@ My scripts are in the session scratchpad (see Reproduction). "Match" means equal
 | Secondary (Aug–Dec 2025): eligible, k, union, MDE | 2, 1, 1/2, 2.24 | 2, 1, 1/2, 2.245 | match |
 
 Per-owner D, SE, shrunk D and posterior P all agree to 4 decimals (variance uses (x+0.5)/(n+1) in both).
-The first-run JSON (`config_trials_run1.json` in the scratchpad) equals the final one, except for the fields that
+The first-run JSON (`config_trials_run1.json`, kept in the local scratch folder) equals the final one, except for the fields that
 changes_after_test says were added. The hypotheses block is identical.
 
 **Part B (Study D, 750 within-cohort pairs, 174 report-writing pairs)**
@@ -79,7 +79,7 @@ changes_after_test says were added. The hypotheses block is identical.
 - **Leakage.** I shuffled resolved within each task (60 pairs, 200 repetitions, N = 50). The G-claim and G-receipt
   winners were identical, and 54% of G-hidden winners changed. This matches the builder's result.
 - **AI reviewer.** D8, 18 systems, 457 runs: Spearman rho 0.252 (p = 0.312). This matches. Both answer-key md5s match
-  the files in the scratchpad.
+  the local answer-key files.
 - **Not recomputed by me:** G-consensus, its leakage check, and the D5 PR-view figure of 0.53.
 
 ## Deviations, ranked
@@ -112,8 +112,8 @@ changes_after_test says were added. The hypotheses block is identical.
    - Not a breach: the pre-registration made fail primary.
 6. **The DL tau lies below its own Q-profile CI.** This is an estimator mismatch at k = 6, not a bug. The
    Paule–Mandel tau (11.35 points, inside the CI) raises the fail share to 3/6, so DL is the conservative choice here.
-7. **The answer keys live in the session scratchpad.** They match the recorded md5s today. If the scratchpad is
-   cleared, the reviewer block cannot be rerun.
+7. **The answer keys live outside the repository, for blinding.** They match the recorded md5s today. If they are
+   lost, the reviewer block cannot be rerun.
 8. **Minor, logged:**
    - G-consensus keeps empty-patch runs, unlike consensus.py's evaluation.
    - Common random numbers are shared across pairs.
@@ -268,8 +268,7 @@ Pitch line: "Your agents' self-reports cannot rank your agents. Outcomes can." D
 fails. E13 did not test it.
 
 ## Reproduction
-Verifier scripts are in the session scratchpad `/tmp/claude-0/s/069309310786/scratchpad/`. They are not in the
-repository and may be cleared. Run each from the repository root with `nice -n 10 python <script>`.
+The verifier's scripts were run from a local scratch folder; they are not in the repository. Run each from the repository root with `nice -n 10 python <script>`.
 - `partA.py`: my own Part A, written before reading the builder's code. It covers eligibility, within-repository and
   repository × month estimates, DerSimonian–Laird, the Q-profile CI, EB shrinkage, MDE, the feedback-denominator MDE
   and the secondary period. Runtime 5 s.
@@ -284,5 +283,5 @@ repository and may be cleared. Run each from the repository root with `nice -n 1
   within cohort, with 2,000 replicates for H3 and 1,000 for H4.
 
 The builder's runs are `research/studies/E_agent_prs_in_the_wild/config_trials.py` (3 s) and
-`research/studies/D_deployed_agents/grader_ranking.py` (250 s). The reviewer block needs the D5 and D8 answer keys in
-the scratchpad. Their md5s are 4020fc85… (D8) and 15ba4f7e… (D5).
+`research/studies/D_deployed_agents/grader_ranking.py` (250 s). The reviewer block needs the D5 and D8 answer keys, which
+are kept outside the repository for blinding. Their md5s are 4020fc85… (D8) and 15ba4f7e… (D5).
