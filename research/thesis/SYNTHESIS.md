@@ -24,8 +24,8 @@ proposed. T5, T4 and T3 became gated options.
 the lane's coverage under the budget. The thesis therefore sells the budget dial, not a risk score (section 13).
 
 **Since the red team** (`REDTEAM_SUMMARY.md` §1, §4). The thesis did not survive as pitched. E10 tested a random lane
-that ignores any approver (L-E10-5), while buyers already run AI-approval lanes of 19–58% of PRs (note 15 §4). What
-survives is a measurement layer.
+that ignores any approver (L-E10-5), while buyers already run AI-approval lanes of 19% to over 60% of PRs (note 15 §4;
+Vercel's 58% is unverified and Customer.io's figure undated). What survives is a measurement layer.
 - **Wedge A, the entry:** measure the AI-approval lane the buyer already runs, with a random holdout and an approval
   ledger, and report estimates with intervals.
 - **Wedge B, the venture story:** a neutral randomized-trial layer for agent spend. The red team gated it on E13. E13
@@ -33,7 +33,8 @@ survives is a measurement layer.
   entry. T4 is dropped (E12, section 7). T3 stays a credibility artifact.
 - Later results changed the wording throughout: no "certified" for approver lanes (L-E14-2); "within budget" only
   with its unit (L-E14-5); only expected escapes can be promised (L-E14-11); no network claims (L-E12-3); no claim
-  that AI judges cannot rank agents (L-D9-1); no "cross-vendor" (L-E14-7).
+  that AI judges cannot rank agents (L-D9-1); no claim that buyers already run several vendors' AI reviewers
+  (L-E14-7).
 
 ## 1. The thesis
 
@@ -48,15 +49,15 @@ found no product that runs a random holdout of live approvals (note 15 §1, §5)
 approvers a customer runs. It records who or what cast each approval. It sends a verifiable random share of the
 AI-approved PRs to a human audit, which estimates what the lane lets through, per 1,000 lane PRs, with an interval and
 in stated units. It never calls an approver lane certified: in replay, no large organisation could hold a stand-in
-approver lane of 20% of PRs under 5 escapes per 1,000 with a holdout of 10% or less (L-E14-2). A quarterly report,
-Running Fix, goes to the owner of the change-management control and the auditor. Optionally, Mainprise sizes a
-randomized fast lane to an expected escape budget the buyer signs, with a live estimate and an always-valid interval
-(L-E14-11). In replay of public data such a lane opened in all 32 large organisations and kept expected escapes within
-budget, in comment-label units, in 30 (L-E10-4). In defect units its pooled 1.70 escapes per 1,000 PRs are about 2.3
-(bugs and failing tests) to 3.3 (any reported defect), against a budget of 2.5 (L-E14-5). It is small: 3.5% of PRs at
-the median organisation at a strict budget (L-E10-2). For a typical organisation it breaks even only if an escaped
-defect costs less than about $500–1,000, a coin flip (L-E14-6). It grows only if buyers sign looser budgets, AI-only
-review spreads and the same randomizer sells into agent spend.
+approver lane of 20% of PRs under 5 escapes per 1,000 of its agent PRs with a holdout of 10% or less (L-E14-2). A
+quarterly report, Running Fix, goes to the owner of the change-management control and the auditor. Optionally,
+Mainprise sizes a randomized fast lane to an expected escape budget the buyer signs, with a live estimate and an
+always-valid interval (L-E14-11). In replay of public data such a lane opened in all 32 large organisations and kept
+expected escapes within budget, in comment-label units, in 30 (L-E10-4). In defect units its pooled 1.70 escapes per
+1,000 PRs are about 2.3 (bugs and failing tests) to 3.3 (any reported defect), against a budget of 2.5 (L-E14-5). It
+is small: 3.5% of PRs at the median organisation at a strict budget (L-E10-2). For a typical organisation it breaks
+even only if an escaped defect costs less than about $500–1,000, a coin flip (L-E14-6). It grows only if buyers sign
+looser budgets, AI-only review spreads and the same randomizer sells into agent spend.
 
 **The venture story (wedge B).** The same randomizer assigns agent work between agent products, models or effort
 settings and grades each arm by outcomes, such as merged with no follow-up fix. It is sold from agent spend.
@@ -96,11 +97,12 @@ Approvals beta 23 Nov. The AICPA's SOC 2 draft adds AI points of focus; comments
 **Why now also favours incumbents (red team attacks 6 and 13).**
 - Copilot approvals are off by default. They are set by path globs and on/off toggles, and are not available through
   the API (GitHub docs, fetched 10 Dec 2026; red team incumbent-PM seat).
-- The AICPA draft applies to engagements beginning 31 Dec 2027, and none of its AI points of focus covers AI-approved
-  code (note 14; red team GP seat).
+- If adopted, the AICPA draft applies to engagements beginning on or after 31 Dec 2027 (early adoption permitted), and
+  by our reading none of its AI points of focus covers AI-approved code (note 14; red team GP seat).
 - Dash0's [compliance guidance](https://www.dash0.com/docs/dash0/ai-sdlc/automerge/compliance-guidance) (updated 3 Dec
-  2026) recommends auto-approve over auto-merge and says branch protection must enforce human approval. The buyers
-  who need a SOC 2 evidence pack are the ones least able to skip review.
+  2026) recommends auto-approve, "not Auto-merge, for repositories in scope of an audit", and calls auto-merge, where
+  no person acts, "the hardest point to defend in an audit" (note 14; note 15 §5). The buyers who need a SOC 2
+  evidence pack are advised to keep a person in the loop.
 - Demand is early. GitHub or Dash0 can ship a holdout before auditors ask (K7).
 
 **Least-conflicted leads (note 12 §6):** Redpoint, Conviction, NEA, Bessemer, Basis Set. Not Balderton, Menlo or
@@ -142,9 +144,9 @@ public demo seeds): 1,368 lane PRs, 131 designated; the stand-in audit label fou
 - Each approver's verdicts inside the holdout, cumulative, never a monthly bound.
 - These are estimates with intervals, not certificates. A strict budget cannot be shown to hold for a 40% lane from a
   10% holdout (red team attack 1). In replay, no organisation of 32 could do it even for a 20% stand-in lane at a
-  budget of 5 (L-E14-2). Stand-in lanes of 20% ran at 10–16 escapes per 1,000 lane PRs with human feedback, so a
-  strict budget would shrink them, often below 5% of PRs (L-E14-3). The report says how far; that is a finding to
-  sell, not to hide.
+  budget of 5 (L-E14-2). Stand-in lanes of 20% let through 10–16 escapes per 1,000 of the organisation's agent
+  PRs in the registered unit (4–8 with the lane's failure rate taken over all lane PRs), so a strict budget would
+  shrink them, often below 5% of PRs (L-E14-3). The report says how far; that is a finding to sell, not to hide.
 - A CUSUM drift alarm on the reviewed PRs (L-E14-13), and a 200-PR blind check of the in-perimeter label, with recall
   (R3, K5).
 
@@ -155,7 +157,7 @@ public demo seeds): 1,368 lane PRs, 131 designated; the stand-in audit label fou
   provenance) is mapped to COSO monitoring and SOC 2 change management and delivered into Vanta or Drata. A CPA firm
   gives any opinion.
 - Day 90 cannot show the buyer's own escape rate. At 10,000 agent PRs a quarter a 2.5 budget allows 25 escapes;
-  E10's pooled 1.70 per 1,000, in label units, implies about 17 (L-E10-2). The Poisson test has median power 0.26 at
+  E10's pooled 1.70 per 1,000, in label units, implies about 17 (L-E10-3). The Poisson test has median power 0.26 at
   twice the budget (L-E10-3). In replay, realized escapes beat the system's own bound in about 11% of
   organisation-draws, even without drift, so per-organisation realized escapes cannot be promised (L-E14-11). One
   quarter gives an estimate, not a verdict.
@@ -172,23 +174,23 @@ All E rows are exploratory replay on public repositories. The test quarter was u
 | # | Claim, as we may say it | Source | Caveat |
 |---|---|---|---|
 | 1 | On 221 fresh 2026 tasks, 52 deployed systems' confident "done" predicted hidden tests at chance (within-task AUC 0.50). | L-D-1 | SINGLE-RUN; benchmark |
-| 2 | A blind frontier AI reviewer reached AUC 0.71–0.74 on fresh tasks and passed about 3 in 10 failed completions. | L-D5-1 | One reviewer family, one prompt, no test execution. Harness text was left in 119 of 200 case files; an exploratory check of its effect awaits independent verification. |
-| 3 | Pre-registered on 138 tasks: the reviewer rated a strong agent's failed PR 7 points more likely to pass than a weak agent's (p<0.001), and was fooled 40% vs 29% (exact p=0.008). | L-D8-1, L-D8-2 | One family, reading only; the fooled gap loses significance without that family's systems (43% vs 33%, p=0.055); possible near misses. Harness text was left in 319 of 457 case files: the effect held with the harness marker held fixed, in an exploratory post-hoc check whose independent verification is pending. |
+| 2 | A blind frontier AI reviewer reached AUC 0.71–0.74 on fresh tasks and passed about 3 in 10 failed completions. | L-D5-1, L-D5-6 | One reviewer family, one prompt, no test execution. Harness text was left in 119 of 200 case files, so the reviewer could tell the harness. Post hoc, exploratory: removing the text's estimated score gap leaves the PR view at 0.71, but within one harness-text status the reviewer picked the passing run in 65% of pairs (0.52 to 0.77). The trace view's 0.74 was not checked. |
+| 3 | Pre-registered on 138 tasks: the reviewer rated a strong agent's failed PR 7 points more likely to pass than a weak agent's (p<0.001), and was fooled 40% vs 29% (exact p=0.008). | L-D8-1, L-D8-2, L-D8-5, L-D8-6 | One family, reading only; the fooled gap loses significance without that family's systems (43% vs 33%, p=0.055); possible near misses. Harness text was left in 319 of 457 case files, so the reviewer could tell the harness. Post hoc, exploratory: the text does not explain the 7-point result (it would lose p<0.05 only at a score gap of 8.3 points), but the 40% vs 29% gap is fragile to it: it loses p<0.05 at a gap of 5 points; D8's interval reaches 6.9 and D9 measured 1.4 to 2.1. |
 | 4 | In 145k agent PRs with human feedback, "tests pass" claims came with 1.8 points more human-reported failures on the original regex label (2.1 on the most precise), not fewer. | L-E1-1 | Observational; +0.2 to +0.5 on third-party reports |
-| 5 | The riskiest 20% by record held 44–46% of failures pooled (2.2x random; 2.11x once the online-record bias is removed). Inside one organisation it held 1.33x random [1.21, 1.42]; inside one repository 1.10x [1.01, 1.19]. | L-E3-1, L-E7b-3, L-E7b-4, L-E7b-5 | Label precision 0.59 (L-E14-4). The first within-unit figures (about 1.2x, chance) were biased and are withdrawn (L-E3-2). |
+| 5 | The riskiest 20% by record held 44–46% of failures pooled (2.2x random; 2.11x once the online-record bias is removed). Inside one organisation it held 1.33x random [1.21, 1.42], about 1.25x for the typical large owner; inside one repository 1.10x [1.01, 1.19]. | L-E3-1, L-E7b-3, L-E7b-4, L-E7b-5 | Label precision 0.59 (L-E14-4). The first within-unit figures (about 1.2x, chance) were biased and are withdrawn (L-E3-2). |
 | 6 | A lane sized for a 2.5% target and left alone ran at 3.4% in February and 3.7% in March. | L-E6-1 | One quarter |
-| 7 | Pooled over 11,097 owners, an audited lane fast-tracked 11.2% at 1.65 escapes per 1,000 against 2.5, in label units. Probation and random audits held it, not re-certification. | L-E6b-2, L-E6b-5 | 25% of lane PRs audited, not 10%; the median organisation got under 1% |
+| 7 | Pooled over 11,097 owners, an audited lane fast-tracked 11.2% at 1.65 escapes per 1,000 against 2.5, in label units. In replay, probation and random audits held it; in simulation, a frozen threshold broke the budget where re-certifying every two weeks did not. | L-E6b-2, L-E6b-5, L-E6b-18 | 25% of lane PRs audited, not 10%; the median organisation got under 1% |
 | 8 | On one organisation's PRs alone, E6b's exact bound opened the lane once in a quarter, for 18 PRs. It needs about 1,460 failure-free window PRs (14,700 with its own lane in the window); no organisation had over 4,090. | L-E8-2 | Specific to that bound |
 | 9 | Of 13 organisations where the network lane took 5%+ of PRs, 2 stayed within their own budget. Inside an organisation it did no better than a random lane of the same size. | L-E8-4, L-E8-5 | SINGLE-RUN, audit-computed |
 | 10 | A random lane sized by each organisation's still-reviewed PRs opened in all 32 large organisations: 6.35% pooled, 3.5% at the median, 1.70 escapes per 1,000 against 2.5, in comment-label units. In defect units that is about 2.3 (bugs and failing tests) to 3.3 (any reported defect) per 1,000. Over 50 draws, expected escapes stayed within budget in 30 of 32 (network lane 22). In the median draw 6 went over in realized escapes (11 on the primary draw), about what chance predicts; at that rate a customer has about a 56% chance of at least one over-budget quarter a year (red team statistician). | L-E10-2, L-E10-4, L-E14-5 | High-failure organisations get 1–3%. Nothing per period or under about 800 PRs a quarter. E10's bound was beaten by the next 14 days' failure rate in 19.5% of organisation-periods (L-E14-9): only expected escapes can be promised (L-E14-11). |
 | 11 | Lane PRs failed at 0.98 times the rate of the same organisation's reviewed PRs, so the reviewed PRs work as the control group. | L-E10-5 | Per organisation 0.72–1.21. The bound is optimistic by 4% (L-E10-9). |
 | 12 | The overruns came from sudden jumps the 7-day guard missed: one organisation went from 1 failure in 644 window PRs to 10.9%. The jumps did not show up in other organisations on the same agent product. | L-E10-6, L-E12-4 | No decomposition by product |
 | 13 | A fixed 5% random lane broke the budget (3.03 per 1,000); sizing by reviewed PRs kept it at 1.70. Network records added nothing inside an organisation. | L-E10-7 | Replay |
-| 14 | The budget is a dial: 12.0% of PRs at 5 per 1,000 (3.3 escapes), 19.0% at 10 (6.1), in label units. | L-E10-8 | Pooled; no median reported |
+| 14 | The budget is a dial: 12.0% of PRs at 5 per 1,000 (3.3 escapes), 19.0% at 10 (6.1), in label units. | L-E10-8 | Pooled. The median organisation gets less: 7.3% at 5 and 14.2% at 10 (`randomized_lanes.json`; not in RESULTS.md or the ledger) |
 | 15 | Stratifying the lane by size, file kind, AI-reviewer silence, record or product did not raise coverage. The best signal on dev changed test coverage by −6.9%. Under one joint bound, no split gained the registered 25% in both periods, and a random split gained 5.9% on test. | `E11_verify.md` may-claim 2, 5; L-E14-14 | Only these signals at B 2.5. Not "signals cannot help". Part of any gain under the joint bound is selection on noise. |
 | 16 | Where an AI reviewed before any human spoke, AI-silent PRs failed 0.49 points less often (6.40% vs 6.89%). A smallest-PRs lane did at least as well. | L-E9-3, L-E9-4 | Observational. The data predate approval features; silence is not approval. |
 | 17 | Public data cannot show that vendors' reviewers are softer on their own agents. The test cannot see gaps under about 10 points. | L-E9-7 | Underpowered |
-| 18 | At 20% of PRs, no large organisation (0 of 32) could hold a stand-in AI-approval lane under 5 escapes per 1,000 with a holdout of 10% or less. Such lanes ran at 10–16 escapes per 1,000 lane PRs with human feedback (4–8 per 1,000 lane PRs); a strict budget would shrink them, often below 5% of PRs. | L-E14-2, L-E14-3 | Stand-ins ranked by signals known before review, not real approvers; no approver escape rate follows. |
+| 18 | At 20% of PRs, no large organisation (0 of 32) could hold a stand-in AI-approval lane under 5 escapes per 1,000 of its agent PRs with a holdout of 10% or less. Such lanes let through 10–16 escapes per 1,000 of the organisation's agent PRs, with the lane's failure rate taken among its PRs with human feedback (the registered unit), or 4–8 with it taken over all lane PRs; a strict budget would shrink them, often below 5% of PRs. | L-E14-2, L-E14-3 (unit as in `E14_PREREG.md` X1) | Stand-ins ranked by signals known before review, not real approvers; no approver escape rate follows. |
 | 19 | A live system can compute an unbiased running estimate of escapes (49.3 estimated vs 49.7 realized, pooled) and an always-valid bound on the lane's failure rate. Daily accounting with that bound brought both drift cases within budget in expectation, at 2.58% coverage for the median organisation against 3.49%; a plain 26% shrink of the lane did about as well. A CUSUM alarm tuned on dev cut escapes to 0.45 per 1,000, keeping 91% of the lane on dev and 56% on test. | L-E14-10, L-E14-12, L-E14-13 | The drift cases were known before the CUSUM was designed, so its test is circular. Realized escapes beat the bound in about 11% of organisation-draws. |
 | 20 | Other organisations' recent failures on the same agent product did not predict an organisation's next failures; its own did. A network guard cut escapes only as much as shrinking every lane by the same amount (1.49 vs 1.51 per 1,000). Checking each organisation's own 3-day failures daily cut escapes from 1.70 to 1.59 per 1,000. | L-E12-2, L-E12-3, L-E12-5 | Public PR data; a small network effect cannot be excluded |
 | 21 | In bake-offs of 25–100 fresh tasks, picking the better of two systems by their own test receipts was wrong about half the time, even 10 points apart; hidden tests were wrong 15–19% of the time. Completion claims were wrong about 4 times in 10, against about 2 in 10 for hidden tests, and bigger bake-offs did not help. | L-E13-5, L-E13-6 | Benchmark; E13 tested no AI grader |
@@ -224,7 +226,8 @@ Clopper–Pearson (1934); escape estimates are Horvitz–Thompson (1952); the li
 **What is new.**
 1. **D8.** We found no prior test of whether a blind reviewer misses stronger agents' failures more, on the same task
    with hidden tests (L-D8-1; note 17). Say "we found no prior test", not "first". The harness-text check on D8 is
-   exploratory and its independent verification is pending (section 4, row 3).
+   post hoc and exploratory; an independent check reproduced its numbers. The text does not explain the 7-point
+   result, and the 40% vs 29% gap is fragile to it (L-D8-5, L-D8-6; section 4, row 3).
 2. **A map of what failed inside one organisation** (designs registered in advance; exploratory replay).
    Set-and-forget drifted (L-E6-1); E6b's exact bound did not open (L-E8-2); a network lane was no better than random
    (L-E8-5); the pre-review signals tested bought no coverage (`E11_verify.md`), under one joint bound either
@@ -259,8 +262,8 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
   attestation, comparison across customers, and coverage of other source-control systems. In a randomized holdout
   the customer's own reviewers grade and anyone can re-derive the designations, so independence adds nothing to the
   measurement itself (red team attack 8).
-- Do not say "cross-vendor": none of the 32 large public organisations ran two independent AI reviewers at scale
-  (L-E14-7).
+- Do not claim that buyers compare several vendors' AI reviewers today: none of the 32 large public organisations
+  ran two independent AI reviewers at scale (L-E14-7).
 
 ## 7. Moat and network effects, honestly
 
@@ -300,16 +303,18 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
 - **Customer break-even.** A $25k fee needs about 3,600 agent PRs a quarter at 6% coverage, 7,200 at 3%; $100k needs
   14,400 at 6% (§8). These ignore escape cost. With it, the strict lane's net value is about zero for the typical
   buyer (L-E14-6), so the fee must be paid by the measurement, the ledger and the evidence pack.
-- **Budgets nearby.** SOC 2 audit plus GRC: $24–49k a year. Jellyfish's median contract: about $35k. A simulated buyer
-  offered $40k, about all of its net value at 6% (§5).
+- **Budgets nearby.** SOC 2 audit plus GRC: $24–49k a year. Jellyfish's median contract: about $35k (Vendr buyer data,
+  read only as a search summary; unsupported in `ECONOMICS.md` §5). A simulated buyer offered $40k, about all of its
+  net value at 6% (§5).
 - **Market.** Serviceable P1 about $26M (2027) to $98M (2029) central; under $4M low, over $1B high (§6). Every
   multiplier except coverage is an assumption. Measured volume beside it: only 32 of 11,097 public owners had 500+
   agent PRs in a quarter (§1.2).
 - **Path to $100M ARR.** About 1,000 customers at $100k. The central case does not reach it. It needs all of: signed
-  budgets of 5–10 per 1,000; customers at 15,000+ agent PRs a quarter; an independent tier at $50k+; and wedge B's
-  expansion into agent spend, a larger budget (about $1–1.5M a year at one buyer, by a red-team seat's estimate).
-  E13 gated that case and passed by its registered rules (L-E13-1), narrowly and mostly on merge rate. A venture case
-  above a $20–60M outcome rests on wedge B. Otherwise the likely outcome is a $20–60M acquisition (GP memo §6).
+  budgets of 5–10 per 1,000 agent PRs; customers at 15,000+ agent PRs a quarter; an independent tier at $50k+; and
+  wedge B's expansion into agent spend, a larger budget (about $1–1.5M a year at one buyer, by a red-team seat's
+  estimate). E13 gated that case and passed by its registered rules (L-E13-1), narrowly and mostly on merge rate. A
+  venture case above a $20–60M outcome rests on wedge B. Otherwise the likely outcome is a $20–60M acquisition (GP
+  memo §6).
 
 ## 9. Brand
 
@@ -337,15 +342,17 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
    - "Done" predicted hidden tests at chance (L-D-1).
    - A blind AI reviewer passed about 3 in 10 failures (L-D5-1).
    - Pre-registered: it missed stronger agents' failures more often (L-D8-1; one family, benchmark; the fooled gap is
-     p=0.055 without that family's systems; the harness-text check awaits verification).
+     p=0.055 without that family's systems and is fragile to the harness text the reviewer could see; L-D8-6).
    - Agents' own receipts picked the better agent about half the time (L-E13-5). A blind AI judge ranked agents about
-     as well as hidden tests on a benchmark (23.5% vs 13.4% wrong, CI of the difference −3.0 to +21.1; not blind to
-     harness class; L-D9-1). Production has no hidden tests.
+     as well as hidden tests on a benchmark (23.5% vs 13.4% wrong, CI of the difference −3.0 to +21.1 points; not
+     blind to harness class; L-D9-1). Production has no hidden tests.
 3. **Why now, and why incumbents are early too**
-   - Copilot, Dash0, Qodo, Claude Approvals and Devin approve PRs (Sep–Nov 2026).
+   - Copilot, Dash0, Qodo and Claude Approvals approve PRs (Sep–Nov 2026); Devin's Autoapprover is in beta (note 15
+     gives no launch date).
    - Agents started over 40% of GitHub PRs in September.
    - Vendor metrics stop at merge or at "agreement with humans".
-   - Approvals are off by default; the AICPA draft applies from 31 Dec 2027; Dash0 advises human approval.
+   - Approvals are off by default; if adopted, the AICPA draft applies from 31 Dec 2027 (early adoption permitted);
+     Dash0 advises auto-approve, not auto-merge, in repositories in scope of an audit (note 14).
 4. **What failed (replay, one quarter, exploratory)**
    - A lane left alone drifted (L-E6-1).
    - E6b's exact bound, on one organisation alone, opened once (L-E8-2).
@@ -386,18 +393,18 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
 
 | Week of | Milestone |
 |---|---|
-| 14 Dec | Fix pitch text against the DD violations and the red team's edits. Pre-register X7 (frozen held-out quarter, CUSUM frozen). List 40 targets at 5,000+ agent PRs a quarter. |
-| 21 Dec | Run E15 (pre-registered): comment labels against 30-day reverts and fix-forwards on AIDev. Run X7 once. |
+| 14 Dec | Fix pitch text against the DD violations and the red team's edits. Pre-register X7 (frozen held-out quarter, CUSUM frozen); it runs once April–November 2026 public data are reachable (NEXT_EXPERIMENTS §1.4). Start E15. List 40 targets at 5,000+ agent PRs a quarter. |
+| 21 Dec | Finish E15 (pre-registered; 14–21 Dec): comment labels against 30-day reverts and fix-forwards on AIDev. |
 | 28 Dec | Read E15 and set the budget unit. `checks:write` and approval-ledger spike in a free GitHub organisation (the prototype exists: `mainprise/`). Draft an AICPA comment letter. |
 | 4 Jan | 8 buyer conversations. Auditor question to Schellman and A-LIGN. Wedge B trial design, powered on E13's figures. |
-| 11 Jan | Submit the AICPA letter (due 15 Jan). 8 more conversations. Read X7. |
+| 11 Jan | Submit the AICPA letter (due 15 Jan). 8 more conversations. |
 | 18 Jan | 20 conversations done. Count AI-approver volume and willingness to sign a written budget. |
-| 25 Jan | Pilot proposals out. Package the shadow container. Publish a scores-only D8 note (T3 graft), once the harness-text check is verified. |
+| 25 Jan | Pilot proposals out. Package the shadow container. Publish a scores-only D8 note (T3 graft), with the harness-text caveats (L-D8-5, L-D8-6). |
 | 1 Feb | Pilot 1 signed and installed; backfill and approval ledger delivered. |
-| 8 Feb | 200-PR blind label check at pilot 1, with recall. Answers from 5 auditors. |
-| 15 Feb | Pilot 2 installed. Pilot 1 label result. |
+| 8 Feb | 200-PR blind label check starts at pilot 1, on backfilled PRs, with recall. Answers from 5 auditors. |
+| 15 Feb | Pilot 2 installed. |
 | 22 Feb | Pilot-signing deadline (23 Feb). Pilot 3 if available. |
-| 1 Mar | Pilot 1 day-30 shadow report. Running Fix v1. |
+| 1 Mar | Pilot 1 day-30 shadow report. Running Fix v1. Pilot 1 label result (K5). |
 | 8 Mar | Decision memo against every kill criterion. Deck with pilot data. Seed conversations begin. |
 
 ## 12. Kill criteria
@@ -405,14 +412,14 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
 | # | Test | Kill if | By | Status (10 Dec 2026) |
 |---|---|---|---|---|
 | K1 | Buyers pay | Fewer than 3 of 20 qualified engineering leaders sign a paid shadow pilot of $10k+ | 23 Feb 2027 | Open |
-| K2 | Buyers name a budget | Fewer than 3 of 20 will write a budget in a stated unit, co-signed by CISO and counsel. If none accepts 5 or more per 1,000, drop the venture case for the lane and run it as a niche product. | 29 Jan 2027 | Open |
+| K2 | Buyers name a budget | Fewer than 3 of 20 will write a budget in a stated unit, co-signed by CISO and counsel. If none accepts 5 or more per 1,000 agent PRs, drop the venture case for the lane and run it as a niche product. | 29 Jan 2027 | Open |
 | K3 | Volume exists | Fewer than 5 of 20 run an AI approver on 5,000+ agent PRs a quarter: wait for volume | 29 Jan 2027 | Open |
 | K4 | Independence has a buyer | Under 2 of 5 SOC 2 firms would weight an independent re-review, or 3 of 5 say a vendor-run holdout with an exportable log and seed suffices: drop the independent tier | 12 Feb 2027 | Open |
-| K5 | The label holds | Under 70% precision against blind expert review of 200 flagged partner PRs, or recall below the AIDev sample's 0.31 on about 400 non-flagged PRs: drop the comment label as a budget unit and use post-merge outcomes only | 12 Mar 2027 | Open; E15 is the $0 pre-check |
-| K6 | Drift is catchable | CUSUM, tuned on dev, brings neither of E10's two expectation-over organisations within budget on test: shadow and approver rates only, no live lanes | 8 Jan 2027 | Did not fire: concurrent accounting and the CUSUM both did (L-E14-8). The CUSUM test is circular; X7 rechecks it. |
+| K5 | The label holds | On 200 pilot PRs judged blind by the buyer's engineers, the metadata (revert and fix-forward) label's precision is under 70% or its recall under 0.31: reports use audit units only (NEXT_EXPERIMENTS §2.7). The 0.31 threshold is the comment label's recall against one AI annotator's blind labels of 400 PRs (L-E14-4) | 12 Mar 2027 | Open; E15 informs the unit before pilots start |
+| K6 | Drift is catchable | CUSUM, tuned on dev, brings neither of E10's two expectation-over organisations within budget, in label units, on test: shadow and approver rates only, no live lanes | 8 Jan 2027 | Did not fire: concurrent accounting and the CUSUM both did (L-E14-8). The CUSUM test is circular; X7 rechecks it. |
 | K7 | An incumbent closes the gap | This is the integration plan: ingest any vendor holdout. Stop the controller only if GitHub or Dash0 ships a holdout with a post-merge escape report before we have 3 paying customers, refuses an assignment API, and 2 of 3 partners call it sufficient | Weekly to 8 Mar 2027 | Open |
 | K8 | Grafts | E13 (T5's test): under 25% of owners with 2+ products show a 4-point within-repository difference: drop wedge B. E12 shows no lead time: drop network claims. | On each check | E13 did not fire: 6 of 6 owners on merge rate (L-E13-2). E12 fired: network claims dropped (L-E12-2, L-E12-4). |
-| K9 | Approver lanes can be bounded (X1) | Fewer than 8 of 32 organisations can hold a 20% stand-in approver lane under 5 per 1,000 with a holdout of 10% or less: drop "certified" for approver lanes and sell measured rates with intervals | Done | Fired: 0 of 32 (L-E14-2) |
+| K9 | Approver lanes can be bounded (X1) | Fewer than 8 of 32 organisations can hold a 20% stand-in approver lane under 5 per 1,000 of its agent PRs with a holdout of 10% or less: drop "certified" for approver lanes and sell measured rates with intervals | Done | Fired: 0 of 32 (L-E14-2) |
 
 ## 13. E11: what it had to show, what it showed, and what changes
 

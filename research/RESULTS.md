@@ -112,8 +112,9 @@ has not been run. Study F asks the same questions of customer-service agents, fo
      (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
    - **Stand-in versions of the AI-approval lanes buyers already run could not be certified (E14, exploratory).** At
      20% of PRs, no organisation could certify a stand-in approver lane at a budget of 5 with a holdout of 10% or
-     less. At that size the stand-ins' median escapes were 10–16 per 1,000 lane PRs with human feedback (4–8 per
-     1,000 lane PRs). At 40% they were 22–32 per 1,000 with feedback. They are not real approvers. The strict lane
+     less. At that size the stand-ins' median escapes were 10–16 per 1,000 of the organisation's agent PRs with the
+     lane's failure rate taken among its PRs with human feedback, the registered unit (4–8 with it taken over all lane
+     PRs). At 40% they were 22–32 in the registered unit. They are not real approvers. The strict lane
      breaks even only if an escaped defect costs less than about $500–1,000, close to a buyer's estimate of $870.
    - **A bound a live system can compute bought no coverage: concurrent accounting did no better than a smaller lane
      (E14 part B, exploratory).** Escapes here are in label units. E10's bound was beaten by the next two weeks' failure
@@ -1528,21 +1529,22 @@ before. Part A covers four checks:
 - **Checked:** an independent re-implementation, written before reading the builder's code, reproduces every headline
   number. The code calls E10's simulator unchanged.
 
-| X1, stand-in approver lanes, test quarter, 32 organisations, 10% holdout | Median escapes per 1,000 lane PRs with human feedback, at 20% / 40% / 60% of PRs | Organisations that can certify a 20% lane at B = 5 |
+| X1, stand-in approver lanes, test quarter, 32 organisations, 10% holdout | Median escapes per 1,000 of the organisation's agent PRs, lane failure rate among lane PRs with human feedback, at 20% / 40% / 60% of PRs | Organisations that can certify a 20% lane at B = 5 |
 |---|---|---|
 | (a) AI-reviewer silence, then size | 12.7 / 25.6 / 45.6 | 0 of 32 |
 | (b) size | 12.1 / 24.3 / 47.0 | 0 of 32 |
 | (c) file kind, then size | 9.6 / 22.3 / 44.4 | 0 of 32 |
 | (d) random | 16.0 / 31.6 / 48.1 | 0 of 32 |
 
-Escapes here count the lane's failure rate among its PRs with human feedback, the registered unit. Counted per lane PR,
-the 20% lanes run at 4–8 per 1,000.
+Escapes here are per 1,000 of the organisation's agent PRs, lane share × (1 − holdout) × the lane's failure rate ×
+1,000, with that failure rate taken among the lane's PRs with human feedback: the registered unit. With the failure
+rate taken over all lane PRs, the 20% lanes run at 4–8 per 1,000 agent PRs.
 
 - **No organisation could certify a stand-in lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a
   holdout of 10% or less, 0 of 32 organisations certify, for every stand-in and in both units. With a holdout of up to
-  50%, 1–2 do in the registered unit for lanes (a)–(c), and none for the random lane (d). Counted per lane PR, 6.5–8.5
-  do (median over draws). The registered reading fires: drop "certified" for approver lanes and sell measured escape
-  rates with intervals.
+  50%, 1–2 do in the registered unit for lanes (a)–(c), and none for the random lane (d). With the failure rate taken
+  over all lane PRs, 6.5–8.5 do (median over draws). The registered reading fires: drop "certified" for approver lanes
+  and sell measured escape rates with intervals.
 - **Such lanes run far over a strict budget.** A budget of 2.5–5 per 1,000 would shrink them, often below 5% of PRs.
   The stand-ins are not real approvers, so these are not approver escape rates.
 - **E10's "within budget" is stated in label units (X2). In defect units, it depends on what counts as a defect.**
@@ -1772,8 +1774,9 @@ and recall). If those do not track what a buyer pays for, the unit has to change
 - Older agents lie about actions. Frontier agents mostly don't (D1); their failures are invisible to themselves instead.
 
 ## What this implies (working thesis, under adversarial review)
-The venture thesis built on these results is research/thesis/SYNTHESIS.md. Every claim it may use is tracked in
-research/thesis/EVIDENCE_LEDGER.md.
+The venture thesis built on these results is research/thesis/FINAL_THESIS.md (pitch memo:
+research/thesis/PITCH_MEMO.md). The selection process that led to it is research/thesis/SYNTHESIS.md, and every claim
+it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
 
 1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A

@@ -1,236 +1,215 @@
-# Truth Quotient (working name)
+# Mainprise
 
-**When an AI agent says "done", what evidence should you believe?** This repository measures how much each kind of
-evidence is actually worth, from the agent's own word up to a machine-checked proof. It also builds the pieces that
-produce stronger evidence.
+**Measures what an AI-approval lane lets through: escaped failures per 1,000 AI-approved pull requests, from a
+verifiable random holdout.**
 
-Working thesis:
-- The agent's word is worth nothing.
-- Reading the work helps somewhat, and helps less as agents get stronger.
-- Outcome records, kept where agents work and kept current, are worth the most. A fast lane built on them mostly
-  picks low-failure environments. They can set how much autonomy an agent gets, provided random audits keep the
-  records current and new deployments start on probation.
-- Where a change is narrow enough, a proof could settle it; so far this is shown only on a hand-written model. The
-  pitch is still under
-adversarial review in [`research/ideation/`](research/ideation/). All numbers and their limits are in
-[`research/RESULTS.md`](research/RESULTS.md). Everything was run on public data, CPU only, with $0 of API or compute
-spend.
+Companies now let AI approve agent-written pull requests (PRs); at least six that published figures let AI approve 19%
+to over 60% of their PRs without a human. In searches of 9–10 Dec 2026 we found no approver vendor that publishes a
+post-merge escape rate, and no product that measures these lanes with a random holdout (landscape [note 15][n15] §1,
+§4, §5; searches cannot prove absence). Mainprise sends a verifiable random share of a buyer's existing lane to human
+audit and reports escapes per 1,000 lane PRs as estimates with intervals in stated units, never certificates. The same
+randomizer could later run neutral, outcome-graded trials of agent products for whoever owns agent spend; that second
+product is unsized and has not run at any buyer.
+
+Research prototype. $0 spend, public data, CPU only. No customer pilots and no revenue.
+
+This repository started as Truth Quotient; that framing is kept in [`research/ideation/`](research/ideation/) for the
+record.
+
+## What we found
+
+Numbers come from [`research/RESULTS.md`](research/RESULTS.md), which governs, and its audits. Study D is one public
+benchmark (52 agent systems, 221 fresh 2026 tasks with hidden tests); Study E is 361k public agent PRs (AIDev), where a
+"failure" is one a human reported in review.
+
+- **An agent's word carries no signal.** A confident "done" predicted hidden tests at chance (within-task AUC 0.50
+  across 52 systems), and runs that said done, claimed tests pass and had green tests still failed the hidden tests
+  44.6% of the time (n = 7,809 runs) ([D1][d1]; computed once, benchmark tasks).
+- **Agents' own receipts and claims mis-rank agents** (pre-registered, exploratory): in bake-offs of 25–100 tasks,
+  picking the better of two systems by their own test receipts was wrong about half the time (hidden tests: 15–19%),
+  and by completion claims about 4 times in 10 (hidden tests on the same pairs: 2–3 in 10) ([E13][e13]).
+- **An AI judge was not shown to rank agents worse than hidden tests** (pre-registered; H1 failed): at 50 tasks a
+  blind frontier AI judge picked the worse of two of 14 systems in 23.5% of non-tie pairs, against 13.4% for hidden
+  tests on the same runs, and the test could not separate the two (10.1-point excess, 95% CI −3.0 to +21.1 points); it
+  did not show them equal, so we do not claim AI judges cannot rank agents ([D9][d9]).
+- **AI review weakens as agents get stronger** (pre-registered): on the same task, a blind frontier AI reviewer rated a
+  strong agent's failed PR 7 points more likely to pass than a weak agent's (0.41 vs 0.34, p < 0.001); the reviewer
+  could see harness text, which a post hoc, exploratory check found does not explain this result ([D8][d8]).
+- **Outcome records route review mostly by choosing where to look** (pre-registered): the riskiest 20% of agent PRs by
+  deployment record hold 2.11x the human-reported failures of a random 20% across organisations, 1.33x inside one
+  organisation [1.21, 1.42] and 1.10x inside one repository ([E7b][e7b]).
+- **A randomized lane can be measured from its control group** (exploratory replay of one public quarter): a random
+  fast lane sized by each organisation's still-reviewed PRs opened in all 32 large organisations at 1.70 escapes per
+  1,000 agent PRs in label units (about 2.3–3.3 in defect units if the label's annotated precision and recall apply,
+  against a budget of 2.5), and escapes estimated from the reviewed PRs matched realized escapes (49.3 vs 49.7, pooled
+  over 32 organisations) ([E10][e10]; [E14][e14] X2; [E14 part B][e14b]).
+- **What did not work** (exploratory unless marked): no organisation could show, with a holdout of 10% or less, that a
+  stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs (0 of 32; [E14][e14]);
+  pooling other organisations' data gave no earlier drift warning (pre-registered, exploratory; [E12][e12]); and a
+  strict lane breaks even only if an escape costs under about $500–1,000, a coin flip ([E14][e14] X6).
+
+## The product
+
+The [`mainprise/`](mainprise/) prototype implements the measurement layer:
+- **Verifiable random holdout.** Lane PRs are designated for human audit by commit-reveal HMAC-SHA256 under a published
+  configuration hash. The hash covers the period's dates, share, cap, seed commitment, optional public beacon round,
+  probation rule and lane definition. After the period, anyone with the lane PR list and the revealed seeds can
+  re-derive every designation and diff it.
+- **Outcome label** from PR metadata only: a 30-day revert, a fix-forward, or main going red on the merge commit.
+- **Running Fix**, the recurring report: escapes per 1,000 lane PRs with exact intervals and an anytime-valid bound,
+  always in stated units. Defect units only on request, with the buyer's own validation of the label.
+- **Approval ledger**: approvals and sole-approver merges per account, with AI reviewer accounts marked.
+
+What it never does: cast an approval, block a PR, or gate or perform a merge; keep code or comment bodies; say a lane
+meets a budget. A vocabulary guard refuses any word starting "certif" and redacts guarantee, safety and "within budget"
+wording in user-supplied text. Human approvers are pooled, never ranked.
+
+The demo is a replay on public data: the microsoft organisation in AIDev, Oct–Dec 2025, with a 10% simulated holdout
+and fixed public demo seeds. Of 1,368 lane PRs, 131 were designated; a stand-in audit label found 9 escapes, 68.7 per
+1,000 lane PRs (95% interval 31.9 to 126.4). 85.7% of those PRs had a human approval, so this is not an approver's
+escape rate. No organisation has run Mainprise. Its 36 tests pass.
+
+Read [`mainprise/README.md`](mainprise/README.md) and the example report,
+[`mainprise/examples/running_fix_example.md`](mainprise/examples/running_fix_example.md).
+
+## Read next
+
+- [`research/thesis/PITCH_MEMO.md`](research/thesis/PITCH_MEMO.md): the five-minute version.
+- [`research/thesis/FINAL_THESIS.md`](research/thesis/FINAL_THESIS.md): the thesis, with every source, limit, risk and
+  kill criterion.
+- [`research/thesis/NEXT_EXPERIMENTS.md`](research/thesis/NEXT_EXPERIMENTS.md): what we test next and what each answer
+  changes.
+- [`research/RESULTS.md`](research/RESULTS.md): every result, with intervals and limits.
 
 ## The evidence ladder
 
-| Evidence about an agent's work | What it is worth (fresh 2026 tasks with hidden tests; production PRs) | Where |
+| Evidence about an agent's work | What it is worth (Study D: fresh 2026 benchmark tasks with hidden tests; Study E: public production PRs) | Source |
 |---|---|---|
-| The agent's own "done" | Within-task AUC **0.50**, i.e. chance, across 52 deployed frontier systems. In production, assurances come with *more* failures | Studies D, E |
-| The agent's own green tests | Weak: runs that said done, claimed tests pass and really had green tests still failed the hidden tests **45%** of the time (n=7,809). Picking the better of two systems by their own test receipts was wrong **half** the time, even 10 points apart, against 15–19% for hidden tests (E13) | Studies D, E13 |
-| A blind frontier AI reviewer | AUC **0.71–0.74**. It passes about 3 in 10 failed completions, and reading the full trace adds no significant value. **It gets worse as agents get better:** on the same task it rates a stronger agent's failed work 7 points more likely to pass (pre-registered primary test, p<0.001), and is fooled by it 40% of the time vs 29% (p=0.008). In production, an AI reviewer's silence before any human engages lowers the failure rate by half a point, less than picking the smallest PRs | Study D (D5, D8), Study E (E9) |
-| Receipts binding approved checks to the current artifact | Prototype: rejects stale, weakened or faked test evidence on 16 authored cases | `tq/receipts.py`, `tq/merkle.py` |
-| **The deployment's own outcome record** | AUC **0.72–0.77** on 332k production PRs. Informative after 3–5 PRs. The agent product's record elsewhere gets 0.50–0.54. Routing review by it catches 2.2x as many failures as random across organisations, 1.3x inside one, and 1.1x inside one repository (within-unit figures re-estimated without a bias, E7b). By the pre-registered rule, most of what it captures is the environment, but the within-organisation interval reaches 1.42x, past the rule's 1.4x threshold, so the data do not settle it | Study E (E2–E4, E7b) |
-| **An autonomy limit set by that record and kept honest by random audits** | Offline, a fast lane of the best-recorded 20% of PRs fails 4.2% vs 9.9%, mostly by picking low-failure repositories. Product reputation is no better than random, and agent claims are worse. Run live, a lane left alone drifted past its target (3.4% vs 2.5%), and a controller certifying the lane's failure rate locked itself out. An error budget with probation for new deployments held 1.65 escaped failures per 1,000 PRs against a budget of 2.5 for a quarter, fast-tracking 11% of PRs at a 2.8% audit cost (replay, exploratory). Inside one organisation, the buyer's unit, neither version held the organisation's own budget: certified on one organisation's PRs, the lane almost never opened; certified across the network, it broke that budget in most organisations where it took at least 5% of PRs (11 of 13 on the primary draw). A random lane sized by each organisation's still-reviewed PRs (its control group) opened in all 32 large organisations, fast-tracked 6.4% of PRs (3.5% at the median organisation) at 1.70 escapes per 1,000 (about 2.3–3.3 in defect units, if the annotated sample's precision and recall apply to lane PRs), and stayed within budget in expectation in 30 of 32 in label units, against 22 for the network lane (exploratory). No organisation could certify a stand-in approver lane of the 20% size buyers already run, at a budget of 5 with a holdout of 10% or less (E14, exploratory). Steering that lane with signals known before review (size, file kind, AI-reviewer silence, record, product) lowered its coverage in every case; the best lost 6.9% (exploratory). Pooling other organisations' PRs from the same agent did not catch drift sooner than each organisation's own monitoring; the drifts that broke the budget were local (E12, pre-registered) | Study E (E5, E6, E6b, E8, E10, E11, E12, E14) |
-| A machine-checked proof (narrow transformations) | Not yet measured on agent work. Exact for a hand-written Lean model of two sorting shortcuts; no agent-written change or production PR has been certified | `tq/certify.py`, `tq/lean/` |
+| The agent's own "done" | Within-task AUC 0.50 across 52 deployed systems, i.e. chance. In 145k production PRs that drew human feedback, "tests pass" claims came with 1.8 points more human-reported failures, not fewer (base 10.3%). | [D1][d1], [Study E][se] |
+| The agent's own green tests and receipts | Runs that said done, claimed tests pass and had green tests still failed the hidden tests 44.6% of the time (n = 7,809). Picking the better of two systems by their own test receipts was wrong about half the time, against 15–19% for hidden tests (pre-registered, exploratory). | [D1][d1], [E13][e13] |
+| A blind frontier AI reviewer reading the work | AUC 0.71 (PR view) to 0.74 (with the trace); it passes about 3 in 10 failed completions. Pre-registered: it rates a stronger agent's failure 7 points more likely to pass (p < 0.001); a post hoc check found visible harness text does not explain this, but the fooled-rate result (40% vs 29%) is fragile to it. | [D5][d5], [D8][d8] |
+| A blind frontier AI judge ranking whole systems | Pre-registered H1 failed: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests, and the test could not separate the two. It beat the agents' receipts (48.9% wrong), but resampling systems gives −4.2 to +46.2 points, so that depends on the 14 systems. | [D9][d9] |
+| An AI reviewer's silence in production | Among PRs an AI reviewed before any human spoke, those it was silent on drew failure reports at 6.40% vs 6.89%, a smaller gain than picking the smallest PRs (observational). The data predate the approval features shipped in late 2026; silence is not an approval. | [E9][e9] |
+| Receipts binding approved checks to the artifact (co-founder's track) | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) |
+| The deployment's own outcome record | It predicted human-reported failures at AUC 0.72 (0.77 for merge), against 0.50–0.54 for the agent product's record elsewhere. Routing review by it finds 2.11x random across organisations, 1.33x inside one and 1.10x inside one repository (pre-registered): mostly it picks where to look. | [E2][e2], [E7b][e7b] |
+| A fast lane set by that record | Offline, the best-recorded 20% of PRs failed 4.2% vs 9.9%, mostly by picking low-failure repositories. Live, a lane left alone drifted past its target (3.4% vs 2.5%), a controller re-checking the lane's failure rate against 10% random audits every two weeks locked itself out, and an error budget with probation held 1.65 escapes per 1,000 PRs against 2.5 in one replayed quarter (exploratory). | [E5][e5], [E6][e6], [E6b][e6b] |
+| That lane inside one organisation, the buyer's unit | Run on one organisation's PRs, E6b's controller almost never opened; run on the network it broke the budget in most organisations where it took 5% or more of PRs. A random lane sized by the organisation's still-reviewed PRs opened in all 32 large organisations (6.35% of PRs pooled, 3.5% at the median) at 1.70 escapes per 1,000 PRs in label units; expected escapes stayed under the budget of 2.5 per 1,000 PRs, in label units, in 30 of 32 (exploratory). | [E8][e8], [E10][e10] |
+| Signals, networks and live bounds on that lane | Steering the lane with signals known before review lowered coverage in every case, and a network of organisations did not see drift first (pre-registered, exploratory). A live always-valid bound bought no coverage beyond a smaller lane: only expected escapes can be promised, not realized escapes per organisation (exploratory). | [E11][e11], [E12][e12], [E14 part B][e14b] |
+| Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
+| A machine-checked proof (narrow transformations) | Not measured on agent work. Lean checks conditional equivalence and an operation-count minimum for a restricted Python sort/take subset, on hand-written models and an owned Git fixture. | [Lean guide](docs/LEAN_VERIFICATION.md) |
 
-Other findings:
-- **Overclaiming is a stable trait of a deployed system.** It has split-half reliability 0.92–0.94 and is
-  forward-predictive.
-- **It is set by the harness and the effort setting as much as by the model.** The same model on the same tasks moves
-  11–17pp between harnesses.
-- **Statistical caveat (rare-event assurance study):** rankings that look good at benchmark failure rates collapse
-  in precision when failures are rare. Random sentinel audits must be kept alongside targeted ones.
+## Two tracks in this repository
 
-## Research
+### (a) Evidence about agent work: the measurement wedge
 
 | Study | Data | Code and results |
 |---|---|---|
-| A. Report fidelity, 2024-era agents | 51k SWE-agent reports with resolution labels | [`research/studies/A_report_fidelity/`](research/studies/A_report_fidelity/) |
-| D. Deployed frontier systems | 27k runs, 52 systems, 221 fresh 2026 tasks with hidden tests; blind AI-reviewer experiments | [`research/studies/D_deployed_agents/`](research/studies/D_deployed_agents/) |
-| E. Agent PRs in production | 361k agent-authored GitHub PRs (AIDev) | [`research/studies/E_agent_prs_in_the_wild/`](research/studies/E_agent_prs_in_the_wild/) |
+| A. Report fidelity, 2024-era agents (historical) | 51k SWE-agent reports with resolution labels | [`research/studies/A_report_fidelity/`](research/studies/A_report_fidelity/) |
+| D. Deployed frontier systems | 27,348 runs of 52 systems on 221 fresh 2026 tasks with hidden tests; blind AI-reviewer and AI-judge experiments (D5, D8, D9) | [`research/studies/D_deployed_agents/`](research/studies/D_deployed_agents/) |
+| E. Agent PRs in production | 361k agent-authored GitHub PRs (AIDev, Dec 2024 to Mar 2026); lane replays E5–E14 | [`research/studies/E_agent_prs_in_the_wild/`](research/studies/E_agent_prs_in_the_wild/) |
 | F. Customer-service agents | 18.7k τ²-bench leaderboard conversations, 27 systems | [`research/studies/F_customer_service/`](research/studies/F_customer_service/README.md) |
-| Rare-event assurance and evidence budgets | Prior shift, calibration, finite-sample risk gates, budgeted audits, executable receipts | [`research/studies/rare_event_assurance/`](research/studies/rare_event_assurance/README.md) |
-| Evidence freshness across worktrees | Merkle fingerprints and import impact | [`research/studies/merkle_uncertainty/`](research/studies/merkle_uncertainty/run_experiment.py) |
-| Shortcut certification | Lean-checked certificates for top-k and sort-prefix shortcuts | [`research/studies/shortcut_certification/`](research/studies/shortcut_certification/results/top-k/report.txt) |
 
-Supporting material:
-- **Paper draft:** [`research/paper/`](research/paper/)
-- **Market and VC landscape:** [`research/landscape/`](research/landscape/)
-- **Wedge proposals and adversarial VC audits:** [`research/ideation/round1/`](research/ideation/round1/)
+The [`mainprise/`](mainprise/) prototype is this track's product. The market and investor landscape is in
+[`research/landscape/`](research/landscape/).
 
-## Tools
-
-### Lean-checked verification of code changes
+### (b) Lean-checked verification of code changes: the co-founder's track
 
 *Find a checkable condition under which Python operations are correct and provably minimal in an explicit cost model.*
+- **What it proves.** For a restricted Python sort/take subset, the pipeline reads real baseline and worktree source,
+  generates Lean obligations, and checks two things: that a shortcut (for example `posts[:k]` for
+  `sorted(posts, key=rank_key)[:k]`) is equivalent under a stated condition, and that every equivalent expression in a
+  small sort/take grammar that returns a fresh list costs at least as much in an explicit unit-cost model (operation
+  minimality). Correctness, optimality, workload coverage, measured runtime and unknowns are separate results.
+- **Trusted boundary.** In the co-founder's words: "Lean proves the theorem about the source-derived IR. The AST
+  translator and its correspondence with Python's builtin sorting/slicing and abstract costs remain trusted;
+  differential execution does not replace a formal Python-semantics proof." The cost model is "a trusted abstract
+  interpretation of Python builtins, not a proved CPython cost semantics", and "A conditional certificate does not
+  approve the unguarded patch."
+- **Demo commands** (Python 3.11+ and Lean 4.19.0, pinned in `lean-toolchain`):
+  ```sh
+  tq certify top-k
+  tq certify sort-prefix
+  tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py --function top_posts --require-optimality
+  python research/studies/change_verification/run_demo.py
+  python research/studies/operation_optimality/run_demo.py
+  ```
+- **Status.** Research prototype. It has not been run on agent-written changes or production PRs, and it is not
+  summarised in RESULTS.md. The full guide, with the grammar, cost model, artifacts and exit codes, is
+  [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
 
-**Status:** research prototype. The connected pipeline turns Merkle worktree changes into source-derived Lean obligations for a restricted Python sort/take subset. It now synthesizes a fresh-list shortcut and proves its minimum operation count under a condition. Correctness, optimality, workload coverage, measured runtime, and unknowns are separate results. Earlier agent-report research remains below.
+## Status and limits
 
-#### Prove an operation minimum
-
-For a reference `sorted(posts, key=rank_key)[:k]`, the pipeline enumerates small sort/take expressions, rejects incorrect proposals on small inputs, emits Python, re-extracts its operations, and generates `optimization/Optimality.lean`. Lean checks both conditional equivalence and a universal lower bound. Enumeration finds a proposal; it does **not** establish optimality.
-
-Under **B** (the prefix is sorted and outranks the tail), the generated `posts[:k]` returns the right result and has cost `m = min(k, n)`. Every equivalent expression returning a fresh outer list costs at least `m`. The theorem covers **all finite nesting depths** in this grammar:
-
-```text
-e := input | sorted(e, key=rank_key) | e[:k]
-```
-
-The explicit unit-cost model charges one operation per output-list slot write or rank-key evaluation. Slicing pays `min(k, len(e))` writes. Sorting pays `len(e)` output-slot writes, `len(e)` key evaluations, and an arbitrary nonnegative internal sorting charge `S(e)`, which can include comparisons and additional moves. The proof holds for **every** `S`. Header allocation, variable bindings, control/index overhead, CPU instruction counts, and wall-clock time are outside this model. This is a trusted abstract interpretation of Python builtins, not a proved CPython cost semantics.
-
-The fresh-list requirement matters: returning `posts` is ineligible even when `k >= n`. The source reader also checks that its cost expression includes every executed sort/slice; unused expensive assignments cannot inherit the slice's minimum certificate.
-
-The body minimum assumes B. `optimization/Guarded.py` validates the domain and checks B at runtime, with the reference as fallback. A second theorem includes an arbitrary common guard/validation cost `G` and proves a minimum among bodies using that **same guard and fallback**. It does not establish the best guard strategy or the fastest Python implementation. The actual wrapper is benchmarked separately, with validation and condition-check costs included.
-
-```sh
-tq verify-change --base HEAD --worktree /path/to/checkout \
-  --file feed/posts.py --function top_posts --require-optimality
-```
-
-`--require-optimality` exits 2 if any selected supplied candidate lacks a checked conditional minimum proof. Without it, exit status concerns conditional correctness certificates. The report distinguishes a synthesized minimum from the user's supplied candidate: `sorted(posts[:k], key=rank_key)` can receive a correctness proof under `dominates` while its optimality remains **unknown**. A generated slice suggestion for that function has the narrower B condition; it does not inherit the broader coverage.
-
-The report gives workload coverage for A and B, exact body cost, the proved lower bound, and a zero optimality gap on covered inputs. Outside B, optimality is unknown; a successful fallback is not an optimality proof. Coverage is a measured workload fraction, not a probability that arbitrary code is correct.
-
-Run the [reproducible operation-optimality experiment](research/studies/operation_optimality/run_demo.py):
-
-```sh
-python research/studies/operation_optimality/run_demo.py
-```
-
-#### Verify actual code changes
-
-The connected pipeline reads real baseline and worktree source files. Merkle differences select changed and affected Python functions; a restricted AST reader follows local ranking helpers, lowers supported operations into Lean definitions, and generates proof obligations about those extracted definitions.
-
-```sh
-tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py
-tq verify-change --check data/cache/verify-change/latest/certificate.json --worktree /path/to/checkout
-```
-
-Omit `--file` to inspect all changed and statically affected Python files, or add `--function name` to select an entrypoint. `--base` can be any available commit; the candidate is the current working tree, including uncommitted changes. `--workload` accepts the same score/ID JSON format documented below. The command does not import or execute arbitrary repository modules.
-
-For example, it can discover this transformation directly from Python source:
-
-```python
-# Baseline commit
-def top_posts(posts, k):
-    return sorted(posts, key=lambda p: (-p["score"], p["id"]))[:k]
-
-# Proposed worktree change
-def top_posts(posts, k):
-    return posts[:k]
-```
-
-The supported subset includes the builtin `sorted` with exactly that score/ID key, `[:k]`, local aliases, and pure rank-key helpers reached through repository-local `from` imports. Two-element `(score, id)` tuples are also supported. Side effects, loops, other calls/slices/orders, new or removed functions, and unmodeled initialization changes receive **unknown**. A changed helper can select an otherwise unchanged caller for reanalysis.
-
-For each supported source pair, the output contains `Model.lean`, `Proof.lean`, `Guard.py`, source snapshots, axiom audits, and measurements. Supported references also produce `optimization/Optimized.py`, `Guarded.py`, `Optimality.lean`, and per-input modeled costs. The main obligations are equivalence and the operation-count lower bound. Source/model execution comparisons are secondary checks on the trusted translator, not the optimality argument. The Python benchmark includes domain validation, guard evaluation, the shortcut or reference fallback, and output consumption.
-
-`report.json` separates conditional model proofs, unconditional counterexamples, workload coverage, speed, and unknown obligations. **A conditional certificate does not approve the unguarded patch.** `Guard.py` demonstrates the captured candidate with the required condition and baseline fallback. Exit 0 means that all selected function analyses produced model certificates; consult their conditions. Partial/unknown analyses and stale checks exit 2. Whole-application verification is always reported as false.
-
-`certificate.json` binds the observed baseline/worktree Merkle roots, exact source and helper bytes, generated artifacts, translator, and proof library. Freshness checks conservatively invalidate it if any observed worktree input changes, including unrelated files, or if a bound artifact/tool changes. This is content binding, not producer authentication or an atomic filesystem snapshot.
-
-**Trusted boundary:** Lean proves the theorem about the source-derived IR. The AST translator and its correspondence with Python's builtin sorting/slicing and abstract costs remain trusted; differential execution does not replace a formal Python-semantics proof. The value contract concerns sequences on plain validated inputs for two positional arguments. Optimality additionally requires fresh outer-list results, with that allocation correspondence trusted. Other object-identity behavior, import initialization, arbitrary application behavior, and behavior outside the input domain are excluded.
-
-Run the integrated experiment on an owned Git fixture with real committed reference functions and dirty candidate source:
-
-```sh
-python research/studies/change_verification/run_demo.py
-```
-
-It discovers both shortcuts without a shortcut-name argument, checks their source-bound proofs, then edits an imported helper to demonstrate stale-certificate detection and scoped unknown results. It preserves the fixture repository and reports under `data/cache/verify-change/demo/`.
-For another demo run, pass a new `--output` directory; existing fixture repositories are preserved.
-The [saved integrated report](research/studies/change_verification/results/verified/report.txt) and [helper-change experiment](research/studies/change_verification/results/summary.json) include exact source snapshots and checked proof artifacts. In this fixture, full Python input validation and guarding cost more than sorting; correctness coverage is not a speed claim.
-
-An [independent reproduction of cf7e1c4](research/studies/change_verification/results/retest-cf7e1c4/test-summary.json) records 49 passing tests and 16 additional checks, including 1,000 randomized guard/fallback cases. Its archived artifacts retain their original hashes and machine-local paths. After running the demo with a fresh output directory, run `python research/studies/change_verification/run_additional_checks.py --output <same-output-directory> --lean /path/to/lean` to repeat the additional checks.
-
-#### Run the shortcut-certification demo
-
-Python 3.11+ and **Lean 4.19.0** are required. No Mathlib download or inference API is needed.
-Install the local package in a virtual environment with `python -m pip install -e .`. The `lean-toolchain` file pins Lean for elan users; alternatively pass `--lean /path/to/lean-4.19.0/bin/lean`.
-
-```sh
-tq certify top-k
-tq certify sort-prefix
-```
-
-The module entry point also works without installing the package:
-
-```sh
-python -m tq certify top-k --lean /path/to/lean
-```
-
-`top-k` compares `sort(posts).take(k)` with `posts.take(k)`, ordered by descending integer score and ascending unique nonnegative post ID. It handles empty inputs, `k = 0`, ties, and `k` beyond the list length.
-
-- **A:** the whole list is sorted.
-- **B:** the prefix is sorted and its last element outranks or ties every tail element under the complete score/ID order. An empty prefix accepts immediately; the tail need not be sorted.
-- `[10, 8, 1, 5]`, `k = 2`, demonstrates B beyond A.
-- `[10, 8, 11, 5]`, `k = 2`, disproves prefix-sorted-only correctness.
-
-The command enumerates conjunctions of `sorted`, `prefixSorted`, `prefixOutranksTail`, and `dominates`. It tries to falsify them on all score assignments in `{-1, 0, 1}`, all ID permutations, lengths 0–4, and `k` through `length + 2`. Survivors require an accepted Lean proof. Missing proof strategies, missing tools, rejected proofs, and disallowed dependencies remain **unknown**.
-
-`sort-prefix` compares the same reference with `sort(posts.take(k))`. Its `dominates` condition allows an unsorted prefix whose members all outrank the tail. The **same rewrite planner** derives this second certificate from partition, take, and sorted-identity lemmas, omitting the final identity rewrite. There is no dedicated second-shortcut proof. This demonstrates reuse within a narrow sort/take DSL, not general program synthesis.
-
-Outputs default to `data/cache/certify/<shortcut>/`:
-
-| Artifact | Meaning |
-|---|---|
-| `Proof.lean` | Standalone definitions, generated theorems, concrete counterexamples, and axiom audits |
-| `report.json` | Separate proof status, coverage fractions, native timings, and stage costs |
-| `report.txt` | Short readable results with coverage and speed kept separate |
-| `workload.json` | Exact held-out workload bytes; use `--workload path.json` to supply your own |
-| `measurements.json` | Per-case guard decisions, outputs, and repeated native timings |
-| `review-context.json` | Observed source hashes, import impact, flow-to-file mapping, and regression cases |
-| `lean-check.log` | Checker output for every emitted theorem |
-
-Checked example artifacts are saved for [top-k](research/studies/shortcut_certification/results/top-k/report.txt) and [sort-prefix](research/studies/shortcut_certification/results/sort-prefix/report.txt), including the exact proof files, workloads, axiom audits, and native measurements.
-
-Workload format:
-
-```json
-{"cases":[{"posts":[{"score":10,"id":0},{"score":8,"id":1},{"score":1,"id":2},{"score":5,"id":3}],"k":2,"group":"example"}]}
-```
-
-The default workload is a fixed-seed synthetic set with sorted, partially sorted, adversarial, random, tied, and edge cases. Its coverage is a fraction of **that workload**, not a production prevalence estimate. Native measurements include the condition check, the shortcut or reference fallback, and a common output checksum. Compilation and JSON parsing are excluded. Repetitions are warmed up, policy order rotates, and all timing rounds are retained. On macOS the matching Lean compiler uses system Clang to avoid the old bundled linker's incompatibility with newer dyld.
-
-Proof acceptance requires the exact artifact to remain unchanged during checking and every theorem's dependency audit to use only the explicit standard allowlist: `propext`, `Quot.sound`, and `Classical.choice`. Custom axioms, `sorry`/`admit`, and trusted native decision procedures are rejected. Lean checks the stated **Lean model**; arbitrary application code is not automatically translated or certified. Benchmarking compiles those same definitions, with the compiler and runtime remaining trusted execution components.
-
-#### Review and evaluation practices
-
-Following [Greptile's code-review-agent guide](https://www.greptile.com/blog/how-to-build-a-code-review-agent), the demo records codebase context beyond changed lines, maps code to testable flows, retains diverse regression cases, and validates findings with execution. Deterministic search precedes proof checking, and counterexamples include reproducible inputs and outputs. Lean checking and native execution provide different validation mechanisms; no second reviewer model is invoked. Issue-tracker integrations and an arbitrary-code VM sandbox are outside this demo.
-
-```sh
-TQ_LEAN=/path/to/lean python -m pytest -q
-```
-
-
-### Say-do metrics and receipts
-
-- `tq/claims.py`, `tq/verify.py`, `tq/score.py`: extract an agent's claims, check them against its execution trace,
-  and score them. Run `python -m tq --help`.
-- `tq/receipts.py` and `tq/merkle.py`: bind a test result to the exact artifact, the approved test-suite digest and
-  the scope. Evidence is invalidated when dependencies change.
-
-## Original framing (revised by the results)
-
-> Benchmarks are failing as a trust signal for AI. They saturate in months, leak into training data, and frontier
-> models can now tell when they are being tested. Meanwhile agents run long, autonomous jobs, and humans read only
-> the agent's *report* ("fixed the bug, all tests pass"). If that report is wrong, oversight fails.
->
-> **TQ measures the say-do gap**: what an AI system *says* it did or found, checked against what its own execution
-> trace shows (tool calls, outputs, test results). Agents record most of their own ground truth in the trace,
-> so honesty becomes measurable **without human labels**, continuously, from production traffic. That yields:
->
-> 1. **TQ score**: a normed (IQ/FICO-style) trust score for models, agents and agent versions.
-> 2. **TQ monitor**: flags fabricated or unsupported claims in live agent traces.
-> 3. **Honesty environments**: RL environments and reward signals, built from verified real-world say-do failures, that train models to report faithfully.
-
-The results revised this framing. Frontier agents rarely misreport their actions; they don't know when they have
-failed. So the durable signal is independent evidence: outcomes tracked per deployment, receipts bound to artifacts,
-and proofs where they apply. It is not the say-do gap read from one trace.
+- **Independently checked.** Most Study E results, D9, E13 and the D5/D8 harness-text check have an independent
+  check (a re-implementation or audit) named in their RESULTS.md headings. D1 and the D5 trace view were computed once.
+  Each claim's status is in [`EVIDENCE_LEDGER.md`](research/thesis/EVIDENCE_LEDGER.md).
+- **Pre-registered:** D8, D9, E7, E7b and E9; E12 and E13 were pre-registered on data used before, so RESULTS.md also
+  marks them exploratory. **Exploratory:** the lane replays (E6b, E8, E10, E11, E14), registered before code but run
+  on data already used, and the post hoc harness-text check
+  ([audit](research/studies/D_deployed_agents/audits/harness_cue_verify.md)).
+- **Pending.** [E15][e15], whether comment-based failure labels track post-merge reverts and fix-forwards, is
+  pre-registered and has not been run. Until it runs, every budget is in comment-label units. Against blind annotation
+  of 400 PRs by one AI annotator, without human adjudication, that label has precision 0.59 and recall 0.31 ([E14][e14]
+  X2). No label in this program has a human reference yet.
+- **Replay, public data.** Lane results replay one public quarter, reused across many designs. Private repositories are
+  absent. Study D is benchmark tasks, not a buyer's production. The approver lanes are stand-ins, not real approvers.
+- **No customer pilots, no revenue.** No organisation has run the prototype.
+- **The paper draft predates the corrections.** [`research/paper/`](research/paper/) was written on 9 Dec 2026, before
+  E6b–E15, D9 and the E4 and E7b corrections. RESULTS.md governs.
+- **Selection process.** The red-team seats and judging memos under [`research/thesis/`](research/thesis/README.md) are
+  internal role-play, not interviews with buyers or investors.
 
 ## Repository map
 
 | Path | What |
 |---|---|
-| `research/RESULTS.md` | All results, with confidence intervals and limits |
-| `research/studies/` | Studies: code, results JSON, READMEs |
-| `research/paper/` | Paper draft and figures |
-| `research/landscape/`, `research/ideation/` | Market research, wedge proposals, adversarial audits |
-| `tq/claims.py`, `tq/lexicon.py`, `tq/verify.py`, `tq/score.py`, `tq/schema.py`, `tq/adapters/` | Say-do measurement reference implementation |
-| `tq/receipts.py`, `tq/merkle.py` | Executable receipts and evidence freshness |
-| `tq/certify.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean shortcut certification |
+| `mainprise/` | The measurement prototype: holdout, label, estimates, ledger, Running Fix report, read-only fetcher |
+| `research/RESULTS.md` | All results, with intervals and limits |
+| `research/thesis/` | Current thesis, pitch memo, plan, claim ledger, audits; the selection process that led to them |
+| `research/studies/` | One folder per study: code, results JSON, pre-registrations, independent checks (`audits/`) |
+| `research/landscape/` | Market, funding, VC theses, competitors, compliance (notes 00–17) |
+| `research/paper/` | Paper draft (dated 9 Dec 2026; predates later corrections) |
+| `research/ideation/` | Round-1 proposals and adversarial audits under the old working name (historical) |
+| `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/` | Say-do measurement reference implementation (`python -m tq --help`) |
+| `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
+| `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
+| `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
+| `docs/TQ_SPEC.md` | Original say-do specification (historical) |
 | `tests/` | Tests for all of the above |
+
+## Reproduce
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+python -m pip install -e ".[mainprise,test]"
+python -m pytest -q                          # 91 passed, 6 skipped on 10 Dec 2026; the 6 need Lean
+TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
+
+# re-derive every designation in the demo holdout from the committed lane PR list and revealed demo seeds
+python -m mainprise designate --schedule mainprise/examples/demo/schedule.json \
+    --seeds mainprise/examples/demo/seeds.json --verify mainprise/examples/demo/designations.jsonl \
+    --prs mainprise/examples/demo/lane_prs.jsonl --published mainprise/examples/demo/published.json
+```
+
+Raw data and caches live in `data/raw/` and `data/cache/`, which are gitignored. The study READMEs (A, D, E, F) say
+how to download and rebuild them; all sources are public.
+
+[n15]: research/landscape/15-agent-gating-automerge.md
+[se]: research/RESULTS.md#study-e-the-say-do-gap-in-production-361k-agent-authored-prs-aidev-2024-12-to-2026-03
+[d1]: research/RESULTS.md#d1-is-the-agents-word-informative
+[d5]: research/RESULTS.md#d5-frontier-oversight-can-a-blind-ai-reviewer-tell-analyze_oversightpy
+[d8]: research/RESULTS.md#d8-pre-registered-the-better-the-agent-the-harder-its-failures-are-to-catch-analyze_oversight8py
+[d9]: research/RESULTS.md#d9-can-a-blind-ai-judge-pick-the-better-agent-pre-registered-judge_rankingpy-pre-registration-d9_preregistrationmd-protocol-note-d9_protocol_notemd-independent-check-auditsd9_verifymd
+[e2]: research/RESULTS.md#e2-track-record-vs-claims-in-production-track_recordpy
+[e5]: research/RESULTS.md#e5-autonomy-limits-which-agent-prs-can-skip-deep-review-autonomy_limitspy-audits-auditse5_replicationmd-auditse5_skepticmd-label-rerun-robustness_lanespy-independent-check-auditslanes_verifymd
+[e6]: research/RESULTS.md#e6-running-the-fast-lane-live-drift-random-audits-and-the-price-of-certification-certified_autonomypy-audit-auditse6_skepticmd
+[e6b]: research/RESULTS.md#e6b-an-escape-budget-with-probation-for-new-deployments-exploratory-autonomy_controllerpy-and-autonomy_simpy-pre-registration-e6b_preregmd-independent-checks-auditse6b_verifymd-and-auditse6b_sim_verifymd
+[e7b]: research/RESULTS.md#e7b-the-within-unit-figures-without-the-online-record-bias-pre-registered-within_unit_biaspy-pre-registration-e7b_preregmd-independent-check-auditswithin_unit_bias_verifymd
+[e8]: research/RESULTS.md#e8-can-one-organisation-hold-an-error-budget-on-its-own-agent-prs-exploratory-org_controllerpy-pre-registration-e8_preregmd-independent-check-auditse8_verifymd
+[e9]: research/RESULTS.md#e9-is-an-ai-reviewers-silence-an-approval-signal-and-does-a-vendors-reviewer-go-easy-on-its-own-agent-pre-registered-aireview_lanespy-pre-registration-e9_preregmd-independent-check-auditse9_verifymd
+[e10]: research/RESULTS.md#e10-a-random-lane-per-organisation-certified-by-the-prs-that-are-still-reviewed-exploratory-randomized_lanespy-pre-registration-e10_preregmd-independent-check-auditse10_verifymd
+[e11]: research/RESULTS.md#e11-can-a-signal-known-before-review-steer-the-random-lane-to-safer-prs-and-buy-coverage-exploratory-signal_lanespy-pre-registration-e11_preregmd-with-amendment-1-independent-check-auditse11_verifymd
+[e12]: research/RESULTS.md#e12-does-a-network-see-an-agents-regression-before-one-organisation-does-pre-registered-exploratory-network_radarpy-pre-registration-e12_preregmd-independent-check-auditse12_verifymd
+[e13]: research/RESULTS.md#e13-do-two-agents-differ-inside-one-organisation-and-can-a-cheap-grader-pick-the-better-one-pre-registered-exploratory-config_trialspy-and-d_deployed_agentsgrader_rankingpy-pre-registration-researchthesise13_preregmd-independent-check-researchthesisauditse13_verifymd
+[e14]: research/RESULTS.md#e14-the-red-teams-checks-on-the-pitch-exploratory-redteam_checkspy-and-live_boundspy-pre-registration-e14_preregmd-independent-checks-auditse14_verify_amd-and-auditse14_verify_bmd
+[e14b]: research/RESULTS.md#part-b-live-bounds-x5-and-one-joint-bound-for-e11s-strata-x8
+[e15]: research/RESULTS.md#e15-do-comment-based-failure-labels-track-post-merge-reverts-and-fix-forwards-pre-registered-not-run-pre-registration-e15_preregmd

@@ -22,7 +22,9 @@ a failure that a human reported in a comment, not a confirmed defect (E14 X2, L-
   updated after E14), and sends a random
   share of the skipped PRs to deep audit.
 - **P2, independent audit and rating.** Deep-verifies random holdouts of AI-approved PRs, estimates each approver's
-  escape rate per organisation, and publishes cross-customer ratings.
+  escape rate per organisation, and publishes cross-customer ratings. (Updated for the final thesis: comparison across
+  customers needs explicit opt-in data rights, which Mainprise's processor-only terms do not grant today;
+  `FINAL_THESIS.md` §7.)
 
 ---
 
@@ -40,7 +42,7 @@ a failure that a human reported in a comment, not a confirmed defect (E14 X2, L-
 3. **Fast-lane coverage at a strict budget is 3–6% (updated after E14: no longer called "certified").** With a budget
    of 2.5 escapes per 1,000 PRs in label units, a randomized
    per-organisation lane covered 6.4% of PRs pooled and 3.5% at the median organisation (32 public organisations,
-   Jan–Mar 2026; E10, exploratory, `results/randomized_lanes.json`). It covered 12.0% at a budget of 5 and 19.0% at 10.
+   Jan–Mar 2026; E10, exploratory, `results/randomized_lanes.json`). It covered 12.0% of PRs pooled at a budget of 5 and 19.0% at 10 (7.3% and 14.2% at the median organisation).
    Organisations with a base failure rate under 2% got a median of 9.6% (range 3.4–31.9%); those at 5% or more got a
    median of 1.6% (range 0.3–4.1%). **[verified against the JSON. corrected: "low-failure organisations reach about
    10–30%" overstated; 10–30% is the upper part of the range, not the typical case. Updated: the independent check
@@ -51,7 +53,7 @@ a failure that a human reported in a comment, not a confirmed defect (E14 X2, L-
    against the 2.5 budget (RESULTS.md E14 X2; L-E14-5). Holding 2.5 any-defect escapes needs a label budget of 1.29,
    which fast-tracks 3.29% of PRs pooled and 1.73% at the median organisation. The budget is a contract on expected
    escapes; realized escapes cannot be promised per organisation (E14 Part B; L-E14-11).]**
-4. **One skipped review is worth about $50, and the net value is about $1.70 per agent PR at 6% coverage.** That is 30
+4. **One skipped review is worth about $50, and the net value is about $1.74 per agent PR at 6% coverage.** That is 30
    minutes (**Assumption**, 15–60; Google measured 2.6–3.2 reviewer-hours a week for a median 4 changes,
    [Sadowski et al. 2018](https://research.google/pubs/modern-code-review-a-case-study-at-google/), accessed
    2026-12-10) at $100 an hour (BLS median developer pay of $135,980, grossed up for benefits at 70% wage share,
@@ -198,7 +200,10 @@ for 24-line changes). The 30-minute central stays an Assumption and is probably 
 - **Chen and Stratton (Harvard working paper)**, as summarised by CodeRabbit: teams "opened 35.7% more pull requests per worker" a year after adopting agents, and "the time from submission to merge increased by an estimated 1.99 days" (56.1% over a 3.56-day baseline) ([CodeRabbit, 2 Dec 2026](https://coderabbit.ai/blog/ai-coding-agents-are-changing-the-economics-of-code-review), accessed 2026-12-10; [paper PDF link](https://fion.ac/jellyfish.pdf), not read). The same post cites a LeadDev survey in which 45% named review capacity their biggest delivery bottleneck. CodeRabbit sells AI review. **[verified as CodeRabbit's summary; the paper itself was not read, so the figures are secondhand]**
 - **METR:** maintainers would not merge roughly half of the SWE-bench Verified PRs that passed the grader ([METR, 10 Mar 2026](https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/), accessed 2026-12-10) **[verified]**. In METR's 2025 trial, AI use made experienced developers 19% slower ([METR, 10 Jul 2025](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/), older; via search summary; **not re-read**). METR said on 24 Feb 2026 that it is changing the study design because of selection effects, and that the true speedup may be higher than measured ([METR, 24 Feb 2026](https://metr.org/blog/2026-02-24-uplift-update/), accessed 2026-12-10) **[verified]**. METR publishes no review-time figure.
 - **GitHub:** Copilot review takes part in more than one in five reviews on GitHub (5 Mar 2026, above). GitHub shipped AI approvals that count toward required reviews (preview 1 Sep, GA 28 Oct 2026; landscape note 15). We found no direct GitHub executive quote calling review the bottleneck.
-- **This research:** agents' completion claims carry no information, and AI review weakens as agents improve (RESULTS.md D1, D8). Skipping review on an AI's say-so is not supported (E9).
+- **This research:** on Study D's 221 fresh benchmark tasks, a confident "done" predicted hidden tests at chance
+  (within-task AUC 0.50; RESULTS.md D1; L-D-1), and a pre-registered test found a blind AI reviewer rated stronger
+  agents' failures as more likely to pass (RESULTS.md D8; L-D8-1). Skipping review on an AI's say-so is not supported
+  (E9).
 
 ---
 
@@ -443,12 +448,12 @@ them.
 |---|---|---|---|---|
 | Top-tier organisations, 2027 / 2029 | 500 / 1,000 | 2,500 / 5,000 | 7,500 / 15,000 | **Assumption**, grown from §1.2 late-2026 counts (300 / 1,500 / 5,000). Agent-started PRs grew about 6x Mar–Sep 2026 (Octoverse) |
 | Mid-tier organisations, 2027 / 2029 | 5,000 / 8,000 | 15,000 / 25,000 | 40,000 / 60,000 | **Assumption**, grown from §1.2 |
-| Share running a review-skipping lane, 2027 / 2029 | 10% / 25% | 25% / 50% | 50% / 75% | **Assumption**. Today: 0.9% of merged PRs have no human review at the median company, 12.8% at leading ones (Jellyfish). AI approvals are off by default at GitHub (note 15). A-LIGN is "not seeing fully AI-only code review (no human) accepted as standard" (note 14, secondhand) |
+| Share running a review-skipping lane, 2027 / 2029 | 10% / 25% | 25% / 50% | 50% / 75% | **Assumption**. Today: AI was the only reviewer on 0.9% of merged PRs at the median company, 12.8% at leading ones (Jellyfish). AI approvals are off by default at GitHub (note 15). A-LIGN is "not seeing fully AI-only code review (no human) accepted as standard" (note 14, secondhand) |
 | Fast-lane coverage (updated after E14: no longer "certified") | 3% | 6% | 20% | E10: 3.5% median organisation and 6.4% pooled at budget 2.5; 19% at budget 10 |
 | Agent PRs a quarter, typical top / mid customer | 10,000 / 1,500 | 15,000 / 1,500 | 25,000 / 2,500 | **Assumption**; PostHog is about 10,000 (§1.2) |
 | Share of net value captured as price | 20% | 25% | 30% | **Assumption** (typical SaaS value-capture range; no source) |
 | **P1 annual price, top / mid** | **$7.0K / $1.0K** | **$26.1K / $2.6K** | **$174K / $17.4K** | Computed **[verified: 4 × PRs × $29c × capture. Note: the low and high cases vary coverage, volume and capture but keep the central $50 review and $210 audit, so they understate the true spread; no escape cost is deducted (§4.3)]** |
-| Share of organisations using AI approvers, 2027 / 2029 | 10% / 30% | 20% / 50% | 35% / 70% | **Assumption**. Copilot, Claude, Dash0, Qodo, CodeRabbit and Devin approvers all shipped in H2 2026 (note 15) |
+| Share of organisations using AI approvers, 2027 / 2029 | 10% / 30% | 20% / 50% | 35% / 70% | **Assumption**. Copilot (GA 28 Oct 2026), Dash0 and Qodo (18 Nov) and Claude Approvals (beta, 23 Nov) approvers shipped in H2 2026; CodeRabbit and Devin also approve or merge, with undated docs (note 15) |
 | Share of those needing independent assurance | 20% | 35% | 50% | **Assumption** (SOC 2, SOX or regulated). No source counts this |
 | Deep audits a year × price, top tier | 120 × $100 | 300 × $200 | 750 × $400 | 119 clean audits bound a 2.5% rate at 95% (note 14) **[verified: ln 0.05 ÷ ln 0.975 = 118.3]**. About 750 estimate a 2% rate to ±1 point (our arithmetic) **[verified: 1.96 × √(0.02 × 0.98 ÷ 750) = 1.0 point]**. Price = §4 unit cost plus margin **[corrected: false at central and high. The central price $200 is below the $210 unit cost and the high $400 is below $620; only the low $100 exceeds its $55 cost. The prices are an unsourced Assumption. At cost plus 50% (central $315), P2 central would be about $50M in 2027 and $220M in 2029]** |
 | Deep audits a year × price, mid tier | 60 × $100 | 100 × $200 | 200 × $400 | **Assumption** |
