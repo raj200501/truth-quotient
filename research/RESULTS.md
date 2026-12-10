@@ -88,7 +88,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      reviewed PRs are the lane's control group, so their failure rate bounds the lane's. Every one of the 32 large
      organisations got a lane: 6.4% of PRs pooled, 3.5% for the median organisation, at 1.70 escapes per 1,000. It
      stayed within budget in expectation in 30 of 32 organisations, against 22 for the network lane. The two misses
-     were sudden drift that the 7-day guard did not catch.
+     were sudden drift that the 7-day guard did not catch. The budget is in label units: in defect units the 1.70 is
+     about 2.3 (bugs and failing tests) to 3.3 (any reported defect) per 1,000 (E14).
    - **Steering that lane with signals known before review did not buy coverage (E11, exploratory).** Splitting each
      organisation's lane by size, file kind, AI-reviewer silence, deployment record or product lowered coverage in
      every case. The best signal on dev lost 6.9% on test. Each smaller group is certified on fewer PRs, and the
@@ -98,6 +99,10 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      the same agent product did not predict an organisation's next failures. A network guard bought nothing beyond
      shrinking the lane by the same amount. The drifts that broke E10's budget were local. A faster local guard
      (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
+   - **The AI-approval lanes buyers already run cannot be certified (E14, exploratory).** At 20% of PRs, no
+     organisation could certify a stand-in approver lane at a budget of 5 with a holdout of 10% or less. Such lanes let
+     through 10–16 failures per 1,000 PRs, 22–32 at 40%. The strict lane breaks even only if an escaped defect costs
+     less than about $500–1,000, close to a buyer's estimate of $870.
 
 9. **Choosing between agents: outcomes can rank them, self-reports cannot (E13, pre-registered, exploratory).**
    - In Study D bake-offs of 25–100 tasks, picking the better of two systems by their own test receipts was wrong about
@@ -990,8 +995,8 @@ the control group of a randomized rollout, and their failure rate bounds the lan
   - The median organisation's lane is 3.5% of its PRs.
   - Organisations failing at 15–16% get 1–3%.
   - Three low-failure organisations hold about half of the lane.
-- **It holds the budget in expectation in 30 of 32 organisations.** The network lane and a fixed 5% lane each do so in
-  22. Pooled escapes were 1.70 per 1,000 (5–95%: 1.41–2.04). H2 and H3 were met as registered: no organisation was
+- **It holds the budget in expectation in 30 of 32 organisations**, in label units (E14 restates it in defect units).
+  The network lane and a fixed 5% lane each do so in 22. Pooled escapes were 1.70 per 1,000 (5–95%: 1.41–2.04). H2 and H3 were met as registered: no organisation was
   significantly over budget (median), against 5 under the network lane. H4 was met: 58% of the network lane's
   coverage.
 - **"Significantly over" is a weak test.** The one-sided Poisson test needs about three times the budget to fire.
@@ -1023,7 +1028,7 @@ Limits:
 Implication:
 - **Inside one organisation, a certified autonomy level is a randomized rollout sized by that organisation's own
   failure rate.** At a strict budget (0.25% of PRs escaping) it lets 3–6% of agent PRs skip review. It held the budget
-  in expectation in 30 of 32 organisations. Risk-selected lanes either never opened there (E8 D1) or broke budgets
+  in expectation, in label units, in 30 of 32 organisations. Risk-selected lanes either never opened there (E8 D1) or broke budgets
   (E8 D2).
 - **Two things limit it.**
   - Coverage is about the budget divided by the failure rate. It grows only with a looser budget or with groups of
@@ -1245,6 +1250,72 @@ Implication:
   own test receipts picked the better system no more often than a coin, even 10 points apart, and a bigger bake-off
   did not help. A pitch may say: "Your agents' self-reports cannot rank your agents. Outcomes can." It must not say
   that AI-graded replay fails: E13 did not test it.
+
+### E14. The red team's checks on the pitch (exploratory; `redteam_checks.py` and `live_bounds.py`; pre-registration `E14_PREREG.md`; independent checks `audits/E14_verify_a.md` and `audits/E14_verify_b.md`)
+The red team (`research/thesis/redteam/`) argued that the pitch rested on numbers never checked against how buyers
+work. E14 runs its $0 checks, with readings registered before any code. Everything is exploratory: the data were used
+before. Part A covers four checks:
+- **X1:** can a holdout certify an AI-approval lane of the size buyers already run (19–58% of PRs)? Stand-in lanes rank
+  each organisation's PRs by a signal known before review and take the safest 20%, 40% or 60%. The signals are (a)
+  AI-reviewer silence, then size; (b) size; (c) file kind, then size; and (d) random, for reference.
+- **X2:** what E10's escapes are in units of real defects, given that the failure label misses most of them.
+- **X6:** how much an escaped defect may cost before the strict lane stops paying for the median buyer.
+- **X9:** how many public organisations run two AI review products, and whether any low-risk group of PRs is large
+  enough to certify on its own.
+- **Checked:** an independent re-implementation, written before reading the builder's code, reproduces every headline
+  number. The code calls E10's simulator unchanged.
+
+| X1, stand-in approver lanes, test quarter, 32 organisations, 10% holdout | Median escapes per 1,000 PRs at 20% / 40% / 60% of PRs | Organisations that can certify a 20% lane at B = 5 |
+|---|---|---|
+| (a) AI-reviewer silence, then size | 12.7 / 25.6 / 45.6 | 0 of 32 |
+| (b) size | 12.1 / 24.3 / 47.0 | 0 of 32 |
+| (c) file kind, then size | 9.6 / 22.3 / 44.4 | 0 of 32 |
+| (d) random | 16.0 / 31.6 / 48.1 | 0 of 32 |
+
+Escapes here count the lane's failure rate among its PRs with human feedback, the registered unit. Counted per lane PR,
+the 20% lanes run at 4–8 per 1,000.
+
+- **No organisation could certify a lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a holdout of
+  10% or less, 0 of 32 organisations certify, for every stand-in and in both units. With a holdout of up to 50%, 1–2
+  do. The registered reading fires: drop "certified" for approver lanes and sell measured escape rates with intervals.
+- **Such lanes run far over a strict budget.** A budget of 2.5–5 per 1,000 would shrink them, often below 5% of PRs.
+  The stand-ins are not real approvers, so these are not approver escape rates.
+- **E10's "within budget" holds in label units only (X2).**
+  - Against blind annotation of 400 PRs, the failure label has precision 0.59 (0.52–0.67) and recall 0.31
+    (0.24–0.40).
+  - If those apply to lane PRs, E10's 1.70 escapes per 1,000 are about 3.3 reported defects of any kind (2.5–4.2),
+    over the 2.5 budget. Counting only bugs and failing tests, they are about 2.3, under it.
+  - Holding 2.5 any-defect escapes needs a label budget of 1.29. E10's lane then fast-tracks 3.29% of PRs pooled
+    (1.73% at the median organisation), against 6.35%.
+- **Break-even is a coin flip, not a margin (X6).**
+  - A skipped review is worth about $29 net (ECONOMICS.md). The strict lane pays only if an escaped defect costs less
+    than about $29 ÷ (0.9 × the lane's failure rate). That is about $500–1,000 for a typical organisation, against a
+    buyer's estimate of $870.
+  - Loosening the budget does not help, because coverage and escapes grow together.
+  - The registered median ($1,809, "survives") rests on 13 organisations with no escapes, whose break-even is
+    infinite. Over the 19 organisations with escapes the median is $536, and a smoothed estimate gives $990.
+- **"Cross-vendor" has no public support yet (X9).**
+  - Five of 32 organisations show two AI review products on 50 or more PRs each. By the letter, the registered drop
+    does not fire.
+  - Two of the five count only because an agent's own vendor account reviewed that agent's PRs. Without that, the
+    count is 3; with independent reviewers only, 0.
+  - Only one low-risk group, one organisation's tooling PRs (835), reached 800 PRs in the quarter. No certifiable
+    low-risk lane exists today for a buyer to sign.
+
+Limits:
+- The quarter was used before. Dev has 4 focal organisations.
+- The 400-PR sample was labelled by one AI annotator, without human adjudication. One population ratio is applied to
+  every organisation, and by agent the ratio runs from 1.3 to 3.5.
+- X6 uses the economics file's central values.
+
+Implication:
+- The pitch must not call the AI-approval lanes buyers already run "certified", and must not print "within budget"
+  without its unit.
+- What survives is measurement: a holdout that measures what an existing approval lane lets through, with an interval.
+  That a strict budget would shrink those lanes is a finding to sell, not to hide.
+- For the median buyer, the strict lane's savings are marginal. Its value is as an option, and as a by-product of the
+  measurement, not as a cost cut.
+- Drop "cross-vendor" from the wedge until pilots show buyers using two independent reviewers.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
