@@ -1,7 +1,8 @@
-# Results so far: the say-do gap in AI agents (living document)
+# Results: what evidence about AI coding agents' work is worth (living document)
 
 Everything here uses public data and CPU only, with $0 of compute or API spend. Every number traces to code under
-`research/studies/`. Items marked INTERIM or PENDING are still running.
+`research/studies/`. Nothing here is interim: every result reported is final for its run. E15 is pre-registered and
+has not been run.
 
 ## The short version
 1. **At the 2026 frontier, an agent's "done" carries no information about whether the work is right.** Across 52
@@ -108,6 +109,14 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      less. At that size the stand-ins' median escapes were 10–16 per 1,000 lane PRs with human feedback (4–8 per
      1,000 lane PRs). At 40% they were 22–32 per 1,000 with feedback. They are not real approvers. The strict lane
      breaks even only if an escaped defect costs less than about $500–1,000, close to a buyer's estimate of $870.
+   - **A bound a live system can compute did no better than a smaller lane (E14 part B, exploratory).** E10's bound
+     was beaten by the next two weeks' failure rate in 19.5% of organisation-periods, about twice the 7–11% expected
+     without drift, so only expected escapes can be promised. Daily accounting with an always-valid bound brought both
+     drift cases within budget in expectation, at 2.58% coverage for the median organisation against E10's 3.49%.
+     Shrinking E10's lane by 26% did about as well: 4.71% vs 3.61% pooled, at 1.26 vs 1.25 escapes per 1,000. Realized
+     escapes beat the system's own bound in about 11% of organisation-draws. A CUSUM alarm cut escapes to 0.45 per
+     1,000, but kept 91% of coverage on dev and 56% on test. Split by E11's signals under one joint bound, no lane
+     gained the registered 25% in both periods, so E11's null stands.
 
 9. **Choosing between agents: outcomes can rank them, self-reports cannot (E13, pre-registered, exploratory).**
    - In Study D bake-offs of 25–100 tasks, picking the better of two systems by their own test receipts was wrong about
@@ -1341,6 +1350,124 @@ Implication:
   by-product of the measurement, not as a cost cut.
 - Drop "cross-vendor" from the wedge until pilots show buyers using two independent reviewers.
 
+#### Part B: live bounds (X5) and one joint bound for E11's strata (X8)
+E10's bound uses reviewed PRs from 14 to 70 days before each checkpoint. Both organisations it let over budget had
+sudden drift. Part B asks whether a bound a live system can compute does better. It also asks whether E11's strata gain
+coverage when they share one joint bound instead of one bound each. Settings are E10's: label `fail`, B = 2.5 per 1,000
+PRs, 10% audits, test Jan–Mar 2026 primary, dev Aug–Dec 2025 (4 focal organisations), medians over 50 draws.
+- **X5(a):** how often the next 14 days' reviewed failure rate beat E10's bound in force, per organisation and period.
+- **X5(b), concurrent accounting:**
+  - Each day, estimated escapes are the lane PRs whose 7-day outcome is due, times the failure rate of the same
+    period's reviewed PRs.
+  - That rate is bounded by an anytime-valid confidence sequence (a beta-binomial mixture, Beta(1, 19) prior,
+    alpha 0.05).
+  - The next day's share is the largest that keeps the bound on cumulative escapes within budget. Unspent budget
+    carries forward.
+- **X5(c):** a CUSUM alarm on the reviewed PRs' 3-day failures, which closes the lane for 14 days. Its parameters were
+  chosen on dev only.
+- **X5(d):** E12's faster local guard (G2), as the comparator.
+- **X8:** E11's S1 (size), S2 (file kind) and S6 (size × silence) under one joint bound on the weighted sum of the
+  strata's failure rates, with a random-split placebo.
+- **Success rule for (b) and (c), registered:** median-organisation coverage of at least 4.4% (E10's 3.5% plus 25%),
+  at most 2 organisations over budget in expectation, and at most 6 realized.
+- **Checked:** an independent re-implementation, written before reading the builder's code, reproduces X5(a), X5(b)
+  and X8's S1 and placebo within draw noise. The CUSUM, G2 and X8's S2 and S6 figures are the builder's; the verifier
+  checked them against the result file and checked the CUSUM's selection rule. The baseline reproduces E10 (1,071
+  checks, 0 mismatches).
+
+| Test, 32 focal organisations, B = 2.5 (median of 50 draws) | Median organisation | Fast-tracked, pooled | Escapes per 1,000 PRs | Over budget in expectation | Over budget, realized |
+|---|---|---|---|---|---|
+| E10's lane (R-ALL) | 3.49% | 6.35% | 1.70 | 2 | 6 |
+| X5(b) concurrent accounting | 2.58% | 3.61% | 1.25 | 1 | 4 |
+| X5(c) CUSUM, chosen on dev | 2.39% | 3.57% | **0.45** | **0** | 2 |
+| X5(d) faster local guard (G2) | 3.46% | 6.18% | 1.59 | 1 | 6 |
+| E10's lane × 0.74 (verifier) | 2.57% | 4.71% | 1.26 | 1 | 4 |
+| E10's lane × 0.56 (verifier) | 1.89% | 3.58% | 0.95 | 1 | 2 |
+
+- **E10's bound was often beaten by the next two weeks (X5(a)).**
+  - In 59 of 303 focal organisation-periods (19.5%), the reviewed PRs' failure rate over the next 14 days exceeded
+    the bound in force. Without drift, 7–11% would.
+  - Only 2.6% were individually significant, so drift was common but mostly small.
+  - The 303 periods cover 33 organisations, test and dev focal together. On the 32 test focal organisations it is 59
+    of 298 (19.8%). Without E6b's drift guard the bound was beaten in 76 of 303.
+  - The registered reading fires: sell only "expected escapes ≤ B".
+- **No live design met the success rule.** The designs that held the drift cases did it by fast-tracking less.
+- **Concurrent accounting brought both drift cases within budget in expectation, but was no better overall than a
+  plain shrink (X5(b)).**
+  - nodetool-ai's mean escapes fell from 5.0 to 0.18, and vm0-ai's from 10.4 to 6.0. SciML was left marginally over
+    instead (1.68 vs 1.65 allowed).
+  - At the same median coverage, E10's lane shrunk by 26% gives more pooled coverage (4.71% vs 3.61%) for the same
+    escapes (1.26 vs 1.25 per 1,000) and the same 4 organisations realized over. It leaves nodetool-ai over in
+    expectation (4.10 vs 2.62 allowed).
+  - X5(b)'s lane lets more through per lane PR: 34.6 escapes per 1,000 lane PRs, against 26.8 for E10.
+  - Charging only lane PRs whose outcome is due, as the pre-registration's text reads, gives 4.35% median coverage
+    but 4 organisations over in expectation and 8 realized. It still fails.
+- **The bound is valid, but it covers expected escapes, not realized ones.**
+  - The confidence sequence is coded correctly. On simulated stationary streams its bound fell below the true rate in
+    at most 4.3% of runs. On real test cohorts with no lane it did so in 1 of 143.
+  - The running estimate of escapes from the reviewed PRs was unbiased: 49.3 estimated vs 49.7 realized, pooled.
+  - Realized escapes stayed within the controller's own end-of-period bound in 89% of organisation-draws (92% in the
+    verifier's version). With failure labels permuted inside each organisation, which removes drift, it was 87.5%. The
+    shortfall is Poisson noise in small counts.
+  - The accounting is not fully concurrent. 67 of 210 test focal organisation-cohorts (32%) never reach 50 due
+    reviewed PRs and borrow another cohort's bound. Lane PRs from the last 7 days of a period are charged at older
+    bounds.
+  - Counting still-open PRs as failures holds the bound at 0.35–0.80 for weeks. nodetool-ai's lane was shut from
+    Feb 24 to Mar 14.
+- **The CUSUM removed lane exposure in bad periods, at a coverage cost that did not transfer (X5(c)).**
+  - Chosen on dev, it had 0 organisations over budget in expectation and 0.45 escapes per 1,000, at 3.57% pooled
+    coverage. E10 shrunk to the same coverage gives 0.95 and 1 over. Its lane had 12.5 escapes per 1,000 lane PRs.
+  - It kept 91% of E10's coverage on dev and 56% on test. Lanes were shut on 31% of organisation-days. It held vm0-ai
+    mostly by keeping its lane shut (0.44% coverage).
+  - The two drift cases were known before the CUSUM family and its 3-day failures were chosen, so this test is
+    circular.
+- **K6 did not fire.** Two designs, (b) and (c), brought both nodetool-ai and vm0-ai within budget in expectation, so
+  the registered fallback to shadow mode does not apply. G2 left nodetool-ai over.
+- **E11's null stands under one joint bound (X8).**
+  - Pooled coverage gain over E10's lane, test / dev: S1 +18.2% / +3.5%; S2 +24.7% / +5.5%; S6 +26.9% / +5.6%. No
+    signal reached +25% in both periods.
+  - The random-split placebo, which should gain nothing, gained 5.9% on test (0.7% on dev). Its bigger lane failed at
+    E10's rate per lane PR (26.6 vs 26.8 per 1,000) and raised escapes to 1.79 per 1,000, with 3 organisations over.
+    With weights chosen from the same window counts, the joint bound is loose. The registered stop rule tests only
+    losses, so it did not fire.
+  - Net of the placebo, test gains were 12–20%. On test the signals did more than enlarge the lane: S1 at 7.51%
+    coverage ran at 1.58 escapes per 1,000, against 1.99 and 5 organisations over for E10 scaled to the same
+    coverage. Dev does not repeat this.
+  - X8's designs leave 3–4 organisations over budget in expectation, against 2 for E10's lane.
+
+Limits:
+- Exploratory. Both periods were used before, and dev has 4 focal organisations. The drift cases, the CUSUM family and
+  its 3-day failures were written after E10's test drift was known.
+- Everything is in label units, not defect units (part A's X2).
+- The failure label uses comments posted after close: 4.1% of failing test PRs were first reported after closing. This
+  makes X5(b) conservative and helps the CUSUM by about 1%.
+- The success rule's "median pooled focal coverage" was read as median-organisation coverage. The literal reading also
+  fails for (b) and (c).
+- Three reporting-only fields were added after the first run, whose output was overwritten.
+
+Implication:
+- Drop "certified" and any "95%" promise on an organisation's realized escapes. Realized escapes beat the system's own
+  bound about one time in nine, even without drift.
+- What these replays support, in label units: an unbiased running estimate of escapes from the reviewed PRs, an
+  always-valid upper bound on the lane's failure rate, and a contract on expected escapes. The honest wording is "a
+  randomized fast lane sized to an expected escape budget, with a live estimate and an always-valid interval".
+- Holding the two drift cases cost about a quarter to two fifths of coverage, and a plain shrink of E10 does about as
+  well as concurrent accounting. Present CUSUM as the drift alarm. A held-out quarter is needed before any stronger
+  word.
+- Stratification stays closed. Under one joint bound, part of the signals' gain is selection on noise, and none clears
+  +25% in both periods.
+
+### E15. Do comment-based failure labels track post-merge reverts and fix-forwards? (pre-registered, not run; pre-registration `E15_PREREG.md`)
+E10's budget counts escapes in comment units: a failure is a non-author comment that reports one. Against 400
+blind-annotated PRs, that label has precision 0.59 and recall 0.31 (E14 X2), and 66 of the 150 annotated defects were
+failing tests or CI, which CI may still catch. A buyer pays for something else: reverts and fix-forwards within 30 days
+of merge. E15, the red team's X3, would measure how far comment failures overlap those post-merge outcomes. It can see
+only follow-ups made by later agent PRs, since AIDev holds no human reverts or fixes. Its registered rules: under 30%
+overlap, or E10's coverage moving by more than 30% when the label changes, the budget's unit switches to post-merge
+outcomes; 50% or more overlap keeps comments as a proxy. It would also run E10 without CI-only reports and give outcome
+base rates for powering a trial. It matters because every budget from E6b to E14 is stated in comment units. If those
+do not track what a buyer pays for, the unit has to change. E15 has not been run, and no E15 result exists.
+
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
   reward: final database state plus device and assertion checks. The simulated customer is always the same model.
@@ -1386,6 +1513,8 @@ Implication:
 - Older agents lie about actions. Frontier agents mostly don't (D1); their failures are invisible to themselves instead.
 
 ## What this implies (working thesis, under adversarial review)
+The venture thesis built on these results is research/thesis/FINAL_THESIS.md (pitch memo: research/thesis/PITCH_MEMO.md).
+
 1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
@@ -1403,6 +1532,9 @@ Implication:
      - A controller re-certifying a per-lane failure rate locked itself out (E6).
      - An error budget held because random audits kept each deployment's record current and new deployments started
        on probation (E6b, replay).
+     - A live system can keep an unbiased running estimate of escapes and an always-valid bound on the lane's failure
+       rate. The bound covers expected escapes, not realized ones, and a plain smaller lane did about as well (E14
+       part B, exploratory). What can be sold is an expected escape budget, not a certified one.
    - Autonomy is earned under audit, kept under audit and revoked by audit. The audit stream is the product, not the
      score.
 3. **Outcome rates are environmental, and they drift (E4).**
@@ -1412,7 +1544,7 @@ Implication:
    - Product-wide shifts (Codex in early 2026) show up across customers within a month.
    - So the data has to come from inside each buyer's workflow and be kept current. Cross-customer data helps detect
      product-level regressions quickly; it does not rank agents inside one repository.
-4. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §7).
+4. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §6).
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.
    - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, track records catch 2.2x
