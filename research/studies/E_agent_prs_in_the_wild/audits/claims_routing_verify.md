@@ -12,8 +12,8 @@ clusters and the specification are right. The issues concern interpretation:
   test (section 5).
 
 ## 1. Method
-I wrote my own code before opening the analyst's script, then froze my numbers. Scratch files are in
-`/tmp/claude-0/s/069309310786/scratchpad/robust/verify_claims_routing/`; the frozen file is `FROZEN_numbers.json`
+I wrote my own code before opening the analyst's script, then froze my numbers. Scratch files were kept
+outside the repository and not retained; the frozen file was `FROZEN_numbers.json`
 (sha256 `0e6dc110…`). The implementations are separate from the analyst's:
 
 | Component | How I built it |

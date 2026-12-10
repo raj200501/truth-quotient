@@ -1,11 +1,17 @@
 # Done Is Not Evidence: Uninformative Completion Claims, Stable Overclaiming, Weakening AI Review, and Local Reliability in Coding Agents
 
-> **Status note (December 2026).** This draft was written before the later experiments (E5–E15 and D9) and before
-> the label and estimation corrections recorded in [`research/RESULTS.md`](../RESULTS.md), which is the source of
-> truth. Its framing (the say-do gap as the product) has been revised: see the repository README. Check every number
-> against RESULTS.md before citing it.
+> **Status note (2026-12-10).** This draft was written on 2026-12-09, before the later experiments (E6b–E15 and D9) and
+> before the label and estimation corrections recorded in [`research/RESULTS.md`](../RESULTS.md), which is the source
+> of truth. Its framing (the say-do gap as the product) has been revised: the current thesis is in
+> [`research/thesis/`](../thesis/). Check every number against RESULTS.md before citing it. Superseded since:
+> - (a) "Reliability is local" (the title, Section 5.8, the +0.176 contrast with p = 0.02, and "inside a repository only
+>   local failure history ranks agents") did not survive audit. It came from one repository and a stale comparator, and
+>   the p-value was one-sided (about 0.05 two-sided); see RESULTS.md E4 B.
+> - (b) Within-repository AUC is 0.52 [0.45, 0.56] once the online-record bias is removed (E7b), not 0.50 to 0.51.
+> - (c) The re-certified controller held its target only by locking itself out (RESULTS.md E6). In E6b, random audits
+>   and probation held the budget, not the re-certification.
 
-*Draft for arXiv. Authors and affiliations to be added. Every number is read from the results files listed in Section 11. Where the project summary (`research/RESULTS.md`) and a results file disagree, we use the results file and list the discrepancy in the note at the end.*
+*Draft (not submitted). Authors: raj200501, anirudhs1010. Numbers are read from the results files listed in Section 11. Where they differed from `research/RESULTS.md` while drafting, the note at the end lists the discrepancy; RESULTS.md (later, corrected) governs.*
 
 ---
 
@@ -648,6 +654,8 @@ Raw downloads and caches are not redistributed.
 ## Note on discrepancies between `research/RESULTS.md` and the results files
 
 Where the summary document and a results file disagree, the paper uses the results file. Differences found while drafting:
+
+As of 2026-12-10, RESULTS.md has corrected items 1, 2, 6, 9, 11, 12, 14 and 15; they are kept here as a record of the drafting. Short paths name a study's results folder: `X/file` means `research/studies/X_*/results/file` (for example, `E/summary.json` is `research/studies/E_agent_prs_in_the_wild/results/summary.json`).
 
 1. **E1 assurance CI.** RESULTS.md gives "+1.3 to +2.4" pp; `E/summary.json` gives [0.01307, 0.02347], that is +1.3 to +2.3 pp.
 2. **Devin tests-pass share.** RESULTS.md gives 25%; `E/per_agent.csv` gives 0.2449 (24%).

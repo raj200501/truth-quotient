@@ -16,7 +16,7 @@
    - A March 2026 paper defines an "Execution Consistency" metric: "do agent claims match actual tool executions?" ([arXiv 2603.03116](https://arxiv.org/html/2603.03116v1)).
    - A July 2026 paper defines a "declaration-action gap" metric ([arXiv 2607.18366](https://arxiv.org/abs/2607.18366)).
    - Judgment Labs' product demo flags a "Claimed unfinished action" ([judgmentlabs.ai](https://www.judgmentlabs.ai/)).
-3. **What still looks unclaimed:** an **independent, cross-vendor score of how faithfully an agent reports its own actions**. It would be:
+3. **What still looks unclaimed:** an **independent, vendor-neutral score of how faithfully an agent reports its own actions**. It would be:
    - computed **without labels** by matching the agent's claims against its own execution traces;
    - taken from **production traffic**, which makes it hard to game by noticing a test (Anthropic measured evaluation awareness on 36% of its audit transcripts against 0.4% of real Claude Code transcripts);
    - **normed across the population of deployed agents**;
@@ -404,7 +404,7 @@ Scores are my judgment (1 = poor, 5 = strong). Conflict evidence is cited. No tr
 ## 6. Conclusion
 
 **Genuinely unclaimed, based on all sources found:**
-- An *independent, cross-vendor, population-normed* score of **report fidelity** for deployed agent systems.
+- An *independent, vendor-neutral, population-normed* score of **report fidelity** for deployed agent systems.
 - Computed **without labels by checking the agent's own claims against its own execution trace**.
 - Taken **from production traffic**, so it holds up when models can tell they are being tested.
 - Packaged as evidence that **insurers and certifiers** can price and audit. AIUC-1 mandates the logs but never checks claims against them.

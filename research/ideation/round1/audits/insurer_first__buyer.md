@@ -85,7 +85,7 @@ K1 run within orgs on fresh public PRs. Fit on April–June 2026. On July–Nove
 
 ```json
 {
- "path": "/home/user/truth-quotient/research/ideation/round1/audits/insurer_first__buyer.md",
+ "path": "research/ideation/round1/audits/insurer_first__buyer.md",
  "verdict": "PASS",
  "scores": {"wedge": 4, "moat": 2, "novelty": 3, "evidence": 4, "founder_fit": 4, "fundability": 3},
  "fatal_flaws": [

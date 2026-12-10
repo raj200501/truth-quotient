@@ -1,7 +1,12 @@
 # Round-1 audit digest
 
+**Status (2026-12-10): historical.** Written 2026-12-09 under the old working name Truth Quotient and an earlier
+thesis; the proposal names are discarded and several figures were later corrected (see [`../README.md`](../README.md)).
+Current numbers: [`research/RESULTS.md`](../../RESULTS.md). Current thesis: [`research/thesis/`](../../thesis/).
+
 *Synthesis of the 40 round-1 audits (8 proposals × 5 lenses) and the two E5 audits. 2026-12-09. Numbers are quoted
-as the audits write them. Nothing in the proposals, audits, RESULTS.md or README was changed.*
+as the audits write them. When written, nothing in the proposals, audits, RESULTS.md or README was changed; the
+proposals later gained dated status banners and inline correction brackets (2026-12-10).*
 
 **Sources**
 - Proposals: `research/ideation/round1/<proposal>.md`.
@@ -30,8 +35,8 @@ as the audits write them. Nothing in the proposals, audits, RESULTS.md or README
 
 **Lenses.** gp: a GP whose fund holds an eval/observability company and an RL-environment/data company. seed: seed
 investor. dd: technical due diligence with read-only reruns. buyer: Head of Developer Platform (600 engineers, ~200
-repos, ~2,000 agent PRs a month, already paying for an AI reviewer and an analytics tool), except lab.buyer (lead of
-Anthropic's Claude Code RL-environment team) and ov.buyer (VP of Support Operations, ~150k Fin outcomes a month).
+repos, ~2,000 agent PRs a month, already paying for an AI reviewer and an analytics tool), except lab.buyer (role-played as the
+lead of a lab's coding-agent RL-environment team) and ov.buyer (VP of Support Operations, ~150k Fin outcomes a month).
 inc: an incumbent product lead told to neutralize the startup.
 
 **Timing.** 9 audit files are stamped 03:17–03:33 (con.gp, con.seed, con.dd, con.buyer, cf.gp, feb.seed, lab.gp,
@@ -450,7 +455,7 @@ paragraph or body fixes. R14 and R15 were added in the check below.
     within-org fast-lane backtest on blind labels, and set K1 on that within-org result".
   - `research/ideation/round1/audits/lab_data__gp.md` (mind-changer): ">=$40K in cash (not an LOI) by day 90".
 
-### R2. Be the independent certifier of AI approval lanes, built on E6's sentinel loop (17 audits)
+### R2. Be the independent auditor of AI approval lanes, built on E6's sentinel loop (17 audits; later results: E6's controller locked itself out, and in E14 no organisation could certify a 20% stand-in approver lane at a budget of 5 per 1,000 with a holdout of 10% or less; the stand-ins are not real approvers; see RESULTS.md)
 - **Raised by:**
   - **The loop itself (13):** cf.seed, cf.dd, cf.buyer, cf.inc. feb.gp, feb.seed, feb.dd, feb.buyer, feb.inc.
     ins.buyer, ins.inc. os.buyer, os.inc.
@@ -1077,7 +1082,7 @@ Thresholds are as written. "Kill" means the audit's stated failure line.
 | os.inc | Repo-only baseline | Keep the agent unit only if it adds ≥0.03 within-org AUC | — |
 | os.seed (body) | Each partner's blind-labeled backtest of ≥300 PRs | Kill on that, not the pooled baseline | "Expect about 1.4x" |
 
-### Certified fast lane / sentinel audits (cf.inc, feb, R2)
+### Audited fast lane / sentinel audits (cf.inc, feb, R2)
 
 | Audit | Test | Pass | Kill / fail |
 |---|---|---|---|

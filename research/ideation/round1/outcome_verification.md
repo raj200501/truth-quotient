@@ -1,5 +1,9 @@
 # Afterproof: independent verification for AI agents priced per outcome
 
+**Status (2026-12-10): historical round-1 proposal (2026-12-09)**, written under the old working name Truth Quotient
+and an earlier thesis. The product name is a discarded candidate; the brand is Mainprise. Some figures below were later corrected or withdrawn; see the
+[ideation README](../README.md). Current numbers: [`research/RESULTS.md`](../../RESULTS.md).
+
 *Round 1, outcome-verification lens. Numbers cite `research/RESULTS.md` by study; vendor quotes are from pages fetched 2026-12-09. afterproof.com is parked and for sale; no trademark search yet.*
 
 ## 1. Pitch, name, tagline
@@ -39,7 +43,7 @@ So the vendor's "resolved" is the weakest evidence available, and a vendor avera
 | Reliability is local and learned fast | **Untested** |
 | Hidden tests as ground truth | **Doesn't transfer.** CX truth is late, censored (customers who give up never return) and needs contact linking; we publish coverage and audited precision |
 
-**Cheapest test.** Study F, a customer-service replication on public τ-bench trajectories, is running; results pending. Our pre-registered test, run within F or as a $0 follow-up:
+**Cheapest test.** Study F, a customer-service replication on public τ-bench trajectories, is running; results pending. *[Study F has since finished: closing messages reach within-task AUC 0.65 in established domains and 0.55 in banking. See RESULTS.md Study F.]* Our pre-registered test, run within F or as a $0 follow-up:
 - **Data:** `AgentSuite/tau2-bench-trajectories` (30 models × 278 tasks) and the τ² slice of `Exgentic/agent-llm-traces-v2` (4,649 conversations); CPU only, $0.
 - **Method:** score Fin's assumed-resolution rule and a Zendesk-style reader (D5 protocol) against final database state (`db_match`).
 - **Pass:** closing-claim within-task AUC ≤ 0.65; ≥ 10% of billable conversations fail the check; the reader calls ≥ 20% of those resolved. τ² covers only outcomes that change a database.
@@ -98,7 +102,7 @@ Every funded company near the count is paid by the seller or reads transcripts; 
 
 ## 5. Moat and compounding
 
-Our data limits what compounds. A product's record elsewhere predicts a new deployment at only 0.50–0.54, and failure risk didn't carry even across one owner's repos (0.51; E4), so a cross-vendor leaderboard is no moat. Per-deployment records are the product, not the moat: they are informative after 3–5 outcomes and level off after a few dozen (E4), so a rival could rebuild them in weeks. Three things compound:
+Our data limits what compounds. A product's record elsewhere predicts a new deployment at only 0.50–0.54, and failure risk didn't carry even across one owner's repos (0.51; E4) *[Later revised: 0.59–0.64 once the owner has 10–30+ feedback PRs. See RESULTS.md E4.]*, so a vendor-neutral leaderboard is no moat. Per-deployment records are the product, not the moat: they are informative after 3–5 outcomes and level off after a few dozen (E4), so a rival could rebuild them in weeks. Three things compound:
 1. **Contract position.** Once our count controls invoicing in a master agreement, replacing us means renegotiating with the vendor, as with FICO once Freddie Mac adopted it (1995) and ad servers under the 4A's/IAB terms.
 2. **Dispute data.** Each contested outcome becomes an adjudicated label (claim, evidence, vendor response, credit). Pooled across buyers and vendors, these labels settle definitions (windows, intents, tolerances) and measure our precision. They can't be rushed: each needs a closed outcome window and a vendor reply.
 3. **Matched-cohort norms** (intent × vertical × channel × vendor configuration) tell buyers what held rate to contract for. In code the environment explains about three times the outcome variance the product does (ICC 0.29–0.33 vs 0.07–0.11; E4), so norms must match the buyer's environment, not the vendor. Whether they predict, not just benchmark, is untested.
@@ -129,7 +133,7 @@ $0 throughout: laptops, public data and open-weight models on CPU; audits run in
 
 | # | It's dead if | Cheap test |
 |---|---|---|
-| K1 | In CX the closing claim or a transcript reader is already reliable: AUC ≥ 0.80, or the reader calls under 10% of failed billable conversations resolved (0.65–0.80: narrow to action outcomes) | Study F on τ² ($0, running) |
+| K1 | In CX the closing claim or a transcript reader is already reliable: AUC ≥ 0.80, or the reader calls under 10% of failed billable conversations resolved (0.65–0.80: narrow to action outcomes) | Study F on τ² ($0, running) [since finished; see RESULTS.md Study F] |
 | K2 | Invoices are honest: excess unheld outcomes under 5% of billed or under $25k a year per buyer, or our flags miss 90% precision | The first 3 guaranteed audits |
 | K3 | Nobody acts: 3 evidence packs win no credit or definition change, no buyer converts to continuous verification, or contracts forbid third-party audits | Dispute round (days 45–80); outcome clauses in 20 prospects' contracts |
 
@@ -137,7 +141,7 @@ $0 throughout: laptops, public data and open-weight models on CPU; audits run in
 
 **"It's a feature. Zendesk already LLM-verifies resolutions, Fin deducts returning customers, and vendors will tighten definitions when buyers complain. Why would a vendor let a two-person startup control its revenue count?"**
 
-1. **Vendors grade themselves with signals that failed in our data.** The agent's word is at chance (0.50); on a new deployment, more assurance means more failures (AUC 0.61; E4); ranking review by it catches fewer failures than random (15% vs 20%). A frontier reader, which is how LLM-verified billing works, passes 3 in 10 failures (0.71–0.74), and directionally more of the strongest systems' failures (40% vs 25%; p≈0.09, powered test running). Reader plus track record stops at 0.78.
+1. **Vendors grade themselves with signals that failed in our data.** The agent's word is at chance (0.50); on a new deployment, more assurance means more failures (AUC 0.61; E4); ranking review by it catches fewer failures than random (15% vs 20%). A frontier reader, which is how LLM-verified billing works, passes 3 in 10 failures (0.71–0.74), and directionally more of the strongest systems' failures (40% vs 25%; p≈0.09, powered test running). *[Superseded by the pre-registered D8 test: 40% vs 29%, exact p=0.008. See RESULTS.md D8.]* Reader plus track record stops at 0.78.
 2. **The vendor can't see outcomes.** Repeat contacts on other channels, refunds, chargebacks and churn sit in the buyer's systems. Fin's documented deduction covers only returns to "the same conversation."
 3. **A vendor-wide fix can't close an error that varies by deployment.** At equal capability, the same model's false assurance moves 11–17pp across harnesses; higher effort raised capability 9.5pp and false assurance 14.8pp at once (D3); a product's record elsewhere predicts a deployment at only 0.50–0.54 (E2). The error must be measured per deployment, by whoever sees outcomes.
 4. **Advertising settled this.** Publishers counted their own impressions too, yet buyers made a third-party count controlling, and DoubleVerify and IAS were each valued near $2B in 2025–26 deals. A vendor confident in its outcomes gains from ending the "endless debate," and will co-sign our count as a sales asset.

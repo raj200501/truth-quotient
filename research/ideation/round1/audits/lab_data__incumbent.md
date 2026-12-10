@@ -1,7 +1,7 @@
 # Incumbent audit: Greenfail (`lab_data.md`)
 
 *Lens: an incumbent product lead told to neutralize this startup. 2026-12-09.*
-- *My read-only rerun reproduces every PILOT number and adds an incumbent's in-house version (`/tmp/claude-0/s/069309310786/scratchpad/inc_lab_data/`).*
+- *My read-only rerun reproduces every PILOT number and adds an incumbent's in-house version (scratch scripts, not retained).*
 - *The web-search budget ran out mid-audit. Competitor facts come from the landscape files, sibling audits, and direct fetches of arXiv 2611.17440, arXiv 2602.23866 and GitHub's Agent HQ post.*
 
 ## 1. Verdict
@@ -78,7 +78,7 @@ No incumbent can credibly offer this: GitHub is a producer, labs self-attest, pu
 
 ```json
 {
-  "path": "/home/user/truth-quotient/research/ideation/round1/audits/lab_data__incumbent.md",
+  "path": "research/ideation/round1/audits/lab_data__incumbent.md",
   "verdict": "PASS",
   "scores": {"wedge": 3, "moat": 2, "novelty": 2, "evidence": 3, "founder_fit": 4, "fundability": 2},
   "fatal_flaws": [

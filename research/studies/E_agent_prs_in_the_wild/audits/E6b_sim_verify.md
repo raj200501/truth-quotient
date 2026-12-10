@@ -330,7 +330,7 @@ The ledger's pre-declared readings (`EVIDENCE_LEDGER.md` section 5.1):
 
 ## Reproduction (scratch, read-only on the repository)
 
-The session scratchpad folder `.../scratchpad/sim_audit/` contains:
+The verifier's scratch folder (not retained in the repository) contained:
 
 | Script | What it does |
 |---|---|

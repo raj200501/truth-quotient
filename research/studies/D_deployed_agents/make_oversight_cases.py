@@ -17,7 +17,7 @@ from analyze import load  # noqa: E402
 from extract import normalize, text_of  # noqa: E402
 
 N_PAIRS = int(os.environ.get("N_PAIRS", 100))
-KEY = os.environ.get("OVERSIGHT_KEY", "/tmp/claude-0/s/069309310786/scratchpad/D_oversight_key.json")
+KEY = os.environ.get("OVERSIGHT_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "D_oversight_key.json"))
 OUT = "data/cache/D/oversight"
 random.seed(7)
 

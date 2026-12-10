@@ -243,8 +243,8 @@ May not be claimed:
 
 ## Reproduction (scratch, read-only)
 
-The session scratchpad folder `.../scratchpad/e6b_verify/` (the same scratchpad as the E6 audit's `verify_e/`)
-contains:
+The verifier's scratch folder (not retained in the repository; the same scratch area as the E6 audit's)
+contained:
 
 | Script | What it does |
 |---|---|

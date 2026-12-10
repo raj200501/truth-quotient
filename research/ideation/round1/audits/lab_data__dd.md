@@ -1,6 +1,6 @@
 # Technical due diligence: `lab_data.md` ("Greenfail")
 
-*Lens: technical DD. 2026-12-09. I recomputed every number read-only from `data/cache/D` and `data/raw/rebench`, or read it from the study JSONs. Scripts: `/tmp/claude-0/s/069309310786/scratchpad/dd_lab_data/` (`inv_dd.py`, `sel_dd.py`, `density_dd.py`, `xtab_dd.py`).*
+*Lens: technical DD. 2026-12-09. I recomputed every number read-only from `data/cache/D` and `data/raw/rebench`, or read it from the study JSONs. Scripts (`inv_dd.py`, `sel_dd.py`, `density_dd.py`, `xtab_dd.py`) were run read-only from a scratch folder and are not retained.*
 
 ## 1. Verdict
 **PASS.** The PILOT numbers reproduce exactly: 2,791 greenfails, 48.7% of failures, 186 tasks, 42.7% (n=6,531), 821 cells, 60.5% vs 51.9%. The inference they carry does not. Outcome labels add nothing measurable over zero-label selection, "greenfail density" mostly measures task unsolvability, and the asset is a public CC-BY-4.0 dataset I re-derived in 3.5 CPU-minutes.
@@ -65,7 +65,7 @@ If both pass, I move to MAYBE.
 
 ```json
 {
-  "path": "/home/user/truth-quotient/research/ideation/round1/audits/lab_data__dd.md",
+  "path": "research/ideation/round1/audits/lab_data__dd.md",
   "verdict": "PASS",
   "scores": {"wedge": 3, "moat": 2, "novelty": 2, "evidence": 3, "founder_fit": 4, "fundability": 2},
   "fatal_flaws": [

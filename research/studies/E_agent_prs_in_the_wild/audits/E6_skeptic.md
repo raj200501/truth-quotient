@@ -322,7 +322,7 @@ failures / all window PRs. Same score, lag and nmin.
 
 ## Reproduction (scratch, read-only)
 
-`/tmp/claude-0/s/069309310786/scratchpad/verify_e/` contains:
+The verifier's scratch folder (not retained in the repository) contained:
 
 | Script | What it does |
 |---|---|

@@ -98,7 +98,7 @@ My 90-day audit, against a randomized 5% holdout, finds unheld plus over-granted
 
 ```json
 {
- "path": "/home/user/truth-quotient/research/ideation/round1/audits/outcome_verification__buyer.md",
+ "path": "research/ideation/round1/audits/outcome_verification__buyer.md",
  "verdict": "PASS",
  "scores": {
   "wedge": 5,

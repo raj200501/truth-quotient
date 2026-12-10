@@ -30,7 +30,7 @@ My code differs from the analyst's in five places:
   estimate).
 - **Text-comment flags.** Rebuilt from the raw tables with the same bot and authorship rules.
 
-Scratch scripts are in `/tmp/claude-0/s/069309310786/scratchpad/robust/verify_lanes/`:
+Scratch scripts (not retained in the repository):
 - `v0`–`v5`: frozen replication.
 - `v6`–`v13`: checks run after reading the script.
 - `e5rerun/`: autonomy_limits.py rerun.

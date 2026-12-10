@@ -2,7 +2,7 @@
 
 Target: `research/RESULTS.md` (short-version item 8 and section E5), `autonomy_limits.py`, `results/autonomy_limits.json`.
 Data: `data/cache/E/e4_features.parquet` (332,406 closed PRs), plus the raw AIDev tables for label timing, reviewer
-identity and titles. All computations are read-only. Scripts: `/tmp/claude-0/s/069309310786/scratchpad/verify_e/e5_skeptic/s0_*.py` to `s22_*.py`.
+identity and titles. All computations are read-only. Scripts: `s0_*.py` to `s22_*.py` (verifier scratch, not retained in the repository).
 Confidence intervals come from 2,000-draw bootstraps clustered by repository, or from repo-clustered (CR1) standard
 errors for fixed-effect regressions.
 

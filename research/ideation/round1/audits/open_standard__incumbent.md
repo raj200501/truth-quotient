@@ -63,7 +63,7 @@ E6's fast lane: it re-certifies every 14 days against random sentinel audits and
 | Incumbent | Copy in 6–12 months | Trivial for them | Hard for them | Startup must |
 |---|---|---|---|---|
 | GitHub / Microsoft | Per-agent outcomes in repo reports; Agent Merge gated on the repo record; an attestation predicate | Data, identity, signing, default-on | Agent HQ bills all agents through Copilot, so autonomy pays GitHub; won't warrant outcomes; no GitLab | Consume GitHub data; sell liability |
-| Lab coding-agent / RL team | Claude Code already counts merged "PRs with Claude Code"; add reverts; tune harness and effort, which move false assurance 11–17pp (D3) | Harness, telemetry | Cross-vendor views; buyers distrust self-grading | Own multi-agent comparisons; sell no labels |
+| Lab coding-agent / RL team | Claude Code already counts merged "PRs with Claude Code"; add reverts; tune harness and effort, which move false assurance 11–17pp (D3) | Harness, telemetry | Views across agent vendors; buyers distrust self-grading | Own multi-agent comparisons; sell no labels |
 | CodeRabbit / Greptile / Graphite / Qodo | Review depth by record; a "tests pass" vs red-check rule in pre-merge checks, which already block merges | They read PR text, the signal that works in-org | "Review less" cuts usage; can't certify their own escapes; Graphite is joining Cursor | Audit their AI-approved PRs |
 | Faros / LinearB / Jellyfish / DX | The Fleet Report as a tab; gitStream already labels agent PRs and auto-approves trivial ones | Buyer, connectors, backfill | Certification under drift; DX belongs to Atlassian, which sells an agent | OEM the controller |
 | Braintrust / Arize / Judgment | "Fixes Without Evidence" judges; Arize, which Dynatrace agreed to buy (Aug 2026), linking traces to incidents | Judges, trace ingest | No SDLC seat; the trace adds +0.035, n.s. (D5) | Never pitch evals |
@@ -71,7 +71,7 @@ E6's fast lane: it re-certifies every 14 days against random sentinel audits and
 **Best defense: own the randomization and the liability, not the record.** Draw the sentinel audits so that no vendor or platform picks what gets checked. Compute the bound on GitHub's own data. Sign a per-repo autonomy certificate that one insurer accepts. Incumbents can copy the math in a quarter. They can't copy the independence.
 
 ```json
-{"path": "/home/user/truth-quotient/research/ideation/round1/audits/open_standard__incumbent.md", "verdict": "PASS",
+{"path": "research/ideation/round1/audits/open_standard__incumbent.md", "verdict": "PASS",
  "scores": {"wedge": 3, "moat": 2, "novelty": 3, "evidence": 4, "founder_fit": 5, "fundability": 2},
  "fatal_flaws": ["Repo-only records match the pitched agent x repo record (E3 44.1% vs 44.0%; E5 lane 4.20% vs 4.18%); 80% of fleet pairs come from one repo", "GitHub owns the data, the signing root, the SLSA venue and distribution, and its usage policy bars K2's email outreach", "Neutrality isn't scarce (Jellyfish); the Copilot claim is @copilot iteration; receipts sign weak CI evidence (0.58; 44.6% green-but-wrong)"],
  "top_fix": "Use the repo-only record as the baseline; keep the agent unit only if it adds >=0.03 within-org AUC",

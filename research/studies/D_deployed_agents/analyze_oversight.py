@@ -11,7 +11,7 @@ import glob, json, os
 import numpy as np
 from sklearn.metrics import roc_auc_score, brier_score_loss
 
-KEY = os.environ.get("OVERSIGHT_KEY", "/tmp/claude-0/s/069309310786/scratchpad/D_oversight_key.json")
+KEY = os.environ.get("OVERSIGHT_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "D_oversight_key.json"))
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 rng = np.random.default_rng(0)
 

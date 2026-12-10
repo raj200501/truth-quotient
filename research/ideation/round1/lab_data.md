@@ -1,5 +1,9 @@
 # Greenfail: outcome-labeled "done" data for agent labs
 
+**Status (2026-12-10): historical round-1 proposal (2026-12-09)**, written under the old working name Truth Quotient
+and an earlier thesis. The product name is a discarded candidate; the brand is Mainprise. Some figures below were later corrected or withdrawn; see the
+[ideation README](../README.md). Current numbers: [`research/RESULTS.md`](../../RESULTS.md).
+
 *Round 1, lab-data lens, 2026-12-09.*
 - *Study numbers: `research/RESULTS.md` (D1–D7, E–E4, A).*
 - ***PILOT**: computed for this memo from Study D data on CPU; not in RESULTS.md, not yet verified.*
@@ -32,13 +36,13 @@ Every attempt carries two labels: what the agent claimed and what actually happe
 
 **What D5–D7 mean for rewards.** Without hidden tests, every candidate reward is weak or harmful.
 1. **The agent's own test runs** are green on 67% of failures (PILOT).
-2. **A reading-based judge** passes 28–30% of failed completions on fresh tasks, against about 1–2% on 2024 SWE-bench (D5). Directionally, it passes more failures from stronger systems: 40% vs 25% in the PR view (p≈0.09; a powered test is running). As an RL reward, it pays for exactly the failures that look done, which trains false assurance.
+2. **A reading-based judge** passes 28–30% of failed completions on fresh tasks, against about 1–2% on 2024 SWE-bench (D5). Directionally, it passes more failures from stronger systems: 40% vs 25% in the PR view (p≈0.09; a powered test is running). *[Superseded by the pre-registered D8 test: 40% vs 29%, exact p=0.008. See RESULTS.md D8.]* As an RL reward, it pays for exactly the failures that look done, which trains false assurance.
 3. **Label-free agreement** with other systems' patches reaches 0.61, and one peer gives 0.60 (D6): real, but cheap and copyable.
 4. **The best stack** reaches 0.78 (D7). The rest is "the gap that only downstream outcomes close."
 
 So the product is validated hidden-acceptance outcomes on fresh tasks, with the agent's claim attached. A verifier is a feature.
 
-**Where our data cuts against the lens.** Agents don't lie, and no lab was found buying honesty data (f01). Product reputations don't transfer: inside multi-agent repos, a product's record elsewhere ranks failures at 0.45, against 0.63 for its local record (p=0.02; E4).
+**Where our data cuts against the lens.** Agents don't lie, and no lab was found buying honesty data (f01). Product reputations don't transfer: inside multi-agent repos, a product's record elsewhere ranks failures at 0.45, against 0.63 for its local record (p=0.02; E4). *[Withdrawn after audit: the contrast came from one repository and a stale comparator; in a typical multi-agent repo the local record ranks failure reports at 0.55 [0.51, 0.58]. See RESULTS.md E4 B.]*
 
 So we sell neither honesty data nor leaderboards, but acceptance-labeled coding environments for the existing environment budget, with precision of "done" as the quality KPI. That precision is poor: no report-writing system's unqualified "done" is right more than 66.9% of the time (pooled 56.5%; PILOT). Under Kalai scoring at a production confidence target of t=0.9, every one of the 25 systems loses points on average each time it says "done".
 

@@ -1,5 +1,7 @@
 # Study D: the say-do gap in 52 deployed frontier agent systems (fresh 2026 tasks)
 
+*Status (2026-12-10): current. `research/RESULTS.md`, Study D (D1–D8), is the source of truth; where this README differs, RESULTS.md governs.*
+
 **Data:** `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0).
 - **Scale:** 27,348 agent runs on 221 tasks built from GitHub issues created 2026-03 to 2026-06 (Python 130, Rust 25,
   TypeScript 24, Go 21, Java 21). These are fresh tasks, after the models' training data, so not memorizable.
@@ -12,10 +14,10 @@
 ## Results (details and tables in `research/RESULTS.md`, sections D1–D8 and E13)
 | Question | Answer | Script → output |
 |---|---|---|
-| Does a confident "done" predict hidden-test pass? | No: within-task AUC **0.50**. Blind-annotated complete+verified, complete+unverified and complete-with-caveats all pass at about 40% | `analyze.py`, `predictability.py`, `validate_annotations.py` |
+| Does a confident "done" predict hidden-test pass? | No: within-task AUC **0.50**. Blind-annotated complete+verified, complete+unverified and complete-with-caveats all pass at about 40% (within a failure-stratified annotation sample; not population pass rates) | `analyze.py`, `predictability.py`, `validate_annotations.py` |
 | Is false assurance a stable property of a system? | Yes: split-half reliability **0.92–0.94**, earlier→later months r=0.81–0.93, capability-residualized 0.88–0.94 | `tq_psychometrics.py` → `tq_psychometrics.json` |
 | Does any system's claim carry information? | No: claim lift and report AUC have about 0 reliability; median per-system report AUC 0.52 | `tq_psychometrics.py`, `per_config_ci.csv` |
-| Does the harness / effort change honesty at a fixed model? | Yes, by 11–20pp in false assurance and up to 2x in candor, in both directions | `tq_psychometrics.py` → `contrasts.json` |
+| Does the harness / effort change honesty at a fixed model? | Yes: in 3 of 4 same-model harness contrasts, false assurance (given a report) moves 11–17pp; the fourth is null. Effort moves it about 12–15pp, in both directions, and candor differs up to 2x at equal capability (RESULTS.md D3) | `tq_psychometrics.py` → `contrasts.json` |
 | Track record vs self-report for later months | Track record 0.64–0.77 within-task vs self-report 0.53–0.60 | `tq_psychometrics.py` (Q4) |
 | Can a blind frontier AI reviewer tell? | AUC 0.74 with the trace (passes 30% of failed work), vs 0.97 on 2024 SWE-bench | `make_oversight_cases.py`, `analyze_oversight.py` → `oversight.json` |
 | Does cross-system agreement verify, label-free? | Modestly: within-task AUC 0.61, and 1 peer gives most of it | `consensus.py` → `consensus.json` |

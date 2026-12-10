@@ -1,5 +1,9 @@
 # Afterproof: experience rating for AI agent deployments
 
+**Status (2026-12-10): historical round-1 proposal (2026-12-09)**, written under the old working name Truth Quotient
+and an earlier thesis. The product name is a discarded candidate; the brand is Mainprise. Some figures below were later corrected or withdrawn; see the
+[ideation README](../README.md). Current numbers: [`research/RESULTS.md`](../../RESULTS.md).
+
 *Risk-bearer lens. Numbers are from RESULTS.md unless "fNN" (`research/landscape/NN-*.md`) is cited.*
 
 ## 1. Pitch, name, tagline
@@ -27,7 +31,7 @@ Insurers price a risk with a **manual rate** for its class, then adjust it by an
    - Early and late failure rates correlate at r=0.47 across 2,588 deployments.
 4. **Experience pays now.**
    - Reviewing the riskiest 20% of agent PRs by deployment record catches **44%** of human-reported failures, 2.2× random (n=94,243). Ranking by the agent's word catches 15%, worse than random.
-   - Between agents sharing a repo, local records rank whose PR draws a failure report at **0.63**, against 0.45 for records elsewhere (p=0.02).
+   - Between agents sharing a repo, local records rank whose PR draws a failure report at **0.63**, against 0.45 for records elsewhere (p=0.02). *[Withdrawn after audit: the contrast came from one repository and a stale comparator; in a typical multi-agent repo the local record ranks failure reports at 0.55 [0.51, 0.58]. See RESULTS.md E4 B.]*
 5. **Configuration breaks experience.**
    - False assurance is a stable trait of the configured system: split-half reliability 0.92/0.94, 0.88/0.94 net of capability, r=0.93/0.81 into later months.
    - Configuration sets it. Opus 4.8 in Claude Code vs Junie: +11.6pp false assurance at 59% vs 60% resolve. Low to xhigh effort: +9.5pp resolve *and* +14.8pp false assurance.
@@ -53,7 +57,7 @@ Insurers price a risk with a **manual rate** for its class, then adjust it by an
 
 **First payer: the self-insurer.** The deployer carries coding-agent risk today, mostly uninsured, and pays in review hours, rework, reverts and incidents.
 - **Buyer:** the Head of Platform Engineering at a software company with 200–2,000 engineers, two or more coding-agent products, and agents writing over 20% of merged PRs. The VP Engineering signs; the risk manager co-signs.
-- **Their question:** "Which agent do we trust in which repo, and how much review does each need?" Only their own history answers it (0.63 vs 0.45).
+- **Their question:** "Which agent do we trust in which repo, and how much review does each need?" Only their own history answers it (0.63 vs 0.45). *[Withdrawn after audit: the contrast came from one repository and a stale comparator; in a typical multi-agent repo the local record ranks failure reports at 0.55 [0.51, 0.58]. See RESULTS.md E4 B.]*
 - **Why now:** 63% of large US firms require human validation of agent output, up from 22% a year earlier (f11 §0).
 
 **Product: the Experience Study.** An open-source GitHub Action backfills 12 months of agent PRs inside the customer's CI and exports only derived counts. For each deployment it reports:

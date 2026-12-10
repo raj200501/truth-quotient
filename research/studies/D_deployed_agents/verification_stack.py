@@ -23,7 +23,7 @@ from analyze import load, OUT  # noqa: E402
 from consensus import parse_patch, jacc  # noqa: E402
 from analyze_oversight import load as load_reviews  # noqa: E402
 
-KEY = os.environ.get("OVERSIGHT_KEY", "/tmp/claude-0/s/069309310786/scratchpad/D_oversight_key.json")
+KEY = os.environ.get("OVERSIGHT_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "D_oversight_key.json"))
 rng = np.random.default_rng(1)
 
 

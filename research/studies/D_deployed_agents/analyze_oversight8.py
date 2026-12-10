@@ -12,7 +12,7 @@ from sklearn.metrics import roc_auc_score
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import load, OUT  # noqa: E402
 
-KEY = os.environ.get("OVERSIGHT8_KEY", "/tmp/claude-0/s/069309310786/scratchpad/D8_oversight_key.json")
+KEY = os.environ.get("OVERSIGHT8_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "D8_oversight_key.json"))
 FAMILY = os.environ.get("REVIEWER_FAMILY", "").strip().lower()
 B = 10000
 rng = np.random.default_rng(8)

@@ -1,5 +1,9 @@
 # Holdout: sealed acceptance tests for agent work (not a bureau)
 
+**Status (2026-12-10): historical round-1 proposal (2026-12-09)**, written under the old working name Truth Quotient
+and an earlier thesis. The product name is a discarded candidate; the brand is Mainprise. Some figures below were later corrected or withdrawn; see the
+[ideation README](../README.md). Current numbers: [`research/RESULTS.md`](../../RESULTS.md).
+
 *Round 1, contrarian. Internal numbers come from Studies A, D and E in `research/RESULTS.md`. Figures marked **NEW** were computed for this memo at $0 from `data/cache/D/all.jsonl` and `data/raw/aidev/`. The name "Holdout" still needs a USPTO knockout search in classes 9 and 42.*
 
 ## 1. The bet
@@ -46,7 +50,7 @@ RESULTS calls the error left after the best evidence stack "the gap that only do
 
 ## 5. First buyer and price
 
-**Buyer:** the Head of Developer Platform, with the VP Engineering as economic buyer. The target is a 200–2,000-engineer company that dispatches tickets to background agents. At least 20% of its PRs are agent-authored, from at least two vendors; teams average four AI coding tools. Reliability is local (E2), so this buyer needs evidence from its own repos on day one.
+**Buyer:** the Head of Developer Platform, with the VP Engineering as economic buyer. The target is a 200–2,000-engineer company that dispatches tickets to background agents. At least 20% of its PRs are agent-authored, from at least two vendors; teams average four AI coding tools. Reliability is local (E2), so this buyer needs evidence from its own repos on day one. *[The "reliability is local" headline was later withdrawn after audit; see RESULTS.md E4 B.]*
 
 **Price: $4 per sealed ticket**, covering the seal, the run and one re-verify. It is billed on usage, as CodeRabbit is ($1–3 per review, [pricing](https://www.coderabbit.ai/pricing)) and as Greptile is ($1 per credit; a TREX run costs 3).
 - **Account size.** 300 agent users × 10 tickets a month is 36k tickets a year, or $144k at list. We would land at $50–100k on scoped repos.
@@ -71,7 +75,7 @@ RESULTS calls the error left after the best evidence stack "the gap that only do
 **Steelman.** Our best numbers are bureau-shaped. False assurance has split-half reliability of 0.92–0.94, survives capability residualization (0.88–0.94) and forecasts later months (r=0.81–0.93). In production, a deployment's own record predicts its next PR at 0.72–0.77 (E2). Routing review by that record catches 44% of failures in 20% of PRs, against 15% when routing by the agent's claims (E3). Bureaus are superb businesses. Investors have asked for agent credit scores (a16z crypto) and a "Living Risk Model" (Conviction).
 
 **Attack.**
-1. **Reliability is local, so there is no network effect and no answer to cold start.** The same product's record in other repos predicts at 0.50–0.54, and a new deployment's first PRs at 0.52–0.53 (E2). A credit file is valuable because it follows you to a new lender; this one does not. Each customer's data helps only that customer: single-tenant analytics.
+1. **Reliability is local, so there is no network effect and no answer to cold start.** *[The "reliability is local" headline was later withdrawn after audit; see RESULTS.md E4 B.]* The same product's record in other repos predicts at 0.50–0.54, and a new deployment's first PRs at 0.52–0.53 (E2). A credit file is valuable because it follows you to a new lender; this one does not. Each customer's data helps only that customer: single-tenant analytics.
 2. **There is no repayment event.** Humans report failures on 10.3% of PRs with feedback, and our detector for those reports has precision 0.59 and recall 0.31 (E). Traces sit with vendors: a Codex user had to *ask* OpenAI to keep server-side traces (#46850). A bureau must buy outcomes from a furnisher.
 3. **The borrower keeps changing.** Pinning false assurance to ±5pp needs ≈950 outcome-labeled runs per system version at our pooled rates. Our 2026 panel already holds four Opus and three GPT generations. One model swap moved false assurance 9.1pp, and one effort setting moved it 14.8pp.
 4. **Hedging games the score.** Claims carry no information, so the cheapest way to improve a talk-based score is to hedge. GPT-5.5 at xhigh effort cut false assurance 11.6pp while report AUC moved only from 0.53 to 0.55. Scoring outcomes instead means selling workload capability, which every eval vendor sells.
@@ -90,11 +94,11 @@ Sealed suites and their outcomes, kept per deployment, are exactly the file a bu
 
 ## 8. 90-day plan on $0
 
-**Weeks 1–3, offline.** This runs on CPU, with Claude subagents as test writers, as in D5. We seal clean-room suites from the issue and base commit for the tasks behind the D7 pairs and the 110 Python tasks. We run them in the tasks' SWE-rebench environments, confirming image availability in week 1.
+**Weeks 1–3, offline.** This runs on CPU, with frontier AI subagents as test writers, as in D5. We seal clean-room suites from the issue and base commit for the tasks behind the D7 pairs and the 110 Python tasks. We run them in the tasks' SWE-rebench environments, confirming image availability in week 1.
 - **H1:** the 100 D7 pairs, directly comparable with the 0.74 reviewer and the 0.78 stack.
 - **H1b:** catch and false-alarm rates on 2,000 stratified patches (half confident failures with green own tests, half passes).
 - **H2:** the same writer, shown the patch first. This is the Verify/TREX analogue.
-- **H3:** with a Claude writer, compare catch rates on Claude-authored vs other-family failures.
+- **H3:** compare the writer's catch rates on failures from its own model family vs other families (family set by `$REVIEWER_FAMILY`).
 - **Leakage check:** drop tasks whose generated tests resemble the hidden tests.
 
 **Weeks 4–6.** Publish "Two of three failures pass the agent's own tests" with H1–H3. Ship a GitHub Action that runs in the customer's CI on the customer's model keys, so it costs us nothing.

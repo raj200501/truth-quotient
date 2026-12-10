@@ -69,7 +69,7 @@ Among the first three paid audits, one vendor credit or written definition chang
 
 ```json
 {
-  "path": "/home/user/truth-quotient/research/ideation/round1/audits/outcome_verification__dd.md",
+  "path": "research/ideation/round1/audits/outcome_verification__dd.md",
   "verdict": "PASS",
   "scores": {"wedge": 6, "moat": 2, "novelty": 4, "evidence": 2, "founder_fit": 3, "fundability": 3},
   "fatal_flaws": [

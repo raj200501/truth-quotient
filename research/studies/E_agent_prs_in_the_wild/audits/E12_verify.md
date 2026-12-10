@@ -20,7 +20,7 @@ A's interval cannot exclude a small network effect.
 
 ## Recomputed vs claimed
 
-My code is in the scratchpad (see Reproduction). It imports `randomized_lanes.py` only for data loading, `cp_vec` and
+My own code was not retained (see Reproduction). It imports `randomized_lanes.py` only for data loading, `cp_vec` and
 the reference `r_sim`. Label `fail`, B = 2.5, focal organisations, unless stated. "Median" is over seeds 1–50.
 
 | Quantity | Builder | Verifier | Match |
@@ -241,7 +241,7 @@ approvers across organisations. This is exploratory, on public PR data only.
 
 ## Reproduction
 
-Scratch scripts are in `/tmp/claude-0/s/069309310786/scratchpad/e12v/`. They may be cleared later. Run them from the
+The verifier's scratch scripts listed below were not retained and are not in the repository. They were run from the
 repository root with `nice -n 10 python <script>`, one at a time.
 
 - `v12.py`: my signals (`net_ratio`, `local_ratio`, `precompute_net`), the closed-loop simulator `sim` for G0–G7, and

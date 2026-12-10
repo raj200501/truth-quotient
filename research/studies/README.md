@@ -1,0 +1,14 @@
+# Studies
+
+Code, results JSON and READMEs, one folder per study. [`research/RESULTS.md`](../RESULTS.md) is the source of truth
+for every number; where a study README differs, RESULTS.md governs. Raw data and caches live in the gitignored
+`data/` folder and are not in the repository; the study READMEs (A, D, E, F) say how to rebuild them.
+
+| Folder | Written | Status |
+|---|---|---|
+| [`A_report_fidelity/`](A_report_fidelity/) | 2026-12-09 | Historical: 2024-era Llama-3.1 SWE-agent runs. Frontier agents differ (RESULTS.md D1). RESULTS.md "Study A". |
+| [`D_deployed_agents/`](D_deployed_agents/) | 2026-12-09 to 12-10 | Current: RESULTS.md D1–D8 and E13. D9 (`D9_PREREGISTRATION.md`, `D9_PROTOCOL_NOTE.md`) is pre-registered and running; not cited until reported in RESULTS.md. |
+| [`E_agent_prs_in_the_wild/`](E_agent_prs_in_the_wild/) | 2026-12-09 to 12-10 | Current: RESULTS.md E1–E14. `audits/` holds the independent checks. E15 (`E15_PREREG.md`) is pre-registered and not yet reported. |
+| [`F_customer_service/`](F_customer_service/) | 2026-12-09 | Current: RESULTS.md "Study F". |
+| [`rare_event_assurance/`](rare_event_assurance/), [`merkle_uncertainty/`](merkle_uncertainty/) | 2026-12-08 | Co-founder's evidence-budget and receipt-freshness work. Not summarised in RESULTS.md. |
+| [`shortcut_certification/`](shortcut_certification/), [`change_verification/`](change_verification/), [`operation_optimality/`](operation_optimality/) | 2026-12 | Co-founder's Lean verification work (code in `tq/certify.py`, `tq/verify_change.py`, `tq/lean/`). Not summarised in RESULTS.md. |

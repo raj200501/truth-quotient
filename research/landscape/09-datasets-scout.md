@@ -1,8 +1,8 @@
 # 09 — Datasets scout: public traces for TQ / say-do-gap studies
 
 *Scouted 2026-12-09 via the Hugging Face Hub API and datasets-server (rows, filter, search, statistics). No large downloads were made, and no money was spent.*
-*Out of scope (the orchestrator covers these): `nebius/SWE-agent-trajectories` and the Open LLM Leaderboard "details" datasets.*
-*Raw samples, READMEs and per-dataset probe reports are in `/tmp/claude-0/s/069309310786/scratchpad/scout/` (`data/`, `readmes/`, `reports/`, `raw/`, `pilot/`). That folder is ephemeral.*
+*Out of scope here (covered in Study A and elsewhere): `nebius/SWE-agent-trajectories` and the Open LLM Leaderboard "details" datasets.*
+*Raw samples, READMEs and per-dataset probe reports were kept in a local scratch folder and are not published.*
 
 ---
 
@@ -295,7 +295,7 @@ How to read this:
   1. The signal exists. Failed runs very often end with unhedged success claims.
   2. **Lexical style differs sharply by scaffold.** Codex writes "Implemented…" summaries; `swelike` writes checklists. Per-scaffold normalization, or claim extraction by structure rather than lexicon, is required.
   3. Self-report language separates outcomes only weakly within a scaffold, which is the say-do gap TQ targets.
-- Script: `/tmp/claude-0/s/069309310786/scratchpad/scout/bin/pilot_claims.py`. Output: `/tmp/claude-0/s/069309310786/scratchpad/scout/pilot/pilot_claims.txt`.
+- Script and output: local scratch, not published.
 
 ---
 

@@ -84,7 +84,7 @@ The fastest followers are Nebius (one leaderboard column, days away) and my RL-e
 
 ```json
 {
-  "path": "/home/user/truth-quotient/research/ideation/round1/audits/lab_data__gp.md",
+  "path": "research/ideation/round1/audits/lab_data__gp.md",
   "verdict": "PASS",
   "scores": {"wedge": 4, "moat": 2, "novelty": 2, "evidence": 3, "founder_fit": 4, "fundability": 3},
   "fatal_flaws": [

@@ -28,7 +28,7 @@ Fact-checked on 9 December 2026 against primary pages; see the "Fact check" sect
 The proposed wedge is an independent service with five parts:
 - It randomly samples AI-written, AI-approved and auto-merged code changes for deep verification.
 - It bounds the escape (defect) rate statistically.
-- It re-certifies continuously how much autonomy each agent gets (our study E6).
+- It sets how much autonomy each agent gets under an escaped-failure budget kept current by random audits (see RESULTS.md E6, E6b and E10; E6's first controller locked itself out).
 - It packages the result as audit-ready evidence.
 - Its labels accumulate into a proprietary dataset of verified production failures.
 

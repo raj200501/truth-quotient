@@ -1,4 +1,6 @@
-"""Truth Quotient (TQ): label-free measurement of the say-do gap in AI agents.
+"""tq: reference implementation of the say-do measurement for AI agents (2026-12-09).
+
+Truth Quotient (TQ) was the project's earlier working name; the package keeps it, and the brand is now Mainprise.
 
     from tq import score_traces
     card = score_traces(traces)          # traces: list[tq.Trace]

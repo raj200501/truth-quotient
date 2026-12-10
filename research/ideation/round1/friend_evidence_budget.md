@@ -1,5 +1,9 @@
 # Proposal (co-founder track): evidence budgets for agent release claims
 
+**Status (2026-12-10): historical round-1 proposal (2026-12-09)**, written under the old working name Truth Quotient
+and an earlier thesis. Some figures below were later corrected or withdrawn; see the
+[ideation README](../README.md). Current numbers: [`research/RESULTS.md`](../../RESULTS.md).
+
 **Source:** co-founder anirudhs1010's research, merged in PR #1 (branch `codex/rare-event-assurance`). This file only
 indexes that work for the round-1 audit. The authoritative text is in:
 - `research/studies/rare_event_assurance/README.md`: experiments, results, candidate wedge and kill criteria.

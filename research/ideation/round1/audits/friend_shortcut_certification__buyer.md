@@ -65,7 +65,7 @@ With no hand-written models, run it on 200 random merged AIDev agent PRs titled 
 
 ```json
 {
- "path": "/home/user/truth-quotient/research/ideation/round1/audits/friend_shortcut_certification__buyer.md",
+ "path": "research/ideation/round1/audits/friend_shortcut_certification__buyer.md",
  "verdict": "PASS",
  "scores": {
   "wedge": 2,

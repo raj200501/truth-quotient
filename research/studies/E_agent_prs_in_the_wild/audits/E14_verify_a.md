@@ -214,23 +214,23 @@ Drop "cross-vendor" until pilots show buyers using two independent reviewers.
 
 ## Reproduction
 
-My code is in the session scratchpad. It is not in the repository, because this task allowed creating this file only.
-Run each from the repository root with `nice -n 10 python3 <script>`:
-- `/tmp/claude-0/s/069309310786/scratchpad/e14v/x2.py`: precision and recall, the bootstraps, the narrow-truth
+The verifier's scripts listed below were not retained and are not in the repository. Each was run from the
+repository root with `nice -n 10 python3 <script>`:
+- `x2.py`: precision and recall, the bootstraps, the narrow-truth
   versions and the by-agent ratios. It takes seconds.
-- `/tmp/claude-0/s/069309310786/scratchpad/e14v/x1.py`: the stand-in lanes. It writes `x1.pkl` in about 6 minutes.
+- `x1.py`: the stand-in lanes. It writes `x1.pkl` in about 6 minutes.
   - `x1a.py` gives the summaries.
   - `x1b.py` gives the eight-organisation table.
-- `/tmp/claude-0/s/069309310786/scratchpad/e14v/x6.py`: R-ALL, 50 draws, B = 2.5, 5, 10, B_label, and `fail_other`.
+- `x6.py`: R-ALL, 50 draws, B = 2.5, 5, 10, B_label, and `fail_other`.
   It imports E10's `r_sim` and `counts` and takes about 7 seconds.
   - `x6a.py` gives the X2 and X6 summaries.
   - `x6b.py` gives the robustness checks.
-- `/tmp/claude-0/s/069309310786/scratchpad/e14v/x9.py`: the E9 reviewer signals and E11 kinds, with the
+- `x9.py`: the E9 reviewer signals and E11 kinds, with the
   same-account, same-vendor and independent-only sensitivities.
 
 Inputs:
 - `data/cache/E/{e4_features,clean_labels,e11_signals,prs}.parquet`;
 - `data/cache/E/annot/out/batch_*.json`;
-- the annotation key `/tmp/claude-0/s/069309310786/scratchpad/E_annot_key.jsonl` (md5 7236b55e…).
+- the annotation key (kept outside the repository for blinding; md5 7236b55e…).
 
 The builder's script (md5 f8c38799…) was not re-run.

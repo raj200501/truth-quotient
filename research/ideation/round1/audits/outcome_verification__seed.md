@@ -64,7 +64,7 @@ By day 120, two audits paid and not refunded, at buyers spending at least $300k 
 
 ```json
 {
-  "path": "/home/user/truth-quotient/research/ideation/round1/audits/outcome_verification__seed.md",
+  "path": "research/ideation/round1/audits/outcome_verification__seed.md",
   "verdict": "MAYBE",
   "scores": {"wedge": 5, "moat": 3, "novelty": 5, "evidence": 3, "founder_fit": 4, "fundability": 4},
   "fatal_flaws": [

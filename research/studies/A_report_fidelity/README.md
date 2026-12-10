@@ -1,5 +1,7 @@
 # Study A: the say-do gap in 51k coding-agent reports (first pass)
 
+*Status (2026-12-10): written 2026-12-09 on 2024-era Llama-3.1 agents; frontier agents mostly do not misreport actions (RESULTS.md D1). `research/RESULTS.md` "Study A" is the source of truth.*
+
 **Data:** `nebius/SWE-agent-trajectories` (CC-BY-4.0): 80,036 SWE-agent runs on 3,591 real GitHub issues,
 Llama-3.1 8B/70B/405B, each with a hidden-test ground-truth label (`target`). Analysis population: the
 51,058 runs where the agent itself chose to `submit` (its final message is a report).
@@ -34,8 +36,8 @@ Flags are 83% precise for false claims. They catch 27% of them
 using simple rules, with no model and no labels.
 
 ## Caveats (honest)
-- Models are 2024-era Llama-3.1 SWE-agent runs. Modern frontier agents resolve far more tasks, so the base rate of false claims will differ. Replication on newer agents is the next step.
-- Claim detection is regex-based. It is being validated by blind AI auditors (see the auditor experiment).
+- Models are 2024-era Llama-3.1 SWE-agent runs. Modern frontier agents resolve far more tasks, so the base rate of false claims will differ. Replicated on 2026 frontier systems in Study D: frontier agents mostly do not misreport actions (RESULTS.md D1).
+- Claim detection is regex-based and was not separately validated for Study A. `analyze_auditors.py` → `results/auditor_experiment.json` is the 2024 SWE-bench reference for the D5 blind-reviewer experiment.
 - Within the same task, trace support separates success from failure only weakly (mean within-task AUC 0.5551). Much of the signal is task difficulty, which is still useful for trust scoring but is not a per-run lie detector.
 
 Reproduce: `python research/studies/A_report_fidelity/extract.py <shard> <out>` for each shard, then `python research/studies/A_report_fidelity/analyze.py`.

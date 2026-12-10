@@ -213,7 +213,7 @@ May not be claimed:
 
 ## Reproduction (scratch scripts)
 
-These are in the verifier's scratchpad `/tmp/claude-0/s/069309310786/scratchpad/` and may be cleared later. Run them
+These were not retained and are not in the repository. They were run
 from the repository root with `nice python <script>`.
 
 - `v8sim.py`: my own CERT/product/on simulator with injected grid and prior. It takes any row subset of the full

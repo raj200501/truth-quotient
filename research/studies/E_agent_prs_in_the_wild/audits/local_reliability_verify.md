@@ -4,7 +4,7 @@
 - `robustness_local.py`.
 - `results/robustness_local.json`: the version with `data.by_product`, now committed.
 
-**Verifier code** (all in `/tmp/claude-0/s/069309310786/scratchpad/robust/verify_local_reliability/`)
+**Verifier code** (scratch, not retained in the repository)
 - Written before the target script was read: `common.py` and `v0_counts.py` to `v5_ext.py`.
 - 77 values were frozen in `FROZEN_numbers.json` (sha256 prefix `050721990161c7eb`).
 - Done afterwards:

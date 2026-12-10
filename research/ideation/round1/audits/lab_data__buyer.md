@@ -77,7 +77,7 @@ RLCR-tune one open coder from the population (e.g. Qwen3.6-27B), with equal comp
 ## JSON
 ```json
 {
- "path": "/home/user/truth-quotient/research/ideation/round1/audits/lab_data__buyer.md",
+ "path": "research/ideation/round1/audits/lab_data__buyer.md",
  "verdict": "PASS",
  "scores": {
   "wedge": 4,

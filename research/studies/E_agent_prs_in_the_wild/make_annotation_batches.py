@@ -8,7 +8,7 @@ Outputs: data/cache/E/annot/in/batch_XX.md ; key -> $E_ANNOT_KEY (outside the re
 import json, os, random, re
 import pandas as pd
 
-KEY = os.environ.get("E_ANNOT_KEY", "/tmp/claude-0/s/069309310786/scratchpad/E_annot_key.jsonl")
+KEY = os.environ.get("E_ANNOT_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "E_annot_key.jsonl"))
 OUT = "data/cache/E/annot/in"
 RAW = "data/raw/aidev"
 os.makedirs(OUT, exist_ok=True)

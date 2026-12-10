@@ -24,7 +24,7 @@ limit.
   - Lane: the k = round(0.2·N) = 51,181 lowest-risk eligible PRs.
   - Metrics: failure rate among lane PRs with feedback; merge rate; lane failures / all 12,442 test failures.
 - Random comparators: mean and 95% range over 2,000 draws (5,000 for the percentile check), instead of one draw.
-- Scratch scripts (not in the repo): `/tmp/claude-0/s/069309310786/scratchpad/verify_e/`
+- Scratch scripts (not retained; not in the repository):
   - `e5_replicate.py`: headline.
   - `e5_timing.py`: label-timing leakage.
   - `e5_adversarial.py`, `e5_rng_and_repo.py`, `e5_last.py`, `e5_other_authored.py`, `e5_selfauthored.py`: probes.

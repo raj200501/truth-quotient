@@ -1,6 +1,9 @@
 # Study E: the say-do gap in production, 361k agent-authored pull requests
 
-**Data:** AIDev (`hao-li/AIDev`, public).
+*Status (2026-12-10): current. `research/RESULTS.md`, Study E (E1–E14), is the source of truth; where this README differs, RESULTS.md governs.*
+
+**Data:** AIDev (`hao-li/AIDev`, public). Raw tables are downloaded to the gitignored `data/raw/aidev/`, and `extract.py`
+builds the gitignored `data/cache/E/` (including `e4_features.parquet`). Neither is in the repository.
 - 361,296 pull requests opened by coding agents on GitHub between 2024-12 and 2026-03.
 - Agents: Claude Code 173k, Copilot coding agent 98k, Codex 63k, Cursor 13k, Devin 11k, Jules 3k.
 - Includes reviews, comments, inline review comments and timeline events.
@@ -11,7 +14,7 @@ what does predict it?
 ## Results (details in `research/RESULTS.md`, Study E)
 | Question | Answer | Script → output |
 |---|---|---|
-| Do "tests pass / verified" assurances predict fewer human-reported failures? | No: **+1.8pp more** (95% CI +1.3 to +2.4; base 10.3%), LPM with repository fixed effects, n=145k closed PRs with human feedback | `extract.py`, `analyze.py` → `summary.json` |
+| Do "tests pass / verified" assurances predict fewer human-reported failures? | No: **+1.8pp more** (95% CI +1.3 to +2.3; base 10.3%), LPM with repository fixed effects, n=145k closed PRs with human feedback. On the most precise label +2.1pp (base 8.4%); on third-party reports alone +0.2 to +0.5pp (base 5.3%); see RESULTS.md Study E | `extract.py`, `analyze.py` → `summary.json` |
 | Does disclosure carry information? | Yes: −3.5pp merge rate (CI −4.7 to −2.3) | `analyze.py` |
 | Do blind labels agree? | Among PRs with human feedback: defects reported on 22.6% of assured PRs vs 14.2% of unassured (population-weighted, n=400) | `make_annotation_batches.py`, `validate_annotations.py` → `annotation_validation.json` |
 | How often is an assurance directly contradicted by a human? | 11.4% of assured PRs that drew human feedback, i.e. at least 5.5% of all assured PRs (Copilot 22%, Claude Code 6%) | `validate_annotations.py` → `annotation_per_agent.csv` |
@@ -33,7 +36,10 @@ what does predict it?
   - `c_disclose`: discloses a limitation (e.g. "⚠️", "*(fails", human-review checklists).
   - `c_assure` = (tests_pass or verified) and not disclose.
 - **Human-reported failure** (`human_fail_report`): a non-bot reviewer, commenter or inline commenter reports failing
-  tests or CI, a bug, a regression or "doesn't work".
+  tests or CI, a bug, a regression or "doesn't work". This original label also counts comments from the PR's own
+  account, which are mostly automated (RESULTS.md Study E, blind check). `other` (`fail_other`) drops those and keeps
+  comments addressed to the agent; the third-party label (`third`) keeps only other people's comments. E7 onwards use
+  these labels.
 - **Deployment:** agent product × repository. A PR's track-record features use only that deployment's PRs that closed
   before the PR was opened.
 

@@ -39,7 +39,7 @@
 ## 4. Fixable flaws
 
 - **H1 is underpowered.** 200 cases can't resolve +0.04; D5's paired difference of +0.035 had a CI of [−0.008, +0.082]. **Fix:** make H1b the pre-registered primary test.
-- **Contamination.** The tasks date from 2026-03 to 2026-06, and Claude Opus 5.5's knowledge cutoff is June 2026. **Fix:** use only tasks created after the writer's cutoff.
+- **Contamination.** The tasks date from 2026-03 to 2026-06, which may fall inside the test writer's training window. **Fix:** use only tasks created after the writer's cutoff.
 - **H2 is a strawman.** "The same writer, shown the patch first" is not CodeRabbit Verify. **Fix:** run Verify (free in beta) and an independent, cross-family writer that sees the diff.
 - **A hash proves the tests were not changed, not that they stayed secret.** A check that runs on every push becomes an in-loop oracle. **Fix:** store test bodies off-repo, run them on an isolated runner only at "ready for review", and release only the failing assertions.
 - **Price.** $4 per ticket costs more than a full CodeRabbit review ($1–3), which includes unit tests. **Fix:** charge per confirmed catch.

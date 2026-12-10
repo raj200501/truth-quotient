@@ -21,7 +21,7 @@
 
 ## 1. Questions, and the founders' evidence they are checked against
 
-The candidate wedge is an independent service that randomly samples AI-written, AI-approved and auto-merged code changes for deep verification, bounds the escape rate statistically, re-certifies agent autonomy (E6), and produces audit-ready evidence. This file asks four questions:
+The candidate wedge is an independent service that randomly samples AI-written, AI-approved and auto-merged code changes for deep verification, bounds the escape rate statistically, sets agent autonomy under an escape budget kept current by random audits (E6, E6b, E10; E6's first controller locked itself out), and produces audit-ready evidence. This file asks four questions:
 
 1. Which eval and observability companies sell online evaluation of production agents through LLM judges, and what do they claim about judge accuracy? (§2, §3)
 2. What does the 2025–2026 research say about judges and AI reviewers being fooled more by stronger models? Does anything match D8? (§4)
@@ -334,7 +334,7 @@ Sibling file 15 covers the gates and approvers in detail. These facts concern wh
   - It does not compete on coverage with platforms that grade 100% of traces.
   - It supplies the one number they cannot credibly produce about themselves: the false-pass rate of whatever approves agent work, whether an AI reviewer, an LLM judge or an auto-merge rule.
   - That rate is measured on random production samples against ground truth, per agent configuration, and re-estimated when the agent changes.
-- **What it does with the rate:** feeds the escape-rate bound and the autonomy limit (E6).
+- **What it does with the rate:** feeds the escape-rate bound and the autonomy limit (E6; later results in E6b and E10).
 - **A channel:** the platforms' alignment features need labelled data (LangSmith's 20+ examples; Splunk's "few dozen expert labels"), so the audit labels could be one.
 - **A risk:** the same labels are a commodity that human-data firms could sell to those platforms.
 

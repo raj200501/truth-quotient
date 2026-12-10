@@ -61,7 +61,7 @@ Keep random sentinels separate from targeted review, log the inclusion probabili
 
 ```json
 {
-  "path": "/home/user/truth-quotient/research/ideation/round1/audits/friend_evidence_budget__buyer.md",
+  "path": "research/ideation/round1/audits/friend_evidence_budget__buyer.md",
   "verdict": "MAYBE",
   "scores": {"wedge": 3, "moat": 2, "novelty": 3, "evidence": 3, "founder_fit": 5, "fundability": 3},
   "fatal_flaws": [

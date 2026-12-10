@@ -234,7 +234,7 @@ May not be claimed:
 
 ## Reproduction
 
-Scripts are in `/tmp/claude-0/s/069309310786/scratchpad/e11v/` and may be cleared later. Run each from the repository
+The verifier's scripts listed below were not retained and are not in the repository. Each was run from the repository
 root with `nice python <script>`, one at a time. None takes over 3 minutes. The builder's scratch files
 (`scratchpad/e11/`, `e11_naive_check.py`, `e11_s4_check.py`) were not used.
 

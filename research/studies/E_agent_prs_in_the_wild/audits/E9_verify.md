@@ -196,8 +196,8 @@ May not claim:
 
 ## Reproduction (scratch scripts)
 
-Run from `/home/user/truth-quotient` with `nice python`, one at a time, in this order. The scripts are in
-`/tmp/claude-0/s/069309310786/scratchpad/` and may be cleared. Each takes under 1 minute.
+Run from the repository root with `nice python`, one at a time, in this order. The scripts were not retained and
+are not in the repository. Each took under 1 minute.
 
 - `v_signals.py`: per-(PR, reviewer) signals for both windows, written before reading `aireview_lanes.py`.
 - `v_analysis.py LABEL WINDOW`: Q1 lanes a–d pooled with repository bootstrap, the record lane with and without the

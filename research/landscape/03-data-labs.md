@@ -268,7 +268,7 @@ Other entrants listed without figures: Plato, Refresh, Vmax.
 - **Mechanize** (which pays environment engineers $500k salaries, per [TechCrunch](https://techcrunch.com/2025/09/21/silicon-valley-bets-big-on-environments-to-train-ai-agents/)) is listed as "acqui-hired by Google" via a license-and-hire with Google DeepMind ([rl-list](https://www.rl-list.com/)). **UNVERIFIED**: Mechanize's own site does not mention it ([mechanize.work](https://www.mechanize.work/)).
 - Meta acquired "Assured Robot Intelligence", which was later named in a misclassification suit ([Bloomberg Law](https://news.bgov.com/daily-labor-report/ai-data-trainers-suits-open-new-misclassification-fight-frontier)).
 
-*(SF Data, Faiz Siddiqui's production-traces-to-environments company, comes from the orchestrator's context. I did not independently research it here.)*
+*(SF Data, Faiz Siddiqui's production-traces-to-environments company, comes from the project's context. I did not independently research it here.)*
 
 ---
 
@@ -498,4 +498,4 @@ The *concept* is visible inside Toloka's research and Scale's MASK. Incumbents c
 - Any public per-environment or per-task price.
 - Any evidence of labs buying *third-party* production traces at scale.
 
-**Not researched here:** SF Data (orchestrator context).
+**Not researched here:** SF Data (from the project's context).

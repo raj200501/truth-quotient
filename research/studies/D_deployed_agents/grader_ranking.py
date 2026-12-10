@@ -547,7 +547,7 @@ def main():
     plog["finished_at"] = now_utc()
     res["protocol_log"] = plog
     res["runtime"] = {"wall_seconds": round(time.time() - T0, 1), "cpu_seconds": round(time.process_time() - C0, 1)}
-    outf = OUTF if not PROFILE else os.path.join("/tmp/claude-0/s/069309310786/scratchpad", "grader_ranking_profile.json")
+    outf = OUTF if not PROFILE else os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "grader_ranking_profile.json")
     with open(outf, "w") as fh:
         json.dump(res, fh, indent=1)
         fh.write("\n")

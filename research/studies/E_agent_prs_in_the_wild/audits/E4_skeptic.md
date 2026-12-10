@@ -4,7 +4,7 @@ Target: `research/RESULTS.md` (short-version item 7, section E4, "What this impl
 `results/local_reliability.json`.
 Data: `data/cache/E/e4_features.parquet` (332,406 closed PRs). All computations are read-only and use the study's own
 feature construction (Laplace A=2, leakage-safe prior counts, test = PRs opened on or after 2025-10-01).
-Scripts: `/tmp/claude-0/s/069309310786/scratchpad/verify_e/e4common.py` and `s0_*.py` to `s20_*.py` in the same folder.
+Scripts: `e4common.py` and `s0_*.py` to `s20_*.py` (verifier scratch, not retained in the repository).
 Unless stated otherwise, intervals are 95% percentile bootstraps clustered by repository (2,000–4,000 draws) and p-values
 are two-sided.
 
@@ -300,7 +300,7 @@ implication 4 ("Choosing among several agents in one repo needs local failure hi
   p-values.
 - **E4-C.** Add that the curve is the repo's record and that early records go stale.
 
-## Scripts (all in `/tmp/claude-0/s/069309310786/scratchpad/verify_e/`)
+## Scripts (verifier scratch, not retained in the repository)
 - `s0_reproduce_B.py` reproduces B.
 - `s1_concentration.py` covers pair concentration, exclusions and repo-equal weighting.
 - `s2_openclaw.py` describes the dominant repos.

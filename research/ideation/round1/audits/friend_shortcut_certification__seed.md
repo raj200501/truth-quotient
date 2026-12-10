@@ -70,7 +70,7 @@ Best case: two audits, $30K in 90 days: a services business, not a seed company.
 
 ```json
 {
- "path": "/home/user/truth-quotient/research/ideation/round1/audits/friend_shortcut_certification__seed.md",
+ "path": "research/ideation/round1/audits/friend_shortcut_certification__seed.md",
  "verdict": "PASS",
  "scores": {
   "wedge": 2,

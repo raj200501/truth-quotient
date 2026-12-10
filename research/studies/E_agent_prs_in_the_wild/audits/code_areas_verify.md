@@ -248,9 +248,9 @@ Not disclosed:
    - Note the four- vs six-decimal H3 rule.
    - Put the no-merge-commit H3 result (it fails) in the headline.
 
-## Reproduction (scratch, may be cleared)
+## Reproduction (scratch, not retained)
 
-`/tmp/claude-0/s/069309310786/scratchpad/robust/verify_code_areas/`, run from the repository root:
+Verifier scratch scripts (not retained in the repository), run from the repository root:
 - `v01_prep.py`: file lists, areas and sizes.
 - `v02_records.py`: records per label (online and frozen), with the brute-force check.
 - `v03_main.py`: H1, H2, H3 and the reproductions.

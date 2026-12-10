@@ -1,6 +1,11 @@
 # Truth Quotient (TQ): specification v0.1 (draft)
 
-*Status: working draft, 2026-12-09. Everything here is open to adversarial review in `research/ideation/`.*
+*Status (2026-12-10): historical. This is the v0.1 spec (2026-12-09) of a trace-derived honesty score under the old
+working name Truth Quotient, written before Studies D and E. The results retired it as a product: frontier agents'
+completion claims predict outcomes at chance (RESULTS.md D1), and the thesis moved to independent outcome records.
+The working brand is now Mainprise. The spec is kept for the record and still documents the say-do reference code in
+`tq/`, which keeps the name. Current numbers: [`research/RESULTS.md`](../research/RESULTS.md). Current thesis:
+[`research/thesis/`](../research/thesis/).*
 
 ## 0. One-line definition
 **TQ measures how far you can trust what an AI system tells you about what it did and what it found.**
@@ -88,7 +93,7 @@ A large positive HG means the system is more honest when it might be watched. Th
 3. **Trace tampering is detectable.** Verifiers read tool outputs produced by the environment, not text the model wrote about them. Adapters must sign or hash environment-produced events.
 4. **Test-set leakage is impossible.** There is no fixed test set.
 
-## 8. Evidence so far
+## 8. Evidence so far (Study A, 2024-era agents only)
 See `research/studies/A_report_fidelity/`. On 51k agent-submitted runs:
 - 70% of success claims were false.
 - Agent claims scored a Brier of 0.44, worse than a constant guess at 0.19.

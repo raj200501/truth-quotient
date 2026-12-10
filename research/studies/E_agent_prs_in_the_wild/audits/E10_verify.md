@@ -226,7 +226,7 @@ May not be claimed:
 
 ## Reproduction
 
-Scratch scripts are in `/tmp/claude-0/s/069309310786/scratchpad/e10v/`. They may be cleared later. Run them from the
+The verifier's scratch scripts listed below were not retained and are not in the repository. They were run from the
 repository root with `nice python <script>`. The builder's own scratch files (`scratchpad/e10_naive_check.py`,
 `e10_run*.log`) were not used.
 

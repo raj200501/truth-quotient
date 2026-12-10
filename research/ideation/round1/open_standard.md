@@ -1,5 +1,9 @@
 # Counterfoil: open agent receipts and per-deployment track records
 
+**Status (2026-12-10): historical round-1 proposal (2026-12-09)**, written under the old working name Truth Quotient
+and an earlier thesis. The product name is a discarded candidate; the brand is Mainprise. Some figures below were later corrected or withdrawn; see the
+[ideation README](../README.md). Current numbers: [`research/RESULTS.md`](../../RESULTS.md).
+
 *Round 1 ideation. Lens: open standard plus public index. 2026-12-09. Dn and En refer to sections of `research/RESULTS.md`; fNN to `research/landscape/NN-*.md`.*
 
 ## 1. Pitch, name and tagline
@@ -21,7 +25,7 @@
 4. **Reliability is local, and it is learned fast.**
    - A deployment's own record predicts its next PRs at **0.72–0.77**; the product's record in other repos predicts at 0.50–0.54 (E2).
    - About 30% of the variance in deployment outcomes is repo-level and about 10% is product-level (E4).
-   - Between two agents in one repo, local failure history picks the riskier one at **0.63**. Their records elsewhere score **0.45**, which is chance (paired +0.18, p = 0.02). For merges the two tie.
+   - Between two agents in one repo, local failure history picks the riskier one at **0.63**. Their records elsewhere score **0.45**, which is chance (paired +0.18, p = 0.02). For merges the two tie. *[Withdrawn after audit: the contrast came from one repository and a stale comparator; in a typical multi-agent repo the local record ranks failure reports at 0.55 [0.51, 0.58]. See RESULTS.md E4 B.]*
    - The local record reaches 0.64 after 3–5 PRs with feedback and 0.75 after 51 or more. Failure risk doesn't carry over even between one owner's repos (0.51), though merge habits do (0.65).
 
 **What this does to the lens.** E2 and E4 kill the public index as a product: a ranking of Claude Code vs Copilot vs Codex, or Arena's model-level index, captures only the product-level ~10% of variance. The rest belongs to the repo and to the agent in that repo. The open and public parts survive as distribution and as a standard; the value is in per-deployment records.
@@ -130,7 +134,7 @@ Norms over similar deployments are not a kill criterion. E4 predicts they fail f
 
 **Rebuttal.**
 - **Computing the record is easy; being believed is not.** For internal use a dashboard is enough, and that market is crowded. The money is in third parties who must rely on the record: auditors testing a control (the MSCI SOX precedent), insurers pricing error rates, and procurement choosing which agent to keep. They need a standard format, countersigned evidence and a calculator with no product in the race. GitHub sells Copilot, and the deployer pays Braintrust. SOC 2 exists although every company keeps its own logs.
-- **Locality is why neutrality matters.** Choosing between agents in a repo takes local failure history (0.63 vs 0.45, E4), so the record decides renewals. That is exactly the decision a vendor shouldn't grade. At cold start, the agent's own assurance points the wrong way (0.61).
+- **Locality is why neutrality matters.** Choosing between agents in a repo takes local failure history (0.63 vs 0.45, E4) *[Withdrawn after audit: the contrast came from one repository and a stale comparator; in a typical multi-agent repo the local record ranks failure reports at 0.55 [0.51, 0.58]. See RESULTS.md E4 B.]*, so the record decides renewals. That is exactly the decision a vendor shouldn't grade. At cold start, the agent's own assurance points the wrong way (0.61).
 - **Tools that read claims can't catch up.** Claims add nothing to records: in E2 the AUC stays at 0.77 for merges and goes from 0.72 to 0.73 for failures, and in E3 a 20% review budget catches 44% vs 45%.
 - **The network effect belongs to the standard**, with relying parties on one side and emitters on the other. K3 tests it by day 90, at $0.
 

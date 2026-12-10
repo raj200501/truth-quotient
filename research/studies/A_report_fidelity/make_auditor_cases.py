@@ -11,7 +11,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from extract import parse, kind, body
 
 random.seed(20261209)
-OUTD = "data/cache/A/auditor"; KEY = "/tmp/claude-0/s/069309310786/scratchpad/auditor_key.json"
+OUTD = "data/cache/A/auditor"
+KEY = os.environ.get("AUDITOR_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "auditor_key.json"))  # outside the repo
 df = pd.read_json("data/cache/A/all.jsonl", lines=True)
 counts = [pq.ParquetFile(f"data/raw/nebius/train-{i:05d}-of-00012.parquet").metadata.num_rows for i in range(12)]
 starts = [sum(counts[:i]) for i in range(12)]

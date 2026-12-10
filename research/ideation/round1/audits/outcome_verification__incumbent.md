@@ -56,7 +56,7 @@ The held-outcome definitions plus the 4A's/IAB "controlling measurement" clause.
 **Single best defense:** be named as the controlling count before vendors define "held". Start with a Fin renewal bake-off in which Sierra or Decagon agrees to bill only on outcomes the startup certifies as held: the buyer pays, the challenger co-signs, and the clause outlives the deal.
 
 ```json
-{"path": "/home/user/truth-quotient/research/ideation/round1/audits/outcome_verification__incumbent.md", "verdict": "PASS",
+{"path": "research/ideation/round1/audits/outcome_verification__incumbent.md", "verdict": "PASS",
  "scores": {"wedge": 5, "moat": 3, "novelty": 6, "evidence": 3, "founder_fit": 4, "fundability": 4},
  "fatal_flaws": ["Vendors neutralize it with a pricing edit; Zendesk owns omnichannel data and QA", "Action rule passes wrong-but-executed writes (35-55% of F failures)", "Fin-rule proxy: 9.0-13.4% of billed tau2 3-domain fail; ~3-7% agent-caused, at K2's 5% line"],
  "top_fix": "Add recontact and intent-match tests to the action held rule; validate on tau2 write tasks",

@@ -62,7 +62,7 @@ A 60-day shadow pilot at 10 orgs already running an AI reviewer:
 **Best defense: make the seal a contract term.** Be the escrowed acceptance oracle that both an outcome-billing agent vendor and its buyer accept before work starts. Sourcegraph has billed per merged changeset since September 2026. GitHub sells Copilot, reviewers are paid by the buyer, and labs are the counterparty, so none of them can credibly hold it.
 
 ```json
-{"path": "/home/user/truth-quotient/research/ideation/round1/audits/contrarian__incumbent.md", "verdict": "PASS",
+{"path": "research/ideation/round1/audits/contrarian__incumbent.md", "verdict": "PASS",
  "scores": {"wedge": 4, "moat": 2, "novelty": 3, "evidence": 4, "founder_fit": 5, "fundability": 3},
  "fatal_flaws": ["Diff-blind ticket tests are a setting any reviewer ships at PR time; CodeRabbit already has Planner, Verify and a linked-issue gate", "Producers and ticket hosts own the seal point; about 83% of agent PRs have no prior issue"],
  "top_fix": "Run H2 against Verify as shipped, a PR-time diff-blind writer and the producer's clean-room tests",

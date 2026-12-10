@@ -11,7 +11,7 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "results")
-KEY = os.environ.get("E_ANNOT_KEY", "/tmp/claude-0/s/069309310786/scratchpad/E_annot_key.jsonl")
+KEY = os.environ.get("E_ANNOT_KEY", os.path.join(os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch"), "E_annot_key.jsonl"))
 rng = np.random.default_rng(5)
 
 

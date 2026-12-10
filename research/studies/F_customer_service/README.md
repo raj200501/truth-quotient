@@ -1,5 +1,7 @@
 # Study F: the say-do gap in customer-service agents (τ²-bench leaderboard trajectories)
 
+*Status (2026-12-10): current. `research/RESULTS.md`, Study F, is the source of truth; where this README differs, RESULTS.md governs.*
+
 **Question:** when a customer-service agent tells the customer the request is done, does the ground truth agree? The
 ground truth is the τ²-bench reward: the final database state, plus device/assertion checks where the task uses them.
 Study D asked this for coding agents. This study asks it for tool-using service agents.
@@ -27,7 +29,8 @@ reading each case individually (an AI research assistant reading the full text, 
 
 1. **The gap exists, but it is narrower than for coding agents.**
    - In the established domains the closing message carries real information: within-task AUC 0.65. For coding
-     agents (Study D) it was 0.50.
+     agents (Study D) it was 0.50. Scored like D1, as a confident "done" vs anything else, the AUC is 0.60 (3-domain)
+     and 0.53 (banking), against 0.50 for coding agents.
    - In the newer banking domain the closing message carries almost none (0.55).
    - Across banking tasks it points the wrong way: pooled AUC 0.45 [0.41, 0.49]. Agents claim completion more
      often in failed conversations (51.5%) than in successful ones (39.4%).

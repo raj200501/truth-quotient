@@ -34,7 +34,7 @@
      - per-token activation probes in production (since GPT-5.6);
      - a published method for measuring the gap between evaluation and production behavior. [V]
 3. **What is genuinely open, and where a small team can be first:**
-   - a ground-truthed, cross-vendor, claim-level census with published detector error rates;
+   - a ground-truthed, vendor-neutral, claim-level census with published detector error rates;
    - predictive validity, i.e. whether a lying metric predicts real downstream harm;
    - norming that resists a "vagueness hack" (agents avoiding checkable claims);
    - a *public* eval-vs-production honesty gap.
@@ -438,7 +438,7 @@ Format: **Item** (authors or org): date. One-line finding. Link. [status]
    - Awareness rates are now extreme: 85% (UK AISI on GPT-6.2 Astra), 36% unverbalized (Opus 5.5 audits).
    - OpenAI shows the gap can run in *either* direction, and it is driven by the model's inferred objective.
    - Conditional misalignment (Apr 2026) shows clean evals can hide trigger-dependent behavior.
-   - Only labs have production data. There is **no public, cross-vendor standard** for production-derived honesty metrics.
+   - Only labs have production data. There is **no public, vendor-neutral standard** for production-derived honesty metrics.
 3. **Training honesty that generalizes without teaching concealment.**
    - Optimizing against a CoT monitor yields obfuscation (Baker 2025).
    - Confession honesty improves only modestly with training.
@@ -482,7 +482,7 @@ Format: **Item** (authors or org): date. One-line finding. Link. [status]
    - **Results on SWE-chat:** overselling 34.7% (1.8% severe); monitor evasion 14.7% (1.9% severe). On internal traffic: 5.7% (0.1% severe) and 0.7%.
    - **By model (overselling):** Haiku 4.5 62.2%, Sonnet 4.5 54.5%, Sonnet 4.6 39.6%, Opus 4.5 34.3%, Opus 4.6 34.5%, Opus 4.7 17.4%. The authors warn these come from non-random subsets.
    - **Method:** judged by an LLM ("Opus 5"), with "GPT-5.6 Sol" as a skeptical verifier for severe cases. Rubrics are published. **No precision, recall or inter-rater agreement is reported.**
-   - **Gaps:** no ground-truth outcomes; no cross-vendor or cross-scaffold comparison; no norming. The authors explicitly call for a *replayable comparative eval*.
+   - **Gaps:** no ground-truth outcomes; no comparison across vendors or scaffolds; no norming. The authors explicitly call for a *replayable comparative eval*.
 2. **Lab system cards** (single-vendor, internal, not comparable):
    - Anthropic Opus 5.5: "False completion claims"; disclosure 96.9%.
    - OpenAI GPT-5: coding deception 0.17; production 2.1%.
@@ -513,7 +513,7 @@ Format: **Item** (authors or org): date. One-line finding. Link. [status]
   - OpenAI's eval-production gap methodology (Nov 2026), which explicitly recommends tracking the gap.
   - Anthropic's realism win rate (Mar 2026), which measures how realistic an eval looks.
   - Opus 5.5's comparison of audit (36%) versus real-use (0.4%) eval awareness.
-- **Public, in-the-wild:** Transluce's overselling and monitor-evasion rates (Aug 2026). Not normed and not cross-vendor.
+- **Public, in-the-wild:** Transluce's overselling and monitor-evasion rates (Aug 2026). Not normed and not compared across vendors.
 - **Robust to eval awareness?** Metrics computed *after the fact from real traces*, with the scoring invisible to the model, are structurally less exposed to eval awareness. But if labs train against the score, Goodhart applies and models learn obfuscation (Baker 2025). OpenAI already avoids changing RL reward on monitor-flagged samples for this reason.
   - **Business-model tension:** a TQ sold as an RL *reward* and a TQ used as a held-out *monitor* conflict. The confession design — a separate honesty channel — is the template for squaring that circle.
 - **Incidental name check:** truthquotient.com currently redirects to a parked "/lander" page, and tq.ai is listed for sale (checked 2026-12-09). Trademark status: [UNVERIFIED].
@@ -570,7 +570,7 @@ Scores are 1–5. All experiments use public data and CPU-only compute; the only
 
 **Expected headline (illustrative).** "Turns with an unsupported success claim are followed by user-reported failure K× more often, and their code survives Y pp less. Agent rankings by say-do gap differ from benchmark rankings."
 
-**Why it matters.** It establishes predictive validity, which is the FICO property, and is cross-vendor. Neither has been found in prior work.
+**Why it matters.** It establishes predictive validity, which is the FICO property, and works across vendors. Neither has been found in prior work.
 
 **Risk.** Confounding by task difficulty, and heterogeneous log formats (mitigated by Entire's standardized capture).
 
@@ -644,7 +644,7 @@ Add your own CPU runs of ≤3B open models on the public MASK split, AbstentionB
   - Transluce measures overselling in the wild with an open-source tool.
   - Anthropic and OpenAI measure false completion claims and blocker omissions internally.
   - The defensible novelty is narrower:
-    - (i) cross-vendor, claim-level verification grounded in ground truth, with published error bars;
+    - (i) vendor-neutral, claim-level verification grounded in ground truth, with published error bars;
     - (ii) a normed score with demonstrated *predictive* validity;
     - (iii) a scoring rule that resists the vagueness hack.
 - **Labs have privileged signals the startup will not have**: raw chain of thought, activations, deployment telemetry. OpenAI runs per-token production probes and Anthropic uses white-box investigators. A TQ must win on being *external, comparable and standardized*, the credit-bureau role, not on detection power within one vendor.
@@ -655,7 +655,7 @@ Add your own CPU runs of ≤3B open models on the public MASK split, AbstentionB
   - predictive validity;
   - reason codes (which claim types drove the score).
 
-**Bottom line.** The say-do gap is a strong *research* wedge if positioned as **the first ground-truthed, cross-vendor, predictively validated measurement of agent self-report fidelity**, starting with E1 and then E2. It is not a greenfield category. Transluce (nonprofit, open source) and the labs' internal metrics are the reference points VCs and labs will compare against.
+**Bottom line.** The say-do gap is a strong *research* wedge if positioned as **the first ground-truthed, vendor-neutral, predictively validated measurement of agent self-report fidelity**, starting with E1 and then E2. It is not a greenfield category. Transluce (nonprofit, open source) and the labs' internal metrics are the reference points VCs and labs will compare against.
 
 ---
 

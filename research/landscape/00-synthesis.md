@@ -1,5 +1,9 @@
 # 00 — Landscape synthesis: is the say-do gap white space?
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the old working name Truth
+Quotient; the "white space" verdicts and the pitch below are superseded. See the [landscape README](README.md);
+current numbers are in [`research/RESULTS.md`](../RESULTS.md).
+
 *Compiled 2026-12-09 from `research/landscape/01–12`, `README.md` and `docs/TQ_SPEC.md`. There was no new browsing. Each figure links to the URL its source file gives, and "fNN" names that file. **UNVERIFIED** tags are carried over. Threat levels, rankings and the merged investor view are judgments built on the files' own assessments.*
 
 ## 1. Bottom line
@@ -108,7 +112,7 @@ Ranked by existing budget line, speed to paid pilot and say-do fit (f11 §11, f0
 - **Series A gate.** Low single-digit millions of ARR growing fast, plus **evidence that the score predicts incidents** (f06).
 - **Structure.** Neutrality; data access without custody (VPC scoring); two-sided revenue; distribution via AIUC, insurers and GRC platforms; an applied-research team; an exit story (f06).
 - **Category.** Position as a ratings or standards business. Data labs trade at about 4–9× gross revenue (f03).
-- **Evidence in hand** (TQ_SPEC §8, 51k runs): 70% of success claims false; agent claims Brier 0.44 vs 0.19 for a constant guess; label-free trace features AUC 0.71 vs 0.60 for the agent's own report. Check novelty against arXiv 2611.17440 first (f09).
+- **Evidence in hand** (TQ_SPEC §8, 51k runs) [Study A, 2024-era agents; frontier agents differ, see RESULTS.md D1]: 70% of success claims false; agent claims Brier 0.44 vs 0.19 for a constant guess; label-free trace features AUC 0.71 vs 0.60 for the agent's own report. Check novelty against arXiv 2611.17440 first (f09).
 
 **Least-conflicted leads** (f06 and f12 merged; disagreements shown).
 
@@ -143,8 +147,8 @@ Ranked by existing budget line, speed to paid pilot and say-do fit (f11 §11, f0
 | "No one will share traces." | Score in the customer's VPC, export derived statistics only (f06); start with a GitHub App plus CI logs (f11) | Partial: vendors keep traces server-side ([#46850](https://github.com/openai/codex/issues/46850)) |
 | "No one has an honesty budget." | Sell into existing lines (f11); 63% of large firms already pay for human validation ([KPMG](https://kpmg.com/us/en/media/news/q1-ai-pulse2026.html)) | Partial: every WTP figure is an estimate |
 | "Insurers don't need it." | Armilla says governance through insurance depends on measurement ([Armilla](https://www.armilla.ai/resources/what-it-will-take-to-fix-the-ai-assurance-market)) | **No rebuttal yet**: no insurer has asked; Coalition bundles AI-error cover at no extra premium; soft market (f08) |
-| "Does the score predict losses?" | Study A: AUC 0.71 vs 0.60 for the agent's own report (TQ_SPEC §8), but that predicts task outcomes, not incidents | **No rebuttal yet** |
-| "It just tracks capability." | Norm within task class and report absolute rates; Arena concedes DC "is also related to capability" ([Arena](https://arena.ai/blog/ai-alignment-index); [arXiv](https://arxiv.org/abs/2407.21792)) | **No rebuttal yet**; needs a factor analysis (f05) |
+| "Does the score predict losses?" | Study A: AUC 0.71 vs 0.60 for the agent's own report (TQ_SPEC §8), but that predicts task outcomes, not incidents | **No rebuttal yet** [later answered in part: RESULTS.md "What this implies" §4] |
+| "It just tracks capability." | Norm within task class and report absolute rates; Arena concedes DC "is also related to capability" ([Arena](https://arena.ai/blog/ai-alignment-index); [arXiv](https://arxiv.org/abs/2407.21792)) | **No rebuttal yet**; needs a factor analysis (f05) [later answered in part: RESULTS.md "What this implies" §4] |
 | "Losses come from false facts, not misreported actions." | Sanctions concern world facts ([Charlotin](https://www.damiencharlotin.com/hallucinations/)); f08 proposes action, source and policy fidelity; 2026's headline incidents were unintended actions (f07) | Partial: a scoping choice |
 | "Goodhart: once labs train on the score, it stops working." | Keep a separate honesty channel, as confessions do (f05), and use no fixed test set (TQ_SPEC) | Partial: the lab-corpus line conflicts with the rating line, so firewall them |
 | "Nonprofits will set the standard." | Transluce publishes no precision/recall and asks for a "replayable comparative eval" (f05); partner | Partial |
