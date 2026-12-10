@@ -1,0 +1,88 @@
+{
+ "study": "E14 part B (X5, X8)",
+ "prereg": "research/studies/E_agent_prs_in_the_wild/E14_PREREG.md",
+ "prereg_md5": "6ceaa5786cc1c5931f391ca1d3902bb2",
+ "module": "live_bounds.py",
+ "module_md5": {"live_bounds.py": "3f636a8b0d462d891e63316831c9ad9b", "randomized_lanes.py": "92238a81ccd0ab0f041d997419fe129c", "network_radar.py": "41df29af25a6b2254d6d39ad45ff17c1", "signal_lanes.py": "1b3b433b0af64d501cbf1367d3bd32aa", "autonomy_controller.py": "209f5e98cf4601ff2e97a9529d01de61", "org_controller.py": "5238a1b6f9c96736838d509e4d0aa838"},
+ "data_md5": {"data/cache/E/e4_features.parquet": "6858d228f620c6f583fb1cb00a58c357", "data/cache/E/clean_labels.parquet": "9eb189f3bb11ebc4e3d075213d621a12", "data/cache/E/e11_signals.parquet": "1ba709c621575ac93d30c60a7e0d9911"},
+ "inputs_md5": {"randomized_lanes.json": "6ac23884ab48d8564ad0c9af069bf63e", "network_radar.json": "bd0eff93e59e24aa0411e35eb9cd3090", "signal_lanes.json": "d5611d6d34af86c4b74fb0ed9660ba0b"},
+ "status": "INTERIM: CUSUM parameters selected on dev; no E14 test-period run yet",
+ "design_fixed": {
+  "B": 2.5,
+  "pi": 0.1,
+  "s_max": 0.5,
+  "n_min": 50,
+  "probation_first_prs": 20,
+  "label": "fail",
+  "seeds": [1, 50],
+  "lane_uniforms": "default_rng(1000 + s)",
+  "audit_uniforms": "default_rng(s)",
+  "X5a": {"grid": "14-day checkpoints anchored at 2026-01-01, extended back to the data start, last 2026-03-26 (cut at 2026-03-31)", "bound": "E10's bound in force: exact one-sided 95% Clopper-Pearson on the eligible window PRs x E6b 'all' guard R", "reading": "exceedance over 10% of organisation-periods: sell only 'expected <= B'"},
+  "X5b": {
+   "confidence_sequence": "beta-binomial mixture upper confidence sequence",
+   "prior_beta": [1.0, 19.0],
+   "alpha_per_cohort": 0.05,
+   "reference": "Beta-binomial mixture (conjugate mixture) confidence sequence: Robbins, H. (1970), Statistical methods related to the law of the iterated logarithm, Ann. Math. Statist. 41:1397-1409; Howard, S.R., Ramdas, A., McAuliffe, J., Sekhon, J. (2021), Time-uniform, nonparametric, nonasymptotic confidence sequences, Annals of Statistics 49(2):1055-1080 (arXiv:1810.08240); validity by Ville's inequality (Ville 1939).",
+   "sensitivity_prior_beta": [1.0, 1.0],
+   "due_days": 7,
+   "forecast_days": 14,
+   "still_open_correction": "control PRs still open at d count as failures (conservative); sensitivity: count as non-failures"
+  },
+  "X5c": {
+   "cusum": "Bernoulli log-likelihood-ratio CUSUM on the control's 3-day failures, p0 = (x3 + 0.5)/(n + 1) of the E10 window control, p1 = min(rho p0, 0.99), alarm at C >= h, reset to 0, lane closed 14 days",
+   "reference": "Page, E.S. (1954), Continuous inspection schemes, Biometrika 41:100-115 (Bernoulli log-likelihood-ratio CUSUM; cf. Reynolds and Stoumbos (1999), J. Quality Technology 31:87-108).",
+   "grid_rho": [2.0, 3.0, 5.0],
+   "grid_h": [2.0, 3.0, 4.0, 5.0],
+   "selection_rule": "dev only, organisations with >= 500 dev PRs (E10's dev table set), medians over 50 draws: among (rho, h) keeping >= 90% of R-ALL's pooled coverage on that set, the lowest pooled escapes per 1,000 (ties: higher coverage, then larger h, then smaller rho); if none keeps 90%, the highest coverage"
+  },
+  "X5_success": {"median_org_coverage_at_least": 0.044, "over_in_expectation_at_most": 2, "realized_over_at_most_median": 6, "period": "test (primary); dev reported"},
+  "X8": {"bound": "Fay-Feuer gamma upper bound (one-sided 95%) on sum_k c_k x_k/n_k, c_k = s_k e_k, times E11's organisation guard R", "reference": "Fay, M.P. and Feuer, E.J. (1997), Confidence intervals for directly standardized rates: a method based on the gamma distribution, Statistics in Medicine 16(7):791-801.", "constraint": "(1 - pi) x R x FF <= B/1000, 0 <= s_k <= 0.5, organisation window n >= 50", "placebo": "each PR assigned a random stratum with S3's shares over all closed PRs, default_rng(14008)", "placebo_stop_if_loss_over": 0.02, "reopen_if_gain_at_least_both_periods": 0.25}
+ },
+ "sets": {
+  "dev": {
+   "focal": ["mochilang", "github", "microsoft", "dotnet"],
+   "n_focal_prs": 13881,
+   "cusum_dev_selection_orgs": ["mochilang", "github", "microsoft", "dotnet", "Azure", "Yeraze", "mlflow", "oven-sh", "PrefectHQ", "fern-api", "mfat", "jdx", "bytebase", "liam-hq", "SciML"]
+  },
+  "test": {
+   "focal": ["github", "openclaw", "microsoft", "vm0-ai", "gastownhall", "dotnet", "Azure", "nexi-lab", "gsd-build", "nodetool-ai", "adcontextprotocol", "fastrepl", "PrefectHQ", "Yeachan-Heo", "milady-ai", "getsentry", "apache", "jdx", "SciML", "Yeraze", "devantler-tech", "mlflow", "openai", "zeroclaw-labs", "airbytehq", "ClickHouse", "max-sixty", "BasedHardware", "lablup", "tuist", "Provenance-Emu", "Automattic"],
+   "n_focal_prs": 40482,
+   "cusum_dev_selection_orgs": null
+  }
+ },
+ "E10_baseline_reproduction": {
+  "checks": 1071,
+  "mismatches": 0,
+  "exact": true,
+  "first_differences": [],
+  "scope": "every R-ALL aggregate of randomized_lanes.json (label fail, B 2.5; 8 groups x 13 measures x primary/median/p05/p95, both periods) and the primary-draw lane, audit and escape counts of E10's tabulated organisations"
+ },
+ "X5c_cusum_dev_selection": {
+  "set": "dev organisations with >= 500 dev PRs (15)",
+  "R_ALL_reference": {"rho": null, "h": null, "pooled_coverage_median": 0.146432, "pooled_escapes_per_1000_median": 1.02145},
+  "grid": [
+   {"rho": 2.0, "h": 2.0, "pooled_coverage_median": 0.143976, "pooled_escapes_per_1000_median": 0.924169},
+   {"rho": 2.0, "h": 3.0, "pooled_coverage_median": 0.14597, "pooled_escapes_per_1000_median": 0.97281},
+   {"rho": 2.0, "h": 4.0, "pooled_coverage_median": 0.146189, "pooled_escapes_per_1000_median": 1.02145},
+   {"rho": 2.0, "h": 5.0, "pooled_coverage_median": 0.146213, "pooled_escapes_per_1000_median": 1.02145},
+   {"rho": 3.0, "h": 2.0, "pooled_coverage_median": 0.133786, "pooled_escapes_per_1000_median": 0.583686},
+   {"rho": 3.0, "h": 3.0, "pooled_coverage_median": 0.144973, "pooled_escapes_per_1000_median": 0.924169},
+   {"rho": 3.0, "h": 4.0, "pooled_coverage_median": 0.14614, "pooled_escapes_per_1000_median": 0.97281},
+   {"rho": 3.0, "h": 5.0, "pooled_coverage_median": 0.146189, "pooled_escapes_per_1000_median": 0.99713},
+   {"rho": 5.0, "h": 2.0, "pooled_coverage_median": 0.124301, "pooled_escapes_per_1000_median": 0.462085},
+   {"rho": 5.0, "h": 3.0, "pooled_coverage_median": 0.137312, "pooled_escapes_per_1000_median": 0.656647},
+   {"rho": 5.0, "h": 4.0, "pooled_coverage_median": 0.144876, "pooled_escapes_per_1000_median": 0.924169},
+   {"rho": 5.0, "h": 5.0, "pooled_coverage_median": 0.14614, "pooled_escapes_per_1000_median": 0.99713}
+  ],
+  "chosen": {"rho": 3.0, "h": 2.0},
+  "selected_at": "2026-12-10 02:06:04 UTC",
+  "any_kept_90pct": true,
+  "day_loop_R_ALL_equals_r_sim_on_dev_all_draws": true
+ },
+ "protocol_log": {
+  "before_this_run": ["~2026-12-10 01:50 UTC: label-free design work in a scratch script: widths of the beta-binomial mixture bound for several priors at generic (x, n) values, and its simulated time-uniform miss rate under constant p (0.0-0.6% at alpha 0.05). The prior Beta(1, 19) and alpha 0.05 were fixed from this, before any E14 run. No PR outcome was read.", "~2026-12-10 01:58 UTC: profile run (--profile 2, seeds 1-2) stopped at a KeyError (test table organisations missing from the sub-stream); fixed (only dev's table set is needed).", "~2026-12-10 01:59 UTC: profile run (--profile 2). Printed: timings, reproduction checks (day-loop R-ALL = r_sim on dev; E12 G2 focal primary values 26 of 26; E11 sub-stream check True) and the CUSUM parameters chosen on dev from 2 draws (rho 5, h 3). No X5 or X8 measure was printed or opened.", "~2026-12-10 02:00-02:04 UTC: synthetic unit checks (scratch, random numbers, no PR data): cusum_batch equals a naive loop on 300 random batches; the joint-bound optimizer was compared with SLSQP on 120-200 random instances. The first optimizer (coordinate water-filling) left gaps of up to 4x because the bound's max-weight term makes coordinate moves stall; it was replaced, before any X8 run on PR data, by the best of five candidates including SLSQP on a smooth form (synthetic p95 gap 0.1%, max 1.3%).", "~2026-12-10 02:05 UTC: profile run (--profile 2) of the final code: timings and the same checks only. Then this full run."],
+  "started_at": "2026-12-10 02:05:52 UTC",
+  "events": ["2026-12-10 02:05:54 UTC: data: 332406 PRs, 15837 owners; S3 shares [0.113, 0.0468, 0.8403]", "2026-12-10 02:05:56 UTC: E10 baseline reproduction: checks 1071, mismatches 0", "2026-12-10 02:05:56 UTC: sub-stream: 79137 PRs of 38 organisations", "2026-12-10 02:06:04 UTC: X5(c) CUSUM parameters chosen on dev only: rho 3.0, h 2.0 (no test-period number computed yet)"],
+  "data_loaded_at": "2026-12-10 02:05:54 UTC"
+ }
+}
