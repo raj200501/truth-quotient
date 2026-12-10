@@ -60,7 +60,7 @@ def iso(ts: float | None) -> str | None:
 def extract_refs(text: str | None, repo: str) -> list[str]:
     """References in free text, normalised: PR keys ('owner/repo#N', bare '#N' resolved to `repo`) and commit SHAs
     ('sha:<hex>'). The text itself is not kept by any caller."""
-    if not text:
+    if not isinstance(text, str) or not text:
         return []
     out: list[str] = []
     seen = set()
