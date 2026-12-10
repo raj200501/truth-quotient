@@ -235,7 +235,7 @@ _NO_RED = {
     "fail_other": "label units: 30-day revert or fix-forward, excluding evidence by the PR's own author (",
     "fail_third": "label units: 30-day revert or fix-forward, by a third party, not the author or an agent (",
 }
-_NOTE_RED = "red main not computed: no CI statuses supplied"
+_NOTE_RED = "red main not computed: no CI state supplied for any merge commit"
 _NOTE_COMMITS = "no main-branch commits supplied: reverts and fixes pushed straight to main not seen"
 
 

@@ -8,9 +8,10 @@ criteria come from `research/ideation/synthesis/AUDIT_DIGEST.md` sections 4 and 
 All work used public data and CPU only, at $0 of compute or API spend. E8, E9 and E10 were added on 2026-12-10 from RESULTS.md
 and their independent checks (`E8_verify.md`, `E9_verify.md`, `E10_verify.md`). The E6b simulation, E7, E7b, E11, E12 and
 E13 were added later the same day, from RESULTS.md and their checks (`E6b_sim_verify.md`, `code_areas_verify.md`,
-`within_unit_bias_verify.md`, `E11_verify.md`, `E12_verify.md`, and `research/thesis/audits/E13_verify.md`). No number
-from E14 or D9, and no figure from `research/thesis/ECONOMICS.md`, appears here: those are running or unverified
-(section 5).
+`within_unit_bias_verify.md`, `E11_verify.md`, `E12_verify.md`, and `research/thesis/audits/E13_verify.md`). E14 was
+added in a third update the same day, from RESULTS.md and its two checks (`E14_verify_a.md`, `E14_verify_b.md`). No
+number from D9 appears here: it is still running (section 5). E15 is pre-registered and not run. The only figure from
+`research/thesis/ECONOMICS.md` is the $29 input to E14's X6 (L-E14-6).
 
 Conventions:
 - "pp" means percentage points. Brackets are 95% confidence intervals.
@@ -719,13 +720,13 @@ standing).
   - Under 30% overlap, or E10's coverage moving by more than 30% when the label changes: the budget's unit switches to
     post-merge outcomes.
   - 50% or more overlap: comments stay as a proxy.
-  - Either way, gap 1 (no revert-level outcome) would be narrowed only for follow-ups that agents made.
 
 ### 5.3 Economics (`research/thesis/ECONOMICS.md`)
 - **What it covers.** The cost and pricing case for two products: the certified-autonomy controller (P1) and an
   independent audit of AI approvers (P2), built from public web sources and the repository's replay results.
 - **Status.** The file exists (compiled 2026-12-10). No independent check exists. Only its title lines were read, to
-  confirm it exists; no figure from it appears in this ledger.
+  confirm it exists. Its only figure in this ledger is the $29 net value of a skipped review, which E14's X6 takes as
+  an input (L-E14-6, checked against `ECONOMICS.md` §4.2 by `E14_verify_a.md`).
 - **What it would change.** Whether review time saved at the measured per-organisation coverage (3.5% for the median
   organisation under E10, L-E10-2), net of audit cost (2.8% of PRs in E6b's pooled replay, L-E6b-2), pays for the
   product, and so the minimum customer size. Every economics figure needs its own source check before it enters this
