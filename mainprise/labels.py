@@ -6,6 +6,7 @@ A merged PR is labelled a failure (`fail`) if, within `window_days` (default 30)
                     prefix of 7 or more), or whose title is GitHub's `Revert "<the PR's title>"`;
   - fixforward_30d  a fix-forward names it: a later PR (or main commit) whose title says fix / fixes / hotfix / bugfix
                     and that references the PR or its commits;
+                    backports and cherry-picks ("[release/x] ...", "backport", "cherry-pick") are never evidence;
   - red_main        main went red on its merge commit: when CI statuses are supplied, the latest state of any status
                     context on the merge commit is failure or error. None when no statuses are supplied.
 
@@ -37,6 +38,8 @@ LABEL_RECALL = (0.31, 0.24, 0.40)
 REVERT_TITLE = re.compile(r"^\s*(?:\[[^\]]{0,40}\]\s*)?(?:revert(?:s|ing|ed)?|roll(?:ing)?[ -]?back|back(?:ing)?[ -]?out)\b", re.I)
 FIX_TITLE = re.compile(r"\b(?:fix(?:es|ed|ing|up)?|hot-?fix(?:es)?|bug-?fix(?:es)?|bug fix)\b", re.I)
 GH_REVERT = re.compile(r'^\s*Revert\s+"(.*)"\s*$', re.S)
+# backports and cherry-picks copy a PR to another branch; they are not evidence that it failed
+BACKPORT = re.compile(r"^\s*\[(?:release|backport|hotfix/|v?\d)[^\]]*\]|\bback-?port(?:ed|ing)?\b|\bcherry[- ]?pick", re.I)
 # coding-agent accounts and branch prefixes (examples; configurable)
 AGENT_ACCOUNT = re.compile(r"^(copilot|copilot-swe-agent|devin-ai-integration|google-labs-jules|chatgpt-codex-connector|"
                            r"claude|cursor|openhands-agent|sweep-ai|codegen-sh)(\[bot\])?$", re.I)
@@ -59,6 +62,8 @@ def _evidence_items(prs: list[dict], commits: list[dict]) -> list[dict]:
     items = []
     for p in prs:
         title = p.get("title") or ""
+        if BACKPORT.search(title):
+            continue
         is_rev = bool(REVERT_TITLE.search(title))
         is_fix = (not is_rev) and bool(FIX_TITLE.search(title))
         if not (is_rev or is_fix):
@@ -71,6 +76,8 @@ def _evidence_items(prs: list[dict], commits: list[dict]) -> list[dict]:
                       "type": "revert" if is_rev else "fixforward"})
     for c in commits:
         title = (c.get("title") or "").split("\n", 1)[0]
+        if BACKPORT.search(title):
+            continue
         is_rev = bool(REVERT_TITLE.search(title))
         is_fix = (not is_rev) and bool(FIX_TITLE.search(title))
         if not (is_rev or is_fix):

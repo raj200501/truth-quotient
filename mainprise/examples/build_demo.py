@@ -119,7 +119,11 @@ def main() -> int:
                       as_of=as_of[:10], banner=banner, approvers=ledger.approvers_by_pr(lane), ai_reviewers=ai,
                       ledger=L, defect_for="audit_fail",
                       notes=["In this replay the lane is every merged agent PR of one organisation, not a real "
-                             "approver's lane; its numbers are not an approver's escape rate."])
+                             "approver's lane; its numbers are not an approver's escape rate. In the data, "
+                             f"{100 * L['merges']['human_approved'] / max(L['merged_prs'], 1):.1f}% of these PRs had a "
+                             "human approval; the replay ignores that.",
+                             "Defect units are applied to the stand-in audit label because the 0.59 / 0.31 precision "
+                             "and recall were measured for that research label."])
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(md)
     o = {e: sum(1 for d in des if d["designated"]) for e in ("designated",)}

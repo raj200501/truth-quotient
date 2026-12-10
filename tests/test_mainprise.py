@@ -151,6 +151,11 @@ def test_label_detection_on_synthetic_stream():
     assert out["acme/app#12"]["label_complete"] is True
     late = labels.label_prs(prs, as_of="2026-01-20T00:00:00Z")
     assert {r["key"]: r for r in late}["acme/app#12"]["label_complete"] is False
+    # backports and cherry-picks are not evidence of failure
+    bp = [_pr(1, "Add Y", "2026-01-01T00:00:00Z", author="alice"),
+          _pr(2, "[release/1.2] Fix: Add Y", "2026-01-02T00:00:00Z", author="bob", refs=["acme/app#1"]),
+          _pr(3, "Backport fix for Y to 1.x", "2026-01-02T00:00:00Z", author="bob", refs=["acme/app#1"])]
+    assert not labels.label_prs(bp)[0]["fail"]
     # third tier: fix-forward by another agent account counts as other, not third
     prs2 = [_pr(1, "Add X", "2026-01-01T00:00:00Z", author="alice"),
             _pr(2, "Fix X", "2026-01-02T00:00:00Z", author="devin-ai-integration[bot]", refs=["#1"])]
@@ -217,6 +222,8 @@ def test_defect_units_and_comparisons():
     rows = [{"key": f"o/r#{i}", "designated": True, "fail": i % 4 == 0, "period": "P", "lane_at": "x"} for i in range(40)]
     appr = {f"o/r#{i}": (["coderabbitai[bot]"] if i % 2 else ["alice"]) for i in range(40)}
     pa = estimate.per_approver(rows, appr, "fail", ai_reviewers={"coderabbitai[bot]"})
+    assert {a["approver"]: a["escapes"] for a in pa} == {estimate.HUMANS: 10, "coderabbitai[bot]": 0}
+    pa = estimate.per_approver(rows, appr, "fail", ai_reviewers={"coderabbitai[bot]"}, pool_humans=False)
     assert {a["approver"]: a["escapes"] for a in pa} == {"alice": 10, "coderabbitai[bot]": 0}
 
 

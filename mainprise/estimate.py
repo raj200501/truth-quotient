@@ -262,23 +262,31 @@ def defect_units(x: int, n: int, precision=(0.59, 0.52, 0.67), recall=(0.31, 0.2
                            "another sample, apply to this lane. Defect units = label rate x precision / recall.")}
 
 
+HUMANS = "(human approvers, pooled)"
+
+
 def per_approver(rows: list[dict], approvers: dict[str, list[str]], outcome: str = "fail", alpha: float = ALPHA,
-                 ai_reviewers: set | None = None) -> list[dict]:
+                 ai_reviewers: set | None = None, pool_humans: bool = True) -> list[dict]:
     """Escape counts inside the audited holdout, split by the accounts that approved each PR. A PR approved by two
-    accounts counts for both. `approvers`: PR key -> approving accounts (from ledger.approvers_by_pr)."""
+    accounts counts for both (pooled human approvers count once). `approvers`: PR key -> approving accounts (from
+    ledger.approvers_by_pr). With `ai_reviewers` given and `pool_humans`, accounts not on the AI list are pooled into
+    one row: the report measures approver lanes, not people."""
     acc = defaultdict(lambda: {"audited": 0, "escapes": 0})
     for r in rows:
         ok, esc = _audited(r, outcome)
         if not ok:
             continue
         names = approvers.get(r["key"]) or ["(no approval recorded)"]
+        if pool_humans and ai_reviewers is not None:
+            names = sorted({a if (a in ai_reviewers or a.startswith("(")) else HUMANS for a in names})
         for a in names:
             acc[a]["audited"] += 1
             acc[a]["escapes"] += int(esc)
     out = []
     for a, v in acc.items():
         lo, hi = clopper_pearson(v["escapes"], v["audited"], alpha)
-        out.append({"approver": a, "ai_reviewer": (a in ai_reviewers) if ai_reviewers is not None else None,
+        out.append({"approver": a, "ai_reviewer": (False if a == HUMANS else None) if ai_reviewers is None or a.startswith("(")
+                    else a in ai_reviewers,
                     "audited": v["audited"], "escapes": v["escapes"],
                     "rate": v["escapes"] / v["audited"], "lo": lo, "hi": hi})
     out.sort(key=lambda d: (-d["audited"], d["approver"]))

@@ -9,7 +9,8 @@ import re
 from datetime import datetime, timezone
 
 from . import __version__
-from .estimate import (ALPHA, defect_units, drift_check, escape_rate, lane_vs_control, per_approver)
+from .estimate import (ALPHA, clopper_pearson, defect_units, drift_check, escape_rate, lane_vs_control,
+                       per_approver)
 from .labels import LABEL_PRECISION, LABEL_RECALL, LABEL_UNITS
 
 _BANNED = re.compile(r"certif", re.I)
@@ -88,6 +89,13 @@ def build(designations, labels=None, audits=None, *, outcomes=("fail",), units=N
     if approvers is not None:
         appr = {o: per_approver(rows, approvers, o, alpha, ai_reviewers) for o in outcomes}
     incomplete = sum(1 for r in rows if r.get("label_complete") is False)
+    for e in ests:                     # label outcomes exist for every lane PR: give the lane-wide rate as context
+        if e["outcome"].startswith("audit"):
+            continue
+        v = [bool(r[e["outcome"]]) for r in rows if r.get(e["outcome"]) is not None]
+        if v:
+            x, n = sum(v), len(v)
+            e["lane_wide"] = {"n": n, "x": x, "rate": x / n, "ci": clopper_pearson(x, n, alpha)}
     return render(lane_name=lane_name, estimates=ests, rows=rows, schedule=schedule, seeds_revealed=seeds_revealed,
                   as_of=as_of, banner=banner, defect=defect, control=control, approvers=appr, ledger=ledger,
                   incomplete_labels=incomplete, notes=notes, precision=precision, recall=recall)
@@ -144,6 +152,11 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
           f"{f1k(o['rate'])} per 1,000 lane PRs ({conf}% interval {f1k(o['lo'])} to {f1k(o['hi'])}), in "
           f"{_clean(e['units'])}. Read at any time, the rate is below {f1k(e['anytime_valid']['upper'])} per 1,000 "
           f"with {conf}% confidence.")
+        lw = e.get("lane_wide")
+        if lw:
+            w(f"  - Across all {lw['n']:,} lane PRs, not only the holdout, the label fired on {lw['x']:,}: "
+              f"{f1k(lw['rate'])} per 1,000 ({conf}% interval {f1k(lw['ci'][0])} to {f1k(lw['ci'][1])}). Outside the "
+              "holdout nobody audits, so this counts only what production surfaced on its own.")
         if o.get("unaudited_designated"):
             w(f"  - {o['unaudited_designated']} designated PRs have no audit outcome yet. If every one of them were an "
               f"escape, the upper end would be {f1k(o.get('hi_if_unaudited_failed'))} per 1,000.")
@@ -296,7 +309,7 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
     w("## Verify the holdout")
     w("")
     w("Each PR `owner/repo#N` is designated iff HMAC-SHA256(seed, `owner/repo#N`) / 2^256 < its share. The seed's "
-      "SHA-256 was published before the period began.")
+      "SHA-256 is published before the period begins and the seed is revealed after it ends.")
     w("")
     if schedule is not None and getattr(schedule, "periods", None):
         w("| Period | Share | Cap | Published commitment sha256(seed) |")
