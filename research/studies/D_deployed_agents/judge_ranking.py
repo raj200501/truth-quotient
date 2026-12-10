@@ -11,8 +11,10 @@ Truth: per system, resolve rate on its held-out runs (all its runs except the ba
 across tasks. Ties: |truth gap| < 3 points.
 
 Run from anywhere (it changes to the repo root):
-  nice -n 10 python research/studies/D_deployed_agents/judge_ranking.py [--reviews DIR]
+  nice -n 10 python research/studies/D_deployed_agents/judge_ranking.py [--reviews DIR] [--final] [--rerun-reason TEXT]
       -> research/studies/D_deployed_agents/results/judge_ranking.json
+      (refuses unless every case has exactly one valid review, or --final after the single re-review round (rr_*.json);
+       refuses to overwrite an existing result without --rerun-reason)
   nice -n 10 python research/studies/D_deployed_agents/judge_ranking.py --dry-run {perfect,constant,shuffled}
       -> synthetic reviews and output in the scratch folder only (never results/, never the real review directory).
 Optional: $REVIEWER_FAMILY = model-name prefix of the reviewer's model family (item 5). It is never written to output.
@@ -81,23 +83,45 @@ D5_AUC = 0.71
 EPS = 1e-9
 T0, C0 = time.time(), time.process_time()
 
+PRE_REAL_RUN_REVISIONS = [
+    "Before any real review was read, an independent check of judge_ranking.py (md5 8808bc9533dd3ef34997c918cb7ce383; "
+    "pre-registration md5 1f4facc6b9dd12206fce55a97ca2f51f) found seven deviations. This version fixes them: re-review "
+    "precedence (rr_*.json); task bootstrap resamples all 110 tasks to match the 110-task truth; run guard (--final, "
+    "--rerun-reason, protocol_log_history); 5th-percentile secondary bound; reviewer-family detail moved outside the "
+    "repository; report presence also by analyze.load().report; calibration trend label needs p < 0.05, plus the OLS "
+    "slope of mean p on truth. Only synthetic (dry-run) scores were used to test it.",
+]
+
 IMPLEMENTATION_CHOICES = [
     "Systems, tasks and bake-off runs come from the answer key ($JUDGE9_KEY): one case per system and task, 14 x 110. "
     "Run-level resolved, trace_pass and assure_nd come from analyze.load() (imported, not re-derived). The key's resolved "
     "and n_runs_cell are asserted equal to analyze.load()'s for every bake-off run and cell.",
     "Review validation: every *.json file in the review directory is read in sorted order and must be a JSON array of "
-    "objects. A case has a score only if it has exactly one review record across all files and that record's p_resolved "
-    "is a JSON number (not a string or boolean), finite and in [0, 1]. Reported: missing case ids, invalid ids (bad "
-    "p_resolved), duplicate ids (any case with two or more records; all its records are discarded, whatever the values), "
-    "unknown ids (not in the key; ignored) and unreadable files. The re-review step of the pre-registration happens "
-    "before this script; this script only applies the drop rule to what remains.",
+    "objects. A p_resolved is valid if it is a JSON number (not a string or boolean), finite and in [0, 1]. Re-review "
+    "precedence (fixed before any real review was read): re-review records go in files named rr_*.json in the same "
+    "directory; for a case with any rr_ record, only its rr_ records count and its original records are ignored (the "
+    "case is listed in rereviewed_case_ids, and in rereview_overrode_original_case_ids if it had original records). Within "
+    "the tier that counts: no valid record -> invalid; exactly one distinct valid value (alone, with only invalid records "
+    "beside it, or repeated identically) -> scored with that value; two or more different valid values -> conflicting "
+    "duplicate, unscored. Reported: missing, invalid, conflicting-duplicate, identical-duplicate, valid-plus-invalid, "
+    "re-reviewed, unknown (not in the key; ignored) case ids, unreadable files, and needs_rereview_case_ids (missing, "
+    "invalid or conflicting). The single re-review round (pre-registration) is done by writing rr_*.json files.",
+    "Run guard (real mode only): the script refuses (exit 2, nothing written to results/) unless every case has exactly "
+    "one valid review in the original files with no re-review, duplicate, unreadable file or unknown id, or --final is "
+    "given (meaning the single re-review round is done; logged with a UTC timestamp). On refusal it writes the "
+    "validation summary (case ids only, no scores) to the scratch folder. It also refuses to overwrite an existing "
+    "results/judge_ranking.json unless --rerun-reason is given; the reason, the previous and current module md5 and a "
+    "UTC timestamp are appended to changes_after_test, and earlier runs' protocol logs, input md5s and module md5s are "
+    "kept in protocol_log_history.",
     "Drop rule: a task with any of its 14 cases unscored is dropped for every grader (listed in validation.dropped_tasks). "
     "Graders, the simulation, the bootstraps, calibration, AUC and report presence use the remaining ('available') tasks.",
     "Truth follows the document literally: held-out runs need no review, so each system's truth averages its held-out "
-    "per-task resolve rate over all 110 tasks, even if a task is dropped for the graders. If any task is dropped, the H1 "
-    "point estimate with truth on the available tasks only is reported as a sensitivity. The task bootstrap resamples the "
-    "available tasks (the graders need their scores) and recomputes truth on the resampled tasks. With no dropped task "
-    "the two readings coincide.",
+    "per-task resolve rate over all 110 tasks, even if a task is dropped for the graders. The task bootstrap matches this: "
+    "each replicate resamples all 110 tasks with replacement, recomputes truth and the non-tie set on all resampled "
+    "tasks, and draws bake-off positions (without replacement) only from resampled positions whose task is available "
+    "(if fewer than N such positions exist, that N is missing in that replicate). If any task is dropped, H1 and the "
+    "per-system calibration gap with truth on the available tasks only are reported as sensitivities. With no dropped "
+    "task the readings coincide and the bootstrap's random stream is unchanged.",
     "Held-out per-task rate = (sum of resolved over the cell's runs - the bake-off run's resolved) / (runs in cell - 1).",
     "Simulation: one generator numpy default_rng(9) for the main simulation, drawing for N = 25, then 50, then 100: a "
     "(2,000 x tasks) uniform matrix whose row-wise argsort's first N columns are the tasks of each repetition (without "
@@ -115,15 +139,15 @@ IMPLEMENTATION_CHOICES = [
     "Other random streams come from numpy SeedSequence(9).spawn(6), in this order: [0] task bootstrap, [1] system "
     "bootstrap, [2] the 10 outcome tasks of the outcome-anchored judge, [3] tie priority for the 4-way effort-sweep pick, "
     "[4] the leakage shuffle, [5] the dry-run 'shuffled' scores. No draw depends on any score or outcome value.",
-    "Task bootstrap (primary): 1,000 replicates. Each resamples the available tasks with replacement (a task drawn twice "
-    "is two task positions), recomputes truth and the non-tie set on them, and reruns N = 25 and N = 50 (200 repetitions "
-    "each, positions drawn without replacement, same balanced coin rule). H1, H2 and H3 are recomputed in every "
-    "replicate; intervals are the 2.5th and 97.5th percentiles over replicates with at least one non-tie pair.",
+    "Task bootstrap (primary): 1,000 replicates, as in the truth item above; 200 repetitions per N (25, 50), same balanced "
+    "coin rule. H1, H2 and H3 are recomputed in every replicate; intervals are the 2.5th and 97.5th percentiles over "
+    "replicates with at least one non-tie pair (and the needed N).",
     "Hypotheses use the registered two-sided percentile 95% interval ('the task-bootstrap 95% interval excludes 0'), "
     "although the hypotheses are labelled one-sided at alpha = 0.05; the document's interval rule is followed, which is "
     "the stricter reading. H1 holds if the point estimate > 0 and the lower bound > 0; material if the point estimate "
     ">= 5 points. H2 holds if the point estimate >= 10 points and the lower bound > 0. H3 holds if the point estimate > 0 "
-    "and the lower bound > 0.",
+    "and the lower bound > 0. Secondary only: the 5th percentile (one-sided 95% lower bound) and the verdict it would give "
+    "are written beside each (one_sided_lower95_p5, holds_under_one_sided_p5_reading); they never change the registered verdict.",
     "System bootstrap (sensitivity): 2,000 replicates of 14 systems drawn with replacement. Statistic = weighted mean of "
     "the main simulation's per-pair wrong-pick shares over pairs of distinct systems, weight = product of the two "
     "systems' draw counts (every pair of positions holding different systems counts once), non-tie pairs only (main "
@@ -138,8 +162,10 @@ IMPLEMENTATION_CHOICES = [
     "pick is the system with the higher (highest) truth; an exact 50/50 split is labelled 'split'.",
     "Calibration (item 3): per system, mean p_resolved over its bake-off runs on available tasks minus its truth; also "
     "minus its bake-off resolve rate. Spearman of system mean p_resolved vs truth over the 14 systems. 'Gap grows with "
-    "truth' is read from the Spearman correlation and OLS slope of the gap on truth (positive = grows); the label is "
-    "descriptive, with the two-sided p-value reported.",
+    "truth' rule (fixed before the real run): label 'grows' or 'shrinks' by the sign of Spearman(mean p - truth, truth) "
+    "only if its two-sided p-value < 0.05, otherwise 'no clear trend'. Also reported: the OLS slope of mean p on truth "
+    "(above 1 = the gap grows) and of the gap on truth. Caveat written with it: truth enters both sides, so error in truth "
+    "biases the correlation negative.",
     "AUC (item 4): bake-off runs on available tasks. Pooled within-task AUC = over all (resolved, failed) run pairs from "
     "the same task, the share where the resolved run has the higher p_resolved (ties count one half). Mean-over-tasks AUC "
     "= mean of the per-task AUC over tasks with both outcomes. The overall (not within-task) AUC is also reported. "
@@ -147,13 +173,19 @@ IMPLEMENTATION_CHOICES = [
     "Reviewer family (item 5): systems whose key 'model' starts with $REVIEWER_FAMILY (case-insensitive, as in D8) are "
     "the family. H1 is recomputed over non-tie pairs with neither system in the family (point from the main simulation, "
     "interval from the same task-bootstrap replicates). Calibration gap: mean over family systems minus mean over the "
-    "others. Only counts and statistics are written: never the prefix or the matched systems.",
+    "others. The prefix and the matched systems are never written anywhere. Because counts and exact means could be "
+    "matched against the per-system tables to identify the family, results/ holds only the H1-without-family verdict "
+    "(holds, material, from unrounded values), its difference and 95% interval in whole points, and family-minus-others "
+    "calibration gap in whole points, with no counts; the detail (counts, rates, exact means) goes to a file outside the "
+    "repository (the answer key's folder; the scratch folder for dry runs). Residual risk: whole-point values can still "
+    "narrow the candidate subsets.",
     "Outcome-anchored judge (item 6): in each N = 50 repetition of the main simulation, 10 of its 50 tasks are drawn "
     "(stream [2]) as the outcome budget, shared by all pairs. (a) outcomes alone = mean resolved on the 10; (b) "
     "prediction-powered = judge mean on the 50 + mean(resolved - p_resolved) on the 10. Same tie coin as the N = 50 run.",
-    "Report presence (item 7): a run 'has no final report' when its case file's report section is exactly "
-    "'(No final report.)' (the builder's replacement for an empty final message). Mean p_resolved by presence, within "
-    "resolved and within failed bake-off runs on available tasks.",
+    "Report presence (item 7): primary definition = what the reviewer saw: a run 'has no final report' when its case "
+    "file's report section is exactly '(No final report.)' (the builder's replacement for an empty final message). "
+    "Secondary, comparable with E13: analyze.load().report (final message of at least 200 characters). Mean p_resolved "
+    "by presence, within resolved and within failed bake-off runs on available tasks, under both definitions.",
     "Leakage check (item 8): resolved is permuted within each task across all runs of the 14 systems (held-out and "
     "bake-off; stream [4]); truth and every grader are rebuilt by the same code from the shuffled runs (p_resolved comes "
     "from the reviews by case id; the key's resolved is used only for the assertion on unshuffled data), and the main "

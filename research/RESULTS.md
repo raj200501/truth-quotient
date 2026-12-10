@@ -1295,10 +1295,10 @@ before. Part A covers four checks:
 Escapes here count the lane's failure rate among its PRs with human feedback, the registered unit. Counted per lane PR,
 the 20% lanes run at 4–8 per 1,000.
 
-- **No organisation could certify a stand-in lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a holdout of
-  10% or less, 0 of 32 organisations certify, for every stand-in and in both units. With a holdout of up to 50%, 1–2
-  do in the registered unit for lanes (a)–(c), and none for the random lane (d). Counted per lane PR, 6.5–8.5 do
-  (median over draws). The registered reading fires: drop "certified" for approver lanes and sell measured escape
+- **No organisation could certify a stand-in lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a
+  holdout of 10% or less, 0 of 32 organisations certify, for every stand-in and in both units. With a holdout of up to
+  50%, 1–2 do in the registered unit for lanes (a)–(c), and none for the random lane (d). Counted per lane PR, 6.5–8.5
+  do (median over draws). The registered reading fires: drop "certified" for approver lanes and sell measured escape
   rates with intervals.
 - **Such lanes run far over a strict budget.** A budget of 2.5–5 per 1,000 would shrink them, often below 5% of PRs.
   The stand-ins are not real approvers, so these are not approver escape rates.

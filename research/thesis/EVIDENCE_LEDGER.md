@@ -944,7 +944,6 @@ Consistency checks:
 - Section 6 recounted row by row from section 2: 215 rows, 29 / 52 / 3 / 15 / 85 / 28 / 3; 36 SINGLE-RUN rows
   audit-computed.
 
-
 ### 7.8 Check of the second 2026-12-10 update (2026-12-10)
 Second check of the 34 new rows (L-E5-14, L-E6b-16 to -19, L-E7-1 to -4, L-E7b-1 to -7, L-E11-1 to -5, L-E12-1 to -6,
 L-E13-1 to -7), the changed rows listed in section 7.7, and every row that cites a superseded within-unit number,
@@ -963,7 +962,7 @@ may-not-claim lists. Section 6 was recounted row by row from section 2: before t
 | L-E11-2 | "No signal known before review raised certified coverage" | "None of the tested signals" | `E11_verify.md` may-not 1 |
 | L-E13-2 | "leave-one-owner-out 5 of 5" in a merge-rate row | The union of H1's two legs stays at 5 of 5; audit-computed | `E13_verify.md` "Simpler explanations" |
 | L-E7b-2 to L-E7b-6, L-E12-3, L-E13-5, L-E13-6 | Audit-computed legs (20 other splits, typical-owner and concentration checks, M3 decomposition, paired G4 − G6, system-resampled intervals, tie-rule harness contrasts) not flagged | Flagged in the status, as in section 7.6 | the three audits |
-| L-IMP-4 | Pitch "fast local monitoring caught the drifts that mattered" (the faster local guard left 6 of 6 over-budget organisations over; L-E12-5) | "the drifts that broke organisations' budgets were local, and a network drift guard did no better than a smaller lane" | `E12_verify.md` may-claim 4–6; L-E12-5 never-say |
+| L-IMP-4 | Pitch "fast local monitoring caught the drifts that mattered" (with the faster local guard, realized over-budget organisations stayed at 6; L-E12-5) | "the drifts that broke organisations' budgets were local, and a network drift guard did no better than a smaller lane" | `E12_verify.md` may-claim 4–6; L-E12-5 never-say |
 | L-E4-5 | "local guards saw it in time" | "gradually enough for local guards to see it too" | `E12_verify.md` may-claim 7 |
 | L-IMP-7, L-IMP-8 | "Lanes gain nothing for typical owners" without a note | Notes that 1.05 / 0.99 / 0.97 use online records and were not re-estimated | `within_unit_bias_verify.md` may-not 8 |
 | Section 3, rank 9 | "1.25 points less than the rest", no label | Adds "original label; not significant on third-party reports" | `within_unit_bias_verify.md` may-not 5 |
