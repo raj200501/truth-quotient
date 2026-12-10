@@ -25,7 +25,7 @@ os.chdir(ROOT)  # the existing loaders use repo-relative globs
 import analyze_oversight8 as A8  # noqa: E402
 import analyze_oversight as A5  # noqa: E402
 
-SCRATCH = os.environ.get("TQ_SCRATCH", "/tmp/claude-0/s/069309310786/scratchpad")
+SCRATCH = os.environ.get("TQ_SCRATCH", "/tmp/tq-scratch")
 KEY8 = os.environ.get("OVERSIGHT8_KEY", os.path.join(SCRATCH, "D8_oversight_key.json"))
 KEY5 = os.environ.get("OVERSIGHT_KEY", os.path.join(SCRATCH, "D_oversight_key.json"))
 OUTF = os.path.join(HERE, "results", "harness_cue_check.json")
