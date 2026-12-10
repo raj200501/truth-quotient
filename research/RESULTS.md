@@ -1278,7 +1278,7 @@ before. Part A covers four checks:
 - **X1:** can a holdout certify an AI-approval lane of the size buyers already run (19–58% of PRs)? Stand-in lanes rank
   each organisation's PRs by a signal known before review and take the safest 20%, 40% or 60%. The signals are (a)
   AI-reviewer silence, then size; (b) size; (c) file kind, then size; and (d) random, for reference.
-- **X2:** what E10's escapes are in units of real defects, given that the failure label misses most of them.
+- **X2:** what E10's escapes are in recall-corrected units, given that the failure label misses most of them.
 - **X6:** how much an escaped defect may cost before the strict lane stops paying for the median buyer.
 - **X9:** how many public organisations run two AI review products, and whether any low-risk group of PRs is large
   enough to certify on its own.
@@ -1297,7 +1297,9 @@ the 20% lanes run at 4–8 per 1,000.
 
 - **No organisation could certify a lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a holdout of
   10% or less, 0 of 32 organisations certify, for every stand-in and in both units. With a holdout of up to 50%, 1–2
-  do. The registered reading fires: drop "certified" for approver lanes and sell measured escape rates with intervals.
+  do in the registered unit for lanes (a)–(c), and none for the random lane (d). Counted per lane PR, 6.5–8.5 do
+  (median over draws). The registered reading fires: drop "certified" for approver lanes and sell measured escape
+  rates with intervals.
 - **Such lanes run far over a strict budget.** A budget of 2.5–5 per 1,000 would shrink them, often below 5% of PRs.
   The stand-ins are not real approvers, so these are not approver escape rates.
 - **E10's "within budget" holds in label units only (X2).**
