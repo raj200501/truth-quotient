@@ -1,4 +1,4 @@
-# Economics: certified-autonomy controller (P1) and independent AI-approver audit (P2)
+# Economics: randomized fast-lane controller (P1) and independent AI-approver audit (P2)
 
 *Compiled 2026-12-10. Method: free web search and page fetches, plus the repository's own replay results. No money
 spent. Every number carries a source link and an access date, or is marked **Assumption** with a range. Figures a
@@ -10,9 +10,16 @@ access date (2026-12-09); pages read for this file show 2026-12-10. Study codes 
 **[unsupported: ...]**. Pages were re-opened on 2026-12-10 unless the tag says otherwise. The full list of changes is
 in the final section, "Fact-check log".*
 
+*Updated after later results (2026-12-10). Passages that later results changed are marked "(updated after E14)" or
+with the experiment named (`research/RESULTS.md` E11 and E14; ledger IDs L-E11-*, L-E14-*). The title said
+"certified-autonomy controller": E14 drops "certified" for these lanes, because realized escapes cannot be promised
+per organisation (L-E14-1, L-E14-11) (updated after E14). Every budget and escape count in this file is in label units:
+a failure that a human reported in a comment, not a confirmed defect (E14 X2, L-E14-5) (updated after E14).*
+
 *The two products.*
 - **P1, controller.** Sits beside any AI approver or coding agent. Inside each risk stratum it picks a random share of
-  eligible agent PRs to skip human review, holds an error budget (escaped failures per 1,000 PRs), and sends a random
+  eligible agent PRs to skip human review, holds an error budget (escaped failures per 1,000 PRs, in label units;
+  updated after E14), and sends a random
   share of the skipped PRs to deep audit.
 - **P2, independent audit and rating.** Deep-verifies random holdouts of AI-approved PRs, estimates each approver's
   escape rate per organisation, and publishes cross-customer ratings.
@@ -30,7 +37,8 @@ in the final section, "Fact-check log".*
    2026-12-10). **[corrected: the metric is "Agentic-Merged PRs", merged PRs "whose only review activity ... came from
    AI tools", over all merged PRs (human- and agent-opened). It is not "no review of any kind", and not a share of
    agent PRs. Vendor data from Jellyfish's 1,300+ customers; "leading" is not defined.]**
-3. **Certified coverage at a strict budget is 3–6%.** With a budget of 2.5 escapes per 1,000 PRs, a randomized
+3. **Fast-lane coverage at a strict budget is 3–6% (updated after E14: no longer called "certified").** With a budget
+   of 2.5 escapes per 1,000 PRs in label units, a randomized
    per-organisation lane covered 6.4% of PRs pooled and 3.5% at the median organisation (32 public organisations,
    Jan–Mar 2026; E10, exploratory, `results/randomized_lanes.json`). It covered 12.0% at a budget of 5 and 19.0% at 10.
    Organisations with a base failure rate under 2% got a median of 9.6% (range 3.4–31.9%); those at 5% or more got a
@@ -38,6 +46,11 @@ in the final section, "Fact-check log".*
    10–30%" overstated; 10–30% is the upper part of the range, not the typical case. Updated: the independent check
    `audits/E10_verify.md` now exists (reproduces 28,743 of 28,743 values) and E10 is in RESULTS.md. In realized
    escapes, 6 of 32 organisations exceeded the budget (11 on the primary draw); 2 of 32 did in expectation.]**
+   **[updated after E14: "within budget" holds in label units only. In defect units, E10's 1.70 escapes per 1,000 PRs
+   are about 2.3 per 1,000 counting bugs and failing tests only, and about 3.3 (2.5–4.2) counting any reported defect,
+   against the 2.5 budget (RESULTS.md E14 X2; L-E14-5). Holding 2.5 any-defect escapes needs a label budget of 1.29,
+   which fast-tracks 3.29% of PRs pooled and 1.73% at the median organisation. The budget is a contract on expected
+   escapes; realized escapes cannot be promised per organisation (E14 Part B; L-E14-11).]**
 4. **One skipped review is worth about $50, and the net value is about $1.70 per agent PR at 6% coverage.** That is 30
    minutes (**Assumption**, 15–60; Google measured 2.6–3.2 reviewer-hours a week for a median 4 changes,
    [Sadowski et al. 2018](https://research.google/pubs/modern-code-review-a-case-study-at-google/), accessed
@@ -48,6 +61,12 @@ in the final section, "Fact-check log".*
    escape is a failure a human reviewer reported, so it would have shipped. At E10's test numbers the net value is
    about $1,840 per 1,000 PRs against 1.70 escapes, so P1 creates value only if a shipped defect costs the customer
    less than about $1,100 (about $740 if the full budget of 2.5 is used). No source prices that cost (§4.3).]**
+   **[updated after E14: the pooled figure hides the spread across organisations. Per organisation, break-even is
+   about $29 ÷ (0.9 × the lane's failure rate), about $500–1,000 per escape for a typical organisation: median $536
+   over the 19 of 32 focal organisations with escapes, $990 smoothed per organisation (RESULTS.md E14 X6; L-E14-6).
+   A red-team seat playing a VP of engineering put a shipped defect at about $870 per labelled escape once
+   CI-catchable defects are dropped ($1,550 before) (`redteam/vp_eng_buyer.md`). For the median buyer the strict lane
+   is a coin flip, not a margin, and a looser budget does not change it.]**
 5. **Central serviceable market: P1 about $26M (2027) rising to about $98M (2029); P2 about $32M rising to $140M.** The
    low cases are under $4M; the high cases pass $1B, so the spread is a factor of about 1,000 (§6). A lab-data
    by-product adds about $0.1–0.3M a year centrally (§7), matching landscape note 16. **[arithmetic verified. Every
@@ -57,9 +76,12 @@ in the final section, "Fact-check log".*
 
 **Reading.** P1 is a small product at strict budgets. It reaches venture scale only if (a) organisations accept
 budgets of 5–10 escapes per 1,000, or stratification lifts coverage to 20%+, and (b) customers run at least about
-15,000–17,000 agent PRs a quarter. **[corrected: E11's first run (`results/signal_lanes.json`, 2026-12-10, not yet
-independently checked or in RESULTS.md) found no stratification gain. The best signal chosen on dev changed test
-coverage by −6.9% (S0 6.35% → S3 5.92%), and no signal raised it. So (a) rests on looser budgets alone.]** P2's money
+15,000–17,000 agent PRs a quarter. **[corrected: E11 (`results/signal_lanes.json`, 2026-12-10; updated after E11's
+check: since independently checked in `audits/E11_verify.md` and written up in RESULTS.md E11) found no stratification
+gain. The best signal chosen on dev changed test coverage by −6.9% (S0 6.35% → S3 5.92%), and no signal raised it. So
+(a) rests on looser budgets alone. Updated after E14: under one joint bound no signal reached +25% in both periods, so
+the null stands (E14 X8; L-E14-14), and only one low-risk group in one organisation reached 800 PRs in the quarter
+(E14 X9; L-E14-7). The budgets of 5–10 are in label units.]** P2's money
 is assurance, not savings. It is priced off audit labour and competes with compliance budgets of about $24–49k a year
 (SOC 2 audit $12–29K plus GRC platform $12–20K, note 14) **[corrected from "$30–50k": the sum of the cited ranges]**.
 
@@ -183,7 +205,8 @@ for 24-line changes). The 30-minute central stays an Assumption and is probably 
 ## 3. Value per coverage level
 
 **Definitions.**
-- Coverage c is the share of an organisation's agent PRs placed in the certified lane.
+- Coverage c is the share of an organisation's agent PRs placed in the fast lane (updated after E14: no longer
+  "certified").
 - 10% of lane PRs are audited, so human review is skipped on 0.9 × c of PRs. Under E10's design, probation PRs are
   never in the lane.
 - Value per skipped review = review minutes × hourly cost. Central: 0.5 h × $100 = $50. Low: 0.25 h × $40 = $10.
@@ -193,7 +216,7 @@ for 24-line changes). The 30-minute central stays an Assumption and is probably 
 
 **Which coverage levels are realistic (E10 test quarter, Jan–Mar 2026, 32 organisations with ≥500 PRs; median of 50 draws).**
 
-| Budget (escapes per 1,000 PRs) | Pooled coverage | Median organisation | Pooled escapes per 1,000 | Organisations significantly over budget (Poisson) | Over budget, realized |
+| Budget (escapes per 1,000 PRs, label units; updated after E14) | Pooled coverage | Median organisation | Pooled escapes per 1,000 | Organisations significantly over budget (Poisson) | Over budget, realized |
 |---|---|---|---|---|---|
 | 2.5 | 6.4% (5th–95th pct 6.1–6.6%) | 3.5% | 1.70 | 0 (median); 1 of 32 in the primary draw | 6 of 32 (median); 11 in the primary draw; 2 of 32 in expectation |
 | 5.0 | 12.0% | 7.3% | 3.33 | 0 (median) | not reported here |
@@ -214,13 +237,19 @@ filled from the same JSON, and the realized over-budget column is added from RES
   the independent check `audits/E10_verify.md` now exists and reproduces 28,743 of 28,743 values with 0 mismatches,
   and E10 is written up in RESULTS.md.]** E6b's network lane reached 11.2% (8–9% in steady state) **[verified in
   RESULTS.md]**.
-- **E11 [corrected: it now has a first result].** `results/signal_lanes.json` (run 2026-12-10, exploratory; no
-  `audits/E11_verify.md` yet; not in RESULTS.md) stratified the E10 lane on PR size (S1), file kind (S2), AI-reviewer
+- **E11 [corrected: it now has a first result].** `results/signal_lanes.json` (run 2026-12-10, exploratory; updated
+  after E11's check: since independently checked in `audits/E11_verify.md` and written up in RESULTS.md E11) stratified the E10 lane on PR size (S1), file kind (S2), AI-reviewer
   silence (S3), deployment record (S4), agent product (S5) and size × silence (S6). On test at budget 2.5, every
   signal lowered pooled coverage: S0 (no strata) 6.35%; S1 5.28%; S2 6.20%; S3 5.92%; S4 3.56%; S5 6.26%; S6 4.73%.
   H1 (a ≥25% gain) was not met; the dev-chosen best signal (S3) gave −6.9%. Escapes per 1,000 fell (0.9–1.6 against
-  1.70), so stratification buys safety margin, not coverage, in this run.
+  1.70), so stratification buys safety margin, not coverage, in this run. Updated after E14: under one joint bound
+  the null stands; no signal reached +25% in both periods (E14 X8; L-E14-14).
 - So 3%, 6% and 11% are strict-budget levels. 20% and 30% need budgets of 5–10, or low-failure organisations.
+- **(updated after E14)** These budgets are in label units. Holding 2.5 any-defect escapes per 1,000 needs a label
+  budget of 1.29, which fast-tracks 3.29% of PRs pooled and 1.73% at the median organisation (E14 X2; L-E14-5). Live
+  designs that held E10's two drift cases within budget in expectation fast-tracked about 3.6% pooled (concurrent
+  accounting 3.61%, CUSUM 3.57%) against 6.35%. None met the registered success rule, and a plain shrink of E10's lane
+  did about as well (E14 Part B; L-E14-12, L-E14-13).
 
 **Review hours and dollars saved per quarter (central: 30 min, $100 an hour).**
 
@@ -343,7 +372,7 @@ which would ship if the PR skipped review. Each escape therefore costs the custo
 later, fixing it, any incident). No source in this file prices C; it is an **Assumption** with no central value here
 (plausible range $100 for a trivial follow-up fix to $10,000+ for an incident).
 
-| Budget | E10 coverage | Net value per 1,000 PRs (central, $29 × c) | Escapes per 1,000 PRs (E10 median) | Break-even C |
+| Budget | E10 coverage | Net value per 1,000 PRs (central, $29 × c) | Escapes per 1,000 PRs (E10 median, label units; updated after E14) | Break-even C |
 |---|---|---|---|---|
 | 2.5 | 6.35% | $1,842 | 1.70 | about $1,080 (about $740 if the full 2.5 is used) |
 | 5 | 12.0% | $3,480 | 3.33 | about $1,050 |
@@ -352,6 +381,18 @@ later, fixing it, any incident). No source in this file prices C; it is an **Ass
 So, at central review value, P1 creates value for the customer only if a shipped defect costs less than about
 $900–1,100. Looser budgets raise coverage but do not change this threshold, because escapes rise in step. The
 customer's budget choice is an explicit statement of this trade-off, and P1's pitch must price it.
+
+**(updated after E14)** The pooled $900–1,100 above hides the spread across organisations. E14 X6 computed break-even
+per focal organisation (RESULTS.md E14; L-E14-6; `audits/E14_verify_a.md`):
+- Break-even is about $29 ÷ (0.9 × the lane's failure rate), where $29 is the central net value per lane PR. Coverage
+  and the budget cancel out, so loosening the budget does not change it.
+- For a typical organisation that is about $500–1,000 per labelled escape. The median over the 19 of 32 organisations
+  with escapes is $536; a smoothed per-organisation estimate gives $990; a simple model gives $736. The registered
+  median of $1,809 rests on 13 organisations with no escapes, whose break-even is infinite.
+- A red-team seat playing a VP of engineering estimated about $870 per labelled escape, excluding defects CI would
+  catch (`redteam/vp_eng_buyer.md`; not a real buyer). So for the median buyer the strict lane is a coin flip, not a
+  margin. Neither "survives" nor "loses money" may be claimed in label units.
+- In any-defect units (E14 X2) the smoothed median falls to $510.
 
 ---
 
@@ -403,7 +444,7 @@ them.
 | Top-tier organisations, 2027 / 2029 | 500 / 1,000 | 2,500 / 5,000 | 7,500 / 15,000 | **Assumption**, grown from §1.2 late-2026 counts (300 / 1,500 / 5,000). Agent-started PRs grew about 6x Mar–Sep 2026 (Octoverse) |
 | Mid-tier organisations, 2027 / 2029 | 5,000 / 8,000 | 15,000 / 25,000 | 40,000 / 60,000 | **Assumption**, grown from §1.2 |
 | Share running a review-skipping lane, 2027 / 2029 | 10% / 25% | 25% / 50% | 50% / 75% | **Assumption**. Today: 0.9% of merged PRs have no human review at the median company, 12.8% at leading ones (Jellyfish). AI approvals are off by default at GitHub (note 15). A-LIGN is "not seeing fully AI-only code review (no human) accepted as standard" (note 14, secondhand) |
-| Certified coverage | 3% | 6% | 20% | E10: 3.5% median organisation and 6.4% pooled at budget 2.5; 19% at budget 10 |
+| Fast-lane coverage (updated after E14: no longer "certified") | 3% | 6% | 20% | E10: 3.5% median organisation and 6.4% pooled at budget 2.5; 19% at budget 10 |
 | Agent PRs a quarter, typical top / mid customer | 10,000 / 1,500 | 15,000 / 1,500 | 25,000 / 2,500 | **Assumption**; PostHog is about 10,000 (§1.2) |
 | Share of net value captured as price | 20% | 25% | 30% | **Assumption** (typical SaaS value-capture range; no source) |
 | **P1 annual price, top / mid** | **$7.0K / $1.0K** | **$26.1K / $2.6K** | **$174K / $17.4K** | Computed **[verified: 4 × PRs × $29c × capture. Note: the low and high cases vary coverage, volume and capture but keep the central $50 review and $210 audit, so they understate the true spread; no escape cost is deducted (§4.3)]** |
@@ -449,6 +490,12 @@ None of these multipliers is tied to a source. The 1,000x spread is the honest s
 
 The lab-data line (§7) and cross-customer ratings sold to vendors or insurers are not included. We found no price
 anchor for ratings.
+
+**(updated after E14 X9)** Public data give one market count for buyers running several reviewers. In Jan–Mar 2026,
+5 of 32 focal organisations showed two AI review products on 50 or more PRs each. Two of the five count only because
+an agent's own vendor account reviewed that agent's PRs, so the count is 3 without them, and 0 with independent
+reviewers only (RESULTS.md E14; L-E14-7). Ratings across approvers therefore rest on cross-customer data, not on buyers
+running several vendors' reviewers today.
 
 ---
 
@@ -513,10 +560,12 @@ revenue pillar, and selling training data to the labs whose agents P2 rates woul
 
 1. **The lane barely exists.** At the median company AI was the only reviewer on 0.9% of merged PRs (Jellyfish, Dec
    2026). P1 sells a way to widen something most buyers have not started. **[corrected wording, as in the summary]**
-2. **Strict budgets give small lanes.** At 2.5 escapes per 1,000, E10 certified 3.5% of PRs at the median
-   organisation and 6.4% pooled. High-failure organisations got a median of 1.6% (range 0.3–4.1%). Coverage of
-   20–30% needs budgets of 5–10, which a buyer has to accept explicitly. **[corrected: E11's first, unverified run
-   found no stratification gain; every signal lowered coverage (§3).]**
+2. **Strict budgets give small lanes.** At 2.5 escapes per 1,000 in label units, E10's fast lane covered 3.5% of PRs
+   at the median organisation and 6.4% pooled (updated after E14: not "certified"). High-failure organisations got a
+   median of 1.6% (range 0.3–4.1%). Coverage of 20–30% needs budgets of 5–10, which a buyer has to accept explicitly.
+   **[corrected: E11 found no stratification gain; every signal lowered coverage (§3). Updated after E11's check and
+   E14: E11 is now independently checked, and the null stands under one joint bound (E14 X8; L-E14-14). In any-defect
+   units a 2.5 budget gives 1.73% at the median organisation (E14 X2; L-E14-5).]**
 3. **A small organisation saves little.**
    - At 1,000 agent PRs a quarter and 6% coverage, gross savings are about $10.8K a year, or $7K net of deep audits.
    - At 5,000 PRs and 6%, gross savings are $54K, or about $35K net. **[verified]**
@@ -547,19 +596,24 @@ revenue pillar, and selling training data to the labs whose agents P2 rates woul
    - GitHub bundles approvals into Copilot plans.
    - A "send x% of would-approve PRs to a human" setting is weeks of work for either (note 15).
    - P1's per-PR value at strict budgets ($0.87–1.74) is close to what these vendors charge for the whole decision.
-     Independence, and P2's cross-vendor rating, are the only parts incumbents cannot bundle credibly.
+     Independence, for attestation and cross-customer data, is the only part incumbents cannot bundle credibly.
+     (updated after E14 X9: the file also named P2's rating across vendors' reviewers. That claim is dropped: 0 of
+     32 focal organisations ran two independent AI reviewers in Jan–Mar 2026, L-E14-7.)
 7. **Deep audits are expensive.** At $620 an audit (4 senior hours) and a $50 review, audits cost more than the
    reviews they save at every coverage level (§4). **[corrected: true only with the central review value; with the
    high $150 review the lane still pays.]**
 7a. **Shipped defects may cancel the savings [added in fact check].** At central values P1 adds value only if an
-   escaped defect costs the customer less than about $900–1,100 (§4.3). No source prices that.
+   escaped defect costs the customer less than about $500–1,000 per labelled escape for a typical organisation
+   (§4.3; updated after E14 X6, L-E14-6; the pooled figure was $900–1,100). A role-played buyer's estimate is about
+   $870, so for the median buyer it is a coin flip. No source prices that cost.
 8. **The minimum ACV for a venture outcome.** $100M ARR needs about 1,000 customers at $100K, or about 3,800 at P1's
    central top-tier price of $26K. The central 2029 case has only 2,500 top-tier organisations running lanes. So:
    - At strict budgets P1 alone does not reach $100M ARR in the central case. It needs an ACV of about $100K or more,
      which takes about 17,000+ agent PRs a quarter at 20% coverage and 25% value capture (4 × 17,000 × $5.80 × 0.25 ≈ $99K).
-   - A venture case needs all of: budgets of 5–10 per 1,000 (stratification did not help in E11's first run);
-     customers at 15,000+ agent PRs a quarter; a P2 or compliance layer priced at $50K+ on top; and escaped defects
-     that cost customers under about $1,000 each.
+   - A venture case needs all of: budgets of 5–10 per 1,000 in label units (stratification did not help in E11, nor
+     under one joint bound in E14 X8); customers at 15,000+ agent PRs a quarter; a P2 or compliance layer priced at
+     $50K+ on top; and escaped defects that cost customers under about $500–1,000 each (updated after E14 X6; was
+     "about $1,000").
    - The high case reaches this easily. The central case does not.
    - **[verified arithmetic: $100M ÷ $26.1K = 3,831; 4 × 17,000 × $5.80 × 0.25 = $98,600; at 15,000 PRs the same
      formula gives $87,000.]**
@@ -568,7 +622,8 @@ revenue pillar, and selling training data to the labs whose agents P2 rates woul
 - Below about 3,600 agent PRs a quarter at strict budgets.
 - At high-failure organisations (base failure rate over 5%, coverage under 2%).
 - Anywhere a buyer's AI approver adds a free holdout and no auditor asks for independence.
-- Wherever a shipped defect costs more than about $1,000 (§4.3) **[added in fact check]**.
+- Wherever a shipped defect costs more than about $500–1,000 per labelled escape (§4.3) **[added in fact check;
+  updated after E14 X6]**.
 
 ---
 
@@ -619,7 +674,9 @@ Accessed 2026-12-09 via landscape notes 14–16 (see those notes for verificatio
 Internal (repository):
 39. `research/RESULTS.md`, E6b and E8 (exploratory replay).
 40. `research/studies/E_agent_prs_in_the_wild/results/randomized_lanes.json`, E10 (exploratory; run 2026-12-10). Pre-registration: `E10_PREREG.md`. Independent check: `audits/E10_verify.md` (2026-12-10; 28,743 of 28,743 values reproduced). Written up in `research/RESULTS.md` (E10).
-43. `research/studies/E_agent_prs_in_the_wild/results/signal_lanes.json`, E11 first run (exploratory; 2026-12-10; no independent check yet; not in RESULTS.md). Pre-registration: `E11_PREREG.md`.
+43. `research/studies/E_agent_prs_in_the_wild/results/signal_lanes.json`, E11 (exploratory; 2026-12-10). Pre-registration: `E11_PREREG.md`. Updated after E11's check: independent check `audits/E11_verify.md`; written up in `research/RESULTS.md` (E11).
+44. (updated after E14) `research/RESULTS.md` E14 (exploratory; X2, X6, X9 in part A; X5, X8 in part B). Pre-registration: `E14_PREREG.md`. Independent checks: `audits/E14_verify_a.md`, `audits/E14_verify_b.md`. Results: `results/redteam_checks.json`, `results/live_bounds.json`. Ledger L-E14-1 to L-E14-14.
+45. (updated after E14) `research/thesis/redteam/vp_eng_buyer.md`, a red-team seat playing a VP of engineering (role-played; not a real buyer): about $870 per labelled escape excluding CI-catchable defects, $1,550 including them.
 41. `research/ideation/round1/audits/friend_evidence_budget__buyer.md` (simulated buyer; not a real offer).
 42. Model scripts used for §3, §4 and §6: arithmetic only, reproduced from the parameters stated in each table.
 
