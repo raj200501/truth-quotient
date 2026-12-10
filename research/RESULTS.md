@@ -105,20 +105,20 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
    - **Stand-in versions of the AI-approval lanes buyers already run could not be certified (E14, exploratory).** At
      20% of PRs, no organisation could certify a stand-in approver lane at a budget of 5 with a holdout of 10% or
-     less. The stand-ins let through 10–16 failures per 1,000 lane PRs with human feedback (4–8 per 1,000 lane PRs),
-     and 22–32 at 40%. They are not real approvers. The strict lane breaks even only if an escaped defect costs less
-     than about $500–1,000, close to a buyer's estimate of $870.
+     less. At that size the stand-ins' median escapes were 10–16 per 1,000 lane PRs with human feedback (4–8 per
+     1,000 lane PRs). At 40% they were 22–32 per 1,000 with feedback. They are not real approvers. The strict lane
+     breaks even only if an escaped defect costs less than about $500–1,000, close to a buyer's estimate of $870.
 
 9. **Choosing between agents: outcomes can rank them, self-reports cannot (E13, pre-registered, exploratory).**
    - In Study D bake-offs of 25–100 tasks, picking the better of two systems by their own test receipts was wrong about
      half the time, even when they were 10 points apart. Hidden tests were wrong 15–19% of the time. Among systems that
      write reports, picking by completion claims was wrong about 4 times in 10, against 2–3 in 10 for hidden tests on
      the same pairs. Bigger bake-offs did not help either proxy.
-   - In all six AIDev organisations that ran two agent products at scale in Q1 2026, the products' merge rates differ
-     by at least 4 points inside the same repositories. Failure reports differ in only 2 of the 6, and both gaps
-     vanish without operators' own comments. The products are not randomly assigned, so these are not causal agent
-     effects. At these six owners' volumes, a quarter-long trial detects about a 5-point gap in merge rate. That
-     assumes each owner splits all its agent PRs 50/50 between the two products.
+   - In all six AIDev organisations that had at least 1,000 agent PRs in Q1 2026 and at least 50 from a second
+     product, the products' merge rates differ by at least 4 points inside the same repositories. Failure reports
+     differ in only 2 of the 6, and both gaps vanish without operators' own comments. The products are not randomly
+     assigned, so these are not causal agent effects. At these six owners' volumes, a quarter-long trial detects about
+     a 5-point gap in merge rate. That assumes each owner splits all its agent PRs 50/50 between the two products.
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -582,8 +582,9 @@ Implication: an outcome record can set a fast lane, but what it identifies is a 
 repositories whose agent PRs rarely draw failure reports, because of the code or because of the reviewers.
 - This helps a multi-repository organisation decide where auto-merge can run.
 - It does not show that the record picks safer agents. Within a repository it picks slightly safer PRs: 1.25pp less
-  failure than the repository's other PRs, and 0.92pp less on fail_other [−1.70, −0.22] (E7b). On third-party
-  reports the difference is −0.59pp [−1.26, +0.05], not significant. Most of the gap lies between repositories.
+  failure than the repository's other PRs, and 0.92pp less on the most precise label [−1.70, −0.22] (E7b). On
+  third-party reports the difference is −0.59pp [−1.26, +0.05], not significant. Most of the gap lies between
+  repositories.
 - Product leaderboards perform like a coin flip here, and agent self-reports are worse.
 - E6 and E6b test what happens when the lane runs live.
 
@@ -826,8 +827,9 @@ Each design was calibrated on labels shuffled inside the unit. The reading rule 
 - The 2.2x headline stands if it moves by less than 0.2x.
 
 An independent split-sample engine, written before reading the builder's code, reproduces the registered values and
-every split-sample value. Its nulls for the registered design come close (0.478 and 0.87x). It did not rerun the 0.78x
-and +2.45pp nulls or the leave-partner-out values. On 20 other random splits it gives the same picture.
+every split-sample value. Its nulls for the registered design come close (0.478, 0.279 and 0.87x, against 0.477,
+0.279 and 0.86x). It did not rerun the 0.78x and +2.45pp nulls or the leave-partner-out values. On 20 other random
+splits it gives the same picture.
 
 | Original label | As first computed | Null of that computation | Without the bias (split sample, mean of 3 seeds) |
 |---|---|---|---|
@@ -840,8 +842,8 @@ and +2.45pp nulls or the leave-partner-out values. On 20 other random splits it 
 
 - **The first within-unit figures were biased.** With labels shuffled inside the unit, those computations average 0.477
   AUC, 0.86x and 0.78x capture, and +2.45pp, not 0.5, 1.0x and 0. The split-sample, frozen and leave-partner-out
-  designs pass that check, with one exception. One seed's lane figure was flagged (−0.21pp). The independent check
-  traced that flag to replicate noise.
+  designs pass that check, with one exception. On one seed, the lane figure's null came out at −0.21pp, not 0, and
+  was flagged. The independent check traced that flag to replicate noise.
 - **What a record captures is still mostly the environment (the registered reading holds).**
   - Inside one repository the record ranks PRs barely above chance (0.52).
   - Inside one organisation it finds 1.33x random, about 1.25x for the typical owner. That is below the 1.4x threshold
@@ -1285,7 +1287,7 @@ before. Part A covers four checks:
 - **Checked:** an independent re-implementation, written before reading the builder's code, reproduces every headline
   number. The code calls E10's simulator unchanged.
 
-| X1, stand-in approver lanes, test quarter, 32 organisations, 10% holdout | Median escapes per 1,000 PRs at 20% / 40% / 60% of PRs | Organisations that can certify a 20% lane at B = 5 |
+| X1, stand-in approver lanes, test quarter, 32 organisations, 10% holdout | Median escapes per 1,000 lane PRs with human feedback, at 20% / 40% / 60% of PRs | Organisations that can certify a 20% lane at B = 5 |
 |---|---|---|
 | (a) AI-reviewer silence, then size | 12.7 / 25.6 / 45.6 | 0 of 32 |
 | (b) size | 12.1 / 24.3 / 47.0 | 0 of 32 |
