@@ -41,7 +41,7 @@ def to_ts(x) -> float | None:
     if x is None or x == "":
         return None
     if isinstance(x, (int, float)):
-        return float(x)
+        return None if x != x else float(x)          # NaN (missing in a data frame) -> None
     s = str(x).strip()
     if s.endswith("Z"):
         s = s[:-1] + "+00:00"

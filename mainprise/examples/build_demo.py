@@ -64,13 +64,16 @@ def main() -> int:
     cm["refs"] = [extract_refs(m, repo_of[i]) for m, i in zip(cm.message, cm.pr_id)]   # messages dropped after this
     shas = cm.groupby("pr_id").sha.apply(list).to_dict()
     crefs = cm.groupby("pr_id").refs.apply(lambda s: sorted({r for x in s for r in x})).to_dict()
+    rv = rv.astype(object).where(rv.notna(), None)
     revs = {k: g[["user", "user_type", "state", "submitted_at"]].to_dict("records") for k, g in rv.groupby("pr_id")}
 
     recs = []
+    pr["merged_at"] = pr.merged_at.where(pr.merged_at.notna(), None)
+    pr["created_at"] = pr.created_at.where(pr.created_at.notna(), None)
     for r in pr.itertuples(index=False):
         refs = sorted(set(extract_refs(r.body, r.repo)) | set(crefs.get(r.id, [])))    # body dropped after this
         recs.append({"repo": r.repo, "number": int(r.number), "title": r.title or "", "author": r.user,
-                     "agent": r.agent, "created_at": r.created_at, "merged_at": r.merged_at,
+                     "agent": r.agent if isinstance(r.agent, str) else None, "created_at": r.created_at, "merged_at": r.merged_at,
                      "merge_commit_sha": merge_sha.get(r.id), "commit_shas": shas.get(r.id, []), "refs": refs,
                      "reviews": revs.get(r.id, []), "_id": int(r.id)})
     as_of = str(pr.created_at.max())
