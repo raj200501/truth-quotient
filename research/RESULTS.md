@@ -1295,14 +1295,14 @@ before. Part A covers four checks:
 Escapes here count the lane's failure rate among its PRs with human feedback, the registered unit. Counted per lane PR,
 the 20% lanes run at 4–8 per 1,000.
 
-- **No organisation could certify a lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a holdout of
+- **No organisation could certify a stand-in lane of the size buyers run (X1).** At 20% of PRs, a budget of 5 and a holdout of
   10% or less, 0 of 32 organisations certify, for every stand-in and in both units. With a holdout of up to 50%, 1–2
   do in the registered unit for lanes (a)–(c), and none for the random lane (d). Counted per lane PR, 6.5–8.5 do
   (median over draws). The registered reading fires: drop "certified" for approver lanes and sell measured escape
   rates with intervals.
 - **Such lanes run far over a strict budget.** A budget of 2.5–5 per 1,000 would shrink them, often below 5% of PRs.
   The stand-ins are not real approvers, so these are not approver escape rates.
-- **E10's "within budget" holds in label units only (X2).**
+- **E10's "within budget" is stated in label units (X2). In defect units, it depends on what counts as a defect.**
   - Against blind annotation of 400 PRs, the failure label has precision 0.59 (0.52–0.67) and recall 0.31
     (0.24–0.40).
   - If those apply to lane PRs, E10's 1.70 escapes per 1,000 are about 3.3 reported defects of any kind (2.5–4.2),
@@ -1335,8 +1335,8 @@ Implication:
   without its unit.
 - What survives is measurement: a holdout that measures what an existing approval lane lets through, with an interval.
   That a strict budget would shrink those lanes is a finding to sell, not to hide.
-- For the median buyer, the strict lane's savings are marginal. Its value is as an option, and as a by-product of the
-  measurement, not as a cost cut.
+- For the median buyer, the strict lane about breaks even. It is a coin flip, not a margin. Its value is as a
+  by-product of the measurement, not as a cost cut.
 - Drop "cross-vendor" from the wedge until pilots show buyers using two independent reviewers.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
