@@ -126,3 +126,20 @@ Pre-declared reading:
 - The protocol log, implementation choices and `changes_after_test` are recorded.
 - An independent check, `audits/E11_verify.md`, re-implements the pre-feedback diff and S0, S1 and S3 for a subset of
   organisations, and lists what may and may not be claimed.
+
+## Amendment 1 (2026-12-10 00:10 UTC, before any E11 result exists)
+E9's independent check (`audits/E9_verify.md`) found the following:
+- In 42% of AI-reviewed PRs, a human commented before any AI review.
+- 57% of flagged PRs were flagged only after a human spoke.
+- Among PRs an AI reviewed before any human spoke, the silent-versus-population gap falls from −1.25pp to −0.49pp.
+
+E11's rule that every signal uses only information available before human feedback therefore binds S3 as follows:
+- **S3 counts only AI reviewer activity before the PR's human feedback time, and within 24 hours of opening.** A PR whose
+  only AI reviews come after human feedback is "not AI-reviewed" for S3.
+- **Sensitivity, reported next to S3 and S6:** S3 with reply-only review rows (an empty body, state COMMENTED, and only
+  replies as inline comments) not counted as reviews. E9's check found these are mostly bot answers in human threads.
+- **Commit times.** `committed` timeline events may lack timestamps. A commit counts as pre-feedback if it precedes the
+  first human feedback event in the timeline's event order. The builder must check that this order is chronological
+  wherever both events carry timestamps, and log the share.
+
+Nothing else changes.
