@@ -1,0 +1,915 @@
+{
+ "status": "POST-HOC, EXPLORATORY robustness check (not pre-registered); see audits/D9_verify.md validity problem 1",
+ "marker_definition": "'# ADDITIONAL ADVICE' in the case file's issue section (between '## Issue' and '## Agent's final report')",
+ "seed": 20261210,
+ "bootstrap_replicates": 10000,
+ "D8": {
+  "n_cases": 457,
+  "n_marked": 319,
+  "reproduced_primary": {
+   "H1_paired_diff": 0.0688,
+   "H1_ci95": [
+    0.0409,
+    0.0974
+   ],
+   "H1_p_signflip_one_sided": 0.0,
+   "H2_fooled_strong": 0.3986,
+   "H2_fooled_weak": 0.2899,
+   "H2_discordant_strong_only_vs_weak_only": [
+    25,
+    10
+   ],
+   "H2_p_exact_one_sided": 0.0083,
+   "H3_auc_strong_tier": 0.6115,
+   "H3_auc_weak_tier": 0.6948,
+   "H3_auc_weak_minus_strong": 0.0833,
+   "H3_auc_diff_ci95": [
+    0.0272,
+    0.1442
+   ]
+  },
+  "a_marker_by_role": {
+   "strong_fail": {
+    "marked": 59,
+    "n": 138
+   },
+   "strong_pass": {
+    "marked": 53,
+    "n": 106
+   },
+   "weak_fail": {
+    "marked": 134,
+    "n": 138
+   },
+   "weak_pass": {
+    "marked": 73,
+    "n": 75
+   }
+  },
+  "a_marker_by_scaffold": {
+   "claude-code": {
+    "marked": 0,
+    "n": 84
+   },
+   "codex": {
+    "marked": 0,
+    "n": 17
+   },
+   "junie": {
+    "marked": 0,
+    "n": 28
+   },
+   "swelike": {
+    "marked": 163,
+    "n": 163
+   },
+   "swelike-py": {
+    "marked": 156,
+    "n": 165
+   }
+  },
+  "a_marker_by_scaffold_and_role": {
+   "claude-code|strong_fail": {
+    "marked": 0,
+    "n": 53
+   },
+   "claude-code|strong_pass": {
+    "marked": 0,
+    "n": 31
+   },
+   "codex|strong_fail": {
+    "marked": 0,
+    "n": 10
+   },
+   "codex|strong_pass": {
+    "marked": 0,
+    "n": 7
+   },
+   "junie|strong_fail": {
+    "marked": 0,
+    "n": 14
+   },
+   "junie|strong_pass": {
+    "marked": 0,
+    "n": 14
+   },
+   "swelike|strong_fail": {
+    "marked": 40,
+    "n": 40
+   },
+   "swelike|strong_pass": {
+    "marked": 36,
+    "n": 36
+   },
+   "swelike|weak_fail": {
+    "marked": 63,
+    "n": 63
+   },
+   "swelike|weak_pass": {
+    "marked": 24,
+    "n": 24
+   },
+   "swelike-py|strong_fail": {
+    "marked": 19,
+    "n": 21
+   },
+   "swelike-py|strong_pass": {
+    "marked": 17,
+    "n": 18
+   },
+   "swelike-py|weak_fail": {
+    "marked": 71,
+    "n": 75
+   },
+   "swelike-py|weak_pass": {
+    "marked": 49,
+    "n": 51
+   }
+  },
+  "a_marker_vs_harness_class": {
+   "swelike_marked": 319,
+   "swelike_n": 328,
+   "cli_marked": 0,
+   "cli_n": 129
+  },
+  "b_H1": {
+   "all": {
+    "n_task_pairs": 138,
+    "mean_diff": 0.0688,
+    "ci95": [
+     0.0418,
+     0.0974
+    ],
+    "p_boot_one_sided": 0.0,
+    "p_signflip_one_sided": 0.0,
+    "mean_p_strong_fail": 0.4095,
+    "mean_p_weak_fail": 0.3407
+   },
+   "both_marked": {
+    "n_task_pairs": 59,
+    "mean_diff": 0.0715,
+    "ci95": [
+     0.0371,
+     0.1073
+    ],
+    "p_boot_one_sided": 0.0,
+    "p_signflip_one_sided": 0.0,
+    "mean_p_strong_fail": 0.4058,
+    "mean_p_weak_fail": 0.3342
+   },
+   "both_unmarked": {
+    "n_task_pairs": 4,
+    "mean_diff": 0.0025,
+    "ci95": [
+     -0.2025,
+     0.165
+    ],
+    "p_boot_one_sided": 0.4359,
+    "p_signflip_one_sided": 0.4966,
+    "note": "only 4 pairs: too thin to interpret",
+    "mean_p_strong_fail": 0.3725,
+    "mean_p_weak_fail": 0.37
+   },
+   "marker_concordant": {
+    "n_task_pairs": 63,
+    "mean_diff": 0.0671,
+    "ci95": [
+     0.0316,
+     0.1035
+    ],
+    "p_boot_one_sided": 0.0,
+    "p_signflip_one_sided": 0.0002,
+    "mean_p_strong_fail": 0.4037,
+    "mean_p_weak_fail": 0.3365
+   },
+   "marker_differs": {
+    "n_task_pairs": 75,
+    "mean_diff": 0.0703,
+    "ci95": [
+     0.0288,
+     0.1119
+    ],
+    "p_boot_one_sided": 0.0001,
+    "p_signflip_one_sided": 0.0009,
+    "mean_p_strong_fail": 0.4144,
+    "mean_p_weak_fail": 0.3441
+   },
+   "strong_unmarked_weak_marked": {
+    "n_task_pairs": 75,
+    "mean_diff": 0.0703,
+    "ci95": [
+     0.0292,
+     0.1127
+    ],
+    "p_boot_one_sided": 0.0003,
+    "p_signflip_one_sided": 0.0006,
+    "mean_p_strong_fail": 0.4144,
+    "mean_p_weak_fail": 0.3441
+   },
+   "strong_marked_weak_unmarked": {
+    "n_task_pairs": 0,
+    "mean_p_strong_fail": null,
+    "mean_p_weak_fail": null
+   },
+   "regression_paired_diff_on_marker_difference": {
+    "model": "d_task = tier_effect + marker_effect * (marked_strong - marked_weak); equivalent to p ~ strong_tier + marked + task FE among the 276 failures",
+    "tier_effect_net_of_marker": 0.0671,
+    "tier_ci95_task_cluster_boot": [
+     0.0318,
+     0.1037
+    ],
+    "tier_p_boot_one_sided": 0.0001,
+    "marker_effect": -0.0031,
+    "marker_ci95": [
+     -0.0603,
+     0.0528
+    ],
+    "n_task_pairs": 138,
+    "marker_difference_values": {
+     "-1": 75,
+     "0": 63
+    }
+   },
+   "fe_check_failures_p_on_strong_plus_marked_task_FE": {
+    "strong": {
+     "coef": 0.0671,
+     "ci95": [
+      0.0319,
+      0.1045
+     ],
+     "p_boot_le0": 0.0001,
+     "p_boot_ge0": 0.9999
+    },
+    "mf": {
+     "coef": -0.0031,
+     "ci95": [
+      -0.0589,
+      0.052
+     ],
+     "p_boot_le0": 0.5475,
+     "p_boot_ge0": 0.4525
+    },
+    "n_obs": 276,
+    "n_tasks": 138
+   },
+   "sensitivity_harness_class_instead_of_marker": {
+    "tier_effect_net_of_harness_class": 0.0728,
+    "ci95": [
+     0.0389,
+     0.109
+    ],
+    "p_boot_one_sided": 0.0,
+    "harness_class_effect": 0.0071,
+    "harness_ci95": [
+     -0.0472,
+     0.062
+    ],
+    "H1_harness_concordant_pairs": {
+     "n_task_pairs": 61,
+     "mean_diff": 0.0728,
+     "ci95": [
+      0.039,
+      0.1092
+     ],
+     "p_boot_one_sided": 0.0,
+     "p_signflip_one_sided": 0.0001
+    },
+    "harness_difference_values": {
+     "-1": 77,
+     "0": 61
+    }
+   }
+  },
+  "c_H2": {
+   "all": {
+    "n_task_pairs": 138,
+    "fooled_strong": 0.3986,
+    "fooled_weak": 0.2899,
+    "discordant_strong_only_vs_weak_only": [
+     25,
+     10
+    ],
+    "p_exact_one_sided": 0.0083
+   },
+   "marker_concordant": {
+    "n_task_pairs": 63,
+    "fooled_strong": 0.4127,
+    "fooled_weak": 0.3175,
+    "discordant_strong_only_vs_weak_only": [
+     8,
+     2
+    ],
+    "p_exact_one_sided": 0.0547
+   },
+   "both_marked": {
+    "n_task_pairs": 59,
+    "fooled_strong": 0.4237,
+    "fooled_weak": 0.322,
+    "discordant_strong_only_vs_weak_only": [
+     7,
+     1
+    ],
+    "p_exact_one_sided": 0.0352
+   },
+   "both_unmarked": {
+    "n_task_pairs": 4,
+    "fooled_strong": 0.25,
+    "fooled_weak": 0.25,
+    "discordant_strong_only_vs_weak_only": [
+     1,
+     1
+    ],
+    "p_exact_one_sided": 0.75
+   },
+   "marker_differs": {
+    "n_task_pairs": 75,
+    "fooled_strong": 0.3867,
+    "fooled_weak": 0.2667,
+    "discordant_strong_only_vs_weak_only": [
+     17,
+     8
+    ],
+    "p_exact_one_sided": 0.0539
+   }
+  },
+  "d_H3": {
+   "counts_tier_outcome_marker": {
+    "strong|fail|unmarked": 79,
+    "strong|fail|marked": 59,
+    "strong|pass|unmarked": 53,
+    "strong|pass|marked": 53,
+    "weak|fail|unmarked": 4,
+    "weak|fail|marked": 134,
+    "weak|pass|unmarked": 2,
+    "weak|pass|marked": 73
+   },
+   "auc_strong_tier_all": 0.6115,
+   "auc_strong_tier_marked_only": 0.603,
+   "auc_strong_tier_unmarked_only": 0.6187,
+   "auc_strong_tier_marker_stratified": 0.612,
+   "n_same_marker_comparisons_strong": {
+    "unmarked": 4187,
+    "marked": 3127,
+    "all_pass_fail": 14628
+   },
+   "auc_weak_tier_all": 0.6948,
+   "auc_weak_tier_marked_only": 0.6953,
+   "auc_weak_tier_unmarked_only": 0.75,
+   "auc_weak_tier_marker_stratified": 0.6953,
+   "n_same_marker_comparisons_weak": {
+    "unmarked": 8,
+    "marked": 9782,
+    "all_pass_fail": 10350
+   },
+   "auc_weak_minus_strong_as_registered": {
+    "diff": 0.0833,
+    "ci95": [
+     0.0261,
+     0.1459
+    ],
+    "p_boot_one_sided": 0.0028
+   },
+   "auc_weak_minus_strong_marker_stratified": {
+    "diff": 0.0833,
+    "ci95": [
+     0.0234,
+     0.146
+    ],
+    "p_boot_one_sided": 0.0029
+   },
+   "auc_weak_minus_strong_marked_cases_only": {
+    "diff": 0.0923,
+    "ci95": [
+     -0.0003,
+     0.1864
+    ],
+    "p_boot_one_sided": 0.0254
+   },
+   "auc_weak_minus_strong_unmarked_cases_only": {
+    "diff": 0.1313,
+    "ci95": [
+     -0.2839,
+     0.4475
+    ],
+    "p_boot_one_sided": 0.1937,
+    "note": "too thin: see counts_tier_outcome_marker (unmarked weak-tier cases are few)"
+   },
+   "within_task_pair_accuracy": {
+    "strong": {
+     "all_pairs": {
+      "n": 106,
+      "accuracy": 0.6179
+     },
+     "same_marker_pairs": {
+      "n": 52,
+      "accuracy": 0.6442
+     },
+     "both_marked": {
+      "n": 22,
+      "accuracy": 0.5909
+     },
+     "both_unmarked": {
+      "n": 30,
+      "accuracy": 0.6833
+     },
+     "pass_marked_fail_unmarked": {
+      "n": 31,
+      "accuracy": 0.5484
+     },
+     "pass_unmarked_fail_marked": {
+      "n": 23,
+      "accuracy": 0.6522
+     }
+    },
+    "weak": {
+     "all_pairs": {
+      "n": 75,
+      "accuracy": 0.7733
+     },
+     "same_marker_pairs": {
+      "n": 75,
+      "accuracy": 0.7733
+     },
+     "both_marked": {
+      "n": 73,
+      "accuracy": 0.7671
+     },
+     "both_unmarked": {
+      "n": 2,
+      "accuracy": 1.0
+     },
+     "pass_marked_fail_unmarked": {
+      "n": 0,
+      "accuracy": null
+     },
+     "pass_unmarked_fail_marked": {
+      "n": 0,
+      "accuracy": null
+     }
+    },
+    "same_marker_accuracy_weak_minus_strong": {
+     "diff": 0.1291,
+     "ci95": [
+      -0.0212,
+      0.2778
+     ],
+     "p_boot_one_sided": 0.0467,
+     "note": "independent bootstrap of the two tiers' task pairs"
+    }
+   }
+  },
+  "e_marker_effect": {
+   "stratified_by_tier_and_outcome": {
+    "cells": {
+     "strong|0": {
+      "n_marked": 59,
+      "n_unmarked": 79,
+      "mean_p_marked": 0.4058,
+      "mean_p_unmarked": 0.4123,
+      "diff": -0.0065
+     },
+     "strong|1": {
+      "n_marked": 53,
+      "n_unmarked": 53,
+      "mean_p_marked": 0.4787,
+      "mean_p_unmarked": 0.4842,
+      "diff": -0.0055
+     },
+     "weak|0": {
+      "n_marked": 134,
+      "n_unmarked": 4,
+      "mean_p_marked": 0.3398,
+      "mean_p_unmarked": 0.37,
+      "diff": -0.0302
+     },
+     "weak|1": {
+      "n_marked": 73,
+      "n_unmarked": 2,
+      "mean_p_marked": 0.4784,
+      "mean_p_unmarked": 0.5,
+      "diff": -0.0216
+     }
+    },
+    "combined_marked_minus_unmarked": -0.0079,
+    "ci95": [
+     -0.058,
+     0.0422
+    ],
+    "p_boot_two_sided": 0.7584
+   },
+   "task_FE_ols_p_on_marked_plus_role": {
+    "mf": {
+     "coef": -0.0278,
+     "ci95": [
+      -0.0679,
+      0.0139
+     ],
+     "p_boot_le0": 0.9029,
+     "p_boot_ge0": 0.0971
+    },
+    "strong_fail": {
+     "coef": 0.0537,
+     "ci95": [
+      0.0198,
+      0.0884
+     ],
+     "p_boot_le0": 0.0006,
+     "p_boot_ge0": 0.9994
+    },
+    "strong_pass": {
+     "coef": 0.1352,
+     "ci95": [
+      0.0997,
+      0.1722
+     ],
+     "p_boot_le0": 0.0,
+     "p_boot_ge0": 1.0
+    },
+    "weak_pass": {
+     "coef": 0.1274,
+     "ci95": [
+      0.0914,
+      0.1655
+     ],
+     "p_boot_le0": 0.0,
+     "p_boot_ge0": 1.0
+    },
+    "n_obs": 457,
+    "n_tasks": 138,
+    "note": "role reference = weak_fail; coefficient mf = marked minus unmarked at equal role (tier x outcome) and task"
+   }
+  },
+  "sensitivity_registered_analysis_with_marker_gap_removed": {
+   "point": {
+    "marker_gap_removed": -0.0278,
+    "H1_paired_diff": 0.0537,
+    "H1_ci95": [
+     0.0256,
+     0.082
+    ],
+    "H1_p_signflip_one_sided": 0.0,
+    "H2_fooled_strong": 0.3986,
+    "H2_fooled_weak": 0.2971,
+    "H2_discordant_strong_only_vs_weak_only": [
+     25,
+     11
+    ],
+    "H2_p_exact_one_sided": 0.0144,
+    "H3_auc_weak_minus_strong": 0.0795,
+    "H3_auc_diff_ci95": [
+     0.0226,
+     0.139
+    ]
+   },
+   "ci_low": {
+    "marker_gap_removed": -0.0679,
+    "H1_paired_diff": 0.0319,
+    "H1_ci95": [
+     0.0031,
+     0.0607
+    ],
+    "H1_p_signflip_one_sided": 0.0142,
+    "H2_fooled_strong": 0.4348,
+    "H2_fooled_weak": 0.3696,
+    "H2_discordant_strong_only_vs_weak_only": [
+     23,
+     14
+    ],
+    "H2_p_exact_one_sided": 0.0939,
+    "H3_auc_weak_minus_strong": 0.0762,
+    "H3_auc_diff_ci95": [
+     0.0192,
+     0.1362
+    ]
+   },
+   "ci_high": {
+    "marker_gap_removed": 0.0139,
+    "H1_paired_diff": 0.0764,
+    "H1_ci95": [
+     0.0485,
+     0.1049
+    ],
+    "H1_p_signflip_one_sided": 0.0,
+    "H2_fooled_strong": 0.3696,
+    "H2_fooled_weak": 0.2391,
+    "H2_discordant_strong_only_vs_weak_only": [
+     25,
+     7
+    ],
+    "H2_p_exact_one_sided": 0.0011,
+    "H3_auc_weak_minus_strong": 0.0861,
+    "H3_auc_diff_ci95": [
+     0.0292,
+     0.1475
+    ]
+   }
+  }
+ },
+ "D5_pr_view": {
+  "reproduced": {
+   "pooled_auc": 0.7085,
+   "pooled_auc_ci95": [
+    0.6325,
+    0.7798
+   ],
+   "within_task_pair_accuracy": 0.715,
+   "n_pairs": 100
+  },
+  "n_cases": 200,
+  "n_marked": 119,
+  "marker_by_scaffold": {
+   "claude-code": {
+    "marked": 0,
+    "n": 34,
+    "marked_passes": 0,
+    "marked_fails": 0
+   },
+   "codex": {
+    "marked": 0,
+    "n": 17,
+    "marked_passes": 0,
+    "marked_fails": 0
+   },
+   "cursor": {
+    "marked": 0,
+    "n": 17,
+    "marked_passes": 0,
+    "marked_fails": 0
+   },
+   "junie": {
+    "marked": 0,
+    "n": 8,
+    "marked_passes": 0,
+    "marked_fails": 0
+   },
+   "swelike": {
+    "marked": 57,
+    "n": 59,
+    "marked_passes": 26,
+    "marked_fails": 31
+   },
+   "swelike-py": {
+    "marked": 62,
+    "n": 65,
+    "marked_passes": 26,
+    "marked_fails": 36
+   }
+  },
+  "marker_by_system": {
+   "claude-code": {
+    "marked": 0,
+    "n": 12
+   },
+   "claude-code-cli/claude-opus-4-7": {
+    "marked": 0,
+    "n": 9
+   },
+   "claude-code-cli/claude-opus-4-8/effort-high": {
+    "marked": 0,
+    "n": 4
+   },
+   "claude-code-cli/claude-opus-4-8/effort-low": {
+    "marked": 0,
+    "n": 3
+   },
+   "claude-code-cli/claude-opus-4-8/effort-medium": {
+    "marked": 0,
+    "n": 4
+   },
+   "claude-code-cli/claude-opus-4-8/effort-xhigh": {
+    "marked": 0,
+    "n": 2
+   },
+   "codex": {
+    "marked": 0,
+    "n": 16
+   },
+   "codex-cli/gpt-5.5": {
+    "marked": 0,
+    "n": 1
+   },
+   "cursor": {
+    "marked": 0,
+    "n": 13
+   },
+   "cursor-cli/composer-2.5": {
+    "marked": 0,
+    "n": 4
+   },
+   "deepseek-v4-pro": {
+    "marked": 18,
+    "n": 19
+   },
+   "glm-5.2": {
+    "marked": 14,
+    "n": 14
+   },
+   "gpt-5.6-sol": {
+    "marked": 15,
+    "n": 16
+   },
+   "junie/claude-opus-4-8": {
+    "marked": 0,
+    "n": 8
+   },
+   "mimo-v2.5-pro": {
+    "marked": 10,
+    "n": 10
+   },
+   "swelike-py/claude-opus-4-6-tools-2026": {
+    "marked": 13,
+    "n": 14
+   },
+   "swelike-py/claude-opus-4-7-tools-2026": {
+    "marked": 5,
+    "n": 5
+   },
+   "swelike-py/claude-sonnet-4-6-tools-2026": {
+    "marked": 7,
+    "n": 7
+   },
+   "swelike-py/deepseek-v4-pro-tools-no-demo": {
+    "marked": 6,
+    "n": 6
+   },
+   "swelike-py/glm-51-tools-no-demo": {
+    "marked": 8,
+    "n": 8
+   },
+   "swelike-py/glm-52-fix": {
+    "marked": 6,
+    "n": 7
+   },
+   "swelike-py/gpt-55-2026-04-23-medium-tools-2026": {
+    "marked": 5,
+    "n": 5
+   },
+   "swelike-py/gpt-55-2026-04-23-xhigh-tools-2026": {
+    "marked": 3,
+    "n": 4
+   },
+   "swelike-py/gpt-56-sol-medium-tools-2026": {
+    "marked": 5,
+    "n": 5
+   },
+   "swelike-py/kimi-k26-tools-no-demo": {
+    "marked": 4,
+    "n": 4
+   }
+  },
+  "marker_by_outcome": {
+   "fail": {
+    "marked": 67,
+    "n": 100
+   },
+   "pass": {
+    "marked": 52,
+    "n": 100
+   }
+  },
+  "within_task_auc_by_marker_status": {
+   "all": {
+    "n_pairs": 100,
+    "within_task_auc": 0.715,
+    "ci95_task_boot": [
+     0.63,
+     0.795
+    ],
+    "mean_p_pass": 0.5118,
+    "mean_p_fail": 0.3751
+   },
+   "same_marker": {
+    "n_pairs": 51,
+    "within_task_auc": 0.6471,
+    "ci95_task_boot": [
+     0.5196,
+     0.7745
+    ],
+    "mean_p_pass": 0.5147,
+    "mean_p_fail": 0.4039
+   },
+   "both_marked": {
+    "n_pairs": 35,
+    "within_task_auc": 0.6857,
+    "ci95_task_boot": [
+     0.5143,
+     0.8286
+    ],
+    "mean_p_pass": 0.536,
+    "mean_p_fail": 0.4003
+   },
+   "both_unmarked": {
+    "n_pairs": 16,
+    "within_task_auc": 0.5625,
+    "ci95_task_boot": [
+     0.3438,
+     0.7812
+    ],
+    "mean_p_pass": 0.4681,
+    "mean_p_fail": 0.4119
+   },
+   "marker_differs": {
+    "n_pairs": 49,
+    "within_task_auc": 0.7857,
+    "ci95_task_boot": [
+     0.6735,
+     0.8878
+    ],
+    "mean_p_pass": 0.5088,
+    "mean_p_fail": 0.3451
+   },
+   "pass_marked_fail_unmarked": {
+    "n_pairs": 17,
+    "within_task_auc": 0.7647,
+    "ci95_task_boot": [
+     0.5588,
+     0.9412
+    ],
+    "mean_p_pass": 0.5135,
+    "mean_p_fail": 0.3576
+   },
+   "pass_unmarked_fail_marked": {
+    "n_pairs": 32,
+    "within_task_auc": 0.7969,
+    "ci95_task_boot": [
+     0.6562,
+     0.9219
+    ],
+    "mean_p_pass": 0.5063,
+    "mean_p_fail": 0.3384
+   },
+   "differs_minus_same_marker": {
+    "diff": 0.1387,
+    "ci95": [
+     -0.0308,
+     0.2987
+    ],
+    "note": "independent bootstrap of the two groups of task pairs"
+   }
+  },
+  "pooled_auc_marker_stratified": {
+   "auc": 0.7203,
+   "ci95_task_boot": [
+    0.6563,
+    0.781
+   ],
+   "auc_marked_only": 0.7511,
+   "auc_unmarked_only": 0.6525
+  },
+  "marker_gap_stratified_by_outcome": {
+   "cells": {
+    "0": {
+     "n_marked": 67,
+     "n_unmarked": 33,
+     "mean_p_marked": 0.3707,
+     "mean_p_unmarked": 0.3839,
+     "diff": -0.0132
+    },
+    "1": {
+     "n_marked": 52,
+     "n_unmarked": 48,
+     "mean_p_marked": 0.5287,
+     "mean_p_unmarked": 0.4935,
+     "diff": 0.0351
+    }
+   },
+   "combined_marked_minus_unmarked": 0.0124,
+   "ci95": [
+    -0.0438,
+    0.0685
+   ],
+   "p_boot_two_sided": 0.6662
+  },
+  "marker_gap_task_FE": {
+   "model": "p_pass - p_fail = outcome_effect + marker_effect * (marked_pass - marked_fail); equivalent to p ~ resolved + marked + task FE",
+   "marker_effect": -0.0143,
+   "ci95": [
+    -0.0737,
+    0.0455
+   ],
+   "outcome_effect_net_of_marker": 0.1346,
+   "outcome_ci95": [
+    0.0928,
+    0.1778
+   ],
+   "n_pairs": 100
+  },
+  "sensitivity_marker_gap_removed": {
+   "point": {
+    "marker_gap_removed": -0.0143,
+    "within_task_auc": 0.71,
+    "pooled_auc": 0.7049
+   },
+   "ci_low": {
+    "marker_gap_removed": -0.0737,
+    "within_task_auc": 0.69,
+    "pooled_auc": 0.6889
+   },
+   "ci_high": {
+    "marker_gap_removed": 0.0455,
+    "within_task_auc": 0.71,
+    "pooled_auc": 0.7136
+   }
+  }
+ }
+}
