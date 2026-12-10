@@ -83,6 +83,11 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      organisations got a lane: 6.4% of PRs pooled, 3.5% for the median organisation, at 1.70 escapes per 1,000. It
      stayed within budget in expectation in 30 of 32 organisations, against 22 for the network lane. The two misses
      were sudden drift that the 7-day guard did not catch.
+   - **Steering that lane with signals known before review did not buy coverage (E11, exploratory).** Splitting each
+     organisation's lane by size, file kind, AI-reviewer silence, deployment record or product lowered coverage in
+     every case. The best signal on dev lost 6.9% on test. Each smaller group is certified on fewer PRs, and the
+     signals are too weak to repay that. Some did make the lane safer at its size (2.1–2.3% of lane PRs failing vs
+     3.0%).
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -887,9 +892,83 @@ Implication:
   (E8 D2).
 - **Two things limit it.**
   - Coverage is about the budget divided by the failure rate. It grows only with a looser budget or with groups of
-    PRs that fail less. E11 tests which signals find such groups.
+    PRs that fail less. E11 found no signal known before review that pays for the split at this budget.
   - Drift needs a faster detector than the 7-day guard. The two organisations over budget in expectation both had
     sudden jumps.
+
+### E11. Can a signal known before review steer the random lane to safer PRs and buy coverage? (exploratory; `signal_lanes.py`; pre-registration `E11_PREREG.md` with Amendment 1; independent check `audits/E11_verify.md`)
+E10's lane is roughly the budget divided by the failure rate. It grows only with a looser budget, or by finding groups
+of PRs that fail less and giving them more of the lane. E11 splits each organisation's eligible PRs into strata by one
+signal that is known before any human feedback. Each stratum gets its own random lane, certified by its own reviewed
+PRs. The budget goes first to the strata with the lowest bounds.
+- **Signals:**
+  - S1: size before feedback (lines changed);
+  - S2: file kind (docs, tests, config or dependencies, other);
+  - S3: AI-reviewer silence before any human feedback (Amendment 1, registered before any result);
+  - S4: deployment record;
+  - S5: product;
+  - S6: size × silence;
+  - S0: E10's lane with no signal.
+- **Protocol:** registered before any code. S3 was the best single signal on dev and was then read on test.
+- **Checked:** an independent re-implementation, written before reading the builder's code, matches every
+  per-organisation value (582 primary-draw values; 3,492 summaries over 50 draws). It builds S3 identically for all
+  332,406 PRs.
+
+| Test, 32 focal organisations, B = 2.5 (median of 50 draws) | Fast-tracked, pooled | Change vs no signal | Escapes per 1,000 PRs | Lane PRs failing | Over budget, realized |
+|---|---|---|---|---|---|
+| S0: no signal (E10) | 6.35% | | 1.70 | 3.0% | 6 |
+| Docs only vs the rest (verifier) | 6.33% | −0.1% | 1.43 | | |
+| S5 product | 6.26% | −1.6% | 1.56 | 2.8% | 6 |
+| S2 file kind | 6.20% | −2.6% | 1.27 | 2.3% | 3 |
+| Random split with S3's shares (verifier) | 6.01% | −5.2% | 1.67 | | |
+| **S3 AI silence (best on dev)** | 5.92% | **−6.9%** | 1.46 | 2.7% | 6 |
+| S1 size | 5.28% | −16.8% | 1.10 | 2.3% | 2 |
+| Random split, 3 equal strata (verifier) | 4.77% | −24.6% | 1.33 | | |
+| S6 size × silence | 4.73% | −25.1% | 0.90 | 2.1% | 2 |
+| S4 deployment record | 3.56% | −43.7% | 1.09 | 3.3% | 3 |
+| Not deployable: "drew human feedback" vs not (verifier) | 10.34% | +63% | 1.42 | | |
+
+- **No signal raised coverage (H1 failed in both periods).** S3 gained 0.1% on dev. On test it lost 6.9% (5–95%:
+  −8.5% to −5.0%). Every other signal lost more. The pre-registered combination, S6, lost 25%, and 20% against the
+  better of its two parts (H3 failed).
+- **Splitting has a price of its own.** Each stratum is certified on its own smaller sample, so its bound is wider.
+  More strata fall under the 50-PR minimum, and the 0.5 cap binds sooner. A random 3-way split loses 24.6% of
+  coverage. S3 does no better than a random split with the same shares.
+- **Some signals find safer PRs, but not enough to pay for the split.**
+  - Under S1, S2 and S6, lane PRs fail 2.1–2.3% against 3.0% with no signal.
+  - Organisations realized over budget fall from 6 to 2–3.
+  - Their budgets go under-spent, at 0.90–1.27 escapes per 1,000 against 2.5. The lanes get safer, not larger.
+- **The low-risk groups exist but are too small to certify.**
+  - On test, docs-only PRs fail 1.5% (8% of PRs), Devin's PRs 1.6% and config-only PRs 2.8%.
+  - Docs-only reaches 50 reviewed PRs in only 18% of organisation-checkpoints.
+  - A docs-only lane ties no signal (−0.1%).
+- **AI silence adds nothing where AI review is common (H4 failed).** In the 7 test organisations where at least 30% of
+  PRs are AI-reviewed, S3 fast-tracked 5.03% against 6.43% with no signal. Its gains elsewhere sit in a few
+  organisations (mlflow +3.2pp, jdx +2.5pp) and are anecdotes.
+- **Every lane stayed certified (H2 held).** Under any signal, at most 1 of 32 focal organisations was significantly
+  over budget. Pooled escapes were 0.90–1.56 per 1,000.
+- **A strong enough signal would pay.** An illustrative split that cannot be deployed, "drew human feedback" vs not,
+  gains 63%. The signals available before review are far weaker than that.
+- **Dev cannot separate the signals.** It has 4 focal organisations, and one with no failures sits at the 0.5 cap.
+  Every design lies within 18.8–19.8%.
+- **The budget dial still works.** With no signal, the lane covers 12.0% at B = 5, 19.0% at B = 10 and 28.6% at
+  B = 25 (12.3 escapes per 1,000). S3 runs 5–9% below it at each budget.
+
+Limits:
+- Exploratory and replay only. Both periods were used before.
+- The signals are cut at each PR's historical first human feedback. On test, 44% of failing focal PRs had a failure
+  report from the PR's own account before that cut. S1–S3 may therefore see commits and AI reviews made after the
+  agent itself reported a problem. The `other` label, which drops the PR's own account, shows the same null (S0
+  10.8%, S3 10.2%, S6 7.7%).
+- Only these signals, at these volumes and B = 2.5, were tested. S4 inherits a small label leak from E6b's prior; it
+  moves S4's coverage by 0.01pp.
+
+Implication:
+- **At a strict budget, an organisation's coverage is set by its failure rate and its budget, not by stratification.**
+  Splitting a lane costs statistical slack, and the signals available before review are too weak to repay it. A
+  product built on certified lanes would sell the budget dial, not a risk score.
+- The same signals make a lane of a given size safer: 2.1–2.3% of lane PRs failing, against 3.0%. They are worth
+  using as a safety margin, not as a source of coverage.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
