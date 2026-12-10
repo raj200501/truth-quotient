@@ -58,14 +58,14 @@ Counts inside the audited holdout only. A PR approved by two accounts counts for
 
 | Approver account | AI reviewer | Audited PRs | Escapes | Per 1,000 | 95% interval |
 |---|---|---|---|---|---|
-| (human approvers, pooled) | n/a | 116 | 3 | 25.9 | 5.4 to 73.7 |
+| (human approvers, pooled) | no | 116 | 3 | 25.9 | 5.4 to 73.7 |
 | (no approval recorded) | n/a | 15 | 0 | 0.0 | 0.0 to 218.0 |
 
 `audit_fail`:
 
 | Approver account | AI reviewer | Audited PRs | Escapes | Per 1,000 | 95% interval |
 |---|---|---|---|---|---|
-| (human approvers, pooled) | n/a | 116 | 9 | 77.6 | 36.1 to 142.2 |
+| (human approvers, pooled) | no | 116 | 9 | 77.6 | 36.1 to 142.2 |
 | (no approval recorded) | n/a | 15 | 0 | 0.0 | 0.0 to 218.0 |
 
 ## Approval ledger
