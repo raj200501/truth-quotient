@@ -30,7 +30,7 @@
 - Status of the 437 rows: 298 OK, 88 OK-EXT, 44 FIXED, 7 UNRESOLVED.
 - Fixes made in place: 48 edits (X01–X48): SYNTHESIS 30, ECONOMICS 6, PITCH_MEMO 6, FINAL_THESIS 5,
   NEXT_EXPERIMENTS 1. Some fixes cover several rows; X47 and X48 are vocabulary fixes.
-- Unresolved: 6 items (U1–U6): one conflict inside the sources (U1, the X1 unit in RESULTS.md and L-E14-3), four
+- Unresolved: 6 items (U1–U6): one conflict inside the sources (U1, the X1 unit in RESULTS.md and L-E14-3; resolved after this check), four
   external facts that cannot be verified from the repository and are labelled in the text (U2–U5), and one
   plan-timing inconsistency between documents (U6). They are quoted at the end.
 
@@ -61,7 +61,7 @@
 | X21 | FINAL §3 rung 3 limits | D5 65% / 79% with no source, trace view unmentioned | adds "(L-D5-6). The trace view's 0.74 was not checked." | L-D5-6; L-IMP-1 |
 | X22 | PITCH, AI review paragraph | "The first result would survive a gap of up to 8.3 points (L-D8-5)" | "By the same post hoc check, the first result would lose p<0.05 only if the text cost runs 8.3 points or more (L-D8-5)" | `harness_cue_verify.md` MAY NOT: no "holds without harness cues"; 8.3 is the p<0.05 tipping point |
 | X23 | PITCH, AI review limits | no D5 harness caveat | adds "in D5, within one harness-text status, the reviewer picked the passing run in 65% of pairs (0.52 to 0.77; L-D5-6)" | L-D5-6 |
-| X24 | PITCH, break-even | "put a shipped defect at about $870 (L-E14-6)" | "about $870, excluding CI-catchable ones (L-E14-6)" | `redteam/vp_eng_buyer.md` line 49 ($870) vs line 41 ($1,550 including CI-catchable) |
+| X24 | PITCH, break-even | "put a shipped defect at about $870 (L-E14-6)" | "about $870, excluding CI-catchable ones (L-E14-6)" | `redteam/vp_eng_buyer.md` line 51 ($870) vs line 43 ($1,550 including CI-catchable) |
 | X25 | PITCH, moat | "No network effect (L-E12-4)" | "No network effect in this data (L-E8-5, L-E12-3, L-E12-4)" | Scope to the evidence; L-E8-5 and L-E12-3 carry the comparison |
 | X26 | PITCH, risks | "criteria apply to engagements beginning on or after 31 Dec 2027" | adds "(early adoption permitted)" | Note 14 |
 | X27 | ECONOMICS summary item 4 | "about $1.70 per agent PR at 6% coverage" | "about $1.74" | $29 × 0.06 = $1.74 (ECONOMICS §4's own arithmetic) |
@@ -166,10 +166,10 @@
 | F73 | 36 tests pass | pytest, 10 Dec 2026: 36 passed | OK | — |
 | F74 | Demo: microsoft, AIDev Oct–Dec 2025, 10%, 131 of 1,368, 9 escapes, 68.7 per 1,000 lane PRs (31.9–126.4) | `mainprise/examples/running_fix_example.md`; Clopper–Pearson recomputed | OK | — |
 | F75 | 85.7% of those PRs had a human approval | 1,173 / 1,368 = 85.7% | OK | — |
-| F76 | Agent spend about $1–1.5M a year at one buyer (role-play) | `redteam/vp_eng_buyer.md` line 106 | OK-EXT | — |
+| F76 | Agent spend about $1–1.5M a year at one buyer (role-play) | `redteam/vp_eng_buyer.md` line 108 | OK-EXT | — |
 | F77 | Wedge B candidate price $15k advisory, $40–60k a year | `candidates/T5_wildcard.md` §10 | OK-EXT | — |
 | F78 | Six organisations (1,000+ agent PRs Q1 2026, 50+ second product): ≥4 points; 54–159 PRs in three; main product 6–33 points less | L-E13-2; RESULTS.md E13 eligibility | OK | — |
-| F79 | D9 audit quote on production and independence | `D9_verify.md` lines 321–322 | OK | — |
+| F79 | D9 audit quote on production and independence | `D9_verify.md` lines 323–324 | OK | — |
 | F80 | Same-vendor review: −2.6 points (95% CI −11.8 to +6.0); blind to gaps under ~10 points | L-E9-7 | OK | — |
 | F81 | A 50/50 quarter detects about a 5-point merge-rate difference | L-E13-4 | OK | — |
 | F82 | Failure-report gaps vanished without operators' own comments | L-E13-3 | OK | — |
@@ -190,7 +190,7 @@
 | F97 | If adopted, AICPA draft from 31 Dec 2027, early adoption permitted | Note 14 | OK-EXT | — |
 | F98 | Dash0 compliance guidance (3 Dec 2026) | Note 14 line 117; note 15 §5 | FIXED | X31 |
 | F99 | Dodge 1943; Robbins 1970; Howard et al. 2021 | Classical references | OK-EXT | — |
-| F100 | GitHub 20–28 engineer-weeks; a buyer about $16k (role-play) | `REDTEAM_SUMMARY.md` attack 7; `vp_eng_buyer.md` line 78 | OK-EXT | — |
+| F100 | GitHub 20–28 engineer-weeks; a buyer about $16k (role-play) | `REDTEAM_SUMMARY.md` attack 7; `vp_eng_buyer.md` line 80 | OK-EXT | — |
 | F101 | Network lane 2.10 vs 2.22 per 1,000 PRs | L-E8-5 | OK | — |
 | F102 | Network drift guard 1.49 vs 1.51; budget-breaking drifts local | L-E12-3, L-E12-4 | OK | — |
 | F103 | No large public organisation ran two independent AI reviewers on 50+ PRs each | L-E14-7 | OK | — |
@@ -200,7 +200,7 @@
 | F107 | SOC 2 audit plus GRC $24–49k | ECONOMICS summary | OK | — |
 | F108 | Skipped review ≈ $50; net ≈ $29 × coverage per agent PR | ECONOMICS §3–4 | OK | — |
 | F109 | Break-even $29 ÷ (0.9 × rate) ≈ $500–1,000; $536 / $990 smoothed (19 organisations); registered $1,809 (13, median zero escapes) | L-E14-6 | OK | — |
-| F110 | Role-played buyer: $870, excluding CI-catchable defects | `vp_eng_buyer.md` lines 41, 49 | OK | — |
+| F110 | Role-played buyer: $870, excluding CI-catchable defects | `vp_eng_buyer.md` lines 43, 51 | OK | — |
 | F111 | 32 of 11,097 owners with 500+ agent PRs in Jan–Mar 2026 | ECONOMICS §1; `randomized_lanes.json` | OK | — |
 | F112 | P1 central $26M (2027) to $98M (2029); P2 $32M to $140M | ECONOMICS §6 | OK | — |
 | F113 | Wedge A check: 625 / 2,500 organisations × $25–60k = $16–38M / $63–150M | ECONOMICS §6; arithmetic | OK | — |
@@ -213,8 +213,8 @@
 | F120 | K1–K4 and K7 dates, thresholds and status | NEXT §3; SYNTHESIS §12 | OK | — |
 | F121 | K5 definition and date (12 Mar 2027) | NEXT §2.7; L-E14-4 | OK | — |
 | F122 | K6 did not fire; K9 fired (0 of 32); K8 E13 did not fire, E12 fired | L-E14-8; L-E14-2; L-E13-1; L-E12-1 (H1–H5 not met) | OK | — |
-| F123 | Customer-question kills, under $250k a year | `REDTEAM_SUMMARY.md` §5 (line 159) | OK-EXT | — |
-| F124 | Security review 6–10 weeks; buyer's limit 3 weeks (role-play) | `vp_eng_buyer.md` lines 80, 104 | OK-EXT | — |
+| F123 | Customer-question kills, under $250k a year | `REDTEAM_SUMMARY.md` §5 (line 161) | OK-EXT | — |
+| F124 | Security review 6–10 weeks; buyer's limit 3 weeks (role-play) | `vp_eng_buyer.md` lines 82, 106 | OK-EXT | — |
 | F125 | Plan: E15 14–21 Dec; X7 when Apr–Nov 2026 data are reachable; X11 and spike 28 Dec–4 Jan; AICPA letter by 15 Jan | NEXT §1.2–1.4; note 14 | OK | — |
 | F126 | Ask: 20 conversations by 18 Jan 2027; five auditor answers by 12 Feb 2027; pilots $10–15k; decision memo 8 Mar 2027 | NEXT §3; SYNTHESIS §11 | OK | — |
 
@@ -262,7 +262,7 @@
 | P38 | Optional fast lane quote; CUSUM alarm; `checks:write`; spike not run; realized escapes never promised | L-E14-11, L-E14-13; NEXT §1.3 | OK | — |
 | P39 | Prototype: no word starting "certif", no rate without units; 36 tests pass; one repository per call | Prototype; pytest 36 passed | OK | — |
 | P40 | Demo: microsoft, Oct–Dec 2025, 10%, 131 of 1,368, 9 escapes, 68.7 (31.9–126.4); 85.7% human-approved | `running_fix_example.md`; recomputed | OK | — |
-| P41 | Agent spend $1–1.5M a year at one buyer (role-play) | `vp_eng_buyer.md` line 106 | OK-EXT | — |
+| P41 | Agent spend $1–1.5M a year at one buyer (role-play) | `vp_eng_buyer.md` line 108 | OK-EXT | — |
 | P42 | Same-vendor softness undetectable under ~10 points | L-E9-7 | OK | — |
 | P43 | Six organisations qualify; three with 54–159 PRs; main product 6–33 points less | L-E13-2 | OK | — |
 | P44 | 50/50 quarter detects ~5 points | L-E13-4 | OK | — |
@@ -276,7 +276,7 @@
 | P52 | Data line about $0.13M a year | ECONOMICS §7 | OK | — |
 | P53 | Pricing $10–15k; $25k; $60k; audit programme ~$95k vs $24–49k | SYNTHESIS §8; ECONOMICS §8 item 5, summary | OK | — |
 | P54 | Break-even ~$500–1,000; $536 ($990 smoothed) over 19; registered $1,809 over 32 rests on 13 with median zero | L-E14-6 | OK | — |
-| P55 | Buyer's $870, excluding CI-catchable ones | `vp_eng_buyer.md` lines 41, 49; L-E14-6 | FIXED | X24 |
+| P55 | Buyer's $870, excluding CI-catchable ones | `vp_eng_buyer.md` lines 43, 51; L-E14-6 | FIXED | X24 |
 | P56 | 32 of 11,097 owners had 500+ agent PRs in Jan–Mar 2026 | ECONOMICS §1; `randomized_lanes.json` | OK | — |
 | P57 | Rough check $16–38M (2027) to $63–150M (2029); ~1,000-fold spread | ECONOMICS §6; FINAL §8 arithmetic | OK | — |
 | P58 | $100M ARR needs wedge B; $20–60M acquisition (role-play) | ECONOMICS §8 item 8; `GP_memo.md` §6 | OK-EXT | — |
@@ -284,7 +284,7 @@
 | P60 | No network effect in this data | L-E8-5, L-E12-3, L-E12-4 | FIXED | X25 |
 | P61 | A quarter not held out cannot be backfilled; record belongs to the buyer | FINAL §7 (design property) | OK | — |
 | P62 | 200-PR check would be the program's first human reference (K5) | L-E14-4; NEXT §2.7 | OK | — |
-| P63 | 6–10 week security review; plan assumes 3 weeks (role-play) | `vp_eng_buyer.md` lines 80, 104 | OK-EXT | — |
+| P63 | 6–10 week security review; plan assumes 3 weeks (role-play) | `vp_eng_buyer.md` lines 82, 106 | OK-EXT | — |
 | P64 | Copilot approvals off by default and not in the API; AICPA if adopted from 31 Dec 2027 (early adoption permitted) | `incumbent_pm.md`; note 14 | FIXED | X26 |
 | P65 | Dash0's guidance | Note 14 line 117 | FIXED | X33 |
 | P66 | K1: under 3 of 20 sign a $10k+ pilot by 23 Feb 2027; wedge-B kill under $250k a year | NEXT §3; `REDTEAM_SUMMARY.md` §5 | OK | — |
@@ -311,7 +311,7 @@
 | N14 | J1: harness text in 119 of 200 D5 and 319 of 457 D8 files; 8.3 / 5 points; D9 1.4–2.1; 6.9; 23 vs 14, p = 0.094 | `harness_cue_verify.md`; L-D8-5, L-D8-6; L-D9-15 | OK | — |
 | N15 | All weak-tier systems swelike-family; 630 of 660 marked | `harness_cue_verify.md` line 251; L-D9-15 | OK | — |
 | N16 | D8's 457 cases, D9's 1,540 cases; 110 python tasks | L-D8-1; L-D9-14 | OK | — |
-| N17 | Wedge B rests on production and independence (D9 audit MAY CLAIM 2) | `D9_verify.md` lines 321–322 | OK | — |
+| N17 | Wedge B rests on production and independence (D9 audit MAY CLAIM 2) | `D9_verify.md` lines 323–324 | OK | — |
 | N18 | J2 data: 6 organisations, 54–159 PRs in three | L-E13-2 | OK | — |
 | N19 | Release-close rule shares the CUSUM's circularity | L-E14-13 | OK | — |
 | N20 | E13: main product 6–33 points less in every owner | L-E13-2 | OK | — |
@@ -319,7 +319,7 @@
 | N22 | Data-line yield about $0.13M a year | ECONOMICS §7 | OK | — |
 | N23 | Closed items: no network lead time (L-E12-2, L-E12-4); stratification null (L-E14-14); 0 of 32 (L-E14-2); no X5 design met the rule (L-E14-8); two independent reviewers 0 of 32 (L-E14-7) | Ledger rows as cited | OK | — |
 | N24 | Qualification: 5,000+ agent PRs a quarter gives about 100 audits | Arithmetic | OK | — |
-| N25 | Security review limit 3 weeks; 6–10 weeks expected (role-play) | `vp_eng_buyer.md` lines 80, 104 | OK-EXT | — |
+| N25 | Security review limit 3 weeks; 6–10 weeks expected (role-play) | `vp_eng_buyer.md` lines 82, 106 | OK-EXT | — |
 | N26 | Pilot $10–15k (SYNTHESIS §8, assumption) | SYNTHESIS §8 | OK | — |
 | N27 | Fetcher limits | `mainprise/README.md`; `github.py` | OK | — |
 | N28 | Designation rule `HMAC-SHA256(seed, key) / 2^256 < share`; probation 50% for the first 50 PRs | `mainprise/README.md` (line 15; probation example) | OK | — |
@@ -337,7 +337,7 @@
 | N40 | Live-lane power: 2.7-point excess at power about 0.8 (statistician seat) | Statistician seat; normal approximation here gives about 0.76 | OK-EXT | — (attributed to the seat) |
 | N41 | Across-pilot kills K1, K5, K4 with dates | FINAL §9 | OK | — |
 | N42 | Receipts 49–50%; claims about 4 in 10 | L-E13-5, L-E13-6 | OK | — |
-| N43 | D9 MAY CLAIM 1–3 quoted whole | `D9_verify.md` lines 318–325; L-D9-1, L-D9-2 | OK | — |
+| N43 | D9 MAY CLAIM 1–3 quoted whole | `D9_verify.md` lines 320–327; L-D9-1, L-D9-2 | OK | — |
 | N44 | D9 caveats, including "most systems were underrated, by 5 to 7.5 points on average" | `D9_verify.md` required caveats 1–11 (caveat 6 prescribes this wording) | OK | — |
 | N45 | Same-vendor review: −2.6 (−11.8 to +6.0); under about 10 points | L-E9-7 | OK | — |
 | N46 | Agent-spend owner at $250k a year or more | `REDTEAM_SUMMARY.md` §5 | OK-EXT | — |
@@ -433,7 +433,7 @@
 | S73 | §7: E9 cannot see gaps under 10 points | L-E9-7 | OK | — |
 | S74 | §7: repository ~1/3, product ~6% | L-E4-1 | OK | — |
 | S75 | §8: $50 (30 min at $100/h); $29 × coverage: $0.87 at 3%, $1.74 at 6% | ECONOMICS §3–4; arithmetic | OK | — |
-| S76 | §8: break-even $500–1,000; $536; $990; $1,809 (13); buyer $1,550 or $870 | L-E14-6; `vp_eng_buyer.md` lines 41, 49 | OK | — |
+| S76 | §8: break-even $500–1,000; $536; $990; $1,809 (13); buyer $1,550 or $870 | L-E14-6; `vp_eng_buyer.md` lines 43, 51 | OK | — |
 | S77 | §8: data line about $0.13M a year | ECONOMICS §7 | OK | — |
 | S78 | §8: pricing; $95k programme | ECONOMICS §8 | OK | — |
 | S79 | §8: $25k fee needs ~3,600 agent PRs a quarter at 6%, 7,200 at 3%; $100k needs 14,400 at 6% | ECONOMICS §8; recomputed ($6,250 ÷ $1.74; ÷ $0.87; $25,000 ÷ $1.74) | OK | — |
@@ -485,7 +485,7 @@ checked here against the landscape notes or the tag, not re-fetched. Internal fi
 | E11 | Summary 4: Google 2.6–3.2 reviewer-hours a week for 4 changes; BLS $135,980; 70% wage share → about $93–100 an hour | Sadowski et al. 2018; BLS OOH, ECEC (verified tags); $135,980 ÷ 2,080 ÷ 0.70 = $93 | OK-EXT | — |
 | E12 | Summary 4: $25k fee needs ~3,600 agent PRs a quarter at 6%, ~2,000 at 11% | $6,250 ÷ $1.74 = 3,592; ÷ $3.19 = 1,959 | OK | — |
 | E13 | Summary 4: $1,840 per 1,000 PRs vs 1.70 escapes → break-even ~$1,100 (~$740 at 2.5) | $1,842 ÷ 1.70 = 1,084; ÷ 2.5 = 737 | OK | — |
-| E14 | Summary 4: per-organisation break-even $500–1,000; $536 (19 of 32); $990 smoothed; buyer seat $870 ($1,550 before) | L-E14-6; `vp_eng_buyer.md` lines 41, 49 | OK | — |
+| E14 | Summary 4: per-organisation break-even $500–1,000; $536 (19 of 32); $990 smoothed; buyer seat $870 ($1,550 before) | L-E14-6; `vp_eng_buyer.md` lines 43, 51 | OK | — |
 | E15 | Summary 5: P1 $26M → $98M; P2 $32M → $140M; low under $4M, high over $1B; ~1,000x | ECONOMICS §6 (cells recomputed) | OK | — |
 | E16 | Summary 5: lab-data line $0.1–0.3M centrally; P2 at cost plus 50% ≈ $50M (2027), $220M (2029) | ECONOMICS §7; $31.5M × 1.575; $140M × 1.575 | OK | — |
 | E17 | Reading: venture scale needs budgets of 5–10 (label units) and 15,000–17,000 agent PRs a quarter | ECONOMICS §8 item 8 | OK | — |
@@ -579,14 +579,14 @@ checked here against the landscape notes or the tag, not re-fetched. Internal fi
 | C20 | Bound beaten by realized escapes | — | — | about one time in nine | about 11% | — | OK (10.8%) |
 | C21 | 200-PR label check timing vs K5 date | Feb; K5 12 Mar 2027 | — | Day 30 start, Day 60 result; K5 12 Mar 2027 | 8 Feb check, 15 Feb result | — | UNRESOLVED (U6) |
 
-## Source-level discrepancy (not edited)
+## Source-level discrepancy (resolved after this check)
 
 RESULTS.md (line 115 and the X1 table at line 1531) and ledger row L-E14-3 describe the X1 escapes as "per 1,000 lane
 PRs with human feedback". The pre-registration defines them as "Escapes per 1,000 of all PRs, L × (1 − pi) × f_L ×
 1,000" (`E14_PREREG.md` X1, line 30), and the audit says "f_L is counted per lane PR with feedback, the pre-registered
 unit" (`E14_verify_a.md` line 56). The arithmetic agrees with the pre-registration: 0.2 × 0.9 × 54–89 per 1,000 lane
 PRs with feedback = 10–16 per 1,000 agent PRs, and 0.2 × 0.9 × 22–46 = 4–8. The five documents follow the
-pre-registration and the audit. RESULTS.md and L-E14-3 should be reworded by their owners (U1).
+pre-registration and the audit. RESULTS.md and L-E14-3 have since been reworded to the pre-registered unit (U1, resolved).
 
 ## Vocabulary checks (after all fixes)
 
@@ -611,8 +611,8 @@ pre-registration and the audit. RESULTS.md and L-E14-3 should be reworded by the
 - **U1. X1 unit in the sources.** RESULTS.md line 115: "At that size the stand-ins' median escapes were 10–16 per
   1,000 lane PRs with human feedback (4–8 per ...". L-E14-3 may-say: "stand-in approval lanes of 20% of PRs ran at
   10–16 escapes per 1,000 lane PRs with feedback". The pre-registration and the audit give the denominator as all of
-  the organisation's agent PRs (section above). The five documents use the pre-registered unit; RESULTS.md and the
-  ledger were not edited.
+  the organisation's agent PRs (section above). The five documents use the pre-registered unit; RESULTS.md (the X1 table in E14)
+  and the ledger have since been reworded to it, so U1 is resolved.
 - **U2. Vercel figures.** The Vercel post returns 404 (note 15). Quotes: FINAL §2 "Vercel reported 58% in its largest
   monorepo, in a post that now returns 404"; PITCH "Vercel 58% in its largest monorepo (that post now returns 404)";
   SYNTHESIS §6 "Vercel's reviewed low-risk control: 2 of 513 reverted (search summary; randomness unverified)";

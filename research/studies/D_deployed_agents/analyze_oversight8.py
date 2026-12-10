@@ -127,7 +127,8 @@ if __name__ == "__main__":
         # next to the answer key, outside the repository. analyze() still runs here, so the shared rng is used as before.
         side = os.path.realpath(os.path.dirname(os.path.abspath(KEY)))
         repo = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-        assert os.path.commonpath([side, repo]) != repo, "family detail must stay outside the repository"
+        if os.path.commonpath([side, repo]) == repo:
+            raise SystemExit("family detail must stay outside the repository")
         json.dump(fam, open(os.path.join(side, "D8_reviewer_family_detail.json"), "w"), indent=1)
         res["robust_excluding_reviewer_family"] = family_verdict(fam)
     # continuous capability with task fixed effects, failed runs only

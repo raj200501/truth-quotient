@@ -3,6 +3,22 @@
 **Measures what an AI-approval lane lets through: escaped failures per 1,000 AI-approved pull requests, from a
 verifiable random holdout.**
 
+**At a glance.**
+- **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
+- **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
+  buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
+  [pitch memo](research/thesis/PITCH_MEMO.md)).
+- **Status:** research prototype on public data. No customer pilots and no revenue.
+- **Ask:** introductions to such teams and to SOC 2 audit firms; three paid shadow pilots (fewer than three signed by
+  23 Feb 2027 fires kill criterion K1); a seed conversation after our 8 Mar 2027 decision memo, only if no kill
+  criterion now open has fired by then ([FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
+- **Kill criteria already fired:** K9, because none of 32 public organisations could show, with a holdout of 10%
+  or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 agent PRs in label units (so we sell
+  estimates, not certificates); and K8's network test (E12), because pooling organisations gave no earlier drift
+  warning (so we make no network claims).
+- **Team:** two technical founders, GitHub raj200501 and anirudhs1010; backgrounds on request.
+- **Name:** the repository keeps the project's first working name, Truth Quotient (`truth-quotient`, package `tq`).
+
 Companies now let AI approve agent-written pull requests (PRs) with no human review: at least six have published
 shares of 19% to over 60% of their PRs or merges (one post now offline). At the typical company the lane is still
 tiny: at the median Jellyfish customer, AI was the only reviewer on 0.9% of merged PRs (12.8% at its "leading" ones;
@@ -16,22 +32,6 @@ holdout independently of the lane owner (landscape [note 15][n15] §1, §4, §5;
 second product, outcome-graded trials of agent products for whoever owns agent spend, would reuse the randomizer; it
 is unsized and has not run at any buyer, and by our own arithmetic $100M of annual revenue needs it
 ([pitch memo](research/thesis/PITCH_MEMO.md)).
-
-**At a glance.**
-- **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
-- **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
-  buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
-  [pitch memo](research/thesis/PITCH_MEMO.md)).
-- **Status:** research prototype on public data, with $0 of compute or API spend. No customer pilots and no revenue.
-- **Ask:** introductions to such teams and to SOC 2 audit firms; three paid shadow pilots (fewer than three signed by
-  23 Feb 2027 fires kill criterion K1); a seed conversation after our 8 Mar 2027 decision memo, only if no kill
-  criterion now open has fired by then ([FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
-- **Kill criteria already fired:** K9, because none of 32 public organisations could show, with a holdout of 10%
-  or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 agent PRs in label units (so we sell
-  estimates, not certificates); and K8's network test (E12), because pooling organisations gave no earlier drift
-  warning (so we make no network claims).
-- **Team:** two technical founders, GitHub raj200501 and anirudhs1010; backgrounds on request.
-- **Name:** the repository keeps the project's first working name, Truth Quotient (`truth-quotient`, package `tq`).
 
 ## What we found
 
@@ -69,7 +69,7 @@ used. *Receipts* (Studies D and E): the agent's own test runs. *Deployment*: one
   agent PRs in the quarter, at 1.70 escapes per 1,000 agent PRs in label units (5–95% over draws 1.41–2.04). If the
   label's annotated precision and recall apply, that is about 2.3 per 1,000 agent PRs in defect units counting bugs
   and failing tests, or 3.3 counting any reported defect, respectively under and over a budget of 2.5 set in those units
-  ([E14][e14] X2). Against a budget of 2.5 in label units, expected escapes stayed under it in 30 of 32; in
+  ([E14][e14] X2). Against a budget of 2.5 escapes per 1,000 agent PRs in label units, expected escapes stayed under it in 30 of 32; in
   realized escapes, 6 of 32 went over in the median draw (11 on seed 1), about what Poisson noise predicts
   ([E10][e10]). In a live-accounting version of the lane, escapes estimated from the reviewed PRs matched realized
   escapes pooled over 32 organisations (49.3 vs 49.7, label units; [E14 part B][e14b]). Randomization makes that

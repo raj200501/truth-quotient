@@ -6,7 +6,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 **Scope.** Public investor writing, talks, requests for startups (RFS), annual reports and round announcements on: RL environments, evals and benchmarks, human data, AI safety and security, AI trust/verification/reliability, production traces and continual learning, AI insurance/assurance, and "picks and shovels" for frontier labs. The goal is to pressure-test the **say-do gap** hypothesis for a Truth Quotient (TQ) company against what investors say and what their portfolios already do.
 
 **Method and limits.**
-- Live web search was used until the session's shared web-search budget ran out partway through. After that I only fetched primary pages directly (firm blogs, company announcements, report sites). I did not use search-engine workarounds.
+- Live web search was used until a shared web-search budget ran out partway through. After that I only fetched primary pages directly (firm blogs, company announcements, report sites). I did not use search-engine workarounds.
 - Every quote below has a URL. Items marked **UNVERIFIED** could not be confirmed from a primary or reputable source in this session.
 - A few M&A and round facts are cross-referenced from sibling files `02-evals-benchmarks.md` and `04-safety-security-assessors-regulation.md`. They are marked "(per sibling file)" with that file's URL. I did not re-verify them.
 - Coverage is thin for firms that publish little: Thrive, Benchmark, Founders Fund, Kleiner Perkins, Redpoint, Work-Bench and Unusual. "No public thesis found" does not mean the firm has no thesis.

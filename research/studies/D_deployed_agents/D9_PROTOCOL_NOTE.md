@@ -51,14 +51,15 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   and may-not-claim lists govern every D9 statement in the repository.
 - Later on 2026-12-10, after every run above (release hygiene, no output change): only the default paths in
   `judge_ranking.py` (`KEY`, `SCRATCH`) and `make_judge_cases.py` (`KEY`) were changed to the repository's usual
-  `$TQ_SCRATCH` default. Nothing else in either file changed and no result was regenerated. The md5 of `judge_ranking.py` recorded above and
-  in `results/judge_ranking.json` (`3be29ee7…`) is of the file as run, at commit 8312f07; the commit history shows
-  the change. For the public release the as-run md5 of `make_judge_cases.py`, whose only change was that default path,
-  was withheld from `results/judge_ranking.json`, as were those of three other scripts changed the same way
-  (`results/grader_ranking.json`, and E's `results/redteam_checks.json`). A rerun needs `JUDGE9_KEY` set,
+  `$TQ_SCRATCH` default. Nothing else in either file changed at that step, and no result was regenerated. The md5 of
+  `judge_ranking.py` recorded above and in `results/judge_ranking.json` (`3be29ee7…`) is of the file as run, before the
+  changes described in this entry. For the public release the as-run md5 of `make_judge_cases.py`, whose only change
+  was that default path, was withheld from `results/judge_ranking.json`, as were those of three other scripts changed
+  the same way (`grader_ranking.py` and `analyze_oversight.py` in `results/grader_ranking.json`, and E's
+  `validate_annotations.py` in `results/redteam_checks.json`). A rerun needs `JUDGE9_KEY` set,
   as before. Then, for the public release (no result recomputed): item 5's whole-point values (H1 without the family,
   with its interval, and the family-minus-others calibration gap) were removed from `results/judge_ranking.json`,
   because together with the per-system tables they could identify the family. `judge_ranking.py` now writes only
   the verdict, and its item-5 note says so, in the script and in the result file; its check that the detail file
-  stays outside the repository now compares resolved paths. The verdict (H1 fails without the
+  stays outside the repository now compares resolved paths and stops the run (it was an assert). The verdict (H1 fails without the
   family) is unchanged; the values stay in the detail file outside the repository.

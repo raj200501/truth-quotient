@@ -11,7 +11,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 
 - **arXiv items.** Each arXiv ID below was checked against its arXiv abstract page in this session (title, v1 date, latest revision where relevant). Dates are v1 submission dates unless noted.
 - **Blogs, system cards, datasets.** These were fetched from primary URLs in-session: lab blogs, system-card PDFs, the OpenAI Deployment Safety Hub, the Hugging Face dataset API, and arXiv HTML full texts for specific numbers.
-- **Search budget ran out early.** The shared web-search budget was used up early in the session. After that, 2026 work was found by reading primary-source indexes instead of searching: the Anthropic Alignment blog, the OpenAI Safety & Alignment blog and Deployment Safety Hub, the Anthropic system-card index, METR's research index, Transluce's Docent blog and Cursor's research blog. I also followed reference lists in 2026 papers, a MIRI synthesis from Sep 2026, and SWE-chat v2 from Oct 2026.
+- **Search budget ran out early.** The shared web-search budget was used up early on. After that, 2026 work was found by reading primary-source indexes instead of searching: the Anthropic Alignment blog, the OpenAI Safety & Alignment blog and Deployment Safety Hub, the Anthropic system-card index, METR's research index, Transluce's Docent blog and Cursor's research blog. I also followed reference lists in 2026 papers, a MIRI synthesis from Sep 2026, and SWE-chat v2 from Oct 2026.
   - **Consequence:** any statement that "nobody has done X" means *not found in a broad primary-source sweep*. It is not proof of absence. Each one is flagged.
 - **Status tags:**
   - **[V]** verified from the primary source in this session.

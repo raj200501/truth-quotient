@@ -489,7 +489,7 @@ Labs and evaluators
 
 ## Fact check (2026-12-09)
 
-Each claim below was checked by fetching its primary source on 2026-12-09. The session's web-search budget was used up, so absence claims could not be re-tested by search.
+Each claim below was checked by fetching its primary source on 2026-12-09. The shared web-search budget was used up, so absence claims could not be re-tested by search.
 
 ### The eight decision-relevant claims
 

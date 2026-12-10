@@ -27,7 +27,7 @@ Measuring a lane without bias needs randomization: the approver picks its lane, 
 replays of one public quarter (exploratory), stand-in lanes that skipped review on 20% of agent PRs let through 10–16
 escapes per 1,000 of the organisation's agent PRs, above strict budgets of 2.5–5 (L-E14-3). Here an escape is a failure
 reported in a review comment (label units), and the failure rate is taken among lane PRs with human feedback, as
-registered; with the failure rate taken over all lane PRs, the lanes run at 4–8 per 1,000 agent PRs, and one
+registered; with the failure rate taken over all lane PRs, the lanes let through 4–8 escapes per 1,000 agent PRs, and one
 stand-in, at 4.0, is then under 5. The top of each range is a random
 lane kept for reference; the others rank PRs by signals known before review and are not any vendor's approver.
 

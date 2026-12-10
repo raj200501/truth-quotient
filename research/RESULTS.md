@@ -1,8 +1,10 @@
 # Results: what evidence about AI coding agents' work is worth (living document)
 
-Everything here uses public data and CPU only, with $0 of compute or API spend. Every number traces to code under
+Everything here uses public data, and the analysis code runs on CPU. Every number traces to code under
 `research/studies/`. Nothing here is interim: every result reported is final for its run. E15 is pre-registered and
-has not been run. Study F asks the same questions of customer-service agents, for comparison.
+has not been run. Study F asks the same questions of customer-service agents, for comparison. In this document,
+"certify" and "certified" name a replay controller's statistical bound test, not a claim about any real lane; since
+kill criterion K9 fired, Mainprise reports estimates with intervals, never certificates.
 
 ## The short version
 1. **On fresh 2026 benchmark tasks, a coding agent's "done" carried no signal about whether the work was right.**
@@ -1356,7 +1358,7 @@ PRs. The budget goes first to the strata with the lowest bounds.
 - **AI silence adds nothing where AI review is common (H4 failed).** In the 7 test organisations where at least 30% of
   PRs are AI-reviewed, S3 fast-tracked 5.03% against 6.43% with no signal. Its gains elsewhere sit in a few
   organisations (mlflow +3.2pp, jdx +2.5pp) and are anecdotes.
-- **Every lane stayed certified (H2 held).** Under any signal, at most 1 of 32 focal organisations was significantly
+- **Every lane kept passing its bound test (H2 held).** Under any signal, at most 1 of 32 focal organisations was significantly
   over budget. Pooled escapes were 0.90–1.56 per 1,000.
 - **A strong enough signal would pay.** An illustrative split that cannot be deployed, "drew human feedback" vs not,
   gains 63%. The signals available before review are far weaker than that.
@@ -1377,7 +1379,7 @@ Limits:
 Implication:
 - **At a strict budget, an organisation's coverage is set by its failure rate and its budget, not by stratification.**
   Splitting a lane costs statistical slack, and the signals available before review are too weak to repay it. A
-  product built on certified lanes would sell the budget dial, not a risk score.
+  product built on such lanes would sell the budget dial, not a risk score.
 - The same signals make a lane of a given size safer: 2.1–2.3% of lane PRs failing, against 3.0%. They are worth
   using as a safety margin, not as a source of coverage.
 
@@ -1809,8 +1811,8 @@ it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
        on probation (E6b, replay).
      - A live system can keep an unbiased running estimate of escapes (pooled, in label units) and an always-valid
        bound on the lane's failure rate per cohort. The bound covers expected escapes, not realized ones, and a plain
-       smaller lane did about as well (E14 part B, exploratory). What can be sold is an expected escape budget, not a
-       certified one.
+       smaller lane did about as well (E14 part B, exploratory). What can be sold is an estimate of escapes with an
+       interval, not a certificate.
 3. **Outcome rates are environmental, and they drift (E4).**
    - About a third of failure-report variance belongs to the repository and little to the product.
    - A repository's record is useful within a handful of PRs. An org's record gives its new repositories a merge prior

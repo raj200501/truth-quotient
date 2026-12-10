@@ -68,7 +68,8 @@ settings and grades each arm by outcomes, such as merged with no follow-up fix. 
   randomly assigned, so these are not causal agent effects (L-E13-2).
 - Agents' self-reports cannot rank them. In bake-offs of 25–100 fresh tasks, picking the better of two systems by
   their own test receipts was wrong about half the time, even 10 points apart; hidden tests were wrong 15–19% of the
-  time (L-E13-5). Completion claims were wrong about 4 times in 10 (L-E13-6).
+  time (L-E13-5). Picking by completion claims was wrong about 4 times in 10, against 2–3 in 10 for hidden tests on the
+  same pairs (L-E13-6).
 - A blind AI judge is not the gap. Under the pre-registered rule, a blind frontier AI judge ranked 14 Study D systems
   about as well as hidden tests: at 50 tasks per bake-off it picked the worse system in 23.5% of non-tie pairs,
   against 13.4% for hidden tests on the same runs. The 10.1-point excess is not distinguishable from zero
@@ -192,7 +193,7 @@ All E rows are exploratory replay on public repositories. The test quarter was u
 | 18 | At 20% of PRs, no large organisation (0 of 32) could hold a stand-in AI-approval lane under 5 escapes per 1,000 of its agent PRs with a holdout of 10% or less. Such lanes let through 10–16 escapes per 1,000 of the organisation's agent PRs, with the lane's failure rate taken among its PRs with human feedback (the registered unit), or 4–8 with it taken over all lane PRs; a strict budget would shrink them, often below 5% of PRs. | L-E14-2, L-E14-3 (unit as in `E14_PREREG.md` X1) | Stand-ins ranked by signals known before review, not real approvers; no approver escape rate follows. |
 | 19 | A live system can compute an unbiased running estimate of escapes (49.3 estimated vs 49.7 realized, pooled) and an always-valid bound on the lane's failure rate. Daily accounting with that bound brought both drift cases within budget in expectation, at 2.58% coverage for the median organisation against 3.49%; a plain 26% shrink of the lane did about as well. A CUSUM alarm tuned on dev cut escapes to 0.45 per 1,000, keeping 91% of the lane on dev and 56% on test. | L-E14-10, L-E14-12, L-E14-13 | The drift cases were known before the CUSUM was designed, so its test is circular. Realized escapes beat the bound in about 11% of organisation-draws. |
 | 20 | Other organisations' recent failures on the same agent product did not predict an organisation's next failures; its own did. A network guard cut escapes only as much as shrinking every lane by the same amount (1.49 vs 1.51 per 1,000). Checking each organisation's own 3-day failures daily cut escapes from 1.70 to 1.59 per 1,000. | L-E12-2, L-E12-3, L-E12-5 | Public PR data; a small network effect cannot be excluded |
-| 21 | In bake-offs of 25–100 fresh tasks, picking the better of two systems by their own test receipts was wrong about half the time, even 10 points apart; hidden tests were wrong 15–19% of the time. Completion claims were wrong about 4 times in 10, against about 2 in 10 for hidden tests, and bigger bake-offs did not help. | L-E13-5, L-E13-6 | Benchmark; E13 tested no AI grader |
+| 21 | In bake-offs of 25–100 fresh tasks, picking the better of two systems by their own test receipts was wrong about half the time, even 10 points apart; hidden tests were wrong 15–19% of the time. Picking by completion claims was wrong about 4 times in 10, against 2–3 in 10 for hidden tests on the same pairs, and bigger bake-offs did not help. | L-E13-5, L-E13-6 | Benchmark; E13 tested no AI grader |
 | 22 | In all six public organisations that run two agent products at scale, the products' merge rates differed by at least 4 points inside the same repositories. At their volumes a quarter-long 50/50 trial detects about a 5-point difference. | L-E13-2, L-E13-4 | Observational: not causal agent effects. Failure-report gaps (2 of 6) were operators' own comments (L-E13-3). |
 | 23 | Under the pre-registered rule, a blind frontier AI judge ranked 14 coding-agent systems about as well as hidden tests: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests. The 10.1-point excess is not distinguishable from zero (task-bootstrap 95% CI −3.0 to +21.1 points). It beat the agents' own receipts (48.9% wrong; +25.4 points, 95% CI +4.0 to +40.9), but resampling systems gives −4.2 to +46.2, so this depends on the systems compared. | L-D9-1, L-D9-2 | The test could not separate the judge from hidden tests; it did not show them equal. Not blind to harness class; two review rounds about 2 points apart; 388 cases broke the batch rule. 14 systems, 110 benchmark tasks, one reviewer family, one prompt. |
 | 24 | None of the 32 large public organisations ran two independent AI reviewers at scale, and only one low-risk group of PRs reached 800 in a quarter. | L-E14-7 | Public data only |
@@ -402,7 +403,7 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
 | 1 Feb | Pilot 1 signed and installed; backfill and approval ledger delivered. |
 | 8 Feb | 200-PR blind label check starts at pilot 1, on backfilled PRs, with recall. Answers from 5 auditors. |
 | 15 Feb | Pilot 2 installed. |
-| 22 Feb | Pilot-signing deadline (23 Feb). Pilot 3 if available. |
+| 22 Feb | Pilot-signing deadline (23 Feb): pilot 3 signed, or K1 fires. |
 | 1 Mar | Pilot 1 day-30 shadow report. Running Fix v1. Pilot 1 label result (K5). |
 | 8 Mar | Decision memo against every kill criterion. Deck with pilot data. Seed conversations begin. |
 

@@ -6,7 +6,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 *Prepared 2026-12-09 for the Truth Quotient (TQ) effort. Scope: Mercor, Surge AI, Scale AI (incl. Outlier and the Meta aftermath), Handshake AI, micro1, Snorkel, Labelbox/Alignerr, Turing, Invisible, Toloka, Prolific, Deccan AI, Datacurve, Sepal AI, and 2025–26 newcomers and M&A.*
 
 **Method and confidence.**
-- I did live web research on 2026-12-09. The session-wide web-search budget ran out after about 40 searches. After that I could only fetch specific primary or already-surfaced pages, so some items rest on secondary aggregators and are marked as such.
+- I did live web research on 2026-12-09. A shared web-search budget ran out after about 40 searches. After that I could only fetch specific primary or already-surfaced pages, so some items rest on secondary aggregators and are marked as such.
 - Every factual claim has a link. **UNVERIFIED** means I could only see the claim in a search-result summary, an aggregator, or my own recollection, and could not confirm it on a primary or reputable secondary page.
 - **Read revenue carefully.** Most figures in this sector are *gross* run-rates that include contractor pass-through, and 60–70% of gross is typically paid out to experts ([Dealroom, Jul 2026](https://dealroom.co/news/137121-mercor-doubles-to-2b-gross-revenue-run-rate-as-ai-labs-buy-expert-data/)). Never compare them 1:1 with software ARR.
 

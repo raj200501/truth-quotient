@@ -24,7 +24,7 @@
 - **Independent sampling:** a party other than the gate vendor and the code's author randomly selects approved PRs and verifies them.
 - **Certified autonomy limit:** a statement such as "this lane may merge without humans while its escape rate stays under X% at confidence Y, re-tested every Z days."
 
-**Fetch limitation.** Vercel's blog post returned HTTP 404 to both our fetcher and curl on 2026-12-09. Its figures below come from the search engine's copy of [the page](https://vercel.com/blog/58-percent-of-prs-in-our-largest-monorepo-merge-without-human-review) (6 Apr 2026). We recomputed the Wilson bound ourselves (0/671 gives 0.57%), and it matches. **[unverified: the fact check found the same 404, with and without a trailing slash, and the post is missing from vercel.com's sitemap (fetched 2026-12-09). The search-engine copy could not be re-read because the session's web-search budget was used up. Treat every Vercel figure as unconfirmed until a live or archived copy is found. A removed post may mean a changed URL or a retraction]**
+**Fetch limitation.** Vercel's blog post returned HTTP 404 to both our fetcher and curl on 2026-12-09. Its figures below come from the search engine's copy of [the page](https://vercel.com/blog/58-percent-of-prs-in-our-largest-monorepo-merge-without-human-review) (6 Apr 2026). We recomputed the Wilson bound ourselves (0/671 gives 0.57%), and it matches. **[unverified: the fact check found the same 404, with and without a trailing slash, and the post is missing from vercel.com's sitemap (fetched 2026-12-09). The search-engine copy could not be re-read because the shared web-search budget was used up. Treat every Vercel figure as unconfirmed until a live or archived copy is found. A removed post may mean a changed URL or a retraction]**
 
 ## 2. Gates that approve or merge agent PRs
 
@@ -255,7 +255,7 @@ All accessed 2026-12-09. The date given is the source's publication date where o
 
 ## Fact check (2026-12-09)
 
-**Method.** Each source page was fetched again on 2026-12-09. Exact wording was checked with curl where it mattered, and the LeadDev PDF was converted to text locally. Web search was not used: the session's search budget was already used up at the first query. So no replacement sources could be found by search, and the Vercel post could not be checked against a search-engine copy. The text is marked **[verified]**, **[corrected: ...]** or **[unverified: ...]**. Inferences (summary item 10, §7 responses, §9) were checked only where they rest on a corrected fact.
+**Method.** Each source page was fetched again on 2026-12-09. Exact wording was checked with curl where it mattered, and the LeadDev PDF was converted to text locally. Web search was not used: the shared search budget was already used up at the first query. So no replacement sources could be found by search, and the Vercel post could not be checked against a search-engine copy. The text is marked **[verified]**, **[corrected: ...]** or **[unverified: ...]**. Inferences (summary item 10, §7 responses, §9) were checked only where they rest on a corrected fact.
 
 **The eight assigned claims**
 

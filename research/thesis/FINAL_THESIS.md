@@ -67,7 +67,8 @@ is a buyer's production.)
 **2. Receipts.** In bake-offs of 25–100 fresh tasks, picking the better of two systems by their own test receipts was
 wrong in 49–50% of comparisons (49% at 50 tasks even when the two were at least 10 points apart, against 11% for hidden
 tests); hidden tests were wrong in 15–19% (L-E13-5; E13 was pre-registered on data used before, so it is
-exploratory). Completion claims were wrong about 4 times in 10 (L-E13-6). Limit: benchmark tasks, not a buyer's
+exploratory). Picking by completion claims was wrong about 4 times in 10, against 2–3 in 10 for hidden tests on the
+same pairs (L-E13-6). Limit: benchmark tasks, not a buyer's
 repositories.
 
 **3. AI review.**

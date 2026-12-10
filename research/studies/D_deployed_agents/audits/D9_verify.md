@@ -2,7 +2,7 @@
 
 Date: 2026-12-10. This file combines two independent checks of D9: a re-implementation and a validity audit. Where
 they differ, the point was settled with code. This file does not name the reviewer's model family. For the public release, item 5's values were removed from
-it, as from the result file (`../D9_PROTOCOL_NOTE.md`, last entry).
+it, as from the result file (`../D9_PROTOCOL_NOTE.md`, last entry), and calibration item 3 and MAY CLAIM 11 were reworded to RESULTS.md's wording.
 
 **Inputs.** These md5s all match the ones recorded in `results/judge_ranking.json`: the pre-registration (`1f4facc6…`),
 `judge_ranking.py` (`3be29ee7…`), the answer key (`16bb1dd2…`, kept outside the repository), `batches.json`, the 62
@@ -206,7 +206,9 @@ No disagreement is left unresolved.
    - As reviewed, every system's mean `p_resolved` is below its truth, by 0.5 to 13.7 points (mean 6.4).
    - System means track truth with Spearman 0.63 (p = 0.016).
    - The gap grows more negative as truth rises (Spearman −0.84, p = 0.0002), so the main labels it "shrinks with
-     truth". So this check cannot show D8's "fooled more by stronger agents" pattern at the system level.
+     truth". A judge that separates passing from failing runs imperfectly underrates stronger systems more even if it
+     treats every system alike, so this check cannot show D8's "fooled more by stronger agents" pattern either way at
+     the system level (reworded for the public release, as MAY CLAIM 11).
    - Noise in truth biases that correlation negative. The effort-sweep truths rest on one held-out run per task
      (standard error about 5 points).
    - The level depends on the review round (validity problem 3).
@@ -459,5 +461,6 @@ The builder's run is `research/studies/D_deployed_agents/judge_ranking.py --fina
 `JUDGE9_KEY` set regenerates it deterministically, together with the same case files and batches.
 
 Added on 2026-12-10, after this check: the default key and dry-run paths in `judge_ranking.py` and
-`make_judge_cases.py` were later changed to the repository's `$TQ_SCRATCH` default, and nothing else. The md5s above
-are of the files as run (commit 8312f07); see the last entry of `../D9_PROTOCOL_NOTE.md`.
+`make_judge_cases.py` were later changed to the repository's `$TQ_SCRATCH` default, and `judge_ranking.py` was changed
+again for the public release (item 5 verdict only; resolved-path guard). The md5s above are of the files as run; see the
+last entry of `../D9_PROTOCOL_NOTE.md`.

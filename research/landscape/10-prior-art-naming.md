@@ -424,7 +424,7 @@ Scores are my judgment (1 = poor, 5 = strong). Conflict evidence is cited. No tr
 
 Short form: **"The independent say-do score for AI agents."**
 
-**Follow-ups not done this session** (search budget exhausted):
+**Follow-ups not done** (shared search budget used up):
 1. A full USPTO knockout search for TRUTH QUOTIENT, TQ, CANDOR and the coined candidates, in classes 9 and 42.
 2. A check on whether Truth Quotient LLC is still active, using Maryland SDAT records.
 3. A product-level check of Invariant Labs (Snyk), Atla, Haize Labs, Braintrust, Arize, LangSmith, Datadog LLM Observability, AgentOps and Okahu for "claimed vs executed" features.
