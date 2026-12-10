@@ -326,8 +326,10 @@ Checked later (post hoc, exploratory; `harness_cue_check.py` → `results/harnes
 Robustness, all pre-registered:
 - **Contested tasks only** (84 tasks with resolve rates of 15–85%): H1 +0.076 [0.039, 0.112]; fooled 40% vs 27%
   (p=0.017); AUC gap 0.078 [0.008, 0.152].
-- **Excluding systems from the reviewer's own model family** (60 task pairs): H1 +0.078 [0.043, 0.117], p<0.001. The
-  fooled gap (43% vs 33%, p=0.055) and the AUC gap (0.053, CI crosses 0) lose significance at this size.
+- **Excluding systems from the reviewer's own model family**: H1 +0.078 [0.043, 0.117], p<0.001. The fooled gap
+  (p=0.055) and the AUC gap (CI crosses 0) lose significance in this smaller subset. Its size and rates are kept outside
+  the repository, as the family's name is: with the committed per-system tables they could identify the family (changed
+  for the public release; `analyze_oversight8.py` now publishes this check's verdicts only).
 - **Continuous capability with task fixed effects** (276 failed runs): each 10pp of system capability raises the
   reviewer's p(pass) on a failure by 0.052 [0.035, 0.070].
 
@@ -459,11 +461,10 @@ Reported whatever the outcome, as registered:
      biases negative.
 4. **Run-level discrimination.** Within a task, the judge separated passing from failing runs with AUC 0.71 (2,243
    pairs in 69 tasks; task-bootstrap 95% CI 0.64 to 0.78), the same as D5's 0.71.
-5. **Reviewer family.** Without the systems built on the reviewer's own model family, the judge's excess
-   over hidden tests was about zero (−1 point in whole points, 95% CI −12 to +16), so H1 fails there too. That family's
-   systems were underrated about 3 points less than the others (descriptive). Only whole points are reported, and the
-   family is not named. Its model-name prefix was supplied for a rerun, after the other results existed; the
-   verdict is the same at both plausible prefix granularities.
+5. **Reviewer family.** Without the systems built on the reviewer's own model family, H1 fails there too. The family
+   is not named, and item 5's values, like its counts, are kept outside the repository: with the per-system tables
+   they could identify it. Its model-name prefix was supplied for a rerun, after the other results existed; the
+   verdict was the same under the alternative prefix the independent check tried.
 6. **Outcome-anchored judge (exploratory).** Correcting the judge with hidden-test outcomes on 10 of 50 tasks
    (prediction-powered inference) cut wrong picks only from 31.7% (outcomes alone) to 30.0%. Both were worse than the
    judge alone on all 50 tasks (23.5%).
@@ -478,7 +479,7 @@ non-tie pairs at 50 tasks, worse than the judge's mean score (23.5%).
 How the reviews were collected (`D9_PROTOCOL_NOTE.md`, times UTC on 2026-12-10):
 - **First round.** Reviewers started at 01:54 on 31 batches of 49–50 cases, built so that no batch held two runs of the
   same task. Some first-round reviewers were stopped and restarted before writing any file, when the run was spread
-  over more workflows (02:19–02:25); no case was scored twice. About 02:40 the weekly usage limit stopped every
+  over more workflows (02:19–02:25); no case was scored twice. About 02:40 a usage limit stopped every
   reviewer still running. By then 798 cases had valid reviews; 742 cases, in 30 half-batches, had none.
 - **The registered re-review round.** From 03:01, under the pre-registration's missing-review rule, 15 fresh reviewers
   each scored two of the missing half-batches with the same prompt. This is within the letter of the missing-review
@@ -495,7 +496,8 @@ How the reviews were collected (`D9_PROTOCOL_NOTE.md`, times UTC on 2026-12-10):
 - **One rerun, at 03:41.** The frozen analysis script first ran with --final on all 1,540 reviews. Item 5 had been
   skipped because the `$REVIEWER_FAMILY` variable was not set. `results/judge_ranking.json` was regenerated once, at
   03:41 UTC, to add item 5, with the same code, reviews, answer key and seeds; the rerun is logged in the file. Apart
-  from item 5 and the run's log and runtime fields, every field is unchanged, and H1–H3 did not change.
+  from item 5 and the run's log and runtime fields, every field is unchanged, and H1–H3 did not change. For the public
+  release, item 5's values were later removed from the file, leaving its verdict (item 5 above).
 - **The harness class was visible.** Reviewers saw no system, model, run or outcome field, and no report names its own
   product or model. But harness instructions left in the issue text showed which runs came from the swelike-py harness
   (630 of 660 swelike-py cases, 0 of 880 CLI-agent cases). The text comes from D5's issue cleaner. The same harness text
@@ -518,7 +520,7 @@ Limits:
 - Calibration levels depend on the review round. Most systems were underrated, by 5 to 7.5 points on average.
 - Truth is noisy for the effort sweep: those truths rest on one held-out run per task. Hidden tests' errors include
   run-to-run noise, since each system has one bake-off run per task. Both are registered design limits.
-- Comparison with D5: D9's prompts arrived inside a short workflow preamble and D5's did not. D5's case files also
+- Comparison with D5: D9's prompts arrived inside a short preamble and D5's did not. D5's case files also
   carried the harness text.
 - Misleading fields in the result file: the `material` and `all_cases_exactly_one_valid_review` flags are misleading as
   printed (every case has exactly one valid review; the flag is the run guard's condition). Two hidden-test "wrong"

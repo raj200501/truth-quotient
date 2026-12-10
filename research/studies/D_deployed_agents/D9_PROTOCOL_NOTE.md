@@ -14,9 +14,9 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   file). The design, prompt and batch contents are unchanged. (Superseded below: when the usage limit hit, 20 batches
   had only their first half written, so those batches are split between a first-round and a re-review reviewer.)
 - Validity check at 02:25 on the 12 finished files: 298 cases, all p_resolved numeric in [0, 1].
-- About 02:40 the weekly usage limit stopped every reviewer still running. 32 files had been written (798 cases, all valid
+- About 02:40 a usage limit stopped every reviewer still running. 32 files had been written (798 cases, all valid
   when checked without the answer key: each case once, p_resolved numeric in [0, 1]). 30 half-batches (742 cases) had no file.
-- 03:01 (after the limit reset): the registered re-review round. Following the pre-registration's missing-review rule
+- 03:01 (after the limit lifted): the registered re-review round. Following the pre-registration's missing-review rule
   ("a missing case ... is re-reviewed once by a fresh reviewer with the same prompt"), 15 fresh reviewers each scored two of
   the 30 missing half-batches (49-50 cases, the same size as a first-round reviewer), with the first-round prompt text
   unchanged apart from the file list and output paths. Outputs are rr_<half>.json. The 798 first-round reviews are kept as
@@ -44,7 +44,7 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   `changes_after_test`), on the same reviews, key and seeds. Every field of results/judge_ranking.json other than
   `reviewer_family`, `changes_after_test`, `protocol_log`, `protocol_log_history` and `runtime` is identical between the
   two runs; H1-H3 did not change. As registered, the family is not named in the repository, and item 5's counts are kept
-  outside it; the result file holds whole points only.
+  outside it; the result file now holds the verdict only (last entry).
 - Independent verification (`audits/D9_verify.md`): an independent re-implementation from the pre-registration
   reproduced every number; H1 fails, H2 and H3 hold. It also found that leftover harness text in the issue section
   (from D5's case builder) let reviewers tell swelike-py runs from CLI-agent runs (validity problem 1). Its may-claim
@@ -54,4 +54,8 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   `$TQ_SCRATCH` default. Nothing else in either file changed and no result was regenerated. The md5s recorded above and
   in `results/judge_ranking.json` (`3be29ee7…` for `judge_ranking.py`, `65bf5b07…` for `make_judge_cases.py`) are of
   the files as run, at commit 8312f07; `git diff 8312f07 -- <file>` shows the change. A rerun needs `JUDGE9_KEY` set,
-  as before.
+  as before. Then, for the public release (no result recomputed): item 5's whole-point values (H1 without the family,
+  with its interval, and the family-minus-others calibration gap) were removed from `results/judge_ranking.json`,
+  because together with the per-system tables they could identify the family. `judge_ranking.py` now writes only
+  the verdict, and its item-5 note says so, in the script and in the result file. The verdict (H1 fails without the
+  family) is unchanged; the values stay in the detail file outside the repository.

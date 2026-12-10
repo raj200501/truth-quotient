@@ -361,8 +361,8 @@ produces more merged changes that need no revert or fix within 30 days, at what 
   narrowly). 742 of 1,540 cases (48%) came from a registered re-review round about 2 points higher, with no effect on
   H1–H3; 388 cases (25%) broke the batch rule, with no detectable effect. H2 depends on the systems. Most systems
   were underrated, by 5 to 7.5 points on average, depending on the review round. Truth is noisy for the effort sweep.
-  D9's prompts arrived inside a workflow preamble, unlike D5's. The reviewer-family item is descriptive, in whole
-  points. Two flags in the result file are misleading as printed. Scope: 14 python-cohort systems, 110 benchmark tasks
+  D9's prompts arrived inside a short preamble, unlike D5's. The reviewer-family item is descriptive, verdict
+  only. Two flags in the result file are misleading as printed. Scope: 14 python-cohort systems, 110 benchmark tasks
   with hidden tests, one reviewer model family, one prompt
   ([`D9_verify.md`](../studies/D_deployed_agents/audits/D9_verify.md), required caveats).
 - Independence: a buyer choosing between vendors should not have one vendor's model grade them. This is a design

@@ -7,7 +7,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 *Question: is AI dishonesty/unreliability, and especially **agents misreporting their own actions or outcomes** (the "say-do gap"), an acute pain that buyers already budget for? Which five buyer pains could a TQ product address first?*
 
 **Method and caveats**
-- Facts were checked live. WebSearch ran until the session's shared search budget was used up partway through. After that, only direct fetches of primary pages and known URLs were used, plus GitHub's public REST issue-search API on public repositories. No paid sources were used.
+- Facts were checked live. Web search ran until the shared search budget was used up partway through. After that, only direct fetches of primary pages and known URLs were used, plus GitHub's public REST issue-search API on public repositories. No paid sources were used.
 - Gartner, McKinsey, PwC, The Guardian, BBC, CanLII and Ars Technica blocked direct fetches (403/503/blocked). Where their numbers appear, they come from search-result snippets of the primary page or from named secondary coverage, and are flagged as such. **UNVERIFIED** marks anything not confirmed by a live source in this session (collected in the Appendix).
 - Most incident accounts are allegations by affected users or the press. The AI Incident Database (AIID) itself labels them "reportedly/allegedly".
 - Note: many of the GitHub issues cited concern Anthropic's Claude models; they are reported next to OpenAI and Google equivalents.

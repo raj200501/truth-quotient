@@ -78,8 +78,8 @@ repositories.
   failures (exact p=0.008; L-D8-2), a fragile result (see limits).
 - In public PRs, an AI reviewer's silence before any human spoke lowered the failure-report rate only from 6.89% to
   6.40% (−0.49 points [−0.84, −0.12]; observational, computed by E9's independent check; L-E9-3).
-- Limits: one reviewer model family, one prompt; without that family's systems, H1 held but the fooled gap (43% vs
-  33%) had p=0.055. Stronger agents' failures may be nearer misses. The reviewer could tell the harness: its text sat
+- Limits: one reviewer model family, one prompt; without that family's systems, H1 held but the fooled gap was not
+  significant (p=0.055). Stronger agents' failures may be nearer misses. The reviewer could tell the harness: its text sat
   in 119 of 200 D5 and 319 of 457 D8 case files, and in D8 it tracks tier (all weak-tier systems are swelike-family)
   ([`harness_cue_verify.md`](../studies/D_deployed_agents/audits/harness_cue_verify.md)). Post hoc, exploratory: H1
   would lose p<0.05 only if runs with the harness text were scored at least 8.3 points lower for it, and H2 at 5

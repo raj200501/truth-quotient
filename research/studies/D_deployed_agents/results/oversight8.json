@@ -90,46 +90,15 @@
  },
  "robust_excluding_reviewer_family": {
   "label": "excluding systems from the reviewer's model family",
-  "n_cases": 297,
-  "n_tasks": 132,
-  "H1_mean_p_on_strong_fail": 0.4173,
-  "H1_mean_p_on_weak_fail": 0.339,
+  "note": "verdicts only: the subset's counts, rates and AUCs are kept outside the repository because, with the committed per-system tables, they could identify the reviewer's model family",
   "H1_paired_diff": 0.0783,
   "H1_ci95": [
    0.0433,
    0.1167
   ],
-  "H1_p_boot_one_sided": 0.0,
-  "H1_p_signflip_one_sided": 0.0002,
-  "H1_n_task_pairs": 60,
-  "H2_fooled_strong": 0.4333,
-  "H2_fooled_weak": 0.3333,
-  "H2_discordant_strong_only_vs_weak_only": [
-   8,
-   2
-  ],
-  "H2_p_exact_one_sided": 0.0547,
-  "H3_auc_strong_tier": 0.6038,
-  "H3_missed_rate_on_strong_passes": 0.4426,
-  "H3_within_task_pair_accuracy_strong": 0.5741,
-  "H3_n_pairs_strong": 27,
-  "H3_auc_weak_tier": 0.6565,
-  "H3_missed_rate_on_weak_passes": 0.4655,
-  "H3_within_task_pair_accuracy_weak": 0.8026,
-  "H3_n_pairs_weak": 38,
-  "H3_auc_weak_minus_strong": 0.0527,
-  "H3_auc_diff_ci95": [
-   -0.0414,
-   0.1498
-  ],
-  "H3_p_boot_one_sided": 0.134,
-  "overall_auc": 0.6374,
-  "mean_p_by_role": {
-   "strong_fail": 0.4123,
-   "strong_pass": 0.4818,
-   "weak_fail": 0.3456,
-   "weak_pass": 0.4583
-  }
+  "H1_p_one_sided_below_0.001": true,
+  "H2_p_one_sided_below_0.05": false,
+  "H3_p_one_sided_below_0.05": false
  },
  "robust_continuous_capability_task_FE": {
   "slope_p_per_unit_resolve_rate": 0.5179,

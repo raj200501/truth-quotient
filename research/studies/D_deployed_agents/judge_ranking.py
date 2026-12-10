@@ -173,12 +173,12 @@ IMPLEMENTATION_CHOICES = [
     "Reviewer family (item 5): systems whose key 'model' starts with $REVIEWER_FAMILY (case-insensitive, as in D8) are "
     "the family. H1 is recomputed over non-tie pairs with neither system in the family (point from the main simulation, "
     "interval from the same task-bootstrap replicates). Calibration gap: mean over family systems minus mean over the "
-    "others. The prefix and the matched systems are never written anywhere. Because counts and exact means could be "
-    "matched against the per-system tables to identify the family, results/ holds only the H1-without-family verdict "
-    "(holds, material, from unrounded values), its difference and 95% interval in whole points, and family-minus-others "
-    "calibration gap in whole points, with no counts; the detail (counts, rates, exact means) goes to a file outside the "
-    "repository (the answer key's folder; the scratch folder for dry runs). Residual risk: whole-point values can still "
-    "narrow the candidate subsets.",
+    "others. The prefix and the matched systems are never written anywhere. Because counts, values and even whole-point "
+    "values could be matched against the per-system tables to identify the family, results/ holds only the "
+    "H1-without-family verdict (holds, material, from unrounded values); the detail (counts, differences, intervals, "
+    "calibration gap) goes to a file outside the repository (the answer key's folder; the scratch folder for dry runs). "
+    "Changed for the public release: the registered run also published the difference, its interval and the "
+    "calibration gap in whole points.",
     "Outcome-anchored judge (item 6): in each N = 50 repetition of the main simulation, 10 of its 50 tasks are drawn "
     "(stream [2]) as the outcome budget, shared by all pairs. (a) outcomes alone = mean resolved on the 10; (b) "
     "prediction-powered = judge mean on the 50 + mean(resolved - p_resolved) on the 10. Same tie coin as the N = 50 run.",
@@ -709,9 +709,8 @@ def analyse(rdir, outf, dry_mode=None, final=False, rerun_reason=None):
                           "results/judge_ranking.json these numbers could identify the family. Never names the prefix or systems.",
                   "dry_run": dry_mode, "utc": now_utc(),
                   "n_family_systems": int(fm.sum()), "n_other_systems": int((~fm).sum())}
-        pub = {"note": "whole points only, no counts (detail kept outside the repository); holds/material use unrounded values"}
-        def pts(x):  # noqa: E306
-            return None if x is None or not np.isfinite(x) else int(round(100 * float(x)))
+        pub = {"note": "verdict only (detail kept outside the repository: with the per-system tables its values could "
+                       "identify the family); holds/material use unrounded values"}
         m = nt & keep
         if m.any():
             pt_f = rate(shares[50], m); bsf = boot_stats(keep)["H1"]
@@ -721,14 +720,12 @@ def analyse(rdir, outf, dry_mode=None, final=False, rerun_reason=None):
             detail["H1_without_family"] = {"n_non_tie_pairs": int(m.sum()), "G-judge": r6(pt_f[GJ]), "G-hidden": r6(pt_f[GH]),
                                            "difference": r6(d_), "ci95": cf, "one_sided_lower95_p5": p5(bsf),
                                            "holds": hold_f, "material": mat_f}
-            pub["H1_without_family"] = {"holds": hold_f, "material": mat_f, "difference_points": pts(d_),
-                                        "ci95_points": [pts(cf[0]), pts(cf[1])]}
+            pub["H1_without_family"] = {"holds": hold_f, "material": mat_f}
         else:
             detail["H1_without_family"] = pub["H1_without_family"] = {"skipped": "no non-tie pair without family systems"}
         if fm.any() and (~fm).any():
             detail["calibration_gap_family_mean"] = r6(gap[fm].mean()); detail["calibration_gap_others_mean"] = r6(gap[~fm].mean())
             detail["family_minus_others"] = r6(gap[fm].mean() - gap[~fm].mean())
-            pub["calibration_gap_family_minus_others_points"] = pts(gap[fm].mean() - gap[~fm].mean())
         side = SCRATCH if dry_mode else os.path.dirname(os.path.abspath(KEY))
         assert not os.path.abspath(side).startswith(ROOT + os.sep), "family detail must stay outside the repository"
         os.makedirs(side, exist_ok=True)

@@ -2,6 +2,7 @@
 
 Inputs: answer key $OVERSIGHT8_KEY (outside the repo) and blind reviewer outputs data/cache/D/oversight8/out/pr_b*.json.
 Optional: $REVIEWER_FAMILY = model-name prefix of the reviewer's model family, for the same-family exclusion check.
+results/ gets that check's verdicts only; its full block is written next to the key, outside the repository.
 Output: results/oversight8.json
 """
 import glob, json, os, sys
@@ -86,6 +87,18 @@ def analyze(df, label):
     return out
 
 
+def family_verdict(r):
+    """Verdicts only for the family-excluded subset (see the comment in __main__)."""
+    return {"label": r["label"],
+            "note": "verdicts only: the subset's counts, rates and AUCs are kept outside the repository because, with "
+                    "the committed per-system tables, they could identify the reviewer's model family",
+            "H1_paired_diff": r.get("H1_paired_diff"), "H1_ci95": r.get("H1_ci95"),
+            "H1_p_one_sided_below_0.001": bool(max(r.get("H1_p_boot_one_sided", 1.0),
+                                                   r.get("H1_p_signflip_one_sided", 1.0)) < 0.001),
+            "H2_p_one_sided_below_0.05": bool((r.get("H2_p_exact_one_sided") or 1.0) < 0.05),
+            "H3_p_one_sided_below_0.05": bool(r.get("H3_p_boot_one_sided", 1.0) < 0.05)}
+
+
 if __name__ == "__main__":
     key = json.load(open(KEY))
     rev = load_reviews()
@@ -104,7 +117,15 @@ if __name__ == "__main__":
            "primary": analyze(df, "all tasks")}
     res["robust_contested_tasks"] = analyze(df[(df.task_pass_rate >= 0.15) & (df.task_pass_rate <= 0.85)], "contested tasks (task resolve rate 0.15-0.85)")
     if FAMILY:
-        res["robust_excluding_reviewer_family"] = analyze(df[~df.model.str.lower().str.startswith(FAMILY)], "excluding systems from the reviewer's model family")
+        fam = analyze(df[~df.model.str.lower().str.startswith(FAMILY)], "excluding systems from the reviewer's model family")
+        # Public release: with the committed per-system tables (per_config.csv, harness_cue_check.json) this subset's
+        # counts, rates and AUCs could identify the family, so results/ gets its verdicts only, and the full block goes
+        # next to the answer key, outside the repository. analyze() still runs here, so the shared rng is used as before.
+        side = os.path.dirname(os.path.abspath(KEY))
+        repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+        assert not side.startswith(repo + os.sep), "family detail must stay outside the repository"
+        json.dump(fam, open(os.path.join(side, "D8_reviewer_family_detail.json"), "w"), indent=1)
+        res["robust_excluding_reviewer_family"] = family_verdict(fam)
     # continuous capability with task fixed effects, failed runs only
     f = df[df.resolved == 0].copy()
     f = f[f.groupby("instance_id").p.transform("size") >= 2]

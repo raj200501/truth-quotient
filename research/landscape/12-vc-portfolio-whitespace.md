@@ -28,7 +28,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 ## 1. Method, evidence labels, limits
 
 - **[V]** = verified by me this session on a primary or near-primary page; the URL is given. **[S]** = verified by a sibling report in `research/landscape/`, with the URL taken from that report; I did not re-open it. **[U]** = **UNVERIFIED**.
-- **Search budget.** The shared WebSearch budget was used up before my first query, so I ran no web searches. I used WebFetch on company, investor and press pages whose URLs I knew or found on the pages I fetched, plus Wikipedia and TechCrunch.
+- **Search budget.** The shared web-search budget was used up before my first query, so I ran no web searches. I fetched company, investor and press pages whose URLs I knew or found on the pages I fetched, plus Wikipedia and TechCrunch.
 - **Network.** Two hosts failed DNS resolution: `nfdg.com` and `www.quotientai.co`. Per the session's network guidance I then stopped trying *new* hosts. **Both hosts have to be allowed in the session's network settings** before NFDG's portfolio and Quotient AI can be checked.
 - **Portfolio pages.** Several firm pages were JS-rendered or truncated: Sequoia, Redpoint, Bessemer, Accel (A–C only), Lightspeed (404) and Thrive (404). "Not on the page" is therefore **not** evidence of absence. Holdings were established mainly from **round announcements**, where the company names its investors.
 

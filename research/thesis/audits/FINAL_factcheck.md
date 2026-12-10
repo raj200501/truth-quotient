@@ -83,7 +83,7 @@
 | X43 | SYNTHESIS §12 K2 | "If none accepts 5 or more per 1,000" | "5 or more per 1,000 agent PRs" | Unit |
 | X44 | SYNTHESIS §12 K9 | "under 5 per 1,000 with a holdout of 10% or less" | "under 5 per 1,000 of its agent PRs ..." | Unit (FINAL §9 K9) |
 | X45 | ECONOMICS summary item 3 | "It covered 12.0% at a budget of 5 and 19.0% at 10." | "It covered 12.0% of PRs pooled at a budget of 5 and 19.0% at 10 (7.3% and 14.2% at the median organisation)." | `randomized_lanes.json`; matches ECONOMICS §3 and SYNTHESIS row 14 |
-| X46 | ECONOMICS §6 table | "Copilot, [bare model-family name], Dash0, Qodo, CodeRabbit and Devin approvers all shipped in H2 2026 (note 15)" | "Copilot (GA 28 Oct 2026), Dash0 and Qodo (18 Nov) and Claude Approvals (beta, 23 Nov) approvers shipped in H2 2026; CodeRabbit and Devin also approve or merge, with undated docs (note 15)" | Note 15 gives no 2026 date for CodeRabbit's or Devin's feature; the product is named as a product |
+| X46 | ECONOMICS §6 table | An approver list that dated all six products to H2 2026 (note 15) | "Copilot (GA 28 Oct 2026), Dash0 and Qodo (18 Nov) and Claude Approvals (beta, 23 Nov) approvers shipped in H2 2026; CodeRabbit and Devin also approve or merge, with undated docs (note 15)" | Note 15 gives no 2026 date for CodeRabbit's or Devin's feature |
 | X47 | SYNTHESIS front matter | Wording rule that quoted the term L-E14-7 retires | "no claim that buyers already run several vendors' AI reviewers (L-E14-7)" | Style rule: the term is never used, even in a rule |
 | X48 | SYNTHESIS §6 | "Do not say [the retired term]: none of the 32 ..." | "Do not claim that buyers compare several vendors' AI reviewers today: none of the 32 ..." | As X47 |
 
@@ -121,7 +121,7 @@
 | F28 | D8 (138 tasks, 457 cases): 0.41 vs 0.34, 7 points, p<0.001 | L-D8-1 | OK | — |
 | F29 | Fooled by 40% vs 29%, exact p=0.008, fragile | L-D8-2, L-D8-6 | OK | — |
 | F30 | AI silence before any human: 6.89% to 6.40% | L-E9-3 | OK | — |
-| F31 | Without that family's systems H1 held; fooled gap 43% vs 33%, p=0.055 | L-D8-2 | OK | — |
+| F31 | Without that family's systems H1 held; fooled gap p=0.055 | L-D8-2 | OK | — |
 | F32 | Harness text in 119 of 200 D5 and 319 of 457 D8 case files; all weak-tier systems swelike-family | L-D5-1; L-D8-1; `harness_cue_verify.md` line 251 | OK | — |
 | F33 | H1 loses p<0.05 only at ≥8.3 points, H2 at 5; D9 measured 1.4–2.1 | L-D8-5, L-D8-6, L-D9-15 | OK | — |
 | F34 | D8's interval for the gap reaches 6.9; at ≥5 points H2 is 23 vs 14, p=0.094 | L-D8-6 | OK | — |

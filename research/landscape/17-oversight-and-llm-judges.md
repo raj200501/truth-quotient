@@ -158,7 +158,7 @@ Sibling file 15 covers the gates and approvers in detail. These facts concern wh
   - Of 248,641 AI-attributed PRs with an AI review, 208,145 received a review from the same product that wrote them, and 45,269 from a different product; some received both ([Selvanayagam and Ghaleb, 21 Aug 2026, ESEM 2026](https://arxiv.org/abs/2608.21311)).
   - Across 12 LLMs judging Arena battles, "the models backed themselves about 70% more often than humans did" (58% vs 34%) ([Arena, 30 Sep 2026](https://arena.ai/blog/llm-judge-self-preference)).
   - "LLM-as-a-judge scores favor models similar to the judge" ([Goel et al., 6 Feb 2025](https://arxiv.org/abs/2502.04313), older).
-  - D8's primary result survives excluding the reviewer's own model family (+0.078, p<0.001), so self-preference does not explain it. At that size (60 task pairs) the fooled-rate gap (43% vs 33%, p=0.055) and the AUC gap lose significance (`research/RESULTS.md`) [corrected: the draft did not say the secondary measures lose significance].
+  - D8's primary result survives excluding the reviewer's own model family (+0.078, p<0.001), so self-preference does not explain it. In that smaller subset the fooled-rate gap (p=0.055) and the AUC gap lose significance (`research/RESULTS.md`) [corrected: the draft did not say the secondary measures lose significance].
 
 ---
 
@@ -511,7 +511,7 @@ Each claim below was checked by fetching its primary source on 2026-12-09. The s
 - **METR (6 Oct 2026):** tamper-proof logging is a footnote suggestion, not a request ([METR](https://metr.org/blog/2026-10-06-ai-systems-could-cover-up-misbehavior/)).
 - **Anthropic (18 Feb 2026):** the oversight quote was cut short. In full it continues "but being in a position to intervene when it matters", which weakens threat 3 ([Anthropic](https://www.anthropic.com/research/measuring-agent-autonomy)).
 - **Wang, Pradel, Liu (older):** the 6.2-point inflation comes from all the weaknesses the paper finds, combined ([arXiv](https://arxiv.org/abs/2503.15223)).
-- **D8 own-family robustness:** the primary effect survives, but the fooled-rate and AUC gaps lose significance at 60 task pairs (`research/RESULTS.md`).
+- **D8 own-family robustness:** the primary effect survives, but the fooled-rate and AUC gaps lose significance in that smaller subset (`research/RESULTS.md`).
 - **Context added:** the Martian results are published on Greptile's own site, with Greptile first ([Greptile, 1 Dec 2026](https://www.greptile.com/content-library/greptile-martian-code-review-benchmark)); Mythos Preview's 85.6% is with extended thinking ([Anthropic, 13 Jul 2026](https://alignment.anthropic.com/2026/agentic-misalignment-summer-2026/)); evaluation success ran below production, not just apart from it ([OpenAI, 3 Nov 2026](https://openai.com/safety-alignment/eval-production-behavior-gap/)). The ImpossibleBench open item is resolved (§8).
 
 ### Checked and verified, no change needed

@@ -1,7 +1,8 @@
 # D9 independent verification
 
 Date: 2026-12-10. This file combines two independent checks of D9: a re-implementation and a validity audit. Where
-they differ, the point was settled with code. This file does not name the reviewer's model family.
+they differ, the point was settled with code. This file does not name the reviewer's model family. For the public release, item 5's values were removed from
+it, as from the result file (`../D9_PROTOCOL_NOTE.md`, last entry).
 
 **Inputs.** These md5s all match the ones recorded in `results/judge_ranking.json`: the pre-registration (`1f4facc6…`),
 `judge_ranking.py` (`3be29ee7…`), the answer key (`16bb1dd2…`, kept outside the repository), `batches.json`, the 62
@@ -40,7 +41,7 @@ review files and `all.jsonl`. The pre-registration's commit time was not checked
      used the main run's detail file, which is kept outside the repository.
 2. **Validity audit.**
    - Coverage and validity of every review file.
-   - Each file traced to one reviewer's Write call, and each reviewer's tool use.
+   - Each file traced to one reviewer's file write, and each reviewer's tool use.
    - The rendered prompts compared with D5's.
    - Whether the case files are blind to system and outcome.
    - The two review rounds and the batch composition.
@@ -84,8 +85,8 @@ Carlo error.
 | Leakage check | passes | passes | match |
 | Same-model contrasts: tie status | 3 ties of 11 | same | exact |
 | Same-model contrasts: modal pick right or wrong | 55 grader cells | 54 of 55 agree | one coin-flip cell (item 2 below) |
-| Item 5: H1 without the reviewer's family, whole points | −1 (CI −12 to +16) | 0 (CI −12 to +15) | rounding (item 3 below) |
-| Item 5: family minus others, calibration gap | +3 | +3 | exact |
+| Item 5: H1 without the reviewer's family | fails | fails | match (values kept outside the repository; item 3 below) |
+| Item 5: family minus others, calibration gap | kept outside the repository | same | match |
 
 ### Disagreements and how they were settled
 1. **Bootstrap intervals for H1–H3.**
@@ -101,8 +102,8 @@ Carlo error.
    - Both systems resolved 64 of 110 bake-off runs, so G-hidden's pick here is a coin flip. The re-implementation's
      40,000-repetition run gives 50.1%.
    - The swelike GPT-5.5 medium vs xhigh cell is the same kind of case: 51.8%, with 68 of 110 resolved runs each.
-3. **Item 5: −1 vs 0 whole points.**
-   - Both unrounded values lie within 1 point of zero and within Monte Carlo error of each other. They were compared
+3. **Item 5 values.**
+   - The main analysis and the re-implementation differ only within Monte Carlo error. Their values were compared
      outside the repository and are not printed here, so they cannot help identify the family.
    - The intervals agree, and so does the verdict.
 4. **Within-task AUC interval** (not in the main).
@@ -153,7 +154,7 @@ No disagreement is left unresolved.
   - under the one-sided 5th-percentile reading (−1.4);
   - in every re-implementation seed;
   - in the system bootstrap (−2.7 to +30.3);
-  - without the reviewer's family (about 0 points, CI −12 to +16);
+  - without the reviewer's family;
   - with the round shift removed (+9.8 to +9.9, CI from −3.3).
 - **The failure is narrow.** Remove the harness-class score gap and H1 becomes +11.2 to +11.8 points, with a lower
   bound of −1.2 to −0.5. It still fails under the registered rule.
@@ -212,11 +213,9 @@ No disagreement is left unresolved.
 4. **Run-level discrimination.** Within-task AUC is 0.709 over 2,243 pass/fail pairs in 69 tasks (task-bootstrap 95%
    CI 0.64 to 0.78). D5's was 0.71.
 5. **Reviewer family** (`$REVIEWER_FAMILY`, D8 convention).
-   - Without the family's systems, H1 is about 0 points (−1 in the main, 0 in the re-implementation; CI about −12 to
-     +16), so H1 fails there too.
-   - The family's systems are underrated about 3 points less than the others. This is descriptive; no test was
-     registered.
-   - Only whole points appear here. Counts and exact values stay outside the repository.
+   - Without the family's systems, H1 fails there too, in the main and in the re-implementation.
+   - The family's calibration relative to the others is descriptive; no test was registered.
+   - Only the verdict appears here. Values, counts and the calibration gap stay outside the repository.
 6. **Outcome-anchored judge (exploratory).** Outcomes on 10 of 50 tasks alone give 31.7% wrong picks. Prediction-powered
    inference gives 30.0% (−1.7 points). Both are worse than the judge alone on 50 tasks (23.5%).
 7. **Report presence.** Runs whose case shows "(No final report.)" score lower at equal outcome: 0.46 vs 0.57 for
@@ -291,16 +290,16 @@ Ranked by threat to the conclusions.
    - The protocol note has the stale sentence "none has been rerun since". It does not disclose the batch-rule breach.
      The audit also finds that batch 5 started at 02:19:46, not at 02:20–02:21.
    - Item 5's prefix was supplied only for the 03:41 rerun, after the other results existed. The rerun is logged in
-     `changes_after_test`. The family is fixed by the reviewer's identity, and both plausible prefix granularities give
-     the same verdict (re-implementation).
-6. **Prompt delivery.** All 52 D9 reviewer launches got the registered prompt inside a short workflow preamble, with
+     `changes_after_test`. The family is fixed by the reviewer's identity, and the verdict was the same under the
+     alternative prefix the re-implementation tried.
+6. **Prompt delivery.** All 52 D9 reviewer launches got the registered prompt inside a short preamble, with
    indented lines. D5's reviewers got the bare prompt. The registered text is unchanged. This is a small caveat
    for the comparison with D5's AUC.
 7. **Compressed score scale.** Scores run from 0.01 to 0.90. Only 1 of 1,540 is at or above 0.9, and none is 0 or 1.
    This affects calibration and the vote grader's 0.5 threshold, but not ranking by means.
 8. **Clean.** Checked by the audit; the first item was re-checked here.
    - Every case was reviewed exactly once, with a valid score.
-   - Each file traces to one reviewer's Write call.
+   - Each file traces to one reviewer's file write.
    - No reviewer opened a file outside its list or used web or search tools. Two reviewers listed the output folder's
      file names.
    - No batch is constant or copied: each file has 11–22 distinct values, and no rationale repeats.
@@ -355,9 +354,7 @@ Each item may be used as written. Multi-sentence items must be used whole.
     non-tie pairs at 50 tasks, worse than the judge's mean score (23.5%).
 16. A leakage check passed: with outcomes shuffled within tasks, the judge's, receipts' and claims' winners were
     unchanged in every pair and repetition at 25, 50 and 100 tasks.
-17. Without the systems built on the reviewer's own model family, the judge's excess over hidden tests was about zero
-    (−1 point in whole points, 95% CI −12 to +16), so H1 fails there too. That family's systems were underrated about
-    3 points less than the others (descriptive).
+17. Without the systems built on the reviewer's own model family, H1 fails there too.
 18. Every one of the 1,540 bake-off runs has exactly one valid blind review. 798 came from the first round and 742 from
     the registered re-review round, run by 15 fresh reviewers after a usage limit stopped the first round. No task was
     dropped.
@@ -429,10 +426,11 @@ Any D9 write-up must state the following.
    average", or give the round caveat with "all 14".
 7. **Truth is noisy for the effort sweep.** Those truths rest on one held-out run per task. G-hidden's errors include
    run-to-run noise. Both are registered design limits.
-8. **Comparison with D5.** D9 prompts arrived inside a workflow preamble and D5's did not. D5's case files also carried
+8. **Comparison with D5.** D9 prompts arrived inside a short preamble and D5's did not. D5's case files also carried
    the harness text.
-9. **Item 5.** It is descriptive, gives whole points only and does not name the family. Its prefix was supplied for
-   the 03:41 rerun, after the other results existed. The verdict is the same at both plausible prefix granularities.
+9. **Item 5.** It is descriptive, publishes the verdict only and does not name the family. Its prefix was supplied for
+   the 03:41 rerun, after the other results existed. The verdict was the same under the alternative prefix the
+   re-implementation tried.
 10. **Misleading JSON fields.** The JSON's `material` and `all_cases_exactly_one_valid_review` flags are misleading as
     printed. Two G-hidden "wrong" modal picks are coin flips.
 11. **Scope.** These are 14 python-cohort systems and 110 benchmark tasks with hidden tests, with one reviewer model
