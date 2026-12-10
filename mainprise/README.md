@@ -10,12 +10,13 @@ escaped failures per 1,000 lane PRs with intervals, always in stated label units
 ## What it does
 - **Verifiable holdout** (`holdout.py`).
   - Before each period, two values are published: `sha256(seed)` and the period's configuration hash. The hash covers
-    the period's dates, share, cap, probation rule and optional beacon round, and the seed commitment.
+    the period's dates, share, cap, probation rule, lane definition (lane rule and AI reviewer list) and optional
+    beacon round, and the seed commitment. Seeds are exactly 32 bytes.
   - PR `owner/repo#N` is designated for audit iff `HMAC-SHA256(seed, "owner/repo#N") / 2^256 < share`. With a public
     beacon round, the HMAC key is `HMAC-SHA256(seed, beacon value)`, so nobody knows any designation until the beacon
     is published.
   - After the period the seed is revealed. A verifier re-derives every row from the lane PR list, the schedule and the
-    seeds, and compares each field: period, stratum, share, u, designated, inclusion probability.
+    seeds, and compares each field: period, stratum, share, u, designated, inclusion probability, cap flag.
   - The holdout supports a share per period, a cap per period (the cap PRs with the smallest u are kept), and
     probation: a higher share for the first K PRs of a new agent product or a new repository.
   - A seed may not be reused across periods. A PR listed twice is an error. Keys are canonical (lower case, no `.git`).
@@ -23,7 +24,9 @@ escaped failures per 1,000 lane PRs with intervals, always in stated label units
   any of these happens:
   - a revert names it (by PR reference, merge or commit SHA, or GitHub's `Revert "<title>"`);
   - a fix-forward names it (a later PR or commit whose title says fix or hotfix and references it);
-  - main goes red on its merge commit (only when CI statuses are supplied; otherwise the units say so).
+  - main goes red on its merge commit (only when CI statuses give a state for a merge commit; otherwise the units say
+    so). Without a main-branch commit list (`--commits`), reverts pushed straight to main are not seen, and the units
+    say that too.
 
   Backports and cherry-picks never count. Authorship tiers are analogous to Study E's, not the same: `fail` (any
   author); `fail_other` (not the PR's own author); `fail_third` (also not a coding-agent account). Study E's third
@@ -39,10 +42,13 @@ escaped failures per 1,000 lane PRs with intervals, always in stated label units
       confidence sequence over all lane PRs. It uses only the randomness of the holdout draw, so it needs no
       constant-rate assumption. Its coverage is checked by simulation in the tests.
     - a cap was binding: the bound covers the audited PRs only, and the report says it is not a bound on the lane.
+    - designated PRs with no outcome yet: the weighted bound counts them as escapes. The equal-probability bound
+      leaves them out, and the report gives the worst case with all of them counted as escapes.
+    - lane PRs in a period with share 0 (an audit pause) are not covered by any bound, and the report says how many.
   - Lane vs human-reviewed control on a label both groups have (`--control-outcome`, default `fail`), using a
     Newcombe interval.
-  - Escapes per approver account inside the holdout. Human approvers are pooled into one row. Bots are never pooled
-    with humans.
+  - Escapes per approver account inside the holdout, per 1,000 audited PRs (not reweighted to the lane). Human
+    approvers are pooled into one row. Bots are never pooled with humans.
   - Defect units: off by default. See [Units](#units).
 - **Approval ledger** (`ledger.py`). From review states only, it reports for each account:
   - whether the account is an AI reviewer (configurable list; the defaults are only examples);
@@ -61,9 +67,10 @@ escaped failures per 1,000 lane PRs with intervals, always in stated label units
 ## What it never does
 - It never casts an approval, blocks a PR, or gates or performs a merge. The audit happens after the merge, on PRs
   the lane already admitted.
-- It never keeps code or comment bodies. It keeps only PR titles, the references needed for the label, review
-  states, accounts, timestamps and CI states. The fetcher downloads PR bodies and commit messages, extracts
-  references, and drops the text.
+- It never keeps code or comment bodies. It keeps only these: PR titles; the first line of each main-branch commit
+  message (with `--commits`); PR references and commit SHAs; review states; account logins of PR authors, reviewers
+  and commit authors; repository ids; timestamps; and CI status context names, check-run names and their states. The
+  fetcher downloads PR bodies and commit messages, extracts references, and drops the rest of the text.
 - It never says a lane meets a budget. In this research (E14), stand-in approver lanes covering 20% of PRs could not
   be shown to stay under a budget of 5 escapes per 1,000 lane PRs in any of 32 organisations, with a holdout of 10%
   or less. With holdouts of up to 50%, a few could (1–2 organisations in the registered unit, 6.5–8.5 counted per
@@ -85,24 +92,32 @@ pip install -e ".[mainprise]"      # from the repository root; needs numpy and s
 # 1. before the period: write the schedule, then draw a seed. commit-seed writes the seed commitment and the
 #    configuration hash into schedule.json and records the hash in published.json. Publish both values now.
 #    Keep seeds.json secret until the period ends.
+#    The lane rule and the AI reviewer list are part of the configuration hash, so they are fixed before the period.
 cat > schedule.json <<'EOF'
 {"periods": [{"id": "2026-01", "start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00Z",
               "share": 0.10, "cap": null}],
- "probation": {"k": 50, "share": 0.5, "by": ["agent", "repo"], "established": {}}}
+ "probation": {"k": 50, "share": 0.5, "by": ["agent", "repo"], "established": {}},
+ "lane": {"rule": "ai_only_approved", "ai_reviewers": ["coderabbitai[bot]", "copilot-pull-request-reviewer[bot]"]}}
 EOF
 python -m mainprise commit-seed --period 2026-01 --seeds seeds.json --schedule schedule.json \
     --published published.json
 
-# 2. after the period: fetch metadata (optional helper, needs `gh auth login`; or bring your own JSONL)
+# 2. after the period: fetch metadata (optional helper; or bring your own JSONL). The helper calls the `gh` CLI.
+#    Give it a fine-grained, read-only token with the permissions in the Permissions table, not a `gh auth login`
+#    session (whose default token can also write):
+export GH_TOKEN="your-fine-grained-read-only-token"
 python -m mainprise.github --repo owner/name --since 2026-01-01 --out prs.jsonl \
     --commits commits.jsonl --statuses statuses.jsonl
 
-# 3. designate lane PRs (lane = merged with AI approval and no human approval, or a `lane` field per PR)
+# 3. designate lane PRs (the lane rule and AI reviewer list come from the schedule: here, merged with an AI
+#    approval and no human approval)
 python -m mainprise designate --prs prs.jsonl --schedule schedule.json --seeds seeds.json \
-    --lane-rule ai_only_approved --out designations.jsonl
+    --out designations.jsonl
 
 # 4. a human audits the designated PRs and writes audits.jsonl, one line per audited PR:
 #    {"key": "owner/repo#N", "audited": true, "audit_fail": false}
+#    The audits file carries outcomes only. A record that sets a designation field (designated, share, stratum, ...)
+#    is refused, and records for PRs that were not designated are not counted.
 
 # 5. label, ledger, report
 python -m mainprise label  --prs prs.jsonl --commits commits.jsonl --statuses statuses.jsonl \
@@ -115,13 +130,16 @@ python -m mainprise report --designations designations.jsonl --labels labels.jso
 # 6. anyone, after the seed is revealed: enumerate the lane independently, then re-derive every designation
 python -m mainprise.github --repo owner/name --since 2026-01-01 --out verifier_prs.jsonl
 python -m mainprise designate --schedule schedule.json --seeds seeds.json --verify designations.jsonl \
-    --prs verifier_prs.jsonl --lane-rule ai_only_approved --published published.json
+    --prs verifier_prs.jsonl --published published.json
 ```
+The Running Fix prints this command with the file names it was built from (`report --verify-command` overrides it).
 The verifier prints `{"verified": true, ...}` or lists each discrepancy and exits with status 1. It catches a PR
-that is missing from the file, a PR that was quietly un-designated, a changed share, stratum or period, a
-non-canonical key, a duplicate row, and a schedule that differs from the published configuration hash. Without
+that is missing from the file, a PR that was quietly un-designated, a changed share, stratum, period or cap flag, a
+non-canonical key, a duplicate row, a schedule that differs from the published configuration hash, a period that is
+in `published.json` but missing from the schedule, and a lane PR merged in a gap between scheduled periods. Without
 `--prs` it refuses to run, unless you pass `--lane-from-file`; then lane membership and merge times are taken from the
-file, and omitted PRs cannot be detected.
+file, and omitted PRs cannot be detected. A lane digest written by the organisation after the period would not help:
+an omission changes it too.
 
 Who holds the seed matters. If the audited organisation holds it and the period names no beacon round, the
 organisation knows every designation in advance. It could then steer a PR away from the audit, for example by delaying
@@ -129,8 +147,8 @@ its merge into the next period. Commit-reveal stops choosing after the fact, not
 knowledge, name a public beacon round in the schedule (`"beacon": "drand:quicknet:round N"`, a round published after
 the period ends) and pass its value with `--beacons`, or let the auditor hold the seed.
 
-The schedule's probation rule is shared by all periods and is covered by every period's hash. To change it, start a
-new schedule.
+The schedule's probation rule and lane definition are shared by all periods and are covered by every period's hash.
+To change either, start a new schedule.
 
 ## Permissions
 The fetcher calls `gh api` with GET requests only. It never writes to GitHub. With a fine-grained token, it needs
@@ -164,10 +182,13 @@ Every rate is **escapes per 1,000 lane PRs** in named units:
 - **audit units** (`audit_fail`): what the human auditor recorded;
 - **defect units**: only if you ask for them, with `--defect-for <outcome> --defect-validation <file.json>`. The file
   gives that outcome's own precision and recall as `[point, lo, hi]`, their source, and the defect unit they count
-  (for example, "reported defects of any kind"). The report prints the source and the unit. The conversion is rate ×
-  precision ÷ recall, with all three uncertainties carried through by simulation. It is an assumption, not a
-  measurement. It is refused for `audit_fail` (a human audit is the reference, not a noisy proxy). It is refused for
-  the metadata labels unless you have validated them yourself: Study E's figures belong to a different label.
+  (for example, "reported defects of any kind"). It may also name the outcome it was measured for (`"outcome"`); if
+  it does, that must match `--defect-for`. The report prints the source and the unit. The conversion is rate ×
+  precision ÷ recall, with all three uncertainties carried through by simulation. The rate is drawn so that it keeps
+  its own reported interval. It is an assumption, not a measurement. It is refused for `audit_fail` (a human audit is
+  the reference, not a noisy proxy). For the metadata labels (`fail`, `fail_other`, `fail_third`, ...) it needs
+  figures you measured for that label yourself. Figures within 0.02 of Study E's, or a source that cites Study E, are
+  refused for them: Study E's figures belong to a different label.
 
 The report never prints a rate without its units.
 
@@ -179,15 +200,19 @@ The report never prints a rate without its units.
   agent, the ratio of the two ran from 1.3 to 3.5.
 - **Recent labels can still change.** Labels for PRs merged less than 30 days before the data were taken are
   incomplete, and the report says how many PRs this affects.
-- **The anytime-valid bounds have conditions.** The equal-probability bound assumes a constant failure rate. The
-  weighted bound needs inclusion probabilities fixed before each PR entered the lane, and it is wider. With a binding
-  cap there is no lane bound.
+- **The anytime-valid bounds have conditions.** The equal-probability bound assumes a constant failure rate, and it
+  leaves out designated PRs with no outcome yet (the report gives the worst case). The weighted bound needs inclusion
+  probabilities fixed before each PR entered the lane, and it is wider. With a binding cap there is no lane bound.
+  Lane PRs in periods with share 0 are not covered.
 - **Lane membership is self-reported** unless a verifier enumerates the lane from the platform.
 - **The lane-vs-control comparison is descriptive.** Lanes select PRs, and labels that depend on someone noticing may
   fire less often where nobody looked.
 - **Unaudited PRs are assumed to be missing at random.** The report adds a worst-case bound that counts every
   unaudited designated PR as an escape.
 - **Renamed repositories.** A PR's key uses the repository name at merge time, as recorded in the designation file.
-  Record the repository id (`repo_id`) next to it so a verifier can match a renamed repository.
+  The fetcher records the repository id (`repo_id`), and `designate` copies it into each row. When the verifier's PR
+  list carries `repo_id` too, the verifier matches a renamed repository by its id and lists the rename in its output
+  (`renamed_repositories_matched_by_repo_id`). Check that each listed rename is real: the old name should redirect to
+  the repository.
 - **This is a prototype.** It has not been piloted with a buyer. The demo's audit verdict is a research stand-in, not
   a human audit.

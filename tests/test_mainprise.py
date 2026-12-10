@@ -894,7 +894,6 @@ def test_lane_rule_is_committed_and_the_printed_verify_command_works(tmp_path, m
                      "--seeds-revealed", "--out", "rf.md"]) == 0
     md = open("rf.md").read()
     assert "rule `ai_only_approved`" in md and "coderabbitai[bot]" in md
-    import re
     cmd = re.search(r"To re-derive every designation: `python -m mainprise (designate [^`]+)`", md).group(1).split()
     assert "--prs" in cmd and cmd[cmd.index("--prs") + 1] == "verifier_prs.jsonl"
     assert cli_main(cmd) == 0

@@ -141,7 +141,7 @@ def main() -> int:
         "comment-based failure-report label (any non-bot account). Both were read from comment text by the research "
         "pipeline, not by Mainprise. AIDev holds agent-authored PRs only, so reverts and fix-forwards written by "
         "humans are invisible and the `fail` label is a lower bound. No CI statuses are available, so red main was not "
-        "computed.")
+        "computed, and no main-branch commit list is available, so reverts pushed straight to main are not seen.")
     rel = "mainprise/examples/demo"
     verify_cmd = (f"python -m mainprise designate --schedule {rel}/schedule.json --seeds {rel}/seeds.json "
                   f"--verify {rel}/designations.jsonl --prs {rel}/lane_prs.jsonl --published {rel}/published.json")
