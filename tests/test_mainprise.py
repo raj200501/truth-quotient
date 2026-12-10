@@ -702,7 +702,7 @@ def test_defect_units_keep_the_label_interval():
     o = e["overall"]
     assert o["escapes"] == 0 and o["method"].startswith("Fay-Feuer")
     md = report.build(rows, None, None, outcomes=("comment_fail",), defect_for="comment_fail", defect_validation=V)
-    d = estimate.defect_units(0, o["audited"], V["precision"], V["recall"], rate=o["rate"],
+    d = estimate.defect_units(0, o["audited"], V["precision"], V["recall"], rate=o["rate"], rho=V["rho"],
                               ff_weights=o["ff_weights"], ff_counts=o["ff_counts"])
     assert d["rate"] is None
     assert d["hi"] >= o["hi"] * V["precision"][1] / V["recall"][2]
