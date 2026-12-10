@@ -76,8 +76,13 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      exploratory).** Run on one organisation's PRs alone, the controller almost never opened. Its exact certificate
      needs roughly 1,500–15,000 PRs in the window, and no public organisation has more than about 4,100. Run on the
      whole network, it held the pooled budget (2.0–2.1 per 1,000). But of the 13 organisations where the lane took at
-     least 5% of PRs, only 2 stayed under their own budget (23% at the median over 50 audit draws). Inside an organisation, the network's lane did no better
-     than a random lane of the same size.
+     least 5% of PRs, only 2 stayed under their own budget (23% at the median over 50 audit draws). Inside an
+     organisation, the network's lane did no better than a random lane of the same size.
+   - **A random lane sized by the organisation's still-reviewed PRs held where both failed (E10, exploratory).** The
+     reviewed PRs are the lane's control group, so their failure rate bounds the lane's. Every one of the 32 large
+     organisations got a lane: 6.4% of PRs pooled, 3.5% for the median organisation, at 1.70 escapes per 1,000. It
+     stayed within budget in expectation in 30 of 32 organisations, against 22 for the network lane. The two misses
+     were sudden drift that the 7-day guard did not catch.
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -816,6 +821,74 @@ Implication:
   without measuring what it lets through.
 - Public data cannot show that vendors' reviewers are softer on their own agents. So the case for independent
   measurement rests on design (randomized holdouts that the approver does not choose), not on evidence of bias.
+
+### E10. A random lane per organisation, certified by the PRs that are still reviewed (exploratory; `randomized_lanes.py`; pre-registration `E10_PREREG.md`; independent check `audits/E10_verify.md`)
+E8 found that inside an organisation the network's lane is no safer than a random one. E10 makes the lane random on
+purpose. Each eligible PR enters the lane with probability s_t. Assignment is random, so lane PRs fail at the same rate
+as the eligible PRs that are still reviewed. Those are the large majority, and their outcomes are observed. They act as
+the control group of a randomized rollout, and their failure rate bounds the lane's.
+- **Lane share:** s_t = min(0.5, (B/1000) / ((1 − pi) × U_t × e_t)).
+  - U_t is the exact one-sided 95% upper bound on the failure rate of the organisation's reviewed eligible PRs opened
+    14 to 70 days before checkpoint t. It is inflated by E6b's drift guard.
+  - e_t is the eligible share of the organisation's PRs.
+- **Fixed rules:** a deployment's first 20 PRs are always reviewed, and 10% of lane PRs are audited. Nothing is tuned.
+- **Protocol:** the design was registered before any code (`E10_PREREG.md`). It ran on dev (Aug–Dec 2025) and test
+  (Jan–Mar 2026); both periods had been used before.
+- **Checked:** an independent re-implementation reproduces all 28,743 reported values.
+
+| Test, 32 focal organisations, B = 2.5 (median of 50 draws) | Fast-tracked, pooled | Median organisation | Escapes per 1,000, pooled | Over budget in expectation | Significantly over (Poisson) | Over budget, realized |
+|---|---|---|---|---|---|---|
+| **R-ALL: random lane sized by the control group** | 6.35% | 3.5% | **1.70** | **2 of 32** | 0 | 6 (11 on seed 1) |
+| Random 5% lane, no bound | 4.53% | 4.6% | 3.03 | 10 | 4 | 11.5 |
+| Network records first, then random (R-STRAT) | 5.06% | 2.8% | 1.57 | | 0.5 | 6 |
+| Network lane (E8 D2) | 10.9% | 0.7% | 2.03 | 10 | 5 | 9.5 |
+| Isolated certificate (E8 D1) | 0.04% | 0% | 0 | 0 | 0 | 0 |
+
+- **It opens everywhere (H1 met).** All 32 focal organisations got a lane. Pooled coverage was 6.35% (5–95%:
+  6.11–6.61%), about 140 times E8's isolated certificate.
+  - The median organisation's lane is 3.5% of its PRs.
+  - Organisations failing at 15–16% get 1–3%.
+  - Three low-failure organisations hold about half of the lane.
+- **It holds the budget in expectation in 30 of 32 organisations.** The network lane and a fixed 5% lane each do so in
+  22. Pooled escapes were 1.70 per 1,000 (5–95%: 1.41–2.04). H2 and H3 were met as registered: no organisation was
+  significantly over budget (median), against 5 under the network lane. H4 was met: 58% of the network lane's
+  coverage.
+- **"Significantly over" is a weak test.** The one-sided Poisson test needs about three times the budget to fire.
+  Its power at twice the budget is 0.26. In realized escapes, 6 of 32 organisations exceeded their budget (11 on seed
+  1, the same count as the network lane). That is about what Poisson noise predicts (6.4). The clear difference from
+  the network lane is in expectation: 2 against 10.
+- **The randomization works as designed.**
+  - Lane PRs fail at 0.98–0.99 times the rate of the same organisation's reviewed eligible PRs in the same period.
+  - Scrambling the lane PRs' outcomes, or any outcome not yet visible at a checkpoint, leaves every lane decision
+    unchanged.
+- **What breaks it is sudden drift.** 34 of the 50 escapes in organisations over budget fell in periods where the
+  reviewed PRs failed above the bound in force.
+  - nodetool-ai went from 1 failure in 644 window PRs to 10.9% in its last period, and the drift guard never moved.
+  - vm0-ai ran at 11–26% against bounds of 5–20%.
+- **Sizing by the bound matters.** A fixed 5% random lane covers less and breaks the budget. Network records
+  (R-STRAT) add nothing inside an organisation. Probation barely matters here: 6.24% without it.
+- **The budget is a dial.** At B = 5 the lane covers 12.0% at 3.3 escapes per 1,000; at B = 10, 19.0% at 6.1. On the
+  `other` label it covers 10.8% at 1.45.
+- **Dev looks richer than it is.** Dev gives 19.8%, but it has only 4 focal organisations, and one with no failures
+  holds 76% of the dev lane. Without it, dev gives 6.8%.
+
+Limits:
+- Exploratory and replay only. Both periods were used before.
+- The control window drops PRs still open at t, which fail more often. This understates its failure rate by 4% on test
+  and 16% on dev. The bound's slack absorbed it here.
+- Nothing per period, and nothing for organisations under about 800 PRs a quarter, where one or two escapes decide
+  compliance.
+
+Implication:
+- **Inside one organisation, a certified autonomy level is a randomized rollout sized by that organisation's own
+  failure rate.** At a strict budget (0.25% of PRs escaping) it lets 3–6% of agent PRs skip review. It held the budget
+  in expectation in 30 of 32 organisations. Risk-selected lanes either never opened there (E8 D1) or broke budgets
+  (E8 D2).
+- **Two things limit it.**
+  - Coverage is about the budget divided by the failure rate. It grows only with a looser budget or with groups of
+    PRs that fail less. E11 tests which signals find such groups.
+  - Drift needs a faster detector than the 7-day guard. The two organisations over budget in expectation both had
+    sudden jumps.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's

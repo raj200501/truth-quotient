@@ -59,6 +59,7 @@ SEEDS = rl.SEEDS
 REVIEWED_MIN_H4, REVIEWED_MIN_REV = 0.30, 0.20
 T0 = time.time(); C0 = time.process_time()
 warnings.filterwarnings("ignore", category=RuntimeWarning)
+warnings.filterwarnings("ignore", message="This pattern is interpreted as a regular expression")
 
 SIGNALS = {
     "S0": ["all"],
@@ -127,6 +128,7 @@ def human_items(E):
         x = d[keep]
         parts.append(pd.DataFrame({"pr_id": x.pr_id.values, "t": ar.epoch(x[tcol]).values, "src": src, "user": x.user.values}))
     H = pd.concat(parts, ignore_index=True)
+    assert H.t.notna().all(), "human feedback item without a timestamp"
     n_items = {k: int((H.src == k).sum()) for k in ("review", "comment", "inline")}
     srank = H.src.map({"review": 0, "comment": 1, "inline": 2})
     H = H.assign(sr=srank).sort_values(["pr_id", "t", "sr"], kind="stable")
@@ -510,7 +512,7 @@ def s4_sim(D, S, lab, start, end, B, pi, v, u, keep_tl=False, single=False):
             risk[i] = r
             if s_l is not None and created_l[i] >= start:
                 o = og_l[i]
-                kx = 0 if single else (r > c1_l[o]) + (r > c2_l[o])
+                kx = 0 if single else int(r > c1_l[o]) + int(r > c2_l[o])   # int(): numpy bools would add as logical or
                 strat[i] = kx
                 if elig_l[i] and v_l[i] < s_l[o][kx]:
                     inlane[i] = True
@@ -557,15 +559,31 @@ def strat_counts(D, lab, ev, lane, aud, strat, K):
 def main():
     prof = int(sys.argv[sys.argv.index("--profile") + 1]) if "--profile" in sys.argv else None
     plog = {"before_this_run": [
-        "2026-12-10 ~00:10-00:20 UTC: read E11_PREREG.md (with Amendment 1), E10_PREREG.md, audits/E9_verify.md, "
-        "randomized_lanes.py, aireview_lanes.py, code_areas.py, extract.py, clean_label.py, autonomy_controller.py. "
-        "randomized_lanes.py existed at the start, so R-ALL is imported from it (r_sim, measures, aggregate, summarize).",
-        "2026-12-10 ~00:12 UTC: scratch probes of pr_timeline (event types, which events carry timestamps: 'committed' "
-        "and 'reviewed' never do; rows of a PR are contiguous for all but 175 PRs; 'reviewed' event counts equal the "
-        "PR's review-row counts for 78% of PRs). No outcome label was read by the probes."],
+        "2026-12-10 ~00:10-00:19 UTC (previous build attempt, interrupted by a container restart at ~00:19 UTC): read the "
+        "pre-registration and the modules, ran label-free scratch probes of pr_timeline (its own log: 'committed' and "
+        "'reviewed' events never carry a timestamp; 'reviewed' event counts equal review-row counts for ~78% of PRs), and "
+        "left an unfinished signal_lanes.py (~1,000 lines). It computed no outcome and wrote no result.",
+        "2026-12-10 00:20-00:24 UTC (this build): read E11_PREREG.md with Amendment 1, E10_PREREG.md, audits/E9_verify.md, "
+        "randomized_lanes.py (it existed, so R-ALL is imported from it), aireview_lanes.py, code_areas.py, extract.py, "
+        "clean_label.py, autonomy_controller.py and the unfinished draft; checked the draft line by line against the "
+        "pre-registration and kept it (see implementation_choices). Label-free probes: timeline event types and timestamp "
+        "presence; no null timestamps in reviews, comments or inline comments; PR URLs unique; e4_features.user equals "
+        "pull_request.user for every PR.",
+        "2026-12-10 00:24:36-00:25:44 UTC: stage 1 (signals) built data/cache/E/e11_signals.parquet, e11_pairs.parquet and "
+        "e11_signals_diag.json. No outcome label is read in stage 1. S3 without the feedback cut reproduces E9's PR-level "
+        "classification for all 332,406 PRs (0 mismatches).",
+        "2026-12-10 00:26 UTC: scratch check (scratchpad e11_naive_check.py): a naive per-organisation loop gave lanes "
+        "identical to strat_sim for S1, S5 and S6 on github, microsoft, openclaw, Automattic and PrefectHQ in both periods, "
+        "on seed 999 (not an E11 draw). Only lane sizes were printed. tercile_cuts equals numpy quantiles on synthetic data.",
+        "2026-12-10 00:26:38 UTC: first profile run (--profile 2) crashed in s4_sim before any S4 result: the tercile index "
+        "was a numpy bool sum (True + True = True, so tercile 3 would have been read as tercile 2). Fixed with int(). "
+        "00:26:50 UTC: profile run (--profile 2, seeds 1-2) printed timings, data set sizes, label-free signal diagnostics "
+        "and the integrity checks (S0 lane sizes on seed 1). No aggregate, coverage of S1-S6 or hypothesis was printed. "
+        "The profile exit was moved before the best-signal choice for this reason (the draft printed dev coverage there)."],
         "started_at": now_utc()}
     seeds = SEEDS[:prof] if prof else SEEDS
-    if "--rebuild-signals" in sys.argv or not os.path.exists(SIGF) or json.load(open(DIAGF)).get("version") != SIG_VERSION:
+    if ("--rebuild-signals" in sys.argv or not os.path.exists(SIGF) or not os.path.exists(DIAGF)
+            or json.load(open(DIAGF)).get("version") != SIG_VERSION):
         sig, sdiag = stage1()
     else:
         sig = pd.read_parquet(SIGF); sdiag = json.load(open(DIAGF))
@@ -653,6 +671,9 @@ def main():
                   "among_prs_with_both": {"n": int(both.sum()), "share_file_set_differs": r6(fd[both].mean()),
                                           "share_lines_differ": r6(ld[both].mean()), "share_either_differs": r6((fd | ld)[both].mean()),
                                           "share_lines_differ_from_E7_sum_over_all_commit_rows": r6(e7d[both].mean())},
+                  "among_prs_with_any_all_commit_row": {"n": int(ar_.sum()), "share_no_pre_feedback_row": r6((~pr_[ar_]).mean()),
+                                                        "share_pre_feedback_diff_differs_incl_empty": r6((~pr_ | fd | ld)[ar_].mean()),
+                                                        "same_among_prs_with_a_human_feedback_item": r6((~pr_ | fd | ld)[ar_ & has_hf[sl]].mean())},
                   "share_with_human_feedback_item": r6(has_hf[sl].mean()),
                   "S3_shares_amendment1": {nm: r6((sig.s3.values[sl] == i).mean()) for i, nm in enumerate(SIGNALS["S3"])},
                   "S3r_shares": {nm: r6((sig.s3r.values[sl] == i).mean()) for i, nm in enumerate(SIGNALS["S3"])},
@@ -721,6 +742,9 @@ def main():
     PRIMARY_SIGNALS = ["S0", "S1", "S2", "S3", "S3r", "S4", "S5", "S6", "S6r"]
     run_variant("primary", "fail", B0, PRIMARY_SIGNALS)
     plog["primary_runs_finished_at"] = now_utc()
+    if prof:
+        log("profile only; seconds per signal per draw (both periods):", {k: round(x / len(seeds), 2) for k, x in tprof.items()}, "nothing written")
+        return
 
     # ---- best single signal: highest pooled focal coverage on dev (median over draws) ----
     def pooled_cov(pn, vn, sname, ix=None):
@@ -734,9 +758,6 @@ def main():
                                  "test_pooled_focal_coverage_median_(descriptive)": {s_: float(np.median(pooled_cov("test", "primary", s_))) for s_ in SINGLE}}
     log("best single signal on dev:", best, dev_cov)
     plog["best_signal_chosen_at"] = now_utc()
-    if prof:
-        log("profile only; seconds per signal per draw (both periods):", {k: round(x / len(seeds), 2) for k, x in tprof.items()}, "nothing written")
-        return
     for B in B_DIAL:
         RUNS[f"B{B}"] = ("fail", B)
         run_variant(f"B{B}", "fail", B, ["S0", best])
@@ -830,6 +851,23 @@ def main():
         return H
 
     res["hypotheses"] = {"status": "exploratory; evaluated mechanically per period, median over 50 draws", **{pn: hyp(pn) for pn in P}}
+    def both(k):
+        m = [res["hypotheses"][pn][k]["met"] for pn in ("dev", "test")]
+        return False if False in m else (None if None in m else True)
+    hb = {k: both(k) for k in ("H1", "H2", "H3", "H4")}
+    rd = []
+    if hb["H1"] and hb["H2"]:
+        rd.append("H1 and H2 hold: certified autonomy grows with the quality of the signals, and any signal can be used without trusting it.")
+    if not hb["H1"]:
+        rd.append("H1 fails: the available signals are too weak; certified coverage inside one organisation stays near E10's random-lane level.")
+    if not hb["H2"]:
+        bad = {pn: [sn for sn in ("S1", "S2", "S3", "S4", "S5", "S6") if not res["hypotheses"][pn]["H2"]["per_signal"][sn]["met"]] for pn in P}
+        rd.append(f"H2 fails: smaller strata make the drift guard and the window too noisy (failing signals by period: {bad}; "
+                  "organisations in significantly_over_B_primary_draw).")
+    res["hypotheses"]["both_periods"] = {"rule": "a hypothesis holds if it is met on dev AND on test (medians over 50 draws); it fails if it "
+                                                 "fails in either period; null if it cannot be evaluated in one period and holds in the other",
+                                         "met": hb,
+                                         "pre_declared_reading": " ".join(rd)}
     for pn in P:
         log(pn, {k: res["hypotheses"][pn][k]["met"] for k in ("H1", "H2", "H3", "H4")})
 
@@ -1015,8 +1053,113 @@ def main():
     log("wrote", OUTF)
 
 
-IMPLEMENTATION_CHOICES = []
-CHANGES_AFTER_TEST = []
+IMPLEMENTATION_CHOICES = [
+    "Build history: a previous attempt left an unfinished signal_lanes.py. This build checked it line by line against "
+    "E11_PREREG.md and Amendment 1 and kept its structure and most of its code. Changes before any outcome was computed: "
+    "(1) fixed a bug in s4_sim: the tercile index was a sum of numpy bools, which is a logical or, so tercile 3 would "
+    "have been read as tercile 2 for PRs opened in the period; (2) the profile mode now stops before the best-signal "
+    "choice, so a profile prints no coverage; (3) the cache is rebuilt if its diagnostics file is missing; (4) an "
+    "assertion that every human feedback item has a timestamp; (5) the both-period verdicts and the pre-declared reading; "
+    "(6) this list and the protocol log.",
+    "R-ALL source: randomized_lanes.py (E10) existed when this build started. S0 calls randomized_lanes.r_sim(design="
+    "'R-ALL') unchanged; measures, aggregates, draw summaries, periods, focal sets, probation (PROB_FIRST = 20), B, pi, "
+    "seeds and LANE_OFFSET are imported from it. The stratified allocation (alloc/strat_sim) is new code; with one "
+    "stratum it is asserted to give lanes identical to r_sim on seed 1 in both periods, and the event-driven S4 "
+    "simulator with one stratum is asserted identical to r_sim too.",
+    "Data and units: autonomy_controller.prepare() (332,406 closed PRs in E6b order: created_t, closed_t, stable); owner "
+    "= repo_url.split('/')[-2]; focal sets, volume bands and table sets exactly as E10 (dev: >= 833 PRs, 4 focal "
+    "organisations; test: >= 500 PRs, 32 focal organisations). Labels: fail (primary), fail_other (secondary).",
+    "Human feedback time: the earliest of (a) pr_reviews rows (submitted_at), (b) pr_comments rows (created_at), (c) "
+    "pr_review_comments rows (created_at, mapped to the PR by pull_request_url = repo_url + '/pulls/' + number), whose "
+    "user_type is 'User', whose login does not match extract.BOT_USER, and whose login (case-insensitive) is not the "
+    "PR's own user. Reviews of every state (COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED) count. PRs without such "
+    "an item use closed_t. Ties at the same second: review, then comment, then inline (only the source label depends on "
+    "this). Presence of such an item is compared with clean_labels.fb_other (diagnostics).",
+    "Pre-feedback commits (Amendment 1): 'committed' and 'reviewed' timeline events carry no timestamp, so the human "
+    "feedback event is located by event order. Timeline rows of each closed PR are kept in file order (position = rank "
+    "of the row within the PR). 'reviewed' events are given the submitted_at of the PR's k-th review (all reviewers, "
+    "ordered by submitted_at, then review id) where the PR's count of 'reviewed' events equals its count of review rows. "
+    "The feedback position is the first event whose own or mapped time is >= the human feedback time T. If the first "
+    "human item is a review or an inline comment and an unmapped 'reviewed' event lies between the last event with its "
+    "own timestamp before that position and the position, the position moves to that event (conservative: such a "
+    "review may be the human one). A commit (first occurrence of its sha in the PR's timeline) is pre-feedback if its "
+    "position is before the feedback position. PRs with no human item use T = closed_t, so their commits before the "
+    "merge/close event are pre-feedback. If no event is at or after T (281 PRs) every commit counts as pre-feedback.",
+    "Chronology check (Amendment 1): the share of consecutive timestamped timeline events of a PR that are non-decreasing "
+    "in file order is logged (also with mapped review times), and for commits the bracketing timestamped events are "
+    "checked against T (stage1.timeline.commits). The timeline orders commits by GitHub's commit order, not push time, so "
+    "a commit authored before feedback but pushed after it counts as pre-feedback; this cannot be resolved from the data.",
+    "Pre-feedback diff: pr_files rows (one per file per commit) of closed PRs with a file name, matched to timeline "
+    "commits on (pr_id, sha); duplicate (pr, sha, file) rows dropped; merge commits excluded by E7's rule "
+    "(code_areas.MERGE_COMMIT on pr_commits.message, matched on sha); rows whose sha is not a timeline 'committed' event "
+    "of the PR (0.28% of rows) are excluded. Each file counted once with additions + deletions of its last pre-feedback "
+    "commit (timeline order); PR lines = the sum over files. 'No commit row' = no such pre-feedback file row (no "
+    "pre-feedback commit, only merge commits, or commits without file rows). The all-commit diff applies the same rule "
+    "to every non-merge timeline commit; E7's size (sum over every file row, merge commits included) is also compared.",
+    "S1 cut points on PR lines: <= 20, 21-200 (20 < lines <= 200), > 200, no commit row. S2: lower-cased paths; "
+    "docs = .md/.rst/.txt/.adoc or a path component docs/ or doc/; tests = a directory named test, tests, __tests__ or "
+    "spec, or a file name test_*, *_test.*, *.test.*, *.spec.*; config = .json/.yaml/.yml/.toml/.ini/.cfg/.lock, "
+    "requirements*.txt, package.json, go.mod, go.sum, cargo.toml, dockerfile (exact name), or a path component .github/. "
+    "Stratum = first of docs, tests, config whose pattern matches EVERY pre-feedback file; otherwise 'other'. So "
+    "requirements.txt alone is 'docs only' (.txt), as the stated order implies.",
+    "S3 (Amendment 1): E9's reviewer list (aireview_lanes.LISTED), its self-row rule (author-account rows dropped, the "
+    "Devin same-account rows kept) and its definitions: a PR is AI-reviewed if a listed reviewer has a review row with "
+    "submitted_at in [opened, opened + 24h] AND strictly before the human feedback time T; it is AI-flagged if such a "
+    "row is CHANGES_REQUESTED or that reviewer has a top-level inline comment (in_reply_to_id null, joined on "
+    "pull_request_review_id) with created_at in the same 24h window and strictly before T; AI-silent otherwise; not "
+    "AI-reviewed if no such row. For PRs without human feedback T = close time, so activity after close does not count. "
+    "S3r (sensitivity): reply-only rows (empty body after strip, state COMMENTED, >= 1 inline comment and all its "
+    "inline comments are replies) are dropped first. Without the T cut the code reproduces E9's PR-level signal exactly.",
+    "S4: the deployment's E6b f_fb record at the PR's opening, (failures + A g) / (feedback + A), A = 2, g = the "
+    "label's pre-start failure/feedback ratio, over the deployment's PRs closed before the PR opened (E6 event order: "
+    "checkpoint, opens, closes). Records are those observed under this S4 lane: reviewed PRs at weight 1, audited lane "
+    "PRs at 1/pi, unaudited lane PRs not at all. No K_MIN eligibility step (every PR has a record; PRs of new "
+    "deployments carry the prior g). Terciles: at each checkpoint t, the 1/3 and 2/3 quantiles (numpy 'linear') of the "
+    "records of the organisation's PRs (all, not only eligible) opened in [t - 56d, t). Stratum = 1 + [r > c1] + "
+    "[r > c2]; ties at a cut go to the lower tercile. The same cuts classify the window PRs (their records at opening) "
+    "when U_k is computed and the PRs opened in [t, t + 14d). For fail_other the record uses fb_other and fail_other.",
+    "S5: the six agent products (e4_features.agent). S6: S1 x S3 (12 strata); S6r: S1 x S3r.",
+    "Allocation per organisation and checkpoint, as R-ALL per stratum: window = eligible non-lane PRs opened in "
+    "[t-70d, t-14d) and closed before t; n_k, x_k in stratum k; U_k = Clopper-Pearson one-sided 95% (cp_vec); no lane if "
+    "n_k < 50; R = the organisation's E6b 'all' drift guard (as r_sim, shared by its strata); e_k = eligible window PRs "
+    "of stratum k / all of the organisation's window PRs (closed before t), the R-ALL definition of e applied to the "
+    "stratum. Strata with a bound are ordered by U_k (ties: stratum index); s_k = min(0.5, b_left / ((1-pi) U_k R e_k)); "
+    "b_left -= s_k (1-pi) U_k R e_k. Lane: eligible PR opened in [t, t+14d) with lane uniform v < s_k of its stratum; "
+    "audited if its audit uniform u < pi. Uniforms as E10 (u = default_rng(s), v = default_rng(1000 + s), s = 1..50).",
+    "Measures, aggregates and draw summaries are randomized_lanes.measures / aggregate / summarize. Seed 1 = primary.",
+    "H1: the best of S1-S5 is the one with the highest median (over 50 draws) pooled focal coverage on dev (ties: lower "
+    "index); H1 per period = median over draws of the per-draw relative gain best/S0 - 1 >= 0.25 (the ratio of medians "
+    "is also reported). H2 per period: for each of S1-S6, median share of focal organisations significantly over B <= "
+    "10% and median pooled focal escapes per 1,000 <= 2.5. H3: median over draws of S6 / max(S1, S3) - 1 >= 0.10, the "
+    "max taken per draw (the ratio to the better median is also reported). H4: focal organisations in which listed "
+    "reviewers reviewed >= 30% of the period's PRs under the Amendment-1 definition (primary; E9's plain 24h definition "
+    "reported as sensitivity); met if the median over draws of S3 - S0 pooled coverage over that set is > 0. A "
+    "hypothesis holds overall if met on both dev and test.",
+    "Budget dial: S0 and the best signal at B = 5, 10, 25 (label fail). fail_other: S0, the best signal and S6 at B = "
+    "2.5, the label replacing fail in windows, the guard, escapes and the S4 record (as E10).",
+    "Stratum anatomy: focal organisations pooled; share of PRs per stratum, the stratum's period failure rate, and its "
+    "window failure rate pooled over the primary-draw checkpoints (sum of x / sum of n over organisations and "
+    "checkpoints), with lane shares over draws. Value of AI-reviewer silence: for each listed reviewer, organisations "
+    "where it reviewed >= 20% of the period's PRs (Amendment-1 definition), S3 minus S0 pooled coverage (median over "
+    "draws); S3 uses all listed reviewers jointly, so this is descriptive only.",
+    "Organisations significantly over B (primary draw, label fail, B 2.5, every active organisation tested): for each "
+    "(14-day period, stratum) cell with escapes, E10's rule on the stratum: drift = the stratum's reviewed eligible PRs "
+    "opened in that period failed above the bound U_k x R in force; lane draw = they did not but the lane PRs did; "
+    "neither = both within the bound; no bound in force = the stratum had no bound (cannot occur with escapes).",
+    "S0 versus E10's results/randomized_lanes.json: primary-draw lane and escapes and 50-draw summaries per organisation "
+    "with >= 300 PRs per quarter-equivalent, and focal / all aggregates at B 2.5, 5, 10 and fail_other, compared at 6 "
+    "decimals; the md5 of the E10 file and module are recorded.",
+]
+CHANGES_AFTER_TEST = [
+    "2026-12-10 ~00:31 UTC, after the first full run (00:28:15-00:30:02 UTC) had written every number: reporting only. "
+    "(1) hypotheses.both_periods: H4 could not be evaluated on dev (no dev focal organisation has >= 30% AI-reviewed "
+    "PRs) and failed on test; the first run's rule returned null. The rule now returns 'fails' if the hypothesis fails "
+    "in either period (null only if one period is not evaluable and the other holds). (2) Diagnostics: added the share "
+    "of PRs with any all-commit row whose pre-feedback diff differs including an empty pre-feedback diff, overall and "
+    "among PRs with a human feedback item. No lane, draw, measure, aggregate, per-signal verdict or best-signal choice "
+    "changed; the rerun's aggregates, organisation tables, anatomy and hypotheses per period were checked identical "
+    "to the first run (scratchpad comparison).",
+]
 
 if __name__ == "__main__":
     main()
