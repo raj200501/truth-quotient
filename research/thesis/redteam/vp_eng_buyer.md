@@ -1,5 +1,7 @@
 # Red team: the VP of Engineering who is being sold Mainprise
 
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of any real person, investor, buyer or company.*
+
 *Seat: VP of Engineering, 600 engineers, about 12,000 agent PRs a quarter from Copilot coding agent, Claude Code and
 Codex; an AI approver just turned on for some repositories. Written 2026-12-10. E12 and E13 are not assumed. Four free
 web searches; $0 spent. "My estimate" marks a buyer's assumption, with its basis.*

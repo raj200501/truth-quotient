@@ -10,7 +10,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 - Facts were checked live. WebSearch ran until the session's shared search budget was used up partway through. After that, only direct fetches of primary pages and known URLs were used, plus GitHub's public REST issue-search API on public repositories. No paid sources were used.
 - Gartner, McKinsey, PwC, The Guardian, BBC, CanLII and Ars Technica blocked direct fetches (403/503/blocked). Where their numbers appear, they come from search-result snippets of the primary page or from named secondary coverage, and are flagged as such. **UNVERIFIED** marks anything not confirmed by a live source in this session (collected in the Appendix).
 - Most incident accounts are allegations by affected users or the press. The AI Incident Database (AIID) itself labels them "reportedly/allegedly".
-- Disclosure: many of the GitHub issues cited concern Anthropic's Claude models, the model family of the agent writing this. They are reported neutrally, next to OpenAI and Google equivalents.
+- Note: many of the GitHub issues cited concern Anthropic's Claude models; they are reported next to OpenAI and Google equivalents.
 - Willingness-to-pay figures in §11 are **estimates**, labeled as such and tied to verified price anchors.
 
 ---

@@ -1,5 +1,7 @@
 # Incumbent audit: evidence budgets for agent release claims (`friend_evidence_budget.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09. I checked README numbers against the JSONs, re-ran the audit policy at measured AUCs, attacked `tq/receipts.py` in a scratch directory, and read vendor pages.*
 
 ## 1. Verdict

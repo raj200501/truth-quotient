@@ -5,7 +5,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 has not been run. Study F asks the same questions of customer-service agents, for comparison.
 
 ## The short version
-1. **At the 2026 frontier, an agent's "done" carries no information about whether the work is right.** Across 52
+1. **On fresh 2026 benchmark tasks, a coding agent's "done" carried no signal about whether the work was right.**
+   Across 52
    deployed systems on fresh tasks, a confident completion report predicts the hidden acceptance tests at chance
    (within-task AUC 0.50). No system's word is reliably informative. Even when it says done, claims tests pass, and its
    own tests really are green, the hidden acceptance tests fail 45% of the time (n=7,809; 29–52% depending on how
@@ -27,8 +28,7 @@ has not been run. Study F asks the same questions of customer-service agents, fo
    138 tasks) shows the failures of stronger agents are harder to catch. Same task, same reviewer: the reviewer rates a
    strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%. Scope: two
    capability tiers on benchmark tasks, one reviewer model family and prompt; stronger agents' failures may be nearer
-   misses; and at the system level D9 did not find the pattern (its judge underrated stronger systems more, a
-   correlation that noise in truth biases negative).
+   misses.
    - The reviewers could tell the agent's harness from leftover harness text in the issue. A post hoc, exploratory
      check found it does not explain D5's PR-view AUC (0.71) or D8's 7-point gap (H1) and AUC gap (H3). The trace
      view (0.74) carries the same text and was not checked. The 40% vs 29% (H2) is fragile to it: it loses p < 0.05
@@ -119,8 +119,7 @@ has not been run. Study F asks the same questions of customer-service agents, fo
      holdout of 10% or less. At that size the stand-ins' median escapes were 10–16 per 1,000 of the organisation's agent
      PRs with the lane's failure rate taken among its PRs with human feedback, the registered unit (4–8 with it taken
      over all lane PRs). At 40% they were 22–32 in the registered unit. They are not real approvers. The strict lane
-     breaks even only if an escaped defect costs less than about $500–1,000, close to a role-played buyer's estimate of
-     $870 (red team, not a customer interview).
+     breaks even only if an escaped defect costs less than about $500–1,000.
    - **A bound a live system can compute bought no coverage: concurrent accounting did no better than a smaller lane
      (E14 part B, exploratory).** Escapes here are in label units. E10's bound was beaten by the next two weeks' failure
      rate in 19.5% of organisation-periods, about twice the 7–11% expected without drift, so only expected escapes can
@@ -308,7 +307,7 @@ Checked later (post hoc, exploratory; `harness_cue_check.py` → `results/harnes
   stop phrase. In 3 of them the reviewer saw at most 179 characters of the issue.
 - The trace view (0.74) is the PR view with the trace added, so it carries the same text. It was not checked.
 
-### D8. Pre-registered: the better the agent, the harder its failures are to catch (`analyze_oversight8.py`)
+### D8. Pre-registered: on the same task, is a stronger agent's failure harder to catch? (`analyze_oversight8.py`)
 - Pre-registration: `D8_PREREGISTRATION.md`, committed before any case was reviewed.
 - Strong tier: systems resolving ≥58.9% of other tasks. Weak tier: ≤51.3%. Only systems that write reports are used.
 - For each of 138 fresh 2026 tasks, the case set holds one confident ("done", no caveats) failed run from each tier,
@@ -342,8 +341,7 @@ like passes.
   would still merge failing code.
 - What it implies: on these benchmark tasks and two capability tiers, a reviewer reading the work misses more of a
   stronger agent's failures than of a weaker agent's on the same task. It does not show that oversight weakens as
-  agents improve in general: at the system level D9 did not find the pattern (its judge underrated stronger systems
-  more, a correlation that noise in truth biases negative). Outcome records do not depend on reading the work, so they do not have this problem.
+  agents improve in general. Outcome records do not depend on reading the work, so they do not have this problem.
 
 Checked later (post hoc, exploratory; `harness_cue_check.py` → `results/harness_cue_check.json`; independent check
 `audits/harness_cue_verify.md`; intervals as the independent check's rerun gives them). The registered verdicts above
@@ -455,15 +453,16 @@ Reported whatever the outcome, as registered:
      6.4). The two review rounds differ in level by about 2 points. Whichever round's level is used, at least 11 of 14
      systems are underrated, by 5.1 to 7.6 points on average.
    - The judge's system means ordered the 14 systems with Spearman 0.63 against held-out truth (p = 0.016).
-   - D8's pattern of a reviewer fooled more by stronger agents did not appear at the system level. Stronger systems
-     were underrated more (Spearman −0.84 between calibration gap and truth), a correlation that noise in truth biases
-     negative.
+   - This registered check cannot show D8's pattern either way: a judge that separates passing from failing runs
+     imperfectly underrates stronger systems more even if it treats every system alike. Stronger systems were
+     underrated more here (Spearman −0.84 between calibration gap and truth), a correlation that noise in truth also
+     biases negative.
 4. **Run-level discrimination.** Within a task, the judge separated passing from failing runs with AUC 0.71 (2,243
    pairs in 69 tasks; task-bootstrap 95% CI 0.64 to 0.78), the same as D5's 0.71.
 5. **Reviewer family.** Without the systems built on the reviewer's own model family, the judge's excess
    over hidden tests was about zero (−1 point in whole points, 95% CI −12 to +16), so H1 fails there too. That family's
    systems were underrated about 3 points less than the others (descriptive). Only whole points are reported, and the
-   family is not named. Its model-name prefix was supplied for the 03:41 rerun, after the other results existed; the
+   family is not named. Its model-name prefix was supplied for a rerun, after the other results existed; the
    verdict is the same at both plausible prefix granularities.
 6. **Outcome-anchored judge (exploratory).** Correcting the judge with hidden-test outcomes on 10 of 50 tasks
    (prediction-powered inference) cut wrong picks only from 31.7% (outcomes alone) to 30.0%. Both were worse than the
@@ -1296,7 +1295,7 @@ Limits:
   compliance.
 
 Implication:
-- **Inside one organisation, a certified autonomy level is a randomized rollout sized by that organisation's own
+- **Inside one organisation, an autonomy level held in expectation is a randomized rollout sized by that organisation's own
   failure rate.** At a strict budget (0.25% of PRs escaping) it lets 3–6% of agent PRs skip review. It held the budget
   in expectation, in label units, in 30 of 32 organisations. Risk-selected lanes either never opened there (E8 D1) or broke budgets
   (E8 D2).
@@ -1564,8 +1563,8 @@ rate taken over all lane PRs, the 20% lanes run at 4–8 per 1,000 agent PRs.
     (1.73% at the median organisation), against 6.35%.
 - **Break-even is a coin flip, not a margin (X6).**
   - A skipped review is worth about $29 net (ECONOMICS.md). The strict lane pays only if an escaped defect costs less
-    than about $29 ÷ (0.9 × the lane's failure rate). That is about $500–1,000 for a typical organisation, against a
-    role-played buyer's estimate of $870 (red team, not a customer interview).
+    than about $29 ÷ (0.9 × the lane's failure rate). That is about $500–1,000 for a typical organisation. (A role-played buyer in the red team
+    guessed $870; that is not data.)
   - Loosening the budget does not help, because coverage and escapes grow together.
   - The registered median ($1,809, "survives") rests on 13 organisations with no escapes, whose break-even is
     infinite. Over the 19 organisations with escapes the median is $536, and a smoothed estimate gives $990.
@@ -1781,7 +1780,7 @@ and recall). If those do not track what a buyer pays for, the unit has to change
 - AUC is 0.60 from the report and 0.71 from the trace. Label-free contradiction flags are 83% precise.
 - Older agents lie about actions. Frontier agents mostly don't (D1); their failures are invisible to themselves instead.
 
-## What this implies (working thesis, under adversarial review)
+## What this implies
 The venture thesis built on these results is research/thesis/FINAL_THESIS.md (pitch memo:
 research/thesis/PITCH_MEMO.md). The selection process that led to it is research/thesis/SYNTHESIS.md, and every claim
 it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
@@ -1810,8 +1809,6 @@ it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
        bound on the lane's failure rate per cohort. The bound covers expected escapes, not realized ones, and a plain
        smaller lane did about as well (E14 part B, exploratory). What can be sold is an expected escape budget, not a
        certified one.
-   - Autonomy is earned under audit, kept under audit and revoked by audit. The audit stream is the product, not the
-     score.
 3. **Outcome rates are environmental, and they drift (E4).**
    - About a third of failure-report variance belongs to the repository and little to the product.
    - A repository's record is useful within a handful of PRs. An org's record gives its new repositories a merge prior
@@ -1819,10 +1816,10 @@ it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
    - Product-wide shifts (Codex in early 2026) show up across customers within a month.
    - So the data has to come from inside each buyer's workflow and be kept current. Cross-customer data helps detect
      product-level regressions quickly; it does not rank agents inside one repository.
-4. **This answers two objections from the landscape synthesis** (`landscape/00-synthesis.md` §6).
+4. **Two objections to the earlier say-do score (historical; `landscape/00-synthesis.md` §6).**
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.
-   - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, track records catch 2.2x
+   - "Unproven link to real outcomes" — partially answered: the say-do score was forward-predictive, track records catch 2.2x
      more human-reported failures than random review across organisations (1.3x inside one, E7b), and claims don't predict
      failures. Incident-level validity
      (production outages, reverts) still needs design partners.

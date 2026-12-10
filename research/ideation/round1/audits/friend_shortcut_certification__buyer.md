@@ -1,5 +1,7 @@
 # Buyer audit: Lean-checked shortcut certification (`friend_shortcut_certification.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Persona: Head of Developer Platform, 600 engineers, ~2,000 agent PRs a month, already paying for an AI reviewer and engineering analytics. Checks (read-only, scratch folder): both shipped `Proof.lean` files re-check under Lean 4.19.0 on x86_64 Linux (exit 0, SHA-256s match `report.json`, allowlisted axioms only); the search reproduces (14,685 cases); I recomputed coverage, counted AIDev titles and timed Python baselines. Web facts fetched 2026-12-09; PIE and Alive-Infer are cited from memory (search budget exhausted).*
 
 ## 0. Buyer and offer

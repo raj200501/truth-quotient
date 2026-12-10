@@ -22,5 +22,5 @@ on each proposal, and inline brackets that mark figures later corrected or withd
 | Path | What it is |
 |---|---|
 | `round1/<proposal>.md` | Eight wedge proposals (2026-12-09) |
-| `round1/audits/<proposal>__<lens>.md` | Five adversarial audits per proposal (gp, seed, dd, buyer, incumbent). The buyer and incumbent lenses are role-played personas, not real people's views. Each ends with a machine-readable scorecard. |
+| `round1/audits/<proposal>__<lens>.md` | Five adversarial audits per proposal (gp, seed, dd, buyer, incumbent). All five lenses are role-played by AI agents in this program, not real investors', buyers' or companies' views. Each ends with a machine-readable scorecard. |
 | `synthesis/AUDIT_DIGEST.md` | Digest of the 40 audits |

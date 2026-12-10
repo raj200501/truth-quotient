@@ -1,6 +1,8 @@
 # Red team: the RL-environment and data-lab partner
 
-*Written 2026-12-10 by a partner who led 2025–2026 investments on "production traces become environments". E12 and
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of any real person, investor, buyer or company.*
+
+*Written 2026-12-10 from the seat of a partner who led 2025–2026 investments on "production traces become environments". E12 and
 E13 have no results and none are assumed. Five free web lookups; no money spent.*
 
 ## 1. Verdict in five lines

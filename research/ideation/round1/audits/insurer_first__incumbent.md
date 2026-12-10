@@ -1,5 +1,7 @@
 # Incumbent audit: Afterproof (`insurer_first.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09. "Re-run" marks my read-only recomputation on `data/cache/E/e4_features.parquet`. The web-search budget ran out, so competitor facts come from vendor pages fetched directly that day.*
 
 ## 1. Verdict

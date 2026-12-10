@@ -1,5 +1,7 @@
 # Incumbent audit: Afterdone (`coding_fleet.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09. Read-only reruns on the founders' cached E features reproduce 44.0%, 4.18%/9.44% and 0.625 exactly. Competitor facts come from vendor pages and GitHub's changelog, fetched today (search quota exhausted).*
 
 ## 1. Verdict

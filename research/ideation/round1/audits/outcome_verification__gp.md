@@ -1,5 +1,7 @@
 # Audit: Afterproof (`outcome_verification.md`), GP lens
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *GP lens; portfolio holds an eval/observability company and an RL-environment/data company. Checked 2026-12-09 against `RESULTS.md`, the Study F JSONs (INTERIM) and public pages.*
 
 ## 1. Verdict

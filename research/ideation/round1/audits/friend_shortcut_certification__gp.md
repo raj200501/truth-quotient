@@ -1,5 +1,7 @@
 # Lean-checked shortcut certification (co-founder track): GP audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Lean is not installed here, so I did not re-run the checker. Artifact hashes match report.json, the 14,685-case search recomputes, and extending it to length 5 (216,677 cases) finds no guard violation. The AIDev counts are my own title regex. Web facts checked 2026-12-09.*
 
 ## 1. Verdict

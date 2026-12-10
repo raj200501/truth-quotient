@@ -1,5 +1,7 @@
 # DD audit: Afterproof (`insurer_first.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *2026-12-09. Numbers recomputed read-only from `data/cache/E/` and `data/raw/aidev/`. Armilla, DX and Faros quotes checked on their own sites.*
 
 ## 1. Verdict

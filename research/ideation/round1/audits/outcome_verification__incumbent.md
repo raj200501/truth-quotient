@@ -1,5 +1,7 @@
 # Incumbent audit: Afterproof (`outcome_verification.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09. Repo numbers checked against the JSONs; Study F is interim. Vendor facts come from directly fetched pages; Fin-rule figures are my recount of the F cache.*
 
 ## 1. Verdict

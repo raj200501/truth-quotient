@@ -1,5 +1,7 @@
 # Afterproof (insurer_first): GP audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Sources: `RESULTS.md`, the E-study JSONs, and my read-only re-runs on `data/cache/E/prs.parquet`, which reproduce E3's 44.0% and E5's 4.18%. Competitors were checked on primary pages on 2026-12-09.*
 
 ## 1. Verdict

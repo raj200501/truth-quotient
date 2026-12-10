@@ -1,4 +1,6 @@
-# Red team summary: Mainprise (certified autonomy)
+# Red team summary: Mainprise, then framed as certified autonomy
+
+*Role-play: AI agents in this program wrote the five seats summarised below. None is the view of a real person, investor, buyer or company.*
 
 *2026-12-10. Seats: GP who passed (GP), statistician (ST), VP Engineering buyer (VP), incumbent PM (PM), data-lab
 partner (DL). E12 and E13 results are not assumed.*

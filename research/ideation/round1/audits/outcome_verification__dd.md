@@ -1,5 +1,7 @@
 # Technical due diligence: Afterproof (`outcome_verification.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Numbers were re-checked against `RESULTS.md` and the study JSONs. "Recomputed" means read-only scripts over `data/cache/F/`. Study F is INTERIM.*
 
 ## 1. Verdict

@@ -1,5 +1,7 @@
 # GP audit: evidence budgets for agent release claims (co-founder track)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 ## 1. Verdict
 
 **PASS.** Every usable part ships at GitHub, CodeRabbit or Gradle, or is free code, and the positive results rest on a synthetic detector with AUC 0.9999. Keep the random sentinel audits as the measurement layer of the E5 autonomy-limit pitch. They are not a company.

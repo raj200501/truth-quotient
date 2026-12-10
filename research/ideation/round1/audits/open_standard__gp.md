@@ -1,5 +1,7 @@
 # Counterfoil (open_standard): GP audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Numbers come from the results JSONs and from `data/cache/E/e4_features.parquet`, re-run with `triage_value.py`'s own model but ranked inside each owner. No repo file was changed. Competitor facts were checked on primary pages on 2026-12-09.*
 
 ## 1. Verdict

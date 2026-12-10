@@ -1,5 +1,7 @@
 # DD audit: co-founder track, "evidence budgets for agent release claims"
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 **Lens:** technical due diligence. **Sources:** the `rare_event_assurance/` and `merkle_uncertainty/` studies, `tq/receipts.py`, `tq/merkle.py`, landscape file 13, and `RESULTS.md` including E6. Every README number matches its JSON. My recomputations were read-only, with scratch scripts that are not retained.
 
 ## 1. Verdict

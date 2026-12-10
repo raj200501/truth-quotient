@@ -1,5 +1,7 @@
 # GP audit: Greenfail (`round1/lab_data.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Lens: a GP whose fund already backs an eval/observability company and an RL-environment/data company. Audited 2026-12-09. I re-ran the pilot read-only (`inv.py`, and `bon3.py` with task-clustered bootstraps added) and checked competitors on the web.*
 
 ## 1. Verdict

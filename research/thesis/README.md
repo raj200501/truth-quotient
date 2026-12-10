@@ -32,4 +32,4 @@ certificates.
 | [`redteam/`](redteam/) | Five red-team seats and their summary ([`REDTEAM_SUMMARY.md`](redteam/REDTEAM_SUMMARY.md)) |
 | [`BRAND_CANDIDATES.md`](BRAND_CANDIDATES.md) | A search-based name collision screen (not legal clearance); the brand is Mainprise |
 
-The red-team seats and judging memos are internal role-play exercises, not interviews with buyers or investors.
+The red-team seats and judging memos are role-play by AI agents in this program, not interviews with buyers or investors.

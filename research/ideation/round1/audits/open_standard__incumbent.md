@@ -1,5 +1,7 @@
 # Incumbent audit: Counterfoil (`open_standard.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09. Study E recomputed read-only from `data/cache/E/e4_features.parquet` with the repo's models. Web search was exhausted, so competitor facts come from direct fetches of vendor pages.*
 
 ## 1. Verdict

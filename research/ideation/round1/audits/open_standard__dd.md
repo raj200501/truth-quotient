@@ -1,5 +1,7 @@
 # Counterfoil (`open_standard.md`): technical DD audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *2026-12-09. I recomputed every number read-only from `data/cache/E/`, `data/cache/D/` and `data/raw/aidev/` with the repo's own models; the scratch code is outside the repo. I checked competitor facts on primary pages.*
 
 ## 1. Verdict

@@ -18,7 +18,7 @@ or investors.*
    lane PRs as estimates with intervals in stated units, never certificates. In an exploratory replay of a random lane
    with live accounting (E14 X5(b)), escapes estimated from the still-reviewed PRs matched realized escapes, pooled
    over 32 organisations (49.3 vs 49.7, label units; L-E14-10), a check of the implementation, since randomization
-   makes the estimate unbiased by design; but no large organisation could show, with a holdout of
+   makes the estimate unbiased by design; but none of the 32 organisations with 500+ agent PRs in the quarter could show, with a holdout of
    10% or less, that a stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs in
    label units (0 of 32; L-E14-2).
 3. The same randomizer could then run neutral, outcome-graded trials of agent products for the owner of agent spend.
@@ -175,7 +175,7 @@ beside any approver, holds no write scope, and never approves, blocks or merges.
 **At a buyer's volume** (plan arithmetic; NEXT_EXPERIMENTS §2.4–2.5).
 - At 5,000 agent PRs a quarter (K3's threshold), a 20% lane and a 10% holdout give about 100 audits a quarter; at
   10,000, about 200. One quarter at 10,000 tells a lane at 5 escapes per 1,000 lane PRs from one at 50, not from one
-  at 10. At 5,000, a quarter with no escape still leaves an upper bound of 36 per 1,000 lane PRs.
+  at 10, in any unit. At 5,000, a quarter with no escape still leaves an upper bound of 36 per 1,000 lane PRs.
 - Lane against control: at 200 audits in each arm, a lane failing at 20 per 1,000 audited PRs against a control at 10
   is detected with power about 0.13. Per-approver counts are smaller still.
 - Budgets in this research are escapes per 1,000 of the organisation's agent PRs; the Running Fix reports per 1,000
@@ -211,13 +211,13 @@ holdout and verifier; a 30-day revert, fix-forward and red-main label from PR me
 intervals; the approval ledger; and the Running Fix. It makes read-only GitHub calls, keeps no code or comment text,
 refuses any word starting "certif" and prints no rate without units. Its 36 tests pass. The demo replays public data
 (microsoft organisation, AIDev Oct–Dec 2025, 10% simulated holdout): 131 of 1,368 lane PRs designated, 9 escapes on a
-stand-in audit label, 68.7 per 1,000 lane PRs (95% interval 31.9–126.4). 85.7% of those PRs had a human approval, so
+stand-in audit label, 68.7 per 1,000 lane PRs in audit units (95% interval 31.9–126.4). 85.7% of those PRs had a human approval, so
 this is not an approver's escape rate. No organisation has run it.
 
 **B, the venture story: neutral randomized outcome trials for agent spend.** The same randomizer assigns work between
 agent products, models or effort settings, graded by outcomes such as cost per merged PR with no revert or follow-up
-fix. The budget is agent spend: about $1–1.5M a year at one buyer, by the estimate of a role-played buyer in our
-internal red team ([`vp_eng_buyer.md`](redteam/vp_eng_buyer.md); not a customer interview). That is the buyer's spend,
+fix. The budget would be agent spend. The only figure, about $1–1.5M a year, is a guess by a role-played buyer in our
+internal red team ([`vp_eng_buyer.md`](redteam/vp_eng_buyer.md)), not a real buyer's number; it is the buyer's spend,
 not Mainprise revenue. Wedge B has no price beyond a candidate assumption ($15k for an advisory trial, $40–60k a year
 for continuous trials; [`candidates/T5_wildcard.md`](candidates/T5_wildcard.md) §10) and no market model (§8).
 - On benchmark tasks with hidden tests, ranking agents by their own receipts was wrong about half the time, and by
@@ -330,7 +330,7 @@ unless another source is named.
 - **Break-even, a coin flip (L-E14-6).** The strict lane breaks even only if an escaped defect costs less than about
   $29 ÷ (0.9 × the lane's failure rate): about $500–1,000 per escape for a typical organisation. The median over the
   19 organisations with escapes is $536, $990 smoothed; the registered median, $1,809, rests on 13 organisations with
-  a median of zero escapes. A role-played buyer in our internal red team (not a customer interview) put a shipped
+  no escapes, whose break-even is infinite. A role-played buyer in our internal red team (not a customer interview) put a shipped
   defect at about $870, excluding CI-catchable ones. So the fee must be paid by the measurement, the ledger and the
   evidence pack, not by saved review hours.
 - **Market.** Measured: in public data for Jan–Mar 2026, 32 of 11,097 owners had 500+ agent PRs in the quarter
@@ -349,8 +349,8 @@ unless another source is named.
   dispatching 1,250+ agent PRs a month at $50k a year ($50–150M; candidates/T5 §10), beside the 6 public owners E13
   found with 1,000+ agent PRs in Q1 2026 and 50+ from a second product (L-E13-2). Without B, an internal judging memo
   puts the likely outcome at a $20–60M acquisition ([GP memo](judging/GP_memo.md) §6; role-play, not an investor's
-  view). B is tested early: a kill criterion fires if fewer than 2 of the first 3 wedge-A pilots have a dispatch hook
-  and an agent-spend owner willing to randomize (§9).
+  view). B is tested early: under a proposed kill rule, B stays a story if fewer than 2 of the first 3 wedge-A
+  pilots have a dispatch hook and an agent-spend owner willing to randomize (§9).
 
 ## 9. Risks and kill criteria
 
@@ -376,7 +376,7 @@ Kill criteria (status 10 Dec 2026):
   refuses an assignment API, and 2 of 3 partners call it sufficient.
 - K8: E13 (wedge B) did not fire; E12 fired, so network claims are dropped.
 - K9 (fired: 0 of 32; L-E14-2): under 8 of 32 can show, with a holdout of 10% or less, that a 20% stand-in approver
-  lane stays under 5 escapes per 1,000 of the organisation's agent PRs.
+  lane stays under 5 escapes per 1,000 of the organisation's agent PRs in label units.
 
 Customer questions add kills (red team §5): buyers would change nothing on a measured gap; defects cost more than
 break-even and nothing is tracked; most would build it; all 5 auditors reject this evidence for change management;
@@ -402,7 +402,7 @@ Compute and data stay at $0.
   the self-hosted container, token scopes, stored fields, what leaves the perimeter, seed custody. An
   organisation-wide fetcher loop with rate-limit handling, and human logins pooled in the ledger file. List 40 targets
   at 5,000+ agent PRs a quarter. Draft an AICPA comment letter.
-- 4–25 Jan: 20 buyer conversations (K2, K3). Auditor questions. Wedge B trial design. AICPA letter by 15 Jan. Pilot
+- 4–25 Jan: 20 buyer conversations by 18 Jan (K2, K3). Auditor questions. Wedge B trial design. AICPA letter by 15 Jan. Pilot
   proposals. Publish a D8 note with the harness check.
 - 1–23 Feb: pilots 1 and 2 installed. This assumes a security review of a self-hosted, read-only tool in 3 weeks or
   less (the buyer seat's limit), not of a vendor SaaS. 200-PR label check with recall on backfilled PRs (K5). Five
@@ -416,4 +416,4 @@ Compute and data stay at $0.
 - Introductions to SOC 2 audit firms: five answers by 12 Feb 2027.
 - Two or three paid 60-day shadow pilots at $10–15k.
 - A seed conversation after the 8 Mar 2027 decision memo, sized to run a quarter of live measurement at three or more
-  pilots, only if no kill criterion has fired. No amount before pilot data.
+  pilots, only if none of the kill criteria still open in §9 has fired (K9 already has). No amount before pilot data.

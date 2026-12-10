@@ -1,5 +1,7 @@
 # DD audit: Holdout (`contrarian.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *2026-12-09. Numbers recomputed from `data/cache/`, `data/raw/rebench/` and `data/raw/aidev/`; outside quotes checked on arXiv.*
 
 ## 1. Verdict

@@ -1,5 +1,7 @@
 # Incumbent audit: Greenfail (`lab_data.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Lens: an incumbent product lead told to neutralize this startup. 2026-12-09.*
 - *My read-only rerun reproduces every PILOT number and adds an incumbent's in-house version (scratch scripts, not retained).*
 - *The web-search budget ran out mid-audit. Competitor facts come from the landscape files, sibling audits, and direct fetches of arXiv 2611.17440, arXiv 2602.23866 and GitHub's Agent HQ post.*

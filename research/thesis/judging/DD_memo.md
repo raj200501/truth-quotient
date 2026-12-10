@@ -1,5 +1,7 @@
 # Evidence due-diligence memo: five candidate theses
 
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of any real person, investor, buyer or company.*
+
 *Evidence DD analyst, 2026-12-10. I hold a veto on claims. Sources checked: `research/RESULTS.md` (short version, D,
 E2–E10), `research/thesis/EVIDENCE_LEDGER.md` (header "As of 2026-12-10", so E8–E10 rows are in it), the audits in
 `research/studies/E_agent_prs_in_the_wild/audits/` (E6b, E8, E9, E10, local_reliability, lanes, claims_routing,

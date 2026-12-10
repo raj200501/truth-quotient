@@ -1,6 +1,8 @@
 # Buyer audit: Greenfail (`lab_data.md`), as its named first buyer
 
-*The memo's first buyer is Anthropic's Claude Code RL-environment team, so I play its lead. I reran `inv.py` (it replicates) and `bon3` with label-free baselines.*
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
+*The memo's first buyer is a frontier lab's coding-agent RL-environment team, so I play the role of its lead. I reran `inv.py` (it replicates) and `bon3` with label-free baselines.*
 
 ## 1. Verdict
 **PASS.** I'd take the free audit and 50 greenfails but not sign the $40K pack in Q1 2027: every input is free or already in my rollouts, the pilot shows labels add nothing over a free heuristic, and the flywheel needs data I won't release.

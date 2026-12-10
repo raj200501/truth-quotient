@@ -1,5 +1,7 @@
 # Red team: the statistician's seat
 
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of any real person, investor, buyer or company.*
+
 *Statistician's seat, 2026-12-10. $0 spent. Numbers recomputed from `results/randomized_lanes.json` and
 `data/cache/E/e4_features.parquet` with `nice -n 10 python3`. E12 and E13 have no results; I assume none.*
 

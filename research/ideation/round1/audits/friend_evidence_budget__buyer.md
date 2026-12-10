@@ -1,5 +1,7 @@
 # Buyer audit: evidence budgets for agent release claims (`friend_evidence_budget.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 Lens: Head of Developer Platform. 600 engineers, ~200 repos, Copilot, Claude Code and Codex/Cursor agents. About 2,000 merged agent PRs a month (~2,700 opened). I already pay for an AI reviewer and an analytics tool. Decision due Q1 2027. "My rerun" = my own in-memory computation.
 
 ## 1. Verdict

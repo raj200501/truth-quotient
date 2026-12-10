@@ -1,5 +1,7 @@
 # Afterdone (coding fleet): GP audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Numbers come from RESULTS.md, the results JSONs and my re-cut of the founders' cached E4 features (`data/cache/E/e4_features.parquet`): same features, same 2025-10-01 split, owner-clustered bootstrap. The scripts are not committed. Competitor pages were checked on 2026-12-09.*
 
 ## 1. Verdict

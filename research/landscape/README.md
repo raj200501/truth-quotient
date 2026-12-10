@@ -6,6 +6,7 @@
   brand is now Mainprise.
 - Files 13–17 were written for an early audit-lane wedge. [`00-synthesis.md`](00-synthesis.md) covers only files 01–12.
 - Vendor, funding and product facts are as of those dates and have not been re-checked.
+- AI research agents in this program compiled the notes; "I" and "this session" in them refer to those agents.
 - The positioning conclusions predate the studies in [`research/RESULTS.md`](../RESULTS.md) and are superseded. These
   include the "white space" verdicts, the normed "TQ" score as the pitch, and independent scoring of what agents say
   about their work. Later results found that frontier agents' completion claims predict outcomes at chance (RESULTS.md

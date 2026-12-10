@@ -1,6 +1,8 @@
-# Pass memo: Mainprise (certified autonomy for coding agents)
+# Pass memo (role-play): Mainprise, then framed as certified autonomy for coding agents
 
-*Internal, 2026-12-10, from the GP who took the first meeting. Our fund backs evals, RL-environment, data-lab and AI
+*Role-play: an AI agent in this program wrote this memo as a GP whose fund backs evals, RL-environment, data-lab and AI code review companies. No investor took a meeting or wrote it.*
+
+*Internal, 2026-12-10, from the seat of a GP who took a first meeting. Our fund backs evals, RL-environment, data-lab and AI
 code review companies; attack 8 discloses the conflict. Inputs are listed in section 5. E12 and E13 have no results,
 and I assume none.*
 

@@ -1,5 +1,7 @@
 # Incumbent audit: Holdout (`contrarian.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09. D/E numbers recomputed from repo data; competitor facts from vendor pages and changelogs.*
 
 ## 1. Verdict

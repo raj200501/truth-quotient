@@ -1,5 +1,7 @@
 # Seed audit: Afterproof, experience rating for agent deployments (insurer lens, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Numbers checked against RESULTS.md and the Study E JSONs; competitor facts web-checked 2026-12-09.*
 
 ## 1. Verdict

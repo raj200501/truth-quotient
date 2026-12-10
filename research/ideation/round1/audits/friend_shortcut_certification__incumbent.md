@@ -1,5 +1,7 @@
 # Incumbent audit: Lean-checked shortcut certification (`friend_shortcut_certification.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Incumbent lens, 2026-12-09.*
 - *Both `Proof.lean` files regenerate byte-identically, with SHA-256s matching `report.json`.*
 - *The search covers 14,685 cases.*

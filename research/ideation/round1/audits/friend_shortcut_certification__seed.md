@@ -1,5 +1,7 @@
 # Seed audit: Lean-checked shortcut certification (co-founder track, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Sources: README top, `tq/certify.py`, `tq/lean/`, tests, results folders, RESULTS.md, landscape 00/06/11/12. "Recomputed" marks my read-only checks: the search reproduces (14,685 cases) and 12 tests pass. Lean isn't installed here, so the proofs rest on the shipped logs. Web facts fetched 2026-12-09.*
 
 ## 0. The buyer I am judging

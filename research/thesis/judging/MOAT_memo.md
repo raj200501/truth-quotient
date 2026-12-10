@@ -1,5 +1,7 @@
 # Moat and frontier memo: judging T1–T5
 
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of any real person, investor, buyer or company.*
+
 *Written 2026-12-10 from the seat of a technical investor and former research scientist. Inputs: the five candidate
 files in `research/thesis/candidates/`, `research/RESULTS.md`, `research/thesis/EVIDENCE_LEDGER.md` (as of
 2026-12-10, with E8–E10 rows), the E6b, E8, E9 and E10 audits and their may-claim lists, `AUDIT_DIGEST.md` (R1–R15,
@@ -178,8 +180,8 @@ hands the evidence to their auditor.
 
 **What VCs' portfolios are not doing.** Dash0 (Balderton), CodeRabbit (Atomico, Smash), Qodo (Qumra) and Greptile
 (Menlo) sell the approval. Braintrust, Judgment Labs, Raindrop and LangChain grade by reading, which D8 shows weakens as
-agents improve (L-D8-1). [Superseded: D8 used one reviewer model family on benchmark tasks and tested no vendor's product; D9 did
-not find this pattern at the system level (RESULTS.md D9).] Arena rates models on its own traffic. AIUC certifies
+agents improve (L-D8-1). [Superseded: D8 used one reviewer model family on benchmark tasks and tested no vendor's product; D9's system-level check
+could not test it (RESULTS.md D9).] Arena rates models on its own traffic. AIUC certifies
 vendors quarterly without production
 telemetry. None runs a randomized control on live AI approvals or states a per-organisation escape rate (note 15 §5;
 note 12).

@@ -1,5 +1,7 @@
 # Red team: the incumbent PM seat (Copilot code review and approvals)
 
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of anyone at GitHub or of any real person.*
+
 *Written 2026-12-10 from the seat of a senior PM for Copilot code review and approvals at GitHub. Inputs: the
 synthesis, judge memos, economics, ledger, RESULTS (E5–E11), the E10 and E11 audits, landscape notes 06, 12, 14, 15,
 and free web checks (section 5). E12 and E13 results are not assumed. No money spent.*

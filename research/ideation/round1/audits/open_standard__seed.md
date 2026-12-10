@@ -1,5 +1,7 @@
 # Seed audit: "Counterfoil" (open_standard lens, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *E3 and E5 re-run on `data/cache/E/e4_features.parquet` with the repo's own models, ranked inside each owner (what one buyer sees). Scratch scripts only; no repo file changed. Vendor facts checked 2026-12-09.*
 
 ## 1. Verdict

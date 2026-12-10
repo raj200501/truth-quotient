@@ -4,7 +4,7 @@
 Quotient; the "white space" verdicts and the pitch below are superseded. See the [landscape README](README.md);
 current numbers are in [`research/RESULTS.md`](../RESULTS.md).
 
-*Compiled 2026-12-09 from `research/landscape/01–12`, `README.md` and `docs/TQ_SPEC.md`. There was no new browsing. Each figure links to the URL its source file gives, and "fNN" names that file. **UNVERIFIED** tags are carried over. Threat levels, rankings and the merged investor view are judgments built on the files' own assessments.*
+*Compiled 2026-12-09 from `research/landscape/01–12`, `README.md` and `docs/TQ_SPEC.md`. There was no new browsing. Each figure links to the URL its source file gives, and "fNN" names that file. **UNVERIFIED** tags are carried over. Threat levels and rankings are judgments built on the files' own assessments.*
 
 ## 1. Bottom line
 
@@ -103,7 +103,7 @@ Ranked by existing budget line, speed to paid pilot and say-do fit (f11 §11, f0
 | 2026-03-31 | 63% of large US firms require human validation of agent output (22% a year earlier) | [KPMG](https://kpmg.com/us/en/media/news/q1-ai-pulse2026.html) |
 | 2026-10-28 | 36% of 100 CISOs let agents act autonomously on low-risk actions; 60% expect to within a year | [a16z](https://a16z.com/the-new-security-agenda/) |
 
-## 5. What VCs need to see, and who can lead
+## 5. What VCs need to see
 
 **The bar** (f06 stage bars and checklist; f02, f11, f12)
 - **Framing.** Don't pitch "we detect the say-do gap". Pitch the **independent, normed standard for report fidelity**: comparable across deployments, robust to evaluation awareness, and usable by underwriters and procurement. Have a one-line answer to "why not Arena, Raindrop or Braintrust" ready (f12 §7, f06).
@@ -113,8 +113,6 @@ Ranked by existing budget line, speed to paid pilot and say-do fit (f11 §11, f0
 - **Structure.** Neutrality; data access without custody (VPC scoring); two-sided revenue; distribution via AIUC, insurers and GRC platforms; an applied-research team; an exit story (f06).
 - **Category.** Position as a ratings or standards business. Data labs trade at about 4–9× gross revenue (f03).
 - **Evidence in hand** (TQ_SPEC §8, 51k runs) [Study A, 2024-era agents; frontier agents differ, see RESULTS.md D1]: 70% of success claims false; agent claims Brier 0.44 vs 0.19 for a constant guess; label-free trace features AUC 0.71 vs 0.60 for the agent's own report. Check novelty against arXiv 2611.17440 first (f09).
-
-*Investor-by-investor lead and conflict lists were removed from the public version of this note (10 Dec 2026).*
 
 ## 6. Hard objections
 
@@ -168,5 +166,5 @@ Ranked by existing budget line, speed to paid pilot and say-do fit (f11 §11, f0
 | All WTP figures; CX QA sampling rates; PwC and McKinsey figures | 11 |
 | Raindrop's Series A size; Patronus valuation; Vals funding; Scale's 49% stake; Holistic AI funding | 02, 03, 10 |
 | OpenAI environment spend ($1B → $8B); Proximal's $200M revenue claim | 01 |
-| NEA, Bessemer, Basis Set and NFDG portfolios; partner names | 06, 12 |
+| Some firms' portfolio pages (JS-rendered or truncated) | 06, 12 |
 | **The files conflict on:**<br>• Exclusions: f08 ([Decoder](https://the-decoder.com/major-insurers-seek-to-exclude-ai-related-risks-from-corporate-policies/)) names AIG, while f11 ([TC](https://techcrunch.com/2025/11/23/ai-is-too-risky-to-insure-say-people-whose-job-is-insuring-risk/)) names Chubb and says AIG wasn't seeking them.<br>• Cursor's AIUC-1 date: Aug 12 (f08, f11) vs Aug 13 (f07).<br>• Arena's judge bias: "23 points" (f02) vs "70% more often" (f06).<br>• Amplify–LangChain: unverified in f06, verified in f12. | 02, 06–08, 11, 12 |

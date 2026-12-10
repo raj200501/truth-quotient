@@ -56,7 +56,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 | Person | Verified facts | Unverified / caveats |
 |---|---|---|
 | **Brandon Guo** | Co-author of the launch essay ([sfdata.com](https://www.sfdata.com/)). Company contact is listed on the [privacy page](https://www.sfdata.com/privacy). | "Co-founder & CEO" and "former Strategic Projects Lead for Code at Mercor" come only from a search-engine summary. **UNVERIFIED** on a primary page. |
-| **Faiz Siddiqi** (also spelled Siddiqui) | Co-author of the essay ([sfdata.com](https://www.sfdata.com/)). A LinkedIn-derived profile ([officehours.com](https://officehours.com/faiz-siddiqi)) lists:<br>• Stealth Co-Founder & CTO, Jun 2026 to present<br>• Mercor Member of Technical Staff, Sep 2025 – May 2026<br>• Google Software Engineer, May–Aug 2025 and May–Aug 2024<br>• UIUC LLM researcher, 2023–2025<br>• About line: "Agent evals, rl envs, benchmarks, and post-training"<br>A "Stealth Startup Spy" X post flagged him "building in Stealth Mode" ([X](https://x.com/StealthCoSpy/status/2086965821621010500); the ID decodes to 2026-08-11). | "Ex-Google evals": the profile lists two Google stints, May–Aug 2025 and May–Aug 2024; their evals content is unverified. "CTO" comes from secondary sources plus the officehours "Stealth Co-Founder & CTO" entry. |
+| **Faiz Siddiqi** (also spelled Siddiqui) | Co-author of the essay ([sfdata.com](https://www.sfdata.com/)). | Secondary profiles list prior roles at Mercor and Google, and "CTO" comes from secondary sources. **UNVERIFIED** on a primary page. |
 
 - **Founders' prior track record (company claim).** The job posts say "our founders also grew Mercor's code team from 0 to $100M in revenue run rate, leading its largest code engagements and synthetics work" ([Ashby JSON](https://api.ashbyhq.com/posting-api/job-board/sfdata?includeCompensation=true)). A search summary mentioned a "$500M" variant in one listing. **UNVERIFIED** and conflicting.
 - **Team size and makeup.** "Less than 10 full-time employees … entirely technical." Backgrounds named: Google DeepMind, xAI, Etched, Nvidia, Stanford SAIL, Berkeley RISE, SkyLab, and Mercor, "including Terminal-Bench co-authorship." In person in FiDi five days a week. Source: [Engagement Manager](https://jobs.ashbyhq.com/sfdata/0eae8a77-a13b-4712-a40f-08540d0ff2fd) and [Founding Talent](https://jobs.ashbyhq.com/sfdata/093c4166-59d3-4cfc-a4a6-b17a7f530663) posts.
@@ -309,10 +309,9 @@ An independent essay states the same point directly: the asset "is the largest p
    - That creates incentives to pass off synthetic or edited data. Patronus already lists "AI-written code presented as written by people" as a strict no ([data.patronus.ai](https://data.patronus.ai/)). AuraOne labels "real vs authored or synthetic" ([AuraOne](https://auraone.ai/data-partnerships/agent-traces)).
    - TQ's evidence-linking machinery could attest that a trace is real, complete, and that its reported outcome matches its evidence. I found no *independent* vendor offering this as a standalone attestation.
 
-**VC framing against the existing portfolio map.**
+**Who funds adjacent companies.**
 - **Funds in monitoring:** Lightspeed (Judgment, Raindrop seed), CRV (Raindrop A), Greenoaks (Judgment), ICONIQ/a16z/Greylock (Braintrust).
 - **Funds in refining and training:** Elad Gil, Kleiner, Lux, and NVIDIA (Applied Compute); Oak HC/FT (Halluminate); SF Data's backers are **UNVERIFIED**.
-- **The claim to make:** TQ is the neutral rating layer their companies would feed or integrate, not a fourth monitor or a second Glencore. Check each fund's conflicts before pitching.
 
 ### 3.5 Key risks to the TQ wedge (from this slice)
 

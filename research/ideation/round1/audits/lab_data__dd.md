@@ -1,5 +1,7 @@
 # Technical due diligence: `lab_data.md` ("Greenfail")
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Lens: technical DD. 2026-12-09. I recomputed every number read-only from `data/cache/D` and `data/raw/rebench`, or read it from the study JSONs. Scripts (`inv_dd.py`, `sel_dd.py`, `density_dd.py`, `xtab_dd.py`) were run read-only from a scratch folder and are not retained.*
 
 ## 1. Verdict

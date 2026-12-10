@@ -1,5 +1,7 @@
 # Coding fleet ("Afterdone"): technical due-diligence audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *DD lens, 2026-12-09. All recomputations are read-only and first reproduce the founders' E3 (24.6/44.0/58.6/78.1%) and E5 (4.18%; 9.44% of failures) exactly. Scripts were run read-only from a scratch folder and are not retained.*
 
 ## 1. Verdict

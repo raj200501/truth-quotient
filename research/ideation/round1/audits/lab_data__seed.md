@@ -1,5 +1,7 @@
 # Seed audit: "Greenfail" (lab-data lens, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Checked against `RESULTS.md`, `results/*.json` and `per_config.csv`, plus my read-only rerun of the pilot (`inv.py` and `bon3.py` logic, extended with task-clustered bootstraps, a label-free baseline and a claim-gating test). Every PILOT number in the memo replicates exactly. Web pages (Nebius, Turing, arXiv) were fetched 2026-12-09.*
 
 ## 1. Verdict

@@ -309,8 +309,8 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
   agent PRs in a quarter (§1.2).
 - **Path to $100M ARR.** About 1,000 customers at $100k. The central case does not reach it. It needs all of: signed
   budgets of 5–10 per 1,000 agent PRs; customers at 15,000+ agent PRs a quarter; an independent tier at $50k+; and
-  wedge B's expansion into agent spend, a larger budget (about $1–1.5M a year at one buyer, by a red-team seat's
-  estimate). E13 gated that case and passed by its registered rules (L-E13-1), narrowly and mostly on merge rate. A
+  wedge B's expansion into agent spend, a larger budget (about $1–1.5M a year, a role-played red-team buyer's
+  guess, not data). E13 gated that case and passed by its registered rules (L-E13-1), narrowly and mostly on merge rate. A
   venture case above a $20–60M outcome rests on wedge B. Otherwise the likely outcome is a $20–60M acquisition (GP
   memo §6).
 

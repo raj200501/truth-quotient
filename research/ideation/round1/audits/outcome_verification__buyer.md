@@ -1,5 +1,7 @@
 # Buyer audit: Afterproof (`outcome_verification.md`), as its named first buyer
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *The memo's first buyer is a VP of Support Operations, so I play one at a US consumer-subscription company:*
 - *~150k Fin outcomes a month (~$1.78M a year);*
 - *Fin on Salesforce Service Cloud, with phone on a separate platform;*

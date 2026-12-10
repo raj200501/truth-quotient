@@ -1,5 +1,7 @@
 # Buyer audit: Counterfoil (open_standard), round 1
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Lens: Head of Developer Platform (600 engineers, ~200 repos, three agent products, ~2,000 agent PRs a month). Within-org numbers are my re-run of E3/E5 on `data/cache/E/e4_features.parquet`, ranked inside each owner. Vendor facts checked 2026-12-09; Swarmia, LinearB and DX unchecked.*
 
 ## 1. Verdict

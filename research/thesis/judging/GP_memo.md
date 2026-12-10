@@ -1,5 +1,7 @@
 # GP memo: five theses on audited autonomy for coding agents
 
+*Role-play: an AI agent in this program wrote this from the seat described below. It is not the view of any real person, investor, buyer or company.*
+
 *Written 2026-12-10 from the point of view of a general partner whose fund backs companies in evals, RL environments,
 data labs and AI code review. Inputs: the five candidate theses in `research/thesis/candidates/`, `research/RESULTS.md`,
 `research/thesis/EVIDENCE_LEDGER.md` (as of 2026-12-10, with E8–E10 rows), the audits in

@@ -334,7 +334,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 - **Winter 2027** (current page): space access, the $15-an-hour expert, robots made in America, **LLMs That Write Well** (Jared Friedman: "The same reward signals that make models good at code actively flatten voice and style"), Plaid for government benefits ("only if they can trust the data"), Wall Street for the physical buildout, **Vertical Foundation Models** (verifiable rewards), AI for City Hall, data-center supply chain, AI for the air-gapped economy, and **Own Your Intelligence** ([YC](https://www.ycombinator.com/rfs)).
 - **Summer 2026**, per a third-party dataset: Software for Agents (Aaron Epstein: "The next trillion users on the internet won't be people — they'll be AI agents."), Company Brain, an AI operating system for companies, and others. No evals, trust or RL-environment requests ([HF dataset](https://huggingface.co/datasets/rdjarbeng/yc-rfs-analysis-2026)).
 - **Fall 2025**: multi-agent infrastructure. **Spring 2025**: devtools for agents, B2A, browser automation, secure AI app store. Both come from the same partial dataset (**UNVERIFIED as complete**). The Spring 2026 list was not verified because the Inc. article returned 403.
-- **Read.** YC has never asked for "AI trust scores," "honesty" or "agent insurance." Its live asks are owning your intelligence (traces → evals → training) and verifiable rewards. A TQ company fits YC best framed as "turning production failures into verified signal."
+- **Read.** YC has never asked for "AI trust scores," "honesty" or "agent insurance." Its live asks are owning your intelligence (traces → evals → training) and verifiable rewards.
 
 ### 2.9 Annual reports: quick reference
 
@@ -559,18 +559,12 @@ Columns: the firm's public signal and its adjacent bets.
 | O8 | **"Goodhart: once TQ matters, it gets gamed."** | It is measured continuously on live traffic, not on a static test that models can recognize ([Arena](https://arena.ai/blog/series-b)). Verifiers rotate and some stay hidden, as credit scoring keeps parts of its model private. Grounding in traces makes gaming costlier than gaming a self-report. |
 | O9 | **"Too early. Few agents act autonomously."** | 36% of CISOs already allow autonomous low-risk actions and 60% expect to within a year ([a16z](https://a16z.com/the-new-security-agenda/)). Liability rules are forming: Air Street predicts Visa/Mastercard agent-dispute rules, and Menlo expects audit-log demands. "Merchants will keep blocking agents at the firewall" until agents carry credit-score-like credentials ([a16z crypto](https://a16z.com/newsletter/big-ideas-2026-part-3/)). |
 | O10 | **"No moat. Anyone can prompt a model to compare claims with logs."** | Moats are (1) the largest labeled corpus of real say-do failures, (2) calibration and norms that improve with every deployer, (3) adoption as a standard by insurers and buyers (the UL/AIUC-1 path), and (4) published research credibility. |
-| O11 | **"Safety and evals companies have bad exits."** | Exits are bad for *generic* judge and red-team tools (Haize, Virtue AI). Category-defining measurement layers price well: Arena at $3.1B, Arize at $915M to Dynatrace (per sibling file 02). TQ aims to be the measurement standard, not a tool. |
-| O12 | **"Your best investors are conflicted."** | Several thesis-aligned firms back Arena. Position TQ as a complement: a data furnisher to AIUC and a neutral layer above trace platforms. |
+| O11 | **"Safety and evals companies have bad exits."** | Exits for *generic* judge and red-team tools have been small or undisclosed (Virtue AI to Fortinet at a price Fortinet called "immaterial"; Haize Labs to Beacon Software, terms undisclosed). Category-defining measurement layers price well: Arena at $3.1B, Arize at $915M to Dynatrace (per sibling file 02). TQ aims to be the measurement standard, not a tool. |
+| O12 | **"Investors in adjacent companies may see a conflict."** | Position TQ as a complement: a data furnisher to AIUC and a neutral layer above trace platforms. |
 
 ---
 
-## 10. Likely lead investors
-
-*Investor-by-investor lead and conflict lists were removed from the public version of this note (10 Dec 2026).*
-
----
-
-## 11. Gaps, UNVERIFIED items and next steps
+## 10. Gaps, UNVERIFIED items and next steps
 
 **UNVERIFIED:**
 - SF Data's investors and round: the "$30M seed led by Khosla" claim, and the $100M run-rate.
@@ -579,7 +573,6 @@ Columns: the firm's public signal and its adjacent bets.
 - Haize Labs' funding history.
 - Surge's 2026 round status.
 - NFDG's current activity.
-- Partner names for Ribbit (AIUC), Khosla and Lightspeed (Arena), Radical (Prime Intellect), ICONIQ (Braintrust), CapitalG (LangChain), Accel (Probably), Benchmark (Mercor A) and Menlo (Goodfire A).
 - YC's Spring and Fall 2026 RFS lists.
 - Whether Bessemer has published a State of AI 2026, and whether a16z has published Big Ideas 2027.
 - Whether Amplify is a LangChain investor.
@@ -592,6 +585,4 @@ Columns: the firm's public signal and its adjacent bets.
 1. Arena's private or enterprise evaluation roadmap, plus the full Alignment Index method page.
 2. Whether Raindrop, Braintrust or LangSmith already ship claim verification or peer benchmarks.
 3. AIUC's roadmap for continuous monitoring, and whether it buys third-party data.
-4. Partner names for the Arena, AIUC and Trajectory rounds.
-5. Khosla's and Ribbit's public writing on AI trust and insurance.
-6. No Priors, Unsupervised Learning and Training Data episodes on evals and RL environments in H2 2026.
+4. No Priors, Unsupervised Learning and Training Data episodes on evals and RL environments in H2 2026.

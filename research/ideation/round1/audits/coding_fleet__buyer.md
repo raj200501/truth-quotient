@@ -1,5 +1,7 @@
 # Afterdone (coding_fleet): buyer audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Buyer lens, 2026-12-09: Head of Developer Platform; 600 engineers, ~200 repos, three agent products, ~2,000 agent PRs a month; I already pay for an AI reviewer and an analytics tool. Read-only replays on `data/cache/E/` use the founders' features (read-only scratch scripts, not published). Vendor pages were fetched directly (web search exhausted).*
 
 ## 1. Verdict

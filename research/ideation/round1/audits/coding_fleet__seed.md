@@ -1,5 +1,7 @@
 # Seed audit: "Afterdone" (coding-fleet lens, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Checked against `RESULTS.md` (including the new D1 split, D8, E5 and E6) and `studies/*/results/*.json`. I also reran E3, E4B and E5 read-only on `data/cache/E/e4_features.parquet`, using `autonomy_limits.py`'s cutoff, smoothing and `dep_risk`; the rerun reproduces E5's 4.18%/9.44% lane and E4B's 0.625 exactly. "Within owner" means ranking only one owner's PRs, as a single customer would. Competitor pages were fetched 2026-12-09.*
 
 ## 1. Verdict

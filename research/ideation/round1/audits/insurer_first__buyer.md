@@ -1,5 +1,7 @@
 # Afterproof (insurer_first): buyer audit
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Persona: the buyer that §3 names, a Head of Developer Platform. 600 engineers, ~200 repos, Copilot, Claude Code and Codex/Cursor, ~2,000 agent PRs merged a month, and an AI reviewer and analytics tool already paid for. Sources: RESULTS.md, the E JSONs and my read-only rerun of E2/E3, which reproduces pooled capture at 44.0%. Web search was capped, so I fetched competitor pages directly on 2026-12-09.*
 
 ## 1. Verdict

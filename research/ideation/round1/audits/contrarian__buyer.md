@@ -1,5 +1,7 @@
 # Buyer audit: Holdout (`contrarian.md`)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Persona: Head of Developer Platform. 600 engineers, about 200 repos, about 2,000 merged agent PRs a month from Copilot, Claude Code, Codex and Cursor. I already pay for an AI reviewer and an engineering-analytics tool. I re-ran the memo's figures from `data/cache/D/all.jsonl` and `data/raw/aidev/`, and every problem-side number reproduces.*
 
 ## 1. Verdict

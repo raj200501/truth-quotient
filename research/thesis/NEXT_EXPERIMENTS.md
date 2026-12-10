@@ -20,7 +20,7 @@ next, in what order, and what each answer would change.
 | 3 | **X11 provenance count** and the **required-check spike** | $0 | 28 Dec – 4 Jan | Whether the pilot offers provenance cases at all, and whether the optional live lane is feasible |
 | 4 | **Wedge A pilot protocol**, pre-registered (section 2) | $10–15k paid by the buyer | Proposals in January, installs 1–23 Feb | The first estimate on a real approver lane |
 | 5 | **X7**, a frozen held-out quarter | $0 once data exist | Pre-register in December; run when April–November 2026 public data are reachable | The first confirmatory replay claim, and an unseen test of the CUSUM |
-| 6 | **J1**: a harness-clean, multi-family replication of D8 and D9 | $0 in reviewer usage | January | Whether rung 3 of the evidence ladder (AI review weakens with capability) stays in the pitch |
+| 6 | **J1**: a harness-clean, multi-family replication of D8 and D9 | $0 in reviewer usage | January | Whether rung 3 of the evidence ladder (on the same task, AI review misses more of a stronger agent's failures) stays in the pitch |
 | 7 | **J2**: an AI judge against post-merge outcomes in public production PRs | $0, after E15's Gate 1 | February | Whether production adds to the case for outcome grading beyond independence |
 | 8 | Smaller checks: near-miss regression, release-close rule, E13 and E14 in outcome units, moat counts | $0 | January–February | Single sentences in the pitch |
 | 9 | **Wedge B trial** (section 3) inside a wedge-A pilot | Inside a pilot | After a pilot's day-30 report | Whether randomized dispatch ranks agents in a buyer's production |
@@ -172,7 +172,7 @@ in the pitch. Thresholds marked "proposed" are this plan's; each must be fixed i
 - Network lead time for drift: none (E12; L-E12-2, L-E12-4).
 - Stratifying the random lane by pre-review signals: the null stands under one joint bound (X8; L-E14-14).
 - Showing, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of the
-  organisation's agent PRs: 0 of 32 (X1; L-E14-2).
+  organisation's agent PRs in label units: 0 of 32 (X1; L-E14-2).
 - A live bound that buys coverage beyond a smaller lane: none met the success rule (X5; L-E14-8).
 - Two independent AI reviewers in public organisations: 0 of 32 (X9; L-E14-7).
 
@@ -246,11 +246,11 @@ expected count; rates are escapes per 1,000 lane PRs in audit units:
   (median over organisations; E14 X1's
   [`redteam_checks.json`](../studies/E_agent_prs_in_the_wild/results/redteam_checks.json)). The label's recall of 0.31
   (L-E14-4) means real defects are likely more. The prototype's demo, on a stand-in audit label, found 68.7 per 1,000
-  lane PRs (95% 31.9–126.4) in a lane where 85.7% of PRs had a human approval. No real approver's rate is known.
+  lane PRs in audit units (95% 31.9–126.4) in a lane where 85.7% of PRs had a human approval. No real approver's rate is known.
 - What this means: one quarter at 10,000 agent PRs tells a lane at 5 from a lane at 50, not 5 from 10. Showing a
   budget met needs high volume and a lane far below it: a strict budget of 2.5 per 1,000 agent PRs (about 14 per 1,000
   lane PRs here) is shown met in one quarter only in the 40,000 row, if the lane's true rate is about 5. In public
-  data no organisation could show a 20% lane under 5 per 1,000 agent PRs with a holdout of 10% or less (X1, L-E14-2),
+  data no organisation could show a 20% lane under 5 per 1,000 agent PRs in label units with a holdout of 10% or less (X1, L-E14-2),
   which is why the pilot reports estimates.
 - **Audit cost is the dial.** At $210 a deep audit (ECONOMICS §4.1, an assumption), 200 audits a quarter cost about
   $42k of engineer time; a normal post-merge review at about $50 (ECONOMICS §3) costs about $10k. At 5,000 agent PRs
@@ -299,7 +299,7 @@ expected count; rates are escapes per 1,000 lane PRs in audit units:
   shares, Fay–Feuer for weighted strata, and the prototype's anytime-valid bound (L-E14-10, L-E14-11). Units always
   printed.
 - Per approver: escapes per 1,000 audited PRs within the holdout, not reweighted to the lane. Human approvers pooled.
-- The vocabulary guard stays on: no "certif" words, and "within budget" never without its unit.
+- The vocabulary guard stays on: no "certif" words and no "within budget" wording.
 
 ### 2.9 Gaming and interference
 - **Re-roll rate.** Designated PRs that are closed and replaced by a new PR with the same branch or title, or whose
@@ -331,8 +331,7 @@ Across pilots (FINAL_THESIS §9):
 ### 2.11 What a pilot may claim
 - May: "In period P, a verifiable random X% of this lane's N merged PRs was audited; Y escapes per 1,000 lane PRs in
   [unit], 95% interval [a, b]; anytime-valid upper bound c." Per approver, inside the holdout.
-- May not: that the lane is safe, meets a budget (unless the unit and interval are given and the interval sits below
-  it), or that any other buyer's lane runs at this rate.
+- May not: that the lane is safe or meets a budget, or that any other buyer's lane runs at this rate.
 
 ## 3. Wedge B: randomized outcome trial protocol
 

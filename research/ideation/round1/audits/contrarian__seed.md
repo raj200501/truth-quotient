@@ -1,5 +1,7 @@
 # Seed audit: "Holdout" (contrarian, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Checked against `RESULTS.md`, the study JSON files and my read-only recomputation from `data/cache/D` and `data/raw/aidev`. Web facts: direct fetches only (search budget exhausted).*
 
 ## 1. Verdict

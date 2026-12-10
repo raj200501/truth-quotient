@@ -1,5 +1,7 @@
 # DD audit: Lean-checked shortcut certification (co-founder track, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Lens: technical due diligence. Recomputed in scratch, nothing in the repo changed:*
 - *Both `Proof.lean` files regenerate byte-identically from `tq/certify.py`, and their SHAs match `report.json`.*
 - *With the pinned Lean 4.19.0 (same commit, x86_64 Linux) both files check, exit 0. The axiom transcript equals the committed `lean-check.log`.*

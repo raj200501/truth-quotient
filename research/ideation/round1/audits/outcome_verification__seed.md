@@ -1,5 +1,7 @@
 # Seed audit: "Afterproof" (outcome verification, round 1)
 
+*Role-play: an AI agent in this program wrote this audit through the lens in the title. It is not the view of any real investor, buyer or company.*
+
 *Checked against `RESULTS.md`, Study F's **interim** results files and vendor pages fetched 2026-12-09.*
 
 ## 1. Verdict
