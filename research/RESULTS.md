@@ -93,6 +93,10 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      every case. The best signal on dev lost 6.9% on test. Each smaller group is certified on fewer PRs, and the
      signals are too weak to repay that. Some did make the lane safer at its size (2.1–2.3% of lane PRs failing vs
      3.0%).
+   - **A network did not see an organisation's drift first (E12, pre-registered).** Other organisations' failures on
+     the same agent product did not predict an organisation's next failures. A network guard bought nothing beyond
+     shrinking the lane by the same amount. The drifts that broke E10's budget were local. A faster local guard
+     (3-day failures, checked daily) cut escapes from 1.70 to 1.59 per 1,000.
 
 The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
 current, not from what agents say or how their work reads.
@@ -1010,6 +1014,62 @@ Implication:
   product built on certified lanes would sell the budget dial, not a risk score.
 - The same signals make a lane of a given size safer: 2.1–2.3% of lane PRs failing, against 3.0%. They are worth
   using as a safety margin, not as a source of coverage.
+
+### E12. Does a network see an agent's regression before one organisation does? (pre-registered, exploratory; `network_radar.py`; pre-registration `E12_PREREG.md`; independent check `audits/E12_verify.md`)
+E10's misses were sudden drift. A vendor serving many organisations sees every organisation's PRs from the same agent
+product. If an agent regresses, the jump should show in many organisations at once. The network could then shrink
+every lane before one organisation has enough failures to notice. That would be a data network effect, the one a
+venture case needs. E12 tests it in two parts.
+- **Part A:** do other organisations' recent failures on the same product predict an organisation's next 14 days,
+  beyond its own recent failures? The model is Poisson, with standard errors clustered by organisation.
+- **Part B:** E10's lanes with guards re-evaluated daily.
+  - A faster local guard uses the organisation's own 3-day failures.
+  - A network guard adds the same product's recent failures in every other organisation.
+  - Two controls: a uniform shrink to the same coverage, and a network signal eight weeks stale (placebo).
+- **Checked:** the baseline reproduces E10's lanes exactly (1,851 checks). An independent re-implementation matches
+  2,020 values, including the network signal for all 287,564 PRs. No leak was found.
+
+| Test, 32 focal organisations, B = 2.5 (median of 50 draws) | Fast-tracked, pooled | Escapes per 1,000 PRs | Over budget, realized |
+|---|---|---|---|
+| E10's lane: 7-day guard, updated every 14 days (G0) | 6.35% | 1.70 | 6 |
+| Faster local guard: 3-day failures, daily (G2) | 6.18% | 1.59 | 6 |
+| **Faster local guard plus network guard (G4)** | 5.87% | **1.49** | 5 |
+| Faster local guard, shrunk to G4's coverage, no network (G6) | 5.87% | 1.51 | 5 |
+| Network signal eight weeks stale (G5, placebo) | 5.92% | 1.54 | 5 |
+| Network across all products (G7) | 5.97% | 1.56 | 5 |
+
+- **Other organisations' failures do not predict an organisation's next failures (H1 failed).**
+  - The network coefficient was −0.12 on dev (p = 0.70) and 0.19 on test (p = 0.45).
+  - The organisation's own recent failures did predict: 0.46 (p = 0.005) and 0.75 (p = 0.0002).
+  - This held with a network across all products, 3-day failures, calendar fixed effects, the `other` label, other
+    pseudo-counts, the end of the data trimmed, and without the 10 largest organisations.
+- **The network guard bought nothing beyond a smaller lane (H2–H5 failed in both periods, on both labels).**
+  - Against a uniform shrink to the same coverage, it changed test escapes by −0.16 (SE 0.31) out of about 60.
+  - On the `other` label it was worse: 1.26 against 1.16 escapes per 1,000, and worse in 43 of 50 draws.
+  - Its targeting ratio over the faster local guard was 1.22, against the 2.0 registered.
+- **The drifts that broke E10's budget were local.**
+  - nodetool-ai's March jump did not appear in other organisations using the same products: the network ratio stayed
+    at 1.04–1.13. With the network guard it is still over budget in 80% of draws (92% without it).
+  - vm0-ai's own 3-day guard rose to 4.6 in late January, while the network ratio peaked at 1.35. The local guard did
+    the work: mean escapes fell from 10.4 to 8.5, against 8.6 allowed.
+- **A faster local guard is the cheap fix.** With 3-day failures checked daily, pooled escapes fell from 1.70 to 1.59
+  per 1,000, at 2.7% less coverage.
+- **Product-wide shifts exist, but they were gradual.** Codex's 7-day failure rate rose from 0.3% to about 6.5%
+  between August and late February, with change points in November, January and February. Monitoring inside each
+  organisation saw it in time. Most of Claude Code's change points come from its 10 largest organisations.
+
+Limits:
+- Exploratory. Both periods were used before. Dev has only 4 focal organisations.
+- Public PR data only. A vendor's own telemetry may see failures that never become PRs.
+- Part A cannot exclude a small effect. At its upper bound, an organisation at the 95th percentile of the network
+  signal would expect at most about 1.23 times its usual failures.
+- The placebo was not matched in distribution (65% vs 33% of PRs had a ratio above 1), so H4 is a weak test.
+
+Implication:
+- **In this data there is no data network effect for drift.** A pitch must not say that each customer makes the others'
+  lanes safer.
+- What works is fast monitoring of each organisation's own reviewed PRs, and any single organisation can run that. A
+  moat has to come from somewhere else: independence, attestation, or ratings of approvers across organisations.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's

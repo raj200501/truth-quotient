@@ -21,6 +21,7 @@ what does predict it?
 | Does it hold inside one organisation? | Not as a risk-selected lane: certified on one organisation's PRs it almost never opens, and the network lane breaks most material organisations' budgets (E8). A random lane sized by the organisation's still-reviewed PRs opens in all 32 large organisations at 6.4% pooled coverage and holds the budget in expectation in 30 of 32; its misses are sudden drift (E10, exploratory) | `org_controller.py`, `randomized_lanes.py` |
 | Is an AI reviewer's silence an approval signal? | Weakly: before humans engage, silence lowers failure from 6.9% to 6.4%, less than picking the smallest PRs; no detectable same-vendor leniency (E9) | `aireview_lanes.py` → `aireview_lanes.json` |
 | Do signals known before review buy a larger certified lane? | No: stratifying by size, file kind, AI silence, record or product lowered coverage in every case (best: −6.9% on test). Size and file kind make the lane safer at its size (E11, exploratory) | `signal_lanes.py` → `signal_lanes.json` |
+| Does a network see an agent's regression before one organisation does? | No: other organisations' failures on the same product do not predict an organisation's next failures (p = 0.45 on test), and a network guard does no better than shrinking the lane. The drifts that broke budgets were local; a faster local guard helps (E12, pre-registered) | `network_radar.py` → `network_radar.json` |
 
 ## Definitions
 - **Claims** (regex over the agent-written PR description):
