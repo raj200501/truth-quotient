@@ -174,7 +174,7 @@ All E rows are exploratory replay on public repositories. The test quarter was u
 |---|---|---|---|
 | 1 | On 221 fresh 2026 tasks, 52 deployed systems' confident "done" predicted hidden tests at chance (within-task AUC 0.50). | L-D-1 | SINGLE-RUN; benchmark |
 | 2 | A blind frontier AI reviewer reached AUC 0.71–0.74 on fresh tasks and passed about 3 in 10 failed completions. | L-D5-1, L-D5-6 | One reviewer family, one prompt, no test execution. Harness text was left in 119 of 200 case files, so the reviewer could tell the harness. Post hoc, exploratory: removing the text's estimated score gap leaves the PR view at 0.71, but within one harness-text status the reviewer picked the passing run in 65% of pairs (0.52 to 0.77). The trace view's 0.74 was not checked. |
-| 3 | Pre-registered on 138 tasks: the reviewer rated a strong agent's failed PR 7 points more likely to pass than a weak agent's (p<0.001), and was fooled 40% vs 29% (exact p=0.008). | L-D8-1, L-D8-2, L-D8-5, L-D8-6 | One family, reading only; the fooled gap loses significance without that family's systems (p=0.055); possible near misses. Harness text was left in 319 of 457 case files, so the reviewer could tell the harness. Post hoc, exploratory: the text does not explain the 7-point result (it would lose p<0.05 only at a score gap of 8.3 points), but the 40% vs 29% gap is fragile to it: it loses p<0.05 at a gap of 5 points; D8's interval reaches 6.9 and D9 measured 1.4 to 2.1. |
+| 3 | Pre-registered on 138 tasks: the reviewer rated a strong agent's failed PR 7 points more likely to pass than a weak agent's (p<0.001), and was fooled 40% vs 29% (exact p=0.008). | L-D8-1, L-D8-2, L-D8-5, L-D8-6 | One family, reading only; the fooled gap loses significance without that family's systems; possible near misses. Harness text was left in 319 of 457 case files, so the reviewer could tell the harness. Post hoc, exploratory: the text does not explain the 7-point result (it would lose p<0.05 only at a score gap of 8.3 points), but the 40% vs 29% gap is fragile to it: it loses p<0.05 at a gap of 5 points; D8's interval reaches 6.9 and D9 measured 1.4 to 2.1. |
 | 4 | In 145k agent PRs with human feedback, "tests pass" claims came with 1.8 points more human-reported failures on the original regex label (2.1 on the most precise), not fewer. | L-E1-1 | Observational; +0.2 to +0.5 on third-party reports |
 | 5 | The riskiest 20% by record held 44–46% of failures pooled (2.2x random; 2.11x once the online-record bias is removed). Inside one organisation it held 1.33x random [1.21, 1.42], about 1.25x for the typical large owner; inside one repository 1.10x [1.01, 1.19]. | L-E3-1, L-E7b-3, L-E7b-4, L-E7b-5 | Label precision 0.59 (L-E14-4). The first within-unit figures (about 1.2x, chance) were biased and are withdrawn (L-E3-2). |
 | 6 | A lane sized for a 2.5% target and left alone ran at 3.4% in February and 3.7% in March. | L-E6-1 | One quarter |
@@ -341,7 +341,7 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
    - "Done" predicted hidden tests at chance (L-D-1).
    - A blind AI reviewer passed about 3 in 10 failures (L-D5-1).
    - Pre-registered: it missed stronger agents' failures more often (L-D8-1; one family, benchmark; the fooled gap is
-     p=0.055 without that family's systems and is fragile to the harness text the reviewer could see; L-D8-6).
+     not significant without that family's systems and is fragile to the harness text the reviewer could see; L-D8-6).
    - Agents' own receipts picked the better agent about half the time (L-E13-5). A blind AI judge ranked agents about
      as well as hidden tests on a benchmark (23.5% vs 13.4% wrong, CI of the difference −3.0 to +21.1 points; not
      blind to harness class; L-D9-1). Production has no hidden tests.
@@ -384,7 +384,7 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
    - The method is classical and copyable.
    - Every research number is in comment-label units until E15 runs.
 10. **The 90-day test and the ask**
-    - 20 buyers, 5 auditors, 2–3 paid shadow pilots, $0 compute.
+    - 20 buyers, 5 auditors, 3 paid shadow pilots, $0 compute.
     - Dated kill criteria (section 12).
     - Seed to turn pilots into a quarter of live measurement.
 

@@ -4,11 +4,11 @@
  "prereg_md5": "cc4074953bf183c5056f55443abaf2e2",
  "module": "grader_ranking.py",
  "module_md5": {
-  "grader_ranking.py": "f283e5e97f097f9629c511db10624fdb",
+  "grader_ranking.py": "withheld for the public release (as run, the file differed from the committed one only in its default scratch path)",
   "analyze.py": "67a9f8898fe99cb4a21d081f72c704a6",
   "consensus.py": "614158270169a52417a4c848a9fd9d9f",
   "extract.py": "21fc9c9246ebed23305a95b57a0d717d",
-  "analyze_oversight.py": "740e5ab90b06f340b3b686529a9293ac",
+  "analyze_oversight.py": "withheld for the public release (as run, the file differed from the committed one only in its default scratch path)",
   "analyze_oversight8.py": "50af633fa8e1c4e0ab0955a8a84ad559",
   "tq_psychometrics.py": "daef26ffadf36e7a407696212838212c"
  },

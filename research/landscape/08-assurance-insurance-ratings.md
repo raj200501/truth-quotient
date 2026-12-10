@@ -5,7 +5,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 
 _Research date: 2026-12-09. Scope: AI insurance, audit/governance/assurance, certification schemes, liability evidence, and the "FICO / Moody's / UL / Energy Star for AI" analogy, assessed against the Truth Quotient (TQ) thesis and the "say-do gap" wedge._
 
-> **Method note.** Eight web searches succeeded before the session-wide web-search cap (shared across all research agents) was used up; two more were refused. Everything after that came from fetching primary pages directly: company sites, standards text, regulator pages, Wikipedia (where a reference trail was needed), and two downloaded primary documents (the Geneva Association report PDF and the CC BY 4.0 CSV export of Damien Charlotin's AI Hallucination Cases database). CBC, The Guardian, AP, Ars Technica, PwC, ISO.org and the Civil Resolution Tribunal site blocked automated fetches. Claims I could not confirm on a page I opened are marked **UNVERIFIED**. Facts that appear only in a search-result summary are labeled as such.
+> **Method note.** Eight web searches succeeded before a shared web-search cap was used up; two more were refused. Everything after that came from fetching primary pages directly: company sites, standards text, regulator pages, Wikipedia (where a reference trail was needed), and two downloaded primary documents (the Geneva Association report PDF and the CC BY 4.0 CSV export of Damien Charlotin's AI Hallucination Cases database). CBC, The Guardian, AP, Ars Technica, PwC, ISO.org and the Civil Resolution Tribunal site blocked automated fetches. Claims I could not confirm on a page I opened are marked **UNVERIFIED**. Facts that appear only in a search-result summary are labeled as such.
 
 ---
 

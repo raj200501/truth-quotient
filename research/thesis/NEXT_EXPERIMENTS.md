@@ -103,7 +103,7 @@ in the pitch. Thresholds marked "proposed" are this plan's; each must be fixed i
   than exploratory, and whether the CUSUM survives as the drift alarm. K6 is rechecked here.
 
 ### 1.5 J1: a harness-clean replication of D8 and D9 with more reviewer families (X12 and the D9 follow-up)
-- **Why.** D8 rests on one reviewer family: without that family's systems the fooled gap had p = 0.055 (L-D8-2, L-D8-4).
+- **Why.** D8 rests on one reviewer family: without that family's systems the fooled gap was not significant (L-D8-2, L-D8-4).
   The reviewer could tell the harness: harness text sat in 119 of 200 D5 and 319 of 457 D8 case files
   ([`harness_cue_verify.md`](../studies/D_deployed_agents/audits/harness_cue_verify.md)). Post hoc, exploratory: H1
   would lose p < 0.05 only if runs with the harness text were scored at least 8.3 points lower for it, and H2 at 5

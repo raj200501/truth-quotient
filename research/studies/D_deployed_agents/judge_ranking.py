@@ -727,7 +727,9 @@ def analyse(rdir, outf, dry_mode=None, final=False, rerun_reason=None):
             detail["calibration_gap_family_mean"] = r6(gap[fm].mean()); detail["calibration_gap_others_mean"] = r6(gap[~fm].mean())
             detail["family_minus_others"] = r6(gap[fm].mean() - gap[~fm].mean())
         side = SCRATCH if dry_mode else os.path.dirname(os.path.abspath(KEY))
-        assert not os.path.abspath(side).startswith(ROOT + os.sep), "family detail must stay outside the repository"
+        root_real = os.path.realpath(ROOT)
+        assert os.path.commonpath([os.path.realpath(side), root_real]) != root_real, \
+            "family detail must stay outside the repository"
         os.makedirs(side, exist_ok=True)
         fam_file = os.path.join(side, f"D9_reviewer_family_detail{'_dry_' + dry_mode if dry_mode else ''}.json")
         json.dump(detail, open(fam_file, "w"), indent=1)

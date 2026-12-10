@@ -73,7 +73,7 @@
 | X33 | PITCH, risks | "Dash0's own guidance says to keep human approval" | "Dash0's own guidance recommends Auto-approve, "not Auto-merge, for repositories in scope of an audit" (note 14)" | Auto-approve is an AI approval; the guidance does not say to keep human approval |
 | X34 | SYNTHESIS §10 slide 3 | "Dash0 advises human approval" | "Dash0 advises auto-approve, not auto-merge, in repositories in scope of an audit (note 14)" | As X33 |
 | X35 | FINAL §3 rung 2 | "wrong in 49–50% of comparisons, even 10 points apart" | "wrong in 49–50% of comparisons (47% even when the two were at least 10 points apart)" | L-E13-5: 0.49–0.50 overall; 47% in the 395 pairs at least 10 points apart |
-| X36 | NEXT §1.5 (J1) | "without that family's systems the fooled gap had p = 0.055 (L-D8-4)" | "(L-D8-2, L-D8-4)" | The 0.055 figure is in L-D8-2; L-D8-4 records the robustness check |
+| X36 | NEXT §1.5 (J1) | "without that family's systems the fooled gap was not significant (L-D8-4)" | "(L-D8-2, L-D8-4)" | The verdict is in L-D8-2; L-D8-4 records the robustness check |
 | X37 | SYNTHESIS §1 paragraph | "under 5 escapes per 1,000 with a holdout of 10% or less" | "under 5 escapes per 1,000 of its agent PRs with a holdout of 10% or less" | Unit (L-E14-2; `E14_PREREG.md` X1) |
 | X38 | SYNTHESIS §4 row 18 | "under 5 escapes per 1,000 with a holdout of 10% or less" | "under 5 escapes per 1,000 of its agent PRs ..." | As X37 |
 | X39 | SYNTHESIS §3 Day 90 | "E10's pooled 1.70 per 1,000, in label units, implies about 17 (L-E10-2)" | "(L-E10-3)" | The 1.70 figure is in L-E10-3 |
@@ -121,7 +121,7 @@
 | F28 | D8 (138 tasks, 457 cases): 0.41 vs 0.34, 7 points, p<0.001 | L-D8-1 | OK | — |
 | F29 | Fooled by 40% vs 29%, exact p=0.008, fragile | L-D8-2, L-D8-6 | OK | — |
 | F30 | AI silence before any human: 6.89% to 6.40% | L-E9-3 | OK | — |
-| F31 | Without that family's systems H1 held; fooled gap p=0.055 | L-D8-2 | OK | — |
+| F31 | Without that family's systems H1 held; fooled gap not significant | L-D8-2 | OK | — |
 | F32 | Harness text in 119 of 200 D5 and 319 of 457 D8 case files; all weak-tier systems swelike-family | L-D5-1; L-D8-1; `harness_cue_verify.md` line 251 | OK | — |
 | F33 | H1 loses p<0.05 only at ≥8.3 points, H2 at 5; D9 measured 1.4–2.1 | L-D8-5, L-D8-6, L-D9-15 | OK | — |
 | F34 | D8's interval for the gap reaches 6.9; at ≥5 points H2 is 23 vs 14, p=0.094 | L-D8-6 | OK | — |
@@ -169,7 +169,7 @@
 | F76 | Agent spend about $1–1.5M a year at one buyer (role-play) | `redteam/vp_eng_buyer.md` line 106 | OK-EXT | — |
 | F77 | Wedge B candidate price $15k advisory, $40–60k a year | `candidates/T5_wildcard.md` §10 | OK-EXT | — |
 | F78 | Six organisations (1,000+ agent PRs Q1 2026, 50+ second product): ≥4 points; 54–159 PRs in three; main product 6–33 points less | L-E13-2; RESULTS.md E13 eligibility | OK | — |
-| F79 | D9 audit quote on production and independence | `D9_verify.md` lines 322–323 | OK | — |
+| F79 | D9 audit quote on production and independence | `D9_verify.md` lines 321–322 | OK | — |
 | F80 | Same-vendor review: −2.6 points (95% CI −11.8 to +6.0); blind to gaps under ~10 points | L-E9-7 | OK | — |
 | F81 | A 50/50 quarter detects about a 5-point merge-rate difference | L-E13-4 | OK | — |
 | F82 | Failure-report gaps vanished without operators' own comments | L-E13-3 | OK | — |
@@ -239,7 +239,7 @@
 | P15 | Fooled 40% vs 29%, exact p=0.008 | L-D8-2 | OK | — |
 | P16 | Fragile: loses p<0.05 at 5 points; D8 interval reaches 6.9; D9 measured 1.4–2.1 | L-D8-6; L-D9-15 | OK | — |
 | P17 | First result loses p<0.05 only at a text cost of 8.3 points or more | L-D8-5 | FIXED | X22 |
-| P18 | Without that family's systems, fooled gap p=0.055 | L-D8-2 | OK | — |
+| P18 | Without that family's systems, fooled gap not significant | L-D8-2 | OK | — |
 | P19 | In D8 the harness text tracks tier | `harness_cue_verify.md` line 251 | OK | — |
 | P20 | D5: 65% (0.52–0.77) within one harness-text status | L-D5-6 | FIXED | X23 (added) |
 | P21 | D9 H1 in the audit's words: 23.5% vs 13.4%; +10.1 [−3.0, +21.1]; could not separate, did not show equal | L-D9-1; `D9_verify.md` MAY CLAIM 1 | OK | — |
@@ -307,11 +307,11 @@
 | N10 | Spike design and reading rule; GitHub approval constraints | Red team attack 10; incumbent seat | OK-EXT | — |
 | N11 | X7: AIDev snapshot ends 31 March 2026; GitHub access reached one repository | `E14_PREREG.md` (line 9) | OK | — |
 | N12 | X7 freezes R-ALL at B = 2.5 per 1,000 PRs in label units; CUSUM chosen on dev (L-E14-13); 28 / 24 of 32 reading rule | L-E14-13; red team | OK | — |
-| N13 | J1: fooled gap p = 0.055 without that family's systems | L-D8-2 (number), L-D8-4 (robustness check) | FIXED | X36 (added L-D8-2) |
+| N13 | J1: fooled gap not significant without that family's systems | L-D8-2 (verdict), L-D8-4 (robustness check) | FIXED | X36 (added L-D8-2) |
 | N14 | J1: harness text in 119 of 200 D5 and 319 of 457 D8 files; 8.3 / 5 points; D9 1.4–2.1; 6.9; 23 vs 14, p = 0.094 | `harness_cue_verify.md`; L-D8-5, L-D8-6; L-D9-15 | OK | — |
 | N15 | All weak-tier systems swelike-family; 630 of 660 marked | `harness_cue_verify.md` line 251; L-D9-15 | OK | — |
 | N16 | D8's 457 cases, D9's 1,540 cases; 110 python tasks | L-D8-1; L-D9-14 | OK | — |
-| N17 | Wedge B rests on production and independence (D9 audit MAY CLAIM 2) | `D9_verify.md` lines 322–323 | OK | — |
+| N17 | Wedge B rests on production and independence (D9 audit MAY CLAIM 2) | `D9_verify.md` lines 321–322 | OK | — |
 | N18 | J2 data: 6 organisations, 54–159 PRs in three | L-E13-2 | OK | — |
 | N19 | Release-close rule shares the CUSUM's circularity | L-E14-13 | OK | — |
 | N20 | E13: main product 6–33 points less in every owner | L-E13-2 | OK | — |
@@ -337,7 +337,7 @@
 | N40 | Live-lane power: 2.7-point excess at power about 0.8 (statistician seat) | Statistician seat; normal approximation here gives about 0.76 | OK-EXT | — (attributed to the seat) |
 | N41 | Across-pilot kills K1, K5, K4 with dates | FINAL §9 | OK | — |
 | N42 | Receipts 49–50%; claims about 4 in 10 | L-E13-5, L-E13-6 | OK | — |
-| N43 | D9 MAY CLAIM 1–3 quoted whole | `D9_verify.md` lines 318–326; L-D9-1, L-D9-2 | OK | — |
+| N43 | D9 MAY CLAIM 1–3 quoted whole | `D9_verify.md` lines 318–325; L-D9-1, L-D9-2 | OK | — |
 | N44 | D9 caveats, including "most systems were underrated, by 5 to 7.5 points on average" | `D9_verify.md` required caveats 1–11 (caveat 6 prescribes this wording) | OK | — |
 | N45 | Same-vendor review: −2.6 (−11.8 to +6.0); under about 10 points | L-E9-7 | OK | — |
 | N46 | Agent-spend owner at $250k a year or more | `REDTEAM_SUMMARY.md` §5 | OK-EXT | — |

@@ -158,7 +158,7 @@ Sibling file 15 covers the gates and approvers in detail. These facts concern wh
   - Of 248,641 AI-attributed PRs with an AI review, 208,145 received a review from the same product that wrote them, and 45,269 from a different product; some received both ([Selvanayagam and Ghaleb, 21 Aug 2026, ESEM 2026](https://arxiv.org/abs/2608.21311)).
   - Across 12 LLMs judging Arena battles, "the models backed themselves about 70% more often than humans did" (58% vs 34%) ([Arena, 30 Sep 2026](https://arena.ai/blog/llm-judge-self-preference)).
   - "LLM-as-a-judge scores favor models similar to the judge" ([Goel et al., 6 Feb 2025](https://arxiv.org/abs/2502.04313), older).
-  - D8's primary result survives excluding the reviewer's own model family (+0.078, p<0.001), so self-preference does not explain it. In that smaller subset the fooled-rate gap (p=0.055) and the AUC gap lose significance (`research/RESULTS.md`) [corrected: the draft did not say the secondary measures lose significance].
+  - D8's primary result survives excluding the reviewer's own model family (+0.078, p<0.001), so self-preference does not explain it. In that smaller subset the fooled-rate gap and the AUC gap lose significance (`research/RESULTS.md`) [corrected: the draft did not say the secondary measures lose significance].
 
 ---
 

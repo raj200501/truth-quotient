@@ -90,7 +90,7 @@
  },
  "robust_excluding_reviewer_family": {
   "label": "excluding systems from the reviewer's model family",
-  "note": "verdicts only: the subset's counts, rates and AUCs are kept outside the repository because, with the committed per-system tables, they could identify the reviewer's model family",
+  "note": "H1's estimate and interval and three verdicts only: the subset's counts, rates, AUCs and exact p-values are kept outside the repository because, with the committed per-system tables, they could identify the reviewer's model family",
   "H1_paired_diff": 0.0783,
   "H1_ci95": [
    0.0433,

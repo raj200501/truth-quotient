@@ -344,7 +344,7 @@ Internal (read 2026-12-09): `research/RESULTS.md` (D1, E2, E4, E5, E6); `researc
 
 ## Fact check (2026-12-09)
 
-*Method: every page below was fetched on 2026-12-09. No web searches were used, because the shared search budget was spent. Quotes were matched against each page's downloaded text, not against a tool summary, because one summary invented a figure (a "34.9-point" METR gap that is not on the page). Internal figures were checked against `research/RESULTS.md` and `research/ideation/round1/audits/lab_data__*.md`. Markers in the body: [verified], [corrected: ...], [unverified].*
+*Method: every page below was fetched on 2026-12-09. No web searches were used, because the shared search budget was spent. Quotes were matched against each page's downloaded text, not against an automated page summary, because one summary invented a figure (a "34.9-point" METR gap that is not on the page). Internal figures were checked against `research/RESULTS.md` and `research/ideation/round1/audits/lab_data__*.md`. Markers in the body: [verified], [corrected: ...], [unverified].*
 
 **The eight assigned claims**
 

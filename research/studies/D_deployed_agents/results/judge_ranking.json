@@ -6,7 +6,7 @@
  "module_md5": {
   "judge_ranking.py": "3be29ee7a54d3e3d7c9cf43793246a71",
   "analyze.py": "67a9f8898fe99cb4a21d081f72c704a6",
-  "make_judge_cases.py": "65bf5b078aa12b7a1b0133bd62876181",
+  "make_judge_cases.py": "withheld for the public release (as run, the file differed from the committed one only in its default scratch path)",
   "extract.py": "21fc9c9246ebed23305a95b57a0d717d",
   "make_oversight_cases.py": "28aea15adfb13b949866df917d4214ba"
  },
@@ -225,7 +225,7 @@
    "module_md5": {
     "judge_ranking.py": "3be29ee7a54d3e3d7c9cf43793246a71",
     "analyze.py": "67a9f8898fe99cb4a21d081f72c704a6",
-    "make_judge_cases.py": "65bf5b078aa12b7a1b0133bd62876181",
+    "make_judge_cases.py": "withheld for the public release (as run, the file differed from the committed one only in its default scratch path)",
     "extract.py": "21fc9c9246ebed23305a95b57a0d717d",
     "make_oversight_cases.py": "28aea15adfb13b949866df917d4214ba"
    },

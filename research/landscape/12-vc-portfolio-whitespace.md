@@ -29,7 +29,7 @@ its conclusions and recommendations are superseded by [`research/thesis/FINAL_TH
 
 - **[V]** = verified by me this session on a primary or near-primary page; the URL is given. **[S]** = verified by a sibling report in `research/landscape/`, with the URL taken from that report; I did not re-open it. **[U]** = **UNVERIFIED**.
 - **Search budget.** The shared web-search budget was used up before my first query, so I ran no web searches. I fetched company, investor and press pages whose URLs I knew or found on the pages I fetched, plus Wikipedia and TechCrunch.
-- **Network.** Two hosts failed DNS resolution: `nfdg.com` and `www.quotientai.co`. Per the session's network guidance I then stopped trying *new* hosts. **Both hosts have to be allowed in the session's network settings** before NFDG's portfolio and Quotient AI can be checked.
+- **Network.** Two hosts failed DNS resolution: `nfdg.com` and `www.quotientai.co`. Per the network policy I then stopped trying *new* hosts. **Both hosts have to be reachable** before NFDG's portfolio and Quotient AI can be checked.
 - **Portfolio pages.** Several firm pages were JS-rendered or truncated: Sequoia, Redpoint, Bessemer, Accel (A–C only), Lightspeed (404) and Thrive (404). "Not on the page" is therefore **not** evidence of absence. Holdings were established mainly from **round announcements**, where the company names its investors.
 
 ---
@@ -337,8 +337,8 @@ Scoring deployed *systems* rather than labs' models as the headline metric also 
 1. **SF Data's investors.** Is the Khosla $30M seed real? Did Kenan Saleh / a16z speedrun invest? (Search budget was exhausted; file 07 has the leads.)
 2. **Conviction's "Trajectory"** (trajectory.ai): is it an RL-environment or post-training company?
 3. **NEA, Bessemer, Basis Set and Thrive portfolios.** The pages were unreadable or unreachable; confirm manually (including Martian/NEA, Fiddler/Lux, Coval/GC).
-4. **NFDG portfolio.** nfdg.com must be allowed in network settings.
-5. **Quotient AI** (www.quotientai.co must be allowed): name collision with "Truth Quotient," and possibly an agent-monitoring overlap. Its funding is [U].
+4. **NFDG portfolio.** nfdg.com must be reachable.
+5. **Quotient AI** (www.quotientai.co must be reachable): name collision with "Truth Quotient," and possibly an agent-monitoring overlap. Its funding is [U].
 6. **Arena Alignment Index methodology.** The page is JS-rendered. Confirm how "claiming checks they never performed" is detected and whether there are plans for enterprise or per-deployment indices.
 7. **Raindrop Series A amount** ($22.6M vs $35M per file 02) and **Mercor Series D investor list** (file 03 cites SIA).
 8. **Tenant data-pooling terms** at Braintrust, LangSmith and Datadog. This decides whether incumbents can build norms.

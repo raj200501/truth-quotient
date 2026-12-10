@@ -94,7 +94,7 @@ Sealed suites and their outcomes, kept per deployment, are exactly the file a bu
 
 ## 8. 90-day plan on $0
 
-**Weeks 1–3, offline.** This runs on CPU, with frontier AI subagents as test writers, as in D5. We seal clean-room suites from the issue and base commit for the tasks behind the D7 pairs and the 110 Python tasks. We run them in the tasks' SWE-rebench environments, confirming image availability in week 1.
+**Weeks 1–3, offline.** This runs on CPU, with frontier AI agents as test writers, as in D5. We seal clean-room suites from the issue and base commit for the tasks behind the D7 pairs and the 110 Python tasks. We run them in the tasks' SWE-rebench environments, confirming image availability in week 1.
 - **H1:** the 100 D7 pairs, directly comparable with the 0.74 reviewer and the 0.78 stack.
 - **H1b:** catch and false-alarm rates on 2,000 stratified patches (half confident failures with green own tests, half passes).
 - **H2:** the same writer, shown the patch first. This is the Verify/TREX analogue.

@@ -68,7 +68,7 @@ more than the free set (task-clustered CI above 0, pre-registered, R5); one cash
 | 2 | Done, tests claimed and green: hidden tests still failed 44.6% (n=7,809). The agent's tests cannot be the verifier. | L-D-3 | 28.5% with a precise spec (L-D-4): many failures are under-specified tasks. |
 | 3 | The same blind reviewer scored 0.97 on 2024 SWE-bench and 0.71–0.74 on fresh tasks, passing about 3 in 10 failures. | L-D5-1, L-D5-3 | One reviewer family; memorization inferred. |
 | 4 | Pre-registered, 138 tasks: a strong agent's failure was rated 7 points more likely to pass than a weak agent's on the same task (p<0.001). | L-D8-1 | May be nearer misses; not re-implemented. |
-| 5 | The reviewer was fooled by 40% of strong agents' failures vs 29% (exact p=0.008). | L-D8-2 | p=0.055 without the reviewer's own family. |
+| 5 | The reviewer was fooled by 40% of strong agents' failures vs 29% (exact p=0.008). | L-D8-2 | Not significant without the reviewer's own family. |
 | 6 | At least 5.5% of assured production PRs drew feedback directly contradicting the claim. | L-E1-9 | SINGLE-RUN, n=221; 66 of 150 defects are CI failures in review. |
 | 7 | "Tests pass" claims came with 1.8 points more human-reported failures (base 10.3%). | L-E1-1, L-E1-3 | Observational; +0.2 to +0.5 on third-party reports. |
 | 8 | 1,222 of 18,371 PRs failed after every AI reviewer raised nothing (6.65% vs 7.90% overall). This is the public candidate pool. | L-E9-2 | Mostly after humans engaged; silence is not approval; review comments, not post-merge escapes. |

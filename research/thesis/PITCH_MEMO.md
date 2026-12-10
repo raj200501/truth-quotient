@@ -3,7 +3,8 @@
 *10 December 2026. A short summary of [`FINAL_THESIS.md`](FINAL_THESIS.md), which carries every source and limit.
 Sources: [`RESULTS.md`](../RESULTS.md) sections and [`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md) IDs. Public data
 only. No customer pilots, no revenue. The red-team seats cited here are internal role-play by AI agents in this
-program, not interviews with buyers or investors.*
+program, not interviews with buyers or investors. AI coding agents did most of the analysis and writing, and each
+audit or independent check cited, D9's included, is by a separate AI agent in this program, not an outside party.*
 
 **One line.** Companies now let AI approve agent-written pull requests (PRs). Mainprise sends a verifiable random share
 of that approval lane to human audit and reports how often approved changes turn out to fail after merge (escapes), as an estimate with
@@ -26,7 +27,8 @@ Measuring a lane without bias needs randomization: the approver picks its lane, 
 replays of one public quarter (exploratory), stand-in lanes that skipped review on 20% of agent PRs let through 10–16
 escapes per 1,000 of the organisation's agent PRs, above strict budgets of 2.5–5 (L-E14-3). Here an escape is a failure
 reported in a review comment (label units), and the failure rate is taken among lane PRs with human feedback, as
-registered; over all lane PRs it is 4–8, and one stand-in, at 4.0, is then under 5. The top of each range is a random
+registered; with the failure rate taken over all lane PRs, the lanes run at 4–8 per 1,000 agent PRs, and one
+stand-in, at 4.0, is then under 5. The top of each range is a random
 lane kept for reference; the others rank PRs by signals known before review and are not any vendor's approver.
 
 ## Three findings that make the case
@@ -37,8 +39,8 @@ confident "done" predicted hidden tests at chance (within-task AUC 0.50; L-D-1).
 green own tests, hidden tests still failed in 44.6% of 7,809 runs (L-D-3); 28.5% where the task spelled out the
 interface (L-D-4). Picking the better of two systems by their
 own test receipts was wrong in 49–50% of comparisons; hidden tests were wrong in 15–19% (L-E13-5; E13 was
-pre-registered on data used before, so it is exploratory). Completion claims were wrong about 4 times in 10
-(L-E13-6). Limit: benchmark tasks, not a buyer's production.
+pre-registered on data used before, so it is exploratory). Picking by completion claims was wrong about 4 times in 10, against 2–3 in 10
+for hidden tests on the same pairs (L-E13-6). Limit: benchmark tasks, not a buyer's production.
 
 **2. Reading the code is a signal, not a measurement.** A frontier AI reviewer, blind to outcomes, reached AUC
 0.71–0.74 and passed 28–30% of failed completions (L-D5-1). Pre-registered (D8, 138 tasks), it rated a strong agent's
@@ -48,7 +50,7 @@ exploratory check found that result fragile to the harness text the reviewer cou
 showing that text were scored 5 or more points lower because of it, which D8's data cannot rule out (its interval for
 that gap reaches 6.9 points; D9 measured 1.4 to 2.1; L-D8-2, L-D8-6). By the same check, the first result would lose
 p<0.05 only at a gap of 8.3 points or more (L-D8-5). Limits: one reviewer model family and one prompt (without that
-family's systems the fooled gap had p=0.055); stronger agents' failures may be nearer misses; in D8 the harness text
+family's systems the fooled gap was not significant); stronger agents' failures may be nearer misses; in D8 the harness text
 tracks tier; in D5, comparing only runs that both showed or both lacked that text, the reviewer picked the passing run
 in 65% of pairs (0.52 to 0.77; L-D5-6).
 
@@ -63,7 +65,7 @@ favour the judge, the direction of the reported verdict).
 Scope: 14 python-cohort systems and 110 benchmark tasks with hidden tests, one reviewer model family, one prompt
 ([`D9_verify.md`](../studies/D_deployed_agents/audits/D9_verify.md)). We do not claim AI judges cannot rank agents.
 
-**3. A random holdout can be checked by anyone, but in public data it could not show that a lane meets a budget.** In an
+**3. A random holdout can be re-checked by anyone with the lane's PR list and the revealed seeds, but in public data it could not show that a lane meets a budget.** In an
 exploratory replay of one public quarter, a random lane opened in all 32 large organisations (3.5% of PRs at the median;
 L-E10-2). In a live-accounting version of the lane (E14 X5(b)), escapes estimated from the still-reviewed PRs matched
 realized escapes, pooled over the 32 (49.3 vs 49.7, label units; L-E14-10); randomization makes that estimate
@@ -87,7 +89,8 @@ and a capability-stratified test of an outcome-blind AI reviewer on natural codi
 blocks or merges. It runs self-hosted inside the buyer's perimeter under the buyer's own read-only token and keeps no
 code or comment text.
 - Day 1: an approval ledger from review metadata: each approval and the account that cast it. Spotting an agent that
-  approves through a human's account is untested; the $0 count that would show how often it happens (X11) has not run.
+  approves through a human's account is untested, and X11, a no-cost count of how often it happens in public data,
+  has not run.
 - Day 30: a shadow estimate. A random share of AI-approved PRs goes to human audit by the buyer's engineers, designated
   by commit-reveal HMAC-SHA256 under a published configuration hash. Mainprise or the auditor holds the seed, or the
   designations wait on a public beacon round published after the period, so the buyer cannot know them in advance.
@@ -95,9 +98,9 @@ code or comment text.
 - Each quarter: the Running Fix report: escapes per 1,000 lane PRs with exact and always-valid intervals, units
   stated. Lane-against-control and per-approver figures are descriptive.
 - At a buyer's volume (plan arithmetic; NEXT_EXPERIMENTS §2.4): 5,000 agent PRs a quarter, a 20% lane and a 10%
-  holdout give about 100 audits. One quarter at 10,000 agent PRs tells a lane at 5 escapes per 1,000 lane PRs from one
-  at 50, not from one at 10, in any unit (rates per 1,000 lane PRs; for a 20% lane, a budget of 5 per 1,000 agent PRs
-  in label units is about 25–28 per 1,000 lane PRs). So a quarter can flag a lane running several times over a budget; showing that a lane
+  holdout give about 100 audits. One quarter at 10,000 agent PRs (about 200 audits) tells a lane at 5 escapes per 1,000 lane PRs
+  from one at 50, but not from one at 10, whatever counts as an escape. For a 20% lane, a budget of 5 per 1,000 agent
+  PRs in label units is about 25–28 per 1,000 lane PRs. So a quarter can flag a lane running several times over a budget; showing that a lane
   meets one needs high volume and a lane far below it. The audits cost the buyer about $5–42k a quarter in engineer
   time, on top of the fee.
 - Optional, a separate install with its own security review: "a randomized fast lane sized to an expected escape
@@ -144,8 +147,8 @@ our red team, not a real buyer's number, and it is the buyer's spend, not our re
 In searches of 9–10 Dec 2026 we found no product that runs a randomized holdout of AI-approved PRs graded by
 post-merge outcomes, run by someone other than the lane owner; searches cannot prove absence. SF Data's essay, about verifiers for
 model training, warns that "naïve user approval is not always evidence of correctness"; for code approvals, an outcome
-label on a randomized sample of approved changes puts that to a test. Mainprise stays a processor; a data line, at about $0.13M a year, is not
-justified (ECONOMICS §7).
+label on a randomized sample of approved changes puts that to a test. Mainprise stays a processor (no training on customer data, no resale); licensing the failures its
+audits find to AI labs would bring about $0.13M a year, too little to justify a data line (ECONOMICS §7).
 
 ## The business
 
@@ -161,13 +164,12 @@ unless another source is named).
   shipped defect at about $870, excluding CI-catchable ones (L-E14-6). The fee must be paid by the measurement and the
   evidence, not by saved review hours.
 - **Market.** Measured: 32 of 11,097 public owners had 500+ agent PRs in Jan–Mar 2026; only one, GitHub itself, reached
-  the 5,000 a quarter that defines our buyer, and private organisations are invisible (ECONOMICS §1.2). Wedge A at its
-  own prices is
-  not modelled. Our rough check gives about $16–38M (2027) to $63–150M (2029) serviceable at ECONOMICS's central
+  the 5,000 a quarter that defines our buyer, and private organisations are invisible (ECONOMICS §1.2). ECONOMICS does not model wedge A at
+  its own prices; our rough check, at $25–60k a year, gives about $16–38M (2027) to $63–150M (2029) serviceable at ECONOMICS's central
   assumptions, none of them sourced (ECONOMICS's low and high cases span about 1,000-fold). Wedge B is unsized. $100M
   ARR needs wedge B.
 - **Moat, honestly.** The methods are classical: role-played red-team seats estimate GitHub could build this in 20–28
-  engineer-weeks, a buyer for about $16k. No network effect in this data (L-E8-5, L-E12-3, L-E12-4). What compounds
+  engineer-weeks, and a buyer could build its own for about $16k. No network effect in this data (L-E8-5, L-E12-3, L-E12-4). What compounds
   is the buyer's own randomized record: a quarter not held out cannot be backfilled. It belongs to the buyer, so it
   gives continuity, not a data asset we own. Also attestation relationships, if auditors want them (K4). What there is
   at seed: neutrality (no approver or agent to sell), the method in public, and speed to the first paid pilots.
@@ -204,6 +206,6 @@ criterion on 8 Mar.
 - Introductions to engineering leaders who run an AI approver on 5,000+ agent PRs a quarter, and to whoever owns agent
   spend there; and to SOC 2 audit firms.
 - Three paid 60-day shadow pilots at $10–15k (K1 fires if fewer than three sign by 23 Feb 2027).
-- A seed conversation after the 8 Mar 2027 decision memo, only if none of the kill criteria still open in
-  [FINAL_THESIS](FINAL_THESIS.md) §9 has fired. Two have fired already: K9, which is why we sell estimates, not
+- A seed conversation after the 8 Mar 2027 decision memo, only if none of the kill criteria now open in
+  [FINAL_THESIS](FINAL_THESIS.md) §9 has fired by then. Two have fired already: K9, which is why we sell estimates, not
   certificates, and K8's network test (E12), which is why we make no network claims. No amount before pilot data.

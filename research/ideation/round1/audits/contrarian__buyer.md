@@ -14,7 +14,7 @@
 - **Moat 2/10.** I keep the tests, so there is no lock-in. By the memo's own E2 logic, my acceptance record helps only me. And H2 can be copied the week it is published.
 - **Novelty 4/10.** No vendor sells withheld, diff-blind suites yet. But practitioners already "hold back a slice of acceptance checks" ([Crosley](https://blakecrosley.com/blog/check-becomes-the-spec)). Tusk builds PR tests from linked Linear issues, and Kiro turns acceptance criteria into property tests. [CodeRabbit Verify](https://docs.coderabbit.ai/verify/pull-requests.md) (in beta since 18 Nov 2026) and [Greptile TREX](https://www.greptile.com/docs/trex/overview) already run sandboxed tests. A ticket-only mode is a quarter's work for any of them.
 - **Evidence 3/10.** Nothing measures catch rate, false flags, latency or cost.
-- **Founder fit 6/10.** Two technical founders can run H1–H3 at $0 on CPU and subagents. Setting up test harnesses across 200 repos and passing enterprise security review are another matter.
+- **Founder fit 6/10.** Two technical founders can run H1–H3 at $0 on CPU and AI agents. Setting up test harnesses across 200 repos and passing enterprise security review are another matter.
 - **Fundability 4/10.** "We write and run tests on PRs" is 2026's most crowded dev-tools pitch. It needs H2 at ≥0.05 and two paid pilots.
 
 ## 3. Fatal flaws

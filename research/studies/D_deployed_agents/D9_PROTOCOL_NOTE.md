@@ -3,13 +3,13 @@
 How the blind reviews were actually collected, recorded as it happened. Times are UTC on 2026-12-10. The design,
 prompt and case files are fixed by `D9_PREREGISTRATION.md`.
 
-- 01:54: three workflows started reviewers for batches 0-10, 11-20 and 21-30 (two reviewers at a time each).
-- 02:19-02:25: to finish sooner, the remaining batches were spread over 14 workflows. The 18 tail batches
-  (5-10, 15-20, 25-30) started between 02:19:46 and 02:21 in nine new workflows (the independent check found batch 5's
-  start at 02:19:46; this note first said 02:20-02:21). Each original workflow was stopped right after
+- 01:54: three jobs started reviewers for batches 0-10, 11-20 and 21-30 (two reviewers at a time each).
+- 02:19-02:25: to finish sooner, the remaining batches were spread over 14 jobs. The 18 tail batches
+  (5-10, 15-20, 25-30) started between 02:19:46 and 02:21 in nine new jobs (the independent check found batch 5's
+  start at 02:19:46; this note first said 02:20-02:21). Each original job was stopped right after
   its first two batches finished (batches 0, 1, 11, 12, 21, 22 complete). The reviewers it had just started
   (batches 2 and 3; 13 and 14; 23 and 24) were stopped before writing any file (checked: no b02/b03/b13/b14/b23/b24
-  files existed), and those batches, plus batch 4, restarted with fresh reviewers in new workflows.
+  files existed), and those batches, plus batch 4, restarted with fresh reviewers in new jobs.
 - The plan at this point: every batch reviewed in full by exactly one reviewer, with the same prompt (same script
   file). The design, prompt and batch contents are unchanged. (Superseded below: when the usage limit hit, 20 batches
   had only their first half written, so those batches are split between a first-round and a re-review reviewer.)
@@ -20,7 +20,7 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   ("a missing case ... is re-reviewed once by a fresh reviewer with the same prompt"), 15 fresh reviewers each scored two of
   the 30 missing half-batches (49-50 cases, the same size as a first-round reviewer), with the first-round prompt text
   unchanged apart from the file list and output paths. Outputs are rr_<half>.json. The 798 first-round reviews are kept as
-  they are; no case was reviewed twice. Run over 8 workflows (2 reviewers each, one with 1).
+  they are; no case was reviewed twice. Run over 8 jobs (2 reviewers each, one with 1).
   - Disclosed after the independent check (`audits/D9_verify.md`, validity problem 2): pairing two half-batches from
     different batches broke the registered rule that no batch holds two runs of the same task. For 10 of the 15
     re-review reviewers the two halves shared tasks: 194 same-task pairs on 100 tasks, so 388 cases (25% of all) were
@@ -51,11 +51,14 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   and may-not-claim lists govern every D9 statement in the repository.
 - Later on 2026-12-10, after every run above (release hygiene, no output change): only the default paths in
   `judge_ranking.py` (`KEY`, `SCRATCH`) and `make_judge_cases.py` (`KEY`) were changed to the repository's usual
-  `$TQ_SCRATCH` default. Nothing else in either file changed and no result was regenerated. The md5s recorded above and
-  in `results/judge_ranking.json` (`3be29ee7…` for `judge_ranking.py`, `65bf5b07…` for `make_judge_cases.py`) are of
-  the files as run, at commit 8312f07; `git diff 8312f07 -- <file>` shows the change. A rerun needs `JUDGE9_KEY` set,
+  `$TQ_SCRATCH` default. Nothing else in either file changed and no result was regenerated. The md5 of `judge_ranking.py` recorded above and
+  in `results/judge_ranking.json` (`3be29ee7…`) is of the file as run, at commit 8312f07; the commit history shows
+  the change. For the public release the as-run md5 of `make_judge_cases.py`, whose only change was that default path,
+  was withheld from `results/judge_ranking.json`, as were those of three other scripts changed the same way
+  (`results/grader_ranking.json`, and E's `results/redteam_checks.json`). A rerun needs `JUDGE9_KEY` set,
   as before. Then, for the public release (no result recomputed): item 5's whole-point values (H1 without the family,
   with its interval, and the family-minus-others calibration gap) were removed from `results/judge_ranking.json`,
   because together with the per-system tables they could identify the family. `judge_ranking.py` now writes only
-  the verdict, and its item-5 note says so, in the script and in the result file. The verdict (H1 fails without the
+  the verdict, and its item-5 note says so, in the script and in the result file; its check that the detail file
+  stays outside the repository now compares resolved paths. The verdict (H1 fails without the
   family) is unchanged; the values stay in the detail file outside the repository.

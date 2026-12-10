@@ -25,11 +25,11 @@ is unsized and has not run at any buyer, and by our own arithmetic $100M of annu
 - **Status:** research prototype on public data, with $0 of compute or API spend. No customer pilots and no revenue.
 - **Ask:** introductions to such teams and to SOC 2 audit firms; three paid shadow pilots (fewer than three signed by
   23 Feb 2027 fires kill criterion K1); a seed conversation after our 8 Mar 2027 decision memo, only if no kill
-  criterion still open has fired ([FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
-- **Already fired:** K9: none of 32 public organisations could show, with a holdout of 10% or less, that a 20%
-  stand-in approver lane stays under 5 escapes per 1,000 agent PRs in label units, so we sell estimates, not
-  certificates. K8's network test (E12): pooling organisations gave no earlier drift warning, so we make no network
-  claims.
+  criterion now open has fired by then ([FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
+- **Kill criteria already fired:** K9, because none of 32 public organisations could show, with a holdout of 10%
+  or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 agent PRs in label units (so we sell
+  estimates, not certificates); and K8's network test (E12), because pooling organisations gave no earlier drift
+  warning (so we make no network claims).
 - **Team:** two technical founders, GitHub raj200501 and anirudhs1010; backgrounds on request.
 - **Name:** the repository keeps the project's first working name, Truth Quotient (`truth-quotient`, package `tq`).
 
@@ -40,7 +40,7 @@ on 9–10 Dec 2026 (UTC), with AI coding agents doing most of the analysis and w
 re-implementation or audit by a separate AI agent in this program, not an outside party
 ([Status and limits](#status-and-limits)). Study D is one public benchmark, SWE-rebench (52 coding-agent
 configurations, 221 fresh 2026 tasks with hidden tests); Study E is 361k public agent PRs (AIDev), where a "failure" is
-one a human reported in review. Lane results count escapes per 1,000 of an organisation's agent PRs; Mainprise reports
+one a human reported in a review comment (escapes counted this way are in "label units"). Lane results count escapes per 1,000 of an organisation's agent PRs; Mainprise reports
 per 1,000 lane PRs, a larger number for the same lane (for a 20% lane, 5 per 1,000 agent PRs in label units is about
 25–28 per 1,000 lane PRs). *Computed once*: not re-checked. *Pre-registered, exploratory*: registered before analysis, on data already
 used. *Receipts* (Studies D and E): the agent's own test runs. *Deployment*: one agent product in one repository.
@@ -53,7 +53,7 @@ used. *Receipts* (Studies D and E): the agent's own test runs. *Deployment*: one
   picking the better of two systems by their own test receipts was wrong about half the time (hidden tests: 15–19%),
   and by completion claims about 4 times in 10 (hidden tests on the same pairs: 2–3 in 10) ([E13][e13]).
 - **An AI judge was not shown to rank agents worse than hidden tests** (pre-registered; [D9][d9]): at 50 tasks a
-  frontier AI judge picked the worse of two of 14 systems in 23.5% of non-tie pairs, against 13.4% for hidden tests on
+  frontier AI judge, comparing 14 systems in pairs, picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests on
   the same runs. The test could not tell whether that 10.1-point gap is real (95% CI −3.0 to +21.1 points). The judge
   was blind to system, model and outcome, not to harness class.
 - **An AI reviewer passed about 3 in 10 failed completions, and stronger agents' failures looked likelier to pass**
@@ -68,8 +68,8 @@ used. *Receipts* (Studies D and E): the agent's own test runs. *Deployment*: one
   fast lane, sized by each organisation's still-reviewed PRs, opened (admitted PRs) in all 32 organisations with 500+
   agent PRs in the quarter, at 1.70 escapes per 1,000 agent PRs in label units (5–95% over draws 1.41–2.04). If the
   label's annotated precision and recall apply, that is about 2.3 per 1,000 agent PRs in defect units counting bugs
-  and failing tests, or 3.3 counting any reported defect: under and over a budget of 2.5 set in those units
-  ([E14][e14] X2). Against a budget of 2.5 in label units the lane stayed within in expectation in 30 of 32; in
+  and failing tests, or 3.3 counting any reported defect, respectively under and over a budget of 2.5 set in those units
+  ([E14][e14] X2). Against a budget of 2.5 in label units, expected escapes stayed under it in 30 of 32; in
   realized escapes, 6 of 32 went over in the median draw (11 on seed 1), about what Poisson noise predicts
   ([E10][e10]). In a live-accounting version of the lane, escapes estimated from the reviewed PRs matched realized
   escapes pooled over 32 organisations (49.3 vs 49.7, label units; [E14 part B][e14b]). Randomization makes that
@@ -127,7 +127,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | A frontier AI reviewer reading the work (blind to outcome, not to harness) | AUC 0.71 (PR view; 0.65 within one harness-text status, 0.52 to 0.77) to 0.74 (with the trace); it passes about 3 in 10 failed completions. Pre-registered: it rates a stronger agent's failure 7 points more likely to pass (p < 0.001); a post hoc, exploratory check found visible harness text does not explain this, but the fooled-rate result (40% vs 29%) is fragile to it. | [D5][d5], [D8][d8] |
 | A frontier AI judge ranking whole systems (blind to system, model and outcome, not to harness class) | Pre-registered H1 failed: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests, and the test could not separate the two (10.1-point excess, 95% CI −3.0 to +21.1 points); it did not show them equal. It beat the agents' receipts (48.9% vs 23.5% wrong; +25.4 points, 95% CI +4.0 to +40.9), but resampling systems gives −4.2 to +46.2 points, so that depends on the 14 systems. | [D9][d9] |
 | An AI reviewer's silence in production | Among PRs an AI reviewed before any human spoke, those it was silent on drew failure reports at 6.40% vs 6.89% (−0.49 points [−0.84, −0.12]), a smaller gain than picking the smallest PRs (observational). The data predate the approval features shipped in late 2026; silence is not an approval. | [E9][e9] |
-| Signed receipts binding approved checks to the artifact | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) (co-founder's note, under the old working name) |
+| Hash-bound (unsigned) receipts binding approved checks to the artifact | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) (co-founder's note, under the old working name) |
 | The deployment's own outcome record | It predicted human-reported failures at AUC 0.72 (0.77 for merge), against 0.50–0.54 for the agent product's record elsewhere. Routing review by it finds 2.11x [1.88, 2.34] random across organisations, 1.33x [1.21, 1.42] inside one and 1.10x [1.01, 1.19] inside one repository (pre-registered): mostly it picks where to look. | [E2][e2], [E7b][e7b] |
 | A fast lane set by that record | Offline, the best-recorded 20% of PRs failed 4.2% vs 9.9%, mostly by picking low-failure repositories. Replayed as if live, a lane left alone drifted past its target (3.4% vs 2.5%), a controller re-checking the lane's failure rate against 10% random audits every two weeks locked itself out, and an error budget with probation held 1.65 escapes per 1,000 PRs in label units against 2.5 in one replayed quarter (exploratory). | [E5][e5], [E6][e6], [E6b][e6b] |
 | That lane inside one organisation, the buyer's unit | Run on one organisation's PRs, E6b's controller almost never opened; run on the network it broke the budget in most organisations where it took 5% or more of PRs. A random lane, sized by the organisation's still-reviewed PRs, opened in all 32 organisations with 500+ agent PRs in the quarter (6.35% of PRs pooled, 3.5% at the median) at 1.70 escapes per 1,000 PRs in label units; expected escapes stayed under the budget of 2.5 per 1,000 PRs, in label units, in 30 of 32 (exploratory). | [E8][e8], [E10][e10] |

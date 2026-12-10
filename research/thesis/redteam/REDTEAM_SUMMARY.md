@@ -38,7 +38,7 @@ through. Stop selling a certificate for a new 3.5% lane in comment-label units.
 | 13 | Why now favours incumbents: Copilot approvals default off; the AICPA draft starts 31 Dec 2027. | GP | Serious | Customers; $0 desk count. | Add to §2. |
 | 14 | No network effect; a positive E12 helps GitHub more. | GP, DL, PM | Minor | L-E8-5, L-E10-7; E12. | Keep "no network effect". |
 | 15 | No lab-grade data: 16–29 usable tasks a year (ECONOMICS §7 central case $0.13M). R7 bars ownership. | DL | Fatal for that fund; minor here | Existing: ECONOMICS §7, note 16. | "Processor only, no training, no resale." |
-| 16 | D8 rests on one reviewer family (p=0.055 without it). | DL | Minor | X12. | Caveat slide 2. |
+| 16 | D8 rests on one reviewer family (fooled gap not significant without it). | DL | Minor | X12. | Caveat slide 2. |
 | 17 | A gate-vendor exit or a data line ends independence. | GP, DL | Minor | Reframe. | Name GRC or audit acquirers. |
 | 18 | The platform can fix provenance at source. | PM | Minor | Customers; X11. | Ledger is a hook, not a moat. |
 
@@ -178,6 +178,6 @@ ST's "measured value of review".
     (1, 3, 7, 8)
 12. §4 Needs proof: committed-hash assignment, re-roll rate under 2%, a pooled ITT, and X7. (11)
 13. §8 and R7: add "processor only, no training, no resale". (15, 17)
-14. §10 slide 2: add D8's p=0.055 caveat. (16)
+14. §10 slide 2: add D8's own-family caveat. (16)
 15. §8: add "32 of 11,097 owners at 500+ agent PRs a quarter"; E13 gates a venture case over a $20–60M outcome.
     (9; wedge B)

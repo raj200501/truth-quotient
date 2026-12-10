@@ -327,9 +327,9 @@ Robustness, all pre-registered:
 - **Contested tasks only** (84 tasks with resolve rates of 15–85%): H1 +0.076 [0.039, 0.112]; fooled 40% vs 27%
   (p=0.017); AUC gap 0.078 [0.008, 0.152].
 - **Excluding systems from the reviewer's own model family**: H1 +0.078 [0.043, 0.117], p<0.001. The fooled gap
-  (p=0.055) and the AUC gap (CI crosses 0) lose significance in this smaller subset. Its size and rates are kept outside
+  and the AUC gap (CI crosses 0) lose significance in this smaller subset. Its size and rates are kept outside
   the repository, as the family's name is: with the committed per-system tables they could identify the family (changed
-  for the public release; `analyze_oversight8.py` now publishes this check's verdicts only).
+  for the public release; `analyze_oversight8.py` now publishes only H1's estimate and interval and the three verdicts).
 - **Continuous capability with task fixed effects** (276 failed runs): each 10pp of system capability raises the
   reviewer's p(pass) on a failure by 0.052 [0.035, 0.070].
 
@@ -479,7 +479,7 @@ non-tie pairs at 50 tasks, worse than the judge's mean score (23.5%).
 How the reviews were collected (`D9_PROTOCOL_NOTE.md`, times UTC on 2026-12-10):
 - **First round.** Reviewers started at 01:54 on 31 batches of 49–50 cases, built so that no batch held two runs of the
   same task. Some first-round reviewers were stopped and restarted before writing any file, when the run was spread
-  over more workflows (02:19–02:25); no case was scored twice. About 02:40 a usage limit stopped every
+  over more jobs (02:19–02:25); no case was scored twice. About 02:40 a usage limit stopped every
   reviewer still running. By then 798 cases had valid reviews; 742 cases, in 30 half-batches, had none.
 - **The registered re-review round.** From 03:01, under the pre-registration's missing-review rule, 15 fresh reviewers
   each scored two of the missing half-batches with the same prompt. This is within the letter of the missing-review
@@ -1816,8 +1816,9 @@ it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
    - A repository's record is useful within a handful of PRs. An org's record gives its new repositories a merge prior
      at once (0.65), and a failure prior once the org has 10–30+ feedback PRs (0.59–0.64).
    - Product-wide shifts (Codex in early 2026) show up across customers within a month.
-   - So the data has to come from inside each buyer's workflow and be kept current. Cross-customer data helps detect
-     product-level regressions quickly; it does not rank agents inside one repository.
+   - So the data has to come from inside each buyer's workflow and be kept current. In replay, pooling
+     organisations gave no earlier warning than each organisation's own monitoring (E12), and cross-customer data does
+     not rank agents inside one repository.
 4. **Two objections to the earlier say-do score (historical; `landscape/00-synthesis.md` §6).**
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.

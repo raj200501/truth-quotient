@@ -130,7 +130,7 @@ Checks the builder did not report:
    pre-registration does not define "median draw" more exactly. The reading changes with this choice (see Traps 4).
 4. **"3 to 17".** This uses per-organisation medians. E10's per-draw count of organisations over B is 6 (median),
    so the per-draw comparison is 6 → 16.
-5. **The annotation key** is read from a scratchpad file outside the repository. Its md5
+5. **The annotation key** is read from a scratch file outside the repository. Its md5
    (7236b55e17230377e51b8c9e37197d52) matches the md5 recorded in the JSON.
 6. **The run record.** The protocol log, module md5s and file times (script saved 01:43:56, run 01:44:12–01:44:46
    UTC) are consistent with one run. I cannot verify that there were no unlogged earlier runs.

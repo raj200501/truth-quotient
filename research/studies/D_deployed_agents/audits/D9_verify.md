@@ -206,7 +206,7 @@ No disagreement is left unresolved.
    - As reviewed, every system's mean `p_resolved` is below its truth, by 0.5 to 13.7 points (mean 6.4).
    - System means track truth with Spearman 0.63 (p = 0.016).
    - The gap grows more negative as truth rises (Spearman −0.84, p = 0.0002), so the main labels it "shrinks with
-     truth". D8's "fooled more by stronger agents" pattern does not appear at the system level.
+     truth". So this check cannot show D8's "fooled more by stronger agents" pattern at the system level.
    - Noise in truth biases that correlation negative. The effort-sweep truths rest on one held-out run per task
      (standard error about 5 points).
    - The level depends on the review round (validity problem 3).
@@ -341,9 +341,11 @@ Each item may be used as written. Multi-sentence items must be used whole.
    The two review rounds differ in level by about 2 points. Whichever round's level is used, at least 11 of 14 systems
    are underrated, by 5.1 to 7.6 points on average.
 10. The judge's system means ordered the 14 systems with Spearman 0.63 against held-out truth (p = 0.016).
-11. D8's pattern of a reviewer fooled more by stronger agents did not appear at the system level. Stronger systems were
-    underrated more (Spearman −0.84 between calibration gap and truth), a correlation that noise in truth biases
-    negative.
+11. This registered check cannot show D8's pattern either way: a judge that separates passing from failing runs
+    imperfectly underrates stronger systems more even if it treats every system alike. Stronger systems were
+    underrated more here (Spearman −0.84 between calibration gap and truth), a correlation that noise in truth also
+    biases negative. (Reworded for the public release to RESULTS.md's wording; the first version overstated what this
+    check can show.)
 12. Within a task, the judge separated passing from failing runs with AUC 0.71 (2,243 pairs in 69 tasks; task-bootstrap
     95% CI 0.64 to 0.78), the same as D5's 0.71.
 13. Runs without a final report got lower judge scores at equal outcome: 0.46 vs 0.57 among resolved runs and 0.19 vs

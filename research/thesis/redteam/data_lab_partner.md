@@ -99,7 +99,7 @@ proxy already ranks reviewers, and outcome-graded rates add little for a vendor 
 **Argument.** D8 is the finding my partners would care about: a blind verifier rates a strong agent's failure 0.069
 more likely to pass (p<0.001, L-D8-1). It is reward-model degradation as the policy improves, which is the problem
 RL teams worry about most. But the evidence is narrow:
-- The fooled gap loses significance without the reviewer's own model family (p=0.055; L-D8-2).
+- The fooled gap loses significance without the reviewer's own model family (L-D8-2).
 - The AUC gap crosses zero in that subset (L-D8-3).
 - Strong-tier failures may be near misses.
 - Reviewing was reading only, with one prompt. Nothing has been re-implemented independently.

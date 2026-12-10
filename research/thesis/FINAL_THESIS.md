@@ -79,7 +79,7 @@ repositories.
 - In public PRs, an AI reviewer's silence before any human spoke lowered the failure-report rate only from 6.89% to
   6.40% (−0.49 points [−0.84, −0.12]; observational, computed by E9's independent check; L-E9-3).
 - Limits: one reviewer model family, one prompt; without that family's systems, H1 held but the fooled gap was not
-  significant (p=0.055). Stronger agents' failures may be nearer misses. The reviewer could tell the harness: its text sat
+  significant. Stronger agents' failures may be nearer misses. The reviewer could tell the harness: its text sat
   in 119 of 200 D5 and 319 of 457 D8 case files, and in D8 it tracks tier (all weak-tier systems are swelike-family)
   ([`harness_cue_verify.md`](../studies/D_deployed_agents/audits/harness_cue_verify.md)). Post hoc, exploratory: H1
   would lose p<0.05 only if runs with the harness text were scored at least 8.3 points lower for it, and H2 at 5
@@ -417,5 +417,5 @@ Compute and data stay at $0.
 - Introductions to SOC 2 audit firms: five answers by 12 Feb 2027.
 - Three paid 60-day shadow pilots at $10–15k (K1 fires if fewer than three sign by 23 Feb 2027).
 - A seed conversation after the 8 Mar 2027 decision memo, sized to run a quarter of live measurement at three or more
-  pilots, only if none of the kill criteria still open in §9 has fired. K9 has fired, so we sell estimates, not
+  pilots, only if none of the kill criteria now open in §9 has fired by then. K9 has fired, so we sell estimates, not
 certificates; K8's network test (E12) has fired, so we make no network claims. No amount before pilot data.

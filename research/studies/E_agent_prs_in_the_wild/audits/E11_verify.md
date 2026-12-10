@@ -236,7 +236,7 @@ May not be claimed:
 
 The verifier's scripts listed below were not retained and are not in the repository. Each was run from the repository
 root with `nice python <script>`, one at a time. None takes over 3 minutes. The builder's scratch files
-(`scratchpad/e11/`, `e11_naive_check.py`, `e11_s4_check.py`) were not used.
+(`e11/`, `e11_naive_check.py`, `e11_s4_check.py`) were not used.
 
 - `v_sig.py`: my stage 1, written before reading `signal_lanes.py`. It builds the feedback time, timeline positions,
   pre-feedback diff, S1, S2, S3 (Amendment 1 and E9-plain) and S6. Output: `v_sig.parquet`, `v_sig_diag.json`.

@@ -227,7 +227,7 @@ May not be claimed:
 ## Reproduction
 
 The verifier's scratch scripts listed below were not retained and are not in the repository. They were run from the
-repository root with `nice python <script>`. The builder's own scratch files (`scratchpad/e10_naive_check.py`,
+repository root with `nice python <script>`. The builder's own scratch files (`e10_naive_check.py`,
 `e10_run*.log`) were not used.
 
 - `vr.py`: my R-ALL, R-NOPROB and R-FIXED, vectorized over organisations, written before reading the builder's code.
