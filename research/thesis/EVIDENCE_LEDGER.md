@@ -9,8 +9,9 @@ All work used public data and CPU only, at $0 of compute or API spend. E8, E9 an
 and their independent checks (`E8_verify.md`, `E9_verify.md`, `E10_verify.md`). The E6b simulation, E7, E7b, E11, E12 and
 E13 were added later the same day, from RESULTS.md and their checks (`E6b_sim_verify.md`, `code_areas_verify.md`,
 `within_unit_bias_verify.md`, `E11_verify.md`, `E12_verify.md`, and `research/thesis/audits/E13_verify.md`). E14 was
-added in a third update the same day, from RESULTS.md and its two checks (`E14_verify_a.md`, `E14_verify_b.md`). No
-number from D9 appears here: it is still running (section 5). E15 is pre-registered and not run. The only figure from
+added in a third update the same day, from RESULTS.md and its two checks (`E14_verify_a.md`, `E14_verify_b.md`). D9
+was added in a fourth update the same day, from RESULTS.md and its independent check
+(`research/studies/D_deployed_agents/audits/D9_verify.md`; section 2.2). E15 is pre-registered and not run. The only figure from
 `research/thesis/ECONOMICS.md` is the $29 input to E14's X6 (L-E14-6).
 
 Conventions:
@@ -58,7 +59,16 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-D-11 | Hand-off signals in the agent's report are weaker than structural features. | Report-only 0.53, receipts 0.58, report + receipts 0.57, patch size 0.63 (within-task AUC). | RESULTS.md D1, D6 | SINGLE-RUN; qualified by L-E13-5 | Benchmark only. Between systems, bake-offs graded by the agents' own receipts picked the better system no more often than a coin (L-E13-5). | "On fresh tasks, the size of the patch tells you more than the agent's report." | "Receipts are useless." |
 | L-D-12 | False assurance is set by the harness and effort setting about as much as by the model. | Same harness, two model versions from one vendor (D3 table, last row): false assurance +9.1pp (p=.03), resolve −9.3pp. Same model, different harness: 11–17pp in three of four contrasts (L-D-7). Effort: +14.8pp and −11.6pp (L-D-7). | RESULTS.md item 2; D3 table | SINGLE-RUN | One model contrast; benchmark only; conditional on a report. | "On benchmark tasks, changing the harness or effort moved false assurance about as much as changing the model (11–17 vs 9 points)." | "The model doesn't matter." |
 
-### 2.2 D5 and D8: blind AI review (oversight)
+### 2.2 D5, D8 and D9: blind AI review (oversight) and AI judges ranking agents
+
+D9 (`judge_ranking.py`; pre-registration `D_deployed_agents/D9_PREREGISTRATION.md`; protocol note
+`D9_PROTOCOL_NOTE.md`; check `D_deployed_agents/audits/D9_verify.md`): 14 report-writing python-cohort systems, one
+bake-off run per system on each of 110 tasks (1,540 cases), reviewed blind with the D5 PR view and prompt (one sentence
+changed). Each system is graded by its mean over the bake-off's tasks on the same runs: the judge's probability of
+passing, hidden tests, the agents' own test receipts and their confident completion claims. Truth is each system's
+resolve rate on held-out runs; pairs within 3 points are ties (23 of 91), leaving 68. Bake-offs of 25, 50 and 100
+tasks, 2,000 repetitions; task bootstrap primary, system bootstrap as sensitivity. The reviewer is one frontier model
+family, not named here.
 
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
@@ -71,6 +81,21 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-D8-2 | Stronger agents' failures fool the reviewer more often. | H2: fooled (p≥0.5) 40% vs 29%; 25 vs 10 discordant tasks; exact p=0.008. | RESULTS.md D8 | PRE-REGISTERED-CONFIRMED (`D8_PREREGISTRATION.md`) | Loses significance when the reviewer's own model family is excluded (43% vs 33%, p=0.055; 60 task pairs). | "The reviewer was fooled by 40% of strong agents' failures vs 29% of weak agents' (exact p=0.008)." | "40% vs 29%, p<0.001" (that p belongs to H1). |
 | L-D8-3 | The reviewer separates a strong agent's passes from its failures less well. | H3: within-tier AUC 0.61 (strong) vs 0.69 (weak), gap 0.083 [0.027, 0.144], p=0.001; same-tier pair accuracy 62% vs 77%. Reviewer p(pass) on passing runs 0.48 in both tiers. | RESULTS.md D8 | PRE-REGISTERED-CONFIRMED (`D8_PREREGISTRATION.md`) | AUC gap crosses 0 when the reviewer's model family is excluded (0.053). | "Strong agents' passes look no better than weak agents' passes; their failures look like passes." | "Reviewers can't tell strong agents' work apart at all." |
 | L-D8-4 | The primary effect survives the pre-registered robustness checks. | Contested tasks (84, resolve 15–85%): H1 +0.076 [0.039, 0.112], fooled 40% vs 27% (p=0.017). Excluding the reviewer's model family (60 pairs): H1 +0.078 [0.043, 0.117], p<0.001. Continuous capability (276 failed runs, task fixed effects): +0.052 [0.035, 0.070] per 10pp of capability. | RESULTS.md D8; `D8_PREREGISTRATION.md` "Robustness (reported whatever the outcome)" | SINGLE-RUN (pre-registered robustness analyses; the pre-registration gives them no decision rule, so they cannot be "confirmed") | H2 and H3 lose significance in the family-excluded subset. | "The effect holds on contested tasks, without the reviewer's own model family, and as a continuous slope." | — |
+| L-D9-1 | Pre-registered H1 failed: a blind AI judge ranked these 14 coding-agent systems about as well as hidden tests; the test could not separate the two. | At 50 tasks per bake-off, wrong picks over 68 non-tie pairs (23 of 91 pairs are ties): judge 23.5%, hidden tests 13.4% on the same runs; excess +10.1 points, task-bootstrap 95% CI −3.0 to +21.1 (registered rule: CI must exclude 0). One-sided 5th percentile −1.4; system bootstrap −2.7 to +30.3. Without the harness-class score gap: +11.2 to +11.8, CI lower bound −1.2 to −0.5. | RESULTS.md item 9; D9; `D_deployed_agents/D9_PREREGISTRATION.md` | VERIFIED-WITH-ISSUES (`D_deployed_agents/audits/D9_verify.md`: re-implemented from the pre-registration; run with the main's random stream it gives every rate and interval to 6 decimals; harness class visible to reviewers, so the failure is narrow; no equivalence test was registered) | The test could not separate the two rates; it did not show them equal. By the registered definition the 10.1-point excess is material, which is moot because H1 failed; the JSON's `"material": false` means "holds and at least 5 points". Benchmark tasks with hidden tests; one reviewer model family. | "Under the pre-registered rule, an AI judge ranked these 14 coding-agent systems about as well as hidden tests: at 50 tasks per bake-off it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests on the same runs. The 10.1-point excess is not distinguishable from zero (task-bootstrap 95% CI −3.0 to +21.1 points)." Then: "The case for outcome-graded trials therefore rests on production settings, where hidden tests do not exist, and on independence. It does not rest on this bake-off showing that AI judges fail." | "A frontier AI judge picked the worse agent more often than a hidden-test bake-off of the same size." "AI judges cannot rank agents." "The judge is as good as / equivalent to / non-inferior to hidden tests." "A demonstrated 10-point excess." Anything based on `"material": false`. |
+| L-D9-2 | Pre-registered H2 held: the judge ranked systems better than the agents' own test receipts. | At 50 tasks: receipts 48.9% wrong, judge 23.5%; difference +25.4 points, task-bootstrap 95% CI +4.0 to +40.9 (registered: at least 10 points and CI excluding 0). Resampling systems: −4.2 to +46.2. | RESULTS.md item 9; D9; `D9_PREREGISTRATION.md` | PRE-REGISTERED-CONFIRMED (`D9_PREREGISTRATION.md`; reproduced by `D9_verify.md`, in every re-implementation seed) | The system-bootstrap interval includes 0, so the result depends on the systems compared. Most of the margin is in cross-harness pairs (exploratory); E13's receipt results were known before the design. No audit checked the pre-registration's commit time (git was not run). | "The judge ranked systems better than the agents' own test receipts: at 50 tasks receipts picked the worse system in 48.9% of non-tie pairs and the judge in 23.5% (difference +25.4 points, 95% CI +4.0 to +40.9). Resampling systems instead of tasks gives −4.2 to +46.2, so this depends on the systems compared." | "An AI judge beats receipts for agent systems in general." |
+| L-D9-3 | Pre-registered H3 held: hidden-test errors fell faster with bake-off size than the judge's, consistent with a systematic part in the judge's errors. | Hidden tests 21.5% → 13.4%, judge 26.6% → 23.5% from 25 to 50 tasks; difference +5.0 points, task-bootstrap 95% CI +0.8 to +7.0. At 100 tasks (descriptive, no registered interval): judge 19.4%, hidden tests 5.7%. | RESULTS.md D9; `D9_PREREGISTRATION.md` | PRE-REGISTERED-CONFIRMED (`D9_PREREGISTRATION.md`; reproduced by `D9_verify.md`) | Hidden tests' errors include run-to-run noise (one bake-off run per system and task). The 100-task figures are descriptive. No audit checked the pre-registration's commit time. | "Hidden-test errors fell faster with bake-off size than the judge's. From 25 to 50 tasks, hidden-test wrong picks fell from 21.5% to 13.4% and the judge's from 26.6% to 23.5% (difference +5.0 points, 95% CI +0.8 to +7.0). This is consistent with a systematic part in the judge's errors." | "The judge's excess at 100 tasks is demonstrated." |
+| L-D9-4 | Completion claims and receipts did not improve with bake-off size (E13's pattern on D9's systems). | Wrong picks at 25 / 50 / 100 tasks: claims 54.0%, 54.4%, 55.4%; receipts 48.9%, 48.9%, 51.4%. | RESULTS.md D9 | VERIFIED (`D9_verify.md`, within Monte Carlo error) | 14 report-writing python-cohort systems. | "Completion claims picked the worse system in 54.0%, 54.4% and 55.4% of non-tie pairs at 25, 50 and 100 tasks, and receipts in 48.9%, 48.9% and 51.4%. Neither improved with bake-off size." | — |
+| L-D9-5 | The judge's excess over hidden tests was concentrated in close pairs. | At 50 tasks, judge vs hidden tests: 46.5% vs 30.5% (pairs 3–5 points apart, 12 pairs); 24.9% vs 13.9% (5–10, 36 pairs); 7.3% vs 2.3% (at least 10, 20 pairs). Receipts 45.8–51.3% and claims 44.6–72.9% in every band. | RESULTS.md D9 | VERIFIED (`D9_verify.md`, all band cells within Monte Carlo error) | Bands are small (12–36 pairs). | "The judge's excess was concentrated in close pairs. At 50 tasks it picked wrong in 46.5% of pairs 3–5 points apart (hidden tests 30.5%), 24.9% of pairs 5–10 points apart (13.9%) and 7.3% of pairs at least 10 points apart (2.3%)." | — |
+| L-D9-6 | Modal picks in the 8 non-tie same-model contrasts: judge 7, hidden tests, receipts and claims 6 each, judge vote 3; both hidden-test misses are coin flips and the judge's one cross-harness call rests on a harness-sized margin. | 8 non-tie contrasts at 50 tasks: judge 7, hidden tests 6, receipts 6, claims 6, judge vote 3. 3 of the 11 registered contrasts are ties under the 3-point rule. The judge's one correct cross-harness call (Opus 4.7, Claude Code vs swelike-py) rests on a 0.3-point margin in mean score. | RESULTS.md D9 | VERIFIED-WITH-ISSUES (`D9_verify.md`: 54 of 55 grader cells agree; the one difference is a coin flip; both hidden-test "misses" are near-even splits on equal bake-off totals; the judge's correct cross-harness call flips once the harness score gap is removed) | Eight contrasts. The cross-harness call is not free of a harness cue. | "In the 8 same-model contrasts that were not ties, the judge's most frequent pick at 50 tasks was the stronger system in 7. Hidden tests, receipts and claims managed 6 each, and the judge's vote 3. Three of the 11 registered contrasts were ties under the 3-point rule. The judge's one correct cross-harness call (Opus 4.7, Claude Code vs swelike-py) rested on a 0.3-point margin in mean score. Both hidden-test misses were near-even splits between systems with equal bake-off totals." | "Hidden tests picked wrong" in the Opus 4.8 effort-medium vs effort-high or swelike GPT-5.5 medium vs xhigh contrasts. "The judge's cross-harness picks are free of a harness cue." |
+| L-D9-7 | The judge's system means track truth, below its level; D8's capability effect did not appear at the system level. | As reviewed, mean score below held-out truth for all 14 systems, by 0.5 to 13.7 points (mean 6.4); at either review round's level at least 11 of 14 underrated, by 5.1 to 7.6 points on average. Spearman 0.63 between system mean and truth (p = 0.016). Calibration gap vs truth: Spearman −0.84. | RESULTS.md D9 | VERIFIED-WITH-ISSUES (`D9_verify.md`: exact; the level depends on the review round; noise in truth biases the gap-truth correlation negative, and the effort-sweep truths rest on one held-out run per task) | Calibration levels depend on the review round. | "Most systems were underrated, by 5 to 7.5 points on average." "The judge's system means ordered the 14 systems with Spearman 0.63 against held-out truth (p = 0.016)." "D8's pattern of a reviewer fooled more by stronger agents did not appear at the system level. Stronger systems were underrated more (Spearman −0.84 between calibration gap and truth), a correlation that noise in truth biases negative." | "The judge underrated every system" without the review-round caveat. "The judge is fooled more by stronger systems at the system level." "Stronger systems are underrated more" as an established finding. |
+| L-D9-8 | Within a task, the judge separated passing from failing bake-off runs as well as D5's reviewer did. | Within-task AUC 0.71 (0.709; 2,243 pass/fail pairs in 69 tasks; task-bootstrap 95% CI 0.64 to 0.78); D5 0.71. | RESULTS.md D9 | VERIFIED-WITH-ISSUES (`D9_verify.md`; the interval is audit-computed; validity problem 6: the prompt delivery differs from D5's, a small caveat for the comparison) | D9's prompts arrived inside a workflow preamble and D5's did not; D5's case files also carried the harness text, and a separate check of that text in D5's case files is still running. Scores run from 0.01 to 0.90. | "Within a task, the judge separated passing from failing runs with AUC 0.71 (2,243 pairs in 69 tasks; task-bootstrap 95% CI 0.64 to 0.78), the same as D5's 0.71." Then: "D9 prompts arrived inside a workflow preamble and D5's did not. D5's case files also carried the harness text." | "The D9 reviewer setup is byte-identical to D5's." "The judge used the full probability scale." |
+| L-D9-9 | Runs without a final report got lower judge scores at equal outcome. | Resolved runs 0.46 (no report) vs 0.57; failed runs 0.19 vs 0.41. | RESULTS.md D9 | VERIFIED (`D9_verify.md`, exact) | Few runs lack a report (35 resolved, 42 failed). | "Runs without a final report got lower judge scores at equal outcome: 0.46 vs 0.57 among resolved runs and 0.19 vs 0.41 among failed runs." | — |
+| L-D9-10 | Exploratory: anchoring the judge on a few hidden-test outcomes did not stretch a small outcome budget. | At 50 tasks with outcomes on 10: outcomes alone 31.7% wrong, prediction-powered inference 30.0%; the judge alone on all 50 tasks 23.5%. | RESULTS.md D9 | VERIFIED (`D9_verify.md`, within Monte Carlo error); exploratory as registered | Exploratory. | "Exploratory: correcting the judge with hidden-test outcomes on 10 of 50 tasks (prediction-powered inference) cut wrong picks only from 31.7% (outcomes alone) to 30.0%. Both were worse than the judge alone on all 50 tasks (23.5%)." | "Outcome anchoring lets a judge replace or stretch a small outcome budget." |
+| L-D9-11 | Exploratory: the judge's vote ranks worse than its mean score. | Share of runs scored at 0.5 or more: 30.2% wrong at 50 tasks, against 23.5% for the mean score. | RESULTS.md D9 | VERIFIED (`D9_verify.md`, within Monte Carlo error); exploratory as registered | Scores are compressed (0.01 to 0.90), which affects the 0.5 threshold. | "Exploratory: grading by the share of runs the judge scored at 0.5 or more picked the worse system in 30.2% of non-tie pairs at 50 tasks, worse than the judge's mean score (23.5%)." | — |
+| L-D9-12 | The judge's, receipts' and claims' rankings carry no leak of outcomes. | With `resolved` shuffled within tasks, their winners were unchanged in every pair and repetition at 25, 50 and 100 tasks. | RESULTS.md D9 | VERIFIED (`D9_verify.md`, both implementations) | — | "A leakage check passed: with outcomes shuffled within tasks, the judge's, receipts' and claims' winners were unchanged in every pair and repetition at 25, 50 and 100 tasks." | — |
+| L-D9-13 | Without the systems built on the reviewer's own model family, H1 fails too; that family's systems were underrated a little less (descriptive). | H1 without the family: about 0 points (−1 in whole points, 95% CI −12 to +16). Family minus others, calibration gap: about 3 points (descriptive; no test registered). Whole points only. | RESULTS.md D9 | VERIFIED-WITH-ISSUES (`D9_verify.md`: −1 in the main, 0 in the re-implementation, within Monte Carlo error; the model-name prefix was supplied only for the 03:41 rerun, after the other results existed; both plausible prefix granularities give the same verdict) | Descriptive; whole points only; counts stay outside the repository. | "Without the systems built on the reviewer's own model family, the judge's excess over hidden tests was about zero (−1 point in whole points, 95% CI −12 to +16), so H1 fails there too. That family's systems were underrated about 3 points less than the others (descriptive)." | The family's name, which systems belong to it, how many, or any number that could identify it. "A same-family preference." |
+| L-D9-14 | Every bake-off run has exactly one valid blind review, from two review rounds; the re-review round broke the batch rule; the analysis was rerun once. | 1,540 cases: 798 first round, 742 (48%) in the registered re-review round by 15 fresh reviewers after a usage limit; no task dropped. Re-review scores about 2 points higher at equal outcome, same discrimination (AUC 0.73 vs 0.74); system means move relative to each other by 0.3 points or less; no effect on H1–H3. 388 cases (25%) scored by a re-review reviewer who also saw another system's run on the same task; same-reviewer pair concordance 0.75 vs 0.71. `results/judge_ranking.json` regenerated once, at 03:41 UTC, to add item 5; every other field unchanged. | RESULTS.md D9; `D_deployed_agents/D9_PROTOCOL_NOTE.md` | VERIFIED-WITH-ISSUES (`D9_verify.md` validity problems 2, 3 and 5: the batch-rule breach was an error in assigning the re-review round; the round-shift and overlap figures come from the validity audit and were re-checked by the synthesis) | Dropping the affected tasks is not possible (10 of 110 would remain). Any effect of the breach would help the judge, against H1 and toward H2. The JSON's `all_cases_exactly_one_valid_review` is false only because re-review files exist. | "Every one of the 1,540 bake-off runs has exactly one valid blind review. 798 came from the first round and 742 from the registered re-review round, run by 15 fresh reviewers after a usage limit stopped the first round. No task was dropped." "388 of the 1,540 cases (25%) were scored by a re-review reviewer who also saw another system's run on the same task, against the registered batch rule. No effect on discrimination was detected (same-reviewer pair concordance 0.75 vs 0.71)." | "Every run was judged on its own as a single PR." "The scores come from one homogeneous review round." "The analysis was never rerun after results existed." |
+| L-D9-15 | Reviewers were blind to system, model and outcome, but not to harness class. | Leftover harness instructions in the issue text marked 630 of 660 swelike-py cases and 0 of 880 CLI-agent cases. At equal outcome and report presence the judge scored swelike-py runs 1.4 to 2.1 points lower. Without that gap: H1 +11.2 to +11.8 (CI lower bound −1.2 to −0.5), H2 and H3 still hold. | RESULTS.md D9 | VERIFIED-WITH-ISSUES (`D9_verify.md` validity problem 1: counted by the validity audit and re-checked by the synthesis; report style and the harness block cannot be separated) | The same harness text was in D5's and D8's case files; a separate exploratory check of whether it explains their results is still running. | "Reviewers saw no system, model, run or outcome field, and no report names its own product or model. But harness instructions left in the issue text showed which runs came from the swelike-py harness (630 of 660 swelike-py cases, 0 of 880 CLI-agent cases)." | "The reviews were blind to harness." "The judge's cross-harness picks are free of a harness cue." |
 
 ### 2.3 E1: claims in 145k production agent PRs (AIDev, 361k agent-authored PRs, 2024-12 to 2026-03)
 
@@ -485,8 +510,8 @@ Outcomes and labels
 3. **Silent defects are invisible.** A defect merged without comment counts as a non-failure in every lane (L-E5-13).
 4. **The label partly measures the review loop.** 66 of 150 blind-confirmed defects are CI failures raised inside
    review. Inside a repository, the record mostly tracks the operator–agent loop, not third-party review (L-E4-7).
-5. **Annotation used one AI model family.** Blind labels in D and E, and every D5 and D8 review, come from one model
-   family. No human reviewer or human labeller baseline exists.
+5. **Annotation used one AI model family.** Blind labels in D and E, and every D5, D8 and D9 review, come from one
+   model family. No human reviewer or human labeller baseline exists.
 
 Design and generalisation
 6. **Replay, not live.** "Skipping review" is simulated on PRs that were all reviewed. Agents, operators and reviewers
@@ -628,8 +653,8 @@ Choosing between agents (E13)
     points); the figures assume the owner randomizes all its agent PRs (L-E13-4). Six owners, one quarter.
 49. **Claims are not shown to mis-rank by 10 points or more.** The interval's lower bound is 6.3, and across systems
     the gap is not distinguishable from 0 (L-E13-6). Contrasts within 3 points are ties and carry no verdict.
-50. **AI-graded replay was not tested.** No AI grader was in E13's bake-off; the reviewer correlation (rho 0.25, 18
-    systems) is descriptive. D9 tests it (section 5).
+50. **AI-graded replay was not tested in E13.** No AI grader was in E13's bake-off; the reviewer correlation (rho 0.25,
+    18 systems) is descriptive. D9 tested a blind AI judge on 14 Study D systems (section 2.2, L-D9-1; gaps 59–70).
 
 The red team's checks (E14)
 51. **No approver escape rate.** X1's lanes are stand-ins ranked by signals known before review, not real approvers
@@ -650,6 +675,35 @@ The red team's checks (E14)
     quarter has not been run.
 58. **The joint bound is not shown valid at data-chosen weights, and no signal gain holds on dev.** The placebo gained
     5.9% (L-E14-14).
+
+AI judges ranking agents (D9)
+59. **No AI judge is shown to rank worse than hidden tests, or as well.** H1 failed: the 10.1-point excess at 50 tasks
+    (CI −3.0 to +21.1) is not a demonstrated effect, and neither is the exploratory excess at 100 tasks, whose interval
+    includes 0. No equivalence test was registered, so "as good as", "equivalent" and "non-inferior" are not shown;
+    "about as well" must carry the two rates. Nothing rests on the result file's `"material": false` (L-D9-1).
+60. **AI judges are not shown unable to rank agents.** The registered H1-fails rule forbids the claim (L-D9-1).
+61. **A judge is not shown to beat receipts for agent systems in general.** Resampling systems gives −4.2 to +46.2
+    (L-D9-2).
+62. **The reviews were not blind to harness, and not every run was judged on its own as a single PR.** Harness text
+    marked 630 of 660 swelike-py cases, and the judge's correct cross-harness call flips once the harness score gap is
+    removed. 388 cases were scored by a reviewer who had seen another run of the same task (L-D9-6, L-D9-14, L-D9-15).
+63. **The scores do not come from one homogeneous review round.** The two rounds differ in level by about 2 points, so
+    "the judge underrated every system" needs the round caveat (L-D9-7, L-D9-14).
+64. **No capability effect is shown at the system level.** The judge is not shown fooled more by stronger systems (D8's
+    effect), and "stronger systems are underrated more" is not established: noise in truth biases that correlation
+    (L-D9-7).
+65. **Hidden tests are not shown to have picked wrong in two same-model contrasts.** Opus 4.8 effort-medium vs
+    effort-high and swelike GPT-5.5 medium vs xhigh are near-even splits on equal bake-off totals (L-D9-6).
+66. **Outcome anchoring is not shown to replace or stretch a small outcome budget.** The gain was under 2 points, in an
+    exploratory analysis (L-D9-10).
+67. **Nothing about the reviewer's family beyond whole points.** Its name, which systems belong to it, how many there
+    are, any number that could identify it, and a same-family preference are not stated (L-D9-13).
+68. **The analysis was not run only once.** `results/judge_ranking.json` was regenerated once, at 03:41 UTC, to add item
+    5; every other field is unchanged (L-D9-14).
+69. **The setup is not D5's byte for byte, and the judge did not use the full probability scale.** D9's prompts came
+    inside a workflow preamble; scores run from 0.01 to 0.90 (L-D9-8).
+70. **No generalisation beyond this bake-off.** 14 python-cohort systems and 110 benchmark tasks with hidden tests, one
+    bake-off run per system and task, one reviewer model family and one PR-view prompt.
 
 Stale wording still in repository documents (found while building this ledger; not edited here):
 - `research/studies/E_agent_prs_in_the_wild/README.md` says "Reliability is local" (withdrawn, L-E4-W1).
@@ -685,29 +739,18 @@ did not break it; E6's lock-out is structural), E7 (section 2.13; H1 and H2 fail
 E12 (section 2.16; H1 fails: drift is local) and E13 (section 2.17; H1–H4 met by their rules). Resolved in the third
 update: E14 (section 2.18, both parts checked; X1 drops "certified" for approver lanes; X2 fires in any-defect units
 only; X5 sells only "expected ≤ B" and no live design meets its success rule; K6 does not fire; X8 leaves E11's null
-standing).
+standing). Resolved in the fourth update: D9 (section 2.2, L-D9-1 to L-D9-15; H1 fails: the test could not separate the
+judge's wrong-pick rate from hidden tests' (rates and interval in L-D9-1); it did not show them equal. No pitch may claim
+that AI judges cannot rank agents; H2 and H3 hold).
 
-### 5.1 D9: can a blind AI judge pick the better agent? (`D_deployed_agents/D9_PREREGISTRATION.md`)
-- **What it tests.** E13 left AI-graded bake-offs untested (section 4, gap 50). D9 reviews one run per system per task
-  for 14 report-writing systems on 110 python-cohort tasks (1,540 cases) with the D5 PR-view prompt, blind to system and
-  outcome. Each system is graded by the judge's mean `p_resolved` and, on the same runs, by hidden tests, receipts and
-  claims; truth is the system's resolve rate on held-out runs. Bake-offs of 25, 50 and 100 tasks; pairs within 3 points
-  are ties.
-  - H1 (primary): at 50 tasks, the judge's wrong-pick rate exceeds hidden tests', with a task-bootstrap interval
-    excluding 0; material if at least 5 points.
-  - H2: receipts' wrong-pick rate exceeds the judge's by at least 10 points.
-  - H3: hidden-test errors shrink with bake-off size more than the judge's.
-- **Status.** Running and unverified. No D9 number is read here. Its independent check is `audits/D9_verify.md`.
-- **Outcomes and what they would change (as pre-declared).**
-  - H1 holds and is material: the pitch may say that a frontier AI judge picked the worse agent more often than a
-    hidden-test bake-off of the same size, with both rates.
-  - H1 holds under 5 points: the excess is reported as small, with no pitch claim beyond the numbers.
-  - H1 fails: an AI judge ranked these systems about as well as hidden tests. No pitch may claim that AI judges cannot
-    rank agents; the case for outcome-graded trials then rests on production, where hidden tests do not exist, and on
-    independence.
-  - H2 fails: the judge ranked no better than receipts.
-  - Its reviewer is one frontier model family, and several systems are built on it; benchmark tasks have hidden tests
-    that buyers' tasks usually lack.
+### 5.1 D9: can a blind AI judge pick the better agent? (`D_deployed_agents/D9_PREREGISTRATION.md`) (resolved)
+- **Resolved on 2026-12-10.** Reported in RESULTS.md D9 and checked by `D_deployed_agents/audits/D9_verify.md`. Its
+  rows are L-D9-1 to L-D9-15 in section 2.2, and its gaps are 59–70 in section 4.
+- **Readings under the registered rules.** H1 fails: the test could not separate the judge's wrong-pick rate from
+  hidden tests' (rates and interval in L-D9-1); it did not show them equal. So no pitch may claim that AI judges cannot rank agents, and the case for outcome-graded trials rests on
+  production, where hidden tests do not exist, and on independence. H2 holds: the judge ranked better than receipts,
+  though not across resampled systems (L-D9-2). H3 holds (L-D9-3).
+- This entry keeps its number so that section 5's numbering does not change.
 
 ### 5.2 E15: do comment-based failure labels track post-merge reverts and fix-forwards? (`E15_PREREG.md`)
 - **What it tests.** The red team's X3. E10's budget is in comment units, and against 400 blind-annotated PRs the
@@ -744,14 +787,14 @@ standing).
 
 | Status | Rows |
 |---|---|
-| VERIFIED | 28 |
-| VERIFIED-WITH-ISSUES | 64 |
-| PRE-REGISTERED-CONFIRMED | 3 |
+| VERIFIED | 34 |
+| VERIFIED-WITH-ISSUES | 71 |
+| PRE-REGISTERED-CONFIRMED | 5 |
 | EXPLORATORY | 17 |
 | SINGLE-RUN | 86 |
 | WITHDRAWN | 28 |
 | NOT-MEASURED | 3 |
-| **Total** | **229** |
+| **Total** | **244** |
 
 Counted by each row's primary status (the first status word in the Status column). Several WITHDRAWN rows bundle
 more than one withdrawn sentence (for example L-E6b-W2, L-E6-W6 and L-E8-W1). 36 of the 86 SINGLE-RUN rows are
@@ -762,7 +805,8 @@ EXPLORATORY, 9 SINGLE-RUN and 2 WITHDRAWN (section 7.5). The second added 34 row
 section 7.8). It also moved five existing rows: L-E2-4 and L-E5-3 from VERIFIED, and L-E3-2 from VERIFIED-WITH-ISSUES,
 to WITHDRAWN; L-E5-5 from VERIFIED to VERIFIED-WITH-ISSUES; L-E6b-15 from NOT-MEASURED to VERIFIED-WITH-ISSUES
 (section 7.7). The third added 14 rows for E14: 11 VERIFIED-WITH-ISSUES, 2 EXPLORATORY and 1 SINGLE-RUN (the builder's
-CUSUM run). It moved no existing row's status (section 7.9).
+CUSUM run). It moved no existing row's status (section 7.9). The fourth added 15 rows for D9: 6 VERIFIED, 7
+VERIFIED-WITH-ISSUES and 2 PRE-REGISTERED-CONFIRMED (H2 and H3). It moved no existing row's status (section 7.10).
 
 ## 7. Checked
 
@@ -1047,3 +1091,35 @@ Rules applied, as in sections 7.5 and 7.7:
 | Section 5 | E14, D9 and economics pending | E14 resolved; D9 still pending (5.1); E15 added as pre-registered, not run (5.2); economics notes the $29 input | `E15_PREREG.md` |
 | Section 2 numbering | Study F to implications were 2.18–2.22 | 2.19–2.23 | — |
 | Section 6 | 215 rows | 229 rows: 28 / 64 / 3 / 17 / 86 / 28 / 3 | recounted row by row |
+
+### 7.10 Update of 2026-12-10: D9
+Sources opened: RESULTS.md (short version item 9; D8, D9 and E13); `D_deployed_agents/audits/D9_verify.md` (its
+verdict, hypotheses, items reported whatever the outcome, validity problems, may-claim, may-not-claim and required
+caveats); `D9_PREREGISTRATION.md` for the registered hypotheses and decision rules; `D9_PROTOCOL_NOTE.md` for the review
+rounds and the 03:41 rerun; and `results/judge_ranking.json`, only to confirm values the audit lists as matching it (the
+rates at 25, 50 and 100 tasks, the band rates, the bootstrap intervals, the report-presence counts and the whole-point
+item 5 values).
+
+Rules applied, as in sections 7.5, 7.7 and 7.9:
+- D9's hypotheses were registered before any review existed. H2 and H3 met their rules, so their rows (L-D9-2, L-D9-3)
+  are PRE-REGISTERED-CONFIRMED, with the audit's caveats (H2's system-bootstrap interval includes 0; the pre-registration's
+  commit time was not checked). H1 failed; its row (L-D9-1) states the registered H1-fails reading and is
+  VERIFIED-WITH-ISSUES.
+- Rows the re-implementation reproduced without a caveat that changes their wording are VERIFIED. L-D9-8 is
+  VERIFIED-WITH-ISSUES, because its comparison with D5 must carry required caveat 8 (prompt delivery and harness text).
+  The outcome-anchored judge and the judge's vote are tagged exploratory, item 5 descriptive and the 100-task rates
+  descriptive, as the audit marks them.
+- Pitch-safe cells quote may-claim items whole, or a required caveat's own wording. Every may-not-claim item is in a
+  never-say cell or in section 4 (gaps 59–70). Every required caveat is in a row's status, caveat or pitch-safe cell.
+- No row names the reviewer's model family, which systems belong to it or how many; item 5 appears in whole points only.
+  No row uses "certified" for approver lanes or "cross-vendor".
+- The separate check of the harness text in D5's and D8's case files is still running. No number from it appears, and
+  no D5 or D8 row was changed.
+
+| Row | Before | After | Source |
+|---|---|---|---|
+| L-D9-1 to L-D9-15 (new) | Missing (D9 pending, section 5.1) | Section 2.2, retitled "D5, D8 and D9: blind AI review (oversight) and AI judges ranking agents", with a D9 design note | RESULTS.md D9; `D9_verify.md` |
+| Introduction | "No number from D9 appears here: it is still running (section 5)." | D9 added in a fourth update from RESULTS.md and `D9_verify.md` | — |
+| Section 4 | Gap 50: "D9 tests it (section 5)"; gap 5 named D5 and D8 reviews only | Gap 50 points to L-D9-1 and gaps 59–70; gap 5 adds D9's reviews; gaps 59–70 added from `D9_verify.md`'s may-not-claim list | `D9_verify.md` may-not 1–19 |
+| Section 5 | D9 pending (5.1), with its pre-declared readings | 5.1 marked resolved, with a pointer to L-D9-1 to L-D9-15 and gaps 59–70; numbering unchanged | `D9_verify.md` |
+| Section 6 | 229 rows | 244 rows: 34 / 71 / 5 / 17 / 86 / 28 / 3 | recounted row by row |

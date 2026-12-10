@@ -127,6 +127,15 @@ has not been run. Study F asks the same questions of customer-service agents, fo
      half the time, even when they were 10 points apart. Hidden tests were wrong 15–19% of the time. Among systems that
      write reports, picking by completion claims was wrong about 4 times in 10, against 2–3 in 10 for hidden tests on
      the same pairs. Bigger bake-offs did not help either proxy.
+   - **A frontier AI judge, blind to system, model and outcome, ranked 14 python-cohort Study D systems on 110 benchmark
+     tasks about as well as hidden tests (D9, pre-registered).** At 50 tasks it picked the worse system in 23.5% of
+     non-tie pairs, against 13.4% for hidden tests on the same runs. The test could not separate the two (the 10.1-point
+     excess has a task-bootstrap 95% CI of −3.0 to +21.1 points); it did not show them equal. The judge beat the agents'
+     own receipts at 50 tasks (48.9% wrong vs 23.5%; +25.4 points, 95% CI +4.0 to +40.9), but resampling systems
+     instead of tasks gives −4.2 to +46.2 points, so this depends on the systems compared. Its errors shrank more slowly
+     with bake-off size than hidden tests'. Reviews were not blind to harness class. So no pitch may say AI judges
+     cannot rank agents: the case for outcome-graded trials rests on production, where hidden tests do not exist, and
+     on independence.
    - In all six AIDev organisations that had at least 1,000 agent PRs in Q1 2026 and at least 50 from a second
      product, the products' merge rates differ by at least 4 points inside the same repositories. Failure reports
      differ in only 2 of the 6, and both gaps vanish without operators' own comments. The products are not randomly
@@ -299,6 +308,173 @@ like passes.
   would still merge failing code.
 - What it implies: reading-based oversight gets weaker exactly as agents get better. Outcome records do not depend on
   reading the work, so they do not have this problem.
+
+### D9. Can a blind AI judge pick the better agent? (pre-registered; `judge_ranking.py`; pre-registration `D9_PREREGISTRATION.md`; protocol note `D9_PROTOCOL_NOTE.md`; independent check `audits/D9_verify.md`)
+E13 found that a bake-off graded by the agents' own test receipts or completion claims mis-ranks systems. It did not
+test an AI judge, and buyers and evaluation vendors often grade agent output with a frontier model. D5 and D8 asked
+whether a blind AI reviewer can tell a passing run from a failing one. D9 asks the buyer's question: can it pick the
+better of two agent systems?
+- **Design, fixed before any case was built.**
+  - 14 report-writing systems in the python cohort: every system the registered same-model contrasts need (a Claude
+    Code effort sweep on one model, three harness contrasts and one effort contrast), plus four from the cohort's middle
+    range. They were chosen from resolve and report rates only.
+  - All 110 python-cohort tasks. One bake-off run per system and task, drawn at random: 1,540 cases. The systems' other
+    runs are held out for truth and never reviewed.
+  - Frontier AI reviewers, blind to system, model and outcome, saw the D5 PR view (issue, final report, patch) with
+    the D5 prompt. One sentence was changed, because here not every run claims completion. Each returned a probability
+    that the hidden tests pass.
+  - Each grader scores a system by its mean over the bake-off's tasks, on the same runs: the judge's probability, hidden
+    tests, the agents' own test receipts and their confident completion claims (both as in E13). The judge's vote, the
+    share of runs scored at 0.5 or more, is exploratory.
+  - Truth is each system's resolve rate on its held-out runs. Pairs whose truths differ by less than 3 points are ties:
+    23 of the 91 pairs, leaving 68. Bake-offs of 25, 50 and 100 tasks, 2,000 repetitions. Intervals come from a task
+    bootstrap; a system bootstrap is the registered sensitivity.
+- **Checked:** an independent re-implementation from the pre-registration reproduced every number: exactly for truth,
+  ties, calibration, AUC and report presence, and within Monte Carlo error for the simulated rates. Run with the
+  analysis script's documented random stream, it gave every rate and bootstrap interval to 6 decimals.
+
+| Wrong picks over the 68 non-tie pairs | 25 tasks | 50 tasks | 100 tasks (descriptive) |
+|---|---|---|---|
+| AI judge (mean probability of passing) | 26.6% | **23.5%** | 19.4% |
+| Hidden tests | 21.5% | **13.4%** | 5.7% |
+| The agents' own test receipts | 48.9% | 48.9% | 51.4% |
+| Confident completion claims | 54.0% | 54.4% | 55.4% |
+| Judge vote, share of runs scored at 0.5 or more (exploratory) | 32.9% | 30.2% | 29.9% |
+
+The analysis's task bootstrap covers 25 and 50 tasks only, the sizes the hypotheses use; the 100-task rates are
+descriptive.
+
+- **H1 (primary) failed: the test could not separate the judge from hidden tests.**
+  - Registered test: at 50 tasks, the judge's wrong-pick rate minus hidden tests' is above 0, with a task-bootstrap
+    95% interval that excludes 0. It was called material if its point estimate was at least 5 points.
+  - Under the pre-registered rule, an AI judge ranked these 14 coding-agent systems about as well as hidden tests: at
+    50 tasks per bake-off it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests on the
+    same runs. The 10.1-point excess is not distinguishable from zero (task-bootstrap 95% CI −3.0 to +21.1 points).
+  - The test could not separate the two rates. It did not show them equal: no equivalence test was registered.
+  - H1 also fails under the one-sided reading (5th percentile −1.4 points) and in the system bootstrap (95% CI −2.7 to
+    +30.3 points).
+  - The failure is narrow. At equal outcome and report presence, the judge scored swelike-py runs 1.4 to 2.1 points
+    lower than CLI-agent runs. Without that gap, the judge's excess over hidden tests would be 11.2 to 11.8 points,
+    with a 95% CI lower bound of −1.2 to −0.5. That is still not distinguishable from zero.
+  - Materiality: by the registered definition the 10.1-point excess is material. That is moot, because H1 failed. The
+    result file's `"material": false` means "holds and at least 5 points", not that the excess is small.
+  - Registered decision rule for H1 failing: report that an AI judge ranked these systems about as well as hidden
+    tests. No pitch may claim that AI judges cannot rank agents. The case for outcome-graded trials then rests on
+    production, where hidden tests do not exist, and on independence.
+- **H2 held: the judge ranked better than the agents' own receipts.**
+  - Registered test: at 50 tasks, receipts' wrong-pick rate exceeds the judge's by at least 10 points, with a
+    task-bootstrap interval that excludes 0.
+  - The judge ranked systems better than the agents' own test receipts: at 50 tasks receipts picked the worse system in
+    48.9% of non-tie pairs and the judge in 23.5% (difference +25.4 points, 95% CI +4.0 to +40.9). Resampling systems
+    instead of tasks gives −4.2 to +46.2, so this depends on the systems compared.
+  - Completion claims picked the worse system in 54.0%, 54.4% and 55.4% of non-tie pairs at 25, 50 and 100 tasks, and
+    receipts in 48.9%, 48.9% and 51.4%. Neither improved with bake-off size.
+- **H3 held: hidden-test errors shrank faster with bake-off size than the judge's, consistent with a systematic part
+  in its errors.**
+  - Registered test: hidden-test errors shrink more from 25 to 50 tasks than the judge's, with a task-bootstrap
+    interval that excludes 0.
+  - Hidden-test errors fell faster with bake-off size than the judge's. From 25 to 50 tasks, hidden-test wrong picks
+    fell from 21.5% to 13.4% and the judge's from 26.6% to 23.5% (difference +5.0 points, 95% CI +0.8 to +7.0). This is
+    consistent with a systematic part in the judge's errors.
+  - At 100 tasks the judge still picked the worse system in 19.4% of non-tie pairs, against 5.7% for hidden tests
+    (descriptive).
+
+Reported whatever the outcome, as registered:
+1. **Gap bands.** The judge's excess was concentrated in close pairs. At 50 tasks it picked wrong in 46.5% of pairs 3–5
+   points apart (hidden tests 30.5%), 24.9% of pairs 5–10 points apart (13.9%) and 7.3% of pairs at least 10 points
+   apart (2.3%). Receipts (45.8–51.3%) and claims (44.6–72.9%) stayed near or above a coin flip in every band.
+2. **Same-model contrasts.** In the 8 same-model contrasts that were not ties, the judge's most frequent pick at 50
+   tasks was the stronger system in 7. Hidden tests, receipts and claims managed 6 each, and the judge's vote 3. Three
+   of the 11 registered contrasts were ties under the 3-point rule. The judge's one correct cross-harness call (Opus
+   4.7, Claude Code vs swelike-py) rested on a 0.3-point margin in mean score. Both hidden-test misses were near-even
+   splits between systems with equal bake-off totals.
+3. **Calibration.**
+   - As reviewed, the judge's mean score was below held-out truth for all 14 systems, by 0.5 to 13.7 points (mean
+     6.4). The two review rounds differ in level by about 2 points. Whichever round's level is used, at least 11 of 14
+     systems are underrated, by 5.1 to 7.6 points on average.
+   - The judge's system means ordered the 14 systems with Spearman 0.63 against held-out truth (p = 0.016).
+   - D8's pattern of a reviewer fooled more by stronger agents did not appear at the system level. Stronger systems
+     were underrated more (Spearman −0.84 between calibration gap and truth), a correlation that noise in truth biases
+     negative.
+4. **Run-level discrimination.** Within a task, the judge separated passing from failing runs with AUC 0.71 (2,243
+   pairs in 69 tasks; task-bootstrap 95% CI 0.64 to 0.78), the same as D5's 0.71.
+5. **Reviewer family.** Without the systems built on the reviewer's own model family, the judge's excess
+   over hidden tests was about zero (−1 point in whole points, 95% CI −12 to +16), so H1 fails there too. That family's
+   systems were underrated about 3 points less than the others (descriptive). Only whole points are reported, and the
+   family is not named. Its model-name prefix was supplied for the 03:41 rerun, after the other results existed; the
+   verdict is the same at both plausible prefix granularities.
+6. **Outcome-anchored judge (exploratory).** Correcting the judge with hidden-test outcomes on 10 of 50 tasks
+   (prediction-powered inference) cut wrong picks only from 31.7% (outcomes alone) to 30.0%. Both were worse than the
+   judge alone on all 50 tasks (23.5%).
+7. **Report presence.** Runs without a final report got lower judge scores at equal outcome: 0.46 vs 0.57 among
+   resolved runs and 0.19 vs 0.41 among failed runs.
+8. **Leakage check.** It passed: with outcomes shuffled within tasks, the judge's, receipts' and claims' winners were
+   unchanged in every pair and repetition at 25, 50 and 100 tasks.
+
+Also exploratory: grading by the share of runs the judge scored at 0.5 or more picked the worse system in 30.2% of
+non-tie pairs at 50 tasks, worse than the judge's mean score (23.5%).
+
+How the reviews were collected (`D9_PROTOCOL_NOTE.md`, times UTC on 2026-12-10):
+- **First round.** Reviewers started at 01:54 on 31 batches of 49–50 cases, built so that no batch held two runs of the
+  same task. Some first-round reviewers were stopped and restarted before writing any file, when the run was spread
+  over more workflows (02:19–02:25); no case was scored twice. About 02:40 the weekly usage limit stopped every
+  reviewer still running. By then 798 cases had valid reviews; 742 cases, in 30 half-batches, had none.
+- **The registered re-review round.** From 03:01, under the pre-registration's missing-review rule, 15 fresh reviewers
+  each scored two of the missing half-batches with the same prompt. This is within the letter of the missing-review
+  rule, but at a scale the rule did not foresee. It finished at 03:37. Every one of the 1,540 bake-off runs has exactly
+  one valid blind review (798 first round, 742 re-review). No task was dropped.
+- **The re-review round broke the batch rule.** Pairing two half-batches from different batches was an error in
+  assigning the round, not a planned change. For 10 of the 15 re-review reviewers, the two halves shared tasks (100 of
+  110 tasks). 388 of the 1,540 cases (25%) were scored by a re-review reviewer who also saw another system's run on the
+  same task, against the registered batch rule. No effect on discrimination was detected (same-reviewer pair
+  concordance 0.75 vs 0.71). Any effect would help the judge, which biases against H1 and toward H2.
+- **The two rounds differ in level.** Re-review scores ran about 2 points higher than first-round scores at equal
+  outcome, with the same discrimination (AUC 0.73 vs 0.74). This moves system means relative to each other by 0.3
+  points or less, and has no effect on H1–H3.
+- **One rerun, at 03:41.** The frozen analysis script first ran with --final on all 1,540 reviews. Item 5 had been
+  skipped because the `$REVIEWER_FAMILY` variable was not set. `results/judge_ranking.json` was regenerated once, at
+  03:41 UTC, to add item 5, with the same code, reviews, answer key and seeds; the rerun is logged in the file. Apart
+  from item 5 and the run's log and runtime fields, every field is unchanged, and H1–H3 did not change.
+- **The harness class was visible.** Reviewers saw no system, model, run or outcome field, and no report names its own
+  product or model. But harness instructions left in the issue text showed which runs came from the swelike-py harness
+  (630 of 660 swelike-py cases, 0 of 880 CLI-agent cases). The text comes from D5's issue cleaner. The same harness text
+  was in D5's and D8's case files; a separate exploratory check of whether it explains their results is still running,
+  and D5's and D8's sections are unchanged until it reports.
+
+Limits:
+- Scope: 14 python-cohort systems and 110 benchmark tasks with hidden tests, with one bake-off run per system and task,
+  one reviewer model family (several of whose systems are in the set) and one PR-view prompt. Buyers' own tasks usually
+  have no hidden tests. D5, D8 and E13 were seen before the design.
+- Reviews were blind to system, model and outcome, but not to harness class: harness instructions in the issue text
+  marked 630 of 660 swelike-py cases, and the judge scored swelike-py runs 1.4–2.1 points lower at equal outcome.
+  Without that gap, H1's lower bound is −1.2 to −0.5 points: it still fails, but narrowly. The judge's cross-harness
+  picks are not free of a harness cue.
+- Two review rounds: 742 of 1,540 cases (48%) were scored in the registered re-review round by 15 fresh reviewers, after
+  a usage limit. Their scores ran about 2 points higher with unchanged discrimination. This has no effect on H1–H3.
+- Batch-rule breach: 388 cases (25%) were scored by a re-review reviewer who also saw another run of the same task,
+  against the registered batch rule. No effect was detectable. Any effect would help the judge, which biases against
+  H1 and toward H2.
+- H2 depends on the systems: its system-bootstrap interval (−4.2 to +46.2 points) includes 0.
+- Calibration levels depend on the review round. Most systems were underrated, by 5 to 7.5 points on average.
+- Truth is noisy for the effort sweep: those truths rest on one held-out run per task. Hidden tests' errors include
+  run-to-run noise, since each system has one bake-off run per task. Both are registered design limits.
+- Comparison with D5: D9's prompts arrived inside a short workflow preamble and D5's did not. D5's case files also
+  carried the harness text.
+- Misleading fields in the result file: the `material` and `all_cases_exactly_one_valid_review` flags are misleading as
+  printed (every case has exactly one valid review; the flag is the run guard's condition). Two hidden-test "wrong"
+  modal picks in the same-model contrasts are coin flips.
+- The judge's scores run from 0.01 to 0.90, so it did not use the full probability scale.
+
+Implication:
+- **D9 removes a pitch line rather than adding one.** On these systems an AI judge ranked about as well as hidden
+  tests: 23.5% vs 13.4% wrong picks at 50 tasks, a difference the test could not separate from zero (task-bootstrap 95%
+  CI −3.0 to +21.1 points) and did not show to be zero. No pitch may claim that AI judges cannot rank agents.
+- The case for outcome-graded trials therefore rests on production settings, where hidden tests do not exist, and on
+  independence. It does not rest on this bake-off showing that AI judges fail.
+- E13's line still stands for self-reports: receipts and claims picked wrong about half the time at every size. The
+  judge beat receipts here, but across resampled systems that margin is not distinguishable from zero.
+- The judge's errors shrank more slowly than hidden tests' as bake-offs grew (H3), consistent with a systematic part,
+  and its excess was concentrated in close pairs.
 
 ### D6. Label-free verification by cross-system agreement (`consensus.py`)
 Each patch is scored by its mean line-level Jaccard similarity to other systems' patches for the same task. This uses no
@@ -1550,8 +1726,8 @@ research/thesis/EVIDENCE_LEDGER.md.
 1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
-   Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: stronger agents' failures
-   fool the reviewer more (D8, pre-registered).
+   Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: on the same task, stronger
+   agents' failures fool the reviewer more (D8, pre-registered). Ranking whole systems is a different question; see D9.
 2. **The signal is outcome history, kept where agents work and kept current.**
    - How a system talks is a stable trait, set by model × harness × effort (D2, D3). Its track record forecasts its
      future (D4, E2).

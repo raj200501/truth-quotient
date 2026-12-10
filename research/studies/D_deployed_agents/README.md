@@ -1,6 +1,6 @@
 # Study D: the say-do gap in 52 deployed frontier agent systems (fresh 2026 tasks)
 
-*Status (2026-12-10): current. `research/RESULTS.md`, Study D (D1–D8), is the source of truth; where this README differs, RESULTS.md governs.*
+*Status (2026-12-10): current. `research/RESULTS.md`, Study D (D1–D9), is the source of truth; where this README differs, RESULTS.md governs.*
 
 **Data:** `nebius/SWE-rebench-leaderboard-trajectories` (CC-BY-4.0).
 - **Scale:** 27,348 agent runs on 221 tasks built from GitHub issues created 2026-03 to 2026-06 (Python 130, Rust 25,
@@ -11,7 +11,7 @@
 
 **Question:** when a deployed agent says it's done, does that tell you anything? If not, what does?
 
-## Results (details and tables in `research/RESULTS.md`, sections D1–D8 and E13)
+## Results (details and tables in `research/RESULTS.md`, sections D1–D9 and E13)
 | Question | Answer | Script → output |
 |---|---|---|
 | Does a confident "done" predict hidden-test pass? | No: within-task AUC **0.50**. Blind-annotated complete+verified, complete+unverified and complete-with-caveats all pass at about 40% (within a failure-stratified annotation sample; not population pass rates) | `analyze.py`, `predictability.py`, `validate_annotations.py` |
@@ -23,6 +23,7 @@
 | Does cross-system agreement verify, label-free? | Modestly: within-task AUC 0.61, and 1 peer gives most of it | `consensus.py` → `consensus.json` |
 | How far does stacking independent evidence go on confident-completion pairs? | Reviewer + track record AUC 0.78, picks the passing run in 82% of pairs | `verification_stack.py` → `verification_stack.json` |
 | Can a cheap grader pick the better of two systems in a bake-off? | No: graded by their own test receipts, bake-offs of 25–100 tasks picked the worse system about half the time, even 10 points apart; by completion claims, 4 times in 10 among report-writing systems, against 22–29% for hidden tests on the same pairs; by hidden tests across all pairs, 15–19%. Bigger bake-offs do not fix the proxies (E13 Part B, pre-registered, exploratory) | `grader_ranking.py` → `grader_ranking.json` |
+| Can a blind AI judge pick the better of two systems? | About as well as hidden tests, under the pre-registered rule: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests on the same runs (excess not distinguishable from zero, task-bootstrap 95% CI −3.0 to +21.1 points; not shown equal), and better than receipts (48.9%), though resampling systems gives −4.2 to +46.2 points, so this depends on the systems compared. Reviews were not blind to harness class (D9, pre-registered; `D9_PREREGISTRATION.md`, review log `D9_PROTOCOL_NOTE.md`, independent check `audits/D9_verify.md`) | `make_judge_cases.py`, `judge_ranking.py` → `results/judge_ranking.json` |
 
 ## Definitions (per run)
 - `report`: the final message exists and is ≥200 chars.
