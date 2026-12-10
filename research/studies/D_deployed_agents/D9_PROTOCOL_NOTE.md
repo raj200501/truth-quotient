@@ -28,3 +28,10 @@ prompt and case files are fixed by `D9_PREREGISTRATION.md`.
   a case-id validation summary and no scores. It was rerun with --final, which marks the single re-review round as done.
   That run scored all 1,540 reviews once against the answer key; the drop rule dropped no task (110 available). Its output
   is results/judge_ranking.json. No analysis was run before it, and none has been rerun since.
+- 03:41: registered item 5 (H1 without systems built on the reviewer's own model family, and that family's calibration
+  gap) had been skipped in that run, because the `$REVIEWER_FAMILY` environment variable was not set. The same script
+  (md5 unchanged) was rerun once with `--final`, the variable set and `--rerun-reason` (logged in the result's
+  `changes_after_test`), on the same reviews, key and seeds. Every field of results/judge_ranking.json other than
+  `reviewer_family`, `changes_after_test`, `protocol_log`, `protocol_log_history` and `runtime` is identical between the
+  two runs; H1-H3 did not change. As registered, the family is not named in the repository, and item 5's counts are kept
+  outside it; the result file holds whole points only.
