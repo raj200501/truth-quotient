@@ -1,0 +1,2817 @@
+{
+  "status": "measured",
+  "bounded_source_ir_comparisons": 14685,
+  "cases": [
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          150.0,
+          138.32,
+          135.0
+        ],
+        "raw_candidate": [
+          69.16,
+          66.66,
+          68.32
+        ],
+        "guarded": [
+          812.5,
+          785.0,
+          783.32
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          130.84,
+          145.0,
+          136.68
+        ],
+        "raw_candidate": [
+          67.5,
+          65.84,
+          66.68
+        ],
+        "guarded": [
+          802.5,
+          791.66,
+          789.16
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          127.5,
+          140.84,
+          130.84
+        ],
+        "raw_candidate": [
+          66.66,
+          66.66,
+          67.5
+        ],
+        "guarded": [
+          785.82,
+          799.18,
+          791.66
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          125.84,
+          142.5,
+          135.0
+        ],
+        "raw_candidate": [
+          67.5,
+          65.84,
+          65.84
+        ],
+        "guarded": [
+          785.84,
+          797.5,
+          788.32
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          127.5,
+          137.5,
+          138.32
+        ],
+        "raw_candidate": [
+          65.0,
+          65.0,
+          65.84
+        ],
+        "guarded": [
+          788.32,
+          794.16,
+          790.0
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          126.66,
+          135.0,
+          133.34
+        ],
+        "raw_candidate": [
+          67.5,
+          67.5,
+          66.68
+        ],
+        "guarded": [
+          799.16,
+          799.18,
+          796.66
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          126.68,
+          133.34,
+          131.66
+        ],
+        "raw_candidate": [
+          65.84,
+          65.84,
+          67.5
+        ],
+        "guarded": [
+          781.68,
+          790.0,
+          772.5
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          128.34,
+          136.68,
+          136.68
+        ],
+        "raw_candidate": [
+          66.68,
+          66.66,
+          66.66
+        ],
+        "guarded": [
+          791.66,
+          775.0,
+          803.34
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          125.82,
+          154.18,
+          130.82
+        ],
+        "raw_candidate": [
+          65.82,
+          66.66,
+          66.66
+        ],
+        "guarded": [
+          794.18,
+          795.0,
+          861.68
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          128.34,
+          135.0,
+          132.5
+        ],
+        "raw_candidate": [
+          65.84,
+          65.84,
+          65.84
+        ],
+        "guarded": [
+          791.66,
+          790.0,
+          800.0
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          127.5,
+          138.34,
+          130.82
+        ],
+        "raw_candidate": [
+          65.0,
+          66.66,
+          67.5
+        ],
+        "guarded": [
+          786.66,
+          793.34,
+          812.5
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          128.32,
+          135.84,
+          132.5
+        ],
+        "raw_candidate": [
+          65.84,
+          66.66,
+          65.84
+        ],
+        "guarded": [
+          807.5,
+          810.0,
+          819.16
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "bad_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          128.32,
+          133.34,
+          132.5
+        ],
+        "raw_candidate": [
+          66.66,
+          65.84,
+          81.66
+        ],
+        "guarded": [
+          811.66,
+          788.32,
+          783.32
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "bad_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          170.84,
+          134.18,
+          136.68
+        ],
+        "raw_candidate": [
+          84.16,
+          65.84,
+          65.82
+        ],
+        "guarded": [
+          831.68,
+          790.82,
+          797.5
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "bad_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          127.5,
+          135.0,
+          135.84
+        ],
+        "raw_candidate": [
+          65.82,
+          65.84,
+          66.66
+        ],
+        "guarded": [
+          800.0,
+          799.16,
+          787.5
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "bad_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          131.66,
+          145.0,
+          135.0
+        ],
+        "raw_candidate": [
+          66.66,
+          66.66,
+          66.66
+        ],
+        "guarded": [
+          801.68,
+          795.84,
+          796.66
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "random",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          127.5,
+          142.5,
+          133.34
+        ],
+        "raw_candidate": [
+          66.66,
+          65.84,
+          67.5
+        ],
+        "guarded": [
+          792.5,
+          784.16,
+          780.0
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "random",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          130.0,
+          135.0,
+          132.5
+        ],
+        "raw_candidate": [
+          66.68,
+          66.68,
+          65.84
+        ],
+        "guarded": [
+          794.16,
+          790.0,
+          784.18
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "random",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          127.5,
+          373.34,
+          165.0
+        ],
+        "raw_candidate": [
+          65.0,
+          88.34,
+          69.16
+        ],
+        "guarded": [
+          833.34,
+          1240.82,
+          1294.16
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 0,
+      "k": 0,
+      "group": "random",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          124.16,
+          130.0,
+          126.66
+        ],
+        "raw_candidate": [
+          65.0,
+          62.5,
+          65.0
+        ],
+        "guarded": [
+          766.66,
+          739.18,
+          744.18
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          596.68,
+          612.5,
+          610.0
+        ],
+        "raw_candidate": [
+          73.34,
+          71.66,
+          80.0
+        ],
+        "guarded": [
+          3448.34,
+          3498.34,
+          3436.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          625.0,
+          646.66,
+          632.5
+        ],
+        "raw_candidate": [
+          73.34,
+          70.84,
+          78.34
+        ],
+        "guarded": [
+          3652.5,
+          3585.0,
+          3520.82
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          627.5,
+          646.68,
+          635.82
+        ],
+        "raw_candidate": [
+          71.66,
+          74.16,
+          79.16
+        ],
+        "guarded": [
+          3514.16,
+          3483.34,
+          3511.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          590.84,
+          603.34,
+          598.32
+        ],
+        "raw_candidate": [
+          70.84,
+          70.82,
+          77.5
+        ],
+        "guarded": [
+          3465.0,
+          3459.16,
+          3450.0
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          687.5,
+          875.0,
+          730.84
+        ],
+        "raw_candidate": [
+          69.16,
+          70.0,
+          82.5
+        ],
+        "guarded": [
+          3411.66,
+          4173.34,
+          3784.18
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          658.34,
+          665.84,
+          660.84
+        ],
+        "raw_candidate": [
+          73.34,
+          70.82,
+          80.0
+        ],
+        "guarded": [
+          3485.0,
+          3480.84,
+          3476.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          645.0,
+          650.84,
+          645.84
+        ],
+        "raw_candidate": [
+          73.34,
+          70.0,
+          77.5
+        ],
+        "guarded": [
+          3418.32,
+          3411.66,
+          3395.0
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          684.18,
+          706.66,
+          685.82
+        ],
+        "raw_candidate": [
+          75.0,
+          71.66,
+          77.5
+        ],
+        "guarded": [
+          3502.5,
+          3469.18,
+          3465.0
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          590.84,
+          598.34,
+          595.84
+        ],
+        "raw_candidate": [
+          72.5,
+          72.5,
+          76.66
+        ],
+        "guarded": [
+          3414.18,
+          3423.32,
+          3411.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          590.0,
+          613.32,
+          628.34
+        ],
+        "raw_candidate": [
+          70.82,
+          71.66,
+          81.68
+        ],
+        "guarded": [
+          3515.84,
+          3533.34,
+          3545.0
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          626.68,
+          625.84,
+          622.5
+        ],
+        "raw_candidate": [
+          75.0,
+          75.84,
+          81.68
+        ],
+        "guarded": [
+          3537.5,
+          3532.5,
+          3656.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          649.16,
+          653.32,
+          648.32
+        ],
+        "raw_candidate": [
+          73.34,
+          74.16,
+          80.82
+        ],
+        "guarded": [
+          3588.34,
+          3590.84,
+          3596.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          709.16,
+          765.0,
+          682.5
+        ],
+        "raw_candidate": [
+          74.18,
+          104.16,
+          81.66
+        ],
+        "guarded": [
+          4582.5,
+          3583.34,
+          3558.34
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          648.34,
+          670.84,
+          670.84
+        ],
+        "raw_candidate": [
+          75.82,
+          74.16,
+          82.5
+        ],
+        "guarded": [
+          3540.84,
+          3536.68,
+          3565.84
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          660.82,
+          678.34,
+          663.34
+        ],
+        "raw_candidate": [
+          74.16,
+          75.0,
+          81.66
+        ],
+        "guarded": [
+          3603.34,
+          3506.66,
+          3544.16
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          700.0,
+          716.66,
+          705.0
+        ],
+        "raw_candidate": [
+          74.18,
+          74.16,
+          81.66
+        ],
+        "guarded": [
+          3639.16,
+          3680.82,
+          3611.68
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          665.84,
+          695.84,
+          685.0
+        ],
+        "raw_candidate": [
+          73.32,
+          74.16,
+          82.5
+        ],
+        "guarded": [
+          3530.0,
+          3542.5,
+          3530.0
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          703.34,
+          715.0,
+          703.32
+        ],
+        "raw_candidate": [
+          73.34,
+          75.0,
+          81.68
+        ],
+        "guarded": [
+          3624.18,
+          3600.84,
+          3605.82
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          679.16,
+          700.0,
+          703.34
+        ],
+        "raw_candidate": [
+          74.16,
+          72.5,
+          80.84
+        ],
+        "guarded": [
+          3678.34,
+          3754.16,
+          3596.66
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 8,
+      "k": 1,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          724.16,
+          729.18,
+          750.84
+        ],
+        "raw_candidate": [
+          73.34,
+          77.5,
+          81.66
+        ],
+        "guarded": [
+          4086.66,
+          3525.84,
+          3645.84
+        ]
+      },
+      "checksum": 453
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          3987.5,
+          4645.84,
+          3986.68
+        ],
+        "raw_candidate": [
+          116.66,
+          87.5,
+          87.5
+        ],
+        "guarded": [
+          22428.34,
+          22986.66,
+          21900.0
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          3778.32,
+          3902.5,
+          3890.82
+        ],
+        "raw_candidate": [
+          87.5,
+          87.5,
+          91.68
+        ],
+        "guarded": [
+          22481.68,
+          22195.0,
+          22212.5
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4145.82,
+          4167.5,
+          4000.0
+        ],
+        "raw_candidate": [
+          93.34,
+          95.0,
+          165.0
+        ],
+        "guarded": [
+          22849.16,
+          23575.0,
+          22420.84
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4003.32,
+          4006.66,
+          4086.66
+        ],
+        "raw_candidate": [
+          90.84,
+          87.5,
+          88.34
+        ],
+        "guarded": [
+          22398.34,
+          22526.68,
+          22341.66
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6736.68,
+          7972.5,
+          6632.5
+        ],
+        "raw_candidate": [
+          90.82,
+          85.0,
+          95.0
+        ],
+        "guarded": [
+          22966.68,
+          23000.0,
+          23633.34
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6602.5,
+          6735.82,
+          6759.16
+        ],
+        "raw_candidate": [
+          92.5,
+          95.82,
+          91.66
+        ],
+        "guarded": [
+          23697.5,
+          22184.18,
+          22412.5
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6512.5,
+          6692.5,
+          6956.66
+        ],
+        "raw_candidate": [
+          89.18,
+          85.0,
+          110.0
+        ],
+        "guarded": [
+          22749.16,
+          22566.66,
+          23438.32
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6641.68,
+          6685.84,
+          6674.16
+        ],
+        "raw_candidate": [
+          92.5,
+          87.5,
+          90.84
+        ],
+        "guarded": [
+          23158.32,
+          23033.34,
+          22869.18
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4764.16,
+          4569.18,
+          4674.16
+        ],
+        "raw_candidate": [
+          90.0,
+          90.0,
+          85.0
+        ],
+        "guarded": [
+          18666.68,
+          17598.32,
+          17565.0
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          5045.84,
+          4415.0,
+          4948.32
+        ],
+        "raw_candidate": [
+          87.5,
+          116.66,
+          88.32
+        ],
+        "guarded": [
+          18615.0,
+          18740.0,
+          17291.68
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4663.34,
+          4700.0,
+          4679.18
+        ],
+        "raw_candidate": [
+          95.0,
+          86.66,
+          89.16
+        ],
+        "guarded": [
+          18008.32,
+          18066.68,
+          17974.16
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4630.0,
+          4651.68,
+          4651.66
+        ],
+        "raw_candidate": [
+          90.82,
+          85.0,
+          92.5
+        ],
+        "guarded": [
+          18052.5,
+          18070.82,
+          18001.66
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          5279.16,
+          4457.5,
+          4616.66
+        ],
+        "raw_candidate": [
+          98.34,
+          83.34,
+          107.5
+        ],
+        "guarded": [
+          18166.68,
+          18121.66,
+          19432.5
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4610.84,
+          4380.82,
+          4467.5
+        ],
+        "raw_candidate": [
+          86.68,
+          80.82,
+          90.82
+        ],
+        "guarded": [
+          18235.82,
+          18210.82,
+          18161.66
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4486.66,
+          4565.84,
+          4585.84
+        ],
+        "raw_candidate": [
+          87.5,
+          85.0,
+          94.16
+        ],
+        "guarded": [
+          18850.0,
+          18699.16,
+          19224.18
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          4858.34,
+          4609.18,
+          4671.66
+        ],
+        "raw_candidate": [
+          89.16,
+          91.66,
+          94.18
+        ],
+        "guarded": [
+          19380.84,
+          18213.32,
+          18726.66
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6621.68,
+          6593.34,
+          6517.5
+        ],
+        "raw_candidate": [
+          93.34,
+          85.82,
+          92.5
+        ],
+        "guarded": [
+          20630.84,
+          20576.66,
+          20365.84
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6464.18,
+          6275.84,
+          6354.16
+        ],
+        "raw_candidate": [
+          91.66,
+          87.5,
+          88.32
+        ],
+        "guarded": [
+          20320.0,
+          22413.32,
+          19414.18
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6250.0,
+          6632.5,
+          6248.32
+        ],
+        "raw_candidate": [
+          86.66,
+          90.0,
+          87.5
+        ],
+        "guarded": [
+          19833.34,
+          20552.5,
+          19769.18
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 64,
+      "k": 4,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          6514.16,
+          6946.66,
+          6840.0
+        ],
+        "raw_candidate": [
+          85.82,
+          85.84,
+          158.34
+        ],
+        "guarded": [
+          20516.66,
+          21450.84,
+          21835.0
+        ]
+      },
+      "checksum": 1812
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          44964.28571428572,
+          39863.142857142855,
+          49720.28571428572
+        ],
+        "raw_candidate": [
+          154.85714285714286,
+          148.85714285714286,
+          166.57142857142858
+        ],
+        "guarded": [
+          186952.42857142858,
+          180386.85714285713,
+          180345.2857142857
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          40351.142857142855,
+          51690.57142857143,
+          40714.28571428572
+        ],
+        "raw_candidate": [
+          178.57142857142858,
+          142.85714285714286,
+          148.85714285714286
+        ],
+        "guarded": [
+          183577.2857142857,
+          188726.14285714287,
+          179964.2857142857
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          38321.42857142857,
+          41369.142857142855,
+          39363.142857142855
+        ],
+        "raw_candidate": [
+          137.0,
+          130.85714285714286,
+          148.85714285714286
+        ],
+        "guarded": [
+          181773.7142857143,
+          179869.14285714287,
+          179273.7142857143
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          39678.57142857143,
+          45172.71428571428,
+          45613.142857142855
+        ],
+        "raw_candidate": [
+          142.85714285714286,
+          202.28571428571428,
+          154.71428571428572
+        ],
+        "guarded": [
+          190416.7142857143,
+          180750.0,
+          184631.0
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          84910.71428571429,
+          78053.57142857143,
+          90803.57142857143
+        ],
+        "raw_candidate": [
+          148.85714285714286,
+          142.85714285714286,
+          190.42857142857142
+        ],
+        "guarded": [
+          190464.2857142857,
+          191881.0,
+          195994.0
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          76553.57142857143,
+          81714.28571428571,
+          77369.14285714286
+        ],
+        "raw_candidate": [
+          148.71428571428572,
+          136.85714285714286,
+          154.71428571428572
+        ],
+        "guarded": [
+          185767.85714285713,
+          188089.2857142857,
+          186357.14285714287
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          77125.0,
+          78976.14285714286,
+          77476.14285714286
+        ],
+        "raw_candidate": [
+          148.71428571428572,
+          137.0,
+          142.85714285714286
+        ],
+        "guarded": [
+          196262.0,
+          191958.2857142857,
+          184744.0
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          81726.14285714286,
+          79857.14285714286,
+          91767.85714285714
+        ],
+        "raw_candidate": [
+          136.85714285714286,
+          142.85714285714286,
+          166.71428571428572
+        ],
+        "guarded": [
+          189506.0,
+          193500.0,
+          201244.0
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          38892.857142857145,
+          40410.71428571428,
+          40261.857142857145
+        ],
+        "raw_candidate": [
+          160.71428571428572,
+          154.71428571428572,
+          148.71428571428572
+        ],
+        "guarded": [
+          144750.0,
+          145029.7142857143,
+          144964.2857142857
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          39184.57142857143,
+          39125.0,
+          44869.0
+        ],
+        "raw_candidate": [
+          154.71428571428572,
+          137.0,
+          220.28571428571428
+        ],
+        "guarded": [
+          139797.57142857142,
+          147583.2857142857,
+          160410.7142857143
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          47613.0,
+          39601.142857142855,
+          41166.57142857143
+        ],
+        "raw_candidate": [
+          232.14285714285714,
+          166.71428571428572,
+          148.71428571428572
+        ],
+        "guarded": [
+          144684.57142857142,
+          142226.14285714287,
+          144035.7142857143
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          41208.42857142857,
+          44250.0,
+          40726.28571428572
+        ],
+        "raw_candidate": [
+          142.85714285714286,
+          137.0,
+          196.42857142857142
+        ],
+        "guarded": [
+          145720.14285714287,
+          146910.7142857143,
+          152744.0
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          39982.142857142855,
+          39178.57142857143,
+          41410.71428571428
+        ],
+        "raw_candidate": [
+          160.71428571428572,
+          148.85714285714286,
+          148.85714285714286
+        ],
+        "guarded": [
+          149744.0,
+          156940.42857142858,
+          145488.14285714287
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          39107.142857142855,
+          43386.857142857145,
+          42535.71428571428
+        ],
+        "raw_candidate": [
+          154.85714285714286,
+          142.85714285714286,
+          154.71428571428572
+        ],
+        "guarded": [
+          150404.7142857143,
+          151690.57142857142,
+          152327.42857142858
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          39059.42857142857,
+          38714.28571428572,
+          41381.0
+        ],
+        "raw_candidate": [
+          160.71428571428572,
+          244.0,
+          154.71428571428572
+        ],
+        "guarded": [
+          163845.14285714287,
+          147214.2857142857,
+          146321.42857142858
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          42553.57142857143,
+          41928.57142857143,
+          39178.57142857143
+        ],
+        "raw_candidate": [
+          148.71428571428572,
+          172.71428571428572,
+          178.57142857142858
+        ],
+        "guarded": [
+          164208.2857142857,
+          151285.7142857143,
+          155041.57142857142
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          81916.57142857143,
+          81208.28571428571,
+          82220.28571428571
+        ],
+        "raw_candidate": [
+          166.71428571428572,
+          148.85714285714286,
+          220.28571428571428
+        ],
+        "guarded": [
+          189089.2857142857,
+          196517.85714285713,
+          202416.7142857143
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          83125.0,
+          81934.57142857143,
+          87738.14285714286
+        ],
+        "raw_candidate": [
+          148.71428571428572,
+          172.57142857142858,
+          178.57142857142858
+        ],
+        "guarded": [
+          224357.14285714287,
+          208131.0,
+          189244.14285714287
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          84642.85714285714,
+          86863.14285714286,
+          83327.42857142857
+        ],
+        "raw_candidate": [
+          160.71428571428572,
+          172.57142857142858,
+          148.71428571428572
+        ],
+        "guarded": [
+          206928.57142857142,
+          189297.57142857142,
+          199214.2857142857
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 512,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 7,
+      "ns_per_call": {
+        "reference": [
+          82220.28571428571,
+          98839.28571428571,
+          78107.14285714286
+        ],
+        "raw_candidate": [
+          148.71428571428572,
+          136.85714285714286,
+          160.71428571428572
+        ],
+        "guarded": [
+          188381.0,
+          215619.14285714287,
+          186012.0
+        ]
+      },
+      "checksum": 2112
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          413000.0,
+          392875.0,
+          401167.0
+        ],
+        "raw_candidate": [
+          333.0,
+          333.0,
+          334.0
+        ],
+        "guarded": [
+          1433208.0,
+          1392875.0,
+          1418875.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          393958.0,
+          438292.0,
+          581542.0
+        ],
+        "raw_candidate": [
+          375.0,
+          750.0,
+          583.0
+        ],
+        "guarded": [
+          1501917.0,
+          1399125.0,
+          1399083.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          408583.0,
+          377000.0,
+          411833.0
+        ],
+        "raw_candidate": [
+          584.0,
+          292.0,
+          458.0
+        ],
+        "guarded": [
+          1365584.0,
+          1361792.0,
+          1600584.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          375875.0,
+          474292.0,
+          369958.0
+        ],
+        "raw_candidate": [
+          333.0,
+          1042.0,
+          334.0
+        ],
+        "guarded": [
+          1487792.0,
+          1388584.0,
+          1331667.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          919000.0,
+          903250.0,
+          946459.0
+        ],
+        "raw_candidate": [
+          334.0,
+          458.0,
+          333.0
+        ],
+        "guarded": [
+          1379750.0,
+          1338875.0,
+          1395916.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          1011167.0,
+          1207125.0,
+          936208.0
+        ],
+        "raw_candidate": [
+          542.0,
+          334.0,
+          500.0
+        ],
+        "guarded": [
+          1402709.0,
+          1352791.0,
+          1455459.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          935917.0,
+          922750.0,
+          962000.0
+        ],
+        "raw_candidate": [
+          334.0,
+          291.0,
+          292.0
+        ],
+        "guarded": [
+          1348583.0,
+          1417875.0,
+          1383750.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "sorted_prefix_shuffled_tail",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          1022958.0,
+          946667.0,
+          919666.0
+        ],
+        "raw_candidate": [
+          458.0,
+          250.0,
+          333.0
+        ],
+        "guarded": [
+          1395334.0,
+          1433125.0,
+          1383875.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          385666.0,
+          391833.0,
+          385875.0
+        ],
+        "raw_candidate": [
+          334.0,
+          292.0,
+          333.0
+        ],
+        "guarded": [
+          1141375.0,
+          1178500.0,
+          1165166.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          419583.0,
+          394042.0,
+          433208.0
+        ],
+        "raw_candidate": [
+          333.0,
+          250.0,
+          667.0
+        ],
+        "guarded": [
+          1165834.0,
+          1143833.0,
+          1169542.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          386708.0,
+          408708.0,
+          394542.0
+        ],
+        "raw_candidate": [
+          334.0,
+          292.0,
+          459.0
+        ],
+        "guarded": [
+          1236291.0,
+          1215708.0,
+          1398916.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "unsorted_prefix_best_set",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          386375.0,
+          393708.0,
+          381416.0
+        ],
+        "raw_candidate": [
+          333.0,
+          291.0,
+          334.0
+        ],
+        "guarded": [
+          1170375.0,
+          1234709.0,
+          1147666.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          388791.0,
+          400542.0,
+          403791.0
+        ],
+        "raw_candidate": [
+          291.0,
+          250.0,
+          333.0
+        ],
+        "guarded": [
+          1221959.0,
+          1294208.0,
+          1257708.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          416459.0,
+          436625.0,
+          395833.0
+        ],
+        "raw_candidate": [
+          333.0,
+          417.0,
+          375.0
+        ],
+        "guarded": [
+          1399333.0,
+          1358750.0,
+          1455292.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          397292.0,
+          406042.0,
+          409416.0
+        ],
+        "raw_candidate": [
+          291.0,
+          291.0,
+          667.0
+        ],
+        "guarded": [
+          1161292.0,
+          1331833.0,
+          1172000.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "bad_tail",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          394791.0,
+          401458.0,
+          403125.0
+        ],
+        "raw_candidate": [
+          333.0,
+          333.0,
+          292.0
+        ],
+        "guarded": [
+          1157625.0,
+          1179458.0,
+          1261958.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          1208875.0,
+          957958.0,
+          892208.0
+        ],
+        "raw_candidate": [
+          1667.0,
+          458.0,
+          500.0
+        ],
+        "guarded": [
+          1767875.0,
+          1884834.0,
+          1674542.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          913667.0,
+          920333.0,
+          921042.0
+        ],
+        "raw_candidate": [
+          333.0,
+          250.0,
+          500.0
+        ],
+        "guarded": [
+          1707250.0,
+          1695667.0,
+          1695875.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          922000.0,
+          1022334.0,
+          898459.0
+        ],
+        "raw_candidate": [
+          334.0,
+          917.0,
+          333.0
+        ],
+        "guarded": [
+          1837167.0,
+          1732125.0,
+          1739625.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4096,
+      "k": 32,
+      "group": "random",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 1,
+      "ns_per_call": {
+        "reference": [
+          933166.0,
+          925417.0,
+          919542.0
+        ],
+        "raw_candidate": [
+          333.0,
+          375.0,
+          292.0
+        ],
+        "guarded": [
+          1771334.0,
+          1699000.0,
+          1724125.0
+        ]
+      },
+      "checksum": 384
+    },
+    {
+      "n": 4,
+      "k": 2,
+      "group": "edges",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          413.34,
+          411.66,
+          399.16
+        ],
+        "raw_candidate": [
+          75.84,
+          77.5,
+          80.84
+        ],
+        "guarded": [
+          2259.16,
+          2163.34,
+          2148.34
+        ]
+      },
+      "checksum": 906
+    },
+    {
+      "n": 4,
+      "k": 2,
+      "group": "edges",
+      "guard_accepts": false,
+      "raw_candidate_matches_reference": false,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          429.16,
+          428.34,
+          460.0
+        ],
+        "raw_candidate": [
+          77.5,
+          79.18,
+          82.5
+        ],
+        "guarded": [
+          2633.34,
+          2555.82,
+          2564.16
+        ]
+      },
+      "checksum": 906
+    },
+    {
+      "n": 3,
+      "k": 0,
+      "group": "edges",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          314.16,
+          323.34,
+          343.34
+        ],
+        "raw_candidate": [
+          65.0,
+          65.0,
+          66.68
+        ],
+        "guarded": [
+          1356.68,
+          1365.84,
+          1345.0
+        ]
+      },
+      "checksum": 0
+    },
+    {
+      "n": 2,
+      "k": 8,
+      "group": "edges",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          264.16,
+          278.34,
+          270.0
+        ],
+        "raw_candidate": [
+          92.5,
+          80.82,
+          84.16
+        ],
+        "guarded": [
+          1745.0,
+          1481.66,
+          1492.5
+        ]
+      },
+      "checksum": 906
+    },
+    {
+      "n": 0,
+      "k": 4,
+      "group": "edges",
+      "guard_accepts": true,
+      "raw_candidate_matches_reference": true,
+      "repetitions": 50,
+      "ns_per_call": {
+        "reference": [
+          124.16,
+          129.16,
+          137.5
+        ],
+        "raw_candidate": [
+          67.5,
+          64.18,
+          65.84
+        ],
+        "guarded": [
+          760.0,
+          757.5,
+          748.32
+        ]
+      },
+      "checksum": 0
+    }
+  ],
+  "by_input_length": {
+    "0": {
+      "cases": 21,
+      "median_ns_per_case": {
+        "reference": 135.1990476190476,
+        "raw_candidate": 67.26095238095238,
+        "guarded": 809.8009523809524
+      },
+      "guarded_speedup": 0.1669534312370706
+    },
+    "2": {
+      "cases": 1,
+      "median_ns_per_case": {
+        "reference": 270.0,
+        "raw_candidate": 84.16,
+        "guarded": 1492.5
+      },
+      "guarded_speedup": 0.18090452261306533
+    },
+    "3": {
+      "cases": 1,
+      "median_ns_per_case": {
+        "reference": 323.34,
+        "raw_candidate": 65.0,
+        "guarded": 1356.68
+      },
+      "guarded_speedup": 0.23833181000678122
+    },
+    "4": {
+      "cases": 2,
+      "median_ns_per_case": {
+        "reference": 421.25,
+        "raw_candidate": 78.34,
+        "guarded": 2359.58
+      },
+      "guarded_speedup": 0.1785275345612355
+    },
+    "8": {
+      "cases": 20,
+      "median_ns_per_case": {
+        "reference": 662.958,
+        "raw_candidate": 74.538,
+        "guarded": 3568.585
+      },
+      "guarded_speedup": 0.18577615497459077
+    },
+    "64": {
+      "cases": 20,
+      "median_ns_per_case": {
+        "reference": 5329.834000000001,
+        "raw_candidate": 91.791,
+        "guarded": 20600.292999999998
+      },
+      "guarded_speedup": 0.2587261258856853
+    },
+    "512": {
+      "cases": 20,
+      "median_ns_per_case": {
+        "reference": 58606.85714285714,
+        "raw_candidate": 156.8357142857143,
+        "guarded": 174680.35714285713
+      },
+      "guarded_speedup": 0.33550914425327893
+    },
+    "4096": {
+      "cases": 20,
+      "median_ns_per_case": {
+        "reference": 631691.55,
+        "raw_candidate": 412.6,
+        "guarded": 1402629.35
+      },
+      "guarded_speedup": 0.45036242112002006
+    }
+  },
+  "includes": "Actual isolated Python source, domain validation, condition check, shortcut/fallback, and common output-length consumption",
+  "coverage": {
+    "accepted": 60,
+    "total": 105,
+    "fraction": 0.5714285714285714
+  },
+  "scope": "Differential execution is validation of the trusted translator, not a proof of Python semantics"
+}

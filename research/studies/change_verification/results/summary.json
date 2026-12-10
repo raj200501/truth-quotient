@@ -1,0 +1,45 @@
+{
+  "actual_git_base": "e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9",
+  "verification": "conditional",
+  "functions": [
+    {
+      "name": "shortlist",
+      "status": "conditional_in_extracted_model",
+      "coverage": {
+        "accepted": 72,
+        "total": 105,
+        "fraction": 0.6857142857142857
+      },
+      "unconditional_equivalence": "disproved"
+    },
+    {
+      "name": "top_posts",
+      "status": "conditional_in_extracted_model",
+      "coverage": {
+        "accepted": 60,
+        "total": 105,
+        "fraction": 0.5714285714285714
+      },
+      "unconditional_equivalence": "disproved"
+    }
+  ],
+  "fresh_before_edit": {
+    "status": "current",
+    "reasons": [],
+    "certificate_status": "conditional",
+    "candidate_root": "929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90",
+    "interpretation": "Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim"
+  },
+  "freshness_after_helper_edit": {
+    "status": "stale",
+    "reasons": [
+      "worktree input tree changed"
+    ],
+    "certificate_status": "conditional",
+    "candidate_root": "bb494efb93444d6e046c0b03b4bf71d0160364df64eb468f9149c7a10d1cd8ff",
+    "interpretation": "Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim"
+  },
+  "reanalyzed_changed_helper": "partial",
+  "fixture_repository": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/fixture-repository",
+  "report": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/verified/report.json"
+}

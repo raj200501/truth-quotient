@@ -1,0 +1,122 @@
+[
+  {
+    "name": "fresh certificate",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"current\",\n  \"reasons\": [],\n  \"certificate_status\": \"conditional\",\n  \"candidate_root\": \"929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90\",\n  \"interpretation\": \"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "tampered guard: shortlist",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"stale\",\n  \"reasons\": [\n    \"certificate artifact changed: 6fb761837e92-shortlist/Guard.py\"\n  ],\n  \"certificate_status\": \"conditional\",\n  \"candidate_root\": \"929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90\",\n  \"interpretation\": \"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "random guard/fallback outputs: shortlist",
+    "passed": true,
+    "cases": 500,
+    "guard_accepts": 392,
+    "guard_rejects": 108
+  },
+  {
+    "name": "invalid domain: shortlist",
+    "passed": true,
+    "cases": 7
+  },
+  {
+    "name": "tampered guard: top_posts",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"stale\",\n  \"reasons\": [\n    \"certificate artifact changed: 07936c6b8953-top_posts/Guard.py\"\n  ],\n  \"certificate_status\": \"conditional\",\n  \"candidate_root\": \"929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90\",\n  \"interpretation\": \"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "random guard/fallback outputs: top_posts",
+    "passed": true,
+    "cases": 500,
+    "guard_accepts": 244,
+    "guard_rejects": 256
+  },
+  {
+    "name": "invalid domain: top_posts",
+    "passed": true,
+    "cases": 7
+  },
+  {
+    "name": "unrelated input stales certificate",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"stale\",\n  \"reasons\": [\n    \"worktree input tree changed\"\n  ],\n  \"certificate_status\": \"conditional\",\n  \"candidate_root\": \"b1b5cbb922965370f4e0c567824fd006ebe67ed2009e7fbc4d2ae2887c83e697\",\n  \"interpretation\": \"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "restored inputs and artifacts are fresh",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"current\",\n  \"reasons\": [],\n  \"certificate_status\": \"conditional\",\n  \"candidate_root\": \"929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90\",\n  \"interpretation\": \"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "unsupported source: side-effect",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-side-effect/report.json\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "unsupported source: loop",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-loop/report.json\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "unsupported source: reverse-order",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-reverse-order/report.json\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "unsupported source: wrong-slice",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-wrong-slice/report.json\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "unsupported source: import-initialization",
+    "exit_code": 2,
+    "expected_exit_code": 2,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 2,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-import-initialization/report.json\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "fresh certificate after restoring source",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"current\",\n  \"reasons\": [],\n  \"certificate_status\": \"conditional\",\n  \"candidate_root\": \"929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90\",\n  \"interpretation\": \"Freshness only, relative to a trusted manifest; no authenticity or whole-application correctness claim\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "name": "tuple inputs with aliases and renamed parameters",
+    "exit_code": 0,
+    "expected_exit_code": 0,
+    "passed": true,
+    "stdout": "{\n  \"status\": \"conditional\",\n  \"model_certified_functions\": 1,\n  \"unknown_functions\": 0,\n  \"unguarded_replacement\": \"disproved\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/tuple-verified/report.json\"\n}\n",
+    "stderr": ""
+  }
+]

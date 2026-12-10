@@ -1,0 +1,8 @@
+'TruthQuotient.fresh_output_lower_bound' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.prefix_minimum' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.optimized_fresh' does not depend on any axioms
+'TruthQuotient.optimized_equivalent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.optimized_exact_cost' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.optimized_minimum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.optimized_guarded_equivalent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'TruthQuotient.optimized_fixed_policy_minimum' depends on axioms: [propext, Classical.choice, Quot.sound]

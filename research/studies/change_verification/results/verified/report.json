@@ -1,0 +1,1524 @@
+{
+  "schema": "tq-source-change-v1",
+  "status": "conditional",
+  "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/fixture-repository",
+  "base_commit": "e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9",
+  "baseline_root": "bfb4063e1aa8e6f50991e142abeadb4bd10f4f2d0a187875ce7dd31856135574",
+  "candidate_root": "929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90",
+  "candidate_unknown": {},
+  "exclusions": [
+    ".pytest_cache"
+  ],
+  "worktree_registry": [
+    {
+      "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/fixture-repository",
+      "HEAD": "e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9",
+      "branch": "refs/heads/codex/verify-demo"
+    }
+  ],
+  "changes": {
+    "added": [],
+    "deleted": [],
+    "modified": [
+      "feed/posts.py"
+    ]
+  },
+  "python_import_impact": {
+    "literal_import_dependencies": {
+      "feed/__init__.py": [],
+      "feed/posts.py": [
+        "feed/__init__.py",
+        "feed/ranking.py"
+      ],
+      "feed/ranking.py": []
+    },
+    "possibly_affected_python_paths": [
+      "feed/posts.py"
+    ],
+    "possibly_affected_tests": [],
+    "unknown": {},
+    "limitations": "Literal imports under repository-root module names only; misses path aliases, plugins, runtime data, non-Python code, and many dynamic dependencies. Not proof of test coverage or a complete input scope."
+  },
+  "functions": [
+    {
+      "path": "feed/posts.py",
+      "function": "shortlist",
+      "status": "conditional_in_extracted_model",
+      "shortcut": "sort-prefix",
+      "selected_condition": [
+        "dominates"
+      ],
+      "representation": "mapping",
+      "baseline": {
+        "path": "feed/posts.py",
+        "name": "shortlist",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "take",
+          "child": {
+            "op": "sort",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          }
+        },
+        "representation": "mapping",
+        "ast_sha256": "84935d100c7876b1ac428ab38337e9c6e2f4e561a5bce3e5dd2c044da2a184fe",
+        "source_sha256": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+        "dependencies": [
+          "feed/__init__.py",
+          "feed/posts.py",
+          "feed/ranking.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef rank_key(post):\n    return (-post['score'], post['id'])\n\ndef shortlist(posts, k):\n    return sorted(posts, key=rank_key)[:k]\n"
+      },
+      "candidate": {
+        "path": "feed/posts.py",
+        "name": "shortlist",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "sort",
+          "child": {
+            "op": "take",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          }
+        },
+        "representation": "mapping",
+        "ast_sha256": "fac127bc6081c4df0e01da9a14831b45da56d1b75835a47ca6e941ebbd036143",
+        "source_sha256": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+        "dependencies": [
+          "feed/__init__.py",
+          "feed/posts.py",
+          "feed/ranking.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef rank_key(post):\n    return (-post['score'], post['id'])\n\ndef shortlist(posts, k):\n    return sorted(posts[:k], key=rank_key)\n"
+      },
+      "artifact_directory": "6fb761837e92-shortlist",
+      "proof": {
+        "status": "checked",
+        "file_sha256": "999f5a8263b6a821a94a13124f4eeff6b6dba96e91ccb969c4254ed60cff2e4f",
+        "approved_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "theorems": {
+          "TruthQuotient.cert_unconditional": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixOutranksTail": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.A_implies_B": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.topK_zero": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.example_B_beyond_A": [],
+          "TruthQuotient.example_prefix_only_fails": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_unconditional": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixOutranksTail": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_guarded": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ]
+        },
+        "toolchain": "4.19.0",
+        "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+        "lean_binary_sha256": "5c1fe58db7d10b1cd0ddff1a1cbc49db2396fff9c6c983cc3b49f1c5c1ae241b",
+        "exit_code": 0
+      },
+      "search": {
+        "cases_checked": 14685,
+        "maximum_length": 4,
+        "scores": [
+          -1,
+          0,
+          1
+        ],
+        "id_orders": "all permutations; unique nonnegative IDs",
+        "k": "0 through length+2",
+        "role": "falsification only; never a proof"
+      },
+      "conditions": {
+        "unconditional": {
+          "condition": [],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 1,
+            "reference": [
+              [
+                -1,
+                0
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_unconditional",
+          "counterexample_lean_checked": true
+        },
+        "sorted": {
+          "condition": [
+            "sorted"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted"
+        },
+        "prefixSorted": {
+          "condition": [
+            "prefixSorted"
+          ],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 1,
+            "reference": [
+              [
+                -1,
+                0
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted",
+          "counterexample_lean_checked": true
+        },
+        "prefixOutranksTail": {
+          "condition": [
+            "prefixOutranksTail"
+          ],
+          "status": "disproved",
+          "satisfying_small_inputs": 118,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                2
+              ],
+              [
+                -1,
+                0
+              ],
+              [
+                -1,
+                1
+              ]
+            ],
+            "k": 2,
+            "reference": [
+              [
+                -1,
+                0
+              ],
+              [
+                -1,
+                1
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                0
+              ],
+              [
+                -1,
+                2
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixOutranksTail",
+          "counterexample_lean_checked": true
+        },
+        "dominates": {
+          "condition": [
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 9924,
+          "proof_plan": {
+            "facts": "D",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_dominates"
+        },
+        "sorted_and_prefixSorted": {
+          "condition": [
+            "sorted",
+            "prefixSorted"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted"
+        },
+        "sorted_and_prefixOutranksTail": {
+          "condition": [
+            "sorted",
+            "prefixOutranksTail"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixOutranksTail"
+        },
+        "sorted_and_dominates": {
+          "condition": [
+            "sorted",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_dominates"
+        },
+        "prefixSorted_and_prefixOutranksTail": {
+          "condition": [
+            "prefixSorted",
+            "prefixOutranksTail"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 3309,
+          "proof_plan": {
+            "facts": "B",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted_and_prefixOutranksTail"
+        },
+        "prefixSorted_and_dominates": {
+          "condition": [
+            "prefixSorted",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 3309,
+          "proof_plan": {
+            "facts": "D",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted_and_dominates"
+        },
+        "prefixOutranksTail_and_dominates": {
+          "condition": [
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 9924,
+          "proof_plan": {
+            "facts": "D",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixOutranksTail_and_dominates"
+        },
+        "sorted_and_prefixSorted_and_prefixOutranksTail": {
+          "condition": [
+            "sorted",
+            "prefixSorted",
+            "prefixOutranksTail"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail"
+        },
+        "sorted_and_prefixSorted_and_dominates": {
+          "condition": [
+            "sorted",
+            "prefixSorted",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted_and_dominates"
+        },
+        "sorted_and_prefixOutranksTail_and_dominates": {
+          "condition": [
+            "sorted",
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixOutranksTail_and_dominates"
+        },
+        "prefixSorted_and_prefixOutranksTail_and_dominates": {
+          "condition": [
+            "prefixSorted",
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 3309,
+          "proof_plan": {
+            "facts": "B",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted_and_prefixOutranksTail_and_dominates"
+        },
+        "sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates": {
+          "condition": [
+            "sorted",
+            "prefixSorted",
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates"
+        }
+      },
+      "unconditional_equivalence": "disproved",
+      "coverage": {
+        "accepted": 72,
+        "total": 105,
+        "fraction": 0.6857142857142857
+      },
+      "runtime": {
+        "0": {
+          "cases": 21,
+          "median_ns_per_case": {
+            "reference": 133.72857142857143,
+            "raw_candidate": 136.78666666666666,
+            "guarded": 612.4990476190476
+          },
+          "guarded_speedup": 0.218332701003228
+        },
+        "2": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 262.5,
+            "raw_candidate": 254.16,
+            "guarded": 1605.84
+          },
+          "guarded_speedup": 0.16346584964878194
+        },
+        "3": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 318.34,
+            "raw_candidate": 126.66,
+            "guarded": 1166.68
+          },
+          "guarded_speedup": 0.27285973874584285
+        },
+        "4": {
+          "cases": 2,
+          "median_ns_per_case": {
+            "reference": 417.08000000000004,
+            "raw_candidate": 265.82,
+            "guarded": 2296.67
+          },
+          "guarded_speedup": 0.18160205863271608
+        },
+        "8": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 666.665,
+            "raw_candidate": 199.833,
+            "guarded": 3574.291
+          },
+          "guarded_speedup": 0.18651671058679886
+        },
+        "64": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 5248.331,
+            "raw_candidate": 419.79200000000003,
+            "guarded": 21060.706
+          },
+          "guarded_speedup": 0.24920014552218717
+        },
+        "512": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 55826.75,
+            "raw_candidate": 2769.635714285714,
+            "guarded": 174699.6857142857
+          },
+          "guarded_speedup": 0.3195583882806887
+        },
+        "4096": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 624547.9,
+            "raw_candidate": 3516.75,
+            "guarded": 1422958.4
+          },
+          "guarded_speedup": 0.4389080524068729
+        }
+      },
+      "differential_checks": 14685,
+      "artifacts": {
+        "SourceRuntime.lean": "e891a5b980ae0327e4f428faf7323e734fad4c089ae0aef1456beae49dd215c1",
+        "measurements.json": "2d3e6cc5152868afad26db66f8af554c92b87d51738f53751c2f0f96a52963d9",
+        "lean-check.log": "030cc18636001f534741d58be5b3b3e21f3b7fa1e58592019d2de5e972d22683",
+        "Proof.lean": "999f5a8263b6a821a94a13124f4eeff6b6dba96e91ccb969c4254ed60cff2e4f",
+        "Model.lean": "1daaa937320a793cb98233421f0b3902836ea7e2500969f8eae438a3ab4ea06e",
+        "Guard.py": "0c26f03080291c700b21bde933bd95a656429dea263e6ced738db9ecbc0fe17b",
+        "lean-execution.log": "3dbd549170e2b26b3cf22ec2e628e60a01535f85047a3b7ae8a8769e07617445"
+      },
+      "artifact_hashes": {
+        "6fb761837e92-shortlist/SourceRuntime.lean": "e891a5b980ae0327e4f428faf7323e734fad4c089ae0aef1456beae49dd215c1",
+        "6fb761837e92-shortlist/measurements.json": "2d3e6cc5152868afad26db66f8af554c92b87d51738f53751c2f0f96a52963d9",
+        "6fb761837e92-shortlist/lean-check.log": "030cc18636001f534741d58be5b3b3e21f3b7fa1e58592019d2de5e972d22683",
+        "6fb761837e92-shortlist/Proof.lean": "999f5a8263b6a821a94a13124f4eeff6b6dba96e91ccb969c4254ed60cff2e4f",
+        "6fb761837e92-shortlist/Model.lean": "1daaa937320a793cb98233421f0b3902836ea7e2500969f8eae438a3ab4ea06e",
+        "6fb761837e92-shortlist/Guard.py": "0c26f03080291c700b21bde933bd95a656429dea263e6ced738db9ecbc0fe17b",
+        "6fb761837e92-shortlist/lean-execution.log": "3dbd549170e2b26b3cf22ec2e628e60a01535f85047a3b7ae8a8769e07617445",
+        "6fb761837e92-shortlist/sources/candidate/feed/posts.py": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+        "6fb761837e92-shortlist/sources/candidate/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "6fb761837e92-shortlist/sources/candidate/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4",
+        "6fb761837e92-shortlist/sources/baseline/feed/posts.py": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+        "6fb761837e92-shortlist/sources/baseline/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "6fb761837e92-shortlist/sources/baseline/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4"
+      }
+    },
+    {
+      "path": "feed/posts.py",
+      "function": "top_posts",
+      "status": "conditional_in_extracted_model",
+      "shortcut": "top-k",
+      "selected_condition": [
+        "prefixSorted",
+        "prefixOutranksTail"
+      ],
+      "representation": "mapping",
+      "baseline": {
+        "path": "feed/posts.py",
+        "name": "top_posts",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "take",
+          "child": {
+            "op": "sort",
+            "child": {
+              "op": "input",
+              "child": null
+            }
+          }
+        },
+        "representation": "mapping",
+        "ast_sha256": "771e5d246a6dafd1e3381632ce21abcd53ae9a8b9050cd856561757a0ea5f2ea",
+        "source_sha256": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+        "dependencies": [
+          "feed/__init__.py",
+          "feed/posts.py",
+          "feed/ranking.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef rank_key(post):\n    return (-post['score'], post['id'])\n\ndef top_posts(posts, k):\n    ranked = sorted(posts, key=rank_key)\n    return ranked[:k]\n"
+      },
+      "candidate": {
+        "path": "feed/posts.py",
+        "name": "top_posts",
+        "arguments": [
+          "posts",
+          "k"
+        ],
+        "expression": {
+          "op": "take",
+          "child": {
+            "op": "input",
+            "child": null
+          }
+        },
+        "representation": null,
+        "ast_sha256": "3d07c30946e6548eafe39bd006ff9f97cdae39c5987805eebfdd60250f541e26",
+        "source_sha256": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+        "dependencies": [
+          "feed/posts.py"
+        ],
+        "executable_source": "from __future__ import annotations\ndef top_posts(posts, k):\n    return posts[:k]\n"
+      },
+      "artifact_directory": "07936c6b8953-top_posts",
+      "proof": {
+        "status": "checked",
+        "file_sha256": "25b5f867ad5e365add2b962f92d8f6fcf711b86a560ae1f91afb14d37c843734",
+        "approved_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ],
+        "theorems": {
+          "TruthQuotient.cert_unconditional": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixOutranksTail": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_dominates": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.cert_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.A_implies_B": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.topK_zero": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.example_B_beyond_A": [],
+          "TruthQuotient.example_prefix_only_fails": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_unconditional": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixOutranksTail": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_dominates": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ],
+          "TruthQuotient.source_guarded": [
+            "propext",
+            "Classical.choice",
+            "Quot.sound"
+          ]
+        },
+        "toolchain": "4.19.0",
+        "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+        "lean_binary_sha256": "5c1fe58db7d10b1cd0ddff1a1cbc49db2396fff9c6c983cc3b49f1c5c1ae241b",
+        "exit_code": 0
+      },
+      "search": {
+        "cases_checked": 14685,
+        "maximum_length": 4,
+        "scores": [
+          -1,
+          0,
+          1
+        ],
+        "id_orders": "all permutations; unique nonnegative IDs",
+        "k": "0 through length+2",
+        "role": "falsification only; never a proof"
+      },
+      "conditions": {
+        "unconditional": {
+          "condition": [],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 1,
+            "reference": [
+              [
+                -1,
+                0
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_unconditional",
+          "counterexample_lean_checked": true
+        },
+        "sorted": {
+          "condition": [
+            "sorted"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted"
+        },
+        "prefixSorted": {
+          "condition": [
+            "prefixSorted"
+          ],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 1,
+            "reference": [
+              [
+                -1,
+                0
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted",
+          "counterexample_lean_checked": true
+        },
+        "prefixOutranksTail": {
+          "condition": [
+            "prefixOutranksTail"
+          ],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 2,
+            "reference": [
+              [
+                -1,
+                0
+              ],
+              [
+                -1,
+                1
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixOutranksTail",
+          "counterexample_lean_checked": true
+        },
+        "dominates": {
+          "condition": [
+            "dominates"
+          ],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 2,
+            "reference": [
+              [
+                -1,
+                0
+              ],
+              [
+                -1,
+                1
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_dominates",
+          "counterexample_lean_checked": true
+        },
+        "sorted_and_prefixSorted": {
+          "condition": [
+            "sorted",
+            "prefixSorted"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted"
+        },
+        "sorted_and_prefixOutranksTail": {
+          "condition": [
+            "sorted",
+            "prefixOutranksTail"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixOutranksTail"
+        },
+        "sorted_and_dominates": {
+          "condition": [
+            "sorted",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_dominates"
+        },
+        "prefixSorted_and_prefixOutranksTail": {
+          "condition": [
+            "prefixSorted",
+            "prefixOutranksTail"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 3309,
+          "proof_plan": {
+            "facts": "B",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted_and_prefixOutranksTail"
+        },
+        "prefixSorted_and_dominates": {
+          "condition": [
+            "prefixSorted",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 3309,
+          "proof_plan": {
+            "facts": "D",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted_and_dominates"
+        },
+        "prefixOutranksTail_and_dominates": {
+          "condition": [
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "disproved",
+          "satisfying_small_inputs": 22,
+          "counterexample": {
+            "posts": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ],
+            "k": 2,
+            "reference": [
+              [
+                -1,
+                0
+              ],
+              [
+                -1,
+                1
+              ]
+            ],
+            "candidate": [
+              [
+                -1,
+                1
+              ],
+              [
+                -1,
+                0
+              ]
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixOutranksTail_and_dominates",
+          "counterexample_lean_checked": true
+        },
+        "sorted_and_prefixSorted_and_prefixOutranksTail": {
+          "condition": [
+            "sorted",
+            "prefixSorted",
+            "prefixOutranksTail"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail"
+        },
+        "sorted_and_prefixSorted_and_dominates": {
+          "condition": [
+            "sorted",
+            "prefixSorted",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted_and_dominates"
+        },
+        "sorted_and_prefixOutranksTail_and_dominates": {
+          "condition": [
+            "sorted",
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixOutranksTail_and_dominates"
+        },
+        "prefixSorted_and_prefixOutranksTail_and_dominates": {
+          "condition": [
+            "prefixSorted",
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 3309,
+          "proof_plan": {
+            "facts": "B",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_prefixSorted_and_prefixOutranksTail_and_dominates"
+        },
+        "sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates": {
+          "condition": [
+            "sorted",
+            "prefixSorted",
+            "prefixOutranksTail",
+            "dominates"
+          ],
+          "status": "proven_in_extracted_model",
+          "satisfying_small_inputs": 789,
+          "proof_plan": {
+            "facts": "A",
+            "steps": [
+              "separate-sort-over-append",
+              "take-complete-first-partition",
+              "erase-sort-of-sorted-prefix"
+            ]
+          },
+          "source_theorem": "TruthQuotient.source_sorted_and_prefixSorted_and_prefixOutranksTail_and_dominates"
+        }
+      },
+      "unconditional_equivalence": "disproved",
+      "coverage": {
+        "accepted": 60,
+        "total": 105,
+        "fraction": 0.5714285714285714
+      },
+      "runtime": {
+        "0": {
+          "cases": 21,
+          "median_ns_per_case": {
+            "reference": 135.1990476190476,
+            "raw_candidate": 67.26095238095238,
+            "guarded": 809.8009523809524
+          },
+          "guarded_speedup": 0.1669534312370706
+        },
+        "2": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 270.0,
+            "raw_candidate": 84.16,
+            "guarded": 1492.5
+          },
+          "guarded_speedup": 0.18090452261306533
+        },
+        "3": {
+          "cases": 1,
+          "median_ns_per_case": {
+            "reference": 323.34,
+            "raw_candidate": 65.0,
+            "guarded": 1356.68
+          },
+          "guarded_speedup": 0.23833181000678122
+        },
+        "4": {
+          "cases": 2,
+          "median_ns_per_case": {
+            "reference": 421.25,
+            "raw_candidate": 78.34,
+            "guarded": 2359.58
+          },
+          "guarded_speedup": 0.1785275345612355
+        },
+        "8": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 662.958,
+            "raw_candidate": 74.538,
+            "guarded": 3568.585
+          },
+          "guarded_speedup": 0.18577615497459077
+        },
+        "64": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 5329.834000000001,
+            "raw_candidate": 91.791,
+            "guarded": 20600.292999999998
+          },
+          "guarded_speedup": 0.2587261258856853
+        },
+        "512": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 58606.85714285714,
+            "raw_candidate": 156.8357142857143,
+            "guarded": 174680.35714285713
+          },
+          "guarded_speedup": 0.33550914425327893
+        },
+        "4096": {
+          "cases": 20,
+          "median_ns_per_case": {
+            "reference": 631691.55,
+            "raw_candidate": 412.6,
+            "guarded": 1402629.35
+          },
+          "guarded_speedup": 0.45036242112002006
+        }
+      },
+      "differential_checks": 14685,
+      "artifacts": {
+        "SourceRuntime.lean": "d030327e13e7b5989d3e7f92d7f50d078d1ce96ab5eef51fff79051b13b7abd8",
+        "measurements.json": "7952bfe1ca07ca1ecab007036d26da537634dde2e23b3a163fffca742e23e2e3",
+        "lean-check.log": "389a5ca42e1fab6cbea992bfe94aca3c52da371978aa838f3564169c6a7bab05",
+        "Proof.lean": "25b5f867ad5e365add2b962f92d8f6fcf711b86a560ae1f91afb14d37c843734",
+        "Model.lean": "ee85e29d829726ce2a898d21fdf2145735a98c59de0eba68d47664651ed72266",
+        "Guard.py": "8bc9f8df1f40c66712d9a99d858d14ea7e49083927a7e17722092108c01816e8",
+        "lean-execution.log": "4c2e6234105d53e8cb68fc9de9649f0e25114cc6e5fceee291613ceb1de61809"
+      },
+      "artifact_hashes": {
+        "07936c6b8953-top_posts/SourceRuntime.lean": "d030327e13e7b5989d3e7f92d7f50d078d1ce96ab5eef51fff79051b13b7abd8",
+        "07936c6b8953-top_posts/measurements.json": "7952bfe1ca07ca1ecab007036d26da537634dde2e23b3a163fffca742e23e2e3",
+        "07936c6b8953-top_posts/lean-check.log": "389a5ca42e1fab6cbea992bfe94aca3c52da371978aa838f3564169c6a7bab05",
+        "07936c6b8953-top_posts/Proof.lean": "25b5f867ad5e365add2b962f92d8f6fcf711b86a560ae1f91afb14d37c843734",
+        "07936c6b8953-top_posts/Model.lean": "ee85e29d829726ce2a898d21fdf2145735a98c59de0eba68d47664651ed72266",
+        "07936c6b8953-top_posts/Guard.py": "8bc9f8df1f40c66712d9a99d858d14ea7e49083927a7e17722092108c01816e8",
+        "07936c6b8953-top_posts/lean-execution.log": "4c2e6234105d53e8cb68fc9de9649f0e25114cc6e5fceee291613ceb1de61809",
+        "07936c6b8953-top_posts/sources/candidate/feed/posts.py": "f502beb6d4f35d792caac1da09e775b0410e7acca7d753478ad00dfa8f810570",
+        "07936c6b8953-top_posts/sources/baseline/feed/posts.py": "1f59c30052810114210fbcde9799e93008f9d9d9541141c7820fe485b763a242",
+        "07936c6b8953-top_posts/sources/baseline/feed/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "07936c6b8953-top_posts/sources/baseline/feed/ranking.py": "8f32f0e61b7a8874d5f8f330399a0fd520e58a1f05c20a5932df8f83d1c062f4"
+      }
+    }
+  ],
+  "toolkit_hashes": {
+    "python_subset.py": "f3e2deaba1dbc9dcfad99b8ec74dd266e12ac28cebb20edd7de89ba8388284d8",
+    "verify_change.py": "e3ae7c87c40f324b104f8b6cb8d810878eaff6c4c2a86be4cef6afaf48926c25",
+    "certify.py": "1f5f95433d6f697b802d3dbd7e76672021a11794a3a62d46b018aa8494c65ef8",
+    "merkle.py": "dabbc49cd05bf35b7bfaa99742661ba1126b141a97a18ed2b835736b854c3a14",
+    "lean/TopK.lean": "edf48f68f9cc30fafc24e43ceeac74783fa8a1d9552cbc56f4220d0122c9cdf2",
+    "lean/SourceRuntime.lean.inc": "55c737b4f33f4977d5d954bd6a3a16afbf04fa1a75b154531db006127909ee4a"
+  },
+  "workload_sha256": "672cfdb037f144e4d7f1b347e71749d435119135be4be709849f8d2a427bdb69",
+  "trust_assumptions": [
+    "The small Python AST reader/lowerer and Python builtin sort/slice correspondence are trusted, not proved in Lean",
+    "Inputs are plain lists of plain score/ID dictionaries or 2-tuples, with integer scores, unique nonnegative integer IDs, and nonnegative integer k",
+    "Results are compared as value sequences for two positional arguments; object identity, exceptions outside the domain, module initialization, external callers, and application intent are outside the theorem",
+    "Extracted functions execute in an isolated namespace with the captured ranking helper and the unmodified sorting builtin",
+    "Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot"
+  ],
+  "whole_application_verified": false,
+  "all_selected_functions_have_model_proofs": true,
+  "unguarded_replacement": "disproved",
+  "selection": {
+    "files": [
+      "feed/posts.py"
+    ],
+    "functions": "all paired top-level functions",
+    "unselected_impacted_files": []
+  },
+  "unmodeled_changed_paths": [],
+  "consistency": "Two matching observed snapshots, not an atomic filesystem snapshot",
+  "review_practices": {
+    "source": "https://www.greptile.com/blog/how-to-build-a-code-review-agent",
+    "applied": [
+      "Trace imported rank helpers beyond changed lines",
+      "Retain source-linked counterexamples",
+      "Execute validated source and guard/fallback",
+      "Record unknown coverage and proof boundaries"
+    ]
+  }
+}

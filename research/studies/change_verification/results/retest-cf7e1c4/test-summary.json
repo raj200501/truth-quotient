@@ -1,0 +1,42 @@
+{
+  "tested_commit": "cf7e1c4",
+  "test_suite": {
+    "command": "TQ_LEAN=\"$PWD/.venv/bin/lean\" python -m pytest -q -ra",
+    "passed": 49,
+    "skipped": 0,
+    "failed": 0,
+    "seconds": 12.67
+  },
+  "demo_command": "python research/studies/change_verification/run_demo.py --output data/cache/verify-change/retest-cf7e1c4 --lean \"$PWD/.venv/bin/lean\"",
+  "functions": [
+    {
+      "name": "shortlist",
+      "status": "conditional_in_extracted_model",
+      "coverage": {
+        "accepted": 72,
+        "total": 105,
+        "fraction": 0.6857142857142857
+      },
+      "proof_status": "checked",
+      "source_ir_inputs": 14685,
+      "validated_wrapper_slowdown_at_n_4096": 2.2942124909266277
+    },
+    {
+      "name": "top_posts",
+      "status": "conditional_in_extracted_model",
+      "coverage": {
+        "accepted": 60,
+        "total": 105,
+        "fraction": 0.5714285714285714
+      },
+      "proof_status": "checked",
+      "source_ir_inputs": 14685,
+      "validated_wrapper_slowdown_at_n_4096": 2.2231686529841004
+    }
+  ],
+  "additional_checks_passed": 16,
+  "additional_checks_total": 16,
+  "randomized_guard_fallback_cases": 1000,
+  "tracked_files_changed": false,
+  "scope": "Reproduction and additional behavioral checks; Lean theorems concern extracted models and the Python translator remains trusted."
+}
