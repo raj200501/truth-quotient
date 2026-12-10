@@ -213,6 +213,7 @@ def label_prs(prs: list[dict], commits: list[dict] | None = None, statuses: list
         rm = bool(red_main)
         out.append({
             "key": key, "merged_at": iso(m_at), "author": author, "agent": p.get("agent"),
+            "main_commits_seen": bool(commits),
             "label_complete": None if as_of_ts is None else bool(as_of_ts >= m_at + W),
             "revert_30d": rev, "fixforward_30d": ff, "red_main": red_main,
             "fail": rev or ff or rm,
@@ -230,15 +231,26 @@ LABEL_UNITS = {
     "audit_fail": "audit units: the human auditor recorded a defect on the audited PR",
 }
 _NO_RED = {
-    "fail": "label units: 30-day revert or fix-forward after merge (metadata label, any author; red main not computed: "
-            "no CI statuses supplied)",
-    "fail_other": "label units: 30-day revert or fix-forward, excluding evidence by the PR's own author (red main not "
-                  "computed: no CI statuses supplied)",
-    "fail_third": "label units: 30-day revert or fix-forward, by a third party, not the author or an agent (red main "
-                  "not computed: no CI statuses supplied)",
+    "fail": "label units: 30-day revert or fix-forward after merge (metadata label, any author",
+    "fail_other": "label units: 30-day revert or fix-forward, excluding evidence by the PR's own author (",
+    "fail_third": "label units: 30-day revert or fix-forward, by a third party, not the author or an agent (",
 }
+_NOTE_RED = "red main not computed: no CI statuses supplied"
+_NOTE_COMMITS = "no main-branch commits supplied: reverts and fixes pushed straight to main not seen"
 
 
-def label_units(red_main_computed: bool) -> dict:
-    """Units text for each outcome; the metadata label's text names red main only when CI statuses were supplied."""
-    return dict(LABEL_UNITS) if red_main_computed else dict(LABEL_UNITS, **_NO_RED)
+def label_units(red_main_computed: bool, main_commits_seen: bool = True) -> dict:
+    """Units text for each outcome. The metadata label's text names red main only when CI statuses gave a state for
+    at least one merge commit, and says so when no main-branch commits were supplied."""
+    out = dict(LABEL_UNITS)
+    for k in ("fail", "fail_other", "fail_third"):
+        notes = ([] if red_main_computed else [_NOTE_RED]) + ([] if main_commits_seen else [_NOTE_COMMITS])
+        if not notes:
+            continue
+        if red_main_computed:
+            base = LABEL_UNITS[k]
+            out[k] = (base[:-1] + "; " if base.endswith(")") else base + " (") + "; ".join(notes) + ")"
+        else:
+            base = _NO_RED[k]
+            out[k] = base + ("; " if base.endswith("author") else "") + "; ".join(notes) + ")"
+    return out

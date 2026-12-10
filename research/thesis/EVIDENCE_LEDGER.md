@@ -672,9 +672,8 @@ Stale wording still in repository documents (found while building this ledger; n
 
 ## 5. Pending
 
-No number from these studies is reported here. RESULTS.md already carries an E14 section, and one of E14's two
-independent checks (`audits/E14_verify_a.md`) exists; `research/thesis/ECONOMICS.md` exists. None of them is read into
-this ledger until every check named in its pre-registration is complete.
+No number from these studies is reported here. `research/thesis/ECONOMICS.md` exists and has no independent check; the
+only figure from it in this ledger is the $29 net value of a skipped review that E14's X6 takes as an input (L-E14-6).
 
 Resolved since 2026-12-09: E8 (section 2.10; H1 met, H2 and H3 not met, so its pre-declared reading is "H2 fails") and
 E9 (section 2.11; H1 and H3 met as registered, H3 on lanes of unequal size; H2, H4 and H5 not met). E10 (section 2.12)
@@ -682,37 +681,12 @@ was designed after E8 and checked on 2026-12-10. Resolved later on 2026-12-10: t
 L-E6b-19; the selected design stayed within budget in S1–S3 without lock-out, but in a world easier than the data; S1
 did not break it; E6's lock-out is structural), E7 (section 2.13; H1 and H2 fail, H3 passes by the letter only), E7b
 (section 2.14; the environment reading holds on the point estimate, the 2.2x stands), E11 (section 2.15; H1 fails),
-E12 (section 2.16; H1 fails: drift is local) and E13 (section 2.17; H1–H4 met by their rules).
+E12 (section 2.16; H1 fails: drift is local) and E13 (section 2.17; H1–H4 met by their rules). Resolved in the third
+update: E14 (section 2.18, both parts checked; X1 drops "certified" for approver lanes; X2 fires in any-defect units
+only; X5 sells only "expected ≤ B" and no live design meets its success rule; K6 does not fire; X8 leaves E11's null
+standing).
 
-### 5.1 E14: the red team's checks on the pitch (`E14_PREREG.md`)
-- **What it tests.** Six checks, all exploratory, on E10's data and units (test Jan–Mar 2026 primary):
-  - X1: whether a holdout can certify a realistic AI-approval lane. Stand-in lanes of 20%, 40% and 60% of each focal
-    organisation's PRs, ranked by AI silence, size, file kind or at random; their escapes per 1,000, and the holdout
-    share needed to certify them at B = 2.5, 5, 10 and 25.
-  - X2: escapes in recall-corrected units (label escapes × precision ÷ recall, from the 400-PR blind sample), and E10's
-    lane re-run at the label budget that holds a true budget of 2.5.
-  - X5: a bound a live system can compute: walk-forward exceedance of E10's bound; daily concurrent accounting with an
-    anytime-valid confidence sequence; a CUSUM alarm; E12's faster local guard as the comparator.
-  - X6: break-even cost per escape for each focal organisation ($29 net value of a skipped review, from
-    `ECONOMICS.md`), at B = 2.5, 5 and 10.
-  - X8: E11's S1, S2 and S6 under one joint bound, with a random-split placebo that must lose about 0%.
-  - X9: market counts: organisations with two or more AI review products on 50 or more PRs each; low-risk PR groups of
-    800 or more in one organisation.
-- **Status.** Running and unverified. `audits/E14_verify_b.md` does not exist yet. No E14 number is read here.
-- **Outcomes and what they would change (as pre-declared).**
-  - X1: fewer than 8 of 32 organisations able to certify a 20% lane at B = 5 with a holdout of 10% or less means
-    "certified" is dropped for approver lanes, in favour of estimates with intervals; 16 or more keeps certification as
-    a tier.
-  - X2: corrected pooled escapes above 2.5 delete "within budget" everywhere, restated with its unit.
-  - X5: exceedance over 10% of organisation-periods means selling only "expected ≤ B"; if no design brings the two
-    drifting organisations within budget in expectation, the plan falls back to shadow mode and approver ratings.
-  - X6: a median break-even under $870 means the strict lane loses money for the median buyer; over $1,500, it
-    survives as an option.
-  - X8: +25% coverage over S0 in both periods reopens stratification; otherwise E11's null stands (L-E11-2).
-  - X9: under 5 of 32 organisations with two AI review products drops "cross-vendor" from the wedge; under 5 low-risk
-    groups means no certifiable low-risk lane a buyer could sign today.
-
-### 5.2 D9: can a blind AI judge pick the better agent? (`D_deployed_agents/D9_PREREGISTRATION.md`)
+### 5.1 D9: can a blind AI judge pick the better agent? (`D_deployed_agents/D9_PREREGISTRATION.md`)
 - **What it tests.** E13 left AI-graded bake-offs untested (section 4, gap 50). D9 reviews one run per system per task
   for 14 report-writing systems on 110 python-cohort tasks (1,540 cases) with the D5 PR-view prompt, blind to system and
   outcome. Each system is graded by the judge's mean `p_resolved` and, on the same runs, by hidden tests, receipts and
@@ -733,6 +707,19 @@ E12 (section 2.16; H1 fails: drift is local) and E13 (section 2.17; H1–H4 met 
   - H2 fails: the judge ranked no better than receipts.
   - Its reviewer is one frontier model family, and several systems are built on it; benchmark tasks have hidden tests
     that buyers' tasks usually lack.
+
+### 5.2 E15: do comment-based failure labels track post-merge reverts and fix-forwards? (`E15_PREREG.md`)
+- **What it tests.** The red team's X3. E10's budget is in comment units, and against 400 blind-annotated PRs the
+  comment label has precision 0.59 and recall 0.31 (L-E14-4); 66 of the 150 annotated defects were failing tests or CI,
+  which CI may still catch. E15 compares comment failures with reverts and fix-forwards within 30 days of merge. Only
+  follow-ups made by later agent PRs are visible in AIDev, so every outcome rate is a lower bound. It also asks for E10
+  without CI-only reports, and for outcome base rates for an intention-to-treat power calculation.
+- **Status.** Pre-registered and revised after a statistical review; not run. No E15 code or number exists.
+- **Outcomes and what they would change (as pre-declared).**
+  - Under 30% overlap, or E10's coverage moving by more than 30% when the label changes: the budget's unit switches to
+    post-merge outcomes.
+  - 50% or more overlap: comments stay as a proxy.
+  - Either way, gap 1 (no revert-level outcome) would be narrowed only for follow-ups that agents made.
 
 ### 5.3 Economics (`research/thesis/ECONOMICS.md`)
 - **What it covers.** The cost and pricing case for two products: the certified-autonomy controller (P1) and an
