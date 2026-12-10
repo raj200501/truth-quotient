@@ -91,7 +91,7 @@ Below that, this is a Harmonic feature.
 
 **$1B outcome: none here.**
 - The category's $1B companies already exist: Axiom ($1.6B) and Harmonic ($1.45B).
-- Their investors are taken: Ribbit led Harmonic's Series C (the founders' synthesis lists Ribbit as a possible lead), Menlo led Axiom's Series A, and Khosla led Theorem's seed.
+- The category's leaders are already funded: Harmonic (Series C), Axiom (Series A) and Theorem (seed).
 - Best case is an acqui-hire by Theorem, &Truth or an RL-environment vendor.
 
 ```json

@@ -22,7 +22,7 @@
 - **Novelty 2.** Example-driven precondition search is [Alive-Infer](https://arxiv.org/abs/1611.05980) (2016–17). [Theorem](https://venturebeat.com/security/theorem-wants-to-stop-ai-written-bugs-before-they-ship-and-just-raised-usd6m) already sells equivalence-checked AI rewrites.
 - **Evidence 3.** The narrow technical claims are verified (above). There is zero commercial evidence, coverage is designed in, and the speed gain depends on the baseline.
 - **Founder fit 4.** Real Lean skill and honest scoping. But this is formal methods at $0 against &Truth's Barrett, Sergey and Ullrich, and it ignores the founders' unique outcome data.
-- **Fundability 2.** The demo is top-k, beside 2026 rounds of $6M–$200M. Khosla, Menlo and Ribbit already back rivals, which fails the "not in our portfolio" brief.
+- **Fundability 2.** The demo is top-k, beside 2026 rounds of $6M–$200M for already-funded rivals.
 
 ## 3. Fatal flaws
 1. **Nothing a customer owns can go in.**

@@ -4,37 +4,46 @@
 verifiable random holdout.**
 
 Companies now let AI approve agent-written pull requests (PRs) with no human review: at least six have published
-shares of 19% to over 60% of their PRs or merges (one post now offline). Mainprise measures how many of those
-AI-approved changes turn out to fail. It picks a random share of them, by a draw anyone with the PR list can re-check
-once the seed is revealed, has the buyer's own engineers audit them, and reports escaped failures per 1,000
-AI-approved PRs with an interval. It sells no approver or agent and never says a lane meets a budget. In searches of
-9–10 Dec 2026 we found no approver vendor that publishes such a rate for its own approvals (some lane owners publish
-revert rates) and no product that runs such a holdout independently of the lane owner (landscape [note 15][n15] §1,
-§4, §5; searches cannot prove absence). A second product, outcome-graded trials of agent products for whoever owns
-agent spend, would reuse the randomizer; it is unsized and has not run at any buyer.
+shares of 19% to over 60% of their PRs or merges (one post now offline). At the typical company the lane is still
+tiny: at the median Jellyfish customer, AI was the only reviewer on 0.9% of merged PRs (12.8% at its "leading" ones;
+data through November 2026; [ECONOMICS](research/thesis/ECONOMICS.md) §1). Mainprise measures how many AI-approved
+changes turn out to fail. It picks a random share of them, by a draw anyone with the PR list can re-check once the
+seed is revealed, has the buyer's own engineers audit them, and reports escaped failures per 1,000 AI-approved PRs
+with an interval. It sells no approver or agent and never says a lane meets a budget (a ceiling on escaped failures
+per 1,000 PRs, as an SRE team budgets errors). In searches of 9–10 Dec 2026 we found no approver vendor that
+publishes such a rate for its own approvals (some lane owners publish revert rates) and no product that runs such a
+holdout independently of the lane owner (landscape [note 15][n15] §1, §4, §5; searches cannot prove absence). A
+second product, outcome-graded trials of agent products for whoever owns agent spend, would reuse the randomizer; it
+is unsized and has not run at any buyer, and by our own arithmetic $100M of annual revenue needs it
+([pitch memo](research/thesis/PITCH_MEMO.md)).
 
 **At a glance.**
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
-- **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter
-  (assumptions; [pitch memo](research/thesis/PITCH_MEMO.md)).
+- **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
+  buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
+  [pitch memo](research/thesis/PITCH_MEMO.md)).
 - **Status:** research prototype on public data, with $0 of compute or API spend. No customer pilots and no revenue.
-- **Ask:** introductions to such teams and to SOC 2 audit firms; two or three paid shadow pilots; a seed conversation
-  after our 8 Mar 2027 decision memo, only if none of the kill criteria still open has fired (K9 already has, which is
-  why we sell estimates, not certificates; [FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
+- **Ask:** introductions to such teams and to SOC 2 audit firms; three paid shadow pilots (fewer than three signed by
+  23 Feb 2027 fires kill criterion K1); a seed conversation after our 8 Mar 2027 decision memo, only if no kill
+  criterion still open has fired ([FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
+- **Already fired:** K9: none of 32 public organisations could show, with a holdout of 10% or less, that a 20%
+  stand-in approver lane stays under 5 escapes per 1,000 agent PRs in label units, so we sell estimates, not
+  certificates. K8's network test (E12): pooling organisations gave no earlier drift warning, so we make no network
+  claims.
 - **Team:** two technical founders, GitHub raj200501 and anirudhs1010; backgrounds on request.
 - **Name:** the repository keeps the project's first working name, Truth Quotient (`truth-quotient`, package `tq`).
 
 ## What we found
 
 Numbers come from [`research/RESULTS.md`](research/RESULTS.md), which wins wherever documents differ. The program ran
-on 9–10 Dec 2026, with AI coding agents doing most of the analysis and writing; each "independent check" is a
+on 9–10 Dec 2026 (UTC), with AI coding agents doing most of the analysis and writing; each "independent check" is a
 re-implementation or audit by a separate AI agent in this program, not an outside party
 ([Status and limits](#status-and-limits)). Study D is one public benchmark, SWE-rebench (52 coding-agent
 configurations, 221 fresh 2026 tasks with hidden tests); Study E is 361k public agent PRs (AIDev), where a "failure" is
 one a human reported in review. Lane results count escapes per 1,000 of an organisation's agent PRs; Mainprise reports
-per 1,000 lane PRs, a larger number for the same lane (for a 20% lane, 5 per 1,000 agent PRs is about 25–28 per 1,000
-lane PRs). *Computed once*: not re-checked. *Pre-registered, exploratory*: registered before analysis, on data already
-used. *Receipts*: the agent's own test runs. *Deployment*: one agent product in one repository.
+per 1,000 lane PRs, a larger number for the same lane (for a 20% lane, 5 per 1,000 agent PRs in label units is about
+25–28 per 1,000 lane PRs). *Computed once*: not re-checked. *Pre-registered, exploratory*: registered before analysis, on data already
+used. *Receipts* (Studies D and E): the agent's own test runs. *Deployment*: one agent product in one repository.
 
 - **A coding agent's "done" carried no signal on benchmark tasks.** A confident "done" predicted hidden tests at chance
   (within-task AUC 0.50 across 52 systems), and runs that said done, claimed tests pass and had green tests still failed
@@ -56,16 +65,17 @@ used. *Receipts*: the agent's own test runs. *Deployment*: one agent product in 
   deployment record hold 2.11x [1.88, 2.34] the human-reported failures of a random 20% across organisations, 1.33x
   inside one organisation [1.21, 1.42] and 1.10x inside one repository [1.01, 1.19] ([E7b][e7b]).
 - **A randomized lane can be measured from its control group** (exploratory replay of one public quarter): a random
-  fast lane sized by each organisation's still-reviewed PRs opened (admitted PRs) in all 32 organisations with 500+
+  fast lane, sized by each organisation's still-reviewed PRs, opened (admitted PRs) in all 32 organisations with 500+
   agent PRs in the quarter, at 1.70 escapes per 1,000 agent PRs in label units (5–95% over draws 1.41–2.04). If the
-  label's annotated precision and recall apply, that is about 2.3 in defect units counting bugs and failing tests,
-  under the 2.5 budget, or 3.3 counting any reported defect, over it ([E14][e14] X2). Against a label-unit budget of
-  2.5 the lane stayed within in expectation in 30 of 32; in realized escapes, 6 of 32 went over in the median draw (11
-  on seed 1), about what Poisson noise predicts ([E10][e10]). In a live-accounting version of the lane, escapes
-  estimated from the reviewed PRs matched realized escapes pooled over 32 organisations (49.3 vs 49.7, label units;
-  [E14 part B][e14b]). Randomization makes that estimate unbiased by design, so the match checks the implementation;
-  per organisation, realized escapes exceeded the controller's own end-of-period bound in about 11% of
-  organisation-draws, so only expected escapes can be promised.
+  label's annotated precision and recall apply, that is about 2.3 per 1,000 agent PRs in defect units counting bugs
+  and failing tests, or 3.3 counting any reported defect: under and over a budget of 2.5 set in those units
+  ([E14][e14] X2). Against a budget of 2.5 in label units the lane stayed within in expectation in 30 of 32; in
+  realized escapes, 6 of 32 went over in the median draw (11 on seed 1), about what Poisson noise predicts
+  ([E10][e10]). In a live-accounting version of the lane, escapes estimated from the reviewed PRs matched realized
+  escapes pooled over 32 organisations (49.3 vs 49.7, label units; [E14 part B][e14b]). Randomization makes that
+  estimate unbiased by design, so the match checks the implementation; per organisation, realized escapes exceeded the
+  controller's own end-of-period bound in about 11% of organisation-draws, so realized escapes cannot be promised for
+  any one organisation.
 - **What did not work** (exploratory unless marked): no organisation could show, with a holdout of 10% or less, that a
   stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32;
   [E14][e14]); pooling other organisations' data gave no earlier drift warning (pre-registered, exploratory;
@@ -90,10 +100,11 @@ wording in user-supplied text. Reports pool human approvers; the ledger file, wh
 still lists approvals per account, human logins included, until a planned change pools them
 ([NEXT_EXPERIMENTS](research/thesis/NEXT_EXPERIMENTS.md) §2.6).
 
-The demo is a replay on public data: the microsoft organisation in AIDev, Oct–Dec 2025, with a 10% simulated holdout
-and fixed public demo seeds. Of 1,368 lane PRs, 131 were designated; a stand-in audit label found 9 escapes, 68.7 per
-1,000 lane PRs in audit units (95% interval 31.9 to 126.4). 85.7% of those PRs had a human approval, so this is not an approver's
-escape rate. No organisation has run Mainprise. Its 36 tests pass.
+The demo is a replay on public data: the merged agent PRs of the microsoft organisation in AIDev, Oct–Dec 2025,
+treated as if an AI-approval lane had admitted them, with a 10% simulated holdout and fixed public demo seeds. Of 1,368
+lane PRs, 131 were designated; a stand-in audit label found 9 escapes, 68.7 per 1,000 lane PRs in audit units (95%
+interval 31.9 to 126.4). 85.7% of those 1,368 PRs had a human approval, and Copilot's reviewer approved none of the
+679 it reviewed, so this is not an approver's escape rate. No organisation has run Mainprise. Its 36 tests pass.
 
 Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 [`mainprise/examples/running_fix_example.md`](mainprise/examples/running_fix_example.md).
@@ -116,11 +127,11 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | A frontier AI reviewer reading the work (blind to outcome, not to harness) | AUC 0.71 (PR view; 0.65 within one harness-text status, 0.52 to 0.77) to 0.74 (with the trace); it passes about 3 in 10 failed completions. Pre-registered: it rates a stronger agent's failure 7 points more likely to pass (p < 0.001); a post hoc, exploratory check found visible harness text does not explain this, but the fooled-rate result (40% vs 29%) is fragile to it. | [D5][d5], [D8][d8] |
 | A frontier AI judge ranking whole systems (blind to system, model and outcome, not to harness class) | Pre-registered H1 failed: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests, and the test could not separate the two (10.1-point excess, 95% CI −3.0 to +21.1 points); it did not show them equal. It beat the agents' receipts (48.9% vs 23.5% wrong; +25.4 points, 95% CI +4.0 to +40.9), but resampling systems gives −4.2 to +46.2 points, so that depends on the 14 systems. | [D9][d9] |
 | An AI reviewer's silence in production | Among PRs an AI reviewed before any human spoke, those it was silent on drew failure reports at 6.40% vs 6.89% (−0.49 points [−0.84, −0.12]), a smaller gain than picking the smallest PRs (observational). The data predate the approval features shipped in late 2026; silence is not an approval. | [E9][e9] |
-| Receipts binding approved checks to the artifact | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) (co-founder's note, under the old working name) |
+| Signed receipts binding approved checks to the artifact | Prototype on 16 authored fixtures: receipts approved none of the 8 failing artifacts that naive exit-code acceptance approved, and left 2 unknown. Not measured on agent work and not in RESULTS.md. | [`rare_event_assurance`](research/studies/rare_event_assurance/README.md) (co-founder's note, under the old working name) |
 | The deployment's own outcome record | It predicted human-reported failures at AUC 0.72 (0.77 for merge), against 0.50–0.54 for the agent product's record elsewhere. Routing review by it finds 2.11x [1.88, 2.34] random across organisations, 1.33x [1.21, 1.42] inside one and 1.10x [1.01, 1.19] inside one repository (pre-registered): mostly it picks where to look. | [E2][e2], [E7b][e7b] |
 | A fast lane set by that record | Offline, the best-recorded 20% of PRs failed 4.2% vs 9.9%, mostly by picking low-failure repositories. Replayed as if live, a lane left alone drifted past its target (3.4% vs 2.5%), a controller re-checking the lane's failure rate against 10% random audits every two weeks locked itself out, and an error budget with probation held 1.65 escapes per 1,000 PRs in label units against 2.5 in one replayed quarter (exploratory). | [E5][e5], [E6][e6], [E6b][e6b] |
-| That lane inside one organisation, the buyer's unit | Run on one organisation's PRs, E6b's controller almost never opened; run on the network it broke the budget in most organisations where it took 5% or more of PRs. A random lane sized by the organisation's still-reviewed PRs opened in all 32 organisations with 500+ agent PRs in the quarter (6.35% of PRs pooled, 3.5% at the median) at 1.70 escapes per 1,000 PRs in label units; expected escapes stayed under the budget of 2.5 per 1,000 PRs, in label units, in 30 of 32 (exploratory). | [E8][e8], [E10][e10] |
-| Signals, networks and live bounds on that lane | Steering the lane with signals known before review lowered coverage in every case (exploratory), and a network of organisations did not see drift first (pre-registered, exploratory). A live always-valid bound bought no coverage beyond a smaller lane: only expected escapes can be promised, not realized escapes per organisation (exploratory). | [E11][e11], [E12][e12], [E14 part B][e14b] |
+| That lane inside one organisation, the buyer's unit | Run on one organisation's PRs, E6b's controller almost never opened; run on the network it broke the budget in most organisations where it took 5% or more of PRs. A random lane, sized by the organisation's still-reviewed PRs, opened in all 32 organisations with 500+ agent PRs in the quarter (6.35% of PRs pooled, 3.5% at the median) at 1.70 escapes per 1,000 PRs in label units; expected escapes stayed under the budget of 2.5 per 1,000 PRs, in label units, in 30 of 32 (exploratory). | [E8][e8], [E10][e10] |
+| Signals, networks and live bounds on that lane | Steering the lane with signals known before review lowered coverage in every case (exploratory), and a network of organisations did not see drift first (pre-registered, exploratory). A live always-valid bound bought no coverage beyond a smaller lane, and realized escapes cannot be promised for any one organisation (exploratory). | [E11][e11], [E12][e12], [E14 part B][e14b] |
 | Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
 | A machine-checked proof (narrow transformations) | Not measured on agent work. Lean checks conditional equivalence and an operation-count minimum for a restricted Python sort/take subset, on hand-written models and an owned Git fixture. | [Lean guide](docs/LEAN_VERIFICATION.md) |
 
@@ -171,22 +182,23 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   re-implementation or audit by a different AI agent in this program, working from the code and data. D1 and the D5
   trace view were computed once. Each claim's status is in [`EVIDENCE_LEDGER.md`](research/thesis/EVIDENCE_LEDGER.md).
   The answer keys for D5, D8 and D9 and the reviewers' raw outputs are kept outside this repository, and the reviewer
-  model family is not named. D9's per-run scores are committed (`results/judge_ranking.json`); D5's and D8's results
+  model family is not named. D9's per-run scores are committed
+  (`research/studies/D_deployed_agents/results/judge_ranking.json`); D5's and D8's results
   cannot be recomputed from the repository alone.
 - **Pre-registered:** D8, D9, E7, E7b and E9; E12 and E13 were pre-registered on data used before, so RESULTS.md also
   marks them exploratory. **Exploratory:** the lane replays (E6b, E8, E10, E11, E14), registered before code but run
   on data already used, and the post hoc harness-text check
   ([audit](research/studies/D_deployed_agents/audits/harness_cue_verify.md)). Registrations are dated by this
   repository's git history, not a public registry; each was committed before its study's first results. The program
-  ran on 9–10 Dec 2026, so registrations precede their first results by minutes to hours.
+  ran on 9–10 Dec 2026 (UTC), so registrations precede their first results by minutes to hours.
 - **Pending.** [E15][e15], whether comment-based failure labels track post-merge reverts and fix-forwards, is
   pre-registered and has not been run. Until it runs, every budget is in comment-label units. Against blind annotation
   of 400 PRs by one AI annotator, without human adjudication, that label has precision 0.59 (0.52–0.67) and recall 0.31
   (0.24–0.40) ([E14][e14] X2). No label in this program has a human reference yet.
 - **Replay, public data.** Lane results replay one public quarter, reused across many designs. Private repositories are
-  absent. In public data only GitHub itself reaches the 5,000 agent PRs a quarter that define the buyer; the 32
-  organisations in the lane replays had 500 or more. Study D is benchmark tasks, not a buyer's production. The
-  approver lanes are stand-ins, not real approvers.
+  absent. In the public AIDev data for Jan–Mar 2026 only one owner, GitHub itself, reached the 5,000 agent PRs a
+  quarter that define the buyer; the 32 organisations in the lane replays had 500 or more. Study D is benchmark
+  tasks, not a buyer's production. The approver lanes are stand-ins, not real approvers.
 - **No customer pilots, no revenue.** No organisation has run the prototype.
 - **The paper draft predates the corrections.** [`research/paper/`](research/paper/) was written on 9 Dec 2026, before
   E6b–E15, D9 and the E4 and E7b corrections. RESULTS.md governs.

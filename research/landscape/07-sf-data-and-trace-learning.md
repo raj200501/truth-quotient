@@ -239,7 +239,7 @@ An independent essay states the same point directly: the asset "is the largest p
 - **Capturing agents' self-reports.** Raindrop Self Diagnostics ([Raindrop](https://www.raindrop.ai/blog/agent-self-diagnostics)).
 - **Auditing graders and reward hacking in traces.** HUD QA Agents ([HUD](https://hud.ai)); Bespoke's Argus ([Bespoke](https://www.bespokelabs.ai/)); Transluce Docent ([Transluce](https://transluce.org/docent)).
 - **Verifier design and reward-hack stress tests on production-derived tasks.** SF Data's own job description ([RL Environments post](https://jobs.ashbyhq.com/sfdata/ab5cb60f-b083-4e38-9ce1-8c5fc153771b)).
-- **Capital.** Lightspeed backs both Judgment and Raindrop ([Judgment](https://www.judgmentlabs.ai/blogs/announcing-32m-led-by-lightspeed), [Raindrop](https://www.raindrop.ai/blog/seed-round)). Pitched as "monitoring," TQ would be a third bet in a category those funds already hold.
+- **Capital.** Lightspeed backs both Judgment and Raindrop ([Judgment](https://www.judgmentlabs.ai/blogs/announcing-32m-led-by-lightspeed), [Raindrop](https://www.raindrop.ai/blog/seed-round)).
 
 **What I could not find on any of these vendors' public pages** (absence on public pages, not proof of absence):
 1. A **normed, cross-deployment score**, e.g., "TQ 100 = median deployment," with percentiles and difficulty adjustment. Vendors expose per-customer issues, judges, and dashboards.

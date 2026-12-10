@@ -272,7 +272,7 @@ Arize's last independent round was a $70M Series C on 2025-02-20 ([TechCrunch](h
 | **Dragoneer, Bessemer, GIC, Index** | ClickHouse (Langfuse) |
 | Exited | Scale VP (Galileo → Cisco), Adams Street (Arize → Dynatrace) |
 
-**Implication (my analysis):** a model-level honesty leaderboard already exists in Arena, whose investors include Lightspeed, a16z, Felicis, Khosla, Kleiner and Salesforce Ventures. An insurance-linked attestation product for deployed agents would overlap less with Arena, but AIUC's investors (Ribbit, NFDG) would see it as adjacent.
+**Implication (my analysis):** a model-level honesty leaderboard already exists in Arena, whose investors include Lightspeed, a16z, Felicis, Khosla, Kleiner and Salesforce Ventures. An insurance-linked attestation product for deployed agents would overlap less with Arena and more with AIUC.
 
 ---
 

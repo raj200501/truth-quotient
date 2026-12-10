@@ -210,14 +210,15 @@ needs a loop and is untested at that scale.
 holdout and verifier; a 30-day revert, fix-forward and red-main label from PR metadata; exact and anytime-valid
 intervals; the approval ledger; and the Running Fix. It makes read-only GitHub calls, keeps no code or comment text,
 refuses any word starting "certif" and prints no rate without units. Its 36 tests pass. The demo replays public data
-(microsoft organisation, AIDev Oct–Dec 2025, 10% simulated holdout): 131 of 1,368 lane PRs designated, 9 escapes on a
-stand-in audit label, 68.7 per 1,000 lane PRs in audit units (95% interval 31.9–126.4). 85.7% of those PRs had a human approval, so
-this is not an approver's escape rate. No organisation has run it.
+(the microsoft organisation's merged agent PRs, AIDev Oct–Dec 2025, treated as if an AI-approval lane had admitted
+them; 10% simulated holdout): 131 of 1,368 lane PRs designated, 9 escapes on a stand-in audit label, 68.7 per 1,000
+lane PRs in audit units (95% interval 31.9–126.4). 85.7% of those PRs had a human approval, and Copilot's reviewer
+approved none of the 679 it reviewed, so this is not an approver's escape rate. No organisation has run it.
 
 **B, the venture story: neutral randomized outcome trials for agent spend.** The same randomizer assigns work between
 agent products, models or effort settings, graded by outcomes such as cost per merged PR with no revert or follow-up
-fix. The budget would be agent spend. The only figure, about $1–1.5M a year, is a guess by a role-played buyer in our
-internal red team ([`vp_eng_buyer.md`](redteam/vp_eng_buyer.md)), not a real buyer's number; it is the buyer's spend,
+fix. The budget would be agent spend. The only figure for one buyer's agent spend, about $1–1.5M a year, is a guess by a
+role-played buyer in our internal red team ([`vp_eng_buyer.md`](redteam/vp_eng_buyer.md)), not a real buyer's number; it is the buyer's spend,
 not Mainprise revenue. Wedge B has no price beyond a candidate assumption ($15k for an advisory trial, $40–60k a year
 for continuous trials; [`candidates/T5_wildcard.md`](candidates/T5_wildcard.md) §10) and no market model (§8).
 - On benchmark tasks with hidden tests, ranking agents by their own receipts was wrong about half the time, and by
@@ -414,6 +415,7 @@ Compute and data stay at $0.
 - Introductions to engineering leaders who run an AI approver on 5,000+ agent PRs a quarter, and to whoever owns agent
   spend there: 20 conversations by 18 Jan 2027.
 - Introductions to SOC 2 audit firms: five answers by 12 Feb 2027.
-- Two or three paid 60-day shadow pilots at $10–15k.
+- Three paid 60-day shadow pilots at $10–15k (K1 fires if fewer than three sign by 23 Feb 2027).
 - A seed conversation after the 8 Mar 2027 decision memo, sized to run a quarter of live measurement at three or more
-  pilots, only if none of the kill criteria still open in §9 has fired (K9 already has). No amount before pilot data.
+  pilots, only if none of the kill criteria still open in §9 has fired. K9 has fired, so we sell estimates, not
+certificates; K8's network test (E12) has fired, so we make no network claims. No amount before pilot data.

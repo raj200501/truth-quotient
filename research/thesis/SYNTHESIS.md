@@ -10,7 +10,8 @@ Study E audits (including `E11_verify.md`, which appeared during writing), `ECON
 landscape notes 12, 14 and 15; revised the same day after the red team. All replay results are exploratory.
 "Failure" means a human reported one in review; no post-merge defect has been measured (ledger §4 item 1; E15 would
 be the first check). Economic figures are unchecked `ECONOMICS.md` assumptions (ledger §5.4). Two free web searches
-checked competitors. No money spent. There are no customer pilots and no revenue.*
+checked competitors. No money spent. There are no customer pilots and no revenue. The red-team seats and judging
+memos cited here are internal role-play by AI agents in this program, not interviews with buyers or investors.*
 
 **Judges' decision: T1 merged with T2's independence features.** T1 (judged under the name "certified autonomy", a
 word now retired: L-E14-2, L-E14-11) is the only thesis whose core claim sits inside an audit's may-claim list
@@ -312,7 +313,7 @@ Items 1 to 3 are a one-to-two-quarter lead and a diligence signal. Only item 4 c
   wedge B's expansion into agent spend, a larger budget (about $1–1.5M a year, a role-played red-team buyer's
   guess, not data). E13 gated that case and passed by its registered rules (L-E13-1), narrowly and mostly on merge rate. A
   venture case above a $20–60M outcome rests on wedge B. Otherwise the likely outcome is a $20–60M acquisition (GP
-  memo §6).
+  judging memo §6; role-play, not an investor's view).
 
 ## 9. Brand
 

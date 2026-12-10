@@ -4,7 +4,9 @@
 research carries its source: a section of [`research/RESULTS.md`](../RESULTS.md) or an ID in
 [`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md) (such as L-E14-2). RESULTS.md and the audits it cites govern. Numbers
 marked "plan arithmetic" were computed for this plan with exact binomial (Clopper–Pearson) intervals or the
-two-proportion normal formula; anyone can recompute them. There are no customer pilots and no revenue.*
+two-proportion normal formula; anyone can recompute them. There are no customer pilots and no revenue. Red-team
+"seats" and judging memos cited here are internal role-play by AI agents in this program, not interviews with buyers
+or investors.*
 
 The thesis is in [`FINAL_THESIS.md`](FINAL_THESIS.md). In short: wedge A measures the AI-approval lane a buyer already
 runs with a verifiable random holdout and reports estimates in stated units, never certificates. Wedge B runs neutral,
@@ -246,10 +248,12 @@ expected count; rates are escapes per 1,000 lane PRs in audit units:
   (median over organisations; E14 X1's
   [`redteam_checks.json`](../studies/E_agent_prs_in_the_wild/results/redteam_checks.json)). The label's recall of 0.31
   (L-E14-4) means real defects are likely more. The prototype's demo, on a stand-in audit label, found 68.7 per 1,000
-  lane PRs in audit units (95% 31.9–126.4) in a lane where 85.7% of PRs had a human approval. No real approver's rate is known.
-- What this means: one quarter at 10,000 agent PRs tells a lane at 5 from a lane at 50, not 5 from 10. Showing a
-  budget met needs high volume and a lane far below it: a strict budget of 2.5 per 1,000 agent PRs (about 14 per 1,000
-  lane PRs here) is shown met in one quarter only in the 40,000 row, if the lane's true rate is about 5. In public
+  lane PRs in audit units (95% 31.9–126.4) in a replayed lane (an organisation's merged agent PRs treated as if
+  AI-approved) where 85.7% of PRs had a human approval and Copilot's reviewer approved none. No real approver's rate is known.
+- What this means: one quarter at 10,000 agent PRs tells a lane at 5 from a lane at 50, not 5 from 10. An interval
+  wholly below a budget needs high volume and a lane far below it: an interval below a strict budget of 2.5 per 1,000
+  agent PRs (about 14 per 1,000 lane PRs here) is reached in one quarter only in the 40,000 row, if the lane's true
+  rate is about 5. The report then states the interval, never that the budget is met (§2.11). In public
   data no organisation could show a 20% lane under 5 per 1,000 agent PRs in label units with a holdout of 10% or less (X1, L-E14-2),
   which is why the pilot reports estimates.
 - **Audit cost is the dial.** At $210 a deep audit (ECONOMICS §4.1, an assumption), 200 audits a quarter cost about

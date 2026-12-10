@@ -8,6 +8,9 @@ Current numbers: [`research/RESULTS.md`](../../RESULTS.md). Current thesis: [`re
 as the audits write them. When written, nothing in the proposals, audits, RESULTS.md or README was changed; the
 proposals later gained dated status banners and inline correction brackets (2026-12-10).*
 
+*Role-play: every lens (gp, seed, dd, buyer, inc) was written by an AI agent in this program. None is the view of a
+real investor, buyer or company, and no investor or buyer was interviewed.*
+
 **Sources**
 - Proposals: `research/ideation/round1/<proposal>.md`.
 - Audits: `research/ideation/round1/audits/<proposal>__<lens>.md`. Verdicts and scores come from the JSON block at the
@@ -35,7 +38,7 @@ proposals later gained dated status banners and inline correction brackets (2026
 
 **Lenses.** gp: a GP whose fund holds an eval/observability company and an RL-environment/data company. seed: seed
 investor. dd: technical due diligence with read-only reruns. buyer: Head of Developer Platform (600 engineers, ~200
-repos, ~2,000 agent PRs a month, already paying for an AI reviewer and an analytics tool), except lab.buyer (role-played as the
+repos, ~2,000 agent PRs a month, already paying for an AI reviewer and an analytics tool), except lab.buyer (the
 lead of a lab's coding-agent RL-environment team) and ov.buyer (VP of Support Operations, ~150k Fin outcomes a month).
 inc: an incumbent product lead told to neutralize the startup.
 

@@ -21,7 +21,7 @@ No framing exists, so I supply the strongest. The Lean model ranks by descending
   Shipping now, not in 12 months.
 - **Evidence 3.** The narrow claims hold: counterexamples are kernel-checked, and "unknown" is never promoted. What a buyer needs is absent: no agent-written change, no production code, a workload built to pass.
 - **Founder fit 3.** Real Lean skill and honest scoping. But formal-methods services sell on reputation, against &Truth's Barrett and Sergey and Theorem's Gross. At $0, each certificate costs hand-modelling hours.
-- **Fundability 2.** Q1 2027 partners will set this beside Axiom's and &Truth's rounds and see a sorting lemma. Khosla (Theorem) and Menlo (Axiom) already back this.
+- **Fundability 2.** Q1 2027 partners will set this beside Axiom's and &Truth's rounds and see a sorting lemma.
 
 ## 3. Fatal flaws
 1. **Nothing a customer owns goes in.** Lean checks a hand-written `List Post` model. The README concedes that "arbitrary application code is not automatically translated or certified." The four guard predicates were written for this problem, and the "planner" is a three-branch `if` on their names. Every engagement is bespoke modelling, at consulting margins.

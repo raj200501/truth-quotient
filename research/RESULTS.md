@@ -1789,10 +1789,10 @@ it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5). The reviewer
    could tell the agent's harness from text left in the issue; a post hoc, exploratory check found this does not
-   explain the PR view's 0.71, and the trace view's 0.74 was not checked. Truth-from-reading is a useful but weak signal, and on the same task it misses more of a stronger agent's failures:
-   the reviewer
-   rates stronger agents' failures as more likely to pass (D8, pre-registered; a post hoc, exploratory check found the
-   harness text in the cases does not explain this). Ranking whole systems is a different question; see D9.
+   explain the PR view's 0.71, and the trace view's 0.74 was not checked. Truth-from-reading is a useful but weak
+   signal, and on the same task the reviewer rates a stronger agent's failures as more likely to pass (D8,
+   pre-registered; a post hoc, exploratory check found the harness text in the cases does not explain this). Ranking
+   whole systems is a different question; see D9.
 2. **The signal is outcome history, kept where agents work and kept current.**
    - How a system talks is a stable trait, set by model × harness × effort (D2, D3). Its track record forecasts its
      future (D4, E2).

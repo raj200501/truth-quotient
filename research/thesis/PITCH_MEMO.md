@@ -2,8 +2,8 @@
 
 *10 December 2026. A short summary of [`FINAL_THESIS.md`](FINAL_THESIS.md), which carries every source and limit.
 Sources: [`RESULTS.md`](../RESULTS.md) sections and [`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md) IDs. Public data
-only. No customer pilots, no revenue. The red-team seats and judging memo cited here are internal role-play, not
-interviews with buyers or investors.*
+only. No customer pilots, no revenue. The red-team seats cited here are internal role-play by AI agents in this
+program, not interviews with buyers or investors.*
 
 **One line.** Companies now let AI approve agent-written pull requests (PRs). Mainprise sends a verifiable random share
 of that approval lane to human audit and reports how often approved changes turn out to fail after merge (escapes), as an estimate with
@@ -15,7 +15,8 @@ AI approval is now a product. Since 28 Oct 2026 Copilot's approval counts toward
 it on (it is off by default); Dash0 and Qodo released approval products on 18 Nov 2026. At least six companies have
 published how much of their work skips human review: Intercom 19.2% of PRs, PostHog about 20%, Rewind about 40%,
 Dash0 46% of merges, Vercel 58% in its largest monorepo (that post now returns 404) and Customer.io "over 60% of all
-PRs" (an undated page; note 15).
+PRs" (an undated page; note 15). At the typical company the lane is still tiny: at the median Jellyfish customer, AI
+was the only reviewer on 0.9% of merged PRs; at its "leading" ones, 12.8% (data through November 2026; ECONOMICS §1).
 
 What gets measured stops at merge. In searches of 9–10 Dec 2026 we found no approver vendor that publishes a
 post-merge escape rate for its own approvals; searches cannot prove absence. Auditors test that an approval exists,
@@ -56,8 +57,9 @@ coding-agent systems about as well as hidden tests: at 50 tasks per bake-off it 
 non-tie pairs, against 13.4% for hidden tests on the same runs. The 10.1-point excess is not distinguishable from zero
 (task-bootstrap 95% CI −3.0 to +21.1 points). The test could not separate the two; it did not show them equal (L-D9-1).
 Caveats: the judge could tell one harness from leftover text (it scored that harness's runs 1.4–2.1 points lower at
-equal outcome), a registered second review round scored about 2 points higher, and 388 cases (25%) broke the registered
-review rule; none changed the registered verdict.
+equal outcome; without that gap H1 still fails, narrowly), a registered second review round scored about 2 points
+higher (no effect on H1), and 388 cases (25%) broke the registered review rule (no effect detectable; any effect would
+favour the judge, the direction of the reported verdict).
 Scope: 14 python-cohort systems and 110 benchmark tasks with hidden tests, one reviewer model family, one prompt
 ([`D9_verify.md`](../studies/D_deployed_agents/audits/D9_verify.md)). We do not claim AI judges cannot rank agents.
 
@@ -94,8 +96,8 @@ code or comment text.
   stated. Lane-against-control and per-approver figures are descriptive.
 - At a buyer's volume (plan arithmetic; NEXT_EXPERIMENTS §2.4): 5,000 agent PRs a quarter, a 20% lane and a 10%
   holdout give about 100 audits. One quarter at 10,000 agent PRs tells a lane at 5 escapes per 1,000 lane PRs from one
-  at 50, not from one at 10 (rates per 1,000 lane PRs; for a 20% lane, a budget of 5 per 1,000 agent PRs is about 25–28
-  per 1,000 lane PRs). So a quarter can flag a lane running several times over a budget; showing that a lane
+  at 50, not from one at 10, in any unit (rates per 1,000 lane PRs; for a 20% lane, a budget of 5 per 1,000 agent PRs
+  in label units is about 25–28 per 1,000 lane PRs). So a quarter can flag a lane running several times over a budget; showing that a lane
   meets one needs high volume and a lane far below it. The audits cost the buyer about $5–42k a quarter in engineer
   time, on top of the fee.
 - Optional, a separate install with its own security review: "a randomized fast lane sized to an expected escape
@@ -104,15 +106,16 @@ code or comment text.
 
 **The prototype** ([`mainprise/`](../../mainprise/)) implements the measurement layer: read-only GitHub calls, no code
 or comment text kept, no word starting "certif", no rate without units; 36 tests pass. It reads one repository per
-call, so an organisation-wide backfill is untested. The demo replays public data (microsoft organisation, Oct–Dec
-2025, 10% simulated holdout): 131 of 1,368 lane PRs designated, 9 escapes on a stand-in audit label, 68.7 per 1,000
-lane PRs in audit units (95% interval 31.9–126.4). 85.7% of those PRs had a human approval, so this is not an approver's escape rate.
-No organisation has run it.
+call, so an organisation-wide backfill is untested. The demo replays public data (the microsoft organisation's merged
+agent PRs, Oct–Dec 2025, treated as if an AI-approval lane had admitted them; 10% simulated holdout): 131 of 1,368 lane
+PRs designated, 9 escapes on a stand-in audit label, 68.7 per 1,000 lane PRs in audit units (95% interval 31.9–126.4).
+85.7% of those PRs had a human approval, and Copilot's reviewer approved none of the 679 it reviewed, so this is not an
+approver's escape rate. No organisation has run it.
 
 **Wedge B, the venture story.** The same randomizer assigns work between agent products, models or effort settings,
 graded by outcomes such as cost per merged PR with no revert or follow-up fix. Its budget would be agent spend. Wedge
-B is unsized; the only figure, about $1–1.5M a year, is a guess by a role-played buyer in our red team, not a real
-buyer's number, and it is the buyer's spend, not our revenue.
+B is unsized; the only figure for one buyer's agent spend, about $1–1.5M a year, is a guess by a role-played buyer in
+our red team, not a real buyer's number, and it is the buyer's spend, not our revenue.
 - The case rests on production, where no hidden tests exist (on benchmark tasks, agents' receipts and claims
   mis-ranked them; L-E13-5, L-E13-6), and on independence as a design property: a buyer choosing between vendors
   should not have one vendor's model grade them. Public data cannot show that vendors' reviewers are softer on their
@@ -200,7 +203,7 @@ criterion on 8 Mar.
 
 - Introductions to engineering leaders who run an AI approver on 5,000+ agent PRs a quarter, and to whoever owns agent
   spend there; and to SOC 2 audit firms.
-- Two or three paid 60-day shadow pilots at $10–15k.
+- Three paid 60-day shadow pilots at $10–15k (K1 fires if fewer than three sign by 23 Feb 2027).
 - A seed conversation after the 8 Mar 2027 decision memo, only if none of the kill criteria still open in
-  [FINAL_THESIS](FINAL_THESIS.md) §9 has fired (K9 already has, which is why we sell estimates). No amount before
-  pilot data.
+  [FINAL_THESIS](FINAL_THESIS.md) §9 has fired. Two have fired already: K9, which is why we sell estimates, not
+  certificates, and K8's network test (E12), which is why we make no network claims. No amount before pilot data.
