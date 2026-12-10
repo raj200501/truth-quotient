@@ -74,8 +74,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      per 1,000 PRs instead of the lane's failure rate, and audited each new deployment's first 20 lane PRs at 50%. The
      lane stayed open all quarter and ran at 1.65 escapes per 1,000 PRs against a budget of 2.5. It fast-tracked 11% of
      PRs (8–9% in steady state), at an audit cost of 2.8% of PRs.
-     - The audits held the budget, not the re-certification. Without probation the lane broke the budget in 3 of 7
-       periods. A threshold frozen on Jan 1 still held, while audits kept each deployment's record current.
+     - Probation held the budget. Without it the lane broke the budget in 3 of 7 periods. In replay a threshold
+       frozen on Jan 1 also held while audits kept each deployment's record current; in a calibrated simulation it
+       did not. The simulation's world was easier than the data, so it does not show the controller holds under drift.
      - This is one quarter, already studied, in replay. A live pilot is the real test.
    - **Inside one organisation, the buyer's unit, neither version held the organisation's own budget (E8,
      exploratory).** Run on one organisation's PRs alone, the controller almost never opened. Its exact certificate
@@ -644,7 +645,7 @@ Implication:
   - A per-lane exact-bound controller with 10% audits cannot re-certify near its target, so it shuts.
 - **An autonomy limit is a control loop, not a score.** E6b below tests the escape-budget design out of sample.
 
-### E6b. An escape budget with probation for new deployments (exploratory; `autonomy_controller.py`; pre-registration `E6b_PREREG.md`; independent check `audits/E6b_verify.md`)
+### E6b. An escape budget with probation for new deployments (exploratory; `autonomy_controller.py` and `autonomy_sim.py`; pre-registration `E6b_PREREG.md`; independent checks `audits/E6b_verify.md` and `audits/E6b_sim_verify.md`)
 E6's controller certified the lane's per-PR failure rate and locked itself out. E6b changes the target to an error
 budget: escaped failures per 1,000 agent PRs, as an SRE team budgets errors. The designs, the dev selection rule and
 four hypotheses were registered before any E6b run (`E6b_PREREG.md`).
@@ -694,6 +695,7 @@ The base failure rate was 4.8% per PR. The audits cost 2.8% of all PRs, 1.7 poin
   - A threshold frozen on Jan 1 still holds (2.19, one period over), as long as random audits and probation keep
     updating each deployment's record.
   - Re-certifying every two weeks buys margin (2.19 to 1.65 per 1,000) at a cost in coverage (14.4% to 11.2%).
+  - In the simulation below, a frozen threshold did not hold: it was over budget in 19–31% of the first seven periods.
 - **What the loop does is earned, revocable autonomy per deployment.**
   - A new deployment is audited heavily until it has a record.
   - Random audits keep every deployment's record current, so a deployment that starts failing leaves the lane.
@@ -709,6 +711,27 @@ The base failure rate was 4.8% per PR. The audits cost 2.8% of all PRs, 1.7 poin
   escapes) limited the damage.
 - **Adaptive conformal control failed.** All three designs broke the budget in 11 of 11 dev periods and in 5–6 of 7 test
   periods.
+- **In a synthetic world calibrated to the dev period, the selected design held its budget, but that world was easier
+  than the data** (pre-registered simulation, `autonomy_sim.py`; independent check `audits/E6b_sim_verify.md`, which
+  reproduced all 3,077 numbers it compared).
+  - Four registered scenarios, 234 runs each: stationary; one product's failure rate ×2.5 from day 70; late entrants
+    1.5× riskier; a population-wide +50% over 90 days.
+  - The selected design was over budget in 2.3–3.3% of 14-day periods on expected escapes (3.4–4.1% on realized
+    escapes), half or more of them in the first two periods. Its long-run escapes were 0.97–1.04 per 1,000, and no
+    run's long-run average exceeded the budget.
+  - It covered 11.1–12.8% of PRs, audited PRs included, and skipped review on 8.7–10.1%. Its lane was closed at
+    3.4–5.3% of checkpoints, but 27–43% of runs closed at least once.
+  - Without probation it was over budget in 14–17% of periods, two-thirds of them in the first two. Probation explains
+    nearly all of the selected design's advantage; the product guard adds under one point.
+  - E6's controller was closed at 65% of checkpoints even in the stationary world, nearly always with its own lane PRs
+    in the window. Its lock-out is structural.
+  - Re-certifying every 14 days held the budget where a threshold frozen at the start did not (exploratory). It did so
+    by shrinking the start-up lane once the lane's own audited PRs reached the window, which happens without drift too.
+    It did not track drift.
+  - The simulation cannot show that the controller holds under drift. Synthetic lanes failed at 1.15–1.26% per PR,
+    against 1.45% and 2.01% in the dev and test replays. The registered drifts left two-thirds of the budget unused.
+    Within-deployment drift of the size seen in the real dev data (exploratory) doubled the over-budget periods, from
+    2.8% to 5.5%.
 
 Limits:
 - One quarter, already analysed, and two of the design ideas came from its audit. A prospective pilot is the only clean
