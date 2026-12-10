@@ -6,17 +6,17 @@ analysed in earlier studies.
 
 ## Verdict
 
-The builder's numbers reproduce. I wrote my own signals, Part A model and G0–G7 guards from the pre-registration before
-reading `network_radar.py`. They match the JSON exactly for every Part A coefficient I recomputed. They also match the
-network signal of all 287,564 period PRs and every Part B hypothesis number. I found no leak. The verdicts are right:
-H1–H5 fail in both periods and for both labels.
+The builder's numbers reproduce. I wrote my own signals, Part A model and guards from the pre-registration before
+reading `network_radar.py`. They match the JSON exactly for every Part A coefficient I recomputed, for the network
+signal of all 287,564 period PRs and for every Part B hypothesis number. I found no leak. H1–H5 fail in both periods
+and for both labels.
 
-The null is solid in the place that matters. A network guard removes no more escapes than a uniform shrink of the
-same size (G6): −0.16 ± 0.31 escapes out of about 60 on test, and it is worse under `fail_other`. The vm0-ai and
-nodetool-ai drifts did not appear in other organisations on the same product.
+The null holds where it matters. A network guard removes no more escapes than a uniform shrink of the same size (G6):
+−0.16 ± 0.31 of about 60 escapes on test, and it is worse under `fail_other`. The vm0-ai and nodetool-ai drifts did
+not appear in other organisations on the same product.
 
-Three readings need care. The placebo is not distribution-matched, so H4 is a weak test. H5's literal split is empty.
-Part A's interval cannot exclude a small network effect.
+Three readings need care. The placebo is not distribution-matched, so H4 is weak. H5's literal split is empty. Part
+A's interval cannot exclude a small network effect.
 
 ## Recomputed vs claimed
 
@@ -207,8 +207,8 @@ May be claimed (exploratory):
    vm0-ai's mean escapes from 10.4 to 8.5 (allowed 8.6).
 6. The drifts that broke E10's budget (vm0-ai from January, nodetool-ai in late March) were local. Other organisations
    on the same product did not move.
-7. Product-level shifts in 7-day failure rates exist and are visible across organisations: OpenAI_Codex from 0.3% to
-   about 6.5% over Jan–Mar 2026. They were gradual enough that local guards also see them.
+7. Product-level shifts in 7-day failure rates exist and are visible across organisations: OpenAI_Codex went from
+   0.3% (Nov 7 – Jan 8) to about 6.5% (from Feb 27, 2026). They were gradual enough that local guards also see them.
 
 May not be claimed:
 
@@ -235,7 +235,7 @@ shrinking every lane by the same amount. Under a second failure label it did wor
 
 So a pitch should not say that each new customer makes every other customer safer. What the data supports is
 narrower: fast local monitoring of each organisation's own reviewed PRs is what works. Shared product-wide
-regressions do happen (one product's early-failure rate rose about twentyfold over three months), but slowly enough
+regressions do happen (one product's early-failure rate rose about twentyfold in four months), but slowly enough
 for local monitoring to see them. Any moat has to come from somewhere else: independence, attestation, or ratings of
 approvers across organisations. This is exploratory, on public PR data only.
 
