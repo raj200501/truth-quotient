@@ -77,9 +77,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
      PRs (8–9% in steady state), at an audit cost of 2.8% of PRs.
      - Probation held the budget. Without it the lane broke the budget in 3 of 7 periods. In replay a threshold
        frozen on Jan 1 also held while audits kept each deployment's record current. In a calibrated simulation it did
-       not (exploratory), because re-certifying shrank the start-up lane, with or without drift. The simulation does
-       not show the controller holds under drift: its world was easier than the data, and its registered drifts left
-       two-thirds of the budget unused.
+       not (exploratory): without re-certification the start-up lane stayed large, with or without drift. The
+       simulation does not show the controller holds under drift: its world was easier than the data, and its
+       registered drifts left two-thirds of the budget unused.
      - This is one quarter, already studied, in replay. A live pilot is the real test.
    - **Inside one organisation, the buyer's unit, neither version held the organisation's own budget (E8,
      exploratory).** Run on one organisation's PRs alone, the controller almost never opened. Its exact certificate

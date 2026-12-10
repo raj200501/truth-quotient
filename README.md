@@ -7,9 +7,9 @@ produce stronger evidence.
 Working thesis:
 - The agent's word is worth nothing.
 - Reading the work helps somewhat, and helps less as agents get stronger.
-- Outcome records, kept where agents work and kept current, are worth the most. They mostly identify low-failure
-  environments. They can set how much autonomy an agent gets, provided random audits keep the records current and new
-  deployments start on probation.
+- Outcome records, kept where agents work and kept current, are worth the most. A fast lane built on them mostly
+  picks low-failure environments. They can set how much autonomy an agent gets, provided random audits keep the
+  records current and new deployments start on probation.
 - Where a change is narrow enough, a proof could settle it; so far this is shown only on a hand-written model. The
   pitch is still under
 adversarial review in [`research/ideation/`](research/ideation/). All numbers and their limits are in
