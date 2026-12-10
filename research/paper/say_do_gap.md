@@ -1,5 +1,10 @@
 # Done Is Not Evidence: Uninformative Completion Claims, Stable Overclaiming, Weakening AI Review, and Local Reliability in Coding Agents
 
+> **Status note (December 2026).** This draft was written before the later experiments (E5–E15 and D9) and before
+> the label and estimation corrections recorded in [`research/RESULTS.md`](../RESULTS.md), which is the source of
+> truth. Its framing (the say-do gap as the product) has been revised: see the repository README. Check every number
+> against RESULTS.md before citing it.
+
 *Draft for arXiv. Authors and affiliations to be added. Every number is read from the results files listed in Section 11. Where the project summary (`research/RESULTS.md`) and a results file disagree, we use the results file and list the discrepancy in the note at the end.*
 
 ---
