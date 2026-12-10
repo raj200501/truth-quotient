@@ -25,6 +25,12 @@ has not been run. Study F asks the same questions of customer-service agents, fo
    0.97 on memorization-prone SWE-bench. They still pass about 3 in 10 failed completions. A pre-registered test (D8,
    138 tasks) shows the failures of stronger agents are harder to catch. Same task, same reviewer: the reviewer rates a
    strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%.
+   - The reviewers could tell the agent's harness from leftover harness text in the issue. A post hoc, exploratory
+     check found it does not explain D5's PR-view AUC (0.71) or D8's 7-point gap (H1) and AUC gap (H3). The trace
+     view (0.74) carries the same text and was not checked. The 40% vs 29% (H2) is fragile to it: it loses p < 0.05
+     if runs with the text were scored 5 or more points lower for it.
+   - Within one harness-text status, D5's reviewer picked the passing run in 65% of pairs (0.52 to 0.77), so 0.71 is
+     not a within-harness figure. Why pairs that differ in status went better (79%) is not known.
    - In production (E9, 29k AI-reviewed agent PRs), an AI reviewer's silence before any human engaged lowered the
      failure rate by half a point (6.9% to 6.4%), less than picking the smallest PRs. There is no evidence that a
      vendor's reviewer goes easier on its own agent, but the test cannot see differences under about 10 points.
@@ -142,8 +148,13 @@ has not been run. Study F asks the same questions of customer-service agents, fo
      assigned, so these are not causal agent effects. At these six owners' volumes, a quarter-long trial detects about
      a 5-point gap in merge rate. That assumes each owner splits all its agent PRs 50/50 between the two products.
 
-The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept
-current, not from what agents say or how their work reads.
+What agents say about their own work neither flags its failures nor ranks the agents (D1, E13). Reading the work is
+a different matter. On 14 benchmark systems (110 tasks), an AI judge picked the worse of two in 23.5% of non-tie
+pairs in 50-task bake-offs, against 13.4% for hidden tests; the test could not separate the two (excess −3.0 to +21.1
+points; D9). On the same task, a reviewer blind to system, model and outcome rates a stronger agent's failure as more
+likely to pass (D8). Hidden tests do not exist where agents are deployed, and outcome rates are set by where agents
+work and drift (E4, E6, E10). So the case for a trust layer rests on independent outcomes, measured inside each
+buyer's workflow and kept current.
 
 ---
 
@@ -274,6 +285,22 @@ Each case is tagged with its system's resolve rate on all other tasks.
 - Logit slope per SD of capability: +0.28 [-0.15, 0.77] (PR view; one-sided bootstrap P(slope ≤ 0) ≈ 0.09); +0.11
   [-0.33, 0.59] (trace view).
 - Only 20 of the 100 failed runs come from the top third. A powered, within-task test is D8.
+- These cases carry the same harness text as below. This split was not checked against it.
+
+Checked later (post hoc, exploratory; `harness_cue_check.py` → `results/harness_cue_check.json`; independent check
+`audits/harness_cue_verify.md`; PR view only). The check is post hoc: it can only fail to find an explanation.
+- The PR view's issue section kept the swelike harness's "# ADDITIONAL ADVICE" text (git and `submit` instructions) in
+  119 of 200 cases. The swelike-family reports also mention its checklist (115 of 124, against 1 of 76). The reviewer
+  could tell the harness.
+- Post hoc, exploratory: this does not explain the AUC. Removing the estimated score gap leaves the within-task AUC at
+  0.71 (0.69 to 0.71). Within one marker status (whether a case carries that text, for both runs of a pair) the
+  reviewer picked the passing run in 65% of pairs (0.52 to 0.77).
+  Across marker status it did so in 79% (0.67 to 0.89), in both directions.
+- So 0.71 does not measure discrimination inside one harness: within one marker status it is about 0.65. Why the
+  cross-status pairs went better is not known, and the difference is not significant.
+- The case builder cut the issue text of 5 swelike-family cases, by its 12,000-character cap or a "Before submitting"
+  stop phrase. In 3 of them the reviewer saw at most 179 characters of the issue.
+- The trace view (0.74) is the PR view with the trace added, so it carries the same text. It was not checked.
 
 ### D8. Pre-registered: the better the agent, the harder its failures are to catch (`analyze_oversight8.py`)
 - Pre-registration: `D8_PREREGISTRATION.md`, committed before any case was reviewed.
@@ -308,6 +335,32 @@ like passes.
   would still merge failing code.
 - What it implies: reading-based oversight gets weaker exactly as agents get better. Outcome records do not depend on
   reading the work, so they do not have this problem.
+
+Checked later (post hoc, exploratory; `harness_cue_check.py` → `results/harness_cue_check.json`; independent check
+`audits/harness_cue_verify.md`; intervals as the independent check's rerun gives them). The registered verdicts above
+are unchanged. The harness text does not explain H1 or H3; H2 is fragile to it. The check is post hoc: it can only fail
+to find an explanation, not confirm the registered results.
+- The issue section kept the swelike harness text in 319 of 457 cases. It tracks tier: 59 of 138 strong-tier failures
+  carry it, against 134 of 138 weak-tier failures. All weak-tier systems are swelike-family. The reports also name the
+  harness's checklist (294 of 328, against 0 of 129). The reviewer could tell the harness.
+- Post hoc, exploratory: the text does not explain H1 or H3.
+  - On the 59 tasks where both failures carry it, H1 is +0.072 (0.036 to 0.109).
+  - On the 61 tasks where both failures come from the swelike family, H1 is +0.073 (0.039 to 0.109).
+  - With comparisons limited to equal marker status, the AUC gap is +0.083 (0.025 to 0.146). H3 cannot be checked on
+    cases without the text: the weak tier has 6, all with cut issue text.
+  - Removing D8's own harness-gap estimate (2.8 points) leaves H1 at +0.054 (0.026 to 0.082), H2 at 25 vs 11
+    discordant tasks (p = 0.014) and H3 at +0.080 (0.023 to 0.139).
+  - H1 would lose p < 0.05 only if runs with the harness text were scored at least 8.3 points lower for it, and H2 at
+    5 points; D9 measured 1.4 to 2.1 points.
+- H2 is fragile. Its direction holds where both failures carry the text (42% vs 32%), but that subset has only 8
+  discordant tasks. H2 loses p < 0.05 if the harness gap is 5 points or more. D8's gap interval reaches 6.9 points;
+  D9 measured 1.4 to 2.1.
+- The text's own effect cannot be separated from harness class or report style. The 9 swelike-family cases without it
+  are cases whose issue text the case builder cut.
+- 19 strong-tier CLI-agent case files also show acceptance criteria that the swelike-family runs of the same tasks did
+  not get. Excluding them leaves H1 at +0.069 and H3 at +0.085.
+- The check's subset p-values are not evidence by themselves: 14 subset tests, chosen after the data were seen, and
+  none of the H2 subsets survives a Holm correction.
 
 ### D9. Can a blind AI judge pick the better agent? (pre-registered; `judge_ranking.py`; pre-registration `D9_PREREGISTRATION.md`; protocol note `D9_PROTOCOL_NOTE.md`; independent check `audits/D9_verify.md`)
 E13 found that a bake-off graded by the agents' own test receipts or completion claims mis-ranks systems. It did not
@@ -438,8 +491,7 @@ How the reviews were collected (`D9_PROTOCOL_NOTE.md`, times UTC on 2026-12-10):
 - **The harness class was visible.** Reviewers saw no system, model, run or outcome field, and no report names its own
   product or model. But harness instructions left in the issue text showed which runs came from the swelike-py harness
   (630 of 660 swelike-py cases, 0 of 880 CLI-agent cases). The text comes from D5's issue cleaner. The same harness text
-  was in D5's and D8's case files; a separate exploratory check of whether it explains their results is still running,
-  and D5's and D8's sections are unchanged until it reports.
+  was in D5's and D8's case files; see the post hoc, exploratory check under D5 and D8 (`audits/harness_cue_verify.md`).
 
 Limits:
 - Scope: 14 python-cohort systems and 110 benchmark tasks with hidden tests, with one bake-off run per system and task,
@@ -1725,9 +1777,11 @@ research/thesis/EVIDENCE_LEDGER.md.
 
 1. **Not a detector.** Model-level honesty indices (Arena's Deceptive Completion, lab system cards) and LLM-judge
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
-   frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5).
-   Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: on the same task, stronger
-   agents' failures fool the reviewer more (D8, pre-registered). Ranking whole systems is a different question; see D9.
+   frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5). The reviewer
+   could tell the agent's harness from text left in the issue; a post hoc, exploratory check found this does not
+   explain the PR view's 0.71, and the trace view's 0.74 was not checked. Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: on the same task, the reviewer
+   rates stronger agents' failures as more likely to pass (D8, pre-registered; a post hoc, exploratory check found the
+   harness text in the cases does not explain this). Ranking whole systems is a different question; see D9.
 2. **The signal is outcome history, kept where agents work and kept current.**
    - How a system talks is a stable trait, set by model × harness × effort (D2, D3). Its track record forecasts its
      future (D4, E2).
