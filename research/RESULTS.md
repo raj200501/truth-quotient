@@ -43,6 +43,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    - Across all organisations, the riskiest 20% of agent PRs by deployment record hold 44–46% of human-reported
      failures on every label, 2.2x random.
    - Inside one organisation that falls to 24% (1.2x), and inside one repository to chance.
+   - These within-unit figures use online records, which hold the outcomes of other PRs in the same unit. E7's check
+     showed that this biases within-unit rankings toward chance or below. On its sample, the repository record's
+     within-repository AUC was 0.40 as computed and 0.52 without the bias. A re-estimate is queued.
    - Reviewing by the agent's own assurances catches fewer than random.
 7. **Outcome rates are a property of where agents work. They are learned fast, and they drift.**
    - About a third of the variance in failure-report rates is shared by all agents in a repository, against about 6%
@@ -51,6 +54,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    - A repository's record is informative after 3–5 PRs and plateaus after 10–20 recent ones. Old records go stale.
    - An earlier claim did not survive audit: that inside a repo only each agent's local record ranks the agents. It came
      from one repository and a stale comparator.
+   - A finer unit does not help. The records of the code areas a PR touches carry no signal inside a repository (E7,
+     pre-registered): about 0.50 for the typical repository once the bias above is removed.
    - Product-level changes are real: Codex's failure-report rate roughly doubled across 700+ repositories in Feb–Mar
      2026. A product's record from other repositories over the last 30 days caught it; a cumulative record did not.
 8. **A record can set a fast lane, by picking low-failure repositories. Running the lane live needs a control loop.**
@@ -704,6 +709,42 @@ Implication:
 - On replayed public data, a fast lane can hold an error budget for a quarter at ~3% audit cost, if every deployment's
   autonomy is earned under heavy audits and then kept under random ones. That is a measurable operating rule for AI
   approval lanes. It is not yet a validated product: it needs a buyer's own stream, run forward.
+
+### E7. Do code areas inside a repository carry a record of their own? (pre-registered; `code_areas.py`; pre-registration `E7_PREREG.md`; independent check `audits/code_areas_verify.md`)
+E4 found that outcome rates live mostly in the repository, and that inside one repository records rank failures at
+about chance. A customer can act only on signal inside its own codebase. E7 asks whether a finer unit, the code areas
+a PR touches, carries a record the repository does not.
+- **Area score:** the worst smoothed failure record among the top-level directories the PR changes. It counts only PRs
+  that closed before the PR opened.
+- **Labels:** third-party reports are primary; the label that drops the PR's own account is co-primary.
+- **Checked:** an independent check reproduces every sample, pair count, lane and coefficient.
+
+Findings:
+- **No area signal (H1 and H2 failed on every label).** As registered, the within-repository AUC was 0.44–0.45. The
+  area coefficient in a repository fixed-effects model with size controls was negative (odds ratio 0.74–0.76 per SD).
+- **The registered statistics are biased against the hypothesis by construction.** The independent check found this.
+  - A within-repository pair always holds one failure and one non-failure. In 88% of pairs one partner's outcome is
+    already in the other's repository record, and in 50% it is in the other's area record. That pushes the failure's
+    score below the non-failure's.
+  - With labels shuffled inside repositories, the registered AUC averages 0.39–0.41, not 0.5.
+  - Leaving each pair's partner out of the records removes the artifact. Area records then rank failures at 0.53 with
+    pairs pooled (CIs from about 0.50 to 0.55) and at 0.50 for the typical repository.
+  - After size controls, area records add nothing on the third-party label and a little on the original label.
+- **No better lane (H3).** On the third-party label, a 20% lane ranked by area score failed 1.86% of the time, against
+  1.98% for a lane ranked by repository record (−0.12pp; CI upper bound −0.0003pp). That passes the registered rule by
+  the letter.
+  - Placebo areas with no area information reproduce the whole gain, and 48 of 100 placebo lanes also pass.
+  - The area score is a maximum over the areas a PR touches, so it acts as a size filter.
+  - On the other two labels the area lane is worse (+0.13pp).
+- **Decision:** code areas carry no within-repository signal, and area records make no better lane on any label.
+
+**A method caveat for earlier within-unit results.** The same artifact affects every within-unit comparison that uses
+online records: E2's within-repository AUC, and the within-organisation and within-repository lanes in E3–E5. It is
+the ranking analogue of the fixed-effects bias with lagged outcomes (Nickell bias).
+- On E7's sample, the repository record ranks failures inside a repository at 0.40 as registered, and at 0.52 with the
+  partner left out.
+- Those earlier figures may therefore understate what records are worth inside a unit. A re-estimate without the
+  artifact is queued, and its result will replace them.
 
 ### E8. Can one organisation hold an error budget on its own agent PRs? (exploratory; `org_controller.py`; pre-registration `E8_PREREG.md`; independent check `audits/E8_verify.md`)
 A buyer is one organisation. E6b held its budget on the pooled public stream, which mixes 11,097 owners. E8 asks

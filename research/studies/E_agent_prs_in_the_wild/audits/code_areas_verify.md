@@ -24,8 +24,9 @@ record is rebuilt on the outcome's label, and every interval is clustered by rep
    - Most of the exploratory "E5 risk plus area excess" gain is reproduced the same way: 86% / 100% / 79%.
    - The analyst calibrated H1 against placebos but not the lanes.
 2. **The registered H1 and H2 statistics are biased against the hypothesis by construction.**
-   - The analyst documented this with placebos and frozen records. But the write-up still quotes negative H2
-     coefficients, for example "the area coefficient stays negative" with the deployment record.
+   - The analyst documented this with placebos and frozen records. But the analyst's reported claims still cite
+     negative H2 coefficients as findings, for example "with the deployment record in the H2 model, the area
+     coefficient stays negative".
    - In bias-free designs, area records rank failures within a repository at about 0.53 when pairs are pooled, and
      at 0.50 for the typical repository.
    - The size-adjusted H2 coefficient is about 0 on the third-party label. It is small and positive on the original
@@ -66,7 +67,8 @@ third is mechanical and fragile.
 | Placebo H1 (repository × area count × month), third / other | mean 0.426 / 0.431; observed above 100 / 100 | mean 0.426 / 0.433 over 200; observed above 199 / 200 and 200 / 200 |
 | E5 risk + area excess − E5 risk | −0.25 / −0.29 / −0.34 pp | −0.251 / −0.287 / −0.337 pp |
 
-RERUN_PLACEHOLDER
+The committed `code_areas.py` (md5 `5dcf863e…`) reproduces the committed `results/code_areas.json` exactly. I ran
+it with only its output path redirected to scratch; every field matches except `runtime_seconds`.
 
 ## Mismatches, explained
 
@@ -113,9 +115,13 @@ RERUN_PLACEHOLDER
 
 Disclosed by the analyst:
 1. **Amendment 1 (`other` co-primary) and its timing.**
-   - Preliminary H1–H3 numbers were computed at 22:21–22:24 UTC. The amendment was committed at 22:25:33 UTC.
-   - The amendment text dates itself "about 22:35" and says "before any E7 result existed". Both statements are
-     inaccurate.
+   - The analyst computed preliminary H1–H3 numbers in scratch at about 22:21–22:24 UTC. The amendment was
+     committed at 22:25:33 UTC.
+   - The amendment text dates itself "about 22:35", ten minutes after its own commit. It also says "before any E7
+     result existed", which it defines as `results/code_areas.json` not yet written. That file did not exist, but
+     preliminary numbers did.
+   - The analyst discloses this and states that the numbers were not shared with the session that wrote the
+     amendment. I cannot check that statement.
    - The amendment does not favour the hypotheses: it adds a label on which H3 fails.
 2. **PRs without changed files.** In H2 and H3 they get the repository record as area score and size 0. A
    files-only H2 is reported alongside, with the same verdict.
@@ -124,18 +130,20 @@ Disclosed by the analyst:
 4. **Merge commits are counted in "lines changed" and in the areas.** 37% of file rows come from merge commits, which
    import base-branch files.
    - The registered "union over commits" requires keeping them.
-   - Without merge commits, third-label H3 no longer holds: −0.07 pp [−0.24, +0.05]. This is in the JSON but not in
-     the headline.
+   - Without merge commits, third-label H3 no longer holds: −0.07 pp [−0.24, +0.05]. This result is in
+     `summary_exploratory`, not in the headline `summary`.
 5. **Within-owner lanes** (exploratory in the pre-registration) were not run.
 6. **The 39% single-area share** in the pre-registration could not be reproduced. The analyst and I both get 49.0%.
 
 Not disclosed:
 
-7. **The H3 rule is evaluated on the CI at six decimals.**
-   - The first committed `code_areas.py` (22:27:45 UTC, after the preliminary numbers) applied it to the CI rounded
-     to four decimals.
-   - Under that rounding the third-label upper bound (−0.000003) becomes −0.0, and H3 would not hold.
-   - The six-decimal reading is the literal rule, but the verdict hinges on it.
+7. **The H3 rule was switched from a four-decimal to a six-decimal CI.**
+   - The first committed `code_areas.py` (22:27:45 UTC, after the preliminary numbers) applied the rule to the CI
+     rounded to four decimals. Under that rounding the third-label upper bound (−0.000003) becomes −0.0, and H3
+     would not hold.
+   - The committed JSON shows both CIs, and its seed and tie checks show that the pass is fragile. No note records
+     the switch or says that the verdict depends on it.
+   - The six-decimal reading is the literal rule.
 8. **H1 pair order** (PR id) is an unregistered implementation choice. It moves H1 by up to 0.003, with no effect on
    the verdict.
 
@@ -175,14 +183,19 @@ Not disclosed:
     [−0.160, +0.086] on third.
   - On the other labels the area lane is worse once the mix is netted out: +0.26 [+0.11, +0.40] on other and
     +0.33 [+0.15, +0.47] on any.
+  - Three bins are coarse. The same standardization leaves part of the E5 combination's gain: −0.20 pp
+    [−0.31, −0.09] on third, −0.15 [−0.31, +0.01] on other and −0.13 [−0.29, +0.02] on any.
+  - The placebo is the sharper test, because it holds each PR's exact area count, repository and month fixed. Beyond
+    the placebo mean, real areas add −0.03 / −0.00 / −0.07 pp to the E5 combination. The observed values sit at the
+    9th, 50th and 5th placebo percentiles.
 
 **Reading.**
-- **Third label.** The whole H3 gain comes from the size filter in the score. On other and any, real areas do beat
-  the placebo by 0.12–0.16 pp, so areas carry a little information. But the lane is still worse than the repository
-  lane.
-- **Why the placebo helps on third and hurts on the others.** On third, the low base rate keeps placebo scores close
-  to the repository rate, so the size filter dominates. On other and any, the placebo's noise dilutes the repository
-  ranking.
+- **Third label.** The whole H3 gain comes from the size filter in the score.
+- **Other and any.** Real areas beat the month-matched placebo by 0.12 and 0.14 pp, and the count-only placebo by
+  0.14 and 0.16 pp, so areas carry a little information. But the lane is still worse than the repository lane.
+- **Why the placebo helps on third and hurts on the others.** A likely reason, not tested separately:
+  - On third, the low base rate keeps placebo scores close to the repository rate, so the size filter dominates.
+  - On other and any, the placebo's noise dilutes the repository ranking.
 - **The E5 combination.** The "E5 risk + area excess" gains are 86% / 100% / 79% placebo. The depth-2 third gain is
   82% placebo.
 
@@ -250,3 +263,6 @@ Not disclosed:
 - `v11_lpo_null.py`: exchangeable null.
 - `v12_placebo_pass.py`: H3 rule applied to placebo lanes.
 - `vcore.py` and `vclogit.py`: shared helpers, including an exact conditional logit checked against statsmodels.
+
+The same directory also holds files from an earlier, separate run, all dated before 00:21 UTC: `core.py`, `run_h.py`,
+`FROZEN_verifier_numbers.json` and others without the `v` prefix. I did not read or use them.
