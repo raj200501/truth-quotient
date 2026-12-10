@@ -745,8 +745,8 @@ Each organisation's budget is B = 2.5 escapes per 1,000 of its own PRs.
   failures, 17 escapes). Where it did fire, every escape had already happened.
 - Probation is 17% of the focal lane, and half or more of it in 8 of the 18 organisations that had a lane.
 - **The budget dial moves the same way as in E6b.** At B = 5.0 the network lane covers 23–24% at 3.9–4.2 escapes per 1,000
-  (69–72% of organisations under budget); at 10.0, 44% at 10.1–10.3 (50–53%). On the third-party label it covers 14% at
-  2.2–2.3. The secondary band met H2 on the median (76%, 1.37 per 1,000), but in only 32 of 50 draws: the focal and
+  (69–72% of organisations under budget); at 10.0, 44% at 10.1–10.3 (50–53%). On the label that drops the PR's own
+  account (`other`) it covers 14% at 2.2–2.3. The secondary band met H2 on the median (76%, 1.37 per 1,000), but in only 32 of 50 draws: the focal and
   secondary bands do not differ beyond draw variation.
 
 Limits:
@@ -808,7 +808,8 @@ independent re-implementation, written before the builder's code was read, repro
   - A fixed-effects model on 15,142 reviewer pairs gives −0.016 [−0.049, +0.017].
   - Adjusting for product flips the sign (+4.1pp [−8.0, +14.8]). Most of Devin's "reviews" of its own PRs are replies
     in human threads.
-  - Vendor reviewers are silent on 43% of the PRs they review; others on about 80%.
+  - A vendor's reviewer is silent on 43% of its own agent's PRs that it reviews. Other vendors' reviewers are silent on
+    80%, and independent reviewers on 78%.
 
 Limits:
 - Observational. Q2 is exploratory and has no earlier period.

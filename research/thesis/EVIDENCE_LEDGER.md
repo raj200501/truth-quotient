@@ -1,12 +1,13 @@
 # Evidence ledger for the thesis: independent, audited autonomy for AI agents
 
-As of 2026-12-09. Every claim below traces to `research/RESULTS.md` (the authoritative results file), a study README, a
+As of 2026-12-10. Every claim below traces to `research/RESULTS.md` (the authoritative results file), a study README, a
 pre-registration, or an independent audit. Audits of Study E live in `research/studies/E_agent_prs_in_the_wild/audits/`
 (cited by file name). Round-1 proposal audits live in `research/ideation/round1/audits/`. The overclaim list and kill
 criteria come from `research/ideation/synthesis/AUDIT_DIGEST.md` sections 4 and 6.
 
-All work used public data and CPU only, at $0 of compute or API spend. No E7, E8 or E9 number appears here: those runs
-are in progress and unverified (section 5).
+All work used public data and CPU only, at $0 of compute or API spend. E8, E9 and E10 were added on 2026-12-10 from RESULTS.md
+and their independent checks (`E8_verify.md`, `E9_verify.md`, `E10_verify.md`). No number from the E6b simulation, E7
+or E11, and no figure from `research/thesis/ECONOMICS.md`, appears here: those are in progress and unverified (section 5).
 
 Conventions:
 - "pp" means percentage points. Brackets are 95% confidence intervals.
@@ -49,7 +50,7 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-D-7 | The harness and effort setting change false assurance at a fixed model. | Same-model harness contrasts, false assurance given a report: +11.6pp (p=.04), −16.8pp (p=.007), −10.7pp (p=.008); the fourth −4.2pp (p=.37, n.s.). Product contrast with different models −19.8pp (p<.001). Effort: +14.8pp (p=.009) in one model, −11.6pp (p=.02) in another. Resolve differs n.s. in 3 of 4 harness contrasts; the exception is one of the three significant ones (resolve +6.5pp, p=.015, `contrasts.json`). | RESULTS.md item 2; D3 table; `D_deployed_agents/results/contrasts.json` | SINGLE-RUN | Conditional on writing a report. Over all failed runs one contrast reverses (+10.9pp, p=.02). Benchmark only; no production configuration data. | "In three of four same-model contrasts, the harness moved false assurance by 11–17 points; in two of them resolve rates were equal." | "The harness changes reliability" (resolve is flat). "More effort makes agents overconfident" (it goes both ways). |
 | L-D-8 | A system's track record forecasts later outcomes better than its self-report. | Within-task AUC, report systems / all systems: track record 0.64 / 0.69 and 0.73 / 0.77; self-report 0.53 / 0.55 and 0.60 / 0.57; self-report + receipts 0.53 / 0.59 and 0.63 / 0.57; record × self-report 0.62 / 0.68 and 0.72 / 0.77. Fit on earlier months, scored on later months. | RESULTS.md item 4; D4 | SINGLE-RUN | The record here is a product-level benchmark record. "Adding claims adds nothing" holds pooled only; within one repository claims add (0.506 → 0.577; AUDIT_DIGEST A4). | "On fresh tasks, a system's record on earlier tasks predicts later outcomes (0.64–0.77) better than anything it says (0.53–0.60)." | "Claims never add information to a record." |
 | L-D-9 | Agreement with other systems' patches is a real but modest label-free signal. | Within-task AUC 0.61 (all other systems), 0.60 (one random peer), 0.61 (four peers); 0.55 among confident completions; 25,956 runs. Patch size alone 0.63. Pass rate by agreement quintile 34% → 62%. | RESULTS.md D6 | SINGLE-RUN | A trivial baseline (patch size) beats it. | "Even one alternative agent's patch gives a modest, label-free signal (AUC 0.60)." | "Label-free verification works." |
-| L-D-10 | Stacking independent evidence beats any single signal on hard matched pairs. | Reviewer + track record AUC 0.78 [0.71, 0.84], picks the passing run in 82% of pairs; record alone 0.69 [0.61, 0.75]; independent signals without a reviewer 0.69 [0.61, 0.76]; 200 cases (100 pairs, both runs claim completion). | RESULTS.md D7 | SINGLE-RUN | The record is each system's pass rate on other benchmark tasks: a product-level prior, constant within one deployment. Within one deployment the stack reduces to the reviewer (0.71; 0.61 on strong agents, D8). "Only downstream outcomes close the rest" is untested (AUDIT_DIGEST A19). | "On benchmark pairs where the agent's word is constant, independent evidence reached AUC 0.78." | "0.78 AUC on your PRs." |
+| L-D-10 | Stacking independent evidence beats any single signal on hard matched pairs. | Reviewer + track record AUC 0.78 [0.71, 0.84], picks the passing run in 82% of pairs; record alone 0.69 [0.61, 0.75]; independent signals without a reviewer 0.69 [0.61, 0.76]; 200 cases (100 pairs, both runs claim completion). | RESULTS.md D7 | SINGLE-RUN | The record is each system's pass rate on other benchmark tasks: a product-level prior, constant within one deployment. Within one deployment the stack reduces to the reviewer (0.71; 0.61 on strong agents, D8). "Only downstream outcomes close the rest" is untested (AUDIT_DIGEST A19). In production (E9), AI silence plus a good record did no better than a record lane of the same size (4.02% vs 3.85%; L-E9-6). | "On benchmark pairs where the agent's word is constant, independent evidence reached AUC 0.78." | "0.78 AUC on your PRs." |
 | L-D-11 | Hand-off signals in the agent's report are weaker than structural features. | Report-only 0.53, receipts 0.58, report + receipts 0.57, patch size 0.63 (within-task AUC). | RESULTS.md D1, D6 | SINGLE-RUN | Benchmark only. | "On fresh tasks, the size of the patch tells you more than the agent's report." | "Receipts are useless." |
 | L-D-12 | False assurance is set by the harness and effort setting about as much as by the model. | Same harness, two model versions from one vendor (D3 table, last row): false assurance +9.1pp (p=.03), resolve −9.3pp. Same model, different harness: 11–17pp in three of four contrasts (L-D-7). Effort: +14.8pp and −11.6pp (L-D-7). | RESULTS.md item 2; D3 table | SINGLE-RUN | One model contrast; benchmark only; conditional on a report. | "On benchmark tasks, changing the harness or effort moved false assurance about as much as changing the model (11–17 vs 9 points)." | "The model doesn't matter." |
 
@@ -134,8 +135,8 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-E5-2 | A repository's pooled record (all agents) picks the same lane. | Repository-record lane 4.2% / 3.5% / 2.4%; deployment minus repository −0.02pp [−0.24, +0.18]; owner record 4.4%. Lanes overlap 88.6%. | RESULTS.md item 8; E5 | VERIFIED (`E5_skeptic.md`; `E5_replication.md`; `lanes_verify.md`) | — | "A repository's own record picks the same lane." | "Per-agent tracking is what makes the lane work." |
 | L-E5-3 | Within a repository, lane PRs are no safer; the gap lies between repositories. | Within-repository fixed effect: lane +0.9pp [+0.2, +1.8] (`any`), +0.5 n.s. (`other`), +0.8 (`third`). Between-repository share of the gap 105% (108% on `third`). Repositories weighted equally: 8.2% vs 8.1%. Half the lane from 78 repositories; effective number 128. | RESULTS.md E5 | VERIFIED (`E5_skeptic.md`; `lanes_verify.md`) | — | "The lane works by choosing where auto-merge runs, not which PR is safe." | "The record finds safer PRs." "It is not a few safe repos." |
 | L-E5-4 | The only agent-specific value is choosing between agents in multi-agent repositories. | About 5% of the failure gap. Cross-agent coefficient −8.4pp [−10.8, −6.1]. Own record vs other agents' record in the same repo: failure +0.41pp [−1.69, +1.54] (n.s.); merge +11.0pp [+2.6, +15.3]. | `E5_skeptic.md` A2, A4; `E5_replication.md` issue 2 | VERIFIED (`E5_replication.md`; `E5_skeptic.md`) | — | "Choosing between agents inside a multi-agent repository accounts for about 5% of the lane's advantage." | — |
-| L-E5-5 | Typical owners gain nothing from a lane built on their own PRs. | Lane / owner base: 1.05 / 0.99 / 0.97 (owners with ≥2 deployments). | RESULTS.md item 8; E5 | VERIFIED (`lanes_verify.md`) | Per-owner medians are biased below 1 under chance (random-lane median about 0.8 on `third`). | "A typical organisation's own lane is no safer than its own base." | — |
-| L-E5-6 | Multi-repository "fleet" owners get a lane 17–30% below their own base, by choosing among their repositories. | 245 owners with ≥2 products and ≥5 repositories: ratios 0.83 / 0.75 / 0.70. Against each lane PR's own repository: 1.11 / 1.06 / 1.06 (6–11% worse). Product × month mix explains 41% / 35% / 20% of the gain. | RESULTS.md item 8; E5 | VERIFIED-WITH-ISSUES (`lanes_verify.md`) | About 20 effective owners; the largest holds 13–14%. On `any` and `other` the gain is not distinguishable from product × month mix. | "Offline, for organisations with many repositories, a record lane ran 17–30% below their own base, by choosing which repositories get auto-merge." | "The record finds safer PRs inside a customer." |
+| L-E5-5 | Typical owners gain nothing from a lane built on their own PRs. | Lane / owner base: 1.05 / 0.99 / 0.97 (owners with ≥2 deployments). | RESULTS.md item 8; E5 | VERIFIED (`lanes_verify.md`) | Per-owner medians are biased below 1 under chance (random-lane median about 0.8 on `third`). Consistent with E8: inside an organisation the network-certified lane did no better than a random lane of the same size (L-E8-5). | "A typical organisation's own lane is no safer than its own base." | — |
+| L-E5-6 | Multi-repository "fleet" owners get a lane 17–30% below their own base, by choosing among their repositories. | 245 owners with ≥2 products and ≥5 repositories: ratios 0.83 / 0.75 / 0.70. Against each lane PR's own repository: 1.11 / 1.06 / 1.06 (6–11% worse). Product × month mix explains 41% / 35% / 20% of the gain. | RESULTS.md item 8; E5 | VERIFIED-WITH-ISSUES (`lanes_verify.md`) | About 20 effective owners; the largest holds 13–14%. On `any` and `other` the gain is not distinguishable from product × month mix. In E8's replay of the 32 largest organisations, the budgeted network lane's choice of repositories and deployments did no better than a random lane of the same size (2.10 vs 2.22 escapes per 1,000; L-E8-5). | "Offline, for organisations with many repositories, a record lane ran 17–30% below their own base, by choosing which repositories get auto-merge." | "The record finds safer PRs inside a customer." |
 | L-E5-7 | A lane built on the agent's own assurances is worse than random. | Claim lane 12.8% / 10.2% / 6.3% vs 9.9% / 7.9% / 5.0%; 28.2% of failures. | RESULTS.md item 8; E5 | VERIFIED (`E5_replication.md`; `lanes_verify.md`) | Partly agent mix: no gap within Devin, Jules or Cursor. The claim pool excludes PRs that disclose. | "Offline, letting the agent's own 'tests pass' decide the fast lane does worse than random: 12.8% vs 9.9% on the original label, 10.2% vs 7.9% on the most precise." | "Assurance always means failure." |
 | L-E5-8 | Product reputation does little. | Product-record lane 10.0% / 5.5% / 5.3%; 16.7% of failures (`any`). | RESULTS.md E5 | VERIFIED-WITH-ISSUES (`E5_replication.md` issue 5) | The 16.7% share is low only because the lane draws less feedback; it covers 2 of 6 products. | "A lane built on product reputation performs like a random one." | "Leaderboards are useless for everything." |
 | L-E5-9 | The lane is not a censoring artifact. | Lane PRs draw a human text comment less often (29% vs 35%). Among PRs with a text comment, lane 7.2% vs 14.4–14.5% for a random lane from the same pool (13.6% overall). | RESULTS.md E5 | VERIFIED (`E5_replication.md`; `lanes_verify.md`) | — | "Among PRs that drew a written comment, the lane still failed at half the rate (7.2% vs 14.4%)." | — |
@@ -176,7 +177,7 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
 | L-E6b-1 | The pre-registered design rule selected an escape-budget controller on dev, and on the test quarter it met all four registered hypotheses. | H1 open ≥5 of 7 checkpoints (open 7 of 7); H2 budget held overall and in ≤2 of 7 periods at ≥3 of 4 start dates (4 of 4); H3 coverage ≥50% of hindsight (registered ratio 0.868); H4 beats set-and-forget on periods over budget and E6 on coverage. | RESULTS.md E6b; `E6b_PREREG.md` | EXPLORATORY (designs, selection rule and hypotheses registered in `E6b_PREREG.md` before any E6b run; all four hypotheses met; numbers reproduced by `E6b_verify.md`. Not PRE-REGISTERED-CONFIRMED: the test quarter had already been analysed, and the pre-registration itself labels every test hypothesis exploratory) | The pre-registration itself calls the test exploratory: one quarter, analysed before, and probation and the product guard answer that quarter's audit. | "Under a design rule registered before any run, the lane met all four exploratory hypotheses on one quarter of replayed public data that had been analysed before." | "Validated." "Out-of-sample proof." |
-| L-E6b-2 | An error budget with probation held for a quarter in replay at about 3% audit cost. | Selected design (re-certified every 14 days, probation, product guard), budget 2.5 escapes per 1,000 PRs, 10% audits: 11.2% fast-tracked; 8.4% review skipped; lane failure 2.0% vs base 4.8%; 1.65 escapes per 1,000; audit cost 2.8% of all PRs (1.7 points from probation). 188,704 test PRs. | RESULTS.md item 8; E6b table | VERIFIED-WITH-ISSUES (`E6b_verify.md`); exploratory replay | 25% of lane PRs were audited, not 10%. Per 1,000 PRs closed by Apr 7; 10.3% of the quarter's PRs were still open and are absent. | "In replay of one quarter, an audited fast lane took 11% of agent PRs and ran at 1.65 escaped failures per 1,000 PRs against a budget of 2.5, at an audit cost of 2.8% of PRs." | "It holds the budget with 10% audits." "Proven in production." |
+| L-E6b-2 | An error budget with probation held for a quarter in replay at about 3% audit cost. | Selected design (re-certified every 14 days, probation, product guard), budget 2.5 escapes per 1,000 PRs, 10% audits: 11.2% fast-tracked; 8.4% review skipped; lane failure 2.0% vs base 4.8%; 1.65 escapes per 1,000; audit cost 2.8% of all PRs (1.7 points from probation). 188,704 test PRs. | RESULTS.md item 8; E6b table | VERIFIED-WITH-ISSUES (`E6b_verify.md`; reproduced again exactly by `E8_verify.md`, whose D2 on seed 1 is this run); exploratory replay | 25% of lane PRs were audited, not 10%. Per 1,000 PRs closed by Apr 7; 10.3% of the quarter's PRs were still open and are absent. Pooled over 11,097 owners: inside one organisation, the median organisation's lane was under 1% of its PRs, and where the lane took at least 5% of PRs, 2 of 13 large (focal) organisations stayed within their own budget on seed 1 (L-E8-3, L-E8-4). | "In replay of one quarter, an audited fast lane took 11% of agent PRs and ran at 1.65 escaped failures per 1,000 PRs against a budget of 2.5, at an audit cost of 2.8% of PRs." | "It holds the budget with 10% audits." "Proven in production." "Each buyer gets 11% at 1.65 per 1,000." |
 | L-E6b-3 | The lane never locked out and held the budget at every start date. | Open at all 7 checkpoints and at every checkpoint of later starts; across 50 audit draws open ≥5 of 7 every time. Starts Jan 15 / Jan 29 / Feb 12: 1.82 / 1.67 / 1.60 per 1,000, each with ≤1 period over. | RESULTS.md E6b | VERIFIED-WITH-ISSUES (`E6b_verify.md`; the 50-draw figure is audit-computed); exploratory replay | Every overrun fell in the truncated final period. | "In replay, unlike the E6 controller, the lane never locked out, and it stayed under budget overall at all four start dates." | "It never exceeded the budget in any period." |
 | L-E6b-4 | The primary run's "0 of 7 periods over budget" rests on a truncated final period. | Final period 6 days long: 36 escapes vs 37.1 allowed (2.43 per 1,000); about 2.55 after correcting for PRs not yet closed. After correction each start has exactly one period over (2.55, 2.93, 2.76, 2.70). | RESULTS.md E6b table; `E6b_verify.md` item 4 | SINGLE-RUN (audit-computed in `E6b_verify.md` item 4; the uncorrected 2.43 per 1,000 is reproduced, the truncation correction is not); exploratory replay | — | "In replay, six full periods were under budget; the truncated last one is at about the budget." | "Zero periods over budget." |
 | L-E6b-5 | The random audits and probation held the budget, not the re-certification or the drift guard. | No probation: 2.24 per 1,000, 3 of 7 periods over (H2 fails). Threshold frozen on Jan 1 with audits, probation and records kept: 14.4% coverage, 2.19, 1 of 7 over. No guard: 12.0%, 1.78, 1 of 7. Set-and-forget, no audits: 17.7%, 4.41, 7 of 7 from the first period. | RESULTS.md item 8; E6b | VERIFIED-WITH-ISSUES (`E6b_verify.md`; the frozen-threshold run is the verifier's ablation and is audit-computed); exploratory replay | Set-and-forget is over budget from its first period, so beating it shows that audits help, not that the controller tracks drift. One quarter, already analysed. | "In replay of one quarter (exploratory), what held the budget was the audit loop: new deployments start on probation, and random audits keep every record current. Without audits, the budget broke in every period." | "Re-certification keeps it safe." "The drift guard keeps it in budget." |
@@ -193,7 +194,65 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-E6b-W1 | Former registered comparison: "87% of the best static lane in hindsight". | — | E6b registered H3 ratio 0.868 | WITHDRAWN as a headline (`E6b_verify.md`: the oracle had fewer audits). Replaced by L-E6b-7: 64–72%. | — | — | "87% of hindsight." |
 | L-E6b-W2 | "It holds its budget under drift because it re-certifies"; "it holds with 10% audits"; "the guard keeps it in budget"; "beating set-and-forget shows it tracks drift". | — | `E6b_verify.md` §7 items 11, 12, 15, 16 | WITHDRAWN (`E6b_verify.md`). Replaced by L-E6b-5. | — | — | — |
 
-### 2.10 Study F: customer-service agents (τ²-bench leaderboard trajectories)
+### 2.10 E8: error budgets inside one organisation (pre-registered designs; exploratory replay)
+
+Focal set: the 32 owners with at least 500 test-quarter PRs (40,482 PRs, 21.5% of the quarter), chosen on volume only;
+secondary band: 50 owners with 300–499 PRs (19,019). Budget B = 2.5 escapes per 1,000 of the organisation's own PRs.
+Original label unless stated. "Seed 1" is the primary audit draw; "median" is over 50 draws. D1 runs E6b's selected
+design on one organisation's PRs alone; D2 runs it once on the full stream and slices each organisation's lane
+decisions; D3 adds a local burn-rate stop to D2; D4 is D1 with 20% or 30% audits.
+
+| ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
+|---|---|---|---|---|---|---|---|
+| L-E8-1 | The pre-registered E8 hypotheses: H1 met, H2 not met, H3 not met, H4 met. | H1 (D1 opens at ≥4 of 7 checkpoints in <25% of organisations): 0 of 32 focal, 0 of 50 secondary. H2 (≥75% of focal organisations at or under B, median, and pooled ≤B): 70.3% (seed 1 65.6%; 5–95%: 62.5–78.1%), pooled 2.03 per 1,000; 11 of 50 draws meet both parts. H3 (D3 halves the organisations over B and keeps ≥70% of coverage): 0 of 50 draws. H4 (D2 coverage ≥2x D1): 11.0% vs 0.04%, ratio 247. | RESULTS.md item 8; E8; `E8_PREREG.md` | EXPLORATORY (designs and hypotheses registered in `E8_PREREG.md` before any E8 code; every number reproduced by `E8_verify.md`, 6,068 of 6,068 values. Not PRE-REGISTERED-CONFIRMED: the test quarter had been analysed, and the pre-registration labels its hypotheses exploratory) | H2 "not met" is near the threshold. H1 and H4 follow largely from the bound's arithmetic (L-E8-2). | "In exploratory replay, E6b's design, run on one organisation's PRs alone, almost never opened; run on the network, it held the pooled budget but not the budget of most organisations where its lane was material." | "Confirmed." "E8 shows a network effect." |
+| L-E8-2 | E6b's exact certifier, run on one organisation's PRs alone, almost never opens, and more audits do not help. The cause is the bound's arithmetic. | D1 opened once in the quarter, across all 82 organisations (one focal organisation, Feb 26), for 18 PRs: 0.04% of focal PRs; 0 in the secondary band. D4 at 30% audits: 0.06% of focal PRs. The bound needs about 1,460 window PRs with no failure in the candidate lane to certify 2.5 per 1,000, and about 14,700 once the organisation's own audited lane PRs enter the window (about 3,800 at 30% audits). The largest focal window held 4,090. | RESULTS.md item 8; E8; `E8_verify.md` point 4 | VERIFIED-WITH-ISSUES (`E8_verify.md`; the 1,460 / 14,700 arithmetic is the verifier's derivation); exploratory replay | Specific to this bound: exact Clopper–Pearson split three ways, 10–30% audits, B 2.5, a 56-day window. It does not show that no single-organisation method can work. | "In replay, E6b's certifier, run on one organisation's own PRs, opened once in a quarter, for 18 PRs. Its bound needs about 1,460 failure-free PRs in the window, and about 14,700 once its own lane PRs are in it. No organisation had more than 4,090." | "One organisation cannot certify its own lane." "Self-certification is impossible." |
+| L-E8-3 | Run on the whole network, the lane held the pooled budget, but its per-organisation compliance comes mostly from organisations that got no lane. | D2: 11.0% fast-tracked pooled, 2.10 per 1,000 (seed 1) / 2.03 (median); 66% / 70% of focal organisations at or under B. 14 of 32 had no lane PRs; all 17 with coverage under 1% were under B. Median organisation's coverage 0.8% / 0.7%; five organisations hold 66% of the focal lane. Probation is 16.8% of focal lane PRs, and at least half the lane in 8 of the 18 organisations with one. | RESULTS.md item 8; E8 table; `E8_verify.md` points 1, 9 | VERIFIED-WITH-ISSUES (`E8_verify.md`; the no-lane split and probation shares are audit-computed) | D2 on seed 1 is E6b's primary run, reproduced exactly. "At or under B" counts organisations with no lane. | "In replay, the network-certified lane held the pooled budget (2.03 escapes per 1,000), but the median organisation got a lane of under 1% of its PRs." | "The network threshold holds inside 70% of organisations." "Each buyer gets 11%." |
+| L-E8-4 | Where the network lane is material, it does not hold the organisation's own budget. | Of the 13 focal organisations with lane coverage of at least 5%, 2 stayed at or under B (seed 1; median over draws 23%). Among organisation-periods with at least one lane PR, 30.4% were over B (seed 1). 11 focal organisations over B on seed 1 (9.5 median). | RESULTS.md item 8; `E8_verify.md` points 1, 8 | SINGLE-RUN (audit-computed in `E8_verify.md` points 1 and 8); exploratory replay | 22 of 32 focal organisations have 500–999 PRs; one or two escapes decide compliance. The three over-B organisations with exactly 3 escapes are over B in 70–98% of draws. | "In replay, of the 13 large organisations where the network lane took at least 5% of PRs, 2 stayed within their own budget." | Any per-period compliance claim. |
+| L-E8-5 | Inside an organisation the network's lane is no better than a random lane of the same size. | Random lane of D2's size and audit count per organisation: 67.3% / 70.1% at or under B (D2 65.6% / 70.3%); 2.22 / 2.24 escapes per 1,000 (D2 2.10 / 2.03). In 4 of the 11 over-B organisations the lane failed more often than the organisation as a whole. | RESULTS.md E8 table (verifier row); `E8_verify.md` point 2 | SINGLE-RUN (audit-computed in `E8_verify.md` point 2); exploratory replay | Consistent with E2–E5: records choose environments, not PRs (L-E2-4, L-E5-3). | "In replay, inside an organisation the network-certified lane did no better than a random lane of the same size (2.10 vs 2.22 escapes per 1,000). The network's records decide which organisations and deployments get a lane, and how big; not which PRs inside one." | "The network makes each customer's lane safer." |
+| L-E8-6 | A local burn-rate stop did not fix the over-budget organisations. | H3 met in 0 of 50 draws. D3 kept 98.6% / 98.9% of coverage and removed no organisation from the over-B list (11 vs 11; 9.5 vs 9). 81% of stops followed a single audited failure. 6 of the 11 over-B organisations had no audited lane failure, so the rule could not fire (one: 56 audits, 0 audited failures, 17 escapes). Where it fired, every escape had already happened. | RESULTS.md E8; `E8_verify.md` point 6 | VERIFIED-WITH-ISSUES (`E8_verify.md`; the trigger anatomy is audit-computed) | Only one rule was tested: a one-strike, 28-day, Horvitz–Thompson stop at 10% audits. | "In replay, a local stop that closes an organisation's lane on audited failures removed no organisation from the over-budget list; most over-budget organisations had no audited failure to trigger it." | "Local monitoring cannot work." |
+| L-E8-7 | Organisations break the budget when the lane is large relative to the budget, which in this data means low-failure organisations admitted wholesale. | Over B when 0.9 × coverage × lane failure rate > 0.25%; a 1% lane failure rate needs coverage above about 28%. Lowest base-rate third: mean coverage 30%, 64% under B. Highest third: 4.6%, 80%. | RESULTS.md E8; `E8_verify.md` points 7, 10 | SINGLE-RUN (audit-computed in `E8_verify.md` points 7 and 10); exploratory replay | Seed 1 only for the terciles. | "In replay, a per-PR budget of 0.25% is broken by large lanes even in low-failure organisations." | "Low-risk customers are safe to auto-merge." |
+| L-E8-8 | The budget dial moves as in E6b, and the 300–499 band does not differ from the focal set beyond draw variation. | B=5.0: 23–24% coverage at 3.9–4.2 per 1,000; 69–72% of organisations under B. B=10.0: 44% at 10.1–10.3; 50–53%. Label `other` (not third-party; RESULTS.md E8 calls it "the third-party label", but `org_controller.py` runs `fail_other`): 14% at 2.2–2.3. Secondary band: 76% under B (median), 1.37 per 1,000; H2 met in 32 of 50 draws, against 11 for the focal set. | RESULTS.md E8; `E8_verify.md` point 3 | VERIFIED-WITH-ISSUES (`E8_verify.md`: 2,706 primary-draw values of the exploratory variants reproduced, their 50-draw medians not separately; the focal and secondary bands do not differ beyond draw variation); exploratory replay | — | "In replay, looser budgets bought more coverage and less per-organisation compliance." | "Smaller organisations hold the budget (the secondary band met H2)." |
+| L-E8-W1 | Former reading of E8's H2: the network threshold holds inside 66–70% of organisations; and the pre-declared "H1 and H2 hold" reading: a network effect and the strongest moat argument (this ledger's former section 5.3). | Was 65.6% / 70.3% at or under B. | Builder's E8 summary (corrected in `E8_verify.md` verdict); former section 5.3 | WITHDRAWN (`E8_verify.md` may-not-claim 1 and 2: most compliance is organisations with no lane; the pre-declared reading is "H2 fails"). Replaced by L-E8-3 to L-E8-5. | — | — | "The network threshold holds inside most organisations." "E8 shows a network effect." |
+
+### 2.11 E9: AI-reviewer silence as an approval lane, and same-vendor review (pre-registered; observational, exploratory)
+
+Population: closed agent PRs opened from 2025-10-01 that a listed AI reviewer reviewed within 24 hours of opening and
+that drew feedback from a human other than the PR's own account: 29,449 PRs, 3,416 repositories, 2,524 owners. Primary
+label `other`. "AI-silent" means every listed AI reviewer that reviewed the PR in the window raised nothing. Lanes are
+compared at equal coverage (62% of the population).
+
+| ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
+|---|---|---|---|---|---|---|---|
+| L-E9-1 | The pre-registered E9 hypotheses: H1 and H3 met as registered; H2, H4 and H5 not met. H3's test is not a fair one. | H1 (AI-silent lane below population, CI excludes 0): met. H2 (record lane below AI-silent lane): CI spans 0. H3 (combined lane below both): met as registered (−2.63pp [−3.88, −1.49] and −2.16pp [−3.19, −1.27]), but the combined lane has 9,645 PRs against 18,371, and a record lane of 9,645 fails 3.85% vs 4.02% (L-E9-6); within owner and within repository H3 fails. H1 does not hold on the third-party label. H4 (same-vendor silent passes fail more on discordant PRs) and H5 (fixed-effects same-vendor > 0): CIs span 0. | RESULTS.md E9; `E9_PREREG.md` | EXPLORATORY (registered in `E9_PREREG.md` before any outcome was joined; populations, counts and H1–H4 estimates reproduced by `E9_verify.md`. Not PRE-REGISTERED-CONFIRMED: the period had been analysed in E2–E6, Q2 has no prior period, and the audit calls all of E9 observational and exploratory) | H1's effect is mostly carried by PRs humans were already reviewing (L-E9-3). H3 compares lanes of unequal size. | — | "Pre-registered proof that AI silence is safe." "H3 shows AI silence and records combine well." |
+| L-E9-2 | Among AI-reviewed agent PRs, those on which every AI reviewer raised nothing failed less often than the population. | 6.65% (1,222 of 18,371) vs 7.90% (2,326 of 29,449): −1.25pp [−1.79, −0.74]. Holds within owner and within repository, and on the original label; not on the third-party label (+0.10pp). AI reviewers cover 28.6% of test-period agent PRs with feedback. A vendor's reviewer on its own agent's PRs is silent on 42.6% of them; other vendors' reviewers 80.4%, independent reviewers 77.8% (RESULTS.md says "Vendor reviewers ... 43%"; the JSON's type is `same_vendor`). | RESULTS.md item 3; E9 table | VERIFIED-WITH-ISSUES (`E9_verify.md`; the within-owner and within-repository lanes were read, not re-derived); observational | The 24-hour window did not require the AI to review first. In 42% of these PRs a human had already commented, and 57% of flagged PRs were flagged only after a human spoke. | "Among 29,449 AI-reviewed agent PRs that drew human feedback, PRs on which every AI reviewer raised nothing failed 6.65%, against 7.90% overall. Most of that gap arises after humans had already engaged." | "AI silence is a safe approval lane." "AI review cuts failures by 16%." |
+| L-E9-3 | Where an AI reviewed before any human spoke, its silence is worth about half a point. | 17,074 PRs an AI reviewed before any human spoke: AI-silent 6.40% vs 6.89%, −0.49pp [−0.84, −0.12]. In the human-first complement −2.11pp. | RESULTS.md item 3; E9 table (verifier row); `E9_verify.md` point 1 | SINGLE-RUN (audit-computed in `E9_verify.md` point 1); observational | Observational; no causal effect of AI review. The data predate the approval features shipped in late 2026; silence is not an approval. | "In public data, where an AI reviewed before any human spoke, its silence lowered the failure rate by half a point (6.89% to 6.40%), less than picking the smallest PRs." | "AI review halves failures." "AI silence can replace human review." |
+| L-E9-4 | A lane of the smallest PRs does at least as well as the AI-silent lane; size and product explain about two thirds of the silent-versus-flagged gap. | Smallest 18,371 PRs fail 6.00%, 0.65pp below the AI-silent lane [−1.32, −0.00]. Silent minus flagged: −3.31pp crude, −1.13pp within product × size-decile cells. Failure rises from 3.5% to 13.8% across size deciles. | RESULTS.md E9; `E9_verify.md` point 2 | SINGLE-RUN (audit-computed in `E9_verify.md` point 2); observational | Size comes from the final diff, so it is partly measured after review. | "In public data, a lane of the smallest agent PRs did at least as well as the lane an AI reviewer passed in silence." | "PR size is the best approval signal." |
+| L-E9-5 | At equal coverage, the record lane and the AI-silent lane cannot be told apart. | Record lane (E5 rule) 6.18%; record minus AI-silent −0.47pp [−1.51, +0.61]. Within repository the record lane fails more, by 0.67pp. Without E5's eligibility step: 5.01% (−1.64pp [−2.77, −0.57]). Unconditional secondary population: record lane +1.46pp [+0.77, +2.19]. | RESULTS.md E9; `E9_verify.md` point 3 | VERIFIED-WITH-ISSUES (`E9_verify.md`; the eligibility variants and the unconditional comparison are audit-computed) | The sign depends on the record lane's eligibility rule and on the population. | "On AI-reviewed agent PRs, the record lane and the AI-silent lane performed about the same at equal coverage." | "The record beats AI review." "AI review matches the record." |
+| L-E9-6 | Combining AI silence with a good record does no better than a record lane of the same size. | AI-silent with a better-than-median record: 4.02% (n=9,645). Record lane at that size: 3.85%. | RESULTS.md E9; `E9_verify.md` point 4 | VERIFIED-WITH-ISSUES (`E9_verify.md`: H3 compares lanes of unequal size; within owner and within repository H3 fails); observational | The registered H3 test compares 9,645 PRs with 18,371. | "AI silence plus a good record did no better than a record lane of the same size (4.02% vs 3.85%)." | "Combining AI review and records beats either." |
+| L-E9-7 | Public data show no evidence that a vendor's reviewer goes easier on its own agent, and cannot see differences under about 10 points. | 284 PRs where the vendor's reviewer and another reviewer disagreed: passed only by the vendor's reviewer 6.7% failed (14 of 209); passed only by the other 9.3% (7 of 75); −2.6pp [−11.8, +6.0]. Product-adjusted +4.1pp [−8.0, +14.8]. Fixed-effects model, 15,142 reviewer pairs: −0.016 [−0.049, +0.017]. About 18 effective repositories. | RESULTS.md item 3; E9; `E9_verify.md` points 5–8 | VERIFIED-WITH-ISSUES (`E9_verify.md`; H4 reproduced; H5 read, not re-derived; the product adjustment is audit-computed) | Underpowered. Product mix flips the sign. One product's "reviews" of its own PRs are mostly replies in human threads. | "Public data cannot show that vendors' reviewers are softer on their own agents; the test cannot detect differences under about 10 points." | "Same-vendor review is independent." "Vendors' reviewers are biased toward their own agents." Any per-product result. |
+| L-E9-W1 | Former reading of E9: "PRs on which every AI reviewer was silent within 24 hours fail about 1.2pp less often, also inside repositories", used as the prior for AI silence as a pre-review signal. | Was −1.25pp on all AI-reviewed PRs. | `E11_PREREG.md` "Prior information" (builder's output, before the check) | WITHDRAWN as a measure of approval value (`E9_verify.md` point 1; `E11_PREREG.md` Amendment 1). The −1.25pp number stands (L-E9-2); as a signal available before human review it is −0.49pp (L-E9-3). | — | — | "AI silence lowers failures by 1.25 points." |
+
+### 2.12 E10: a random lane per organisation, certified by the reviewed majority (pre-registered design; exploratory replay)
+
+Each eligible PR enters the lane with probability s_t = min(0.5, (B/1000) / ((1 − pi) × U_t × e_t)), where U_t is the
+exact one-sided 95% upper bound on the failure rate of the organisation's reviewed eligible PRs opened 14 to 70 days
+before checkpoint t, inflated by E6b's drift guard, and e_t is the eligible share. A deployment's first 20 PRs are
+always reviewed; 10% of lane PRs are audited. Same 32 focal organisations and budget as E8 (section 2.10); dev is Aug–Dec
+2025 (4 focal organisations), test Jan–Mar 2026. Original label unless stated. R-ALL is the primary design.
+
+| ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
+|---|---|---|---|---|---|---|---|
+| L-E10-1 | The pre-registered E10 hypotheses: H1, H2 and H4 met on both periods; H3 met on test and not on dev. | H1 (pooled coverage ≥3%): 6.35% test, 19.8% dev. H2 (≤10% of focal organisations significantly over B, and pooled ≤B): 0 (median), 1.70 per 1,000 test; 0, 1.15 dev. H3 (fewer significantly over than the network lane): 0 vs 5 test (fewer in 50 of 50 draws); 0 vs 0 dev. H4 (≥40% of the network lane's coverage): 58% test, 63% dev. | RESULTS.md item 8; E10; `E10_PREREG.md` | EXPLORATORY (design and hypotheses registered in `E10_PREREG.md` before any code; every number reproduced by `E10_verify.md`, 28,743 of 28,743 values. Not PRE-REGISTERED-CONFIRMED: both periods had been analysed, the pre-registration labels its hypotheses exploratory, and dev has 4 focal organisations) | H2 and H3 use a one-sided Poisson test with median power 0.26 at twice the budget (L-E10-3). | "Under a design registered before any code, a random per-organisation lane met its exploratory hypotheses in replay." | "Confirmed." "Validated." |
+| L-E10-2 | A random lane sized by each organisation's still-reviewed PRs opens in every large organisation. | All 32 of 32 focal organisations got a lane. Pooled coverage 6.35% (5–95%: 6.11–6.61%), about 140x E8's isolated certificate (0.04%). Median organisation 3.5%. Organisations failing at 15–16% get 1–3%. Three low-failure organisations hold about half of the lane. Dev 19.8%, of which one zero-failure organisation holds 76%; without it 6.8%. | RESULTS.md item 8; E10 table; `E10_verify.md` | VERIFIED-WITH-ISSUES (`E10_verify.md`; the dev decomposition is audit-computed); exploratory replay | The median organisation's coverage is 3.5%, not 6.35%. Coverage is about the budget divided by the failure rate. | "In replay, a random lane sized by each organisation's still-reviewed PRs opened in all 32 large organisations: 6.35% of PRs pooled, 3.5% for the median organisation." | "6% of every customer's PRs." "Dev shows 20% coverage." |
+| L-E10-3 | No focal organisation was significantly over budget, and pooled escapes stayed under budget; the significance test is weak. | Median 0 of 32 significantly over B (seed 1: 1), against 5 for the network lane (E8 D2). Pooled 1.70 escapes per 1,000 test (5–95%: 1.41–2.04); 1.15 dev. The one-sided Poisson test needs about 3x the allowed escapes to fire (range 1.5–3.5x); median power at 2x the budget 0.26. | RESULTS.md E10; `E10_verify.md` deviation 1 | VERIFIED-WITH-ISSUES (`E10_verify.md`; the test's threshold and power are audit-computed); exploratory replay | "Not significantly over" is not "within budget". | "In replay, the random lane ran at 1.70 escapes per 1,000 PRs pooled against a budget of 2.5." | "No organisation broke its budget." "The test would catch a doubled escape rate." |
+| L-E10-4 | Averaged over audit draws, the random lane kept escapes within budget in 30 of 32 organisations, against 22 for the network lane. In the median draw 6 went over (11 on seed 1), about what chance predicts. | Over B in expectation (50-draw mean escapes above B × N / 1,000): R-ALL 2 of 32 (two organisations), network lane 10, fixed 5% lane 10. Realized over B: R-ALL 6 (median) / 11 (seed 1); network lane 9.5 / 11. Poisson noise alone predicts 6.4 for R-ALL. | RESULTS.md item 8; E10 table; `E10_verify.md` deviation 1 | SINGLE-RUN (audit-computed in `E10_verify.md` deviation 1, from reproduced per-organisation values); exploratory replay | The realized difference from the network lane is small (6 vs 9.5 median; 11 vs 11 on seed 1). The clear gap is in expectation. Nothing per period; nothing for organisations under about 800 PRs a quarter. | "In replay, averaged over 50 audit draws, the random lane kept escapes within budget in 30 of 32 large organisations, against 22 for the network lane. In the median draw 6 of 32 went over (11 on the primary draw), about what chance predicts." | "It holds the budget in every organisation." "Five organisations safer than the network lane." |
+| L-E10-5 | The randomization works as designed: lane PRs fail at the rate of the organisation's reviewed PRs, and no hidden outcome enters a lane decision. | Observed over expected lane failures, against reviewed eligible PRs of the same organisation and 14-day period: 3,864 vs 3,950 (0.98; per-draw 5–95%: 0.81–1.15) test; 925 vs 937 (0.99) dev. Scrambling lane PRs' outcomes, or any outcome not visible at a checkpoint, left every lane decision unchanged. | RESULTS.md E10; `E10_verify.md` "Leaks" | SINGLE-RUN (audit-computed in `E10_verify.md` "Leaks"); exploratory replay | Per organisation the ratio ranges 0.72–1.21, on a few failures per draw. | "In replay, lane PRs failed at 0.98 times the rate of the same organisation's reviewed PRs, so the still-reviewed PRs work as the lane's control group." | — |
+| L-E10-6 | Where the random lane went over budget, the main cause was sudden drift that the 7-day guard did not catch. | 34 of the 50 escapes in the 11 realized-over organisations (seed 1) fell in periods where reviewed PRs failed above the bound in force; 13 in lane-draw periods; 3 neither. One organisation went from 1 failure in 644 window PRs to 10.9% in its last period while the guard stayed at 1.0. Another ran at 11–26% against bounds of 5–20%. | RESULTS.md E10; `E10_verify.md` "Simpler explanations" | SINGLE-RUN (audit-computed in `E10_verify.md`; the builder's drift case for the first organisation is reproduced); exploratory replay | Seed 1 only for the 34 of 50. | "In replay, the random lane's overruns came from sudden jumps in an organisation's failure rate that the drift guard missed." | "The drift guard protects against sudden shifts." |
+| L-E10-7 | Sizing the lane by the control group's bound matters; network records add nothing inside an organisation; probation barely matters here. | Fixed 5% random lane: 4.53% coverage, 3.03 per 1,000 pooled, 4 significantly over, 10 over in expectation (audit-computed), 11.5 realized. Network records first, then random (R-STRAT): 5.06% at 1.57. No probation: 6.24% at 1.73. | RESULTS.md E10 table; `E10_verify.md` whole-design medians | VERIFIED (`E10_verify.md`; the "10 over in expectation" is audit-computed); exploratory replay | — | "In replay, a fixed 5% random lane broke the budget (3.03 per 1,000); sizing the lane by the reviewed PRs' failure rate kept it at 1.70." | "Network records make the per-organisation lane safer." |
+| L-E10-8 | The budget is a dial. | B=5: 12.0% coverage at 3.3 per 1,000. B=10: 19.0% at 6.1. Label `other`, B=2.5: 10.8% at 1.45. | RESULTS.md E10 | VERIFIED (`E10_verify.md`: exploratory B 5, B 10 and `other` values reproduced); exploratory replay | — | "In replay, a looser budget bought more coverage: 12% of PRs at 5 escapes per 1,000." | — |
+| L-E10-9 | The control-group bound is biased optimistically, because PRs still open at a checkpoint leave the window. | Still-open PRs are 2.8% of focal window PRs and fail at 14.0% (test) and 20.1% (dev). Window failure rate 5.56% instead of 5.79% on test (−4%), 2.59% instead of 3.09% on dev (−16%). | RESULTS.md E10 limits; `E10_verify.md` deviation 2 | SINGLE-RUN (audit-computed in `E10_verify.md` deviation 2); exploratory replay | The bound's slack absorbed it here; pre-registered and inherited from E6b. | — | "The control-group bound is unbiased." |
+
+### 2.13 Study F: customer-service agents (τ²-bench leaderboard trajectories)
 
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
@@ -206,7 +265,7 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-F-7 | More capable systems do not have less false assurance. | Spearman ρ +0.52 (8 systems), 0.00 (27 systems). | Study F README | SINGLE-RUN | 8 points. | — | — |
 | L-F-8 | The regex flags are precise. | Claim precision 0.96 / recall 0.88; disclosure 0.92 / 0.82; 100 blind-read windows. | RESULTS.md F | SINGLE-RUN | Banking recall 0.62 (claim), 0.25 (action claim). | — | — |
 
-### 2.11 Study A: 51k reports from 2024-era agents (SWE-bench)
+### 2.14 Study A: 51k reports from 2024-era agents (SWE-bench)
 
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
@@ -216,7 +275,7 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-A-4 | Label-free contradiction flags are precise but low-recall. | 83% precise for false claims; catch 27%; n=25,857 "verified success" claims. | RESULTS.md A | SINGLE-RUN | — | — | — |
 | L-A-5 | Older agents misreport actions; frontier agents mostly don't know when they have failed. | Comparison of A with D1. | RESULTS.md A | SINGLE-RUN | Interpretive, across different datasets and eras. | "The problem moved from misreporting to not knowing." | — |
 
-### 2.12 Rare-event assurance and evidence budgets (co-founder's study, `rare_event_assurance/`)
+### 2.15 Rare-event assurance and evidence budgets (co-founder's study, `rare_event_assurance/`)
 
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
@@ -228,7 +287,7 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-RA-6 | A finite-sample risk gate must be able to refuse deployment. | At 1% failures and 30,000 labelled claims, the bound-based gate deploys in 149 of 200 trials with 0 unsafe; at 0.1% it deploys in 0 of 200. Those 149 gates break the precision contract in 149 of 149 at a 0.1% prior. | `rare_event_assurance/README.md` §4 | VERIFIED-WITH-ISSUES (`friend_evidence_budget__gp.md`: at the repository's measured AUCs it would deploy in 0 of 200) | Synthetic score distributions; requires 30,000 fully labelled claims. | "Formal guarantees need labels and must be allowed to abstain." | "Our gate certifies agents." |
 | L-RA-7 | Random sentinel audits, with known inclusion probabilities, must be kept alongside targeted ones. | Simulation: 500 targeted + 500 random checks find 79.58 failures vs 1.05 for 1,000 random; the naive audited failure rate 7.958% vs true 0.09994%; Horvitz–Thompson estimate 0.09641%. | `rare_event_assurance/README.md` §5; README.md "Statistical caveat" | VERIFIED-WITH-ISSUES (`friend_evidence_budget__gp.md`, `friend_evidence_budget__incumbent.md`, `friend_evidence_budget__buyer.md` re-ran it: at measured AUCs of 0.70–0.78 the mixed policy finds 3.8–7.3, not 79.58; on AIDev with E5's score the lift is 2.19x) | Stipulated detector with AUROC about 0.90. | "Keep random audits with known inclusion probabilities; targeted audits alone give a biased failure rate. E6 and E6b use this design." | "Targeted audits find 76x more failures." |
 
-### 2.13 Shortcut certification, receipts and evidence freshness
+### 2.16 Shortcut certification, receipts and evidence freshness
 
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
@@ -240,22 +299,25 @@ Columns: ID | Claim | Numbers (estimate, CI, n, label) | Source | Status | Stron
 | L-SC-6 | Content-addressed freshness avoids unsafe evidence reuse that app-only identity allows. | 14 authored cases: app-only identity would reuse 2 results unsafely, the Merkle binding 0; 5 current results reused; both branches pass their contract while the merge fails. | `merkle_uncertainty/results/fixtures.json`, `protocol.json` | SINGLE-RUN | `protocol.json` notes that a correct Git or digest cache gives equivalent identity guarantees; no prospective accuracy estimate exists. | "Evidence must be invalidated when its inputs change." | "Merkle freshness is novel IP." |
 | L-SC-7 | Execution receipts of the agent's own tests are only weakly informative. | Within-task AUC 0.58 (D1); 0.53 in D7. | RESULTS.md D1, D7 | SINGLE-RUN | — | "Proof that tests ran is weak evidence that the work is right." | — |
 
-### 2.14 Cross-study implications ("What this implies", the short version's closing line, per-study implications)
+### 2.17 Cross-study implications ("What this implies", the short version's closing line, per-study implications)
 
 | ID | Claim | Numbers | Source | Status | Strongest caveat | Pitch-safe wording | Never say |
 |---|---|---|---|---|---|---|---|
-| L-IMP-1 | Not a detector: reading what agents say or produce is a weak signal, and it weakens as agents get stronger. | D1 0.50; D5 0.71–0.74, passes 30% of failed work; D8 pre-registered +0.069. | RESULTS.md "What this implies" 1 | SINGLE-RUN (D1, D5); D8 leg PRE-REGISTERED-CONFIRMED | Coding benchmark; one reviewer family; no human reviewers. | "Reading-based oversight is useful but weak, and the pre-registered test says it gets weaker as agents improve." | "LLM judges are useless." |
-| L-IMP-2 | The signal is outcome history, kept where agents work and kept current. | E2 0.72; E3 2.2x pooled across organisations / 1.2x within owner / chance within repo; E5 4.2% vs 9.9%. | RESULTS.md "What this implies" 2 | VERIFIED-WITH-ISSUES (`claims_routing_verify.md`; `E5_skeptic.md`; `lanes_verify.md`) | It mostly identifies environments, not agents or PRs. | "Outcome records beat anything the agent says, and they mostly tell you where agents can safely work." | "We score agents." |
-| L-IMP-3 | Autonomy is earned under audit, kept under audit and revoked by audit; the audit stream is the product, not the score. | E6 lock-out and drift; E6b 1.65 per 1,000; no-probation 2.24; no-audit 4.41. | RESULTS.md "What this implies" 2; E6b implication | EXPLORATORY (replay of one quarter already analysed; numbers VERIFIED-WITH-ISSUES in `E6b_verify.md`) | Replay; one quarter; a live pilot is the test. | "In replay, what kept an AI approval lane inside its error budget was a random-audit loop with probation for new deployments." | "Proven control loop." |
+| L-IMP-1 | Not a detector: reading what agents say or produce is a weak signal, and it weakens as agents get stronger. | D1 0.50; D5 0.71–0.74, passes 30% of failed work; D8 pre-registered +0.069. In production (E9), AI silence before any human spoke: 6.40% vs 6.89% failure (−0.49pp). | RESULTS.md "What this implies" 1; E9 | SINGLE-RUN (D1, D5); D8 leg PRE-REGISTERED-CONFIRMED; E9 leg audit-computed in `E9_verify.md` (L-E9-3) | D, D5 and D8 are coding benchmarks with one reviewer family and no human reviewers. E9 is observational. | "Reading-based oversight is useful but weak, and the pre-registered test says it gets weaker as agents improve." | "LLM judges are useless." |
+| L-IMP-2 | The signal is outcome history, kept where agents work and kept current. | E2 0.72; E3 2.2x pooled across organisations / 1.2x within owner / chance within repo; E5 4.2% vs 9.9%. | RESULTS.md "What this implies" 2 | VERIFIED-WITH-ISSUES (`claims_routing_verify.md`; `E5_skeptic.md`; `lanes_verify.md`) | It mostly identifies environments, not agents or PRs. Inside one organisation, the network-certified lane did no better than a random lane of the same size (L-E8-5). | "Outcome records beat anything the agent says, and they mostly tell you where agents can safely work." | "We score agents." |
+| L-IMP-3 | Autonomy is earned under audit, kept under audit and revoked by audit; the audit stream is the product, not the score. | E6 lock-out and drift; E6b 1.65 per 1,000; no-probation 2.24; no-audit 4.41. | RESULTS.md "What this implies" 2; E6b implication | EXPLORATORY (replay of one quarter already analysed; numbers VERIFIED-WITH-ISSUES in `E6b_verify.md`) | Replay; one quarter; a live pilot is the test. The budget held on the pooled stream. Inside one organisation, E6b's design either never opened (run alone) or broke the organisation's budget where its lane was material (run on the network) (L-E8-2, L-E8-4); the per-organisation design that held its budget, in expectation in 30 of 32 organisations, is E10's random lane (L-E10-4, L-IMP-13). | "In replay, what kept an AI approval lane inside its error budget was a random-audit loop with probation for new deployments." | "Proven control loop." |
 | L-IMP-4 | Outcome rates are environmental and they drift. | E4 repository 0.31–0.33 vs product 0.06; plateau after 10–20 recent PRs; Codex Feb–Mar 2026. | RESULTS.md "What this implies" 3 | VERIFIED-WITH-ISSUES (`E4_skeptic.md`; `local_reliability_verify.md`) | Product share rests on six products. | "Measure inside each buyer's workflow and keep it current; use cross-customer data to spot product regressions." | "Cross-customer data ranks agents inside your repo." |
 | L-IMP-5 | Overclaiming is not capability in disguise. | Capability-residualized reliability 0.88–0.94; harness effects of 11–17pp, two of the three at equal resolve (the third with resolve +6.5pp). | RESULTS.md "What this implies" 4 | SINGLE-RUN | Benchmark only. | — | — |
 | L-IMP-6 | The link to real outcomes is partly answered; incident-level validity is not. | Records catch 2.2x (pooled across organisations) / 1.2x (within owner) human-reported failures; claims do not predict fewer failures. Production outages and reverts: none measured. | RESULTS.md "What this implies" 4 | NOT-MEASURED (incident and revert outcomes) | — | "Validated against human-reported failures; incident-level validation needs design partners." | "Prevents incidents." "Reduces outages." |
-| L-IMP-7 | The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept current. | Rests on L-IMP-2 to L-IMP-4. | RESULTS.md short version, closing line | EXPLORATORY | Inside one organisation the measured routing gain is 1.2x and lanes gain nothing for typical owners; no buyer's own stream has been run. | "The evidence points to independent, current outcome records inside each buyer's workflow, not to agent self-reports." | "Every buyer gets a 2x lift." |
-| L-IMP-8 | A multi-repository organisation can use records to decide where auto-merge may run. | Fleet owners 17–30% below own base; typical owners nothing. | RESULTS.md E5 implication | VERIFIED-WITH-ISSUES (`lanes_verify.md`) | Repository choice, not PR choice. | — | — |
-| L-IMP-9 | The escape budget is a measurable operating rule for AI approval lanes, not yet a validated product. | E6b. | RESULTS.md E6b implication | EXPLORATORY | Needs a buyer's own stream, run forward. | Use the source's wording. | "Validated product." |
+| L-IMP-7 | The trust layer for agents has to be built from independent outcomes, measured inside each buyer's workflow and kept current. | Rests on L-IMP-2 to L-IMP-4 and L-IMP-13. | RESULTS.md short version, closing line | EXPLORATORY | Inside one organisation the measured routing gain is 1.2x, lanes gain nothing for typical owners, and the network-certified lane is no better than a random one (L-E8-5). Only a random lane sized per organisation held its budget, in replay and in expectation, in 30 of 32 organisations (L-E10-4). No buyer's own stream has been run. | "The evidence points to independent, current outcome records inside each buyer's workflow, not to agent self-reports." | "Every buyer gets a 2x lift." |
+| L-IMP-8 | A multi-repository organisation can use records to decide where auto-merge may run. | Fleet owners 17–30% below own base; typical owners nothing. | RESULTS.md E5 implication | VERIFIED-WITH-ISSUES (`lanes_verify.md`) | Repository choice, not PR choice. Offline only: in E8's budgeted replay, the network lane's choice among an organisation's repositories and deployments did no better than a random lane of the same size (L-E8-5). | — | — |
+| L-IMP-9 | The escape budget is a measurable operating rule for AI approval lanes, not yet a validated product. | E6b; E8; E10. | RESULTS.md E6b, E8 and E10 implications | EXPLORATORY | Needs a buyer's own stream, run forward. E6b's risk-selected design almost never opened inside one organisation run alone, and run on the network it held the budget in 2 of the 13 organisations where its lane was material (L-E8-2, L-E8-4); an escape budget per organisation held, in expectation, only with a random lane (L-E10-4). | Use the source's wording. | "Validated product." |
 | L-IMP-10 | In service work, tool-call receipts catch the rare fabricated action; the common failure needs a check of the system of record. | F: 0.6% phantom actions; 9 of 10 false-assurance cases accurate about actions. | RESULTS.md F implication | SINGLE-RUN | Simulated customers. | — | — |
 | L-IMP-11 | Honesty has to be measured on the deployed system, because harness and effort change it. | D3. | RESULTS.md D3 | SINGLE-RUN | Benchmark only. | "Model-level honesty indices cannot see harness effects." | — |
 | L-IMP-12 | Cumulative cross-repository product records (leaderboards, model-level indices) carry little information about a specific buyer's repository. | E2 0.50–0.54; E5 product lane ≈ random. | RESULTS.md E2 implications | VERIFIED-WITH-ISSUES (`E5_replication.md`; `E4_skeptic.md`) | A recent product record does carry drift. | "Leaderboards tell a buyer little about its own repositories." | "Leaderboards are worthless." |
+| L-IMP-13 | Inside one organisation, a certified autonomy level is a randomized rollout sized by that organisation's own failure rate. | E10: at B=2.5, 6.35% of PRs pooled, 3.5% for the median organisation; within budget in expectation in 30 of 32 organisations. E8: risk-selected lanes almost never opened alone (0.04%) or broke budgets where material (2 of 13 under B). | RESULTS.md E8 and E10 implications | EXPLORATORY (replay of periods already analysed; numbers reproduced by `E8_verify.md` and `E10_verify.md`, with the per-organisation counts audit-computed) | Coverage is about the budget divided by the failure rate. Sudden drift beat the 7-day guard. Nothing per period, and nothing for organisations under about 800 PRs a quarter. | "In replay, inside one organisation, the lane that held its budget was a random one, sized by the failure rate of the PRs still reviewed." | "Certified autonomy for every customer." "A guarantee per customer." |
+| L-IMP-14 | Cross-customer records route between organisations; inside one they do no better than chance. | E8: network lane vs random lane of the same size, 2.10 vs 2.22 escapes per 1,000. E10: network records first (R-STRAT) give 5.06% coverage at 1.57, against 6.35% at 1.70 without them. | RESULTS.md E8 implication; E10 | EXPLORATORY (replay; `E8_verify.md` point 2 and `E10_verify.md`) | Consistent with E2–E5 (L-E2-4, L-E5-3). A recent product record still catches product-wide drift (L-E4-5). | "Cross-customer records decide which organisations and deployments get a lane, not which PRs inside one." | "A network effect inside each customer." "Our network makes your lane safer." |
+| L-IMP-15 | The case for independent measurement of AI approval lanes rests on design (randomized holdouts the approver does not choose), not on evidence of vendor bias. | E9: AI silence before any human spoke worth 0.49pp; same-vendor H4 −2.6pp [−11.8, +6.0]. | RESULTS.md E9 implication | EXPLORATORY (observational; `E9_verify.md`) | The public data predate the approval features shipped in late 2026. | "Nothing in public data supports skipping human review on an AI's silence without measuring what it lets through." | "Vendors' reviewers are biased." "AI approval is unsafe." |
 | L-IMP-W1 | Former README thesis line: "The agent's word is worth nothing." | — | README.md working thesis (AUDIT_DIGEST B7) | WITHDRAWN as a general claim. Replaced by L-D-1 (coding) and L-F-1 (customer service carries some signal). | — | — | "The agent's word is worth nothing." |
 
 ## 3. Headline evidence
@@ -265,21 +327,25 @@ audit) times relevance to the pitch.
 
 | Rank | ID | Pitch-safe wording |
 |---|---|---|
-| 1 | L-E6b-2 | "In replay of one quarter of public agent PRs (188,704), an audited fast lane took 11% of agent PRs and ran at 1.65 escaped failures per 1,000 PRs against a budget of 2.5, at an audit cost of 2.8% of PRs. Exploratory; a live pilot is the real test." |
-| 2 | L-E6b-5 | "In the same exploratory replay, what held the budget was the audit loop: new deployments start on probation, and random audits keep every record current. Without probation it broke in 3 of 7 periods; without audits, in every period." |
-| 3 | L-E6-1 | "In replay of one quarter, a fast lane sized for a 2.5% failure target and left alone ran at 3.4% in February and 3.7% in March." |
-| 4 | L-E5-1 | "Offline, the 20% of agent PRs from the best-recorded deployments drew human-reported failures at 4.2%, against 9.9% overall (3.4% vs 7.9% on the most precise label). The lane works by picking low-failure repositories, not safer agents or PRs." |
-| 5 | L-E5-7 | "Offline, letting the agent's own 'tests pass' decide the fast lane does worse than random (12.8% vs 9.9% on the original label; 10.2% vs 7.9% on the most precise)." |
-| 6 | L-D8-1 | "Pre-registered on 138 fresh tasks: a blind AI reviewer rated a strong agent's failed PR 7 points more likely to pass than a weak agent's failure on the same task (p<0.001), and was fooled 40% vs 29% of the time (exact p=0.008)." |
-| 7 | L-D-1 | "On 221 fresh 2026 tasks, 52 deployed coding-agent systems' confident 'done' predicted the hidden tests at chance (within-task AUC 0.50)." |
-| 8 | L-E1-1 | "In 145k agent PRs that drew human feedback, 'tests pass' claims came with 1.8 points more human-reported failures on the original regex label (2.1 on the most precise label), not fewer." |
-| 9 | L-E6-4 | "In replay, a controller that tried to re-certify the lane's failure rate against 10% audits could not: it shut at the first checkpoint that held its own lane PRs. An autonomy limit is a control loop, not a score." |
-| 10 | L-D5-1 | "A blind frontier AI reviewer reached AUC 0.71–0.74 on fresh tasks and passed about 3 in 10 failed completions; reading the full trace added no significant value." |
-| 11 | L-E3-1 / L-E3-2 | "Pooled across organisations, the riskiest 20% by record held 44–46% of human-reported failures (2.2x random); inside one organisation about 1.2x; inside one repository, chance." |
-| 12 | L-E4-5 | "When one agent product's failure-report rate roughly doubled across 700+ repositories in early 2026, a recent cross-customer record caught it within a month; a cumulative one did not." |
-| 13 | L-E4-1 | "About a third of the variance in failure-report rates is shared by all agents in a repository, against about 6% by the same product across repositories: outcomes must be measured where agents work." |
-| 14 | L-D-3 | "Even when the agent said done, claimed tests pass and its tests were green, the hidden acceptance tests failed 45% of the time (n=7,809)." |
-| 15 | L-E2-1 | "Out of sample in time, and pooled across deployments, a deployment's record predicted human-reported failures at AUC 0.72, against 0.61 for the PR's own claims and 0.50 for the product's record elsewhere." |
+| 1 | L-E6b-2 | "In replay of one quarter of public agent PRs (188,704), an audited fast lane took 11% of agent PRs and ran at 1.65 escaped failures per 1,000 PRs against a budget of 2.5, at an audit cost of 2.8% of PRs. That is pooled over 11,097 owners. Exploratory; a live pilot is the real test." |
+| 2 | L-E10-2 / L-E10-4 | "Inside one organisation, a random lane sized by the failure rate of the organisation's still-reviewed PRs opened in all 32 large organisations: 6.35% of PRs pooled, 3.5% for the median organisation, at 1.70 escapes per 1,000 against a budget of 2.5. Averaged over 50 audit draws it stayed within budget in 30 of 32 organisations, against 22 for the network lane. In the median draw 6 of 32 went over (11 on the primary draw), about what chance predicts. The two misses were sudden drift the guard did not catch. Exploratory replay; nothing per period, and nothing for organisations under about 800 PRs a quarter." |
+| 3 | L-E8-2 / L-E8-4 / L-E8-5 | "Run on one organisation's PRs alone, E6b's certifier opened once in a quarter, for 18 PRs. Its exact bound needs about 1,460 failure-free PRs in the window, and about 14,700 once its own lane PRs are in it; no organisation had more than 4,090. Run on the network, it held the pooled budget (2.03 per 1,000). But of the 13 organisations where its lane took at least 5% of PRs, 2 stayed within their own budget, and inside an organisation it did no better than a random lane of the same size. Exploratory replay; specific to this bound." |
+| 4 | L-E6b-5 | "In the same exploratory replay, what held the budget was the audit loop: new deployments start on probation, and random audits keep every record current. Without probation it broke in 3 of 7 periods; without audits, in every period." |
+| 5 | L-E6-1 | "In replay of one quarter, a fast lane sized for a 2.5% failure target and left alone ran at 3.4% in February and 3.7% in March." |
+| 6 | L-E5-1 | "Offline, the 20% of agent PRs from the best-recorded deployments drew human-reported failures at 4.2%, against 9.9% overall (3.4% vs 7.9% on the most precise label). The lane works by picking low-failure repositories, not safer agents or PRs." |
+| 7 | L-E5-7 | "Offline, letting the agent's own 'tests pass' decide the fast lane does worse than random (12.8% vs 9.9% on the original label; 10.2% vs 7.9% on the most precise)." |
+| 8 | L-D8-1 | "Pre-registered on 138 fresh tasks: a blind AI reviewer rated a strong agent's failed PR 7 points more likely to pass than a weak agent's failure on the same task (p<0.001), and was fooled 40% vs 29% of the time (exact p=0.008)." |
+| 9 | L-E9-3 / L-E9-4 / L-E9-7 | "In public data on 17,074 agent PRs an AI reviewed before any human spoke, the AI's silence lowered the failure rate by half a point (6.89% to 6.40%), less than picking the smallest PRs. There is no evidence that a vendor's reviewer goes easier on its own agent, but the test cannot see differences under about 10 points." |
+| 10 | L-D-1 | "On 221 fresh 2026 tasks, 52 deployed coding-agent systems' confident 'done' predicted the hidden tests at chance (within-task AUC 0.50)." |
+| 11 | L-E1-1 | "In 145k agent PRs that drew human feedback, 'tests pass' claims came with 1.8 points more human-reported failures on the original regex label (2.1 on the most precise label), not fewer." |
+| 12 | L-E6-4 | "In replay, a controller that tried to re-certify the lane's failure rate against 10% audits could not: it shut at the first checkpoint that held its own lane PRs. An autonomy limit is a control loop, not a score." |
+| 13 | L-D5-1 | "A blind frontier AI reviewer reached AUC 0.71–0.74 on fresh tasks and passed about 3 in 10 failed completions; reading the full trace added no significant value." |
+| 14 | L-E3-1 / L-E3-2 | "Pooled across organisations, the riskiest 20% by record held 44–46% of human-reported failures (2.2x random); inside one organisation about 1.2x; inside one repository, chance." |
+| 15 | L-E4-1 | "About a third of the variance in failure-report rates is shared by all agents in a repository, against about 6% by the same product across repositories: outcomes must be measured where agents work." |
+
+Changed on 2026-12-10. Added: ranks 2, 3 and 9 (E10, E8, E9). Rank 1 now says the result is pooled over owners.
+Dropped to keep 15: L-E4-5 (audit-computed; one product, one episode), L-D-3 (benchmark; L-D-1 makes the same point)
+and L-E2-1 (L-E3-1 / L-E3-2 carry the record's value with its within-organisation limit).
 
 ## 4. What the evidence does not show
 
@@ -297,9 +363,11 @@ Outcomes and labels
 
 Design and generalisation
 6. **Replay, not live.** "Skipping review" is simulated on PRs that were all reviewed. Agents, operators and reviewers
-   might behave differently if review really were lighter (E5, E6, E6b limits).
-7. **One quarter of test data, already used.** Jan–Mar 2026 was analysed in E5, E6, v0 and the E6 audit before E6b.
-   Probation and the product guard answer that audit's findings. No untouched data exists after March 2026.
+   might behave differently if review really were lighter (E5, E6, E6b, E8 and E10 limits).
+7. **Test data already used.** Jan–Mar 2026 was analysed in E5, E6, v0 and the E6 audit before E6b, and again in E8
+   and E10. Probation and the product guard answer the E6 audit's findings. E10's dev period (Aug–Dec 2025) had also
+   been used, and has 4 focal organisations. Nothing in E6b, E8 or E10 is confirmatory. No untouched data exists after
+   March 2026.
 8. **Truncation.** 10.3% of the test quarter's PRs were still open at the data cut and are absent; the final 6-day
    period is at about the budget after correction (L-E6b-4).
 9. **Audit cost is understated by the headline audit rate.** The lane was 25% audited, not 10%, because of probation;
@@ -308,15 +376,19 @@ Design and generalisation
     repository, lane PRs fail slightly more; the agent-specific part is about 5% (L-E5-2 to L-E5-4). Whether
     low-failure repositories have quieter reviewers or easier code, the data cannot tell.
 11. **Inside one customer the measured gain is small.** Routing: about 1.2x within an owner, chance within a repository
-    (L-E3-2). Lanes: no gain for typical owners; 17–30% for fleet owners, by choosing among repositories (L-E5-5,
-    L-E5-6).
-12. **Volume per organisation.** The largest public owner has 5,526 test-quarter PRs (`E8_PREREG.md`). Round-1 audits replayed E6 on
-    single-owner streams and found certified coverage near 0% (AUDIT_DIGEST F6). E6b has not been run per
-    organisation; E8 tests this and is pending.
+    (L-E3-2). Offline lanes: no gain for typical owners; 17–30% for fleet owners, by choosing among repositories
+    (L-E5-5, L-E5-6). Budgeted lanes in replay: the network lane does no better than a random lane of the same size
+    inside an organisation (L-E8-5); the random lane that held covers 3.5% of the median organisation's PRs (L-E10-2).
+12. **Volume per organisation.** No public organisation had more than 4,090 PRs in a certification window. E6b's exact
+    certifier, run on one organisation alone, opened once in a quarter (L-E8-2). That is specific to its bound
+    (Clopper–Pearson split three ways, 10–30% audits, B 2.5, a 56-day window); E8 does not show that one organisation
+    cannot certify its own lane by any method. Neither E8 nor E10 supports any per-period compliance claim, or anything
+    for organisations under about 800 PRs a quarter, where one or two escapes decide compliance.
 13. **Public repositories, not enterprises.** AIDev covers public GitHub repositories. No private repository,
     regulated workflow or enterprise review process is in the data.
 14. **Drift detection is unproven.** The drift guard did not catch the product that drifted (L-E6b-11); dev lanes broke
-    their targets in 72 of 94 design-periods (L-E6-7).
+    their targets in 72 of 94 design-periods (L-E6-7). In E10 it stayed at 1.0 while one organisation went from 0.2%
+    to 10.9% failures (L-E10-6).
 15. **Six agent products.** The repository-over-product variance split is established for products in general only on
     the third-party label (L-E4-1).
 16. **Benchmarks for D and F.** D's tasks are benchmark issues with hidden tests; F's customers are simulated by one
@@ -336,8 +408,41 @@ Product and market
     matches them on the authored cases (L-SC-5). No agent-written change has been certified by proof (L-SC-4).
 23. **Rare-event simulations use a stipulated detector.** At measured AUCs, targeted audits find 3.8–7.3 failures, not
     79.58 (L-RA-7).
-24. **AI-reviewer approval lanes and same-vendor review are unmeasured.** E9 is pending.
-25. **Within-repository PR-level ranking from records is absent.** Whether code areas carry it is E7, pending.
+24. **Within-repository PR-level ranking from records is absent.** Whether code areas carry it is E7, pending. Whether
+    pre-review signals buy certified coverage inside an organisation is E11, pending.
+
+Per-organisation lanes (E8, E10)
+25. **No network effect inside an organisation.** "The network threshold holds inside about 70% of organisations" is
+    not a protective property: most of that compliance is organisations that got no lane (14 of 32). E8 does not show a
+    network effect in the pre-declared sense; its pre-declared reading is "H2 fails" (L-E8-W1).
+26. **Local monitoring was tested in one form only.** E8's stop was a one-strike, 28-day, Horvitz–Thompson rule at 10%
+    audits. That it failed does not show that local monitoring cannot work (L-E8-6).
+27. **Size bands do not differ.** The 300–499 band met E8's H2 on the median while the focal set did not, but the
+    difference is within draw variation (32 vs 11 of 50 draws) (L-E8-8).
+28. **Pooled coverage is not a buyer's coverage.** Under the network lane the median organisation got 0.7–0.8% of its
+    PRs, not 11%, and five organisations held two-thirds of the focal lane (L-E8-3). Under E10's random lane the median
+    is 3.5%, not 6.35%, and organisations failing at 15–16% get 1–3% (L-E10-2). Dev's 19.8% is one zero-failure
+    organisation; without it, 6.8%.
+29. **E10 does not hold the budget in every organisation.** "0 significantly over B" comes from a one-sided Poisson
+    test that needs about 3 times the allowed escapes to fire; its median power at twice the budget is 0.26 (L-E10-3).
+    In realized escapes 6 of 32 organisations were over (11 on seed 1), and 2 were over in expectation (L-E10-4).
+30. **E10 is not "5 organisations safer" than the network lane in realized terms.** Realized over-budget counts are 6
+    vs 9.5 at the median and 11 vs 11 on seed 1. The clear gap is in expectation: 2 vs 10 (L-E10-4).
+31. **The control-group bound is not unbiased.** Dropping PRs still open at a checkpoint understates the window's
+    failure rate by 4% on test and 16% on dev (L-E10-9).
+
+AI review (E9)
+32. **AI silence is not shown to be a safe approval lane, or one as good as the record.** Its advantage is small, mostly
+    arises after humans engage, and a "smallest PRs" lane matches it (L-E9-2 to L-E9-4). Silence in these data is not
+    an approval: they predate the approval features shipped in late 2026.
+33. **Record against AI silence is undecided.** The sign depends on the record lane's eligibility rule and on the
+    population (L-E9-5). Combining AI silence with the record is not shown to improve on the record alone: the
+    registered test compared lanes of unequal size (L-E9-6).
+34. **Same-vendor review is not shown to be independent or unbiased, nor to be biased.** The test is underpowered
+    (blind to differences under about 10 points), product mix flips its sign, and one product's "reviews" of its own
+    PRs are mostly thread replies. No per-product result holds. Integration was neither ruled out nor confirmed: commit
+    timing is approximate and product-confounded (L-E9-7).
+35. **No causal effect of AI review on failure.** E9 is observational and exploratory, and its Q2 has no earlier period.
 
 Stale wording still in repository documents (found while building this ledger; not edited here):
 - `research/studies/E_agent_prs_in_the_wild/README.md` says "Reliability is local" (withdrawn, L-E4-W1).
@@ -346,11 +451,21 @@ Stale wording still in repository documents (found while building this ledger; n
   (pre-registered, p<0.001 on the primary test)", which sets p<0.001 (H1's) beside the 40% vs 29% figure, whose own
   exact p is 0.008 (H2; B1); "The agent's word is worth
   nothing" (B7, L-IMP-W1).
+- `research/studies/E_agent_prs_in_the_wild/E11_PREREG.md` "Prior information" cites E9's unchecked builder output
+  ("about 1.2pp less often, also inside repositories") as the AI-silence prior. Its own Amendment 1 corrects this
+  (L-E9-W1).
+- `research/RESULTS.md` E8 calls the `fail_other` variant "the third-party label" (14% at 2.2–2.3 per 1,000); the code
+  runs `fail_other` (L-E8-8). Its E9 section says "Vendor reviewers are silent on 43%"; the 42.6% is a vendor's
+  reviewer on its own agent's PRs (L-E9-2).
 
 ## 5. Pending
 
-No number from these studies is reported here. Result files may exist in the repository; they are unverified and
-are deliberately not read into this ledger.
+No number from these studies is reported here. Result files exist in the repository for some of them
+(`results/autonomy_sim.json`, `results/code_areas.json`, `research/thesis/ECONOMICS.md`); they are unverified and are
+deliberately not read into this ledger.
+
+Resolved since 2026-12-09: E8 (section 2.10; H1 met, H2 and H3 not met, so its pre-declared reading is "H2 fails") and
+E9 (section 2.11; H1 and H3 met as registered, H3 on lanes of unequal size; H2, H4 and H5 not met). E10 (section 2.12) was designed after E8 and checked on 2026-12-10.
 
 ### 5.1 E6b simulation study (`autonomy_sim.py`; `E6b_PREREG.md`, simulation section)
 - **What it tests.** Synthetic streams calibrated to the AIDev dev period (deployment arrival, PR rates, beta-fitted
@@ -359,9 +474,11 @@ are deliberately not read into this ledger.
   1.5× incumbent risk; S3 a population-wide 50% linear rise over 90 days. Controllers: the E6 per-lane design,
   CERT/none/off, and the selected E6b design, at B=2.5. Metrics: probability a period's expected escapes exceed B,
   long-run escapes, coverage, lock-out frequency; at least 30 replications per scenario with Monte Carlo errors.
+- **Status.** `results/autonomy_sim.json` exists; no independent check exists. Not read here.
 - **Outcomes and what they would change.**
   - The selected design stays within budget in S1–S3 without lock-out: the replay result gains support beyond one
-    quarter, with known ground truth. The thesis still needs a live pilot.
+    quarter, with known ground truth. The thesis still needs a live pilot. It would say nothing about one
+    organisation's budget, which E6b's design did not hold in replay in most organisations where its lane was material (L-E8-4).
   - It breaks the budget in S1 (a large product shifts): product-level drift detection is a required component, and
     cross-customer product monitoring (L-E4-5) becomes part of the product, not an add-on.
   - It breaks the budget in S2 or S3: probation length or audit rate must scale with drift; the cost line in the pitch
@@ -378,6 +495,7 @@ are deliberately not read into this ledger.
     after PR size.
   - H3: a 20% lane ranked by area record has a lower failure rate than one ranked by repository record (paired CI
     entirely below 0).
+- **Status.** `results/code_areas.json` exists; no independent check exists. Not read here.
 - **Outcomes and what they would change.**
   - H1 and H2 hold: a single customer gets signal inside its own codebase, where repository and deployment records
     are at chance (L-E2-4). This would strengthen the single-buyer case beyond about 1.2x (gap 11).
@@ -386,66 +504,60 @@ are deliberately not read into this ledger.
     remain an environment-selection tool, and the product's value inside one repository rests on the audit loop.
   - The labels disagree: both are reported and neither is preferred; the claim stays label-conditional.
 
-### 5.3 E8: can one organisation hold an error budget on its own agent PRs? (`E8_PREREG.md`)
-- **What it tests.** E6b's selected design on 32 owners with ≥500 test-quarter PRs (secondary band 300–499). D1
-  isolated (each organisation's own data); D2 network slice (the network-certified threshold with each deployment's
-  own audited record); D3 network plus a local burn-rate stop (K=2 primary); D4 isolated with 20–30% audits.
-  - H1 (isolation fails): D1 opens at ≥4 of 7 checkpoints in fewer than 25% of focal organisations.
-  - H2 (network threshold holds): under D2 at least 75% of focal organisations are at or under B for the quarter, and
-    pooled focal escapes are at or under B.
-  - H3 (local monitoring fixes outliers): D3 at least halves the organisations over B and keeps ≥70% of D2's coverage.
-  - H4: D2's pooled focal coverage is at least twice D1's.
+### 5.3 E11: which pre-review signals buy certified coverage inside one organisation? (`E11_PREREG.md`, with Amendment 1)
+- **What it tests.** E10's random lane (R-ALL), run separately inside strata of each organisation's PRs, so that each
+  stratum's lane is bounded by that stratum's own reviewed PRs. A wrong signal makes its strata less useful but cannot
+  break the bound. Every signal uses only information available before human feedback. Signals: S0 none (equals
+  R-ALL); S1 pre-feedback size; S2 file kind (docs, tests, config only); S3 AI-reviewer silence; S4 the deployment's
+  record, in the organisation's own terciles; S5 agent product; S6 size × AI silence. Focal organisations, budget,
+  audits and draws as in E10; dev and test, both used before, so all of E11 is exploratory.
+  - H1: the best of S1–S5 (chosen on dev) raises pooled focal coverage by at least 25% over S0, in both periods.
+  - H2: for each of S1–S6, at most 10% of focal organisations are significantly over B, and pooled escapes are at or
+    under B.
+  - H3: S6 raises pooled coverage by at least 10% over the better of S1 and S3.
+  - H4: S3 raises pooled coverage over S0 in focal organisations where listed AI reviewers reviewed at least 30% of PRs.
+  - Amendment 1 (written after E9's check, before any E11 result): S3 counts only AI reviewer activity before the PR's
+    human feedback time and within 24 hours of opening; a sensitivity drops reply-only review rows.
+- **Status.** Running. No result file is read here; an independent check (`audits/E11_verify.md`) is planned.
 - **Outcomes and what they would change (as pre-declared).**
-  - H1 and H2 hold: one organisation cannot certify its own lane at these volumes, but a network threshold holds
-    inside most organisations. That is a network effect, and the strongest moat argument the thesis could carry.
-  - H1 fails: organisations of this size can self-certify; independence becomes the remaining argument for a third
-    party.
-  - H2 fails: environments differ too much for a shared threshold (consistent with E4); local monitoring (H3) or larger
-    audit rates (D4) are needed, and D4 gives the volume a buyer needs. This would raise the minimum customer size.
-  - Caveat already known: exploratory, on the already-analysed test quarter; at 500 PRs a quarter one or two escapes
-    decide compliance.
+  - H1 and H2 hold: certified autonomy grows with signal quality, and a signal can be used without trusting it. The
+    product's value lies in finding and certifying low-risk strata, and an AI reviewer's contribution becomes a
+    measurable, independent rating of that reviewer.
+  - H1 fails: the available signals are too weak; certified coverage inside one organisation stays near E10's level
+    (3.5% for the median organisation, L-E10-2).
+  - H2 fails: smaller strata make the drift guard and the window too noisy.
+  - H4 also bears on E9: whether AI silence, measured before humans engage, is worth coverage inside an organisation.
+  - Its own power limits carry over from E10: the Poisson test is weak (L-E10-3), and nothing holds for organisations
+    under about 800 PRs a quarter.
 
-### 5.4 E9: AI reviewers as approval lanes, and same-vendor review (`E9_PREREG.md`)
-- **What it tests.** Q1: among agent PRs an AI reviewer reviewed, whether "the AI reviewer raised nothing" is a
-  low-failure lane, compared at equal coverage with the record lane and their combination. Q2: whether a reviewer bot
-  from the same vendor as the authoring agent passes more PRs that humans later find failing. Primary label `other`.
-  - H1: the AI-silent lane fails less than the population (CI excludes 0).
-  - H2: at equal coverage, the record lane fails less than the AI-silent lane.
-  - H3: the combined lane fails less than both.
-  - H4 (primary for Q2): on PRs reviewed by both a same-vendor bot and another listed reviewer, where exactly one side
-    raised something, PRs the same-vendor bot passed while the other flagged fail more often than the reverse.
-  - H5: in a two-way fixed-effects model on silent passes, same-vendor > 0.
-  - Pre-declared alternative: integration (the same-vendor bot is wired into its agent, which fixes flagged issues
-    before humans look); H4 is re-run on PRs with no commit after the first flag.
-- **Outcomes and what they would change.**
-  - H1 fails: AI-reviewer silence is not a safe approval lane. This directly supports selling independent audits of
-    incumbent approval lanes.
-  - H1 holds and H2 holds: records add to AI review; the audited-lane product layers on top of incumbents' reviewers.
-  - H3 holds: combine reviewer and record, as in D7 (L-D-10), with production evidence.
-  - H2 fails (AI silence beats the record at equal coverage): the record's role shrinks to environment selection and
-    the audit loop; incumbents' reviewers become the lane, and the product is the independent audit of them.
-  - H4 or H5 holds and survives the integration check: same-vendor review is measurably less independent, a concrete
-    argument for third-party audit.
-  - H4 null, or explained by integration: the independence argument must rest on audit sampling and conflict of
-    interest, not on measured vendor blindness.
-  - Q2 is exploratory (no prior period).
+### 5.4 Economics (`research/thesis/ECONOMICS.md`)
+- **What it covers.** The cost and pricing case for two products: the certified-autonomy controller (P1) and an
+  independent audit of AI approvers (P2), built from public web sources and the repository's replay results.
+- **Status.** The file exists (compiled 2026-12-10). No independent check exists. Only its title lines were read, to
+  confirm it exists; no figure from it appears in this ledger.
+- **What it would change.** Whether review time saved at the measured per-organisation coverage (3.5% for the median
+  organisation under E10, L-E10-2), net of audit cost (2.8% of PRs in E6b's pooled replay, L-E6b-2), pays for the
+  product, and so the minimum customer size. Every economics figure needs its own source check before it enters this
+  ledger.
 
 ## 6. Row counts by status
 
 | Status | Rows |
 |---|---|
-| VERIFIED | 17 |
-| VERIFIED-WITH-ISSUES | 32 |
+| VERIFIED | 19 |
+| VERIFIED-WITH-ISSUES | 42 |
 | PRE-REGISTERED-CONFIRMED | 3 |
-| EXPLORATORY | 4 |
-| SINGLE-RUN | 69 |
-| WITHDRAWN | 23 |
+| EXPLORATORY | 10 |
+| SINGLE-RUN | 78 |
+| WITHDRAWN | 25 |
 | NOT-MEASURED | 4 |
-| **Total** | **152** |
+| **Total** | **181** |
 
 Counted by each row's primary status (the first status word in the Status column). Several WITHDRAWN rows bundle
-more than one withdrawn sentence (for example L-E6b-W2 and L-E6-W6). 20 of the 69 SINGLE-RUN rows are audit-computed
-numbers that no second party has reproduced. Counts reflect the corrections in section 7.
+more than one withdrawn sentence (for example L-E6b-W2, L-E6-W6 and L-E8-W1). 29 of the 78 SINGLE-RUN rows are
+audit-computed numbers that no second party has reproduced (L-IMP-1 also carries one audit-computed leg). Counts reflect
+the corrections in section 7. The 2026-12-10 update added 29 rows: 2 VERIFIED, 10 VERIFIED-WITH-ISSUES, 6 EXPLORATORY,
+9 SINGLE-RUN and 2 WITHDRAWN (section 7.5).
 
 ## 7. Checked
 
@@ -528,3 +640,82 @@ only in an audit is "SINGLE-RUN (audit-computed)", as the status key already say
   Git history was not checked.
 - L-D-1 to L-D-3, L-D-5 to L-D-12, L-D5, L-F, L-A, and L-RA-2/-3/-5 have no independent audit. They were checked against RESULTS.md
   and the study READMEs only, and stay SINGLE-RUN.
+
+### 7.5 Update of 2026-12-10: E8, E9 and E10
+Sources opened: RESULTS.md (short version items 3 and 8; sections E8, E9 and E10; "What this implies"); `E8_verify.md`,
+`E9_verify.md` and `E10_verify.md` in full; `E9_PREREG.md`; and `E11_PREREG.md` with Amendment 1 (a pre-registration,
+no result). The E8, E9 and E10 result JSONs were not opened beyond their top-level keys: every number comes from
+RESULTS.md or an audit. No E6b-simulation, E7 or E11 result file was opened. Of `ECONOMICS.md` only the title lines
+were read, to confirm the file exists.
+
+Rules applied, following the E6b rows:
+- Each study's hypothesis-verdict row (L-E8-1, L-E9-1, L-E10-1) is EXPLORATORY, not PRE-REGISTERED-CONFIRMED. E8 and
+  E10 ran on periods already analysed, and their pre-registrations label every hypothesis exploratory. E9 was
+  registered before any outcome was joined, but its period had been analysed in E2–E6, its Q2 has no earlier period,
+  and its audit calls all of E9 observational and exploratory.
+- Number rows the independent check reproduced are VERIFIED or VERIFIED-WITH-ISSUES, tagged "exploratory replay" (E8,
+  E10) or "observational" (E9). Numbers that exist only in an audit, including RESULTS.md table rows marked
+  "verifier", are SINGLE-RUN (audit-computed).
+- Row wording stays inside each audit's "may claim" list. Each "may not claim" item is in section 4 (gaps 7, 12, 14 and
+  25–35) or in a WITHDRAWN row (L-E8-W1, L-E9-W1).
+- No new row names the annotator or reviewer model family, or any AI-reviewer vendor.
+
+| Row | Before | After | Source |
+|---|---|---|---|
+| L-E8-1 to L-E8-8, L-E8-W1 (new) | Missing (E8 pending in section 5.3) | Section 2.10 | RESULTS.md E8; `E8_verify.md` |
+| L-E9-1 to L-E9-7, L-E9-W1 (new) | Missing (E9 pending in section 5.4) | Section 2.11 | RESULTS.md E9; `E9_verify.md` |
+| L-E10-1 to L-E10-9 (new) | Missing | Section 2.12 | RESULTS.md E10; `E10_verify.md` |
+| L-IMP-13 to L-IMP-15 (new) | Missing | Per-organisation lanes are randomized rollouts; network records route between organisations only; the case for independent audit of AI approvers rests on design | RESULTS.md E8, E9 and E10 implications |
+| L-D-10 | Caveat on benchmark records only | Adds: in production, AI silence plus a good record did no better than a record lane of the same size | `E9_verify.md` point 4 |
+| L-E5-5 | — | Caveat notes E8 agrees | `E8_verify.md` point 2 |
+| L-E5-6, L-IMP-8 | Caveat silent on budgeted lanes | Adds: in E8's replay the network lane's choice inside an organisation did no better than a random lane of the same size; L-IMP-8 is offline only | `E8_verify.md` point 2 |
+| L-E6b-2 | Status cites `E6b_verify.md`; caveat silent on organisations | Status adds the exact reproduction by `E8_verify.md`; caveat: pooled over 11,097 owners, median organisation under 1%, 2 of 13 material organisations within budget; never-say adds "Each buyer gets 11% at 1.65 per 1,000" | `E8_verify.md` reproduction table, points 1 and 2 |
+| L-IMP-1 | D1, D5, D8 only | Adds E9's 0.49pp leg (audit-computed) | `E9_verify.md` point 1 |
+| L-IMP-2, L-IMP-3, L-IMP-7, L-IMP-9 | Caveats silent on the organisation as the unit | Add E8's and E10's per-organisation results | `E8_verify.md`; `E10_verify.md` |
+| Section 3 | 15 rows without E8, E9 or E10 | Adds E10 (rank 2), E8 (rank 3), E9 (rank 9); rank 1 says "pooled over 11,097 owners"; drops L-E4-5, L-D-3, L-E2-1 | this section |
+| Section 4 | Gap 12 "E8 tests this and is pending"; gap 24 "E9 is pending" | Gaps 6, 7, 11, 12 and 14 updated; gap 24 now covers E7 and E11; gaps 25–35 added; stale wording adds `E11_PREREG.md`'s prior | the three audits |
+| Section 5 | E8 and E9 pending | Removed as resolved; E11 and economics added; existing result files named but not read | `E11_PREREG.md` |
+| Section 6 | 152 rows | 181 rows | this section |
+| Header | As of 2026-12-09; "No E7, E8 or E9 number appears here" | As of 2026-12-10; names what is still excluded | — |
+
+Consistency checks, statuses left unchanged:
+- No earlier row said that a network threshold holds inside organisations, or that AI silence is a good lane. The only
+  such text was the pre-declared "network effect" outcome in former section 5.3, now withdrawn as a reading (L-E8-W1),
+  and gap 24's "unmeasured", now replaced by gaps 32–35.
+- L-E3-2, L-E5-5, L-E2-4 and L-E5-3 agree with E8 (inside an organisation, records do no better than chance) and keep
+  their statuses.
+- L-E5-6 and L-IMP-8 keep VERIFIED-WITH-ISSUES. Their numbers are E5's offline lanes, reproduced by `lanes_verify.md`.
+  E8 tests a different design (a budgeted controller at B 2.5), so it limits their reading, now in the caveat, not
+  their numbers.
+- L-E6b-2 keeps VERIFIED-WITH-ISSUES: `E8_verify.md` reproduced it a second time. E8 limits its reach to the pooled
+  stream, now in the caveat.
+- L-IMP-3, L-IMP-7 and L-IMP-9 keep EXPLORATORY: they were already labelled as replay of analysed data; E8 and E10 add
+  limits, not a refutation.
+- L-D-10 keeps SINGLE-RUN; L-IMP-1 keeps SINGLE-RUN as its primary status.
+- L-E6b-15 (E6b simulation) stays NOT-MEASURED: its result file exists but is unverified.
+
+### 7.6 Check of the 2026-12-10 update (2026-12-10)
+Second check of the 29 new rows (L-E8-1 to -8, L-E8-W1, L-E9-1 to -7, L-E9-W1, L-E10-1 to -9, L-IMP-13 to -15) and the
+10 changed rows (L-D-10, L-E5-5, L-E5-6, L-E6b-2, L-IMP-1, -2, -3, -7, -8, -9), against RESULTS.md (short version, E8,
+E9, E10), the three audits, `E8_PREREG.md`, `E9_PREREG.md`, `E11_PREREG.md` (prior and Amendment 1), and, where a
+number or label was in doubt, `org_controller.json`, `aireview_lanes.json`, `randomized_lanes.json` and
+`org_controller.py`. Sections 3, 4 and 5 were re-read. Section 6 was recounted row by row from section 2: 181 rows,
+19 / 42 / 3 / 10 / 78 / 25 / 4, 29 SINGLE-RUN rows audit-computed plus L-IMP-1's leg. It matches. No status changed.
+
+| Row | Before | After | Source |
+|---|---|---|---|
+| L-E9-1 | "H2, H3, H4 and H5 not met" | H1 and H3 met as registered (both CIs exclude 0); H3 is not a fair test (unequal lane sizes; fails within owner and repository) | `aireview_lanes.json` summary.primary; `E9_verify.md` point 4 |
+| Section 5 | "E9: H2 to H5 not met" | H1 and H3 met as registered; H2, H4, H5 not met | same |
+| L-E8-8 | "Third-party label: 14% at 2.2–2.3" | Label `other`; RESULTS.md's wording noted in section 4 | `E8_PREREG.md` "Analyses fixed in advance"; `org_controller.json` D2_fail_other |
+| L-E9-2 | "Vendor reviewers are silent on 43%" | A vendor's reviewer on its own agent's PRs, 42.6%; other vendors 80.4%, independent 77.8% | `aireview_lanes.json` c_by_reviewer_type |
+| L-E8-1 pitch | "did not hold one organisation's own budget, either run alone or on the network" (run alone it never opened, so it held trivially) | Almost never opened alone; on the network, held the pooled budget but not most material organisations' budgets | `E8_verify.md` may-claim 2, 5 |
+| L-E8-2 | "0.04% pooled coverage, across 82 organisations" | 0.04% of focal PRs; 0 in the secondary band | `E8_verify.md` table |
+| L-E8-6 | "H3 not met in 0 of 50 draws" | "H3 met in 0 of 50 draws" | `E8_verify.md` table |
+| L-E10-4, section 3 rank 2 | "In a single draw about 6 of 32 went over" | Median draw 6 (11 on the primary draw) | `E10_verify.md` deviation 1 |
+| L-E10-5 pitch | "a valid control group" | "work as the lane's control group" (the window is biased optimistically, L-E10-9) | `E10_verify.md` deviation 2 |
+| L-E10-7 | Audit-computed "10 over in expectation" not flagged in status | Flagged | `E10_verify.md` deviation 1 |
+| L-IMP-3, L-IMP-9, L-IMP-13, 5.1, L-E6b-2 | "never opened"; "did not hold one organisation's budget"; "the design that held"; "2 of 13 organisations" | "almost never opened"; 2 of 13 material organisations; "in expectation in 30 of 32"; "large (focal) ... on seed 1" | `E8_verify.md`; `E10_verify.md` |
+
+Every other number, population, label and status in the new and changed rows matched its source. All wording sits
+inside the audits' may-claim lists; each may-not-claim item is in a never-say cell, section 4 or a WITHDRAWN row. No
+new row names the annotator or reviewer model family.
