@@ -5,12 +5,19 @@
   probation stratum combine without bias toward the over-sampled PRs.
 - Intervals: Clopper-Pearson (exact binomial) when a rate rests on one equal-probability sample; Fay-Feuer gamma
   intervals for weighted combinations of strata (Fay & Feuer 1997, the method E14 uses for weighted sums).
-- Anytime-valid upper bound: the beta-binomial mixture confidence sequence (Robbins 1970; Howard et al. 2021) on the
-  audited stream in time order. With probability at least 1 - alpha it holds at every audit simultaneously, so the
-  report can be re-read after every PR without inflating the error. It assumes a constant failure rate among audited
-  PRs; when shares differ by stratum it describes the audited stream, not the reweighted lane.
-- Defect units (optional): rate x precision / recall of the label, with both measured as intervals; the result is an
-  ASSUMPTION that the label's validation sample carries over to this lane.
+- Anytime-valid upper bound, valid at every audit simultaneously, so the report can be re-read after every PR:
+  * equal-probability holdout (one inclusion probability for every lane PR, no binding cap): the beta-binomial
+    mixture confidence sequence (Robbins 1970; Howard et al. 2021) on the audited stream in lane order. The audited
+    PRs are then a random sample of the lane, so this bounds the lane's rate.
+  * unequal but pre-set probabilities (period shares that differ, probation): an inverse-probability-weighted betting
+    confidence sequence over all lane PRs in lane order (Waudby-Smith & Ramdas 2023). Its wealth for a candidate rate
+    m is a mixture over c of prod_i (1 + c (pi_i m - D_i Y_i)), with pi_i the PR's inclusion probability and D_i Y_i =
+    1 for an audited escape. Designated PRs without an outcome count as escapes here (conservative).
+  * a binding cap makes inclusion depend on the whole period, so no lane bound is given: the beta-binomial bound is
+    shown for the audited stream only, labelled as such.
+  Both bounds assume a constant failure rate over the stream.
+- Defect units (opt-in): rate x precision / recall of the label, using precision and recall measured FOR THAT LABEL,
+  drawn jointly; the result is an ASSUMPTION that the label's validation sample carries over to this lane.
 """
 from __future__ import annotations
 
@@ -18,13 +25,15 @@ import math
 from collections import defaultdict
 
 import numpy as np
-from scipy.special import betaln, gammaincinv, xlog1py, xlogy
+from scipy.optimize import fsolve
+from scipy.special import betaln, gammaincinv, logsumexp, xlog1py, xlogy
 from scipy.stats import beta as beta_dist
 from scipy.stats import norm
 
 PER = 1000.0
 ALPHA = 0.05
 CS_PRIOR = (1.0, 19.0)   # mixture prior for the confidence sequence: mean 5%, worth 20 pseudo-PRs (as in E14)
+CS_BET_GRID = np.geomspace(0.02, 0.95, 24)   # betting fractions c mixed with equal weight in the weighted CS
 
 
 # ------------------------------------------------------------------------------------------------ intervals
@@ -91,6 +100,48 @@ def cs_violated(p: float, x, n, prior=CS_PRIOR, alpha: float = ALPHA):
     thr = math.log(alpha) + betaln(a + x, b + n - x) - betaln(a, b)
     ll = xlogy(x, p) + xlog1py(n - x, -p)
     return (p * n > x) & (ll < thr)
+
+
+def ipw_log_wealth(m: float, pis, dy, grid=CS_BET_GRID):
+    """Log mixture wealth after each lane PR, for candidate rate m: log mean_c prod_{i<=t} (1 + c (pi_i m - dy_i)).
+    pis: inclusion probabilities in lane order; dy: 1 if the PR was designated and is an escape, else 0. For the
+    true rate p, each factor has conditional mean 1 (E[D_i Y_i] = pi_i p), so the wealth is a nonnegative martingale
+    and, by Ville's inequality, P(it ever reaches 1/alpha) <= alpha. Every factor is >= 1 - c > 0."""
+    pis = np.asarray(pis, float)
+    dy = np.asarray(dy, float)
+    g = np.asarray(grid, float)
+    f = 1.0 + g[None, :] * (pis[:, None] * m - dy[:, None])
+    return logsumexp(np.cumsum(np.log(f), axis=0), axis=1) - math.log(len(g))
+
+
+def ipw_upper(pis, dy, alpha: float = ALPHA, at=None, grid=CS_BET_GRID) -> np.ndarray:
+    """Upper end of the weighted confidence sequence after the lane PRs at indices `at` (default: the last):
+    inf{m in [0, 1] : wealth_t(m) >= 1/alpha}. The wealth increases with m, so bisection is exact."""
+    pis = np.asarray(pis, float)
+    dy = np.asarray(dy, float)
+    if at is None:
+        at = [len(pis) - 1]
+    thr = math.log(1 / alpha)
+    out = []
+    for t in at:
+        P, D = pis[: t + 1], dy[: t + 1]
+        if ipw_log_wealth(1.0, P, D, grid)[-1] < thr:
+            out.append(1.0)
+            continue
+        lo, hi = 0.0, 1.0
+        for _ in range(50):
+            mid = (lo + hi) / 2
+            if ipw_log_wealth(mid, P, D, grid)[-1] >= thr:
+                hi = mid
+            else:
+                lo = mid
+        out.append(hi)
+    return np.array(out)
+
+
+def ipw_violated(p: float, pis, dy, alpha: float = ALPHA, grid=CS_BET_GRID) -> bool:
+    """True iff the weighted confidence sequence ever excludes the true rate p (wealth at p reaches 1/alpha)."""
+    return bool(np.max(ipw_log_wealth(p, pis, dy, grid)) >= math.log(1 / alpha))
 
 
 def newcombe_diff(x1, n1, x2, n2, alpha: float = ALPHA) -> tuple[float, float, float]:
@@ -181,34 +232,57 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
         per_period.append(res)
     overall = combine(list(strata))
 
-    # anytime-valid upper bound on the audited stream, in lane-entry order
-    aud = sorted((r for r in rows if _audited(r, outcome)[0]), key=lambda r: (r["lane_at"], r["key"]))
-    xs = np.cumsum([int(_audited(r, outcome)[1]) for r in aud]) if aud else np.array([], int)
-    ns = np.arange(1, len(aud) + 1)
+    # anytime-valid upper bound, in lane-entry order
+    lane = sorted(rows, key=lambda r: (r["lane_at"], r["key"]))
+    probs = {round(float(r.get("inclusion_prob", r.get("share"))), 12) for r in lane}
+    capped = any(r.get("capped") for r in lane)
+    equal = len(probs) == 1 and not capped
     path = []
-    if aud:
-        ub = bbm_upper(xs, ns, cs_prior, alpha)
-        last_idx = {}
-        for i, r in enumerate(aud):
-            last_idx[r["period"]] = i
+    if equal or capped:
+        aud = [r for r in lane if _audited(r, outcome)[0]]
+        xs = np.cumsum([int(_audited(r, outcome)[1]) for r in aud]) if aud else np.array([], int)
+        ns = np.arange(1, len(aud) + 1)
+        ub = bbm_upper(xs, ns, cs_prior, alpha) if aud else np.array([])
+        last_idx = {r["period"]: i for i, r in enumerate(aud)}
         for p in periods:
             if p in last_idx:
                 i = last_idx[p]
                 path.append({"period": p, "audited_so_far": int(ns[i]), "escapes_so_far": int(xs[i]),
                              "upper": float(ub[i])})
-        cs_final = float(ub[-1])
-        cs_min = float(np.min(ub))
+        cs_final = float(ub[-1]) if aud else 1.0
+        cs_min = float(np.min(ub)) if aud else 1.0
+        av = {"method": "beta-binomial mixture confidence sequence (Robbins 1970; Howard et al. 2021)",
+              "prior_beta": list(cs_prior)}
+        if equal:
+            av.update(scope="lane", note=("every lane PR had the same inclusion probability, so the audited PRs are a "
+                                          "random sample of the lane and the bound applies to the lane's rate"))
+        else:
+            av.update(scope="audited_stream", note=(
+                "a cap was binding, so inclusion depended on the whole period: this bound describes the audited PRs "
+                "only (not reweighted to the lane) and is not a bound on the lane's rate"))
     else:
-        cs_final = 1.0
-        cs_min = 1.0
-    strat_names = {k[1] for k in strata}
+        pis = np.array([float(r.get("inclusion_prob", r.get("share"))) for r in lane])
+        dy = np.array([1.0 if (r.get("designated") and (not _audited(r, outcome)[0] or _audited(r, outcome)[1]))
+                       else 0.0 for r in lane])
+        last_idx = {r["period"]: i for i, r in enumerate(lane)}
+        at = [last_idx[p] for p in periods if p in last_idx]
+        ub = ipw_upper(pis, dy, alpha, at=at)
+        for p, i, u in zip([p for p in periods if p in last_idx], at, ub):
+            n_aud = sum(1 for r in lane[: i + 1] if _audited(r, outcome)[0])
+            x_aud = sum(1 for r in lane[: i + 1] if _audited(r, outcome)[0] and _audited(r, outcome)[1])
+            path.append({"period": p, "audited_so_far": n_aud, "escapes_so_far": x_aud, "upper": float(u)})
+        cs_final = float(ub[-1]) if len(ub) else 1.0
+        cs_min = float(np.min(ub)) if len(ub) else 1.0
+        av = {"method": ("inverse-probability-weighted betting confidence sequence over all lane PRs "
+                         "(Waudby-Smith & Ramdas 2023)"), "prior_beta": None, "scope": "lane",
+              "note": ("inclusion probabilities differ across PRs (" + ", ".join(f"{100 * v:g}%" for v in sorted(probs))
+                       + "), so the bound weights each audited PR by 1 / its inclusion probability; designated PRs "
+                       "without an outcome count as escapes in it")}
+    av.update({"upper": cs_final, "running_min_upper": cs_min, "path": path})
     return {
         "outcome": outcome, "units": units or outcome, "alpha": alpha, "confidence": 1 - alpha,
-        "lane_prs": N_all, "overall": overall, "per_period": per_period,
-        "anytime_valid": {"upper": cs_final, "running_min_upper": cs_min, "path": path, "prior_beta": list(cs_prior),
-                          "method": "beta-binomial mixture confidence sequence (Robbins 1970; Howard et al. 2021)",
-                          "note": ("audited stream; shares differ by stratum, so this describes audited PRs, not the "
-                                   "reweighted lane") if len(strat_names) > 1 else "audited stream (equal-probability holdout)"},
+        "lane_prs": N_all, "overall": overall, "per_period": per_period, "anytime_valid": av,
+        "inclusion_probs": sorted(probs), "cap_binding": capped,
     }
 
 
@@ -229,22 +303,32 @@ def lane_vs_control(lane_rows: list[dict], control_rows: list[dict], outcome: st
             "difference": {"rate": d, "lo": lo, "hi": hi, "method": "Newcombe hybrid score"}}
 
 
-def _beta_from_interval(point: float, lo: float, hi: float) -> tuple[float, float]:
-    """Beta(a, b) with mean `point` and sd (hi - lo) / (2 * 1.96), by moments."""
-    sd = (hi - lo) / (2 * 1.959964)
-    m = point
-    k = m * (1 - m) / (sd * sd) - 1
-    if k <= 0:
-        raise ValueError("interval too wide for a Beta fit")
-    return (m * k, (1 - m) * k)
+def beta_from_quantiles(lo: float, hi: float, q: float = 0.025) -> tuple[float, float]:
+    """Beta(a, b) whose q and 1 - q quantiles are lo and hi (keeps any skew in the source interval)."""
+    m = (lo + hi) / 2
+    sd = (hi - lo) / (2 * norm.ppf(1 - q))
+    k = max(m * (1 - m) / (sd * sd) - 1, 2.0)
+    x0 = np.log([m * k, (1 - m) * k])
+
+    def f(z):
+        a, b = np.exp(z)
+        return [beta_dist.ppf(q, a, b) - lo, beta_dist.ppf(1 - q, a, b) - hi]
+    z, _, ok, msg = fsolve(f, x0, full_output=True)
+    a, b = np.exp(z)
+    if ok != 1 or abs(beta_dist.ppf(q, a, b) - lo) > 1e-6 or abs(beta_dist.ppf(1 - q, a, b) - hi) > 1e-6:
+        raise ValueError(f"cannot fit a Beta to the interval ({lo}, {hi}): {msg}")
+    return float(a), float(b)
 
 
-def defect_units(x: int, n: int, precision=(0.59, 0.52, 0.67), recall=(0.31, 0.24, 0.40), alpha: float = ALPHA,
-                 draws: int = 200_000, seed: int = 0, rate=None, rate_ci=None) -> dict:
-    """Convert a label-unit rate to defect units: rate x precision / recall, with uncertainty in all three carried by
-    simulation. The label rate draws from its Jeffreys posterior Beta(x + 1/2, n - x + 1/2) (or, for a weighted rate,
-    a gamma matched to `rate` and `rate_ci`); precision and recall from Betas matched to their intervals.
-    ASSUMPTION: the label's precision and recall, measured on another sample, apply to this lane."""
+def defect_units(x: int, n: int, precision, recall, *, rho: float = 0.0, alpha: float = ALPHA, draws: int = 200_000,
+                 seed: int = 0, rate=None, rate_ci=None, unit: str = "defects", source: str = "") -> dict:
+    """Convert a label-unit rate to defect units: rate x precision / recall, with the uncertainty in all three carried
+    by simulation. `precision` and `recall` are (point, lo, hi) 95% intervals measured FOR THIS LABEL; `rho` is their
+    correlation on the normal-score scale (both come from the same annotated sample and share its true positives), and
+    they are drawn jointly through a Gaussian copula with Beta margins fitted to the interval quantiles. The label rate
+    draws from its Jeffreys posterior Beta(x + 1/2, n - x + 1/2), or for a weighted rate from a gamma matched to
+    `rate` and `rate_ci`. ASSUMPTION: the label's precision and recall, measured on another sample, apply to this lane.
+    The point value is None when no escape was found: only the interval is meaningful then."""
     rng = np.random.default_rng(seed)
     if rate is not None and rate_ci is not None and rate > 0:
         sd = max((rate_ci[1] - rate_ci[0]) / (2 * 1.959964), 1e-12)
@@ -252,25 +336,42 @@ def defect_units(x: int, n: int, precision=(0.59, 0.52, 0.67), recall=(0.31, 0.2
         r = rng.gamma(k, rate / k, draws)
     else:
         r = rng.beta(x + 0.5, n - x + 0.5, draws)
-    pa, pb = _beta_from_interval(*precision)
-    ra, rb = _beta_from_interval(*recall)
-    d = r * rng.beta(pa, pb, draws) / rng.beta(ra, rb, draws)
-    point = (rate if rate is not None else (x / n if n else 0.0)) * precision[0] / recall[0]
+    pa, pb = beta_from_quantiles(precision[1], precision[2])
+    ra, rb = beta_from_quantiles(recall[1], recall[2])
+    z = rng.multivariate_normal([0.0, 0.0], [[1.0, rho], [rho, 1.0]], draws)
+    u = norm.cdf(z)
+    P = beta_dist.ppf(u[:, 0], pa, pb)
+    R = beta_dist.ppf(u[:, 1], ra, rb)
+    d = r * P / R
+    base = rate if rate is not None else (x / n if n else 0.0)
+    point = base * precision[0] / recall[0] if x > 0 else None
     return {"rate": point, "lo": float(np.quantile(d, alpha / 2)), "hi": float(np.quantile(d, 1 - alpha / 2)),
-            "precision": list(precision), "recall": list(recall),
-            "assumption": ("ASSUMPTION: the label's precision and recall, measured on 400 blind-annotated PRs from "
-                           "another sample, apply to this lane. Defect units = label rate x precision / recall.")}
+            "precision": list(precision), "recall": list(recall), "rho": rho, "unit": unit, "source": source,
+            "assumption": ("ASSUMPTION: the label's precision and recall, measured on another sample, apply to this "
+                           "lane. Defect units = label rate x precision / recall.")}
 
 
 HUMANS = "(human approvers, pooled)"
 
 
 def per_approver(rows: list[dict], approvers: dict[str, list[str]], outcome: str = "fail", alpha: float = ALPHA,
-                 ai_reviewers: set | None = None, pool_humans: bool = True) -> list[dict]:
+                 ai_reviewers: set | None = None, pool_humans: bool = True, bot_accounts: set | None = None) -> list[dict]:
     """Escape counts inside the audited holdout, split by the accounts that approved each PR. A PR approved by two
     accounts counts for both (pooled human approvers count once). `approvers`: PR key -> approving accounts (from
-    ledger.approvers_by_pr). With `ai_reviewers` given and `pool_humans`, accounts not on the AI list are pooled into
-    one row: the report measures approver lanes, not people."""
+    ledger.approvers_by_pr). With `ai_reviewers` given and `pool_humans`, human accounts are pooled into one row: the
+    report measures approver lanes, not people. Bot accounts (name ending in [bot], or listed in `bot_accounts`) are
+    never pooled with humans: a bot that is not on the AI list keeps its own row, marked 'bot, not on AI list'."""
+    bots = {b.lower() for b in (bot_accounts or ())}
+
+    def kind(a):
+        if a.startswith("("):
+            return None
+        if ai_reviewers is not None and a in ai_reviewers:
+            return "ai"
+        if a.endswith("[bot]") or a in bots:
+            return "unlisted_bot"
+        return "human"
+
     acc = defaultdict(lambda: {"audited": 0, "escapes": 0})
     for r in rows:
         ok, esc = _audited(r, outcome)
@@ -278,15 +379,16 @@ def per_approver(rows: list[dict], approvers: dict[str, list[str]], outcome: str
             continue
         names = approvers.get(r["key"]) or ["(no approval recorded)"]
         if pool_humans and ai_reviewers is not None:
-            names = sorted({a if (a in ai_reviewers or a.startswith("(")) else HUMANS for a in names})
+            names = sorted({HUMANS if kind(a) == "human" else a for a in names})
         for a in names:
             acc[a]["audited"] += 1
             acc[a]["escapes"] += int(esc)
     out = []
     for a, v in acc.items():
         lo, hi = clopper_pearson(v["escapes"], v["audited"], alpha)
-        out.append({"approver": a, "ai_reviewer": (False if a == HUMANS else None) if ai_reviewers is None or a.startswith("(")
-                    else a in ai_reviewers,
+        k = "human" if a == HUMANS else kind(a)
+        out.append({"approver": a, "kind": k,
+                    "ai_reviewer": None if (k is None or ai_reviewers is None or k == "unlisted_bot") else k == "ai",
                     "audited": v["audited"], "escapes": v["escapes"],
                     "rate": v["escapes"] / v["audited"], "lo": lo, "hi": hi})
     out.sort(key=lambda d: (-d["audited"], d["approver"]))

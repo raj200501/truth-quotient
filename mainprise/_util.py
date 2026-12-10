@@ -12,6 +12,7 @@ from typing import Iterable, Iterator
 
 DAY = 86400.0
 
+_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 _KEY = re.compile(r"^\s*([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)#(\d+)\s*$")
 # owner/repo#123, https://github.com/owner/repo/pull/123 (or /issues/), bare #123, and 7-40 hex commit SHAs
 _REF_FULL = re.compile(r"(?<![\w/.-])([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)#(\d+)\b")
@@ -22,11 +23,36 @@ _HAS_DIGIT_AND_LETTER = re.compile(r"(?=.*\d)(?=.*[a-f])")
 
 
 def pr_key(repo: str, number) -> str:
-    """Canonical PR key: lower-case owner/repo, then #number. The holdout hashes exactly this string."""
+    """Canonical PR key: lower-case owner/repo (no trailing '.git'), then #number. The holdout hashes exactly this
+    string. `number` must be an int or a string of digits: 5.9 or True is an error, not #5 or #1.
+
+    Naming rule: the repository name at the PR's lane-entry (merge) time, as recorded in the designation file, is the
+    one that counts. A later rename or transfer does not change a recorded key; record the immutable repository id
+    (`repo_id`) next to it so that a verifier can match renamed repositories."""
+    if not isinstance(repo, str):
+        raise ValueError(f"repo must be a string 'owner/name', got {repo!r}")
     repo = repo.strip().strip("/")
-    if repo.count("/") != 1:
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
+    if repo.count("/") != 1 or not all(_NAME.match(x) for x in repo.split("/")):
         raise ValueError(f"repo must be 'owner/name', got {repo!r}")
-    return f"{repo.lower()}#{int(number)}"
+    if isinstance(number, bool) or not isinstance(number, (int, str)):
+        raise ValueError(f"PR number must be an int or a digit string, got {number!r}")
+    if isinstance(number, str):
+        if not number.strip().isdigit():
+            raise ValueError(f"PR number must be digits, got {number!r}")
+        number = int(number.strip())
+    if number <= 0:
+        raise ValueError(f"PR number must be positive, got {number!r}")
+    return f"{repo.lower()}#{number}"
+
+
+def is_canonical_key(key) -> bool:
+    """True iff `key` is exactly the canonical form of itself (so it hashes to the same u as the platform's PR)."""
+    try:
+        return isinstance(key, str) and pr_key(*parse_key(key)) == key
+    except ValueError:
+        return False
 
 
 def parse_key(key: str) -> tuple[str, int]:
@@ -65,17 +91,23 @@ def extract_refs(text: str | None, repo: str) -> list[str]:
     out: list[str] = []
     seen = set()
 
+    def add_key(r, n):
+        try:
+            add(pr_key(r, n))
+        except ValueError:          # e.g. '#0' or a malformed name: not a reference
+            pass
+
     def add(r):
         if r not in seen:
             seen.add(r)
             out.append(r)
 
     for m in _REF_URL.finditer(text):
-        add(pr_key(f"{m.group(1)}/{m.group(2)}", m.group(3)))
+        add_key(f"{m.group(1)}/{m.group(2)}", m.group(3))
     for m in _REF_FULL.finditer(text):
-        add(pr_key(f"{m.group(1)}/{m.group(2)}", m.group(3)))
+        add_key(f"{m.group(1)}/{m.group(2)}", m.group(3))
     for m in _REF_BARE.finditer(text):
-        add(pr_key(repo, m.group(1)))
+        add_key(repo, m.group(1))
     for m in _REF_SHA.finditer(text):
         h = m.group(1)
         if _HAS_DIGIT_AND_LETTER.match(h):

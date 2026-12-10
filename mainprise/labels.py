@@ -13,16 +13,20 @@ A merged PR is labelled a failure (`fail`) if, within `window_days` (default 30)
 Inputs are titles, references, SHAs, authors and timestamps. Bodies are never read here: callers (github.py, the demo)
 extract references from a body with `_util.extract_refs` and drop the body.
 
-Authorship tiers mirror Study E's clean_label.py (fail_any / fail_other / fail_third):
+Authorship tiers are analogous to Study E's clean_label.py tiers (fail_any / fail_other / fail_third), not the same:
   fail (= fail_any)  any evidence;
   fail_other         excludes evidence written by the PR's own author account;
-  fail_third         also excludes evidence written by a coding-agent account (the operator-agent loop). Red main is a
-                     platform signal and counts in every tier.
+  fail_third         also excludes evidence written by a coding-agent account (the operator-agent loop). Study E's
+                     third tier instead excludes comments that address a coding agent; Mainprise has no comment text,
+                     so it uses the evidence author's account. Red main is a platform signal and counts in every tier.
 Labels for PRs merged less than `window_days` before `as_of` are incomplete (`label_complete` false).
 
-Noise: Study E's failure label, validated against 400 blind-annotated PRs, had precision 0.59 (0.52-0.67) and recall
-0.31 (0.24-0.40). This metadata label has not been validated separately; treat it as at least as noisy, and expect it
-to miss failures nobody reverted or fixed within the window.
+Noise: this metadata label has NOT been validated. The closest measured label is a different one: Study E's
+comment-based failure-report label (a failure reported in review comments by any non-bot account). Against 400 closed
+agent PRs with human feedback, annotated by one AI annotator without human adjudication, it had precision 0.59
+(0.52-0.67) and recall 0.31 (0.23-0.42); by agent the conversion ratio (precision / recall) ran from 1.3 to 3.5 (E14). Those
+figures describe that comment label only. Expect the metadata label to miss failures nobody reverted or fixed within
+the window, and fixes that do not reference the PR.
 """
 from __future__ import annotations
 
@@ -32,8 +36,33 @@ from collections import defaultdict
 from ._util import DAY, iso, pr_key, to_ts
 
 WINDOW_DAYS = 30
-LABEL_PRECISION = (0.59, 0.52, 0.67)   # point, 95% interval (Study E failure label vs 400 blind annotations)
-LABEL_RECALL = (0.31, 0.24, 0.40)
+# Validation of Study E's comment-based failure-report label (NOT of this module's metadata label), from
+# research/studies/E_agent_prs_in_the_wild/results/annotation_validation.json, key human_failure_report: point and
+# 95% bootstrap interval. RHO is the normal-score correlation of precision and recall across a joint bootstrap of the
+# same 400 annotated PRs (they share the true positives).
+STUDY_E_COMMENT_LABEL = {
+    "name": "Study E's comment-based failure-report label (a failure reported in review comments by any non-bot "
+            "account; Study E fail_any)",
+    "precision": (0.5932, 0.5157, 0.6711),
+    "recall": (0.3053, 0.2275, 0.4211),
+    "rho": 0.30,
+    "unit": "reported defects of any kind, as judged by the research annotator",
+    "source": ("400 closed agent PRs with human feedback (AIDev), stratified, annotated blind by one AI annotator "
+               "without human adjudication; by agent the conversion ratio (precision / recall) runs from 1.3 to 3.5 (E14)"),
+}
+LABEL_PRECISION = STUDY_E_COMMENT_LABEL["precision"]   # kept for the label-quality caveat
+LABEL_RECALL = STUDY_E_COMMENT_LABEL["recall"]
+# outcomes that must not be converted to defect units: the metadata labels have no validation of their own, and a
+# real human audit is the reference standard, not a noisy proxy
+NO_DEFECT_CONVERSION = {
+    "fail": "the metadata label has no precision / recall of its own",
+    "fail_other": "the metadata label has no precision / recall of its own",
+    "fail_third": "the metadata label has no precision / recall of its own",
+    "revert_30d": "the metadata label has no precision / recall of its own",
+    "fixforward_30d": "the metadata label has no precision / recall of its own",
+    "red_main": "the metadata label has no precision / recall of its own",
+    "audit_fail": "a human audit verdict is the reference standard, not a noisy proxy to be corrected",
+}
 
 REVERT_TITLE = re.compile(r"^\s*(?:\[[^\]]{0,40}\]\s*)?(?:revert(?:s|ing|ed)?|roll(?:ing)?[ -]?back|back(?:ing)?[ -]?out)\b", re.I)
 FIX_TITLE = re.compile(r"\b(?:fix(?:es|ed|ing|up)?|hot-?fix(?:es)?|bug-?fix(?:es)?|bug fix)\b", re.I)
@@ -200,3 +229,16 @@ LABEL_UNITS = {
     "fail_third": "label units: 30-day revert, fix-forward or red main, by a third party (not the author, not an agent)",
     "audit_fail": "audit units: the human auditor recorded a defect on the audited PR",
 }
+_NO_RED = {
+    "fail": "label units: 30-day revert or fix-forward after merge (metadata label, any author; red main not computed: "
+            "no CI statuses supplied)",
+    "fail_other": "label units: 30-day revert or fix-forward, excluding evidence by the PR's own author (red main not "
+                  "computed: no CI statuses supplied)",
+    "fail_third": "label units: 30-day revert or fix-forward, by a third party, not the author or an agent (red main "
+                  "not computed: no CI statuses supplied)",
+}
+
+
+def label_units(red_main_computed: bool) -> dict:
+    """Units text for each outcome; the metadata label's text names red main only when CI statuses were supplied."""
+    return dict(LABEL_UNITS) if red_main_computed else dict(LABEL_UNITS, **_NO_RED)

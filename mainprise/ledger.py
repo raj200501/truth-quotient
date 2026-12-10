@@ -2,7 +2,9 @@
 
 Reads review states, reviewer accounts and timestamps only (never review bodies). The list of AI reviewer accounts is
 configurable; the defaults below are common review bots, given as examples only. An account not on the list that ends
-in [bot] (or has user_type Bot) is counted as another bot; everything else as a human account.
+in [bot] (or has user_type Bot) is counted as an unlisted bot: its approvals get their own category ('bot approval,
+not on AI list'), never 'no review' and never human, and the ledger lists such accounts so they can be classified.
+Everything else counts as a human account.
 """
 from __future__ import annotations
 
@@ -46,12 +48,18 @@ def approvers_by_pr(prs: list[dict]) -> dict[str, list[str]]:
     return out
 
 
+MERGE_CLASSES = ("human_approved", "ai_only_approved", "unlisted_bot_approved", "ai_reviewed_no_approval",
+                 "unlisted_bot_reviewed_no_approval", "no_review")
+
+
 def classify_merge(pr: dict, ai_reviewers) -> str | None:
-    """For a merged PR: 'human_approved', 'ai_only_approved' (AI approvals, no human approval),
-    'ai_reviewed_no_approval' (AI reviews of any state, no approval), or 'no_review'. None if not merged."""
+    """For a merged PR, the first that applies: 'human_approved'; 'ai_only_approved' (a listed AI reviewer approved,
+    no human did); 'unlisted_bot_approved' (a bot not on the AI list approved, no human or listed AI reviewer did);
+    'ai_reviewed_no_approval' (a listed AI reviewer reviewed, nobody approved); 'unlisted_bot_reviewed_no_approval';
+    'no_review' (no review by any account). None if not merged."""
     if not pr.get("merged_at"):
         return None
-    ai_appr = hu_appr = ai_rev = False
+    ai_appr = hu_appr = ai_rev = bot_appr = bot_rev = False
     for rv in _reviews_before_merge(pr):
         k = account_kind(rv.get("user"), ai_reviewers, rv.get("user_type"))
         appr = (rv.get("state") or "").upper() == "APPROVED"
@@ -60,19 +68,52 @@ def classify_merge(pr: dict, ai_reviewers) -> str | None:
         elif k == "ai_reviewer":
             ai_rev = True
             ai_appr = ai_appr or appr
+        elif k == "other_bot":
+            bot_rev = True
+            bot_appr = bot_appr or appr
     if hu_appr:
         return "human_approved"
     if ai_appr:
         return "ai_only_approved"
+    if bot_appr:
+        return "unlisted_bot_approved"
     if ai_rev:
         return "ai_reviewed_no_approval"
+    if bot_rev:
+        return "unlisted_bot_reviewed_no_approval"
     return "no_review"
+
+
+def bot_accounts(prs: list[dict]) -> set[str]:
+    """Reviewer accounts that are bots by name ([bot]) or by user_type."""
+    out = set()
+    for pr in prs:
+        for rv in pr.get("reviews") or []:
+            u = (rv.get("user") or "").lower()
+            if u and (u.endswith("[bot]") or (rv.get("user_type") or "").lower() == "bot"):
+                out.add(u)
+    return out
+
+
+def unlisted_bot_approvers(prs: list[dict], ai_reviewers) -> dict[str, int]:
+    """Bot accounts not on the AI reviewer list that approved merged PRs, with the number of such merges."""
+    ai = {a.lower() for a in ai_reviewers}
+    out = defaultdict(int)
+    for pr in prs:
+        if not pr.get("merged_at"):
+            continue
+        for u in {(rv.get("user") or "").lower() for rv in _reviews_before_merge(pr)
+                  if (rv.get("state") or "").upper() == "APPROVED"
+                  and account_kind(rv.get("user"), ai, rv.get("user_type")) == "other_bot"}:
+            out[u] += 1
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
 def in_lane(pr: dict, ai_reviewers, rule: str = "ai_only_approved") -> bool:
     """Lane membership inferred from review metadata (use an explicit `lane` field when the org has one).
     rule 'ai_only_approved': merged with an AI approval and no human approval;
-    rule 'no_human_approval': merged with an AI review (any state) and no human approval."""
+    rule 'no_human_approval': merged with an AI review (any state) and no human approval.
+    Approvals by bots that are not on the AI list do not count: check `unlisted_bot_approvers` and extend the list."""
     if "lane" in pr and pr["lane"] is not None:
         return bool(pr["lane"])
     c = classify_merge(pr, ai_reviewers)
@@ -122,11 +163,13 @@ def build_ledger(prs: list[dict], ai_reviewers=DEFAULT_AI_REVIEWERS) -> dict:
     share = lambda k: merges[k] / n_merged if n_merged else None  # noqa: E731
     return {
         "prs": n_prs, "merged_prs": n_merged,
-        "merges": {k: merges[k] for k in ("human_approved", "ai_only_approved", "ai_reviewed_no_approval", "no_review")},
+        "merges": {k: merges[k] for k in MERGE_CLASSES},
         "ai_only_merge_share": share("ai_only_approved"),
         "no_human_approval_merge_share": (merges["ai_only_approved"] + merges["ai_reviewed_no_approval"]) / n_merged
         if n_merged else None,
         "ai_reviewer_accounts": sorted(ai),
+        "unlisted_bot_approvers": unlisted_bot_approvers(prs, ai),
         "accounts": accounts,
-        "note": "AI reviewer list is configurable; defaults are common review bots, given as examples only.",
+        "note": ("AI reviewer list is configurable; defaults are common review bots, given as examples only. Bots that "
+                 "approved merges but are not on the list are shown separately: classify them."),
     }
