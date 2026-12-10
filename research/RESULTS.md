@@ -1386,7 +1386,7 @@ PRs, 10% audits, test Jan–Mar 2026 primary, dev Aug–Dec 2025 (4 focal organi
 
 - **E10's bound was often beaten by the next two weeks (X5(a)).**
   - In 59 of 303 focal organisation-periods (19.5%), the reviewed PRs' failure rate over the next 14 days exceeded
-    the bound in force. Without drift, 7–11% would.
+    the bound in force. Without drift, 7–11% would be expected.
   - Only 2.6% were individually significant, so drift was common but mostly small.
   - The 303 periods cover 33 organisations, test and dev focal together. On the 32 test focal organisations it is 59
     of 298 (19.8%). Without E6b's drift guard the bound was beaten in 76 of 303.

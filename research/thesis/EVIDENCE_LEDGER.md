@@ -737,23 +737,24 @@ standing).
 | Status | Rows |
 |---|---|
 | VERIFIED | 28 |
-| VERIFIED-WITH-ISSUES | 53 |
+| VERIFIED-WITH-ISSUES | 64 |
 | PRE-REGISTERED-CONFIRMED | 3 |
-| EXPLORATORY | 15 |
-| SINGLE-RUN | 85 |
+| EXPLORATORY | 17 |
+| SINGLE-RUN | 86 |
 | WITHDRAWN | 28 |
 | NOT-MEASURED | 3 |
-| **Total** | **215** |
+| **Total** | **229** |
 
 Counted by each row's primary status (the first status word in the Status column). Several WITHDRAWN rows bundle
-more than one withdrawn sentence (for example L-E6b-W2, L-E6-W6 and L-E8-W1). 36 of the 85 SINGLE-RUN rows are
-audit-computed numbers that no second party has reproduced (L-IMP-1 also carries one audit-computed leg). Counts reflect
+more than one withdrawn sentence (for example L-E6b-W2, L-E6-W6 and L-E8-W1). 36 of the 86 SINGLE-RUN rows are
+audit-computed numbers that no second party has reproduced (L-IMP-1 and L-E14-13 also carry an audit-computed leg). Counts reflect
 the corrections in section 7. The first 2026-12-10 update added 29 rows: 2 VERIFIED, 10 VERIFIED-WITH-ISSUES, 6
 EXPLORATORY, 9 SINGLE-RUN and 2 WITHDRAWN (section 7.5). The second added 34 rows: 12 VERIFIED, 10 VERIFIED-WITH-ISSUES,
 5 EXPLORATORY and 7 SINGLE-RUN, all 7 audit-computed (L-E5-14 counted as VERIFIED-WITH-ISSUES after the check in
 section 7.8). It also moved five existing rows: L-E2-4 and L-E5-3 from VERIFIED, and L-E3-2 from VERIFIED-WITH-ISSUES,
 to WITHDRAWN; L-E5-5 from VERIFIED to VERIFIED-WITH-ISSUES; L-E6b-15 from NOT-MEASURED to VERIFIED-WITH-ISSUES
-(section 7.7).
+(section 7.7). The third added 14 rows for E14: 11 VERIFIED-WITH-ISSUES, 2 EXPLORATORY and 1 SINGLE-RUN (the builder's
+CUSUM run). It moved no existing row's status (section 7.9).
 
 ## 7. Checked
 
@@ -1011,3 +1012,30 @@ replacement; L-E5-W2 points to L-E5-14. Every row that cites 0.506, 1.2x inside 
 repository, +0.9pp, or E5's 8.2% vs 8.1%, "6–11% worse" and 1.05 / 0.99 / 0.97 is withdrawn or carries a pointer and a
 note that the figure uses online records. The hypothesis-verdict rows are EXPLORATORY. Sections 5.1 and 5.2 quote
 only the pre-registrations; no E14 or D9 number appears. No row names the annotator or reviewer model family.
+
+### 7.9 Update of 2026-12-10: E14 (parts A and B) and E15
+Sources opened: RESULTS.md (short version item 8; E10, E11, E12 and both parts of E14); `E14_verify_a.md` and
+`E14_verify_b.md`; `E14_PREREG.md` for the registered readings; `E15_PREREG.md` ("Why", "The central limit" and the
+decision rules; no results exist). For part B, `results/live_bounds.json` was opened only to confirm values the audit
+lists as matching it (the drift-case allowance of 2.62, G2's 6 realized over, the K6 flags). No D9 file beyond its
+pre-registration was read, and no D9 number appears. Only the $29 input from `ECONOMICS.md` appears, as
+`E14_verify_a.md` checked it.
+
+Rules applied, as in sections 7.5 and 7.7:
+- Each part's reading row (L-E14-1, L-E14-8) is EXPLORATORY: the data were used before.
+- Number rows the checks reproduced are VERIFIED-WITH-ISSUES, tagged "exploratory replay", with audit-computed legs
+  named in the status. The CUSUM row (L-E14-13) is SINGLE-RUN: the verifier checked its rule and file, not its numbers.
+- Every may-not-claim item of both audits is in a never-say cell or in section 4 (gaps 51–58).
+- No row names the annotator or reviewer model family, or an organisation in the drift cases. No row uses "certified"
+  for approver lanes except as a never-say.
+
+| Row | Before | After | Source |
+|---|---|---|---|
+| L-E14-1 to L-E14-14 (new) | Missing (E14 pending, section 5.1) | Section 2.18 | RESULTS.md E14; `E14_verify_a.md`; `E14_verify_b.md` |
+| L-E10-3, L-E10-4, section 3 rank 2 | "1.70 per 1,000 against a budget of 2.5", "within budget in 30 of 32", no unit | Adds "in label units"; L-E10-3 adds the defect-unit range; L-E10-4 qualified by L-E14-5 and L-E14-9 | `E14_verify_a.md` "What this means for the pitch"; `E14_verify_b.md` may-claim 1 |
+| L-E11-2 | — | Supported by L-E14-14: under one joint bound E11's null stands | `E14_verify_b.md` may-claim 7 |
+| L-IMP-13 | — | Qualified by L-E14-5, L-E14-11, L-E14-12: label units; an expected escape budget, not a certified one | `E14_verify_b.md` "What this means for 'certified'" |
+| Section 4 | Gaps 1–50 | Gap 1 notes E15 (pre-registered, not run); gaps 51–58 added | both E14 audits; `E15_PREREG.md` |
+| Section 5 | E14, D9 and economics pending | E14 resolved; D9 still pending (5.1); E15 added as pre-registered, not run (5.2); economics notes the $29 input | `E15_PREREG.md` |
+| Section 2 numbering | Study F to implications were 2.18–2.22 | 2.19–2.23 | — |
+| Section 6 | 215 rows | 229 rows: 28 / 64 / 3 / 17 / 86 / 28 / 3 | recounted row by row |

@@ -19,10 +19,14 @@
     by Ville's inequality the running lane rate (1/t) sum_{i<=t} Y_i stays below the bound at every t with
     probability >= 1 - alpha. No constant-rate assumption is needed. Designated PRs without an outcome count as
     escapes in it (conservative). Coverage is checked by simulation in the tests.
+  * the beta-binomial bound uses audited PRs only; designated PRs without an outcome are left out of it, and the
+    result carries the worst-case bound with every one of them counted as an escape (`upper_if_pending_failed`).
   * a binding cap makes inclusion depend on the whole period, so no lane bound is given: the beta-binomial bound is
     shown for the audited stream only, labelled as such.
 - Defect units (opt-in): rate x precision / recall of the label, using precision and recall measured FOR THAT LABEL,
-  drawn jointly; the result is an ASSUMPTION that the label's validation sample carries over to this lane.
+  drawn jointly, with the rate drawn so that it keeps its own reported interval; the result is an ASSUMPTION that the
+  label's validation sample carries over to this lane.
+- Lane PRs with inclusion probability 0 (a period with share 0) are left out of the anytime-valid bound and counted.
 """
 from __future__ import annotations
 
@@ -229,10 +233,18 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
             w = [strata[k]["N"] / Ncov / strata[k]["n"] for k in use]
             xs = [strata[k]["x"] for k in use]
             y, lo, hi = fay_feuer(w, xs, alpha)
-            res.update({"rate": y, "lo": lo, "hi": hi, "method": "Fay-Feuer (weighted strata)"})
-        # worst case for unaudited designated PRs: all escapes
+            res.update({"rate": y, "lo": lo, "hi": hi, "method": "Fay-Feuer (weighted strata)",
+                        "ff_weights": w, "ff_counts": xs})
+        # worst case for unaudited designated PRs: all escapes (weighted the same way as the rate)
         if miss:
-            res["hi_if_unaudited_failed"] = clopper_pearson(x + miss, n + miss, alpha)[1]
+            if res["method"].startswith("Clopper"):
+                res["hi_if_unaudited_failed"] = clopper_pearson(x + miss, n + miss, alpha)[1]
+            else:
+                use2 = [k for k in keys if strata[k]["n"] + strata[k]["missing"] > 0]
+                N2 = sum(strata[k]["N"] for k in use2)
+                w2 = [strata[k]["N"] / N2 / (strata[k]["n"] + strata[k]["missing"]) for k in use2]
+                x2 = [strata[k]["x"] + strata[k]["missing"] for k in use2]
+                res["hi_if_unaudited_failed"] = fay_feuer(w2, x2, alpha)[2]
         return res
 
     per_period = []
@@ -245,13 +257,23 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
         per_period.append(res)
     overall = combine(list(strata))
 
-    # anytime-valid upper bound, in lane-entry order
-    lane = sorted(rows, key=lambda r: (r["lane_at"], r["key"]))
-    probs = {round(float(r.get("inclusion_prob", r.get("share"))), 12) for r in lane}
+    # anytime-valid upper bound, in lane-entry order. PRs with inclusion probability 0 (a period whose share is 0, an
+    # audit pause) can never be audited, so no bound covers them: they are left out and counted.
+    def _pi(r):
+        return float(r.get("inclusion_prob", r.get("share")) or 0.0)
+    lane_all = sorted(rows, key=lambda r: (r["lane_at"], r["key"]))
+    lane = [r for r in lane_all if _pi(r) > 0]
+    zero_share = len(lane_all) - len(lane)
+    probs = {round(_pi(r), 12) for r in lane}
     capped = any(r.get("capped") for r in lane)
     equal = len(probs) == 1 and not capped
+    pending = sum(1 for r in lane if r.get("designated") and not _audited(r, outcome)[0])
     path = []
-    if equal or capped:
+    if not lane:
+        av = {"method": "none: no lane PR had a positive holdout share", "prior_beta": None, "scope": "lane",
+              "assumes_constant_rate": False, "note": "no lane PR could be designated, so no bound is given"}
+        cs_final = cs_min = None
+    elif equal or capped:
         aud = [r for r in lane if _audited(r, outcome)[0]]
         xs = np.cumsum([int(_audited(r, outcome)[1]) for r in aud]) if aud else np.array([], int)
         ns = np.arange(1, len(aud) + 1)
@@ -266,6 +288,11 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
         cs_min = float(np.min(ub)) if aud else 1.0
         av = {"method": "beta-binomial mixture confidence sequence (Robbins 1970; Howard et al. 2021)",
               "prior_beta": list(cs_prior)}
+        if pending:                     # worst case: every designated PR without an outcome is an escape
+            des = [r for r in lane if r.get("designated")]
+            xw = sum(1 for r in des if (not _audited(r, outcome)[0]) or _audited(r, outcome)[1])
+            av["upper_if_pending_failed"] = float(bbm_upper(xw, len(des), cs_prior, alpha))
+            av["pending_counted_as_escapes"] = False
         if equal:
             av.update(scope="lane", assumes_constant_rate=True, note=(
                 "every lane PR had the same inclusion probability, so the audited PRs are a random sample of the lane "
@@ -275,7 +302,7 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
                 "a cap was binding, so inclusion depended on the whole period: this bound describes the audited PRs "
                 "only (not reweighted to the lane) and is not a bound on the lane's rate"))
     else:
-        pis = np.array([float(r.get("inclusion_prob", r.get("share"))) for r in lane])
+        pis = np.array([_pi(r) for r in lane])
         dy = np.array([1.0 if (r.get("designated") and (not _audited(r, outcome)[0] or _audited(r, outcome)[1]))
                        else 0.0 for r in lane])
         last_idx = {r["period"]: i for i, r in enumerate(lane)}
@@ -290,15 +317,20 @@ def escape_rate(rows: list[dict], outcome: str = "fail", units: str = "", alpha:
         av = {"method": ("design-based inverse-probability-weighted mixture confidence sequence over all lane PRs "
                          "(Ville's inequality; conservative, it uses the smallest inclusion probability)"),
               "prior_beta": None, "scope": "lane", "assumes_constant_rate": False,
+              "pending_counted_as_escapes": True,
               "note": ("inclusion probabilities differ across PRs (" + ", ".join(f"{100 * v:g}%" for v in sorted(probs))
                        + "), so the bound weights each audited PR by 1 / its inclusion probability and bounds the "
                        "lane's running rate using only the randomness of the holdout draw (no constant-rate "
                        "assumption); designated PRs without an outcome count as escapes in it")}
-    av.update({"upper": cs_final, "running_min_upper": cs_min, "path": path})
+    if zero_share:
+        av["note"] += (f"; it covers the {len(lane):,} lane PRs with a positive share and leaves out {zero_share:,} "
+                       "lane PRs in periods whose share was 0")
+    av.update({"upper": cs_final, "running_min_upper": cs_min, "path": path, "pending": pending,
+               "zero_share_prs": zero_share, "covered_prs": len(lane)})
     return {
         "outcome": outcome, "units": units or outcome, "alpha": alpha, "confidence": 1 - alpha,
         "lane_prs": N_all, "overall": overall, "per_period": per_period, "anytime_valid": av,
-        "inclusion_probs": sorted(probs), "cap_binding": capped,
+        "inclusion_probs": sorted(probs | ({0.0} if zero_share else set())), "cap_binding": capped,
     }
 
 
@@ -336,22 +368,49 @@ def beta_from_quantiles(lo: float, hi: float, q: float = 0.025) -> tuple[float, 
     return float(a), float(b)
 
 
+def _split_draws(rng, draws: int, q_lower, q_upper) -> np.ndarray:
+    """Draws from the distribution whose quantile function is q_lower(u) for u < 1/2 and q_upper(u) for u >= 1/2.
+    With q_lower / q_upper the lower / upper ends of an exact interval procedure (Clopper-Pearson's two Betas,
+    Fay-Feuer's two gammas), its alpha/2 and 1 - alpha/2 quantiles are exactly that interval's ends."""
+    u = rng.random(draws)
+    lo = u < 0.5
+    out = np.empty(draws)
+    out[lo] = q_lower(u[lo])
+    out[~lo] = q_upper(u[~lo])
+    return out
+
+
+def rate_draws(rng, draws: int, x: int = 0, n: int = 0, ff_weights=None, ff_counts=None) -> np.ndarray:
+    """Draws of a label-unit rate that keep its reported interval: for one equal-probability sample, Clopper-Pearson's
+    Beta(x, n - x + 1) below the median and Beta(x + 1, n - x) above it; for weighted strata, Fay-Feuer's gamma with
+    shape y^2/v and scale v/y below and its upper gamma (y + w_max, v + w_max^2) above. With no escape the lower part
+    is 0, and the upper part still uses w_max, so over-sampled strata do not narrow it."""
+    from scipy.stats import gamma as gamma_dist
+    if ff_weights is not None:
+        w = np.asarray(ff_weights, float)
+        xx = np.asarray(ff_counts, float)
+        y, v, wm = float((w * xx).sum()), float((w * w * xx).sum()), float(w.max())
+        yy, vv = y + wm, v + wm * wm
+        ql = (lambda q: gamma_dist.ppf(q, y * y / v, scale=v / y)) if y > 0 else (lambda q: np.zeros_like(q))
+        return np.minimum(_split_draws(rng, draws, ql, lambda q: gamma_dist.ppf(q, yy * yy / vv, scale=vv / yy)), 1.0)
+    ql = (lambda q: beta_dist.ppf(q, x, n - x + 1)) if x > 0 else (lambda q: np.zeros_like(q))
+    qh = (lambda q: beta_dist.ppf(q, x + 1, n - x)) if x < n else (lambda q: np.ones_like(q))
+    return _split_draws(rng, draws, ql, qh)
+
+
 def defect_units(x: int, n: int, precision, recall, *, rho: float = 0.0, alpha: float = ALPHA, draws: int = 200_000,
-                 seed: int = 0, rate=None, rate_ci=None, unit: str = "defects", source: str = "") -> dict:
+                 seed: int = 0, rate=None, ff_weights=None, ff_counts=None, unit: str = "defects",
+                 source: str = "") -> dict:
     """Convert a label-unit rate to defect units: rate x precision / recall, with the uncertainty in all three carried
     by simulation. `precision` and `recall` are (point, lo, hi) 95% intervals measured FOR THIS LABEL; `rho` is their
     correlation on the normal-score scale (both come from the same annotated sample and share its true positives), and
     they are drawn jointly through a Gaussian copula with Beta margins fitted to the interval quantiles. The label rate
-    draws from its Jeffreys posterior Beta(x + 1/2, n - x + 1/2), or for a weighted rate from a gamma matched to
-    `rate` and `rate_ci`. ASSUMPTION: the label's precision and recall, measured on another sample, apply to this lane.
-    The point value is None when no escape was found: only the interval is meaningful then."""
+    is drawn so that its 2.5% and 97.5% points are the reported interval (`rate_draws`): Clopper-Pearson from x of n,
+    or, for a weighted rate (`rate`, `ff_weights`, `ff_counts` from escape_rate), Fay-Feuer. ASSUMPTION: the label's
+    precision and recall, measured on another sample, apply to this lane. The point value is None when no escape was
+    found: only the interval is meaningful then."""
     rng = np.random.default_rng(seed)
-    if rate is not None and rate_ci is not None and rate > 0:
-        sd = max((rate_ci[1] - rate_ci[0]) / (2 * 1.959964), 1e-12)
-        k = (rate / sd) ** 2
-        r = rng.gamma(k, rate / k, draws)
-    else:
-        r = rng.beta(x + 0.5, n - x + 0.5, draws)
+    r = rate_draws(rng, draws, x, n, ff_weights, ff_counts)
     pa, pb = beta_from_quantiles(precision[1], precision[2])
     ra, rb = beta_from_quantiles(recall[1], recall[2])
     z = rng.multivariate_normal([0.0, 0.0], [[1.0, rho], [rho, 1.0]], draws)
