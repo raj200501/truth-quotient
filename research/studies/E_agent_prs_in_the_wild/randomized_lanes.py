@@ -666,7 +666,7 @@ def main():
                                     "n_all_orgs": int(mm["sig"][pool].sum()) if dsg != "D1" else int(mm["sig"][pool].sum())}
         drift[pn] = {"design": "R-ALL", "draw": "primary (seed 1)", "n_significantly_over_B": len(sig), "by_band": by_band,
                      "detailed_cases_ge_300_per_quarter": cases, "significantly_over_B_by_design_primary_draw": names_by_design}
-        log(pn, "R-ALL significantly over B (primary):", len(sig), by_band, [(c_["owner"], c_["why"]) for c_ in cases])
+        log(pn, "R-ALL significantly over B (primary):", len(sig), by_band, [(c_["owner"], c_["why_escape_periods"]) for c_ in cases])
     res["drift_cases"] = drift
 
     plog["finished_at"] = now_utc()

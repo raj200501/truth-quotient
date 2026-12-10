@@ -24,6 +24,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
    0.97 on memorization-prone SWE-bench. They still pass about 3 in 10 failed completions. A pre-registered test (D8,
    138 tasks) shows the failures of stronger agents are harder to catch. Same task, same reviewer: the reviewer rates a
    strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%.
+   - In production (E9, 29k AI-reviewed agent PRs), an AI reviewer's silence before any human engaged lowered the
+     failure rate by half a point (6.9% to 6.4%), less than picking the smallest PRs. There is no evidence that a
+     vendor's reviewer goes easier on its own agent, but the test cannot see differences under about 10 points.
 4. **Track records work where claims don't.** A system's record on earlier tasks predicts later outcomes better than
    anything it says (within-task AUC 0.64–0.77 vs 0.53–0.60). Adding its claims to its record adds nothing.
 5. **The same gap shows up in production.**
@@ -757,6 +760,62 @@ Implication:
   organisation, so the organisation's reviewed PRs are its control group, and size the lane from that control group's
   failure rate. The per-organisation question then becomes "is the lane significantly over budget?", which needs far
   less volume than a certificate.
+
+### E9. Is an AI reviewer's silence an approval signal, and does a vendor's reviewer go easy on its own agent? (pre-registered; `aireview_lanes.py`; pre-registration `E9_PREREG.md`; independent check `audits/E9_verify.md`)
+AI code reviewers have started to approve PRs (landscape note 15). E9 asks two questions of the public data. They were
+registered before any outcome was joined (`E9_PREREG.md`):
+- **Q1:** do agent PRs on which every AI reviewer raised nothing fail less often, and does that lane beat a record lane?
+- **Q2:** does a vendor's own reviewer pass its agent's failures more often than another reviewer does?
+
+The data are agent PRs opened from Oct 2025 that a listed AI reviewer reviewed within 24 hours and that drew feedback
+from a human other than the PR's own account: 29,449 PRs in 3,416 repositories. AI reviewers covered 29% of the
+period's agent PRs with such feedback. Six reviewers belong to agent vendors: Copilot's, Codex's, Cursor's, Devin's,
+Claude's and Gemini's. Ten are independent, among them CodeRabbit and Greptile. The primary label is `other`. An
+independent re-implementation, written before the builder's code was read, reproduces every count and estimate.
+
+| Lane, among the 29,449 AI-reviewed PRs | PRs | Failure rate |
+|---|---|---|
+| All | 29,449 | 7.90% |
+| **AI-silent: every AI reviewer raised nothing** | 18,371 | **6.65%** (−1.25pp [−1.79, −0.74]) |
+| Best deployment records (E5 rule), same size | 18,371 | 6.18% |
+| Smallest PRs, same size (verifier) | 18,371 | 6.00% |
+| Random, same size | 18,371 | 7.83% |
+| AI-silent and a better-than-median record | 9,645 | 4.02% |
+| Best records at that size | 9,645 | 3.85% |
+| **AI-silent, among the 17,074 PRs an AI reviewed before any human spoke (verifier)** | | **6.40% vs 6.89% (−0.49pp [−0.84, −0.12])** |
+
+- **H1 is met as registered.** The AI-silent lane fails 1.25pp less often than the population. This also holds within
+  an owner and within a repository, and on the original label, but not on the third-party label.
+- **Little of it is usable as an approval signal.**
+  - The 24-hour window did not require the AI to review first. In 42% of these PRs a human had already commented
+    before any AI review, and 57% of flagged PRs were flagged only after a human spoke.
+  - Among PRs an AI reviewed before any human spoke, its silence is worth 0.49pp.
+  - PR size and product explain about two thirds of the gap between silent and flagged PRs (3.31pp falls to 1.13pp
+    within product × size-decile cells). A lane of the smallest PRs does at least as well as the AI-silent lane.
+- **Records against AI silence: undecided (H2 not met).** The record lane fails 0.47pp less [−1.51, +0.61]. The sign
+  depends on the record lane's eligibility rule. Within a repository the record lane fails more, by 0.67pp.
+- **Combining the two signals (H3) shows nothing.** The combined lane is half the size of the others, and a record
+  lane of the same size does as well.
+- **No evidence that a vendor's reviewer goes easier on its own agent (H4 and H5 not met).**
+  - Take the 284 PRs where the vendor's reviewer and another reviewer disagreed. Those that only the vendor's
+    reviewer passed failed 6.7% of the time (14 of 209). Those that only the other reviewer passed failed 9.3% (7 of
+    75). The difference is −2.6pp [−11.8, +6.0]; the test cannot detect differences under about 10pp.
+  - A fixed-effects model on 15,142 reviewer pairs gives −0.016 [−0.049, +0.017].
+  - Adjusting for product flips the sign (+4.1pp [−8.0, +14.8]). Most of Devin's "reviews" of its own PRs are replies
+    in human threads.
+  - Vendor reviewers are silent on 43% of the PRs they review; others on about 80%.
+
+Limits:
+- Observational. Q2 is exploratory and has no earlier period.
+- Commit times are bracketed by the timeline's event order. File sizes come from the final diff.
+- These data predate the approval features shipped in late 2026. Silence is not an approval.
+
+Implication:
+- **In public data, an AI reviewer's silence before any human engages is worth about half a point of failure rate. That
+  is less than simply picking the smallest PRs.** Nothing here supports skipping human review on an AI's silence
+  without measuring what it lets through.
+- Public data cannot show that vendors' reviewers are softer on their own agents. So the case for independent
+  measurement rests on design (randomized holdouts that the approver does not choose), not on evidence of bias.
 
 ## Study F: customer-service agents (τ²-bench leaderboard trajectories, `F_customer_service/`)
 - **Question.** Does the closing message match the outcome for tool-using service agents? The outcome is τ²-bench's
