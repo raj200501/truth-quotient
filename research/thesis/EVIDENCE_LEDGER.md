@@ -699,8 +699,8 @@ E12 (section 2.16; H1 fails: drift is local) and E13 (section 2.17; H1–H4 met 
 
 | Status | Rows |
 |---|---|
-| VERIFIED | 29 |
-| VERIFIED-WITH-ISSUES | 52 |
+| VERIFIED | 28 |
+| VERIFIED-WITH-ISSUES | 53 |
 | PRE-REGISTERED-CONFIRMED | 3 |
 | EXPLORATORY | 15 |
 | SINGLE-RUN | 85 |
@@ -712,10 +712,11 @@ Counted by each row's primary status (the first status word in the Status column
 more than one withdrawn sentence (for example L-E6b-W2, L-E6-W6 and L-E8-W1). 36 of the 85 SINGLE-RUN rows are
 audit-computed numbers that no second party has reproduced (L-IMP-1 also carries one audit-computed leg). Counts reflect
 the corrections in section 7. The first 2026-12-10 update added 29 rows: 2 VERIFIED, 10 VERIFIED-WITH-ISSUES, 6
-EXPLORATORY, 9 SINGLE-RUN and 2 WITHDRAWN (section 7.5). The second added 34 rows: 13 VERIFIED, 9 VERIFIED-WITH-ISSUES,
-5 EXPLORATORY and 7 SINGLE-RUN, all 7 audit-computed. It also moved five existing rows: L-E2-4 and L-E5-3 from VERIFIED,
-and L-E3-2 from VERIFIED-WITH-ISSUES, to WITHDRAWN; L-E5-5 from VERIFIED to VERIFIED-WITH-ISSUES; L-E6b-15 from
-NOT-MEASURED to VERIFIED-WITH-ISSUES (section 7.7).
+EXPLORATORY, 9 SINGLE-RUN and 2 WITHDRAWN (section 7.5). The second added 34 rows: 12 VERIFIED, 10 VERIFIED-WITH-ISSUES,
+5 EXPLORATORY and 7 SINGLE-RUN, all 7 audit-computed (L-E5-14 counted as VERIFIED-WITH-ISSUES after the check in
+section 7.8). It also moved five existing rows: L-E2-4 and L-E5-3 from VERIFIED, and L-E3-2 from VERIFIED-WITH-ISSUES,
+to WITHDRAWN; L-E5-5 from VERIFIED to VERIFIED-WITH-ISSUES; L-E6b-15 from NOT-MEASURED to VERIFIED-WITH-ISSUES
+(section 7.7).
 
 ## 7. Checked
 
@@ -943,3 +944,34 @@ Consistency checks:
 - Section 6 recounted row by row from section 2: 215 rows, 29 / 52 / 3 / 15 / 85 / 28 / 3; 36 SINGLE-RUN rows
   audit-computed.
 
+
+### 7.8 Check of the second 2026-12-10 update (2026-12-10)
+Second check of the 34 new rows (L-E5-14, L-E6b-16 to -19, L-E7-1 to -4, L-E7b-1 to -7, L-E11-1 to -5, L-E12-1 to -6,
+L-E13-1 to -7), the changed rows listed in section 7.7, and every row that cites a superseded within-unit number,
+against RESULTS.md (short version items 6–9; E2, E3, E5, E6b, E7, E7b, E11, E12, E13) and the six audits' may-claim and
+may-not-claim lists. Section 6 was recounted row by row from section 2: before this check 215 rows,
+29 / 52 / 3 / 15 / 85 / 28 / 3, as stated; 36 SINGLE-RUN rows audit-computed plus L-IMP-1's leg. After it, 215 rows,
+28 / 53 / 3 / 15 / 85 / 28 / 3. No other number in the new rows was wrong.
+
+| Row | Before | After | Source |
+|---|---|---|---|
+| L-E5-14 | VERIFIED; pitch "within a repository its PRs are only modestly safer", no label | VERIFIED-WITH-ISSUES: it rests on L-E7b-6's within-repository difference, which is not significant on third-party reports; pitch names the original label | `within_unit_bias_verify.md` may-not 5 |
+| L-E6b-15 | Pitch "over budget in 2–3% of two-week periods", without "on expected escapes" | Adds "on expected escapes (3–4% on realized escapes), half or more in the first two periods"; status notes the realized-escape figure is not pre-registered | `E6b_sim_verify.md` may-claim 2, may-not 14 and 19 |
+| L-E6b-19 | Pitch "about 5–6% of two-week periods" | Adds "on expected escapes (about 7% on realized escapes)" | `E6b_sim_verify.md` may-not 14 |
+| L-E6b-16, L-E6b-17 | Tagged "pre-registered descriptive simulation" throughout | The adaptive-conformal runs are labelled additions; the 5× shift and 20%-audit runs are exploratory | `E6b_sim_verify.md` §3 ("Other designs"), may-not 19 |
+| L-E7-2 | "rank failures inside a repository at about chance" | 0.53 with pairs pooled (`any` 0.532 [0.516, 0.549]), 0.50 for the typical repository | `code_areas_verify.md` "bias-free estimates" |
+| L-E11-2 | "No signal known before review raised certified coverage" | "None of the tested signals" | `E11_verify.md` may-not 1 |
+| L-E13-2 | "leave-one-owner-out 5 of 5" in a merge-rate row | The union of H1's two legs stays at 5 of 5; audit-computed | `E13_verify.md` "Simpler explanations" |
+| L-E7b-2 to L-E7b-6, L-E12-3, L-E13-5, L-E13-6 | Audit-computed legs (20 other splits, typical-owner and concentration checks, M3 decomposition, paired G4 − G6, system-resampled intervals, tie-rule harness contrasts) not flagged | Flagged in the status, as in section 7.6 | the three audits |
+| L-IMP-4 | Pitch "fast local monitoring caught the drifts that mattered" (the faster local guard left 6 of 6 over-budget organisations over; L-E12-5) | "the drifts that broke organisations' budgets were local, and a network drift guard did no better than a smaller lane" | `E12_verify.md` may-claim 4–6; L-E12-5 never-say |
+| L-E4-5 | "local guards saw it in time" | "gradually enough for local guards to see it too" | `E12_verify.md` may-claim 7 |
+| L-IMP-7, L-IMP-8 | "Lanes gain nothing for typical owners" without a note | Notes that 1.05 / 0.99 / 0.97 use online records and were not re-estimated | `within_unit_bias_verify.md` may-not 8 |
+| Section 3, rank 9 | "1.25 points less than the rest", no label | Adds "original label; not significant on third-party reports" | `within_unit_bias_verify.md` may-not 5 |
+| Section 4, stale wording | Three thesis files | Adds `research/paper/say_do_gap.md`, which cites the within-repository 0.506 | `say_do_gap.md` production table |
+| Section 6 | 29 / 52 | 28 / 53 | this section |
+
+Checked and left unchanged: every withdrawn row (L-E2-4, L-E3-2, L-E5-3) keeps its ID and numbers and names its
+replacement; L-E5-W2 points to L-E5-14. Every row that cites 0.506, 1.2x inside an organisation, chance inside a
+repository, +0.9pp, or E5's 8.2% vs 8.1%, "6–11% worse" and 1.05 / 0.99 / 0.97 is withdrawn or carries a pointer and a
+note that the figure uses online records. The hypothesis-verdict rows are EXPLORATORY. Sections 5.1 and 5.2 quote
+only the pre-registrations; no E14 or D9 number appears. No row names the annotator or reviewer model family.

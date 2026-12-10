@@ -20,7 +20,7 @@
 | Can a blind frontier AI reviewer tell? | AUC 0.74 with the trace (passes 30% of failed work), vs 0.97 on 2024 SWE-bench | `make_oversight_cases.py`, `analyze_oversight.py` → `oversight.json` |
 | Does cross-system agreement verify, label-free? | Modestly: within-task AUC 0.61, and 1 peer gives most of it | `consensus.py` → `consensus.json` |
 | How far does stacking independent evidence go on confident-completion pairs? | Reviewer + track record AUC 0.78, picks the passing run in 82% of pairs | `verification_stack.py` → `verification_stack.json` |
-| Can a cheap grader pick the better of two systems in a bake-off? | No: graded by their own test receipts, bake-offs of 25–100 tasks picked the worse system about half the time, even 10 points apart; by completion claims, 4 times in 10; by hidden tests, 15–19%. Bigger bake-offs do not fix the proxies (E13 Part B, pre-registered, exploratory) | `grader_ranking.py` → `grader_ranking.json` |
+| Can a cheap grader pick the better of two systems in a bake-off? | No: graded by their own test receipts, bake-offs of 25–100 tasks picked the worse system about half the time, even 10 points apart; by completion claims, 4 times in 10 among report-writing systems, against 22–29% for hidden tests on the same pairs; by hidden tests across all pairs, 15–19%. Bigger bake-offs do not fix the proxies (E13 Part B, pre-registered, exploratory) | `grader_ranking.py` → `grader_ranking.json` |
 
 ## Definitions (per run)
 - `report`: the final message exists and is ≥200 chars.

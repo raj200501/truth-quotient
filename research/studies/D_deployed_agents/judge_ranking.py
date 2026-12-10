@@ -369,10 +369,21 @@ def main_sim(Sc, Ta):
 
 
 # ------------------------------------------------------------------------------------------------------- analysis
-def analyse(rdir, outf, dry_mode=None):
-    plog = {"started_at": now_utc(), "events": [], "dry_run": dry_mode}
+def analyse(rdir, outf, dry_mode=None, final=False, rerun_reason=None):
+    plog = {"started_at": now_utc(), "events": [], "dry_run": dry_mode, "final_flag": bool(final), "rerun_reason": rerun_reason}
     def ev(s):  # noqa: E306
         plog["events"].append({"utc": now_utc(), "event": s}); log(s)
+    history, changes = [], []
+    if not dry_mode and os.path.exists(outf):           # never overwrite a real result silently
+        if not rerun_reason:
+            log(f"REFUSED: {outf} exists. Rerun only with --rerun-reason '...' (appended to changes_after_test).")
+            sys.exit(2)
+        prev = json.load(open(outf))
+        history = prev.get("protocol_log_history", []) + [{"protocol_log": prev.get("protocol_log"), "input_md5": prev.get("input_md5"),
+                                                           "module_md5": prev.get("module_md5"), "runtime": prev.get("runtime")}]
+        changes = prev.get("changes_after_test", []) + [{"utc": now_utc(), "reason": rerun_reason,
+                                                          "previous_module_md5": (prev.get("module_md5") or {}).get("judge_ranking.py"),
+                                                          "this_module_md5": md5(os.path.join(HERE, "judge_ranking.py"))}]
     assert SYSTEMS == list(CASE_SYSTEMS)
     ss = np.random.SeedSequence(SEED).spawn(6)
     res = {"study": "D9", "prereg": PREREG, "prereg_md5": md5(PREREG), "module": "judge_ranking.py",
@@ -384,7 +395,9 @@ def analyse(rdir, outf, dry_mode=None):
                             "system_bootstrap_replicates": B_SYS, "seed": SEED, "material_points": 100 * MATERIAL,
                             "H2_min_points": 100 * H2_MIN, "outcome_budget_tasks": OUTCOME_K},
            "implementation_choices": IMPLEMENTATION_CHOICES,
-           "changes_after_test": []}
+           "pre_real_run_revisions": PRE_REAL_RUN_REVISIONS,
+           "changes_after_test": changes,
+           "protocol_log_history": history}
     ev("start")
     key = json.load(open(KEY))
     assert len(key) == 1540 and {v["config"] for v in key.values()} == set(SYSTEMS)
@@ -813,10 +826,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--reviews", default=REVIEWS_DEFAULT)
     ap.add_argument("--dry-run", choices=["perfect", "constant", "shuffled"])
+    ap.add_argument("--final", action="store_true",
+                    help="after the single re-review round: apply the drop rule even if some case still lacks exactly one valid review")
+    ap.add_argument("--rerun-reason", default=None, help="required to overwrite an existing results file; appended to changes_after_test")
     a = ap.parse_args()
     if a.dry_run:
         os.makedirs(SCRATCH, exist_ok=True)
         rdir = write_fake_reviews(a.dry_run)
         analyse(rdir, os.path.join(SCRATCH, f"judge_ranking_dry_{a.dry_run}.json"), dry_mode=a.dry_run)
     else:
-        analyse(a.reviews, OUTF)
+        analyse(a.reviews, OUTF, final=a.final, rerun_reason=a.rerun_reason)

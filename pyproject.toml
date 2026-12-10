@@ -16,7 +16,7 @@ test = ["pytest>=7"]
 tq = "tq.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["tq*"]
+include = ["tq*", "mainprise*"]
 
 [tool.setuptools.package-data]
 tq = ["lean/*.lean", "lean/*.inc"]
