@@ -1,5 +1,8 @@
 # 10: Prior art, novelty and naming check for "Truth Quotient" and the say-do gap
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 **Date:** 2026-12-09 · **Scope:** (1) who already uses "Truth Quotient", "TruthQuotient", "TQ" or "TQ score"; (2) a map of similar concepts; (3) a differentiation matrix; (4) a naming assessment; (5) what nobody has claimed yet, and the best positioning line.
 
 **Method and limits.** Live web searches (standard and extended), then fetches of primary pages (USPTO TSDR, arXiv, vendor sites, standards text, lab system cards). The search budget for this turn, shared by all agents, ran out partway through. All later checks used direct fetches of known primary URLs. Claims I could not verify are marked **UNVERIFIED**. I have not done a full USPTO knockout search: the official search UI needs JavaScript, so I used aggregator listings plus TSDR status pages. I did not run WHOIS or registrar lookups; domain notes come only from what showed up in search results. None of this is legal advice.

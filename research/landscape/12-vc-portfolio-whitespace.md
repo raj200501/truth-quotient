@@ -1,4 +1,7 @@
-# 12: VC portfolio white-space matrix. Who already backs what, and where a say-do / Truth Quotient (TQ) company is not conflicted
+# 12: VC portfolio white-space matrix: who already backs what
+
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
 
 *Research date: 2026-12-09. Scope: about 30 investors active in AI infrastructure for labs and in AI trust, plus whoever backed SF Data. Six portfolio categories: RL environments, evals/benchmarks/observability, human/expert data, AI safety/interpretability, AI security/red-teaming, and AI insurance/assurance. Then a capability matrix and a conflict map.*
 
@@ -18,27 +21,8 @@
    - (d) **evaluation-awareness-robust measurement** as an explicit product guarantee.
    
    Each of these has only Partials. **No company combines say-do verification with normed scoring and insurance-grade scoring.** That three-way intersection is the pitchable white space.
-3. **Most-conflicted investors (Tier 1, avoid):**
-   - **Lightspeed**: Judgment Labs, Raindrop, Arena, Patronus, Goodfire, and Virtue AI, which has since exited.
-   - **a16z**: Arena, Braintrust, Deeptune (now Mercor), Preference Model.
-   - **Felicis**: Arena, Mercor.
-   - **Khosla**: Arena Series B co-lead. It is also the *unverified* SF Data seed lead.
-   - **Kleiner Perkins**: Arena, Applied Compute, Handshake, Labelbox.
-   - **Y Combinator** is conflicted too (Raindrop, Laminar, HUD), but it is non-exclusive by design.
-4. **Adjacent conflicts (Tier 2, which can probably ship a "claim check" within a quarter):**
-   - Elad Gil, ICONIQ and Greylock (Braintrust).
-   - Benchmark, Sequoia and Amplify (LangChain).
-   - Lux, Kleiner, Elad Gil and Abstract (Applied Compute, which mines reward signals from production traces).
-   - Menlo (Goodfire's "inside-out" monitors).
-   - NFDG (AIUC, the agent insurance and certification company).
-   - Index, more lightly (Scale, Arthur, Humanloop, and Adaptive ML, which Datadog has since acquired).
-5. **Least-conflicted (good lead candidates):**
-   - **Redpoint**: only Irregular, a security lab.
-   - **Accel, Thrive, Spark**: mainly legacy Scale exposure. Spark also has Handshake, which now includes Cleanlab.
-   - **Founders Fund and Radical**: Prime Intellect, an environments hub that is complementary to TQ.
-   - **General Catalyst**: Mercor and Proximal, on the data and environment leg only.
-   - **Conviction, NEA, Bessemer, Basis Set**: no conflict found. Confidence is low, because their portfolio pages were not machine-readable or unreachable. Conviction's "Trajectory" needs a check.
-6. **SF Data** is San Francisco Data (Attainer, Inc.). Its **backers are UNVERIFIED**. A Khosla $30M seed appears only in a search-engine summary, and a16z speedrun partner Kenan Saleh is called an "investor" by ARR Club (sibling file 07).
+3. *Investor-by-investor lead and conflict lists were removed from the public version of this note (10 Dec 2026).*
+4. **SF Data** is San Francisco Data (Attainer, Inc.). Its **backers are UNVERIFIED**. A Khosla $30M seed appears only in a search-engine summary, and a16z speedrun partner Kenan Saleh is called an "investor" by ARR Club (sibling file 07).
 
 ---
 
@@ -123,7 +107,7 @@ Category tags:
 | **Basis Set** | Nothing found (site not fetched) | **T0** (low confidence) |
 | **SF Data backers** | SF Data = San Francisco Data (Attainer, Inc.; sfdata.com). Founded Jul 2026. Turns production traces into RL environments for labs and claims a "$100M+" run rate [S](https://www.sfdata.com/) via file 07. Backers: **UNVERIFIED** (Khosla; a16z speedrun's Kenan Saleh) | **Unknown** |
 
-**Off-list investors that are clearly conflicted** (useful when building a target list):
+**Other investors in in-scope companies:**
 - CRV (Raindrop Series A lead) [V](https://www.raindrop.ai/blog/series-a)
 - **Greenoaks** (Judgment Series A co-lead; Applied Compute; Scale; Irregular reported)
 - Ribbit, First Harmonic and Terrain (AIUC Series A) [V](https://aiuc.com/research/announcements/series-a-announcement)
@@ -314,39 +298,9 @@ That combination is the white space: an **independent, normed, continuously upda
 
 ---
 
-## 6. Conflict tiers and lead candidates
+## 6. Conflict tiers
 
-### Tier 1: direct conflict (avoid as lead; possible later-stage strategics)
-- **Lightspeed.** Judgment Labs (the closest say-do product), Raindrop, Arena (Series B co-lead), Patronus, Goodfire.
-- **a16z.** Arena (seed co-lead), Braintrust (Series A lead), Preference Model, Deeptune → Mercor.
-- **Felicis.** Arena (Series A co-lead), Mercor.
-- **Khosla.** Arena (Series B co-lead). Possibly the SF Data seed lead [U].
-- **Kleiner Perkins.** Arena, Applied Compute (Apr 2026 lead), Handshake, Labelbox.
-- **Y Combinator.** Raindrop, Laminar, HUD and a dozen data/RL companies. YC is non-exclusive, so applying is still fine.
-
-### Tier 2: adjacent (a "claim check" is a quarter away for their company, or they hold the insurance channel)
-- **Elad Gil** (Braintrust; led Applied Compute's $350M), **ICONIQ** (led Braintrust's Series B), **Greylock** (Braintrust, Snorkel).
-- **Benchmark, Sequoia, Amplify** (LangChain; Benchmark and Sequoia also back Applied Compute), **Lux** (Applied Compute).
-- **Menlo** (Goodfire monitors; Fleet).
-- **NFDG** (AIUC seed). Note: AIUC is more likely a *channel partner* than a competitor, but NFDG and Ribbit will see an insurance-grade score as theirs to build.
-- **Abstract** (small participation in Applied Compute) and **Index** (Scale, Arthur, Humanloop; Adaptive ML has exited).
-
-### Tier 3: distant (overlap only on the "honesty environments / data for labs" leg)
-- **General Catalyst** (Mercor, Proximal), **Founders Fund** and **Radical** (Prime Intellect), **Thrive, Accel, Spark** (Scale; Spark also Handshake/Cleanlab), **Redpoint** (Irregular).
-
-### Tier 0: no in-scope conflict found (low confidence)
-- **Conviction** (check Trajectory), **NEA**, **Bessemer** (indirect via ClickHouse/Langfuse only), **Basis Set**.
-
-### Ranked lead candidates for a say-do / TQ seed (fit × lack of conflict)
-
-1. **Redpoint.** Infra thesis and InfraRed 100 list. Irregular is complementary: it is a security lab, and its "monitoring-as-feedback" research shows monitors leak signal to agents ([post](https://www.irregular.com/research/monitoring-as-feedback)). That supports a design that measures *without* intervening. No eval or observability bet found.
-2. **Conviction.** AI-native seed firm with no eval or trust bet found. **Before pitching, confirm what Trajectory does.**
-3. **Accel / Thrive / Spark.** Their only conflict is legacy Scale (now 49% Meta), plus Handshake/Cleanlab for Spark and a reported Irregular raise for Thrive. Pitch them the insurance and procurement side; lead with the deployment score, not lab data.
-4. **NEA / Bessemer / Basis Set.** No conflict found, but this needs a manual portfolio check (pages were not readable here).
-5. **Founders Fund / Radical.** Prime Intellect's Environments Hub (2,500+ environments) could *distribute* TQ honesty environments, which makes this complementary.
-6. **General Catalyst.** Mercor and Proximal sit on the env/data leg. GC fits if the pitch is "Mercor and Proximal make agents capable; TQ certifies that they report truthfully."
-7. **Tier-2 with caveats:** Index, Menlo, Abstract. Menlo's Anthropic relationship (Anthology Fund) is an asset for the lab-data leg.
-8. **Off-list:** Hustle Fund / Hustle Commons publicly asks for an "agent credit bureau … like Experian for Agents," though it does not mention honesty ([Hustle Commons](https://www.hustlecommons.com/blog/financial-stack-for-ai-agents), [S] via file 10). Insurtech funds that are *not* in AIUC are another option ([U]; not enumerated).
+*Investor-by-investor lead and conflict lists were removed from the public version of this note (10 Dec 2026).*
 
 ### Soft conflict: rating-agency independence
 A normed score that ranks labs' models is awkward for investors with large lab stakes. Visible on the portfolio pages:
@@ -387,7 +341,7 @@ Score deployed *systems*, not labs, as the headline metric. That reduces this fr
 
 ---
 
-## 8. Open items (to verify before VC meetings)
+## 8. Open items (unverified)
 
 1. **SF Data's investors.** Is the Khosla $30M seed real? Did Kenan Saleh / a16z speedrun invest? (Search budget was exhausted; file 07 has the leads.)
 2. **Conviction's "Trajectory"** (trajectory.ai): is it an RL-environment or post-training company?

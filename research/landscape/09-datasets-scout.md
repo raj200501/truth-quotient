@@ -1,5 +1,8 @@
 # 09 — Datasets scout: public traces for TQ / say-do-gap studies
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Scouted 2026-12-09 via the Hugging Face Hub API and datasets-server (rows, filter, search, statistics). No large downloads were made, and no money was spent.*
 *Out of scope here (covered in Study A and elsewhere): `nebius/SWE-agent-trajectories` and the Open LLM Leaderboard "details" datasets.*
 *Raw samples, READMEs and per-dataset probe reports were kept in a local scratch folder and are not published.*

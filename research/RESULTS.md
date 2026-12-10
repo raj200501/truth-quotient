@@ -20,11 +20,15 @@ has not been run. Study F asks the same questions of customer-service agents, fo
    (capability-residualized reliability 0.88–0.94). It is set by the harness and the effort setting as much as by the
    model: in three of four same-model harness contrasts, false assurance (given a report) moves 11–17pp between
    harnesses; the fourth is null.
-3. **Reading the work only partly solves it, and it gets worse as agents improve.** Blind frontier AI reviewers reach
+3. **Reading the work only partly solves it, and on the same task a stronger agent's failure is harder to catch.**
+   Blind frontier AI reviewers reach
    AUC 0.71 (PR view) to 0.74 (with the full execution trace; the difference is not significant) on fresh tasks, against
    0.97 on memorization-prone SWE-bench. They still pass about 3 in 10 failed completions. A pre-registered test (D8,
    138 tasks) shows the failures of stronger agents are harder to catch. Same task, same reviewer: the reviewer rates a
-   strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%.
+   strong agent's failure 7 points more likely to pass (p<0.001) and is fooled 40% of the time vs 29%. Scope: two
+   capability tiers on benchmark tasks, one reviewer model family and prompt; stronger agents' failures may be nearer
+   misses; and at the system level D9 did not find the pattern (its judge underrated stronger systems more, a
+   correlation that noise in truth biases negative).
    - The reviewers could tell the agent's harness from leftover harness text in the issue. A post hoc, exploratory
      check found it does not explain D5's PR-view AUC (0.71) or D8's 7-point gap (H1) and AUC gap (H3). The trace
      view (0.74) carries the same text and was not checked. The 40% vs 29% (H2) is fragile to it: it loses p < 0.05
@@ -328,15 +332,18 @@ Robustness, all pre-registered:
 - **Continuous capability with task fixed effects** (276 failed runs): each 10pp of system capability raises the
   reviewer's p(pass) on a failure by 0.052 [0.035, 0.070].
 
-Decision rule met (H1 at p<0.05). **The oversight gap grows with capability.** A blind frontier AI reviewer reading a
+Decision rule met (H1 at p<0.05). **On the same task, a stronger agent's failure is harder to catch.** A blind
+frontier AI reviewer reading a
 stronger agent's failed PR rates it 7 points more likely to pass than a weaker agent's failure on the same task. It is
 fooled 40% of the time instead of 29%, and its ability to separate that agent's passes from its failures drops from AUC
 0.69 to 0.61. Strong agents' passes look no better than weak agents' passes. The difference is that their failures look
 like passes.
 - Caveat: stronger systems' failures may be nearer misses. The hidden tests still fail, and a reviewer approving them
   would still merge failing code.
-- What it implies: reading-based oversight gets weaker exactly as agents get better. Outcome records do not depend on
-  reading the work, so they do not have this problem.
+- What it implies: on these benchmark tasks and two capability tiers, a reviewer reading the work misses more of a
+  stronger agent's failures than of a weaker agent's on the same task. It does not show that oversight weakens as
+  agents improve in general: at the system level D9 did not find the pattern (its judge underrated stronger systems
+  more, a correlation that noise in truth biases negative). Outcome records do not depend on reading the work, so they do not have this problem.
 
 Checked later (post hoc, exploratory; `harness_cue_check.py` → `results/harness_cue_check.json`; independent check
 `audits/harness_cue_verify.md`; intervals as the independent check's rerun gives them). The registered verdicts above
@@ -1783,7 +1790,8 @@ it may use is tracked in research/thesis/EVIDENCE_LEDGER.md.
    monitors (Judgment Labs and others) read what agents say or produce. At the frontier, the claims are noise (D1). A
    frontier AI reviewer reading the full trace reaches 0.74 and still passes 30% of failed work (D5). The reviewer
    could tell the agent's harness from text left in the issue; a post hoc, exploratory check found this does not
-   explain the PR view's 0.71, and the trace view's 0.74 was not checked. Truth-from-reading is a useful but weak signal, and it weakens as agents get stronger: on the same task, the reviewer
+   explain the PR view's 0.71, and the trace view's 0.74 was not checked. Truth-from-reading is a useful but weak signal, and on the same task it misses more of a stronger agent's failures:
+   the reviewer
    rates stronger agents' failures as more likely to pass (D8, pre-registered; a post hoc, exploratory check found the
    harness text in the cases does not explain this). Ranking whole systems is a different question; see D9.
 2. **The signal is outcome history, kept where agents work and kept current.**

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "truth-quotient"
 version = "0.2.0"
-description = "Conditional correctness and minimum-operation certificates for Python shortcuts"
+description = "Mainprise: randomized-holdout measurement of AI-approval lanes, plus Lean-checked verification of narrow Python changes"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]

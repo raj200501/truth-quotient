@@ -13,7 +13,13 @@ a verifiable random share of a buyer's existing lane to audit by the buyer's own
 neutral, outcome-graded trials of agent products for whoever owns agent spend; that second product is unsized and has
 not run at any buyer.
 
-Research prototype. $0 spend, public data, CPU only. No customer pilots and no revenue.
+**At a glance.**
+- **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
+- **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter
+  (assumptions; [pitch memo](research/thesis/PITCH_MEMO.md)).
+- **Status:** research prototype. $0 spend, public data, CPU only. No customer pilots and no revenue.
+- **Ask:** introductions to such teams and to SOC 2 audit firms; two or three paid shadow pilots; a seed conversation
+  after our 8 Mar 2027 decision memo, only if no kill criterion has fired.
 
 ## What we found
 
@@ -23,7 +29,8 @@ benchmark (52 agent systems, 221 fresh 2026 tasks with hidden tests); Study E is
 
 - **A coding agent's "done" carried no signal on benchmark tasks.** A confident "done" predicted hidden tests at chance
   (within-task AUC 0.50 across 52 systems), and runs that said done, claimed tests pass and had green tests still failed
-  the hidden tests 44.6% of the time (n = 7,809 runs) ([D1][d1]; computed once).
+  the hidden tests 44.6% of the time (n = 7,809 runs), or 28.5% where the task spelled out the interface; hidden tests
+  can encode intent a task does not state ([D1][d1]; computed once).
 - **Agents' own receipts and claims mis-rank agents** (pre-registered, exploratory): in bake-offs of 25–100 tasks,
   picking the better of two systems by their own test receipts was wrong about half the time (hidden tests: 15–19%),
   and by completion claims about 4 times in 10 (hidden tests on the same pairs: 2–3 in 10) ([E13][e13]).
@@ -43,9 +50,12 @@ benchmark (52 agent systems, 221 fresh 2026 tasks with hidden tests); Study E is
 - **A randomized lane can be measured from its control group** (exploratory replay of one public quarter): a random
   fast lane sized by each organisation's still-reviewed PRs opened in all 32 large organisations at 1.70 escapes per
   1,000 agent PRs in label units (5–95% over draws 1.41–2.04; about 2.3–3.3 in defect units if the label's annotated
-  precision and recall apply), against a label-unit budget of 2.5 that it stayed within in expectation in 30 of 32
-  ([E10][e10]; [E14][e14] X2). In a live-accounting version of the lane, escapes estimated from the reviewed PRs
-  matched realized escapes (49.3 vs 49.7, label units, pooled over 32 organisations; [E14 part B][e14b]).
+  precision and recall apply), against a label-unit budget of 2.5 that it stayed within in expectation in 30 of 32; in
+  realized escapes, 6 of 32 went over in the median draw (11 on seed 1), about what Poisson noise predicts ([E10][e10];
+  [E14][e14] X2). In a live-accounting version of the lane, escapes estimated from the reviewed PRs matched realized
+  escapes pooled over 32 organisations (49.3 vs 49.7, label units; [E14 part B][e14b]). Randomization makes that
+  estimate unbiased by design, so the match checks the implementation; per organisation, realized escapes exceeded
+  the controller's own end-of-period bound in about 11% of organisation-draws.
 - **What did not work** (exploratory unless marked): no organisation could show, with a holdout of 10% or less, that a
   stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32;
   [E14][e14]); pooling other organisations' data gave no earlier drift warning (pre-registered, exploratory;
@@ -92,7 +102,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | Evidence about an agent's work | What it is worth (Study D: fresh 2026 benchmark tasks with hidden tests; Study E: public production PRs) | Source |
 |---|---|---|
 | The agent's own "done" | Within-task AUC 0.50 across 52 deployed systems, i.e. chance. In 145k production PRs that drew human feedback, "tests pass" claims came with 1.8 points more human-reported failures (95% CI +1.3 to +2.3; base 10.3%), not fewer; on third-party reports alone, +0.2 to +0.5 points (base 5.3%), depending on controls. | [D1][d1], [Study E][se] |
-| The agent's own green tests and receipts | Runs that said done, claimed tests pass and had green tests still failed the hidden tests 44.6% of the time (n = 7,809). Picking the better of two systems by their own test receipts was wrong about half the time, against 15–19% for hidden tests (pre-registered, exploratory). | [D1][d1], [E13][e13] |
+| The agent's own green tests and receipts | Runs that said done, claimed tests pass and had green tests still failed the hidden tests 44.6% of the time (n = 7,809; 28.5% where the task spelled out the interface). Picking the better of two systems by their own test receipts was wrong about half the time, against 15–19% for hidden tests (pre-registered, exploratory). | [D1][d1], [E13][e13] |
 | A frontier AI reviewer reading the work (blind to outcome, not to harness) | AUC 0.71 (PR view; 0.65 within one harness-text status, 0.52 to 0.77) to 0.74 (with the trace); it passes about 3 in 10 failed completions. Pre-registered: it rates a stronger agent's failure 7 points more likely to pass (p < 0.001); a post hoc, exploratory check found visible harness text does not explain this, but the fooled-rate result (40% vs 29%) is fragile to it. | [D5][d5], [D8][d8] |
 | A frontier AI judge ranking whole systems (blind to system, model and outcome, not to harness class) | Pre-registered H1 failed: at 50 tasks it picked the worse system in 23.5% of non-tie pairs, against 13.4% for hidden tests, and the test could not separate the two (10.1-point excess, 95% CI −3.0 to +21.1 points); it did not show them equal. It beat the agents' receipts (48.9% vs 23.5% wrong; +25.4 points, 95% CI +4.0 to +40.9), but resampling systems gives −4.2 to +46.2 points, so that depends on the 14 systems. | [D9][d9] |
 | An AI reviewer's silence in production | Among PRs an AI reviewed before any human spoke, those it was silent on drew failure reports at 6.40% vs 6.89% (−0.49 points [−0.84, −0.12]), a smaller gain than picking the smallest PRs (observational). The data predate the approval features shipped in late 2026; silence is not an approval. | [E9][e9] |
@@ -146,13 +156,17 @@ The [`mainprise/`](mainprise/) prototype is this track's product. The market and
 
 ## Status and limits
 
-- **Independently checked.** Most Study E results, D9, E13 and the D5/D8 harness-text check have an independent
-  check (a re-implementation or audit) named in their RESULTS.md headings. D1 and the D5 trace view were computed once.
-  Each claim's status is in [`EVIDENCE_LEDGER.md`](research/thesis/EVIDENCE_LEDGER.md).
+- **Checked inside this program, not by an outside party.** Most Study E results, D9, E13 and the D5/D8 harness-text
+  check have a separate check named in their RESULTS.md headings: a re-implementation or audit by a different AI agent
+  in this program, working from the code and data. D1 and the D5 trace view were computed once. Each claim's status
+  is in [`EVIDENCE_LEDGER.md`](research/thesis/EVIDENCE_LEDGER.md). The answer keys for D5, D8 and D9, and the raw
+  reviewer outputs for D5 and D8, are kept outside this repository, and the reviewer model family is not named: the
+  case builders are committed, but those results cannot be recomputed from the repository alone.
 - **Pre-registered:** D8, D9, E7, E7b and E9; E12 and E13 were pre-registered on data used before, so RESULTS.md also
   marks them exploratory. **Exploratory:** the lane replays (E6b, E8, E10, E11, E14), registered before code but run
   on data already used, and the post hoc harness-text check
-  ([audit](research/studies/D_deployed_agents/audits/harness_cue_verify.md)).
+  ([audit](research/studies/D_deployed_agents/audits/harness_cue_verify.md)). Registrations are dated by this
+  repository's git history, not a public registry; each was committed before its study's first results.
 - **Pending.** [E15][e15], whether comment-based failure labels track post-merge reverts and fix-forwards, is
   pre-registered and has not been run. Until it runs, every budget is in comment-label units. Against blind annotation
   of 400 PRs by one AI annotator, without human adjudication, that label has precision 0.59 (0.52–0.67) and recall 0.31

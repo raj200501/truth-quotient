@@ -1,5 +1,8 @@
 # 02 — Evals, Benchmarks & LLM-Observability Market (Jan 2025 → Dec 2026)
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Research date: 2026-12-09. Scope: (1) public leaderboards and eval orgs; (2) enterprise eval/observability vendors and M&A; (3) the "benchmarks are broken" discourse; (4) existing trust/hallucination indices and scores; (5) white space for a normed, production-derived "Truth Quotient" (TQ) built on the agent **say-do gap**.*
 
 **Method and caveats**
@@ -269,7 +272,7 @@ Arize's last independent round was a $70M Series C on 2025-02-20 ([TechCrunch](h
 | **Dragoneer, Bessemer, GIC, Index** | ClickHouse (Langfuse) |
 | Exited | Scale VP (Galileo → Cisco), Adams Street (Arize → Dynatrace) |
 
-**Implication (my analysis):** Lightspeed, a16z, Felicis, Khosla, Kleiner and Salesforce Ventures are the most conflicted on a model-level honesty leaderboard, because Arena now does exactly that. An insurance-linked attestation product for deployed agents would conflict less with these firms, but Ribbit and NFDG (AIUC) would see it as adjacent.
+**Implication (my analysis):** a model-level honesty leaderboard already exists in Arena, whose investors include Lightspeed, a16z, Felicis, Khosla, Kleiner and Salesforce Ventures. An insurance-linked attestation product for deployed agents would overlap less with Arena, but AIUC's investors (Ribbit, NFDG) would see it as adjacent.
 
 ---
 

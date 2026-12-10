@@ -17,7 +17,8 @@ or investors.*
 2. Mainprise sends a verifiable random share of a buyer's existing lane to human audit and reports escapes per 1,000
    lane PRs as estimates with intervals in stated units, never certificates. In an exploratory replay of a random lane
    with live accounting (E14 X5(b)), escapes estimated from the still-reviewed PRs matched realized escapes, pooled
-   over 32 organisations (49.3 vs 49.7, label units; L-E14-10); but no large organisation could show, with a holdout of
+   over 32 organisations (49.3 vs 49.7, label units; L-E14-10), a check of the implementation, since randomization
+   makes the estimate unbiased by design; but no large organisation could show, with a holdout of
    10% or less, that a stand-in approver lane of 20% of its PRs stays under 5 escapes per 1,000 of its agent PRs in
    label units (0 of 32; L-E14-2).
 3. The same randomizer could then run neutral, outcome-graded trials of agent products for the owner of agent spend.
@@ -57,7 +58,8 @@ public benchmark of 221 fresh 2026 tasks with hidden tests; 27,348 runs. Rungs 1
 Study E), 2 and 6 and the D5 and D8 parts of rung 3 rest on this one dataset; D9 uses its Python cohort. None of it
 is a buyer's production.)
 - A confident "done" predicted hidden tests at chance: within-task AUC 0.50 (L-D-1). With "done", a tests-pass claim
-  and green own tests, hidden tests still failed in 44.6% of 7,809 runs (L-D-3).
+  and green own tests, hidden tests still failed in 44.6% of 7,809 runs (L-D-3); 28.5% where the task spelled out
+  the interface (L-D-4).
 - A system's record predicts later outcomes (AUC 0.64–0.77) better than its words (0.53–0.60; L-D-8). In 145k agent
   PRs that drew human feedback, "tests pass" claims came with 1.8 points more human-reported failures on the original
   regex label (base 10.3%; +2.1 on the most precise label, +0.2 to +0.5 on third-party reports; L-E1-1).
@@ -347,7 +349,8 @@ unless another source is named.
   dispatching 1,250+ agent PRs a month at $50k a year ($50–150M; candidates/T5 §10), beside the 6 public owners E13
   found with 1,000+ agent PRs in Q1 2026 and 50+ from a second product (L-E13-2). Without B, an internal judging memo
   puts the likely outcome at a $20–60M acquisition ([GP memo](judging/GP_memo.md) §6; role-play, not an investor's
-  view).
+  view). B is tested early: a kill criterion fires if fewer than 2 of the first 3 wedge-A pilots have a dispatch hook
+  and an agent-spend owner willing to randomize (§9).
 
 ## 9. Risks and kill criteria
 
@@ -383,8 +386,8 @@ pilots have a dispatch hook and an agent-spend owner willing to randomize (NEXT_
 
 ## 10. Team, the 90-day plan and the ask
 
-**Team.** Two technical founders ran this research program and built the prototype. Names and backgrounds are
-available on request and are kept out of this public repository. What the team lacks: enterprise selling to
+**Team.** Two technical founders (GitHub: raj200501 and anirudhs1010) ran this research program and built the
+prototype. Backgrounds are available on request. What the team lacks: enterprise selling to
 change-management and platform owners; relationships with SOC 2 audit firms (K4); and a vendor security posture (no
 SOC 2 report, pen test or insurance yet, which a role-played buyer in our red team expects to mean a 6–10 week
 security review). Proposed first hires from a seed, to be fixed in the 8 March decision memo: an enterprise seller from

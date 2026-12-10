@@ -383,7 +383,7 @@
 | S23 | Copilot approvals off by default, path globs, not in the API | `incumbent_pm.md` (role-play, GitHub docs) | OK-EXT | — |
 | S24 | AICPA draft, if adopted, from 31 Dec 2027 | Note 14 | FIXED | X02 |
 | S25 | Dash0's compliance guidance | Note 14; note 15 §5 | FIXED | X32 |
-| S26 | Least-conflicted leads: Redpoint, Conviction, NEA, Bessemer, Basis Set | Note 12 §6 | OK-EXT | — |
+| S26 | [An investor lead list; removed from the public version on 10 Dec 2026] | Note 12 §6 | OK-EXT | — |
 | S27 | GitHub exposes no approval API | Red team attack 10 | OK-EXT | — |
 | S28 | Label precision 0.59, recall 0.31 against blind annotation of 400 PRs | L-E14-4 | OK | — |
 | S29 | Prototype demo: 1,368 lane PRs, 131 designated, 9 escapes, 68.7 (31.9–126.4) | `running_fix_example.md` | OK | — |

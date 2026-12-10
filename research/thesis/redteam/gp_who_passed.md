@@ -125,8 +125,8 @@ and report how coverage and escapes move.
 CodeRabbit, GitHub), analytics vendors (Jellyfish, LinearB, Faros) and GRC platforms (Vanta, Drata). A gate vendor
 that buys it ends its independence, which is the only part incumbents cannot copy. AI-safety tooling exits have been
 weak: Virtue AI went to Fortinet at an "immaterial" price (note 06, A11). Our own conflict: the pitch says our
-approver companies cannot grade themselves. That is a reason for the founders to go to Tier 0 funds (note 12 §6). It
-is not a flaw in the company.
+approver companies cannot grade themselves. That is a reason for the founders to pitch funds that hold no approver
+vendor. It is not a flaw in the company.
 
 **What would answer it.** A reframe: one exploratory conversation with an acquirer whose value rises with
 independence (a GRC platform, an audit firm, an insurer). **$0 test.** None.

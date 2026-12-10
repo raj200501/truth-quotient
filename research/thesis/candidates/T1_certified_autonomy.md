@@ -137,8 +137,6 @@ compounding asset, and it does not exist yet.
   approval.
 
 **The gap.** None runs randomized controls on live production decisions or states a per-organisation escape rate.
-Balderton, Menlo and Atomico are conflicted. Note 12's least-conflicted leads: Redpoint, Accel, Thrive, Spark,
-Conviction, NEA, Bessemer, General Catalyst.
 
 ## 9. Moat and network effects, honestly
 - **DIY is the main competitor.** E10 shows one large organisation can certify its own random lane

@@ -182,7 +182,7 @@ agents improve (L-D8-1). [Superseded: D8 used one reviewer model family on bench
 not find this pattern at the system level (RESULTS.md D9).] Arena rates models on its own traffic. AIUC certifies
 vendors quarterly without production
 telemetry. None runs a randomized control on live AI approvals or states a per-organisation escape rate (note 15 §5;
-note 12). Least-conflicted leads: Redpoint, Conviction, NEA, Bessemer, Basis Set (note 12 §6).
+note 12).
 
 **Why now.** Copilot approvals count toward required reviews since 28 Oct 2026. Dash0 AutoMerge GA and Qodo Auto
 Approval on 18 Nov, Claude Approvals beta on 23 Nov (note 15). GitHub's outcome metrics stop at merge (17 Nov). The

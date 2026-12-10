@@ -33,7 +33,8 @@ are stand-ins ranked by signals known before review, not any vendor's approver, 
 **1. Agents' own evidence does not tell you which agent is better.** Across 52 publicly available coding-agent
 configurations (30 models in 6 harnesses) run on one public benchmark of 221 fresh 2026 tasks (27,348 runs), a
 confident "done" predicted hidden tests at chance (within-task AUC 0.50; L-D-1). With "done", a tests-pass claim and
-green own tests, hidden tests still failed in 44.6% of 7,809 runs (L-D-3). Picking the better of two systems by their
+green own tests, hidden tests still failed in 44.6% of 7,809 runs (L-D-3); 28.5% where the task spelled out the
+interface (L-D-4). Picking the better of two systems by their
 own test receipts was wrong in 49–50% of comparisons; hidden tests were wrong in 15–19% (L-E13-5; E13 was
 pre-registered on data used before, so it is exploratory). Completion claims were wrong about 4 times in 10
 (L-E13-6). Limit: benchmark tasks, not a buyer's production.
@@ -65,7 +66,8 @@ Scope: 14 python-cohort systems and 110 benchmark tasks with hidden tests, one r
 **3. A random holdout can be checked by anyone, but in public data it could not show that a lane meets a budget.** In an
 exploratory replay of one public quarter, a random lane opened in all 32 large organisations (3.5% of PRs at the median;
 L-E10-2). In a live-accounting version of the lane (E14 X5(b)), escapes estimated from the still-reviewed PRs matched
-realized escapes, pooled over the 32 (49.3 vs 49.7, label units; L-E14-10). But 0 of 32 organisations could show, with a
+realized escapes, pooled over the 32 (49.3 vs 49.7, label units; L-E14-10); randomization makes that estimate
+unbiased by design, so the match checks the implementation, not any one organisation. But 0 of 32 organisations could show, with a
 holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of their agent PRs in label
 units (L-E14-2; our kill criterion K9 fired). So we sell estimates, never certificates. Limits: the random lane ignored
 any approver, and no approver's lane has been held out on real outcomes. The "escape" label is a review comment with
@@ -168,8 +170,8 @@ unless another source is named).
 
 ## Team
 
-Two technical founders ran this research and built the prototype. Names and backgrounds are available on request and
-are kept out of this public repository. Gaps: enterprise selling, relationships with SOC 2 audit firms, and a vendor
+Two technical founders (GitHub: raj200501 and anirudhs1010) ran this research and built the prototype. Backgrounds
+are available on request. Gaps: enterprise selling, relationships with SOC 2 audit firms, and a vendor
 security posture (no SOC 2 report, pen test or insurance yet). Proposed first hires: an enterprise seller from
 developer tooling or GRC, and a security and platform engineer.
 

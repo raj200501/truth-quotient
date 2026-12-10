@@ -1,5 +1,8 @@
 # 04 — AI Safety & Security Companies, Third-Party Assessors, and Regulatory Demand (Jan 2025 → Dec 2026)
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 Research date: 2026-12-09. Scope: (1) funding and M&A for safety and security orgs, (2) which third parties appear in frontier model/system cards and for what, whether any third party assesses honesty, and how assessors get paid and get included, (3) regulatory and standards demand for third-party measurement, with honesty, deception, hallucination and incident-reporting hooks, (4) what it would take for a "Truth Quotient" (TQ) to become the cited honesty number, and who could block it or partner on it.
 
 **Method note.** Live web search was used until this session's shared search budget ran out partway through. After that, every claim was checked by fetching primary documents directly: the system-card PDFs (downloaded and text-extracted), OpenAI's Deployment Safety Hub, Google DeepMind's reports, statutes and regulator pages, and company blogs. Items I could not confirm are marked **UNVERIFIED**. "Reported" means press-sourced and not confirmed by the company. Model names such as Claude Opus 5.5, GPT-6.2 Astra and Gemini 4 Argon are taken as written in the primary documents.

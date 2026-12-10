@@ -1,5 +1,8 @@
 # 05 — Research frontier: honesty, truthfulness, calibration and self-report fidelity (2024 → Dec 2026)
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Prepared 2026-12-09 for the Truth Quotient (TQ) effort. Scope: what exists, what is open, and where a tiny, CPU-only team can produce a new, headline-worthy result. The goal is to pressure-test the "say-do gap" wedge, not to confirm it.*
 
 ---

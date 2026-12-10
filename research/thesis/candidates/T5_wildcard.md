@@ -121,8 +121,6 @@ From notes 06 and 12:
 **The gap.** None randomizes a buyer's live agent work between configurations and measures what happened afterwards.
 Most rely on LLM judging, which D8 shows tilts toward stronger agents. [Superseded: D8 used one reviewer model family on benchmark
 tasks and tested no vendor's product; D9 did not find this pattern at the system level (RESULTS.md D9).]
-Least-conflicted leads: Redpoint, Conviction
-(check Trajectory first), NEA, Bessemer and Basis Set (note 12 §6).
 
 ## 9. Moat and network effects, honestly
 - **Do-it-yourself is the main threat.** E10 shows one large organisation can run its own random lane; a two-arm trial

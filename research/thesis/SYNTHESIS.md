@@ -106,9 +106,6 @@ Approvals beta 23 Nov. The AICPA's SOC 2 draft adds AI points of focus; comments
   evidence pack are advised to keep a person in the loop.
 - Demand is early. GitHub or Dash0 can ship a holdout before auditors ask (K7).
 
-**Least-conflicted leads (note 12 §6):** Redpoint, Conviction, NEA, Bessemer, Basis Set. Not Balderton, Menlo or
-Atomico.
-
 ## 3. The wedge product
 
 **Shape.**

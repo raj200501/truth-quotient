@@ -114,25 +114,7 @@ Ranked by existing budget line, speed to paid pilot and say-do fit (f11 §11, f0
 - **Category.** Position as a ratings or standards business. Data labs trade at about 4–9× gross revenue (f03).
 - **Evidence in hand** (TQ_SPEC §8, 51k runs) [Study A, 2024-era agents; frontier agents differ, see RESULTS.md D1]: 70% of success claims false; agent claims Brier 0.44 vs 0.19 for a constant guess; label-free trace features AUC 0.71 vs 0.60 for the agent's own report. Check novelty against arXiv 2611.17440 first (f09).
 
-**Least-conflicted leads** (f06 and f12 merged; disagreements shown).
-
-| Investor | Conflict found | f06 | f12 | Merged view |
-|---|---|---|---|---|
-| Redpoint | Irregular only (security lab) | Alternate | #1 | **Top candidate** |
-| Conviction | Trajectory (learns from traces; doesn't certify) | #4 | #2 | **Top candidate**: "Pay-for-Correctness", "Living Risk Model" ([site](https://www.conviction.com/startups.html)) |
-| General Catalyst | Mercor, Proximal | Least conflicted | Tier 3 | Candidate |
-| Striker, SignalFire | None found | Least conflicted | Not checked | Verify |
-| Founders Fund / Radical | Prime Intellect (complementary) | Radical: alternate | Tier 3 | Candidates; Founders Fund also lists OpenAI |
-| Accel / Thrive / Spark | Legacy Scale; Accel also backs Probably | Accel: medium | Tier 3 | Candidates for the insurance pitch |
-| NEA / Bessemer / Basis Set | None; pages unreadable | — | Tier 0 | Check manually |
-| **Contested:** Greylock | Braintrust, Snorkel | **#1** | Tier 2 | Best thesis fit, but adjacent |
-| **Contested:** Wing | Goodfire, Gray Swan | #3 | Conflicted | Adjacent |
-| **Contested:** Ribbit | Led AIUC's Series A | #5 | Conflicted | Only if TQ supplies evidence to AIUC |
-| **Contested:** Amplify, Sequoia | LangChain; Sequoia also Applied Compute | #6, #7 | Tier 2 | Adjacent |
-
-**Avoid as lead** (still meet for signal):
-- **Tier 1:** Lightspeed (Judgment, Raindrop, Arena, Patronus, Goodfire); a16z (Arena, Braintrust, Vals, Preference Model, Probably); Felicis (Arena, Mercor); Khosla (Arena; SF Data UNVERIFIED); Kleiner (Arena, Applied Compute).
-- **Tier 2 and others:** Elad Gil, ICONIQ, Benchmark, Lux, Menlo, NFDG, Index (lightly), CRV, Greenoaks, Standard Capital, Greenfield. YC overlaps but is non-exclusive (f12 §6).
+*Investor-by-investor lead and conflict lists were removed from the public version of this note (10 Dec 2026).*
 
 ## 6. Hard objections
 

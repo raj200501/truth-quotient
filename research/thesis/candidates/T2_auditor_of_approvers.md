@@ -119,7 +119,6 @@ AI-approved PRs. Absence from public pages is not proof (note 13).
 - **Vendor-level certification.** NFDG and Ribbit: AIUC.
 - **The gap.** Every one of these either approves code or grades it with a judge it controls. None measures, on a
   random production sample, how often an approver's passes later fail, independent of the approver.
-- **Least-conflicted leads (note 12):** Redpoint, Conviction, Accel, Thrive, NEA, Bessemer, Basis Set.
 
 ## 9. Moat and network effects, honestly
 

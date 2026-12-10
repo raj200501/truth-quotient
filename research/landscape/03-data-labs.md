@@ -1,5 +1,8 @@
 # 03 — Human/Expert Data Labs: Landscape, Jan 2025 → Dec 2026
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Prepared 2026-12-09 for the Truth Quotient (TQ) effort. Scope: Mercor, Surge AI, Scale AI (incl. Outlier and the Meta aftermath), Handshake AI, micro1, Snorkel, Labelbox/Alignerr, Turing, Invisible, Toloka, Prolific, Deccan AI, Datacurve, Sepal AI, and 2025–26 newcomers and M&A.*
 
 **Method and confidence.**

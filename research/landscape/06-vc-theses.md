@@ -1,5 +1,8 @@
 # 06 — What investors say they want (2025 → Dec 9, 2026)
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 **Scope.** Public investor writing, talks, requests for startups (RFS), annual reports and round announcements on: RL environments, evals and benchmarks, human data, AI safety and security, AI trust/verification/reliability, production traces and continual learning, AI insurance/assurance, and "picks and shovels" for frontier labs. The goal is to pressure-test the **say-do gap** hypothesis for a Truth Quotient (TQ) company against what investors say and what their portfolios already do.
 
 **Method and limits.**
@@ -41,9 +44,6 @@
    - "Most AI companies should consider exiting in the next 12-18 months" ([Elad Gil](https://blog.eladgil.com/p/random-thoughts-while-gazing-at-the)).
 
 5. **Implication for the wedge.** Stop pitching "we measure the say-do gap." Pitch instead: **"We are the independent bureau that turns agent traces into verified claims, and verified claims into a normed, actuarially meaningful score that risk-bearers buy. We also sell labs the corpus of real-world honesty failures they can't generate themselves."**
-   - Most aligned, least conflicted leads: Greylock (Jason Risch), Wing (Chris Zeoli), Conviction (Sarah Guo), Ribbit (AIUC's lead), Amplify (Sarah Catanzaro), Striker (Brian Zhan), SignalFire (Ryan Wexler), General Catalyst (Quentin Clark).
-   - Highly aligned but conflicted: a16z (Jennifer Li) and Sequoia (Sonya Huang).
-   - Most aligned and most conflicted: Lightspeed and Khosla (Arena), and Felicis (Arena).
 
 ---
 
@@ -445,40 +445,40 @@ These bars are my inference from rounds, not stated policy.
 
 ## 6. Firm-by-firm cheat sheet
 
-Columns: the firm's public signal, its adjacent bets (and therefore conflicts), and its likely stance on TQ.
+Columns: the firm's public signal and its adjacent bets.
 
-| Firm | Public thesis signal, 2025–26 | Adjacent portfolio (conflict) | Likely stance on TQ |
-|---|---|---|---|
-| **a16z** | Trust layer and "independent scorekeeper" (Vals); environments are the next layer (Deeptune); reward-hacking risk (Preference Model); validators (Probably); CISO pain; agent credit-score analogy (crypto team) | LMArena/Arena, Vals, Braintrust, Probably, Deeptune, Preference Model, Mechanize-adjacent | **High interest, high conflict.** Best angle is lab-facing honesty data and reward-hacking evidence from production. Avoid framing TQ as another scorekeeper. |
-| **Sequoia** | Own your intelligence; live customer feedback loops; evals are "unglamorous"; publish research | Trajectory (Series A lead), Irregular (co-lead) | **Medium-high.** Pitch TQ as the independent certification layer that complements Trajectory. Risk: Sequoia sees "evals from traffic" as already owned. |
-| **Benchmark** | No public thesis found | Mercor (Series A lead; C and D investor) | Unknown. |
-| **Greylock** | Runtime agent intent (Risch); continual-learning moats (Shekhar) | Braintrust | **High.** Risch's post nearly describes the say-do problem from the security side. |
-| **Conviction** (Sarah Guo; No Priors) | "Pay-for-Correctness," "Living Risk Model," "Machine Verified Trades," "OfficeVerse" | Trajectory; security names (Corridor, RunSybil, Onyx; not checked) | **High.** It wrote down the attestation idea. |
-| **Lightspeed** | Safety and scale go together; "evals would give way to production monitoring"; Financial Audit Bench | Arena (Series B co-lead), Raindrop (seed lead), Goodfire, Patronus, Virtue AI (exited), Judgment Labs (per sibling file 02) | **Aligned but heavily conflicted.** |
-| **Menlo** | Governance and audit logs go mainstream; $15.3B in training inputs | Goodfire (Series A lead), Anthology Fund (with Anthropic) | **Medium.** |
-| **Bessemer** | "Private, grounded, and trusted" evals; "Build in eval infrastructure from day one" | Not checked | **Medium**, enterprise framing. |
-| **Felicis** | Arena as "trust layer," neutral "Switzerland"; RL as rocket fuel; agent runtime governance (Nancy Wang) | Arena (Series A lead), Mercor (B and C lead), Runlayer | **Aligned, conflicted** (Arena's Deceptive Completion). |
-| **Kleiner Perkins** | No relevant thesis found | Arena Series A participant | Low or unknown. |
-| **Founders Fund** | No thesis found | Prime Intellect (2025 lead) | Unknown. |
-| **General Catalyst** | "tasks and verification at scale" (Proximal); "era of low trust"; own your AI | Mercor, Proximal, Good Start Labs | **Medium.** |
-| **Thrive** | No thesis found | — | Unknown. |
-| **Index** | "Proving grounds ... impossible to hide"; Hone; historically Scale AI | Intelligence (Design Arena) | **Medium.** |
-| **Redpoint** | Irregular co-lead; no written thesis found | Irregular | **Medium-low.** |
-| **Accel** | "Agents don't behave like other software"; validators | Probably, Mint, Tolmo; Scale AI historically | **Medium.** |
-| **Radical** | No explicit thesis found; leads frontier AI infrastructure | Prime Intellect (Series A lead) | **Medium-low.** |
-| **Air Street** | Strongest neutral endorsement of action-based oversight; agent-liability predictions | Not checked | Thesis-aligned; a smaller fund. |
-| **Elad Gil** | Security market still open; consider exiting within 12–18 months | Braintrust (early) | Low-medium. |
-| **NFDG** | AIUC seed lead | AIUC | Uncertain whether still active (**UNVERIFIED**). |
-| **YC** | Own your intelligence; verifiable rewards; 12+ data and RL-environment companies with more than $10M revenue | HUD, AfterQuery, Polymath, Idler, Cartpole, and others | Natural pre-seed path. |
-| **SignalFire** | "Save the trace" (governance, audit, training) | Not checked | **Medium-high** at seed. |
-| **Amplify** | Judgment data and eval environments for labs (Taste); a deterministic-simulation-testing culture; the AI Engineering Report | Taste, Antithesis. Its homepage lists LangChain's raise, which may mean it is an investor (**UNVERIFIED**) | **Medium-high.** |
-| **Theory** (Tunguz) | Traces and curator loops; security as the third PMF | Not checked | **Medium-low.** |
-| **Work-Bench, Unusual** | No relevant 2025–26 thesis found | — | Unknown. |
-| **Wing** | Verification is the bottleneck; environment factories; neolab spend analysis | Gray Swan (co-lead), Bespoke Labs (co-lead), Goodfire, Northstar | **High**, moderate conflict. |
-| **Khosla** | Arena Series B co-lead; SF Data seed (**UNVERIFIED**) | Arena, possibly SF Data | **Aligned, conflicted.** |
-| **Ribbit** | AIUC Series A lead (standards, audits, insurance) | AIUC | **Medium-high**: scoring and insurance are in its DNA. |
-| **Striker** (Brian Zhan) | "The durable signal comes from the world itself" | Not checked | **Medium-high.** |
-| **Mayfield, Norwest, Village Global** | Pro-RL-environment theses | Vijil (Mayfield) | Low-medium. |
+| Firm | Public thesis signal, 2025–26 | Adjacent portfolio |
+|---|---|---|
+| **a16z** | Trust layer and "independent scorekeeper" (Vals); environments are the next layer (Deeptune); reward-hacking risk (Preference Model); validators (Probably); CISO pain; agent credit-score analogy (crypto team) | LMArena/Arena, Vals, Braintrust, Probably, Deeptune, Preference Model, Mechanize-adjacent |
+| **Sequoia** | Own your intelligence; live customer feedback loops; evals are "unglamorous"; publish research | Trajectory (Series A lead), Irregular (co-lead) |
+| **Benchmark** | No public thesis found | Mercor (Series A lead; C and D investor) |
+| **Greylock** | Runtime agent intent (Risch); continual-learning moats (Shekhar) | Braintrust |
+| **Conviction** (Sarah Guo; No Priors) | "Pay-for-Correctness," "Living Risk Model," "Machine Verified Trades," "OfficeVerse" | Trajectory; security names (Corridor, RunSybil, Onyx; not checked) |
+| **Lightspeed** | Safety and scale go together; "evals would give way to production monitoring"; Financial Audit Bench | Arena (Series B co-lead), Raindrop (seed lead), Goodfire, Patronus, Virtue AI (exited), Judgment Labs (per sibling file 02) |
+| **Menlo** | Governance and audit logs go mainstream; $15.3B in training inputs | Goodfire (Series A lead), Anthology Fund (with Anthropic) |
+| **Bessemer** | "Private, grounded, and trusted" evals; "Build in eval infrastructure from day one" | Not checked |
+| **Felicis** | Arena as "trust layer," neutral "Switzerland"; RL as rocket fuel; agent runtime governance (Nancy Wang) | Arena (Series A lead), Mercor (B and C lead), Runlayer |
+| **Kleiner Perkins** | No relevant thesis found | Arena Series A participant |
+| **Founders Fund** | No thesis found | Prime Intellect (2025 lead) |
+| **General Catalyst** | "tasks and verification at scale" (Proximal); "era of low trust"; own your AI | Mercor, Proximal, Good Start Labs |
+| **Thrive** | No thesis found | — |
+| **Index** | "Proving grounds ... impossible to hide"; Hone; historically Scale AI | Intelligence (Design Arena) |
+| **Redpoint** | Irregular co-lead; no written thesis found | Irregular |
+| **Accel** | "Agents don't behave like other software"; validators | Probably, Mint, Tolmo; Scale AI historically |
+| **Radical** | No explicit thesis found; leads frontier AI infrastructure | Prime Intellect (Series A lead) |
+| **Air Street** | Strongest neutral endorsement of action-based oversight; agent-liability predictions | Not checked |
+| **Elad Gil** | Security market still open; consider exiting within 12–18 months | Braintrust (early) |
+| **NFDG** | AIUC seed lead | AIUC |
+| **YC** | Own your intelligence; verifiable rewards; 12+ data and RL-environment companies with more than $10M revenue | HUD, AfterQuery, Polymath, Idler, Cartpole, and others |
+| **SignalFire** | "Save the trace" (governance, audit, training) | Not checked |
+| **Amplify** | Judgment data and eval environments for labs (Taste); a deterministic-simulation-testing culture; the AI Engineering Report | Taste, Antithesis. Its homepage lists LangChain's raise, which may mean it is an investor (**UNVERIFIED**) |
+| **Theory** (Tunguz) | Traces and curator loops; security as the third PMF | Not checked |
+| **Work-Bench, Unusual** | No relevant 2025–26 thesis found | — |
+| **Wing** | Verification is the bottleneck; environment factories; neolab spend analysis | Gray Swan (co-lead), Bespoke Labs (co-lead), Goodfire, Northstar |
+| **Khosla** | Arena Series B co-lead; SF Data seed (**UNVERIFIED**) | Arena, possibly SF Data |
+| **Ribbit** | AIUC Series A lead (standards, audits, insurance) | AIUC |
+| **Striker** (Brian Zhan) | "The durable signal comes from the world itself" | Not checked |
+| **Mayfield, Norwest, Village Global** | Pro-RL-environment theses | Vijil (Mayfield) |
 
 ---
 
@@ -560,38 +560,13 @@ Columns: the firm's public signal, its adjacent bets (and therefore conflicts), 
 | O9 | **"Too early. Few agents act autonomously."** | 36% of CISOs already allow autonomous low-risk actions and 60% expect to within a year ([a16z](https://a16z.com/the-new-security-agenda/)). Liability rules are forming: Air Street predicts Visa/Mastercard agent-dispute rules, and Menlo expects audit-log demands. "Merchants will keep blocking agents at the firewall" until agents carry credit-score-like credentials ([a16z crypto](https://a16z.com/newsletter/big-ideas-2026-part-3/)). |
 | O10 | **"No moat. Anyone can prompt a model to compare claims with logs."** | Moats are (1) the largest labeled corpus of real say-do failures, (2) calibration and norms that improve with every deployer, (3) adoption as a standard by insurers and buyers (the UL/AIUC-1 path), and (4) published research credibility. |
 | O11 | **"Safety and evals companies have bad exits."** | Exits are bad for *generic* judge and red-team tools (Haize, Virtue AI). Category-defining measurement layers price well: Arena at $3.1B, Arize at $915M to Dynatrace (per sibling file 02). TQ aims to be the measurement standard, not a tool. |
-| O12 | **"Your best investors are conflicted."** | True for Lightspeed and Khosla (Arena), Felicis (Arena) and partly a16z. Target the less conflicted firms in §10, and position TQ as a complement: a data furnisher to AIUC and a neutral layer above trace platforms. |
+| O12 | **"Your best investors are conflicted."** | Several thesis-aligned firms back Arena. Position TQ as a complement: a data furnisher to AIUC and a neutral layer above trace platforms. |
 
 ---
 
-## 10. The 10 most likely lead investors
+## 10. Likely lead investors
 
-Ranking weighs four things: published thesis fit, stage fit, recent leads in adjacent categories, and portfolio conflict.
-
-| Rank | Firm (partner) | Why | Conflict | Pitch angle |
-|---|---|---|---|---|
-| 1 | **Greylock (Jason Risch; also Shreya Shekhar)** | Risch's Sep 2026 post asks for a runtime system that knows whether an agent "is still doing what it was originally asked to do" and calls agent intent "one of the most interesting open problems in enterprise security today." Greylock leads seed and Series A. | Braintrust (moderate) | "Intent fidelity" plus claim verification for CISOs; Braintrust as a data source. |
-| 2 | **a16z (Jennifer Li; also Martin Casado and Marco Mascorro)** | Led or backed Preference Model (reward hacking), Vals ("independent scorekeeper"), Deeptune, Probably and Braintrust. It has the most active trust and lab-data appetite and tolerates adjacent bets. | High: Vals, Arena, Braintrust | Lab-facing real-world honesty-failure data plus the deployment-level score. Don't pitch "another scorekeeper." |
-| 3 | **Wing VC (Chris Zeoli)** | "verification—not models—the true bottleneck to automation"; co-led Gray Swan and Bespoke Labs; invested in Goodfire. | Moderate | Verification layer for deployed agents; an environment factory fed by real failures. |
-| 4 | **Conviction (Sarah Guo)** | Its published ideas "Pay-for-Correctness" and "The Living Risk Model" are TQ's two halves: attestations and continuous underwriting. Leads seeds. | Trajectory (low-moderate) | "We are Pay-for-Correctness for agents." |
-| 5 | **Ribbit Capital** (partner **UNVERIFIED**) | Led AIUC's Series A on "standards, audits and insurance." Scoring and insurance are its native thesis; the telematics analogy fits. | AIUC (moderate, but complementary) | Continuous, measured agent-risk data that AIUC-1 and its catastrophe model lack. |
-| 6 | **Amplify Partners (Sarah Catanzaro)** | Co-led Taste ("operationalizing judgment," eval environments sold to labs); strong verification culture (deterministic simulation testing, Antithesis); the AI Engineering Report shows hallucinations are the top pain. | Low (LangChain link **UNVERIFIED**) | Technical-founder seed: the claim-verification engine and the honesty corpus. |
-| 7 | **Sequoia (Sonya Huang; also Shaun Maguire)** | Own Your Intelligence and live feedback loops; pushes publishing; led Trajectory and Irregular. | Trajectory (moderate) | The independent certification layer that "own your intelligence" companies need to sell to regulated buyers. |
-| 8 | **Striker Venture Partners (Brian Zhan)** | Public anti-thesis on human-built environments; "The durable signal comes from the world itself." | Unknown, likely low | Production traces as world feedback; verified real-world failures. |
-| 9 | **General Catalyst (Quentin Clark; also Hemant Taneja)** | Proximal seed ("tasks and verification at scale," $300M valuation); "era of low trust"; Mercor investor. | Mercor (moderate) | Verification at scale, sold to labs and to enterprises in regulated industries. |
-| 10 | **SignalFire (Ryan Wexler)** | "Save the trace": traces as assets for governance, audit and training; invests at seed and Series A. | Unknown, likely low | Seed lead for "governance and audit from traces." |
-
-**Alternates:**
-- Index (Vlad Loktev and Eryk Dobrushkin): proving grounds; Intelligence is a conflict.
-- Felicis (Nancy Wang, agent control loop): Arena is a conflict.
-- Menlo (Goodfire lead; audit-log prediction).
-- Radical (Prime Intellect lead).
-- Accel (Probably co-lead).
-- Redpoint (Irregular).
-- Theory (Tunguz).
-- YC (Jon Xu) for pre-seed.
-
-**Probably can't lead because of conflicts:** Lightspeed (Bucky Moore; Arena and Raindrop) and Khosla (Arena; reportedly SF Data). They are still worth meeting for signal.
+*Investor-by-investor lead and conflict lists were removed from the public version of this note (10 Dec 2026).*
 
 ---
 

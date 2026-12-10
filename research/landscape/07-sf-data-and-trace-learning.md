@@ -1,5 +1,8 @@
 # 07: SF Data and the "learn from production traces" category
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Research note, as of 2026-12-09 (written under the project's earlier working name, Truth Quotient).*
 
 **Method and limits.** Every factual claim has a URL. I mark a claim **UNVERIFIED** when I could not confirm it on a primary page. The shared web-search budget ran out partway through this task. After that I only read primary pages I could reach directly: company sites, job-board JSON, blogs, and help centers. I did not use search engines. Some things therefore went unchecked: 2026 funding for Thinking Machines, Arize, Patronus, and Bespoke Labs; any 2026 Cursor online-RL work after the posts listed below; and Mercor's own trace program, because its pages returned 403. Several X/LinkedIn posts were blocked (402/403). For those I give the date decoded from the X post ID (the ID embeds a timestamp). I checked the decoding against Applied Compute's announcement post: it decodes to 2026-11-02, the date of the announcement.

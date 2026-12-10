@@ -1,5 +1,8 @@
 # 01 — RL Environments Market Map (Jan 2025 → Dec 2026)
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Research date: 2026-12-09. Scope: companies building RL environments, gyms, verifiers, agent sandboxes or reward signals for frontier labs and enterprises; lab spend; pricing; what labs want; known problems; consolidation; and the white space for honesty / truthful self-reporting.*
 
 **How to read this file**

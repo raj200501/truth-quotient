@@ -1,5 +1,8 @@
 # 11 — Buyer Pain & Why-Now Evidence (2024 → Dec 2026)
 
+**Status (2026-12-10): historical.** Written for the old say-do-gap score thesis under the working name Truth Quotient;
+its conclusions and recommendations are superseded by [`research/thesis/FINAL_THESIS.md`](../thesis/FINAL_THESIS.md).
+
 *Compiled 2026-12-09 by a research agent for the Truth Quotient (TQ) effort.*
 *Question: is AI dishonesty/unreliability, and especially **agents misreporting their own actions or outcomes** (the "say-do gap"), an acute pain that buyers already budget for? Which five buyer pains could a TQ product address first?*
 
