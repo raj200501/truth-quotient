@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from . import __version__
 from .estimate import (ALPHA, clopper_pearson, defect_units, drift_check, escape_rate, lane_vs_control,
                        per_approver)
-from .holdout import lane_digest
+from .holdout import _FIELDS as _DESIGNATION_FIELDS
 from .labels import LABEL_PRECISION, LABEL_RECALL, NO_DEFECT_CONVERSION, STUDY_E_COMMENT_LABEL, label_units
 
 _BANNED = re.compile(r"certif", re.I)
@@ -45,11 +45,24 @@ def _shares_text(per_period) -> str:
     return ", ".join(pct(v, 1) for v in vals) if vals else "n/a"
 
 
+# fields of a designation row that only the (verified) designation file may set; an audit record that carries one is
+# refused, so the unverified audits file cannot undo the random selection
+PROTECTED = set(_DESIGNATION_FIELDS) | {"key", "agent", "repo_id", "capped"}
+
+
 def merge_rows(designations: list[dict], labels: list[dict] | None = None, audits: list[dict] | None = None) -> list[dict]:
-    """Join designation rows with label rows and audit records on the PR key. Every field of an audit record other
-    than `key` is copied (e.g. `audit_fail`, or a stand-in verdict column)."""
+    """Join designation rows with label rows and audit records on the PR key. An audit record's outcome fields (e.g.
+    `audit_fail`, or a stand-in verdict column) are copied; a record that sets a designation field (designated, share,
+    inclusion probability, stratum, period, ...) is refused with ValueError. Audit records for PRs that were not
+    designated are not copied: only designated PRs are in the holdout (see `stray_audits`)."""
     lab = {r["key"]: r for r in (labels or [])}
-    aud = {r["key"]: r for r in (audits or [])}
+    aud = {}
+    for A in audits or []:
+        bad = sorted(set(A) & PROTECTED - {"key"})
+        if bad:
+            raise ValueError(f"audit record for {A.get('key')} sets designation field(s) {', '.join(bad)}: the audits "
+                             "file may carry outcomes only (key, audited and outcome columns)")
+        aud[A["key"]] = A
     out = []
     for d in designations:
         r = dict(d)
@@ -58,7 +71,7 @@ def merge_rows(designations: list[dict], labels: list[dict] | None = None, audit
             for k in ("fail", "fail_other", "fail_third", "revert_30d", "fixforward_30d", "red_main", "label_complete"):
                 if k in L:
                     r[k] = L[k]
-        if d["key"] in aud:
+        if d["key"] in aud and d.get("designated"):
             A = aud[d["key"]]
             r["audited"] = bool(A.get("audited", True))
             for k, v in A.items():
@@ -70,6 +83,19 @@ def merge_rows(designations: list[dict], labels: list[dict] | None = None, audit
     return out
 
 
+def stray_audits(designations: list[dict], audits: list[dict] | None) -> int:
+    """Audit records whose PR is not designated in the designation file (or not in it at all). They are not counted."""
+    des = {d["key"] for d in designations if d.get("designated")}
+    return sum(1 for A in audits or [] if A.get("key") not in des)
+
+
+def _near(a, b, tol: float = 0.02) -> bool:
+    try:
+        return len(a) == len(b) and all(abs(float(x) - float(y)) <= tol for x, y in zip(a, b))
+    except (TypeError, ValueError):
+        return False
+
+
 def check_defect_request(outcome: str, validation: dict | None) -> dict:
     """Defect units are opt-in and need precision and recall measured for THAT outcome, with their source.
     - A human audit verdict (`audit_fail`, any `audit*` column) is the reference standard: never converted.
@@ -77,7 +103,8 @@ def check_defect_request(outcome: str, validation: dict | None) -> dict:
       "unit": str, optional "name" and "rho"} measured for that outcome. The metadata labels (`fail`, ...) have none
       of their own, so they are refused unless the caller has validated them; Study E's comment-label figures are
       refused for them, because they describe a different label.
-    Returns the validation dict."""
+    Figures within 0.02 of Study E's, or a source or name that cites Study E, are refused for those labels too. If the
+    file names the outcome it was measured for (`outcome`), it must be this one. Returns the validation dict."""
     if outcome.startswith("audit"):
         raise ValueError(f"no defect-unit conversion for `{outcome}`: {NO_DEFECT_CONVERSION['audit_fail']}")
     need = ("precision", "recall", "source", "unit")
@@ -85,11 +112,16 @@ def check_defect_request(outcome: str, validation: dict | None) -> dict:
         why = NO_DEFECT_CONVERSION.get(outcome, "no precision / recall was supplied for it")
         raise ValueError(f"no defect-unit conversion for `{outcome}`: {why}. Pass that outcome's own precision and "
                          "recall (point, lo, hi), the source of those figures and the defect unit they count")
+    named = validation.get("outcome")
+    if named is not None and str(named) != outcome:
+        raise ValueError(f"the validation file was measured for `{named}`, not for `{outcome}`")
     if outcome in NO_DEFECT_CONVERSION and (
-            tuple(validation["precision"]) == tuple(STUDY_E_COMMENT_LABEL["precision"])
-            or tuple(validation["recall"]) == tuple(STUDY_E_COMMENT_LABEL["recall"])):
-        raise ValueError(f"no defect-unit conversion for `{outcome}` with Study E's comment-label figures: they were "
-                         "measured for a different label")
+            _near(validation["precision"], STUDY_E_COMMENT_LABEL["precision"])
+            or _near(validation["recall"], STUDY_E_COMMENT_LABEL["recall"])
+            or re.search(r"study\s*e\b", str(validation.get("source", "")) + " " + str(validation.get("name", "")),
+                         re.I)):
+        raise ValueError(f"no defect-unit conversion for `{outcome}` with Study E's comment-label figures (or figures "
+                         "within 0.02 of them): they were measured for a different label")
     for k in ("precision", "recall"):
         v = tuple(float(x) for x in validation[k])
         if len(v) != 3 or not 0 < v[1] <= v[0] <= v[2] < 1:
@@ -99,6 +131,15 @@ def check_defect_request(outcome: str, validation: dict | None) -> dict:
     return validation
 
 
+def default_verify_command(schedule_path="schedule.json", designations_path="designations.jsonl",
+                           seeds_path="seeds.json", published_path="published.json",
+                           prs_path="verifier_prs.jsonl") -> str:
+    """The verification command printed in the report. It needs no --lane-rule: `designate --verify` takes the lane
+    rule and the AI reviewer list from the schedule, where they are committed."""
+    return (f"python -m mainprise designate --schedule {schedule_path} --seeds {seeds_path} --verify {designations_path} "
+            f"--prs {prs_path} --published {published_path}")
+
+
 def build(designations, labels=None, audits=None, *, outcomes=("fail",), units=None, lane_name="AI-approval lane",
           schedule=None, seeds_revealed=False, as_of=None, banner=None, approvers=None, ai_reviewers=None,
           bot_accounts=None, ledger=None, control_rows=None, control_outcome="fail", defect_for=None,
@@ -106,8 +147,10 @@ def build(designations, labels=None, audits=None, *, outcomes=("fail",), units=N
     """Compute every estimate and render the Running Fix. Defect units are off unless `defect_for` names an outcome
     and `defect_validation` gives that outcome's own precision and recall (see `check_defect_request`)."""
     rows = merge_rows(designations, labels, audits)
+    stray = stray_audits(designations, audits)
     red_computed = any(L.get("red_main") is not None for L in (labels or []))
-    units = dict(label_units(red_computed), **(units or {}))
+    commits_seen = all(L.get("main_commits_seen") is not False for L in (labels or []))
+    units = dict(label_units(red_computed, commits_seen), **(units or {}))
     ests = [escape_rate(rows, o, units.get(o, o), alpha) for o in outcomes]
     defect = None
     if defect_for is not None:
@@ -122,7 +165,7 @@ def build(designations, labels=None, audits=None, *, outcomes=("fail",), units=N
                 defect = defect_units(o["escapes"], o["audited"], v["precision"], v["recall"], **kw)
             else:
                 defect = defect_units(o["escapes"], o["audited"], v["precision"], v["recall"], rate=o["rate"],
-                                      rate_ci=(o["lo"], o["hi"]), **kw)
+                                      ff_weights=o["ff_weights"], ff_counts=o["ff_counts"], **kw)
             defect["from"] = e["units"]
             defect["label_name"] = v.get("name", defect_for)
     control = None
@@ -144,12 +187,12 @@ def build(designations, labels=None, audits=None, *, outcomes=("fail",), units=N
     return render(lane_name=lane_name, estimates=ests, rows=rows, schedule=schedule, seeds_revealed=seeds_revealed,
                   as_of=as_of, banner=banner, defect=defect, control=control, approvers=appr, ledger=ledger,
                   incomplete_labels=incomplete, notes=notes, red_computed=red_computed,
-                  verify_command=verify_command)
+                  verify_command=verify_command, commits_seen=commits_seen, stray_audits=stray)
 
 
 def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, as_of=None, banner=None, defect=None,
            control=None, approvers=None, ledger=None, incomplete_labels=0, notes=None, red_computed=True,
-           verify_command=None) -> str:
+           verify_command=None, commits_seen=True, stray_audits=0) -> str:
     L = []
     w = L.append
     conf = int(round(100 * estimates[0]["confidence"])) if estimates else 95
@@ -201,10 +244,20 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
                 f"{'escape was' if o['escapes'] == 1 else 'escapes were'} found: "
                 f"{f1k(o['rate'])} per 1,000 lane PRs ({conf}% interval {f1k(o['lo'])} to {f1k(o['hi'])}), in "
                 f"{_clean(e['units'])}.")
-        if av["scope"] == "lane":
-            line += (f" Read at any time, the lane's rate is below {f1k(av['upper'])} per 1,000 with {conf}% "
+        cover = (f" of the {av['covered_prs']:,} lane PRs with a positive holdout share ({av['zero_share_prs']:,} lane "
+                 "PRs in periods with share 0 are not covered by it)" if av.get("zero_share_prs") else "")
+        if av["upper"] is None:
+            line += " No anytime-valid bound is given: no lane PR had a positive holdout share."
+        elif av["scope"] == "lane":
+            line += (f" Read at any time, the {'rate' + cover if cover else 'lane' + chr(39) + 's rate'} is below "
+                     f"{f1k(av['upper'])} per 1,000 with {conf}% "
                      "confidence" + (", assuming a constant failure rate." if av.get("assumes_constant_rate")
                                      else " (weighted bound; it needs no constant-rate assumption)."))
+            if av.get("pending") and av.get("pending_counted_as_escapes"):
+                line += f" It counts the {av['pending']} designated PRs with no outcome yet as escapes."
+            elif av.get("pending"):
+                line += (f" This bound leaves out the {av['pending']} designated PRs with no outcome yet; counting "
+                         f"them as escapes, it is {f1k(av.get('upper_if_pending_failed'))} per 1,000.")
             if av["upper"] < o["hi"]:
                 line += (" (This is below the fixed-time interval's upper end: the two are different procedures, "
                          "a one-sided mixture bound and a two-sided interval, and each holds at its own level.)")
@@ -221,8 +274,14 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
               f"{f1k(lw['rate'])} per 1,000 ({conf}% interval {f1k(lw['ci'][0])} to {f1k(lw['ci'][1])}). Outside the "
               "holdout nobody audits, so this counts only what production surfaced on its own.")
         if o.get("unaudited_designated"):
+            extra = (f", and the anytime-valid bound {f1k(av['upper_if_pending_failed'])} per 1,000"
+                     if av.get("upper_if_pending_failed") is not None else "")
             w(f"  - {o['unaudited_designated']} designated PRs have no audit outcome yet. If every one of them were an "
-              f"escape, the upper end would be {f1k(o.get('hi_if_unaudited_failed'))} per 1,000.")
+              f"escape, the {conf}% interval's upper end would be {f1k(o.get('hi_if_unaudited_failed'))} per 1,000 "
+              f"lane PRs{extra}.")
+    if stray_audits:
+        w(f"- {stray_audits:,} audit records are for PRs that were not designated (or are not in the designation file). "
+          "They are not counted: only designated PRs are in the holdout.")
     w("")
 
     # ---------------------------------------------------------------- by period
@@ -245,7 +304,7 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
     seen_methods = set()
     for e in estimates:
         av = e["anytime_valid"]
-        if (av["method"], av["scope"]) in seen_methods:
+        if (av["method"], av["scope"]) in seen_methods or av["upper"] is None:
             continue
         seen_methods.add((av["method"], av["scope"]))
         prior = (f", prior Beta({av['prior_beta'][0]:g}, {av['prior_beta'][1]:g})" if av.get("prior_beta") else "")
@@ -305,14 +364,17 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
     if approvers:
         w("## Escapes by approver inside the holdout")
         w("")
-        w("Counts inside the audited holdout only. A PR approved by two accounts counts for both. Human approvers are "
-          "pooled; bots are never pooled with humans. Small samples; no correction for comparing many accounts.")
+        w("Counts inside the audited holdout only. Rates here are per 1,000 audited PRs, not reweighted to the lane, so "
+          "they are not comparable with the headline's per-1,000-lane-PR rate when shares differ. A PR approved by two "
+          "accounts counts for both. Human approvers are pooled; bots are never pooled with humans. Small samples; no "
+          "correction for comparing many accounts.")
         w("")
         kinds = {"ai": "AI reviewer", "unlisted_bot": "bot, not on AI list", "human": "human (pooled)", None: "n/a"}
         for o, lst in approvers.items():
             w(f"`{o}`:")
             w("")
-            w(f"| Approver account | Kind | Audited PRs | Escapes | Per 1,000 | {conf}% interval |")
+            w(f"| Approver account | Kind | Audited PRs | Escapes | Per 1,000 audited PRs (not reweighted) | "
+              f"{conf}% interval |")
             w("|---|---|---|---|---|---|")
             for a in lst[:15]:
                 w(f"| {_clean(a['approver'])} | {kinds.get(a.get('kind'), 'n/a')} | {a['audited']} | {a['escapes']} | "
@@ -362,8 +424,9 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
     w("## Label quality")
     w("")
     w("- Mainprise's metadata label (30-day revert, fix-forward"
-      + (", red main" if red_computed else "; red main not computed here") +
-      ") has not been validated on its own. It misses any failure nobody reverted or fixed within 30 days, and any "
+      + (", red main" if red_computed else "; red main not computed here")
+      + ("" if commits_seen else "; no main-branch commits supplied, so reverts pushed straight to main are not seen")
+      + ") has not been validated on its own. It misses any failure nobody reverted or fixed within 30 days, and any "
       "fix that does not reference the PR. Rates in label units are not defect rates.")
     w(f"- The closest measured label is a different one: {STUDY_E_COMMENT_LABEL['name']}. Against 400 closed agent "
       f"PRs with human feedback, annotated blind by one AI annotator without human adjudication, it had precision "
@@ -389,8 +452,8 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
         verdict = ("higher than the earlier periods: investigate before reading the overall rate as current"
                    if dr["flag"] else "not distinguishable from the earlier periods at this sample size")
         w(f"- `{e['outcome']}`: latest period {_clean(dr['latest_period'])} {xl}/{nl} audited vs {x0}/{n0} before; "
-          f"difference {f1k(dr['difference'])} per 1,000 ({conf}% interval {f1k(dr['lo'])} to {f1k(dr['hi'])}): "
-          f"{verdict}.")
+          f"difference {f1k(dr['difference'])} per 1,000 audited PRs, not reweighted to the lane ({conf}% interval "
+          f"{f1k(dr['lo'])} to {f1k(dr['hi'])}): {verdict}.")
     if not any_drift:
         w("- One period only; no drift comparison yet.")
     w("- A pooled rate averages over time. A sudden change in an agent, a reviewer or a repository can raise escapes "
@@ -401,22 +464,30 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
     w("## Verify the holdout")
     w("")
     w("Each PR `owner/repo#N` is designated iff HMAC-SHA256(key, `owner/repo#N`) / 2^256 < its share, where the key is "
-      "the period's seed (or, if the period names a public beacon round, HMAC-SHA256(seed, the beacon value)). Before "
-      "the period begins, the seed's SHA-256 and the period's configuration hash (share, cap, dates, probation rule, "
-      "beacon round) are published; the seed is revealed after it ends. The verifier re-derives every row from the "
-      "schedule and the seed and compares it field by field.")
+      "the period's 32-byte seed (or, if the period names a public beacon round, HMAC-SHA256(seed, the beacon value)). "
+      "Before the period begins, the seed's SHA-256 and the period's configuration hash (share, cap, dates, probation "
+      "rule, lane rule and AI reviewer list, beacon round) are published; the seed is revealed after it ends. The "
+      "verifier re-derives every row from the schedule and the seed and compares it field by field.")
     w("")
     if schedule is not None and getattr(schedule, "periods", None):
-        w("| Period | Share | Cap | Beacon round | Seed commitment sha256(seed) | Configuration hash | Lane PRs | "
-          "Lane digest |")
-        w("|---|---|---|---|---|---|---|---|")
+        w("| Period | Share | Cap | Beacon round | Seed commitment sha256(seed) | Configuration hash | Lane PRs |")
+        w("|---|---|---|---|---|---|---|")
         for p in schedule.periods:
             nl = sum(1 for r in rows if r["period"] == p.id)
             w(f"| {_clean(p.id)} | {pct(p.share)} | {p.cap if p.cap is not None else 'none'} | "
               f"{_clean(p.beacon) if p.beacon else 'none'} | `{p.commitment}` | "
-              f"{'`' + p.config_hash + '`' if p.config_hash else 'not committed'} | {nl:,} | "
-              f"`{lane_digest(rows, p.id)[:16]}...` |")
+              f"{'`' + p.config_hash + '`' if p.config_hash else 'not committed'} | {nl:,} |")
         pb = schedule.probation
+        w("")
+        ld = getattr(schedule, "lane", None)
+        if ld is not None and ld.rule is not None:
+            names = ", ".join(_clean(x) for x in ld.ai_reviewers[:10]) + (
+                f" and {len(ld.ai_reviewers) - 10} more" if len(ld.ai_reviewers) > 10 else "")
+            w(f"Lane definition (committed in every configuration hash): rule `{ld.rule}`, with "
+              f"{len(ld.ai_reviewers)} AI reviewer accounts (sha256 of the sorted list `{ld.ai_sha256()}`): {names}.")
+        else:
+            w("Lane definition: no lane rule is committed in the schedule. The lane is every merged PR in the PR list "
+              "(or its `lane` field), so which PRs belong to the lane was not fixed before the period.")
         w("")
         if pb.k > 0:
             est = "; ".join(f"{k}: {', '.join(sorted(v))}" for k, v in pb.established.items() if v) or "none"
@@ -431,19 +502,19 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
               "the next period). Commit-reveal stops choosing after the fact, not advance knowledge.")
         w("")
     w(f"Seeds revealed: {'yes' if seeds_revealed else 'not yet'}. To re-derive every designation: "
-      + (f"`{verify_command}`." if verify_command else
-         "`python -m mainprise designate --schedule schedule.json --seeds seeds.json --verify designations.jsonl "
-         "--prs lane_prs.jsonl --published published.json`.")
-      + " Without `--prs` from an independent enumeration of the lane (for example GitHub itself), lane membership and "
-      "merge times are as reported by the organisation, and omitted PRs cannot be detected.")
+      f"`{verify_command or default_verify_command()}`. Here the `--prs` file is the verifier's own list of the "
+      "lane's PRs, enumerated independently (for example from GitHub with `python -m mainprise.github`); seeds.json "
+      "holds the revealed seeds and published.json the configuration hashes published before each period. Without an "
+      "independent `--prs`, lane membership and merge times are as reported by the organisation, and omitted PRs "
+      "cannot be detected.")
     w("")
 
     # ---------------------------------------------------------------- limits
     w("## What this report cannot claim")
     w("")
     for s_ in [
-        "It does not say the lane is safe, approved, or within any budget. It measures what the lane let through, in "
-        "the units stated, with intervals.",
+        "It does not say the lane is acceptable or meets any budget. It measures what the lane let through, in the "
+        "units stated, with intervals.",
         "It counts only escapes that the audit or the label caught. Failures that neither caught are not in any number "
         "here, and label recall is low.",
         "Any defect-unit figure rests on an assumption: that precision and recall measured for that label on another "
@@ -452,9 +523,10 @@ def render(*, lane_name, estimates, rows, schedule=None, seeds_revealed=False, a
         "per-approver counts are small.",
         "It does not judge any individual PR or person. Designation is random and says nothing about the PR.",
         "Lane membership is self-reported unless it was checked against the platform.",
-        "Mainprise never approved, blocked or merged anything here, and kept no code or comment bodies: only PR "
-        "titles, references, review states, timestamps and CI states. Its fetcher downloads PR bodies and commit "
-        "messages, extracts PR references and SHAs, and drops the text.",
+        "Mainprise never approved, blocked or merged anything here, and kept no code or comment bodies. It kept PR "
+        "titles, the first line of main-branch commit messages, PR references and commit SHAs, review states, "
+        "account logins, repository ids, timestamps, and CI status and check-run names and states. Its fetcher "
+        "downloads PR bodies and commit messages, extracts PR references and SHAs, and drops the rest of the text.",
     ]:
         w(f"- {s_}")
     if notes:

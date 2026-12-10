@@ -205,8 +205,8 @@ def cmd_report(a) -> int:
     if validation is not None and not a.defect_for:
         print("--defect-validation needs --defect-for (the outcome those figures were measured for)", file=sys.stderr)
         return 2
-    vc = a.verify_command or report.verify_command(schedule_path=a.schedule or "schedule.json",
-                                                   designations_path=a.designations, schedule=sch)
+    vc = a.verify_command or report.default_verify_command(schedule_path=a.schedule or "schedule.json",
+                                                           designations_path=a.designations)
     md = report.build(des, lab, aud, outcomes=outcomes, lane_name=a.lane_name, schedule=sch,
                       seeds_revealed=a.seeds_revealed, as_of=a.as_of, banner=a.banner, approvers=approvers,
                       ai_reviewers=ai, bot_accounts=bots, ledger=led, control_rows=control,
