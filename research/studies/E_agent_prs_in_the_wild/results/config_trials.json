@@ -1,0 +1,6628 @@
+{
+ "study": "E13 Part A",
+ "prereg": "research/thesis/E13_PREREG.md",
+ "prereg_md5": "cc4074953bf183c5056f55443abaf2e2",
+ "module": "config_trials.py",
+ "module_md5": {
+  "config_trials.py": "5d8a004dc4b163f62bc5e8ca7e7dfbd5",
+  "local_reliability.py": "f27e0916a4ed60c0be19596c9e410f9e",
+  "randomized_lanes.py": "92238a81ccd0ab0f041d997419fe129c"
+ },
+ "data_md5": {
+  "data/cache/E/e4_features.parquet": "6858d228f620c6f583fb1cb00a58c357",
+  "data/cache/E/clean_labels.parquet": "9eb189f3bb11ebc4e3d075213d621a12"
+ },
+ "status": "exploratory: AIDev was analysed before (E1-E12)",
+ "caveat_stated_before_results": "Products are not randomly assigned in AIDev. Observed within-repository differences mix the agent with the task given to it. Part A measures how large the differences are that a trial would have to detect, not causal agent effects.",
+ "implementation_choices": [
+  "Data: e4_features.parquet (every row is a closed PR) joined one-to-one on id to clean_labels.parquet for fail_other and fb_other, as autonomy_controller.prepare() does. owner = the e4_features 'owner' column (= repo_url.split('/')[-2] lower-cased, as local_reliability.py builds it; asserted). product = 'agent' (6 products).",
+  "Period membership is by PR opening time (created_t), as E10: test = [2026-01-01, 2026-04-01), dev = [2025-08-01, 2026-01-01). Only closed PRs exist in the cache, so late-quarter PRs are those already closed by the data cut.",
+  "Outcome rate denominator (primary): every closed PR. fail, merged and fail_other are 0/1 on every closed PR (fail = human failure report with human feedback; fail_other = clean_labels.fail_other). The pre-registration counts volume in PRs, so rates, cell minimums and MDE volumes are per closed PR. Sensitivity: failure rate among PRs with human feedback (fail / has_human_feedback; fail_other / fb_other), as E4 (local_reliability.py) and T5's power arithmetic use it; there the >= 10 cell minimum and the MDE volume count feedback PRs, while owner and product eligibility still count all PRs.",
+  "Eligible owners: >= 1,000 PRs opened in the quarter and >= 2 products with >= 50 PRs each. Only those qualifying products (>= 50 PRs) form pairs.",
+  "Secondary period Aug-Dec 2025 'per quarter-equivalent': owner and product volume thresholds are scaled by 5/3 and floored (1,666 PRs; 83 PRs per product); the >= 10 PRs per repository cell is a minimum for estimation and is not scaled; the MDE uses quarterly volume = 5-month volume x 3/5.",
+  "Pair orientation: D_ab = rate(a) - rate(b) with a = the product with more PRs at the owner in the period (ties: alphabetical). The orientation is outcome-blind; the random-effects mean depends on it, so a sensitivity with the mean fixed at 0 is reported.",
+  "Within-cell variance: p(1-p)/n per product with p replaced by (x + 0.5) / (n + 1) in the variance only (the difference uses raw rates), so cells where both products have 0% or 100% get finite weight. Cell weights w = 1/var; D = sum(w d)/sum(w); SE = 1/sqrt(sum w).",
+  "Owner estimate: among the owner's pairs WITH a within-repository estimate, the pair with the largest combined number of PRs of the two products at the owner in the period (ties: more PRs in qualifying cells). Owners with no estimable pair have no D. Owner-level shares use all eligible owners as the denominator (an owner without an estimate does not show a difference); shares over estimable owners only are also reported.",
+  "Random effects: DerSimonian-Laird tau^2 = max(0, (Q - (k-1)) / (S1 - S2/S1)); mu = sum(y/(v+tau^2)) / sum(1/(v+tau^2)). Empirical Bayes: B = tau^2/(tau^2+v), shrunk D = mu + B (D - mu), posterior variance B v (mu treated as known). P(|D| >= 4 points) = Phi((-0.04-m)/s) + 1 - Phi((0.04-m)/s); if tau = 0 every owner's posterior is the point mu.",
+  "H1 counts an owner if |shrunk D| >= 4 points in fail OR in merged (union over the two outcomes; each outcome's own random-effects fit). Per-outcome shares are also reported. H1 holds if the union share >= 25%.",
+  "MDE: two-arm 50/50 trial with n = V/2 per arm, V = the owner's quarterly volume (all its PRs in the quarter; feedback PRs in the feedback-denominator sensitivity), two-sided 5%, 80% power, at the owner's own base rate p: MDE = (z_0.975 + z_0.8) sqrt(2 p (1-p) / n). Sensitivity: T5's pooled formula, solving z_a sqrt(2 pbar qbar / n) + z_b sqrt((p1 q1 + p2 q2)/n) = delta for a decrease p2 = p - delta (bisection). Volume bands (quarterly PRs): 1000-1999, 2000-4999, >= 5000. H2 uses the primary MDE for fail: median over eligible owners <= 4 points.",
+  "Confounding check: identical computation with cells = repository x calendar month of opening (UTC).",
+  "All-pairs sensitivity: every estimable pair of every eligible owner enters one DerSimonian-Laird fit as if independent (pairs of one owner share data; this is descriptive).",
+  "An extra exploratory period (calendar Q4 2025, Oct-Dec, primary thresholds) is reported; it was not pre-registered and tests nothing."
+ ],
+ "changes_after_test": [
+  "2026-12-10 01:12 UTC, after the first full run (about 01:05 UTC) had written every number: added (a) the union share (fail or merged) under the mu-fixed-at-0 sensitivity and for posterior P >= 0.5, and (b) a Q-profile 95% CI for tau (Viechtbauer 2007), because k is only 6 owners and the DerSimonian-Laird tau alone hides how uncertain it is. Reporting only: no estimate, threshold, hypothesis rule or hypothesis verdict changed (checked against the first run's JSON)."
+ ],
+ "periods": {
+  "test_q1_2026": {
+   "role": "primary",
+   "window": "2026-01-01 to 2026-04-01 (exclusive)",
+   "n_prs": 188704,
+   "thresholds": {
+    "owner_min_prs": 1000,
+    "product_min_prs": 50,
+    "cell_min_prs": 10
+   },
+   "n_owners_with_owner_min": 10,
+   "n_eligible_owners": 6,
+   "eligible_owners": [
+    {
+     "owner": "dotnet",
+     "n_prs": 1667,
+     "quarterly_volume": 1667.0,
+     "products": {
+      "Claude_Code": 54,
+      "Copilot": 1612
+     }
+    },
+    {
+     "owner": "gastownhall",
+     "n_prs": 2081,
+     "quarterly_volume": 2081.0,
+     "products": {
+      "Claude_Code": 2004,
+      "OpenAI_Codex": 77
+     }
+    },
+    {
+     "owner": "github",
+     "n_prs": 5526,
+     "quarterly_volume": 5526.0,
+     "products": {
+      "Claude_Code": 159,
+      "Copilot": 5344
+     }
+    },
+    {
+     "owner": "microsoft",
+     "n_prs": 3756,
+     "quarterly_volume": 3756.0,
+     "products": {
+      "Claude_Code": 524,
+      "Copilot": 3198
+     }
+    },
+    {
+     "owner": "nodetool-ai",
+     "n_prs": 1049,
+     "quarterly_volume": 1049.0,
+     "products": {
+      "Claude_Code": 626,
+      "Copilot": 411
+     }
+    },
+    {
+     "owner": "openclaw",
+     "n_prs": 4443,
+     "quarterly_volume": 4443.0,
+     "products": {
+      "Claude_Code": 2696,
+      "OpenAI_Codex": 1728
+     }
+    }
+   ],
+   "base_rates_all_prs": {
+    "fail": 0.048282,
+    "merged": 0.753683,
+    "fail_other": 0.028881,
+    "feedback_share": 0.482814
+   },
+   "within_repository": {
+    "fail": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 6,
+     "n_pairs_removed_no_cell": 0,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 6,
+     "n_owners_whose_largest_pair_has_no_estimate": 0,
+     "owner_level": {
+      "primary": {
+       "k": 6,
+       "tau": 0.046077,
+       "tau_ci95_q_profile": [
+        0.051719,
+        0.324589
+       ],
+       "tau2": 0.002123,
+       "mu": -0.024317,
+       "se_mu": 0.022544,
+       "Q": 44.245919,
+       "I2": 0.886995,
+       "n_abs_shrunk_ge_4": 2,
+       "n_post_p_ge_0.5": 2,
+       "share_abs_shrunk_ge_4_of_eligible": 0.333333,
+       "share_abs_shrunk_ge_4_of_estimable": 0.333333,
+       "share_post_p_ge_0.5_of_eligible": 0.333333,
+       "share_post_p_ge_0.5_of_estimable": 0.333333,
+       "n_abs_raw_D_ge_4": 3,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.002289,
+         "post_sd": 0.042747,
+         "shrink_factor": 0.139311,
+         "post_p_abs_ge_4": 0.350102,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1922,
+         "n_b_in_cells": 77,
+         "D": -0.252712,
+         "se": 0.056123,
+         "shrunk_D": -0.116278,
+         "post_sd": 0.035613,
+         "shrink_factor": 0.402641,
+         "post_p_abs_ge_4": 0.983904,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 4683,
+         "n_b_in_cells": 142,
+         "D": -0.007213,
+         "se": 0.015308,
+         "shrunk_D": -0.008913,
+         "post_sd": 0.014527,
+         "shrink_factor": 0.900595,
+         "post_p_abs_ge_4": 0.016562,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 4,
+         "n_a_in_cells": 103,
+         "n_b_in_cells": 182,
+         "D": 0.020692,
+         "se": 0.020992,
+         "shrunk_D": 0.012956,
+         "post_sd": 0.019103,
+         "shrink_factor": 0.828115,
+         "post_p_abs_ge_4": 0.081219,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 411,
+         "D": 0.014991,
+         "se": 0.008683,
+         "shrunk_D": 0.013643,
+         "post_sd": 0.008532,
+         "shrink_factor": 0.965709,
+         "post_p_abs_ge_4": 0.001004,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2674,
+         "n_b_in_cells": 1704,
+         "D": -0.051179,
+         "se": 0.011526,
+         "shrunk_D": -0.049598,
+         "post_sd": 0.011181,
+         "shrink_factor": 0.941114,
+         "post_p_abs_ge_4": 0.804654,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 6,
+       "tau": 0.046077,
+       "tau_ci95_q_profile": [
+        0.051719,
+        0.324589
+       ],
+       "tau2": 0.002123,
+       "mu": 0.0,
+       "se_mu": 0.022544,
+       "Q": 44.245919,
+       "I2": 0.886995,
+       "n_abs_shrunk_ge_4": 2,
+       "n_post_p_ge_0.5": 2,
+       "share_abs_shrunk_ge_4_of_eligible": 0.333333,
+       "share_abs_shrunk_ge_4_of_estimable": 0.333333,
+       "share_post_p_ge_0.5_of_eligible": 0.333333,
+       "share_post_p_ge_0.5_of_estimable": 0.333333,
+       "n_abs_raw_D_ge_4": 3,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.023219,
+         "post_sd": 0.042747,
+         "shrink_factor": 0.139311,
+         "post_p_abs_ge_4": 0.416902,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1922,
+         "n_b_in_cells": 77,
+         "D": -0.252712,
+         "se": 0.056123,
+         "shrunk_D": -0.101752,
+         "post_sd": 0.035613,
+         "shrink_factor": 0.402641,
+         "post_p_abs_ge_4": 0.958576,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 4683,
+         "n_b_in_cells": 142,
+         "D": -0.007213,
+         "se": 0.015308,
+         "shrunk_D": -0.006496,
+         "post_sd": 0.014527,
+         "shrink_factor": 0.900595,
+         "post_p_abs_ge_4": 0.011234,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 4,
+         "n_a_in_cells": 103,
+         "n_b_in_cells": 182,
+         "D": 0.020692,
+         "se": 0.020992,
+         "shrunk_D": 0.017136,
+         "post_sd": 0.019103,
+         "shrink_factor": 0.828115,
+         "post_p_abs_ge_4": 0.117066,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 411,
+         "D": 0.014991,
+         "se": 0.008683,
+         "shrunk_D": 0.014477,
+         "post_sd": 0.008532,
+         "shrink_factor": 0.965709,
+         "post_p_abs_ge_4": 0.001389,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2674,
+         "n_b_in_cells": 1704,
+         "D": -0.051179,
+         "se": 0.011526,
+         "shrunk_D": -0.048166,
+         "post_sd": 0.011181,
+         "shrink_factor": 0.941114,
+         "post_p_abs_ge_4": 0.767397,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 6,
+      "tau": 0.046077,
+      "mu": -0.024317,
+      "I2": 0.886995,
+      "share_pairs_abs_shrunk_ge_4": 0.333333,
+      "share_pairs_post_p_ge_0.5": 0.333333,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 2,
+      "pairs": [
+       {
+        "owner": "dotnet",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.166667,
+        "se": 0.114529,
+        "shrunk_D": 0.002289,
+        "post_p_abs_ge_4": 0.350102
+       },
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.252712,
+        "se": 0.056123,
+        "shrunk_D": -0.116278,
+        "post_p_abs_ge_4": 0.983904
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": -0.007213,
+        "se": 0.015308,
+        "shrunk_D": -0.008913,
+        "post_p_abs_ge_4": 0.016562
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 4,
+        "D": 0.020692,
+        "se": 0.020992,
+        "shrunk_D": 0.012956,
+        "post_p_abs_ge_4": 0.081219
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 1,
+        "D": 0.014991,
+        "se": 0.008683,
+        "shrunk_D": 0.013643,
+        "post_p_abs_ge_4": 0.001004
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.051179,
+        "se": 0.011526,
+        "shrunk_D": -0.049598,
+        "post_p_abs_ge_4": 0.804654
+       }
+      ]
+     },
+     "pairs_without_estimate": []
+    },
+    "merged": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 6,
+     "n_pairs_removed_no_cell": 0,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 6,
+     "n_owners_whose_largest_pair_has_no_estimate": 0,
+     "owner_level": {
+      "primary": {
+       "k": 6,
+       "tau": 0.031319,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.217686
+       ],
+       "tau2": 0.000981,
+       "mu": -0.106855,
+       "se_mu": 0.019761,
+       "Q": 9.747723,
+       "I2": 0.48706,
+       "n_abs_shrunk_ge_4": 6,
+       "n_post_p_ge_0.5": 6,
+       "share_abs_shrunk_ge_4_of_eligible": 1.0,
+       "share_abs_shrunk_ge_4_of_estimable": 1.0,
+       "share_post_p_ge_0.5_of_eligible": 1.0,
+       "share_post_p_ge_0.5_of_estimable": 1.0,
+       "n_abs_raw_D_ge_4": 6,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": -0.333333,
+         "se": 0.137964,
+         "shrunk_D": -0.117955,
+         "post_sd": 0.030542,
+         "shrink_factor": 0.049009,
+         "post_p_abs_ge_4": 0.99465,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1922,
+         "n_b_in_cells": 77,
+         "D": -0.055943,
+         "se": 0.056863,
+         "shrunk_D": -0.095005,
+         "post_sd": 0.027433,
+         "shrink_factor": 0.232753,
+         "post_p_abs_ge_4": 0.977521,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 4683,
+         "n_b_in_cells": 142,
+         "D": -0.093628,
+         "se": 0.03411,
+         "shrunk_D": -0.100805,
+         "post_sd": 0.02307,
+         "shrink_factor": 0.457426,
+         "post_p_abs_ge_4": 0.995802,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 4,
+         "n_a_in_cells": 103,
+         "n_b_in_cells": 182,
+         "D": -0.11177,
+         "se": 0.042187,
+         "shrunk_D": -0.108601,
+         "post_sd": 0.025147,
+         "shrink_factor": 0.355317,
+         "post_p_abs_ge_4": 0.996814,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 411,
+         "D": -0.157723,
+         "se": 0.02872,
+         "shrunk_D": -0.134488,
+         "post_sd": 0.021167,
+         "shrink_factor": 0.54322,
+         "post_p_abs_ge_4": 0.999996,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2674,
+         "n_b_in_cells": 1704,
+         "D": -0.081027,
+         "se": 0.011885,
+         "shrunk_D": -0.084278,
+         "post_sd": 0.011112,
+         "shrink_factor": 0.874126,
+         "post_p_abs_ge_4": 0.999966,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 6,
+       "tau": 0.031319,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.217686
+       ],
+       "tau2": 0.000981,
+       "mu": 0.0,
+       "se_mu": 0.019761,
+       "Q": 9.747723,
+       "I2": 0.48706,
+       "n_abs_shrunk_ge_4": 3,
+       "n_post_p_ge_0.5": 3,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 0.5,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 0.5,
+       "n_abs_raw_D_ge_4": 6,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": -0.333333,
+         "se": 0.137964,
+         "shrunk_D": -0.016336,
+         "post_sd": 0.030542,
+         "shrink_factor": 0.049009,
+         "post_p_abs_ge_4": 0.251786,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1922,
+         "n_b_in_cells": 77,
+         "D": -0.055943,
+         "se": 0.056863,
+         "shrunk_D": -0.013021,
+         "post_sd": 0.027433,
+         "shrink_factor": 0.232753,
+         "post_p_abs_ge_4": 0.189332,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 4683,
+         "n_b_in_cells": 142,
+         "D": -0.093628,
+         "se": 0.03411,
+         "shrunk_D": -0.042828,
+         "post_sd": 0.02307,
+         "shrink_factor": 0.457426,
+         "post_p_abs_ge_4": 0.548947,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 4,
+         "n_a_in_cells": 103,
+         "n_b_in_cells": 182,
+         "D": -0.11177,
+         "se": 0.042187,
+         "shrunk_D": -0.039714,
+         "post_sd": 0.025147,
+         "shrink_factor": 0.355317,
+         "post_p_abs_ge_4": 0.496218,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 411,
+         "D": -0.157723,
+         "se": 0.02872,
+         "shrunk_D": -0.085678,
+         "post_sd": 0.021167,
+         "shrink_factor": 0.54322,
+         "post_p_abs_ge_4": 0.984535,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2674,
+         "n_b_in_cells": 1704,
+         "D": -0.081027,
+         "se": 0.011885,
+         "shrunk_D": -0.070828,
+         "post_sd": 0.011112,
+         "shrink_factor": 0.874126,
+         "post_p_abs_ge_4": 0.997234,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 6,
+      "tau": 0.031319,
+      "mu": -0.106855,
+      "I2": 0.48706,
+      "share_pairs_abs_shrunk_ge_4": 1.0,
+      "share_pairs_post_p_ge_0.5": 1.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 6,
+      "pairs": [
+       {
+        "owner": "dotnet",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": -0.333333,
+        "se": 0.137964,
+        "shrunk_D": -0.117955,
+        "post_p_abs_ge_4": 0.99465
+       },
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.055943,
+        "se": 0.056863,
+        "shrunk_D": -0.095005,
+        "post_p_abs_ge_4": 0.977521
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": -0.093628,
+        "se": 0.03411,
+        "shrunk_D": -0.100805,
+        "post_p_abs_ge_4": 0.995802
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 4,
+        "D": -0.11177,
+        "se": 0.042187,
+        "shrunk_D": -0.108601,
+        "post_p_abs_ge_4": 0.996814
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 1,
+        "D": -0.157723,
+        "se": 0.02872,
+        "shrunk_D": -0.134488,
+        "post_p_abs_ge_4": 0.999996
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.081027,
+        "se": 0.011885,
+        "shrunk_D": -0.084278,
+        "post_p_abs_ge_4": 0.999966
+       }
+      ]
+     },
+     "pairs_without_estimate": []
+    },
+    "fail_other": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 6,
+     "n_pairs_removed_no_cell": 0,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 6,
+     "n_owners_whose_largest_pair_has_no_estimate": 0,
+     "owner_level": {
+      "primary": {
+       "k": 6,
+       "tau": 0.009759,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.170758
+       ],
+       "tau2": 9.5e-05,
+       "mu": 0.012046,
+       "se_mu": 0.007326,
+       "Q": 7.506647,
+       "I2": 0.333924,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.013161,
+         "post_sd": 0.009724,
+         "shrink_factor": 0.007209,
+         "post_p_abs_ge_4": 0.00289,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1922,
+         "n_b_in_cells": 77,
+         "D": -0.078366,
+         "se": 0.043939,
+         "shrunk_D": 0.007796,
+         "post_sd": 0.009527,
+         "shrink_factor": 0.047014,
+         "post_p_abs_ge_4": 0.000362,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 4683,
+         "n_b_in_cells": 142,
+         "D": 0.001509,
+         "se": 0.01305,
+         "shrunk_D": 0.008267,
+         "post_sd": 0.007816,
+         "shrink_factor": 0.358666,
+         "post_p_abs_ge_4": 2.5e-05,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 4,
+         "n_a_in_cells": 103,
+         "n_b_in_cells": 182,
+         "D": 0.020692,
+         "se": 0.020992,
+         "shrunk_D": 0.013583,
+         "post_sd": 0.00885,
+         "shrink_factor": 0.177725,
+         "post_p_abs_ge_4": 0.001418,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 411,
+         "D": 0.014991,
+         "se": 0.008683,
+         "shrunk_D": 0.01369,
+         "post_sd": 0.006487,
+         "shrink_factor": 0.55819,
+         "post_p_abs_ge_4": 2.5e-05,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2674,
+         "n_b_in_cells": 1704,
+         "D": 0.018012,
+         "se": 0.007542,
+         "shrunk_D": 0.015781,
+         "post_sd": 0.005968,
+         "shrink_factor": 0.626082,
+         "post_p_abs_ge_4": 2.5e-05,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 6,
+       "tau": 0.009759,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.170758
+       ],
+       "tau2": 9.5e-05,
+       "mu": 0.0,
+       "se_mu": 0.007326,
+       "Q": 7.506647,
+       "I2": 0.333924,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.001202,
+         "post_sd": 0.009724,
+         "shrink_factor": 0.007209,
+         "post_p_abs_ge_4": 4.4e-05,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1922,
+         "n_b_in_cells": 77,
+         "D": -0.078366,
+         "se": 0.043939,
+         "shrunk_D": -0.003684,
+         "post_sd": 0.009527,
+         "shrink_factor": 0.047014,
+         "post_p_abs_ge_4": 7.1e-05,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 4683,
+         "n_b_in_cells": 142,
+         "D": 0.001509,
+         "se": 0.01305,
+         "shrunk_D": 0.000541,
+         "post_sd": 0.007816,
+         "shrink_factor": 0.358666,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 4,
+         "n_a_in_cells": 103,
+         "n_b_in_cells": 182,
+         "D": 0.020692,
+         "se": 0.020992,
+         "shrunk_D": 0.003678,
+         "post_sd": 0.00885,
+         "shrink_factor": 0.177725,
+         "post_p_abs_ge_4": 2.1e-05,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 411,
+         "D": 0.014991,
+         "se": 0.008683,
+         "shrunk_D": 0.008368,
+         "post_sd": 0.006487,
+         "shrink_factor": 0.55819,
+         "post_p_abs_ge_4": 1e-06,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2674,
+         "n_b_in_cells": 1704,
+         "D": 0.018012,
+         "se": 0.007542,
+         "shrunk_D": 0.011277,
+         "post_sd": 0.005968,
+         "shrink_factor": 0.626082,
+         "post_p_abs_ge_4": 1e-06,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 6,
+      "tau": 0.009759,
+      "mu": 0.012046,
+      "I2": 0.333924,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "dotnet",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.166667,
+        "se": 0.114529,
+        "shrunk_D": 0.013161,
+        "post_p_abs_ge_4": 0.00289
+       },
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.078366,
+        "se": 0.043939,
+        "shrunk_D": 0.007796,
+        "post_p_abs_ge_4": 0.000362
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.001509,
+        "se": 0.01305,
+        "shrunk_D": 0.008267,
+        "post_p_abs_ge_4": 2.5e-05
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 4,
+        "D": 0.020692,
+        "se": 0.020992,
+        "shrunk_D": 0.013583,
+        "post_p_abs_ge_4": 0.001418
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 1,
+        "D": 0.014991,
+        "se": 0.008683,
+        "shrunk_D": 0.01369,
+        "post_p_abs_ge_4": 2.5e-05
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": 0.018012,
+        "se": 0.007542,
+        "shrunk_D": 0.015781,
+        "post_p_abs_ge_4": 2.5e-05
+       }
+      ]
+     },
+     "pairs_without_estimate": []
+    },
+    "fail_among_feedback": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 5,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 5,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 5,
+       "tau": 0.099776,
+       "tau_ci95_q_profile": [
+        0.060521,
+        0.375112
+       ],
+       "tau2": 0.009955,
+       "mu": -0.050497,
+       "se_mu": 0.048108,
+       "Q": 42.865933,
+       "I2": 0.906686,
+       "n_abs_shrunk_ge_4": 3,
+       "n_post_p_ge_0.5": 3,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 0.6,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 0.6,
+       "n_abs_raw_D_ge_4": 3,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1298,
+         "n_b_in_cells": 69,
+         "D": -0.232108,
+         "se": 0.060866,
+         "shrunk_D": -0.182854,
+         "post_sd": 0.051961,
+         "shrink_factor": 0.72879,
+         "post_p_abs_ge_4": 0.997022,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 1,
+         "n_a_in_cells": 2366,
+         "n_b_in_cells": 50,
+         "D": -0.025342,
+         "se": 0.035952,
+         "shrunk_D": -0.028233,
+         "post_sd": 0.033824,
+         "shrink_factor": 0.885082,
+         "post_p_abs_ge_4": 0.385792,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 2,
+         "n_a_in_cells": 41,
+         "n_b_in_cells": 73,
+         "D": 0.107606,
+         "se": 0.052623,
+         "shrunk_D": 0.073198,
+         "post_sd": 0.046546,
+         "shrink_factor": 0.782371,
+         "post_p_abs_ge_4": 0.769657,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 263,
+         "n_b_in_cells": 106,
+         "D": 0.017469,
+         "se": 0.026369,
+         "shrunk_D": 0.013032,
+         "post_sd": 0.025494,
+         "shrink_factor": 0.934714,
+         "post_p_abs_ge_4": 0.163821,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 1,
+         "n_a_in_cells": 1877,
+         "n_b_in_cells": 984,
+         "D": -0.129974,
+         "se": 0.017396,
+         "shrunk_D": -0.127629,
+         "post_sd": 0.017138,
+         "shrink_factor": 0.970497,
+         "post_p_abs_ge_4": 1.0,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 5,
+       "tau": 0.099776,
+       "tau_ci95_q_profile": [
+        0.060521,
+        0.375112
+       ],
+       "tau2": 0.009955,
+       "mu": 0.0,
+       "se_mu": 0.048108,
+       "Q": 42.865933,
+       "I2": 0.906686,
+       "n_abs_shrunk_ge_4": 3,
+       "n_post_p_ge_0.5": 3,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 0.6,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 0.6,
+       "n_abs_raw_D_ge_4": 3,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1298,
+         "n_b_in_cells": 69,
+         "D": -0.232108,
+         "se": 0.060866,
+         "shrunk_D": -0.169158,
+         "post_sd": 0.051961,
+         "shrink_factor": 0.72879,
+         "post_p_abs_ge_4": 0.993563,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 1,
+         "n_a_in_cells": 2366,
+         "n_b_in_cells": 50,
+         "D": -0.025342,
+         "se": 0.035952,
+         "shrunk_D": -0.02243,
+         "post_sd": 0.033824,
+         "shrink_factor": 0.885082,
+         "post_p_abs_ge_4": 0.334184,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 2,
+         "n_a_in_cells": 41,
+         "n_b_in_cells": 73,
+         "D": 0.107606,
+         "se": 0.052623,
+         "shrunk_D": 0.084188,
+         "post_sd": 0.046546,
+         "shrink_factor": 0.782371,
+         "post_p_abs_ge_4": 0.832588,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 263,
+         "n_b_in_cells": 106,
+         "D": 0.017469,
+         "se": 0.026369,
+         "shrunk_D": 0.016328,
+         "post_sd": 0.025494,
+         "shrink_factor": 0.934714,
+         "post_p_abs_ge_4": 0.19014,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 1,
+         "n_a_in_cells": 1877,
+         "n_b_in_cells": 984,
+         "D": -0.129974,
+         "se": 0.017396,
+         "shrunk_D": -0.126139,
+         "post_sd": 0.017138,
+         "shrink_factor": 0.970497,
+         "post_p_abs_ge_4": 1.0,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 5,
+      "tau": 0.099776,
+      "mu": -0.050497,
+      "I2": 0.906686,
+      "share_pairs_abs_shrunk_ge_4": 0.6,
+      "share_pairs_post_p_ge_0.5": 0.6,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 3,
+      "pairs": [
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.232108,
+        "se": 0.060866,
+        "shrunk_D": -0.182854,
+        "post_p_abs_ge_4": 0.997022
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": -0.025342,
+        "se": 0.035952,
+        "shrunk_D": -0.028233,
+        "post_p_abs_ge_4": 0.385792
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.107606,
+        "se": 0.052623,
+        "shrunk_D": 0.073198,
+        "post_p_abs_ge_4": 0.769657
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 1,
+        "D": 0.017469,
+        "se": 0.026369,
+        "shrunk_D": 0.013032,
+        "post_p_abs_ge_4": 0.163821
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 1,
+        "D": -0.129974,
+        "se": 0.017396,
+        "shrunk_D": -0.127629,
+        "post_p_abs_ge_4": 1.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "dotnet",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 1612,
+       "vol_b": 54
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 5,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 5,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 5,
+       "tau": 0.031708,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.192482
+       ],
+       "tau2": 0.001005,
+       "mu": 0.00059,
+       "se_mu": 0.021202,
+       "Q": 7.684263,
+       "I2": 0.479456,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1035,
+         "n_b_in_cells": 53,
+         "D": -0.083164,
+         "se": 0.061222,
+         "shrunk_D": -0.017125,
+         "post_sd": 0.028156,
+         "shrink_factor": 0.211506,
+         "post_p_abs_ge_4": 0.229504,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 1,
+         "n_a_in_cells": 2366,
+         "n_b_in_cells": 45,
+         "D": -0.009787,
+         "se": 0.034005,
+         "shrunk_D": -0.004236,
+         "post_sd": 0.02319,
+         "shrink_factor": 0.465097,
+         "post_p_abs_ge_4": 0.089742,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 2,
+         "n_a_in_cells": 41,
+         "n_b_in_cells": 72,
+         "D": 0.107669,
+         "se": 0.052684,
+         "shrunk_D": 0.029063,
+         "post_sd": 0.027167,
+         "shrink_factor": 0.265911,
+         "post_p_abs_ge_4": 0.349141,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 261,
+         "n_b_in_cells": 106,
+         "D": 0.017964,
+         "se": 0.026435,
+         "shrunk_D": 0.01084,
+         "post_sd": 0.020304,
+         "shrink_factor": 0.58995,
+         "post_p_abs_ge_4": 0.081621,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 1,
+         "n_a_in_cells": 1174,
+         "n_b_in_cells": 504,
+         "D": -0.022393,
+         "se": 0.020552,
+         "shrunk_D": -0.015594,
+         "post_sd": 0.017246,
+         "shrink_factor": 0.704161,
+         "post_p_abs_ge_4": 0.079148,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 5,
+       "tau": 0.031708,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.192482
+       ],
+       "tau2": 0.001005,
+       "mu": 0.0,
+       "se_mu": 0.021202,
+       "Q": 7.684263,
+       "I2": 0.479456,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 2,
+         "n_a_in_cells": 1035,
+         "n_b_in_cells": 53,
+         "D": -0.083164,
+         "se": 0.061222,
+         "shrunk_D": -0.01759,
+         "post_sd": 0.028156,
+         "shrink_factor": 0.211506,
+         "post_p_abs_ge_4": 0.233443,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 1,
+         "n_a_in_cells": 2366,
+         "n_b_in_cells": 45,
+         "D": -0.009787,
+         "se": 0.034005,
+         "shrunk_D": -0.004552,
+         "post_sd": 0.02319,
+         "shrink_factor": 0.465097,
+         "post_p_abs_ge_4": 0.090543,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 2,
+         "n_a_in_cells": 41,
+         "n_b_in_cells": 72,
+         "D": 0.107669,
+         "se": 0.052684,
+         "shrunk_D": 0.028631,
+         "post_sd": 0.027167,
+         "shrink_factor": 0.265911,
+         "post_p_abs_ge_4": 0.343556,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 1,
+         "n_a_in_cells": 261,
+         "n_b_in_cells": 106,
+         "D": 0.017964,
+         "se": 0.026435,
+         "shrunk_D": 0.010598,
+         "post_sd": 0.020304,
+         "shrink_factor": 0.58995,
+         "post_p_abs_ge_4": 0.080152,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 1,
+         "n_a_in_cells": 1174,
+         "n_b_in_cells": 504,
+         "D": -0.022393,
+         "se": 0.020552,
+         "shrunk_D": -0.015768,
+         "post_sd": 0.017246,
+         "shrink_factor": 0.704161,
+         "post_p_abs_ge_4": 0.080619,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 5,
+      "tau": 0.031708,
+      "mu": 0.00059,
+      "I2": 0.479456,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.083164,
+        "se": 0.061222,
+        "shrunk_D": -0.017125,
+        "post_p_abs_ge_4": 0.229504
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": -0.009787,
+        "se": 0.034005,
+        "shrunk_D": -0.004236,
+        "post_p_abs_ge_4": 0.089742
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.107669,
+        "se": 0.052684,
+        "shrunk_D": 0.029063,
+        "post_p_abs_ge_4": 0.349141
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 1,
+        "D": 0.017964,
+        "se": 0.026435,
+        "shrunk_D": 0.01084,
+        "post_p_abs_ge_4": 0.081621
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 1,
+        "D": -0.022393,
+        "se": 0.020552,
+        "shrunk_D": -0.015594,
+        "post_p_abs_ge_4": 0.079148
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "dotnet",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 1612,
+       "vol_b": 54
+      }
+     ]
+    },
+    "union_fail_or_merged": {
+     "n_owners_abs_shrunk_ge_4_in_fail_or_merged": 6,
+     "share_of_eligible": 1.0,
+     "owners": [
+      "dotnet",
+      "gastownhall",
+      "github",
+      "microsoft",
+      "nodetool-ai",
+      "openclaw"
+     ],
+     "sensitivity_mu_fixed_0": {
+      "n": 4,
+      "share_of_eligible": 0.666667
+     },
+     "post_p_ge_0.5": {
+      "n": 6,
+      "share_of_eligible": 1.0
+     }
+    },
+    "union_fail_among_feedback_or_merged": {
+     "n": 6,
+     "share_of_eligible": 1.0
+    }
+   },
+   "within_repository_x_month": {
+    "fail": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 6,
+     "n_pairs_removed_no_cell": 0,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 6,
+     "n_owners_whose_largest_pair_has_no_estimate": 0,
+     "owner_level": {
+      "primary": {
+       "k": 6,
+       "tau": 0.049683,
+       "tau_ci95_q_profile": [
+        0.052491,
+        0.332863
+       ],
+       "tau2": 0.002468,
+       "mu": -0.037208,
+       "se_mu": 0.0254,
+       "Q": 42.81176,
+       "I2": 0.88321,
+       "n_abs_shrunk_ge_4": 2,
+       "n_post_p_ge_0.5": 2,
+       "share_abs_shrunk_ge_4_of_eligible": 0.333333,
+       "share_abs_shrunk_ge_4_of_estimable": 0.333333,
+       "share_post_p_ge_0.5_of_eligible": 0.333333,
+       "share_post_p_ge_0.5_of_estimable": 0.333333,
+       "n_abs_raw_D_ge_4": 3,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": -0.004918,
+         "post_sd": 0.045579,
+         "shrink_factor": 0.158381,
+         "post_p_abs_ge_4": 0.382932,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 1492,
+         "n_b_in_cells": 77,
+         "D": -0.265389,
+         "se": 0.056197,
+         "shrunk_D": -0.137314,
+         "post_sd": 0.037222,
+         "shrink_factor": 0.438715,
+         "post_p_abs_ge_4": 0.995532,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 3,
+         "n_a_in_cells": 4673,
+         "n_b_in_cells": 120,
+         "D": -0.0049,
+         "se": 0.016908,
+         "shrunk_D": -0.008253,
+         "post_sd": 0.016007,
+         "shrink_factor": 0.896203,
+         "post_p_abs_ge_4": 0.024951,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 1,
+         "n_a_in_cells": 24,
+         "n_b_in_cells": 13,
+         "D": 0.0,
+         "se": 0.058871,
+         "shrunk_D": -0.021731,
+         "post_sd": 0.037969,
+         "shrink_factor": 0.415964,
+         "post_p_abs_ge_4": 0.367194,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 232,
+         "D": 0.006822,
+         "se": 0.007074,
+         "shrunk_D": 0.005947,
+         "post_sd": 0.007003,
+         "shrink_factor": 0.980133,
+         "post_p_abs_ge_4": 1e-06,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2231,
+         "n_b_in_cells": 1690,
+         "D": -0.058312,
+         "se": 0.01291,
+         "shrunk_D": -0.056977,
+         "post_sd": 0.012495,
+         "shrink_factor": 0.93675,
+         "post_p_abs_ge_4": 0.912881,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 6,
+       "tau": 0.049683,
+       "tau_ci95_q_profile": [
+        0.052491,
+        0.332863
+       ],
+       "tau2": 0.002468,
+       "mu": 0.0,
+       "se_mu": 0.0254,
+       "Q": 42.81176,
+       "I2": 0.88321,
+       "n_abs_shrunk_ge_4": 2,
+       "n_post_p_ge_0.5": 2,
+       "share_abs_shrunk_ge_4_of_eligible": 0.333333,
+       "share_abs_shrunk_ge_4_of_estimable": 0.333333,
+       "share_post_p_ge_0.5_of_eligible": 0.333333,
+       "share_post_p_ge_0.5_of_estimable": 0.333333,
+       "n_abs_raw_D_ge_4": 3,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.026397,
+         "post_sd": 0.045579,
+         "shrink_factor": 0.158381,
+         "post_p_abs_ge_4": 0.455275,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 1492,
+         "n_b_in_cells": 77,
+         "D": -0.265389,
+         "se": 0.056197,
+         "shrunk_D": -0.11643,
+         "post_sd": 0.037222,
+         "shrink_factor": 0.438715,
+         "post_p_abs_ge_4": 0.979994,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 3,
+         "n_a_in_cells": 4673,
+         "n_b_in_cells": 120,
+         "D": -0.0049,
+         "se": 0.016908,
+         "shrunk_D": -0.004391,
+         "post_sd": 0.016007,
+         "shrink_factor": 0.896203,
+         "post_p_abs_ge_4": 0.015828,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 1,
+         "n_a_in_cells": 24,
+         "n_b_in_cells": 13,
+         "D": 0.0,
+         "se": 0.058871,
+         "shrunk_D": 0.0,
+         "post_sd": 0.037969,
+         "shrink_factor": 0.415964,
+         "post_p_abs_ge_4": 0.292117,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 232,
+         "D": 0.006822,
+         "se": 0.007074,
+         "shrunk_D": 0.006686,
+         "post_sd": 0.007003,
+         "shrink_factor": 0.980133,
+         "post_p_abs_ge_4": 1e-06,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2231,
+         "n_b_in_cells": 1690,
+         "D": -0.058312,
+         "se": 0.01291,
+         "shrunk_D": -0.054624,
+         "post_sd": 0.012495,
+         "shrink_factor": 0.93675,
+         "post_p_abs_ge_4": 0.879073,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 6,
+      "tau": 0.049683,
+      "mu": -0.037208,
+      "I2": 0.88321,
+      "share_pairs_abs_shrunk_ge_4": 0.333333,
+      "share_pairs_post_p_ge_0.5": 0.333333,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 2,
+      "pairs": [
+       {
+        "owner": "dotnet",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.166667,
+        "se": 0.114529,
+        "shrunk_D": -0.004918,
+        "post_p_abs_ge_4": 0.382932
+       },
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 4,
+        "D": -0.265389,
+        "se": 0.056197,
+        "shrunk_D": -0.137314,
+        "post_p_abs_ge_4": 0.995532
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": -0.0049,
+        "se": 0.016908,
+        "shrunk_D": -0.008253,
+        "post_p_abs_ge_4": 0.024951
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.0,
+        "se": 0.058871,
+        "shrunk_D": -0.021731,
+        "post_p_abs_ge_4": 0.367194
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 2,
+        "D": 0.006822,
+        "se": 0.007074,
+        "shrunk_D": 0.005947,
+        "post_p_abs_ge_4": 1e-06
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.058312,
+        "se": 0.01291,
+        "shrunk_D": -0.056977,
+        "post_p_abs_ge_4": 0.912881
+       }
+      ]
+     },
+     "pairs_without_estimate": []
+    },
+    "merged": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 6,
+     "n_pairs_removed_no_cell": 0,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 6,
+     "n_owners_whose_largest_pair_has_no_estimate": 0,
+     "owner_level": {
+      "primary": {
+       "k": 6,
+       "tau": 0.037279,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.271149
+       ],
+       "tau2": 0.00139,
+       "mu": -0.114829,
+       "se_mu": 0.023328,
+       "Q": 10.180635,
+       "I2": 0.508871,
+       "n_abs_shrunk_ge_4": 6,
+       "n_post_p_ge_0.5": 6,
+       "share_abs_shrunk_ge_4_of_eligible": 1.0,
+       "share_abs_shrunk_ge_4_of_estimable": 1.0,
+       "share_post_p_ge_0.5_of_eligible": 1.0,
+       "share_post_p_ge_0.5_of_estimable": 1.0,
+       "n_abs_raw_D_ge_4": 5,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": -0.333333,
+         "se": 0.137964,
+         "shrunk_D": -0.129697,
+         "post_sd": 0.035989,
+         "shrink_factor": 0.068045,
+         "post_p_abs_ge_4": 0.993657,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 1492,
+         "n_b_in_cells": 77,
+         "D": -0.163173,
+         "se": 0.045458,
+         "shrunk_D": -0.134268,
+         "post_sd": 0.028826,
+         "shrink_factor": 0.402107,
+         "post_p_abs_ge_4": 0.999463,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 3,
+         "n_a_in_cells": 4673,
+         "n_b_in_cells": 120,
+         "D": -0.105282,
+         "se": 0.035626,
+         "shrunk_D": -0.109839,
+         "post_sd": 0.025756,
+         "shrink_factor": 0.522664,
+         "post_p_abs_ge_4": 0.996652,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 1,
+         "n_a_in_cells": 24,
+         "n_b_in_cells": 13,
+         "D": 0.035256,
+         "se": 0.098533,
+         "shrunk_D": -0.096036,
+         "post_sd": 0.034867,
+         "shrink_factor": 0.125219,
+         "post_p_abs_ge_4": 0.946033,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 232,
+         "D": -0.1468,
+         "se": 0.033614,
+         "shrunk_D": -0.132463,
+         "post_sd": 0.024964,
+         "shrink_factor": 0.551563,
+         "post_p_abs_ge_4": 0.999894,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2231,
+         "n_b_in_cells": 1690,
+         "D": -0.08298,
+         "se": 0.013496,
+         "shrunk_D": -0.086671,
+         "post_sd": 0.01269,
+         "shrink_factor": 0.884119,
+         "post_p_abs_ge_4": 0.999882,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 6,
+       "tau": 0.037279,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.271149
+       ],
+       "tau2": 0.00139,
+       "mu": 0.0,
+       "se_mu": 0.023328,
+       "Q": 10.180635,
+       "I2": 0.508871,
+       "n_abs_shrunk_ge_4": 4,
+       "n_post_p_ge_0.5": 4,
+       "share_abs_shrunk_ge_4_of_eligible": 0.666667,
+       "share_abs_shrunk_ge_4_of_estimable": 0.666667,
+       "share_post_p_ge_0.5_of_eligible": 0.666667,
+       "share_post_p_ge_0.5_of_estimable": 0.666667,
+       "n_abs_raw_D_ge_4": 5,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": -0.333333,
+         "se": 0.137964,
+         "shrunk_D": -0.022682,
+         "post_sd": 0.035989,
+         "shrink_factor": 0.068045,
+         "post_p_abs_ge_4": 0.355961,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 1492,
+         "n_b_in_cells": 77,
+         "D": -0.163173,
+         "se": 0.045458,
+         "shrunk_D": -0.065613,
+         "post_sd": 0.028826,
+         "shrink_factor": 0.402107,
+         "post_p_abs_ge_4": 0.813001,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 3,
+         "n_a_in_cells": 4673,
+         "n_b_in_cells": 120,
+         "D": -0.105282,
+         "se": 0.035626,
+         "shrunk_D": -0.055027,
+         "post_sd": 0.025756,
+         "shrink_factor": 0.522664,
+         "post_p_abs_ge_4": 0.720317,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 1,
+         "n_a_in_cells": 24,
+         "n_b_in_cells": 13,
+         "D": 0.035256,
+         "se": 0.098533,
+         "shrunk_D": 0.004415,
+         "post_sd": 0.034867,
+         "shrink_factor": 0.125219,
+         "post_p_abs_ge_4": 0.255085,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 232,
+         "D": -0.1468,
+         "se": 0.033614,
+         "shrunk_D": -0.08097,
+         "post_sd": 0.024964,
+         "shrink_factor": 0.551563,
+         "post_p_abs_ge_4": 0.949616,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2231,
+         "n_b_in_cells": 1690,
+         "D": -0.08298,
+         "se": 0.013496,
+         "shrunk_D": -0.073364,
+         "post_sd": 0.01269,
+         "shrink_factor": 0.884119,
+         "post_p_abs_ge_4": 0.99572,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 6,
+      "tau": 0.037279,
+      "mu": -0.114829,
+      "I2": 0.508871,
+      "share_pairs_abs_shrunk_ge_4": 1.0,
+      "share_pairs_post_p_ge_0.5": 1.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 6,
+      "pairs": [
+       {
+        "owner": "dotnet",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": -0.333333,
+        "se": 0.137964,
+        "shrunk_D": -0.129697,
+        "post_p_abs_ge_4": 0.993657
+       },
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 4,
+        "D": -0.163173,
+        "se": 0.045458,
+        "shrunk_D": -0.134268,
+        "post_p_abs_ge_4": 0.999463
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": -0.105282,
+        "se": 0.035626,
+        "shrunk_D": -0.109839,
+        "post_p_abs_ge_4": 0.996652
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.035256,
+        "se": 0.098533,
+        "shrunk_D": -0.096036,
+        "post_p_abs_ge_4": 0.946033
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 2,
+        "D": -0.1468,
+        "se": 0.033614,
+        "shrunk_D": -0.132463,
+        "post_p_abs_ge_4": 0.999894
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.08298,
+        "se": 0.013496,
+        "shrunk_D": -0.086671,
+        "post_p_abs_ge_4": 0.999882
+       }
+      ]
+     },
+     "pairs_without_estimate": []
+    },
+    "fail_other": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 6,
+     "n_pairs_removed_no_cell": 0,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 6,
+     "n_owners_whose_largest_pair_has_no_estimate": 0,
+     "owner_level": {
+      "primary": {
+       "k": 6,
+       "tau": 0.007425,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.164857
+       ],
+       "tau2": 5.5e-05,
+       "mu": 0.007807,
+       "se_mu": 0.006823,
+       "Q": 6.262734,
+       "I2": 0.201627,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.008472,
+         "post_sd": 0.007409,
+         "shrink_factor": 0.004185,
+         "post_p_abs_ge_4": 1e-05,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 1492,
+         "n_b_in_cells": 77,
+         "D": -0.069127,
+         "se": 0.043465,
+         "shrunk_D": 0.005626,
+         "post_sd": 0.007319,
+         "shrink_factor": 0.028352,
+         "post_p_abs_ge_4": 1e-06,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 3,
+         "n_a_in_cells": 4673,
+         "n_b_in_cells": 120,
+         "D": 0.00036,
+         "se": 0.01527,
+         "shrunk_D": 0.006383,
+         "post_sd": 0.006677,
+         "shrink_factor": 0.191208,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 1,
+         "n_a_in_cells": 24,
+         "n_b_in_cells": 13,
+         "D": 0.0,
+         "se": 0.058871,
+         "shrunk_D": 0.007685,
+         "post_sd": 0.007366,
+         "shrink_factor": 0.015656,
+         "post_p_abs_ge_4": 6e-06,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 232,
+         "D": 0.006822,
+         "se": 0.007074,
+         "shrunk_D": 0.007291,
+         "post_sd": 0.005121,
+         "shrink_factor": 0.524199,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2231,
+         "n_b_in_cells": 1690,
+         "D": 0.016317,
+         "se": 0.008714,
+         "shrunk_D": 0.011387,
+         "post_sd": 0.005651,
+         "shrink_factor": 0.420631,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 6,
+       "tau": 0.007425,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.164857
+       ],
+       "tau2": 5.5e-05,
+       "mu": 0.0,
+       "se_mu": 0.006823,
+       "Q": 6.262734,
+       "I2": 0.201627,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "dotnet",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 1612,
+         "vol_b": 54,
+         "n_cells": 1,
+         "n_a_in_cells": 12,
+         "n_b_in_cells": 53,
+         "D": 0.166667,
+         "se": 0.114529,
+         "shrunk_D": 0.000698,
+         "post_sd": 0.007409,
+         "shrink_factor": 0.004185,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 1492,
+         "n_b_in_cells": 77,
+         "D": -0.069127,
+         "se": 0.043465,
+         "shrunk_D": -0.00196,
+         "post_sd": 0.007319,
+         "shrink_factor": 0.028352,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 3,
+         "n_a_in_cells": 4673,
+         "n_b_in_cells": 120,
+         "D": 0.00036,
+         "se": 0.01527,
+         "shrunk_D": 6.9e-05,
+         "post_sd": 0.006677,
+         "shrink_factor": 0.191208,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "microsoft",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3198,
+         "vol_b": 524,
+         "n_cells": 1,
+         "n_a_in_cells": 24,
+         "n_b_in_cells": 13,
+         "D": 0.0,
+         "se": 0.058871,
+         "shrunk_D": 0.0,
+         "post_sd": 0.007366,
+         "shrink_factor": 0.015656,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 626,
+         "n_b_in_cells": 232,
+         "D": 0.006822,
+         "se": 0.007074,
+         "shrunk_D": 0.003576,
+         "post_sd": 0.005121,
+         "shrink_factor": 0.524199,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 2231,
+         "n_b_in_cells": 1690,
+         "D": 0.016317,
+         "se": 0.008714,
+         "shrunk_D": 0.006863,
+         "post_sd": 0.005651,
+         "shrink_factor": 0.420631,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 6,
+      "tau": 0.007425,
+      "mu": 0.007807,
+      "I2": 0.201627,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "dotnet",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.166667,
+        "se": 0.114529,
+        "shrunk_D": 0.008472,
+        "post_p_abs_ge_4": 1e-05
+       },
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 4,
+        "D": -0.069127,
+        "se": 0.043465,
+        "shrunk_D": 0.005626,
+        "post_p_abs_ge_4": 1e-06
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": 0.00036,
+        "se": 0.01527,
+        "shrunk_D": 0.006383,
+        "post_p_abs_ge_4": 0.0
+       },
+       {
+        "owner": "microsoft",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.0,
+        "se": 0.058871,
+        "shrunk_D": 0.007685,
+        "post_p_abs_ge_4": 6e-06
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 2,
+        "D": 0.006822,
+        "se": 0.007074,
+        "shrunk_D": 0.007291,
+        "post_p_abs_ge_4": 0.0
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": 0.016317,
+        "se": 0.008714,
+        "shrunk_D": 0.011387,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": []
+    },
+    "fail_among_feedback": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 4,
+     "n_pairs_removed_no_cell": 2,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 4,
+     "n_owners_whose_largest_pair_has_no_estimate": 2,
+     "owner_level": {
+      "primary": {
+       "k": 4,
+       "tau": 0.093028,
+       "tau_ci95_q_profile": [
+        0.050709,
+        0.450161
+       ],
+       "tau2": 0.008654,
+       "mu": -0.081615,
+       "se_mu": 0.050118,
+       "Q": 30.579157,
+       "I2": 0.901894,
+       "n_abs_shrunk_ge_4": 2,
+       "n_post_p_ge_0.5": 2,
+       "share_abs_shrunk_ge_4_of_eligible": 0.333333,
+       "share_abs_shrunk_ge_4_of_estimable": 0.5,
+       "share_post_p_ge_0.5_of_eligible": 0.333333,
+       "share_post_p_ge_0.5_of_estimable": 0.5,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 983,
+         "n_b_in_cells": 69,
+         "D": -0.246488,
+         "se": 0.061047,
+         "shrunk_D": -0.19686,
+         "post_sd": 0.051039,
+         "shrink_factor": 0.698993,
+         "post_p_abs_ge_4": 0.998943,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 1784,
+         "n_b_in_cells": 46,
+         "D": -0.012651,
+         "se": 0.037131,
+         "shrunk_D": -0.022128,
+         "post_sd": 0.034486,
+         "shrink_factor": 0.86258,
+         "post_p_abs_ge_4": 0.33795,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 263,
+         "n_b_in_cells": 56,
+         "D": 0.022503,
+         "se": 0.02682,
+         "shrunk_D": 0.014513,
+         "post_sd": 0.02577,
+         "shrink_factor": 0.923263,
+         "post_p_abs_ge_4": 0.178527,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 1576,
+         "n_b_in_cells": 982,
+         "D": -0.123643,
+         "se": 0.01886,
+         "shrunk_D": -0.121984,
+         "post_sd": 0.018484,
+         "shrink_factor": 0.960523,
+         "post_p_abs_ge_4": 0.999995,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 4,
+       "tau": 0.093028,
+       "tau_ci95_q_profile": [
+        0.050709,
+        0.450161
+       ],
+       "tau2": 0.008654,
+       "mu": 0.0,
+       "se_mu": 0.050118,
+       "Q": 30.579157,
+       "I2": 0.901894,
+       "n_abs_shrunk_ge_4": 2,
+       "n_post_p_ge_0.5": 2,
+       "share_abs_shrunk_ge_4_of_eligible": 0.333333,
+       "share_abs_shrunk_ge_4_of_estimable": 0.5,
+       "share_post_p_ge_0.5_of_eligible": 0.333333,
+       "share_post_p_ge_0.5_of_estimable": 0.5,
+       "n_abs_raw_D_ge_4": 2,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 4,
+         "n_a_in_cells": 983,
+         "n_b_in_cells": 69,
+         "D": -0.246488,
+         "se": 0.061047,
+         "shrunk_D": -0.172293,
+         "post_sd": 0.051039,
+         "shrink_factor": 0.698993,
+         "post_p_abs_ge_4": 0.995245,
+         "abs_shrunk_ge_4": true
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 1784,
+         "n_b_in_cells": 46,
+         "D": -0.012651,
+         "se": 0.037131,
+         "shrunk_D": -0.010913,
+         "post_sd": 0.034486,
+         "shrink_factor": 0.86258,
+         "post_p_abs_ge_4": 0.269409,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 263,
+         "n_b_in_cells": 56,
+         "D": 0.022503,
+         "se": 0.02682,
+         "shrunk_D": 0.020776,
+         "post_sd": 0.02577,
+         "shrink_factor": 0.923263,
+         "post_p_abs_ge_4": 0.237014,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 1576,
+         "n_b_in_cells": 982,
+         "D": -0.123643,
+         "se": 0.01886,
+         "shrunk_D": -0.118762,
+         "post_sd": 0.018484,
+         "shrink_factor": 0.960523,
+         "post_p_abs_ge_4": 0.99999,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 4,
+      "tau": 0.093028,
+      "mu": -0.081615,
+      "I2": 0.901894,
+      "share_pairs_abs_shrunk_ge_4": 0.5,
+      "share_pairs_post_p_ge_0.5": 0.5,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 2,
+      "pairs": [
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 4,
+        "D": -0.246488,
+        "se": 0.061047,
+        "shrunk_D": -0.19686,
+        "post_p_abs_ge_4": 0.998943
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": -0.012651,
+        "se": 0.037131,
+        "shrunk_D": -0.022128,
+        "post_p_abs_ge_4": 0.33795
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 2,
+        "D": 0.022503,
+        "se": 0.02682,
+        "shrunk_D": 0.014513,
+        "post_p_abs_ge_4": 0.178527
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": -0.123643,
+        "se": 0.01886,
+        "shrunk_D": -0.121984,
+        "post_p_abs_ge_4": 0.999995
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "dotnet",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 1612,
+       "vol_b": 54
+      },
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3198,
+       "vol_b": 524
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "n_pairs": 6,
+     "n_pairs_with_estimate": 4,
+     "n_pairs_removed_no_cell": 2,
+     "n_owners_eligible": 6,
+     "n_owners_with_estimate": 4,
+     "n_owners_whose_largest_pair_has_no_estimate": 2,
+     "owner_level": {
+      "primary": {
+       "k": 4,
+       "tau": 0.013607,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.231235
+       ],
+       "tau2": 0.000185,
+       "mu": 0.003983,
+       "se_mu": 0.01717,
+       "Q": 3.519208,
+       "I2": 0.147535,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 3,
+         "n_a_in_cells": 487,
+         "n_b_in_cells": 44,
+         "D": -0.117045,
+         "se": 0.070499,
+         "shrunk_D": -0.000364,
+         "post_sd": 0.01336,
+         "shrink_factor": 0.035915,
+         "post_p_abs_ge_4": 0.002764,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 1784,
+         "n_b_in_cells": 41,
+         "D": -0.003107,
+         "se": 0.037179,
+         "shrunk_D": 0.003145,
+         "post_sd": 0.012778,
+         "shrink_factor": 0.118125,
+         "post_p_abs_ge_4": 0.002329,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 261,
+         "n_b_in_cells": 56,
+         "D": 0.022943,
+         "se": 0.026861,
+         "shrunk_D": 0.007855,
+         "post_sd": 0.012138,
+         "shrink_factor": 0.204216,
+         "post_p_abs_ge_4": 0.004086,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 915,
+         "n_b_in_cells": 502,
+         "D": 0.008847,
+         "se": 0.022388,
+         "shrunk_D": 0.005295,
+         "post_sd": 0.011628,
+         "shrink_factor": 0.269754,
+         "post_p_abs_ge_4": 0.001468,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 4,
+       "tau": 0.013607,
+       "tau_ci95_q_profile": [
+        0.0,
+        0.231235
+       ],
+       "tau2": 0.000185,
+       "mu": 0.0,
+       "se_mu": 0.01717,
+       "Q": 3.519208,
+       "I2": 0.147535,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "gastownhall",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2004,
+         "vol_b": 77,
+         "n_cells": 3,
+         "n_a_in_cells": 487,
+         "n_b_in_cells": 44,
+         "D": -0.117045,
+         "se": 0.070499,
+         "shrunk_D": -0.004204,
+         "post_sd": 0.01336,
+         "shrink_factor": 0.035915,
+         "post_p_abs_ge_4": 0.004158,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 5344,
+         "vol_b": 159,
+         "n_cells": 2,
+         "n_a_in_cells": 1784,
+         "n_b_in_cells": 41,
+         "D": -0.003107,
+         "se": 0.037179,
+         "shrunk_D": -0.000367,
+         "post_sd": 0.012778,
+         "shrink_factor": 0.118125,
+         "post_p_abs_ge_4": 0.001754,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "nodetool-ai",
+         "a": "Claude_Code",
+         "b": "Copilot",
+         "vol_a": 626,
+         "vol_b": 411,
+         "n_cells": 2,
+         "n_a_in_cells": 261,
+         "n_b_in_cells": 56,
+         "D": 0.022943,
+         "se": 0.026861,
+         "shrunk_D": 0.004685,
+         "post_sd": 0.012138,
+         "shrink_factor": 0.204216,
+         "post_p_abs_ge_4": 0.001927,
+         "abs_shrunk_ge_4": false
+        },
+        {
+         "owner": "openclaw",
+         "a": "Claude_Code",
+         "b": "OpenAI_Codex",
+         "vol_a": 2696,
+         "vol_b": 1728,
+         "n_cells": 2,
+         "n_a_in_cells": 915,
+         "n_b_in_cells": 502,
+         "D": 0.008847,
+         "se": 0.022388,
+         "shrunk_D": 0.002386,
+         "post_sd": 0.011628,
+         "shrink_factor": 0.269754,
+         "post_p_abs_ge_4": 0.000742,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 4,
+      "tau": 0.013607,
+      "mu": 0.003983,
+      "I2": 0.147535,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "gastownhall",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 3,
+        "D": -0.117045,
+        "se": 0.070499,
+        "shrunk_D": -0.000364,
+        "post_p_abs_ge_4": 0.002764
+       },
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": -0.003107,
+        "se": 0.037179,
+        "shrunk_D": 0.003145,
+        "post_p_abs_ge_4": 0.002329
+       },
+       {
+        "owner": "nodetool-ai",
+        "a": "Claude_Code",
+        "b": "Copilot",
+        "n_cells": 2,
+        "D": 0.022943,
+        "se": 0.026861,
+        "shrunk_D": 0.007855,
+        "post_p_abs_ge_4": 0.004086
+       },
+       {
+        "owner": "openclaw",
+        "a": "Claude_Code",
+        "b": "OpenAI_Codex",
+        "n_cells": 2,
+        "D": 0.008847,
+        "se": 0.022388,
+        "shrunk_D": 0.005295,
+        "post_p_abs_ge_4": 0.001468
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "dotnet",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 1612,
+       "vol_b": 54
+      },
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3198,
+       "vol_b": 524
+      }
+     ]
+    },
+    "union_fail_or_merged": {
+     "n_owners_abs_shrunk_ge_4_in_fail_or_merged": 6,
+     "share_of_eligible": 1.0,
+     "owners": [
+      "dotnet",
+      "gastownhall",
+      "github",
+      "microsoft",
+      "nodetool-ai",
+      "openclaw"
+     ],
+     "sensitivity_mu_fixed_0": {
+      "n": 4,
+      "share_of_eligible": 0.666667
+     },
+     "post_p_ge_0.5": {
+      "n": 6,
+      "share_of_eligible": 1.0
+     }
+    },
+    "union_fail_among_feedback_or_merged": {
+     "n": 6,
+     "share_of_eligible": 1.0
+    }
+   },
+   "mde": {
+    "fail": {
+     "median_mde_points": 2.777224,
+     "median_mde_points_t5_pooled_decrease": 2.516998,
+     "share_owners_mde_le_4": 0.666667,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 2,
+       "median_mde_points": 3.712611,
+       "min": 2.533426,
+       "max": 4.891795
+      },
+      "2000-4999": {
+       "n_owners": 3,
+       "median_mde_points": 3.021022,
+       "min": 2.312412,
+       "max": 4.419422
+      },
+      ">=5000": {
+       "n_owners": 1,
+       "median_mde_points": 1.06215,
+       "min": 1.06215,
+       "max": 1.06215
+      }
+     },
+     "owners": [
+      {
+       "owner": "dotnet",
+       "quarterly_volume": 1667.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.14937,
+       "mde_points": 4.891795,
+       "mde_points_t5_pooled_decrease": 4.559743
+      },
+      {
+       "owner": "gastownhall",
+       "quarterly_volume": 2081.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.152811,
+       "mde_points": 4.419422,
+       "mde_points_t5_pooled_decrease": 4.155699
+      },
+      {
+       "owner": "github",
+       "quarterly_volume": 5526.0,
+       "volume_band": ">=5000",
+       "base_rate": 0.020268,
+       "mde_points": 1.06215,
+       "mde_points_t5_pooled_decrease": 0.933826
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 3756.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.06869,
+       "mde_points": 2.312412,
+       "mde_points_t5_pooled_decrease": 2.136491
+      },
+      {
+       "owner": "nodetool-ai",
+       "quarterly_volume": 1049.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.021926,
+       "mde_points": 2.533426,
+       "mde_points_t5_pooled_decrease": 1.910332
+      },
+      {
+       "owner": "openclaw",
+       "quarterly_volume": 4443.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.152375,
+       "mde_points": 3.021022,
+       "mde_points_t5_pooled_decrease": 2.897505
+      }
+     ]
+    },
+    "merged": {
+     "median_mde_points": 5.126105,
+     "median_mde_points_t5_pooled_decrease": 5.267334,
+     "share_owners_mde_le_4": 0.333333,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 2,
+       "median_mde_points": 7.003936,
+       "min": 5.850632,
+       "max": 8.157239
+      },
+      "2000-4999": {
+       "n_owners": 3,
+       "median_mde_points": 4.401578,
+       "min": 3.218862,
+       "max": 6.1372
+      },
+      ">=5000": {
+       "n_owners": 1,
+       "median_mde_points": 3.296631,
+       "min": 3.296631,
+       "max": 3.296631
+      }
+     },
+     "owners": [
+      {
+       "owner": "dotnet",
+       "quarterly_volume": 1667.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.761248,
+       "mde_points": 5.850632,
+       "mde_points_t5_pooled_decrease": 6.082436
+      },
+      {
+       "owner": "gastownhall",
+       "quarterly_volume": 2081.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.518501,
+       "mde_points": 6.1372,
+       "mde_points_t5_pooled_decrease": 6.136106
+      },
+      {
+       "owner": "github",
+       "quarterly_volume": 5526.0,
+       "volume_band": ">=5000",
+       "base_rate": 0.742309,
+       "mde_points": 3.296631,
+       "mde_points_t5_pooled_decrease": 3.363013
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 3756.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.634984,
+       "mde_points": 4.401578,
+       "mde_points_t5_pooled_decrease": 4.452231
+      },
+      {
+       "owner": "nodetool-ai",
+       "quarterly_volume": 1049.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.666349,
+       "mde_points": 8.157239,
+       "mde_points_t5_pooled_decrease": 8.368106
+      },
+      {
+       "owner": "openclaw",
+       "quarterly_volume": 4443.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.178483,
+       "mde_points": 3.218862,
+       "mde_points_t5_pooled_decrease": 3.103832
+      }
+     ]
+    },
+    "fail_other": {
+     "median_mde_points": 2.376794,
+     "median_mde_points_t5_pooled_decrease": 2.015554,
+     "share_owners_mde_le_4": 0.833333,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 2,
+       "median_mde_points": 3.685371,
+       "min": 2.478947,
+       "max": 4.891795
+      },
+      "2000-4999": {
+       "n_owners": 3,
+       "median_mde_points": 2.274642,
+       "min": 2.08299,
+       "max": 3.57943
+      },
+      ">=5000": {
+       "n_owners": 1,
+       "median_mde_points": 1.024269,
+       "min": 1.024269,
+       "max": 1.024269
+      }
+     },
+     "owners": [
+      {
+       "owner": "dotnet",
+       "quarterly_volume": 1667.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.14937,
+       "mde_points": 4.891795,
+       "mde_points_t5_pooled_decrease": 4.559743
+      },
+      {
+       "owner": "gastownhall",
+       "quarterly_volume": 2081.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.093705,
+       "mde_points": 3.57943,
+       "mde_points_t5_pooled_decrease": 3.278697
+      },
+      {
+       "owner": "github",
+       "quarterly_volume": 5526.0,
+       "volume_band": ">=5000",
+       "base_rate": 0.01882,
+       "mde_points": 1.024269,
+       "mde_points_t5_pooled_decrease": 0.895942
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 3756.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.066294,
+       "mde_points": 2.274642,
+       "mde_points_t5_pooled_decrease": 2.097968
+      },
+      {
+       "owner": "nodetool-ai",
+       "quarterly_volume": 1049.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.020972,
+       "mde_points": 2.478947,
+       "mde_points_t5_pooled_decrease": 1.857158
+      },
+      {
+       "owner": "openclaw",
+       "quarterly_volume": 4443.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.065721,
+       "mde_points": 2.08299,
+       "mde_points_t5_pooled_decrease": 1.93314
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "median_mde_points": 4.967011,
+     "median_mde_points_t5_pooled_decrease": 4.711322,
+     "share_owners_mde_le_4": 0.333333,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 2,
+       "median_mde_points": 6.275756,
+       "min": 5.590956,
+       "max": 6.960556
+      },
+      "2000-4999": {
+       "n_owners": 3,
+       "median_mde_points": 4.343065,
+       "min": 3.265142,
+       "max": 6.293525
+      },
+      ">=5000": {
+       "n_owners": 1,
+       "median_mde_points": 2.140121,
+       "min": 2.140121,
+       "max": 2.140121
+      }
+     },
+     "owners": [
+      {
+       "owner": "dotnet",
+       "quarterly_volume": 1438.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.173157,
+       "mde_points": 5.590956,
+       "mde_points_t5_pooled_decrease": 5.228189
+      },
+      {
+       "owner": "gastownhall",
+       "quarterly_volume": 1395.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.227957,
+       "mde_points": 6.293525,
+       "mde_points_t5_pooled_decrease": 5.974079
+      },
+      {
+       "owner": "github",
+       "quarterly_volume": 2713.0,
+       "volume_band": ">=5000",
+       "base_rate": 0.041283,
+       "mde_points": 2.140121,
+       "mde_points_t5_pooled_decrease": 1.887986
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2617.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.098586,
+       "mde_points": 3.265142,
+       "mde_points_t5_pooled_decrease": 3.027759
+      },
+      {
+       "owner": "nodetool-ai",
+       "quarterly_volume": 374.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.061497,
+       "mde_points": 6.960556,
+       "mde_points_t5_pooled_decrease": 5.305672
+      },
+      {
+       "owner": "openclaw",
+       "quarterly_volume": 2946.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.229803,
+       "mde_points": 4.343065,
+       "mde_points_t5_pooled_decrease": 4.194456
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "median_mde_points": 5.364879,
+     "median_mde_points_t5_pooled_decrease": 4.991174,
+     "share_owners_mde_le_4": 0.333333,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 2,
+       "median_mde_points": 6.30569,
+       "min": 5.686513,
+       "max": 6.924868
+      },
+      "2000-4999": {
+       "n_owners": 3,
+       "median_mde_points": 5.043245,
+       "min": 3.265817,
+       "max": 6.42063
+      },
+      ">=5000": {
+       "n_owners": 1,
+       "median_mde_points": 2.075187,
+       "min": 2.075187,
+       "max": 2.075187
+      }
+     },
+     "owners": [
+      {
+       "owner": "dotnet",
+       "quarterly_volume": 1411.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.176471,
+       "mde_points": 5.686513,
+       "mde_points_t5_pooled_decrease": 5.31996
+      },
+      {
+       "owner": "gastownhall",
+       "quarterly_volume": 1106.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.176311,
+       "mde_points": 6.42063,
+       "mde_points_t5_pooled_decrease": 5.952171
+      },
+      {
+       "owner": "github",
+       "quarterly_volume": 2700.0,
+       "volume_band": ">=5000",
+       "base_rate": 0.038519,
+       "mde_points": 2.075187,
+       "mde_points_t5_pooled_decrease": 1.821157
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2573.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.096774,
+       "mde_points": 3.265817,
+       "mde_points_t5_pooled_decrease": 3.023522
+      },
+      {
+       "owner": "nodetool-ai",
+       "quarterly_volume": 368.0,
+       "volume_band": "1000-1999",
+       "base_rate": 0.059783,
+       "mde_points": 6.924868,
+       "mde_points_t5_pooled_decrease": 5.243736
+      },
+      {
+       "owner": "openclaw",
+       "quarterly_volume": 1731.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.168689,
+       "mde_points": 5.043245,
+       "mde_points_t5_pooled_decrease": 4.738611
+      }
+     ]
+    }
+   }
+  },
+  "dev_aug_dec_2025": {
+   "role": "secondary (pre-registered), per quarter-equivalent",
+   "window": "2025-08-01 to 2026-01-01 (exclusive)",
+   "n_prs": 98860,
+   "thresholds": {
+    "owner_min_prs": 1666,
+    "product_min_prs": 83,
+    "cell_min_prs": 10
+   },
+   "n_owners_with_owner_min": 4,
+   "n_eligible_owners": 2,
+   "eligible_owners": [
+    {
+     "owner": "github",
+     "n_prs": 4118,
+     "quarterly_volume": 2470.8,
+     "products": {
+      "Claude_Code": 151,
+      "Copilot": 3966
+     }
+    },
+    {
+     "owner": "microsoft",
+     "n_prs": 3759,
+     "quarterly_volume": 2255.4,
+     "products": {
+      "Claude_Code": 84,
+      "Copilot": 3604
+     }
+    }
+   ],
+   "base_rates_all_prs": {
+    "fail": 0.048978,
+    "merged": 0.717985,
+    "fail_other": 0.039369,
+    "feedback_share": 0.481196
+   },
+   "within_repository": {
+    "fail": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.002778,
+       "se_mu": 0.009136,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 3829,
+         "n_b_in_cells": 135,
+         "D": 0.002778,
+         "se": 0.009136,
+         "shrunk_D": 0.002778,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.009136,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 3829,
+         "n_b_in_cells": 135,
+         "D": 0.002778,
+         "se": 0.009136,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.002778,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.002778,
+        "se": 0.009136,
+        "shrunk_D": 0.002778,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "merged": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": -0.065984,
+       "se_mu": 0.033256,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 1,
+       "n_post_p_ge_0.5": 1,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 1.0,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 1.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 3829,
+         "n_b_in_cells": 135,
+         "D": -0.065984,
+         "se": 0.033256,
+         "shrunk_D": -0.065984,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 1.0,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.033256,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 3829,
+         "n_b_in_cells": 135,
+         "D": -0.065984,
+         "se": 0.033256,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": -0.065984,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 1.0,
+      "share_pairs_post_p_ge_0.5": 1.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 1,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": -0.065984,
+        "se": 0.033256,
+        "shrunk_D": -0.065984,
+        "post_p_abs_ge_4": 1.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "fail_other": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.002778,
+       "se_mu": 0.009136,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 3829,
+         "n_b_in_cells": 135,
+         "D": 0.002778,
+         "se": 0.009136,
+         "shrunk_D": 0.002778,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.009136,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 3829,
+         "n_b_in_cells": 135,
+         "D": 0.002778,
+         "se": 0.009136,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.002778,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.002778,
+        "se": 0.009136,
+        "shrunk_D": 0.002778,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003566,
+       "se_mu": 0.016077,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 2332,
+         "n_b_in_cells": 76,
+         "D": 0.003566,
+         "se": 0.016077,
+         "shrunk_D": 0.003566,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.016077,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 2332,
+         "n_b_in_cells": 76,
+         "D": 0.003566,
+         "se": 0.016077,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003566,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.003566,
+        "se": 0.016077,
+        "shrunk_D": 0.003566,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003566,
+       "se_mu": 0.016077,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 2332,
+         "n_b_in_cells": 76,
+         "D": 0.003566,
+         "se": 0.016077,
+         "shrunk_D": 0.003566,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.016077,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 1,
+         "n_a_in_cells": 2332,
+         "n_b_in_cells": 76,
+         "D": 0.003566,
+         "se": 0.016077,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003566,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.003566,
+        "se": 0.016077,
+        "shrunk_D": 0.003566,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "union_fail_or_merged": {
+     "n_owners_abs_shrunk_ge_4_in_fail_or_merged": 1,
+     "share_of_eligible": 0.5,
+     "owners": [
+      "github"
+     ],
+     "sensitivity_mu_fixed_0": {
+      "n": 0,
+      "share_of_eligible": 0.0
+     },
+     "post_p_ge_0.5": {
+      "n": 1,
+      "share_of_eligible": 0.5
+     }
+    },
+    "union_fail_among_feedback_or_merged": {
+     "n": 1,
+     "share_of_eligible": 0.5
+    }
+   },
+   "within_repository_x_month": {
+    "fail": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003307,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.003307,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003307,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": 0.003307,
+        "se": 0.010793,
+        "shrunk_D": 0.003307,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "merged": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": -0.11543,
+       "se_mu": 0.026856,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 1,
+       "n_post_p_ge_0.5": 1,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 1.0,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 1.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": -0.11543,
+         "se": 0.026856,
+         "shrunk_D": -0.11543,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 1.0,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.026856,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": -0.11543,
+         "se": 0.026856,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": -0.11543,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 1.0,
+      "share_pairs_post_p_ge_0.5": 1.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 1,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": -0.11543,
+        "se": 0.026856,
+        "shrunk_D": -0.11543,
+        "post_p_abs_ge_4": 1.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "fail_other": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003307,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.003307,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003307,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": 0.003307,
+        "se": 0.010793,
+        "shrunk_D": 0.003307,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003219,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.003219,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003219,
+      "I2": 1.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.003219,
+        "se": 0.018468,
+        "shrunk_D": 0.003219,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003219,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.003219,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3966,
+         "vol_b": 151,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003219,
+      "I2": 1.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.003219,
+        "se": 0.018468,
+        "shrunk_D": 0.003219,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 3604,
+       "vol_b": 84
+      }
+     ]
+    },
+    "union_fail_or_merged": {
+     "n_owners_abs_shrunk_ge_4_in_fail_or_merged": 1,
+     "share_of_eligible": 0.5,
+     "owners": [
+      "github"
+     ],
+     "sensitivity_mu_fixed_0": {
+      "n": 0,
+      "share_of_eligible": 0.0
+     },
+     "post_p_ge_0.5": {
+      "n": 1,
+      "share_of_eligible": 0.5
+     }
+    },
+    "union_fail_among_feedback_or_merged": {
+     "n": 1,
+     "share_of_eligible": 0.5
+    }
+   },
+   "mde": {
+    "fail": {
+     "median_mde_points": 2.243683,
+     "median_mde_points_t5_pooled_decrease": 1.965052,
+     "share_owners_mde_le_4": 1.0,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 2.243683,
+       "min": 1.246668,
+       "max": 3.240698
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 2470.8,
+       "volume_band": "2000-4999",
+       "base_rate": 0.012385,
+       "mde_points": 1.246668,
+       "mde_points_t5_pooled_decrease": 0.973263
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2255.4,
+       "volume_band": "2000-4999",
+       "base_rate": 0.082203,
+       "mde_points": 3.240698,
+       "mde_points_t5_pooled_decrease": 2.956841
+      }
+     ]
+    },
+    "merged": {
+     "median_mde_points": 5.352534,
+     "median_mde_points_t5_pooled_decrease": 5.435125,
+     "share_owners_mde_le_4": 0.0,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 5.352534,
+       "min": 4.817033,
+       "max": 5.888036
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 2470.8,
+       "volume_band": "2000-4999",
+       "base_rate": 0.759592,
+       "mde_points": 4.817033,
+       "mde_points_t5_pooled_decrease": 4.974167
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2255.4,
+       "volume_band": "2000-4999",
+       "base_rate": 0.530726,
+       "mde_points": 5.888036,
+       "mde_points_t5_pooled_decrease": 5.896084
+      }
+     ]
+    },
+    "fail_other": {
+     "median_mde_points": 2.237617,
+     "median_mde_points_t5_pooled_decrease": 1.95912,
+     "share_owners_mde_le_4": 1.0,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 2.237617,
+       "min": 1.234537,
+       "max": 3.240698
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 2470.8,
+       "volume_band": "2000-4999",
+       "base_rate": 0.012142,
+       "mde_points": 1.234537,
+       "mde_points_t5_pooled_decrease": 0.961399
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2255.4,
+       "volume_band": "2000-4999",
+       "base_rate": 0.082203,
+       "mde_points": 3.240698,
+       "mde_points_t5_pooled_decrease": 2.956841
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "median_mde_points": 3.371592,
+     "median_mde_points_t5_pooled_decrease": 2.956407,
+     "share_owners_mde_le_4": 0.5,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 3.371592,
+       "min": 2.030693,
+       "max": 4.712491
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 1510.8,
+       "volume_band": "2000-4999",
+       "base_rate": 0.020254,
+       "mde_points": 2.030693,
+       "mde_points_t5_pooled_decrease": 1.588424
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 1516.8,
+       "volume_band": "2000-4999",
+       "base_rate": 0.122231,
+       "mde_points": 4.712491,
+       "mde_points_t5_pooled_decrease": 4.32439
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "median_mde_points": 3.376936,
+     "median_mde_points_t5_pooled_decrease": 2.960752,
+     "share_owners_mde_le_4": 0.5,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 3.376936,
+       "min": 2.013468,
+       "max": 4.740403
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 1509.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.019881,
+       "mde_points": 2.013468,
+       "mde_points_t5_pooled_decrease": 1.571005
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 1507.2,
+       "volume_band": "2000-4999",
+       "base_rate": 0.12301,
+       "mde_points": 4.740403,
+       "mde_points_t5_pooled_decrease": 4.350499
+      }
+     ]
+    }
+   }
+  },
+  "q4_2025": {
+   "role": "exploratory extra (not pre-registered): the calendar quarter Oct-Dec 2025",
+   "window": "2025-10-01 to 2026-01-01 (exclusive)",
+   "n_prs": 67203,
+   "thresholds": {
+    "owner_min_prs": 1000,
+    "product_min_prs": 50,
+    "cell_min_prs": 10
+   },
+   "n_owners_with_owner_min": 3,
+   "n_eligible_owners": 2,
+   "eligible_owners": [
+    {
+     "owner": "github",
+     "n_prs": 3729,
+     "quarterly_volume": 3729.0,
+     "products": {
+      "Claude_Code": 144,
+      "Copilot": 3585
+     }
+    },
+    {
+     "owner": "microsoft",
+     "n_prs": 2439,
+     "quarterly_volume": 2439.0,
+     "products": {
+      "Claude_Code": 55,
+      "Copilot": 2349
+     }
+    }
+   ],
+   "base_rates_all_prs": {
+    "fail": 0.049566,
+    "merged": 0.720995,
+    "fail_other": 0.040117,
+    "feedback_share": 0.509337
+   },
+   "within_repository": {
+    "fail": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.001127,
+       "se_mu": 0.009259,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.001127,
+         "se": 0.009259,
+         "shrunk_D": 0.001127,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.009259,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.001127,
+         "se": 0.009259,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.001127,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.001127,
+        "se": 0.009259,
+        "shrunk_D": 0.001127,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "merged": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": -0.061676,
+       "se_mu": 0.033183,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 1,
+       "n_post_p_ge_0.5": 1,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 1.0,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 1.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": -0.061676,
+         "se": 0.033183,
+         "shrunk_D": -0.061676,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 1.0,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.033183,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": -0.061676,
+         "se": 0.033183,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": -0.061676,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 1.0,
+      "share_pairs_post_p_ge_0.5": 1.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 1,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": -0.061676,
+        "se": 0.033183,
+        "shrunk_D": -0.061676,
+        "post_p_abs_ge_4": 1.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "fail_other": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.001127,
+       "se_mu": 0.009259,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.001127,
+         "se": 0.009259,
+         "shrunk_D": 0.001127,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.009259,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.001127,
+         "se": 0.009259,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.001127,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.001127,
+        "se": 0.009259,
+        "shrunk_D": 0.001127,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.001328,
+       "se_mu": 0.016073,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 2071,
+         "n_b_in_cells": 76,
+         "D": 0.001328,
+         "se": 0.016073,
+         "shrunk_D": 0.001328,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.016073,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 2071,
+         "n_b_in_cells": 76,
+         "D": 0.001328,
+         "se": 0.016073,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.001328,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.001328,
+        "se": 0.016073,
+        "shrunk_D": 0.001328,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.001328,
+       "se_mu": 0.016073,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 2071,
+         "n_b_in_cells": 76,
+         "D": 0.001328,
+         "se": 0.016073,
+         "shrunk_D": 0.001328,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.016073,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 1,
+         "n_a_in_cells": 2071,
+         "n_b_in_cells": 76,
+         "D": 0.001328,
+         "se": 0.016073,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.001328,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 1,
+        "D": 0.001328,
+        "se": 0.016073,
+        "shrunk_D": 0.001328,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "union_fail_or_merged": {
+     "n_owners_abs_shrunk_ge_4_in_fail_or_merged": 1,
+     "share_of_eligible": 0.5,
+     "owners": [
+      "github"
+     ],
+     "sensitivity_mu_fixed_0": {
+      "n": 0,
+      "share_of_eligible": 0.0
+     },
+     "post_p_ge_0.5": {
+      "n": 1,
+      "share_of_eligible": 0.5
+     }
+    },
+    "union_fail_among_feedback_or_merged": {
+     "n": 1,
+     "share_of_eligible": 0.5
+    }
+   },
+   "within_repository_x_month": {
+    "fail": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003307,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.003307,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003307,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": 0.003307,
+        "se": 0.010793,
+        "shrunk_D": 0.003307,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "merged": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": -0.11543,
+       "se_mu": 0.026856,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 1,
+       "n_post_p_ge_0.5": 1,
+       "share_abs_shrunk_ge_4_of_eligible": 0.5,
+       "share_abs_shrunk_ge_4_of_estimable": 1.0,
+       "share_post_p_ge_0.5_of_eligible": 0.5,
+       "share_post_p_ge_0.5_of_estimable": 1.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": -0.11543,
+         "se": 0.026856,
+         "shrunk_D": -0.11543,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 1.0,
+         "abs_shrunk_ge_4": true
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.026856,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 1,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": -0.11543,
+         "se": 0.026856,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": -0.11543,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 1.0,
+      "share_pairs_post_p_ge_0.5": 1.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 1,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": -0.11543,
+        "se": 0.026856,
+        "shrunk_D": -0.11543,
+        "post_p_abs_ge_4": 1.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "fail_other": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003307,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.003307,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.010793,
+       "Q": 0.0,
+       "I2": 0.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 3,
+         "n_a_in_cells": 3470,
+         "n_b_in_cells": 133,
+         "D": 0.003307,
+         "se": 0.010793,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003307,
+      "I2": 0.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 3,
+        "D": 0.003307,
+        "se": 0.010793,
+        "shrunk_D": 0.003307,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003219,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.003219,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003219,
+      "I2": 1.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.003219,
+        "se": 0.018468,
+        "shrunk_D": 0.003219,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "n_pairs": 2,
+     "n_pairs_with_estimate": 1,
+     "n_pairs_removed_no_cell": 1,
+     "n_owners_eligible": 2,
+     "n_owners_with_estimate": 1,
+     "n_owners_whose_largest_pair_has_no_estimate": 1,
+     "owner_level": {
+      "primary": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.003219,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.003219,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      },
+      "sensitivity_mu_fixed_0": {
+       "k": 1,
+       "tau": 0.0,
+       "tau_ci95_q_profile": [
+        null,
+        null
+       ],
+       "tau2": 0.0,
+       "mu": 0.0,
+       "se_mu": 0.018468,
+       "Q": 0.0,
+       "I2": 1.0,
+       "n_abs_shrunk_ge_4": 0,
+       "n_post_p_ge_0.5": 0,
+       "share_abs_shrunk_ge_4_of_eligible": 0.0,
+       "share_abs_shrunk_ge_4_of_estimable": 0.0,
+       "share_post_p_ge_0.5_of_eligible": 0.0,
+       "share_post_p_ge_0.5_of_estimable": 0.0,
+       "n_abs_raw_D_ge_4": 0,
+       "owners": [
+        {
+         "owner": "github",
+         "a": "Copilot",
+         "b": "Claude_Code",
+         "vol_a": 3585,
+         "vol_b": 144,
+         "n_cells": 2,
+         "n_a_in_cells": 1288,
+         "n_b_in_cells": 70,
+         "D": 0.003219,
+         "se": 0.018468,
+         "shrunk_D": 0.0,
+         "post_sd": 0.0,
+         "shrink_factor": 0.0,
+         "post_p_abs_ge_4": 0.0,
+         "abs_shrunk_ge_4": false
+        }
+       ]
+      }
+     },
+     "all_pairs": {
+      "k": 1,
+      "tau": 0.0,
+      "mu": 0.003219,
+      "I2": 1.0,
+      "share_pairs_abs_shrunk_ge_4": 0.0,
+      "share_pairs_post_p_ge_0.5": 0.0,
+      "n_owners_with_any_pair_abs_shrunk_ge_4": 0,
+      "pairs": [
+       {
+        "owner": "github",
+        "a": "Copilot",
+        "b": "Claude_Code",
+        "n_cells": 2,
+        "D": 0.003219,
+        "se": 0.018468,
+        "shrunk_D": 0.003219,
+        "post_p_abs_ge_4": 0.0
+       }
+      ]
+     },
+     "pairs_without_estimate": [
+      {
+       "owner": "microsoft",
+       "a": "Copilot",
+       "b": "Claude_Code",
+       "vol_a": 2349,
+       "vol_b": 55
+      }
+     ]
+    },
+    "union_fail_or_merged": {
+     "n_owners_abs_shrunk_ge_4_in_fail_or_merged": 1,
+     "share_of_eligible": 0.5,
+     "owners": [
+      "github"
+     ],
+     "sensitivity_mu_fixed_0": {
+      "n": 0,
+      "share_of_eligible": 0.0
+     },
+     "post_p_ge_0.5": {
+      "n": 1,
+      "share_of_eligible": 0.5
+     }
+    },
+    "union_fail_among_feedback_or_merged": {
+     "n": 1,
+     "share_of_eligible": 0.5
+    }
+   },
+   "mde": {
+    "fail": {
+     "median_mde_points": 2.012466,
+     "median_mde_points_t5_pooled_decrease": 1.788531,
+     "share_owners_mde_le_4": 1.0,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 2.012466,
+       "min": 0.933449,
+       "max": 3.091484
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 3729.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.010459,
+       "mde_points": 0.933449,
+       "mde_points_t5_pooled_decrease": 0.749044
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2439.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.080771,
+       "mde_points": 3.091484,
+       "mde_points_t5_pooled_decrease": 2.828017
+      }
+     ]
+    },
+    "merged": {
+     "median_mde_points": 4.747668,
+     "median_mde_points_t5_pooled_decrease": 4.815561,
+     "share_owners_mde_le_4": 0.5,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 4.747668,
+       "min": 3.86194,
+       "max": 5.633395
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 3729.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.769912,
+       "mde_points": 3.86194,
+       "mde_points_t5_pooled_decrease": 3.971642
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2439.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.558836,
+       "mde_points": 5.633395,
+       "mde_points_t5_pooled_decrease": 5.659479
+      }
+     ]
+    },
+    "fail_other": {
+     "median_mde_points": 2.006506,
+     "median_mde_points_t5_pooled_decrease": 1.782676,
+     "share_owners_mde_le_4": 1.0,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 2.006506,
+       "min": 0.921529,
+       "max": 3.091484
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 3729.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.01019,
+       "mde_points": 0.921529,
+       "mde_points_t5_pooled_decrease": 0.737335
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 2439.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.080771,
+       "mde_points": 3.091484,
+       "mde_points_t5_pooled_decrease": 2.828017
+      }
+     ]
+    },
+    "fail_among_feedback": {
+     "median_mde_points": 3.023066,
+     "median_mde_points_t5_pooled_decrease": 2.690608,
+     "share_owners_mde_le_4": 0.5,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 3.023066,
+       "min": 1.550533,
+       "max": 4.4956
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 2237.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.017434,
+       "mde_points": 1.550533,
+       "mde_points_t5_pooled_decrease": 1.246214
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 1641.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.120049,
+       "mde_points": 4.4956,
+       "mde_points_t5_pooled_decrease": 4.135001
+      }
+     ]
+    },
+    "fail_other_among_feedback": {
+     "median_mde_points": 3.031926,
+     "median_mde_points_t5_pooled_decrease": 2.698324,
+     "share_owners_mde_le_4": 0.5,
+     "by_volume_band": {
+      "1000-1999": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      },
+      "2000-4999": {
+       "n_owners": 2,
+       "median_mde_points": 3.031926,
+       "min": 1.532231,
+       "max": 4.531622
+      },
+      ">=5000": {
+       "n_owners": 0,
+       "median_mde_points": null,
+       "min": null,
+       "max": null
+      }
+     },
+     "owners": [
+      {
+       "owner": "github",
+       "quarterly_volume": 2235.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.017002,
+       "mde_points": 1.532231,
+       "mde_points_t5_pooled_decrease": 1.227902
+      },
+      {
+       "owner": "microsoft",
+       "quarterly_volume": 1627.0,
+       "volume_band": "2000-4999",
+       "base_rate": 0.121082,
+       "mde_points": 4.531622,
+       "mde_points_t5_pooled_decrease": 4.168745
+      }
+     ]
+    }
+   }
+  }
+ },
+ "hypotheses": {
+  "H1": {
+   "statement": ">= 25% of eligible owners have |shrunk D| >= 4 points in fail or merged (within repository, test quarter)",
+   "share": 1.0,
+   "n_owners": 6,
+   "n_eligible": 6,
+   "share_fail": 0.333333,
+   "share_merged": 1.0,
+   "holds": true,
+   "reading": "T5's kill criterion does not fire"
+  },
+  "H2": {
+   "statement": "median MDE for fail among eligible owners <= 4 points (test quarter)",
+   "median_mde_points": 2.777224,
+   "holds": true
+  }
+ },
+ "protocol_log": {
+  "started_at": "2026-12-10 01:12:24 UTC",
+  "events": [
+   {
+    "utc": "2026-12-10 01:12:24 UTC",
+    "event": "start"
+   },
+   {
+    "utc": "2026-12-10 01:12:26 UTC",
+    "event": "data loaded: 332406 closed PRs"
+   },
+   {
+    "utc": "2026-12-10 01:12:27 UTC",
+    "event": "period test_q1_2026 done"
+   },
+   {
+    "utc": "2026-12-10 01:12:27 UTC",
+    "event": "period dev_aug_dec_2025 done"
+   },
+   {
+    "utc": "2026-12-10 01:12:28 UTC",
+    "event": "period q4_2025 done"
+   },
+   {
+    "utc": "2026-12-10 01:12:28 UTC",
+    "event": "hypotheses evaluated"
+   }
+  ],
+  "finished_at": "2026-12-10 01:12:28 UTC"
+ },
+ "runtime": {
+  "wall_seconds": 3.3,
+  "cpu_seconds": 3.3
+ }
+}
