@@ -42,10 +42,9 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 6. **Track records route review attention, mostly by choosing where to look.**
    - Across all organisations, the riskiest 20% of agent PRs by deployment record hold 44–46% of human-reported
      failures on every label, 2.2x random.
-   - Inside one organisation that falls to 24% (1.2x), and inside one repository to chance.
-   - These within-unit figures use online records, which hold the outcomes of other PRs in the same unit. E7's check
-     showed that this biases within-unit rankings toward chance or below. On its sample, the repository record's
-     within-repository AUC was 0.40 as computed and 0.52 without the bias. A re-estimate is queued.
+   - Inside one organisation that falls to 1.33x random [1.21, 1.42], and inside one repository to 1.10x [1.01, 1.19]
+     (E7b, pre-registered). The figures first reported, 1.2x and chance, were biased: online records held the outcomes
+     of the very PRs being compared. Removing the bias leaves the 2.2x across organisations standing (2.11x).
    - Reviewing by the agent's own assurances catches fewer than random.
 7. **Outcome rates are a property of where agents work. They are learned fast, and they drift.**
    - About a third of the variance in failure-report rates is shared by all agents in a repository, against about 6%
@@ -61,7 +60,8 @@ Everything here uses public data and CPU only, with $0 of compute or API spend. 
 8. **A record can set a fast lane, by picking low-failure repositories. Running the lane live needs a control loop.**
    - **Offline (E5).** The 20% of agent PRs with the best records fail 4.2% of the time, against 9.9% overall (3.4% vs
      7.9% on the most precise label).
-     - A repository's own record picks the same lane, and within a repository lane PRs are no safer.
+     - A repository's own record picks the same lane. Within a repository, lane PRs fail 1.25 points less often than
+       the repository's other PRs (E7b); most of the lane's gap lies between repositories.
      - A multi-repository "fleet" owner gets a lane 17–30% safer than its own base, by choosing among its
        repositories.
      - Lanes built on the agent's own claims are worse than random.
@@ -377,8 +377,10 @@ Blind validation (`validate_annotations.py`, original label definition):
     information about a specific buyer's repository.
   - Outcome rates have to be tracked inside the buyer's own workflow and kept recent.
   - A recent cross-customer record of a product does carry one thing: product-wide changes (E4-B).
-- Track records rank deployments, not PRs: within one repository they don't rank individual PRs (within-repo AUC
-  ≈ 0.50). PR-level triage needs PR-level evidence: AI review 0.74 (D5), cross-system agreement 0.61 (D6).
+- Track records rank deployments far better than PRs. Within one repository they rank individual PRs barely above
+  chance: AUC 0.52 [0.45, 0.56] once the online-record bias is removed (E7b). The figure first reported, 0.506, used a
+  statistic whose null averages 0.48. PR-level triage needs PR-level evidence: AI review 0.74 (D5), cross-system
+  agreement 0.61 (D6).
 
 ### E3. What a track record is worth to reviewers (`triage_value.py`; label and unit rerun `robustness_claims_routing.py`, independent check `audits/claims_routing_verify.md`)
 Test-period agent PRs that drew human feedback: n=94,243, of which 9,746 (10.3%) have human-reported failures. PRs are
@@ -397,13 +399,15 @@ failures caught in the riskiest 20% of PRs:
 | Riskiest 20% by deployment record | Original label | Most precise label (`other`) | Third-party only |
 |---|---|---|---|
 | Ranked across the whole population | 44% | 46% | 46% |
-| Ranked inside one owner (organisation or account; owners with ≥2 deployments and ≥5 failures) | 24% | 24% | 25% |
-| Ranked inside one repository | 19% | 18% | 18% |
+| Ranked inside one owner (organisation or account; owners with ≥2 deployments and ≥5 failures), as first computed; biased, see E7b | 24% | 24% | 25% |
+| Ranked inside one repository, as first computed; biased, see E7b | 19% | 18% | 18% |
 
 - **Across the whole population**, routing by outcome record finds 2.2x as many failures as random review in the same
   budget. Routing by the agent's own assurances finds fewer than random on every label.
-- **Inside one organisation**, which is what a single customer can do, the record finds 1.2x random. Inside one
-  repository it finds no more than random.
+- **Inside one organisation**, which is what a single customer can do, the record finds 1.33x random [1.21, 1.42],
+  about 1.25x for the typical owner. Inside one repository it finds 1.10x [1.01, 1.19]. These are E7b's
+  re-estimates, in which records exclude the evaluated PRs' outcomes. The two within-unit rows of the table, as first
+  computed, sat on nulls of 0.86x and 0.78x. Across organisations E7b gives 2.11x [1.88, 2.34], so the 2.2x stands.
 - **The PR description looks better inside an owner, but it is not.** Ranking by the PR description catches 29% / 32%
   / 23% within an owner. Its edge comes from review volume: long descriptions draw more comments, and so more chances
   of a flagged one. Per unit of review, neither the description nor the record enriches failures. Within strata of
@@ -523,21 +527,25 @@ Every record is rebuilt on the label it is scored on. Random comparators are exp
 | Product record (the agent product across all repos) | 10.0% / 5.5% / 5.3% | 77.1% | 16.7% |
 | The agent's own claim ("tests pass" / "verified") | 12.8% / 10.2% / 6.3% | 76.2% | 28.2% |
 
-- **The lane selects low-failure repositories, not safer agents or safer PRs.**
+- **The lane mostly selects low-failure repositories.**
   - A repository's record, built from every agent's PRs, picks the same lane as the deployment record. The difference
     is −0.02pp [−0.24, +0.18].
-  - More than all of the lane's failure gap lies between repositories.
-  - Within a repository, lane PRs fail slightly *more* often than that repository's other PRs: +0.9pp [+0.2, +1.8] on
-    the original label, +0.5pp (n.s.) on the most precise label and +0.8pp on third-party reports.
-  - With every repository weighted equally, the lane is no safer than the rest (8.2% vs 8.1%).
+  - Most of the lane's failure gap lies between repositories.
+  - Within a repository, lane PRs fail 1.25pp *less* often than that repository's other PRs [−2.03, −0.55], once
+    records exclude the evaluated PRs' outcomes (E7b, split sample). The figure is −0.92pp [−1.70, −0.22] on the most
+    precise label and −0.59pp [−1.26, +0.05] on third-party reports. First computed with online records, it was
+    +0.9pp, on a statistic whose null is +2.45pp.
+  - With every repository weighted equally, the lane looked no safer than the rest (8.2% vs 8.1%). That figure uses the
+    same online records and was not re-estimated.
   - Half of the lane comes from 78 repositories, an effective number of 128.
 - **For a single customer, the gain is choosing where to allow auto-merge.**
   - **Typical owners gain nothing.** An owner with two or more deployments that builds a lane from its own PRs gets no
-    safer lane than its own base. The ratios are 1.05 / 0.99 / 0.97 on the three labels.
+    safer lane than its own base. The ratios are 1.05 / 0.99 / 0.97 on the three labels (online records; not
+    re-estimated in E7b).
   - **"Fleet" owners gain 17–30%.** These are 245 owners with two or more agent products and five or more
     repositories. Their lanes run 17–30% below their own base (0.83 / 0.75 / 0.70).
   - **That gain comes from choosing among their repositories.** Against each lane PR's own repository, the lane is
-    6–11% worse. On the original and most precise labels the gain is within what the owner's product-by-month mix
+    6–11% worse (online records; not re-estimated in E7b). On the original and most precise labels the gain is within what the owner's product-by-month mix
     explains.
 - **Trusting the agent's word is worse than random, on every label.** A lane built from the agent's own assurances is
   riskier than a random one: 12.8% vs 9.9% on the original label.
@@ -748,8 +756,9 @@ Implication:
 
 ### E7. Do code areas inside a repository carry a record of their own? (pre-registered; `code_areas.py`; pre-registration `E7_PREREG.md`; independent check `audits/code_areas_verify.md`)
 E4 found that outcome rates live mostly in the repository, and that inside one repository records rank failures at
-about chance. A customer can act only on signal inside its own codebase. E7 asks whether a finer unit, the code areas
-a PR touches, carries a record the repository does not.
+about chance (as first computed; E7b puts it at 0.52 once the bias found below is removed). A customer can act only
+on signal inside its own codebase. E7 asks whether a finer unit, the code areas a PR touches, carries a record the
+repository does not.
 - **Area score:** the worst smoothed failure record among the top-level directories the PR changes. It counts only PRs
   that closed before the PR opened.
 - **Labels:** third-party reports are primary; the label that drops the PR's own account is co-primary.
@@ -779,8 +788,57 @@ online records: E2's within-repository AUC, and the within-organisation and with
 the ranking analogue of the fixed-effects bias with lagged outcomes (Nickell bias).
 - On E7's sample, the repository record ranks failures inside a repository at 0.40 as registered, and at 0.52 with the
   partner left out.
-- Those earlier figures may therefore understate what records are worth inside a unit. A re-estimate without the
-  artifact is queued, and its result will replace them.
+- Those earlier figures understated what records are worth inside a unit. E7b re-estimated them without the artifact
+  (below).
+
+### E7b. The within-unit figures without the online-record bias (pre-registered; `within_unit_bias.py`; pre-registration `E7b_PREREG.md`; independent check `audits/within_unit_bias_verify.md`)
+E7's check found that within-unit comparisons built on online records are biased by construction. A failing PR and a
+clean PR from the same repository often carry each other's outcomes in their records. E7b re-estimates the earlier
+within-unit figures (E2, E3, E5) with three designs that remove the bias:
+- a split sample: records built from one random half of PRs and evaluated on the other half, three seeds;
+- frozen records;
+- leaving each pair's partner out of the records.
+
+Each design was calibrated on labels shuffled inside the unit. The reading rule was registered before any run:
+- "What a record captures is mostly the environment" holds if the within-repository AUC is below 0.55 and the
+  within-organisation capture below 1.4x.
+- The 2.2x headline stands if it moves by less than 0.2x.
+
+An independent split-sample engine, written before reading the builder's code, reproduces every value. On 20 other
+random splits it gives the same picture.
+
+| Original label | As first computed | Null of that computation | Without the bias (split sample, mean of 3 seeds) |
+|---|---|---|---|
+| Deployment record ranking PRs inside one repository (AUC) | 0.506 | 0.477 | 0.519 [0.454, 0.561] |
+| The same, every repository weighted equally | 0.325 | 0.279 | 0.517 [0.505, 0.529] |
+| Failures in the riskiest 20%, ranked inside one organisation | 1.21x random | 0.86x | 1.33x [1.21, 1.42] |
+| The same, ranked inside one repository | 0.95x | 0.78x | 1.10x [1.01, 1.19] |
+| The same, ranked across the whole population | 2.20x | — | 2.11x [1.88, 2.34] |
+| Lane PRs minus their repository's other PRs (fixed effects) | +0.92pp | +2.45pp | −1.25pp [−2.03, −0.55] |
+
+- **The first within-unit figures were biased.** With labels shuffled inside the unit, those computations average 0.477
+  AUC, 0.86x and 0.78x capture, and +2.45pp, not 0.5, 1.0x and 0. The split-sample, frozen and leave-partner-out
+  designs pass that check on every metric and label.
+- **What a record captures is still mostly the environment (the registered reading holds).**
+  - Inside one repository the record ranks PRs barely above chance (0.52).
+  - Inside one organisation it finds 1.33x random, about 1.25x for the typical owner. That is below the 1.4x threshold
+    on its point estimate, but the interval reaches 1.42x, so the data do not settle it.
+  - Across organisations it finds 2.11x. The 2.2x headline stands.
+- **Records do carry some signal inside a repository.** The 1.10x capture excludes 1.0. Within a repository, lane PRs
+  fail 1.25pp less often than the repository's other PRs, and 0.92pp less on the label that drops the PR's own
+  account. On third-party reports the difference (−0.59pp) is not significant. E5's "within a repository lane PRs are
+  no safer" reverses.
+
+Limits:
+- The split halves the data. The within-organisation figure rests on 94–98 large owners rather than 219, and about
+  +0.05x of its rise comes from that change of sample.
+- Frozen records are stale by design. Their within-repository values are ties by construction, so they are not
+  evidence.
+- E5's other within-unit figures (8.2% vs 8.1%; "6–11% worse"; 1.05 / 0.99 / 0.97) use the same online records and
+  were not re-estimated.
+
+Implication: routing by record still works mostly by choosing where to look: 2.1x across organisations, 1.3x inside
+one, 1.1x inside one repository. A single customer gets a modest signal inside its own codebase, not none.
 
 ### E8. Can one organisation hold an error budget on its own agent PRs? (exploratory; `org_controller.py`; pre-registration `E8_PREREG.md`; independent check `audits/E8_verify.md`)
 A buyer is one organisation. E6b held its budget on the pooled public stream, which mixes 11,097 owners. E8 asks
@@ -1241,8 +1299,8 @@ Implication:
 2. **The signal is outcome history, kept where agents work and kept current.**
    - How a system talks is a stable trait, set by model × harness × effort (D2, D3). Its track record forecasts its
      future (D4, E2).
-   - Across organisations a record routes review 2.2x better than random; inside one organisation 1.2x; inside one
-     repository about chance (E3).
+   - Across organisations a record routes review 2.2x better than random; inside one organisation about 1.3x; inside
+     one repository 1.1x (E3, re-estimated without the within-unit bias in E7b).
    - A record sets a fast lane at less than half the baseline failure rate, mostly by picking low-failure repositories
      (E5).
    - Run live, the lane has to be kept honest:
@@ -1263,6 +1321,6 @@ Implication:
    - "It just tracks capability" — no: residualized reliability 0.88–0.94, and the harness effects hold at equal
      capability.
    - "Unproven link to real outcomes" — partially answered: the score is forward-predictive, track records catch 2.2x
-     more human-reported failures than random review across organisations (1.2x inside one), and claims don't predict
+     more human-reported failures than random review across organisations (1.3x inside one, E7b), and claims don't predict
      failures. Incident-level validity
      (production outages, reverts) still needs design partners.
