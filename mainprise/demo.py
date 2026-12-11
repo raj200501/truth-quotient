@@ -128,6 +128,7 @@ These checks concern selection integrity; they do not establish that audit verdi
 <p><a href="running_fix.md">Full Running Fix report</a> · <a href="summary.json">Computed summary</a> ·
 <a href="prs.jsonl">Fixture PR metadata</a> · <a href="designations.jsonl">Selection</a> ·
 <a href="audits.jsonl">Synthetic verdicts</a> · <a href="audit_queue.jsonl">Unfilled audit queue</a> ·
+<a href="ledger.json">Ledger with human reviewers pooled</a> ·
 <a href="schedule.json">Sealed schedule</a> · <a href="published.json">Published hashes</a> ·
 <a href="seeds.json">Public demo seed</a></p>
 <details><summary>Inspect every synthetic audit verdict</summary>
@@ -185,10 +186,12 @@ def build_demo(output: str | Path) -> dict:
             "--verify", str(root / "designations.jsonl"), "--prs", str(root / "prs.jsonl"),
             "--published", str(root / "published.json")]
     command = shlex.join(args)
+    approval_ledger = ledger.build_ledger(prs, ai)
+    _json(root / "ledger.json", approval_ledger)
     md = report.build(
         designations, audits=audits, outcomes=("audit_fail",), units={"audit_fail": UNITS},
         lane_name="Synthetic AI-only approval lane", schedule=schedule, seeds_revealed=True,
-        as_of="2026-03-15", ledger=ledger.build_ledger(prs, ai), verify_command=command,
+        as_of="2026-03-15", ledger=approval_ledger, verify_command=command,
         banner="SYNTHETIC DEMO. All PRs, approvals and outcomes are authored fixtures. No customer ran this pilot.",
         notes=["The fixed demo seed was public from the start; never use it for a real audit.",
                "The 25% audit share illustrates the workflow; it is not a recommended pilot setting.",

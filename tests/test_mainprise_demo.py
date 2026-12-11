@@ -79,6 +79,8 @@ def test_demo_page_discloses_fixtures_and_links_to_real_artifacts(tmp_path):
     links.feed(page)
     assert "SYNTHETIC DEMO" in page
     assert "No customer ran this pilot" in page
+    assert "demo-human" not in (root / "ledger.json").read_text()
+    assert json.loads((root / "ledger.json").read_text())["human_account_mode"] == "pooled"
     assert f'{summary["per_1000"]:.1f}' in page
     assert "spaces &amp; symbols" in page
     assert links.hrefs

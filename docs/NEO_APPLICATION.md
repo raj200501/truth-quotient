@@ -18,6 +18,7 @@ The assessment below is our judgment about making this project understandable an
 | The application story is buried in research and future products | Root README and thesis cover measurement, agent comparisons, trust scores and a separate Lean track | This draft focuses on one customer, one workflow and one decision | Founders confirm that this is the company they want to build |
 | No evidence of demand | README explicitly says no customer pilots and no revenue; quoted prices are assumptions | [Pilot brief and interview guide](PILOT_START.md), with concrete evidence to collect | Conversations, a named buyer, access to a real lane and willingness to pay |
 | Production outcomes have no human reference yet | Public replay uses a comment-based stand-in; metadata label is unvalidated | Demo labels cannot be confused with observed outcomes; pilot brief specifies human adjudication | A prospective audit with documented coverage, disagreement and uncertainty |
+| Human identities remain in derived ledger exports | Reports pool humans, but the previous ledger JSON listed and ranked individual logins | Default ledger pooling; opt-in required for individual ledger/per-PR exports; [security packet](SECURITY.md) | Source inputs still contain identities; pilot access and retention controls remain operator duties |
 | Founder fit and commitment are hard to assess | Team is two GitHub handles; the Lean contribution is attributed to anirudhs1010 | Team answer below identifies documented contributions and leaves unknowns explicit | Co-founder's name/background, roles, working history, track and SF availability |
 | Repeatability needs an independent entry point | No workflow existed in the inspected tree; earlier test counts are historical results | Python CI, six onboarding tests and a wheel-installed demo smoke test | Initial run: 97 passed, 6 Lean-dependent checks skipped; wheel demo passed. Confirm final PR checks before sharing. |
 
@@ -79,6 +80,7 @@ We want to use three months of working alongside technical founders and mentors 
 
 - Confirm startup versus student-team eligibility, current application route and exact residency dates.
 - Confirm both founders' names, roles, track, availability in SF, other commitments and current company/funding status.
+- Resolve the funding plan explicitly: the existing thesis defers a seed discussion until the March decision memo. Preparing a residency application does not waive that plan or accept Neo's terms.
 - Run the demo and CI; record a walkthrough that retains the synthetic-data disclosure.
 - Decide how a reviewer will access the demo. The repository is private; a GitHub link alone will not work for an uninvited reviewer. Share only selected material with appropriate access.
 - Use actual customer evidence if it arrives; otherwise keep the explicit zero-traction statement.

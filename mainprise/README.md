@@ -79,10 +79,9 @@ request, defect units).
   some could (medians over audit draws): 1–2 organisations with the lane's failure rate taken among its PRs with human feedback, as registered,
   and 6.5–8.5 with it taken over all lane PRs. The stand-ins were not real approvers. So Mainprise reports measured
   escape rates with intervals instead.
-- Its reports never rank people: human approvers are pooled. The ledger file (`ledger.json`), which stays inside the
-  buyer's perimeter, still lists approvals per account, human logins included and sorted by approvals; pooling or
-  hashing human logins there is a planned change before a first install
-  ([NEXT_EXPERIMENTS.md](../research/thesis/NEXT_EXPERIMENTS.md) §2.6).
+- Its reports and default ledger exports pool human approvers. Individual ledger accounts require the explicit
+  `--include-human-accounts` flag; a per-PR `--approvers` export also requires it. Source metadata still contains
+  identities. Pooling derived outputs is not anonymisation of those inputs. See [the security packet](../docs/SECURITY.md).
 
 Vocabulary guard: the report generator refuses to emit any word that starts with "certif". In text you supply (lane
 name, banner, notes), it also replaces these whole words with `[term not used]`: words starting with "certif" or

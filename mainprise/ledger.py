@@ -124,7 +124,36 @@ def in_lane(pr: dict, ai_reviewers, rule: str = "ai_only_approved") -> bool:
     raise ValueError(f"unknown lane rule {rule!r}")
 
 
-def build_ledger(prs: list[dict], ai_reviewers=DEFAULT_AI_REVIEWERS) -> dict:
+HUMAN_POOL = "(human approvers, pooled)"
+
+
+def _pool_human_accounts(accounts: list[dict], prs: list[dict]) -> list[dict]:
+    """Pool event counts; count each PR once even when several humans reviewed it."""
+    humans = {a["account"] for a in accounts if a["kind"] == "human"}
+    if not humans:
+        return accounts
+    event_fields = ("reviews", "approvals", "changes_requested", "commented", "sole_approver_merges")
+    pooled = {"account": HUMAN_POOL, "kind": "human", "ai_reviewer": False,
+              **{k: sum(a[k] for a in accounts if a["account"] in humans) for k in event_fields}}
+    pooled["prs_reviewed"] = 0
+    pooled["approved_merged_prs"] = 0
+    for pr in prs:
+        reviews = [rv for rv in _reviews_before_merge(pr)
+                   if (rv.get("user") or "").lower() in humans]
+        pooled["prs_reviewed"] += bool(reviews)
+        pooled["approved_merged_prs"] += bool(pr.get("merged_at")) and any(
+            (rv.get("state") or "").upper() == "APPROVED" for rv in reviews)
+    # sole_approver_merges still means a merge with exactly one original account approving.
+    return [a for a in accounts if a["account"] not in humans] + [pooled]
+
+
+def build_ledger(prs: list[dict], ai_reviewers=DEFAULT_AI_REVIEWERS, *,
+                 include_human_accounts: bool = False) -> dict:
+    """Individual bot accounts and a pooled human row, unless explicitly opted in.
+
+    Source PR metadata and approvers_by_pr still contain identities inside the caller's process.
+    Pooling this derived ledger is data minimisation, not anonymisation of the input files.
+    """
     ai = {a.lower() for a in ai_reviewers}
     acc = defaultdict(lambda: {"kind": None, "prs_reviewed": 0, "reviews": 0, "approvals": 0, "changes_requested": 0,
                                "commented": 0, "approved_merged_prs": 0, "sole_approver_merges": 0})
@@ -159,6 +188,8 @@ def build_ledger(prs: list[dict], ai_reviewers=DEFAULT_AI_REVIEWERS) -> dict:
                 acc[next(iter(approvers))]["sole_approver_merges"] += 1
             merges[classify_merge(pr, ai)] += 1
     accounts = [{"account": u, **v, "ai_reviewer": v["kind"] == "ai_reviewer"} for u, v in acc.items()]
+    if not include_human_accounts:
+        accounts = _pool_human_accounts(accounts, prs)
     accounts.sort(key=lambda d: (-d["approvals"], -d["reviews"], d["account"]))
     share = lambda k: merges[k] / n_merged if n_merged else None  # noqa: E731
     return {
@@ -170,6 +201,7 @@ def build_ledger(prs: list[dict], ai_reviewers=DEFAULT_AI_REVIEWERS) -> dict:
         "ai_reviewer_accounts": sorted(ai),
         "unlisted_bot_approvers": unlisted_bot_approvers(prs, ai),
         "accounts": accounts,
+        "human_account_mode": "individual (explicit opt-in)" if include_human_accounts else "pooled",
         "note": ("AI reviewer list is configurable; defaults are common review bots, given as examples only. Bots that "
                  "approved merges but are not on the list are shown separately: classify them."),
     }
