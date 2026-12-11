@@ -27,6 +27,7 @@ def test_demo_end_to_end_and_tampering(tmp_path, capsys):
     assert summary["lane_prs"] == 192
     assert 0 < len(audits) < summary["lane_prs"]
     assert summary["audited"] == summary["designated"] == len(audits)
+    assert 0 < summary["escapes"] < summary["audited"]
     assert summary["escapes"] == sum(a["audit_fail"] for a in audits)
     assert summary["per_1000"] == pytest.approx(1000 * summary["escapes"] / len(audits))
     lo, hi = summary["interval_95_per_1000"]

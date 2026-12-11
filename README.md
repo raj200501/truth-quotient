@@ -3,6 +3,27 @@
 **Measures what an AI-approval lane lets through: escaped failures per 1,000 AI-approved pull requests, from a
 verifiable random holdout.**
 
+## Try the product in two minutes
+
+Mainprise helps an engineering leader decide whether to investigate or change an existing AI approval lane, using
+a random audit and an escape estimate with uncertainty.
+
+```sh
+python -m pip install -e ".[mainprise]"
+mainprise demo
+```
+
+Open `data/cache/mainprise/reviewer-demo/index.html`. The demo runs the actual holdout, estimator, ledger and
+report builder without GitHub credentials, research downloads or Lean. It writes inspectable inputs, a Running Fix
+report and integrity checks that reject a changed designation or missing lane PR. **Every PR, approval and verdict
+is synthetic; this is not a customer deployment or production quality result.** Use `--output <new-directory>`
+for another run; existing output is never overwritten.
+
+For an application reviewer: [concise pitch, evidence and remaining gaps](docs/NEO_APPLICATION.md).
+For a prospective customer: [pilot brief and discovery questions](docs/PILOT_START.md).
+
+## Current status
+
 **At a glance.**
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the

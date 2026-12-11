@@ -89,6 +89,25 @@ name, banner, notes), it also replaces these whole words with `[term not used]`:
 "guarant", the words "safe", "safety" and "safely", and the phrase "within budget" (also "within the budget", "within
 its budget"). It does not catch other wording. The rest of that text is your responsibility.
 
+## Offline reviewer demo
+
+```sh
+python -m pip install -e ".[mainprise]"
+mainprise demo
+```
+
+Open `data/cache/mainprise/reviewer-demo/index.html` to see the computed estimate, interval, audit verdicts and
+links to every input. The same production selection, estimation and report functions are used. No credentials,
+network, public research caches or Lean are needed. This is a **synthetic fixture**, separate from the public-data
+replay below; every PR, approval and verdict is authored. It demonstrates the workflow, not customer traction.
+
+The command also rechecks the saved selection and shows that flipping a designation or omitting a lane PR is
+detected. Read `verification.json` for the actual discrepancies. Its scope is selection integrity, not verdict
+accuracy or completeness of real platform data. The audit queue starts with missing outcomes; missing is not a pass.
+
+Use `mainprise demo --output <new-directory>` to repeat it. Existing output is never overwritten.
+The module form is `python -m mainprise demo`. The fixed public demo seed must never be used for a real audit.
+
 ## Install
 ```bash
 pip install -e ".[mainprise]"      # from the repository root; needs numpy and scipy

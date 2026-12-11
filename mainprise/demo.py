@@ -41,8 +41,9 @@ def _json(path: Path, value) -> None:
 
 
 def _fixture_failure(key: str) -> bool:
-    # Determined independently of the holdout seed. This is a simulated outcome.
-    return int(hashlib.sha256(("synthetic-outcome:" + key).encode()).hexdigest(), 16) % 17 == 0
+    # Authored positive and negative examples, independent of the holdout seed.
+    # These deliberately simple fixture verdicts have no production interpretation.
+    return int(key.rsplit("#", 1)[1]) % 7 == 0
 
 
 def _verify_from_disk(root: Path) -> dict:
