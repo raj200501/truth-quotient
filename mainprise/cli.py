@@ -218,11 +218,22 @@ def cmd_report(a) -> int:
     return 0
 
 
+def cmd_demo(a) -> int:
+    from .demo import build_demo
+    print(json.dumps(build_demo(a.output), sort_keys=True))
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m mainprise", description=(
         "Measure what an AI-approval lane lets through: verifiable random holdout, metadata outcome labels, "
         "approval ledger and the Running Fix report. Read-only: never approves, never gates a merge."))
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("demo", help="offline synthetic reviewer demo; no credentials or research data")
+    s.add_argument("--output", default="data/cache/mainprise/reviewer-demo",
+                   help="new directory for HTML, report and verifiable fixture inputs; must not exist")
+    s.set_defaults(fn=cmd_demo)
 
     s = sub.add_parser("commit-seed", help="draw a period seed; print its commitment and configuration hash")
     s.add_argument("--period", required=True)

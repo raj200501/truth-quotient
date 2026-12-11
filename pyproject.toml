@@ -14,6 +14,7 @@ mainprise = ["numpy>=1.24", "scipy>=1.10"]
 test = ["pytest>=7"]
 
 [project.scripts]
+mainprise = "mainprise.cli:main"
 tq = "tq.cli:main"
 
 [tool.setuptools.packages.find]
