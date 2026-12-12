@@ -169,3 +169,15 @@ def test_unsupported_reference_is_not_rewritten(repo, tmp_path, lean):
     code, report = run(repo, tmp_path/"out", lean, "--apply")
     assert code == 2 and report["status"] == "no_rule"
     assert len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_unrelated_symlinks_do_not_block_and_are_carried_as_links(repo, tmp_path, lean):
+    (repo/"AGENTS.md").write_text("notes\n")
+    (repo/"CLAUDE.md").symlink_to("AGENTS.md")          # committed symlink: unknown target content
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "link")
+    (repo/"LOCAL.md").symlink_to("AGENTS.md")           # uncommitted symlink to carry over
+    code, report = run(repo, tmp_path/"out", lean, "--apply", "--into", str(tmp_path/"applied"))
+    assert code == 0 and report["status"] == "applied", report
+    assert report["unknown_inputs_outside_dependencies"] == 2
+    assert (tmp_path/"applied/LOCAL.md").is_symlink()

@@ -1,0 +1,248 @@
+{
+ "repos": [
+  {
+   "repo": "https://github.com/home-assistant/core",
+   "commit": "3ca27646d32954a7e31c490ecd71a5b817aff29e",
+   "files": 20729,
+   "functions": 22201,
+   "sort_and_slice_shape": 6,
+   "unparseable_files": 452,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 3
+  },
+  {
+   "repo": "https://github.com/django/django",
+   "commit": "f608b2407eb85b6874ba1b80c7fd4967bfef8164",
+   "files": 2942,
+   "functions": 1896,
+   "sort_and_slice_shape": 1,
+   "unparseable_files": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/tiangolo/fastapi",
+   "commit": "a11076c7e22a1d756f3641e7e4a8d8b4b886b229",
+   "files": 1243,
+   "functions": 4104,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/pallets/flask",
+   "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+   "files": 83,
+   "functions": 519,
+   "sort_and_slice_shape": 0,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/encode/httpx",
+   "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+   "files": 60,
+   "functions": 524,
+   "sort_and_slice_shape": 0,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/lektor/lektor",
+   "commit": "396c7e1fbc7d61b14900fd02d76f8d60f05a43bf",
+   "files": 110,
+   "functions": 930,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/mitmproxy/mitmproxy",
+   "commit": "ea511942c7c154cc50ea567546bc503ecac8684c",
+   "files": 584,
+   "functions": 1348,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/netbox-community/netbox",
+   "commit": "d26f8b47a7712bd40bc2a28461969c911e6c9f33",
+   "files": 1309,
+   "functions": 779,
+   "sort_and_slice_shape": 2,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/pypa/pip",
+   "commit": "16e24adacc627af2b19354326d59210716d76c5c",
+   "files": 700,
+   "functions": 3189,
+   "sort_and_slice_shape": 9,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/python-poetry/poetry",
+   "commit": "3e3f1827b91d1c9b11be8fe6a8bcdb59732d2bfe",
+   "files": 452,
+   "functions": 2038,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/PostHog/posthog",
+   "commit": "91bf421c3992a75773e7b2a5194978f76b57fa22",
+   "files": 32329,
+   "functions": 94263,
+   "sort_and_slice_shape": 357,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 160
+  },
+  {
+   "repo": "https://github.com/pydantic/pydantic",
+   "commit": "fbe42e12864312cf95ffb1592f943d1778306e4d",
+   "files": 3163,
+   "functions": 5399,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/reddit-archive/reddit",
+   "commit": "753b17407e9a9dca09558526805922de24133d53",
+   "unparseable_files": 62,
+   "files": 251,
+   "functions": 528,
+   "sort_and_slice_shape": 0,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 1
+  },
+  {
+   "repo": "https://github.com/psf/requests",
+   "commit": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+   "files": 37,
+   "functions": 146,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/Textualize/rich",
+   "commit": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+   "files": 212,
+   "functions": 835,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/saleor/saleor",
+   "commit": "7131a970fdf1170822d2a31ff88b7366e0ac6266",
+   "files": 4397,
+   "functions": 17968,
+   "sort_and_slice_shape": 5,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/scrapy/scrapy",
+   "commit": "d890731bd74d2da560df5d1e77e7004400fc1e82",
+   "files": 557,
+   "functions": 1114,
+   "sort_and_slice_shape": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/getsentry/sentry",
+   "commit": "9026f46ae68838c6273b813b9781629d783716c2",
+   "files": 9316,
+   "functions": 18372,
+   "sort_and_slice_shape": 35,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 17
+  },
+  {
+   "repo": "https://github.com/sqlalchemy/sqlalchemy",
+   "commit": "c3c8a1f40d787ae9e693de7130454f491589daf9",
+   "files": 679,
+   "functions": 1670,
+   "sort_and_slice_shape": 2,
+   "unparseable_files": 2,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/streamlit/streamlit",
+   "commit": "3907004e8379d161d512ecd01837b21b2a5a3749",
+   "files": 1343,
+   "functions": 8176,
+   "sort_and_slice_shape": 4,
+   "unparseable_files": 1,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 6
+  },
+  {
+   "repo": "https://github.com/wagtail/wagtail",
+   "commit": "87cb0baa5a3305c18046a4c92c75f18f91b3f139",
+   "files": 1342,
+   "functions": 903,
+   "sort_and_slice_shape": 0,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  },
+  {
+   "repo": "https://github.com/zulip/zulip",
+   "commit": "4d376a1052729fb4af4e44a8791a8d250a200f49",
+   "files": 2065,
+   "functions": 4566,
+   "sort_and_slice_shape": 8,
+   "extracted": 0,
+   "sorted_then_prefix_slice_sites": 0
+  }
+ ],
+ "totals": {
+  "files": 83903,
+  "functions": 191468,
+  "sort_and_slice_shape": 437,
+  "unparseable_files": 518
+ },
+ "top_rejections": [
+  [
+   "Module-level Import is outside the pure subset",
+   158948
+  ],
+  [
+   "Module-level Assign is outside the pure subset",
+   15010
+  ],
+  [
+   "Module-level ClassDef is outside the pure subset",
+   5171
+  ],
+  [
+   "Decorators/default argument evaluation are outside the subset",
+   3557
+  ],
+  [
+   "Module-level If is outside the pure subset",
+   3257
+  ],
+  [
+   "Expected a synchronous pure function with 2 positional arguments",
+   2909
+  ],
+  [
+   "Module-level AnnAssign is outside the pure subset",
+   103
+  ],
+  [
+   "Unsupported expression",
+   89
+  ]
+ ],
+ "note": "Counts are for the upstream commit shown (the shallow clone's root). sorted_then_prefix_slice_sites counts `sorted(...)[:N]` anywhere, methods and tests included; extracted counts top-level functions the tq extractor accepts."
+}

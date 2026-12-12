@@ -281,7 +281,13 @@ def carry_over(source_root, source_snapshot, head_snapshot, destination):
     for path in changes["added"] + changes["modified"]:
         target = destination / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source_root / path, target)
+        if target.is_symlink() or target.exists():
+            target.unlink()
+        source = source_root / path
+        if source.is_symlink():
+            target.symlink_to(source.readlink())
+        else:
+            shutil.copy2(source, target)
     return changes
 
 
@@ -318,8 +324,11 @@ def optimize(args):
         return code
 
     report["report"] = str(output / "report.json")
-    if observed.unknown:
-        report["reason"] = "Worktree has inputs outside the known scope: " + ", ".join(sorted(observed.unknown))
+    # Unknown inputs elsewhere (symlink targets, submodules) do not block the run: the
+    # extractor refuses to read any of them, so they cannot be a dependency of the proof.
+    report["unknown_inputs_outside_dependencies"] = len(observed.unknown)
+    if path in observed.unknown:
+        report["reason"] = f"{path} is outside the known file scope: {observed.unknown[path]}"
         return finish(2)
     existing = recognize(view, path, args.function)
     if existing:

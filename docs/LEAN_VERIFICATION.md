@@ -77,6 +77,7 @@ tq optimize --file feed/posts.py --function top_posts --in-place  # write this c
 - **Speed is reported, not assumed.** On the generated workload the guarded Python function was measured at about 0.43× the original's speed (slower), because full domain validation and the condition check in Python cost more than the builtin sort. `--require-speedup` refuses to apply unless the rewrite is measured faster. The proof concerns the operation-count model only.
 - **Exit codes.** 0 for `proved` (dry run), `applied` or `already_optimized`; 2 for everything else (`no_rule`, `unknown`, `proved_not_applied`).
 - **Not yet covered.** `verify-change` does not lower the guarded template, so running it on the applied commit reports `unknown` for that function. Extending the Lean IR with a guarded node would let it re-prove the applied commit independently.
+- **On real code.** In [an exploratory scan of 22 public repositories](../research/studies/optimize_in_the_wild/README.md), the extractor accepted none of 191,468 top-level functions. Hand-adapted versions of real Sentry and PostHog code passed end to end inside those repositories, and both rewrites were slower than the originals.
 
 #### Verify actual code changes
 
