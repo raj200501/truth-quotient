@@ -41,6 +41,43 @@ Run the [reproducible operation-optimality experiment](../research/studies/opera
 python research/studies/operation_optimality/run_demo.py
 ```
 
+#### Apply a proved minimum to a worktree (`tq optimize`)
+
+`tq optimize` closes the loop: snapshot → proved minimum → rewrite → new worktree. It takes one function in the current checkout (uncommitted state included) as its own reference. If the function lowers to `take(sort(posts), k)`, it runs the same synthesis and Lean optimality proof as above. It then rewrites the function with a generated guard and keeps the original body as the fallback:
+
+```python
+def top_posts(posts, k):
+    if _tq_top_posts_guard(posts, k):   # certificate domain and condition B
+        return posts[:k]
+    ranked = sorted(posts, key=rank_key)  # original body, unchanged
+    return ranked[:k]
+```
+
+```sh
+tq optimize --file feed/posts.py --function top_posts             # dry run: proof, checks, optimize.patch
+tq optimize --file feed/posts.py --function top_posts --apply     # commit on a new branch in a new git worktree
+tq optimize --file feed/posts.py --function top_posts --in-place  # write this checkout, uncommitted
+```
+
+- **Behaviour.** Outside the certificate domain (wrong types, duplicate IDs, negative `k`, and so on), the guard returns False and the original body runs. The rewrite therefore never raises where the original did not. Inside the domain, Lean's `optimized_guarded_equivalent` gives `(if guardB then optimized else reference) = reference` in the extracted model.
+- **Checks before anything is written.**
+  - The rewritten text must match its own template, recognised by AST:
+    - the guard helper equals the generated one;
+    - the fast branch lowers to the synthesized expression;
+    - the remaining body lowers to the proved reference.
+  - The generated guard must agree with condition B on every small input and workload case.
+  - The rewritten function must match the original's values and exceptions on those inputs and on inputs outside the domain.
+  - Nothing is applied without a Lean-checked proof.
+- **`--apply`.**
+  - Runs `git worktree add -b tq/optimize-<function>-<root>` next to the checkout (or at `--into`), at `HEAD`.
+  - Copies any uncommitted changes into the new worktree and commits them as `tq: carry over uncommitted worktree state`. It checks that the new tree's Merkle root equals the observed one, so the parent commit is exactly the proved reference.
+  - Commits the single-file rewrite with `TQ-Baseline-Root`, `TQ-Candidate-Root` and `TQ-Proof-Artifacts-SHA256` trailers.
+  - The user's checkout is not touched.
+- **Fixed point.** A second pass over the applied tree must recognise the template and report `already_optimized`. Otherwise the run is `unknown`.
+- **Speed is reported, not assumed.** On the generated workload the guarded Python function was measured at about 0.43× the original's speed (slower), because full domain validation and the condition check in Python cost more than the builtin sort. `--require-speedup` refuses to apply unless the rewrite is measured faster. The proof concerns the operation-count model only.
+- **Exit codes.** 0 for `proved` (dry run), `applied` or `already_optimized`; 2 for everything else (`no_rule`, `unknown`, `proved_not_applied`).
+- **Not yet covered.** `verify-change` does not lower the guarded template, so running it on the applied commit reports `unknown` for that function. Extending the Lean IR with a guarded node would let it re-prove the applied commit independently.
+
 #### Verify actual code changes
 
 The connected pipeline reads real baseline and worktree source files. Merkle differences select changed and affected Python functions; a restricted AST reader follows local ranking helpers, lowers supported operations into Lean definitions, and generates proof obligations about those extracted definitions.

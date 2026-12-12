@@ -8,4 +8,4 @@ say-do score it implements was retired as a product (see [`docs/TQ_SPEC.md`](../
 |---|---|
 | `schema`, `claims`, `lexicon`, `verify`, `score`, `adapters/`, `cli`, `__main__` | Say-do reference implementation (2026-12-09): extract an agent's claims from its trace, check them against the trace, score them |
 | `receipts`, `merkle` | Executable receipts and content-addressed evidence inputs (prototype from the co-founder's evidence-budget work; see `research/studies/rare_event_assurance/` and `merkle_uncertainty/`) |
-| `certify`, `verify_change`, `python_subset`, `optimality`, `review_context`, `lean/` | Co-founder's Lean verification work (see `research/studies/shortcut_certification/`, `change_verification/` and `operation_optimality/`) |
+| `certify`, `verify_change`, `python_subset`, `optimality`, `optimize`, `review_context`, `lean/` | Co-founder's Lean verification work (see `research/studies/shortcut_certification/`, `change_verification/` and `operation_optimality/`) |

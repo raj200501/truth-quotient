@@ -168,6 +168,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   tq certify top-k
   tq certify sort-prefix
   tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py --function top_posts --require-optimality
+  tq optimize --worktree /path/to/checkout --file feed/posts.py --function top_posts --apply
   python research/studies/change_verification/run_demo.py --lean "$(command -v lean)"
   python research/studies/operation_optimality/run_demo.py --lean "$(command -v lean)"
   ```
@@ -219,7 +220,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 | [`research/ideation/`](research/ideation/) | Round-1 proposals and adversarial audits under the old working name, Truth Quotient, which the repository started as (historical) |
 | `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/`, `tq/cli.py` | Say-do measurement reference implementation (`python -m tq --help`; the same command also runs the Lean track's `certify` and `verify-change`) |
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
-| `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
+| `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
 | `docs/TQ_SPEC.md` | Original say-do specification (historical) |
 | `tests/` | Tests for all of the above |
@@ -229,7 +230,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,test]"
-python -m pytest -q                          # 91 passed, 6 skipped in a git clone on 10 Dec 2026; the 6 need Lean
+python -m pytest -q                          # 101 passed, 10 skipped in a git clone on 12 Dec 2026; the 10 need Lean
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
 # re-derive every designation in the demo holdout from the committed lane PR list and revealed demo seeds
