@@ -264,7 +264,11 @@ class SourceView:
 
 
 STDLIB = frozenset(sys.stdlib_module_names)
-_DYNAMIC_CALLS = {"globals":"globals()","exec":"exec()","eval":"eval()","__import__":"__import__()"}
+# Reach: "own" can rebind only the module's own namespace; "any" can reach other modules too.
+# Writing these through any object can change what a function computes.
+FUNCTION_INTERNALS = frozenset({"__code__","__defaults__","__kwdefaults__"})
+_DYNAMIC_CALLS = {"globals":("globals()","own"),"exec":("exec()","any"),"eval":("eval()","any"),
+                  "__import__":("__import__()","any")}
 
 
 @dataclass(frozen=True)
@@ -278,7 +282,7 @@ class ModuleFacts:
     bindings: dict    # top-level def/import name -> node, (ImportFrom, name) or ModuleImport
     sites: dict       # module-global name -> line of every binding, in any scope
     stores: list      # (line, root name or None, attribute or None) for writes through attributes
-    dynamic: list     # (line, description) of namespace access that syntax cannot bound
+    dynamic: list     # (line, description, reach) of namespace access that syntax cannot bound
     effects: list     # (line, kind, statement, node) run at import time and not modeled
     trusted: list     # standard-library modules imported at top level (trusted like CPython)
 
@@ -383,7 +387,7 @@ class _Scan(ast.NodeVisitor):
 
     def visit_Name(self, node):
         if node.id == "__builtins__":
-            self.dynamic.append((node.lineno,"__builtins__"))
+            self.dynamic.append((node.lineno,"__builtins__","any"))
         if isinstance(node.ctx,(ast.Store,ast.Del)):
             self.bind(node.id,node)
 
@@ -394,7 +398,7 @@ class _Scan(ast.NodeVisitor):
     def visit_ImportFrom(self, node):
         for alias in node.names:
             if alias.name == "*":
-                self.dynamic.append((node.lineno,f"from {'.'*node.level}{node.module or ''} import *"))
+                self.dynamic.append((node.lineno,f"from {'.'*node.level}{node.module or ''} import *","own"))
             else:
                 self.bind(alias.asname or alias.name,node)
 
@@ -421,7 +425,7 @@ class _Scan(ast.NodeVisitor):
         if isinstance(node.ctx,(ast.Store,ast.Del)):
             self.stores.append((node.lineno,_root(node.value),node.attr))
         elif node.attr == "modules" and isinstance(node.value,ast.Name) and node.value.id == "sys":
-            self.dynamic.append((node.lineno,"sys.modules"))
+            self.dynamic.append((node.lineno,"sys.modules","any"))
         elif node.attr == "__dict__":
             self.stores.append((node.lineno,_root(node.value),None))
         self.generic_visit(node)
@@ -429,19 +433,24 @@ class _Scan(ast.NodeVisitor):
     def visit_Call(self, node):
         func = node.func
         if isinstance(func,ast.Name) and func.id in _DYNAMIC_CALLS:
-            self.dynamic.append((node.lineno,_DYNAMIC_CALLS[func.id]))
+            self.dynamic.append((node.lineno,*_DYNAMIC_CALLS[func.id]))
+        elif (isinstance(func,ast.Name) and func.id == "reload") or (
+                isinstance(func,ast.Attribute) and func.attr == "reload" and _root(func.value) == "importlib"):
+            self.dynamic.append((node.lineno,"reload()","any"))
         elif isinstance(func,ast.Name) and func.id == "vars":
             if not node.args:
-                self.dynamic.append((node.lineno,"vars()"))
+                self.dynamic.append((node.lineno,"vars()","own"))
             else:
                 self.stores.append((node.lineno,_root(node.args[0]),None))
         elif isinstance(func,ast.Name) and func.id in ("setattr","delattr") and node.args:
             named = len(node.args) > 1 and isinstance(node.args[1],ast.Constant) and isinstance(node.args[1].value,str)
             root = _root(node.args[0])
-            if root is None:
-                self.dynamic.append((node.lineno,f"{func.id}() on a computed object"))
+            if named:
+                self.stores.append((node.lineno,root,node.args[1].value))
+            elif root is None:
+                self.dynamic.append((node.lineno,f"{func.id}() with a computed object and name","any"))
             else:
-                self.stores.append((node.lineno,root,node.args[1].value if named else None))
+                self.stores.append((node.lineno,root,None))
         self.generic_visit(node)
 
 
@@ -470,13 +479,17 @@ def check_slice(view, slice_names):
     assumptions, trusted = [], set()
     for module in sorted(view.used):
         facts = view.module_facts(module)
-        if facts.dynamic:
-            line,what = facts.dynamic[0]
-            raise Unsupported(f"Dynamic namespace access ({what}) at {module}:{line} could rebind the modeled functions")
+        for line,what,reach in facts.dynamic:
+            # globals(), vars() and `import *` rebind only their own module, so they matter
+            # only where the slice reads names; the rest can reach any module.
+            if reach == "any" or module in slice_names:
+                raise Unsupported(f"Dynamic namespace access ({what}) at {module}:{line} could rebind the modeled functions")
         for line,root,attribute in facts.stores:
-            # Any write to a slice object (e.g. rank_key.__code__), or a write of a slice name
-            # (or an unknown name) through any module-level object, could patch the slice.
-            if root in every or ((attribute is None or attribute in every) and (root is None or root in facts.sites)):
+            # A write to a slice object (rank_key.__code__), a write of a slice name through any
+            # object (m.rank_key, even a local alias of a module), or a write of an unknown name
+            # through a module-level or computed object could patch the slice.
+            if (root in every or attribute in every or attribute in FUNCTION_INTERNALS
+                    or (attribute is None and (root is None or root in facts.sites))):
                 raise Unsupported(f"Attribute write at {module}:{line} could patch the modeled functions")
         for name in sorted(slice_names.get(module,())):
             sites = facts.sites.get(name,[])

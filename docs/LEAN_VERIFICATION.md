@@ -4,6 +4,8 @@
 folder. "Earlier agent-report research remains below" referred to that README; that research is now summarised in
 [the README](../README.md) and [research/RESULTS.md](../research/RESULTS.md).*
 
+**Update (12 Dec 2026):** `tq verify-change --sliced` models only each function's dependency slice, lists unmodeled import-time code as located assumptions instead of refusing the module, and lowers Lean-proved loop and recursion idioms. See [SLICED_VERIFICATION.md](SLICED_VERIFICATION.md).
+
 ### Lean-checked verification of code changes
 
 *Find a checkable condition under which Python operations are correct and provably minimal in an explicit cost model.*

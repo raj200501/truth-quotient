@@ -90,6 +90,8 @@ def test_inert_module_code_needs_no_assumption_and_strict_manifests_keep_their_k
     "import builtins\nbuiltins.sorted = lambda values, key: values\n",
     "rank_key.__code__ = (lambda post: post).__code__\n",
     "import sys\nsys.modules[__name__].rank_key = None\n",
+    "def swap(f):\n    f.__code__ = (lambda post: post).__code__\n",   # function internals through a local
+    "setattr(globals_of()['rank_key'], '__defaults__', ())\n",
 ])
 def test_rebinding_or_patching_the_slice_is_unknown(tmp_path, module_code):
     root = repository(tmp_path, REFERENCE_SOURCE + module_code)
@@ -106,6 +108,13 @@ def test_package_initializers_are_part_of_the_slice(tmp_path):
     patched = repository(tmp_path / "p", REFERENCE_SOURCE, init="from . import ranking\nranking.rank_key = None\n")
     with pytest.raises(Unsupported, match="Attribute write"):
         extract(view(patched), "app/feed.py", "top_posts")
+    # `import *` in an initializer rebinds only the package namespace, not app.feed's globals...
+    starred = extract(view(repository(tmp_path / "w", REFERENCE_SOURCE, init="from .ranking import *\n")),
+                      "app/feed.py", "top_posts")
+    assert starred.expression == REFERENCE
+    # ...but exec() there can reach any module.
+    with pytest.raises(Unsupported, match="exec"):
+        extract(view(repository(tmp_path / "e", REFERENCE_SOURCE, init="exec('pass')\n")), "app/feed.py", "top_posts")
 
 
 LOOPS = {
