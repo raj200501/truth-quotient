@@ -12,3 +12,4 @@ for every number; where a study README differs, RESULTS.md governs. Raw data and
 | [`F_customer_service/`](F_customer_service/) | 2026-12-09 | Current: RESULTS.md "Study F". |
 | [`rare_event_assurance/`](rare_event_assurance/), [`merkle_uncertainty/`](merkle_uncertainty/) | 2026-12-08 (US Central; 9 Dec UTC) | anirudhs1010's evidence-budget and receipt-freshness work, under the old working name. Not summarised in RESULTS.md. |
 | [`shortcut_certification/`](shortcut_certification/), [`change_verification/`](change_verification/), [`operation_optimality/`](operation_optimality/) | 2026-12 | anirudhs1010's Lean verification work (code in `tq/certify.py`, `tq/verify_change.py`, `tq/lean/`). Not summarised in RESULTS.md. |
+| [`security_verification/`](security_verification/) | 2026-12-12 | Security track prototype: path traversal on an owned fixture (code in `tq/security.py`, `tq/lean/PathSafety.lean.inc`). Not summarised in RESULTS.md. |

@@ -12,7 +12,10 @@ def main(argv=None):
     if argv and argv[0] == "verify-change":
         from .verify_change import main as verify_change_main
         return verify_change_main(argv[1:])
-    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help")
+    if argv and argv[0] == "security-check":
+        from .security import main as security_main
+        return security_main(argv[1:])
+    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq security-check --help")
     ap.add_argument("adapter", choices=["sweagent"])
     ap.add_argument("files", nargs="+")
     ap.add_argument("--limit", type=int, default=0)

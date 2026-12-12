@@ -1,0 +1,61 @@
+--- a/app/files.py
++++ b/app/files.py
+@@ -6,7 +6,10 @@
+ 
+ def read_upload(name):
+     path = os.path.join(UPLOADS, name)
+-    with open(path) as handle:
++    _tq_resolved = os.path.realpath(path)
++    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++        raise PermissionError('path escapes the base directory')
++    with open(_tq_resolved) as handle:
+         return handle.read()
+ 
+ 
+@@ -14,14 +17,20 @@
+     full = os.path.realpath(os.path.join(root, name))
+     if not full.startswith(root):
+         raise PermissionError("outside root")
+-    return open(full).read()
++    _tq_resolved = os.path.realpath(full)
++    if not _tq_resolved.startswith(os.path.join(root, '')):
++        raise PermissionError('path escapes the base directory')
++    return open(_tq_resolved).read()
+ 
+ 
+ def read_avatar(name):
+     path = os.path.join(UPLOADS, name)
+     if not path.startswith(os.path.join(UPLOADS, "")):
+         raise PermissionError("outside uploads")
+-    return open(path, "rb").read()
++    _tq_resolved = os.path.realpath(path)
++    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++        raise PermissionError('path escapes the base directory')
++    return open(_tq_resolved, "rb").read()
+ 
+ 
+ def read_note(root, name):
+@@ -40,7 +49,10 @@
+ def read_log(name):
+     if len(name) > 64:
+         raise ValueError("too long")
+-    return open(f"{UPLOADS}/{name}").read()
++    _tq_resolved = os.path.realpath(f"{UPLOADS}/{name}")
++    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++        raise PermissionError('path escapes the base directory')
++    return open(_tq_resolved).read()
+ 
+ 
+ def read_concat_safe(name):
+@@ -52,7 +64,10 @@
+ def read_relative_only(name):
+     if ".." in name:
+         raise ValueError("bad name")
+-    return open(os.path.join(UPLOADS, name)).read()
++    _tq_resolved = os.path.realpath(os.path.join(UPLOADS, name))
++    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++        raise PermissionError('path escapes the base directory')
++    return open(_tq_resolved).read()
+ 
+ 
+ def loop_reader(names):

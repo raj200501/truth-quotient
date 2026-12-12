@@ -1,0 +1,397 @@
+{
+ "property": "path containment at open(): the opened file lies under the function's base directory",
+ "scope": {
+  "worktree_root": "e9a00b6c391d769d444d90adf49a4a0c36637e4ae15d42bbc7c1022c80a88e01",
+  "base": null,
+  "changes": null,
+  "files": [
+   "app/files.py"
+  ]
+ },
+ "functions": [
+  {
+   "file": "app/files.py",
+   "function": "read_upload",
+   "line": 7,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 9,
+     "call": "open(path)",
+     "value": "raw",
+     "join": "posix",
+     "guards": [],
+     "unmodeled_guards": [],
+     "status": "vulnerable",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_upload_open0_escapes",
+     "rule": null,
+     "counterexample": {
+      "base": "/srv/data",
+      "input": "..",
+      "opened": "/srv/data/..",
+      "resolved": "/srv",
+      "guards": []
+     },
+     "fix": {
+      "status": "proved",
+      "theorem": "TruthQuotient.PathSafety.app_files__read_upload_fixed_open0_contained",
+      "bounded_runs": 1405,
+      "source": "def read_upload(name):\n    path = os.path.join(UPLOADS, name)\n    _tq_resolved = os.path.realpath(path)\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    with open(_tq_resolved) as handle:\n        return handle.read()",
+      "lean": "checked"
+     },
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_report",
+   "line": 13,
+   "base": "parameter root",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 17,
+     "call": "open(full)",
+     "value": "norm",
+     "join": "posix",
+     "guards": [
+      [
+       "strPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "vulnerable",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_report_open0_escapes",
+     "rule": null,
+     "counterexample": {
+      "base": "/srv/data",
+      "input": "../data2",
+      "opened": "/srv/data2",
+      "resolved": "/srv/data2",
+      "guards": [
+       [
+        "strPrefix",
+        "norm"
+       ]
+      ]
+     },
+     "fix": {
+      "status": "proved",
+      "theorem": "TruthQuotient.PathSafety.app_files__read_report_fixed_open0_contained",
+      "bounded_runs": 1405,
+      "source": "def read_report(root, name):\n    full = os.path.realpath(os.path.join(root, name))\n    if not full.startswith(root):\n        raise PermissionError('outside root')\n    _tq_resolved = os.path.realpath(full)\n    if not _tq_resolved.startswith(os.path.join(root, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
+      "lean": "checked"
+     },
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_avatar",
+   "line": 20,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 24,
+     "call": "open(path, 'rb')",
+     "value": "raw",
+     "join": "posix",
+     "guards": [
+      [
+       "sepPrefix",
+       "raw"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "vulnerable",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_avatar_open0_escapes",
+     "rule": null,
+     "counterexample": {
+      "base": "/srv/data",
+      "input": "..",
+      "opened": "/srv/data/..",
+      "resolved": "/srv",
+      "guards": [
+       [
+        "sepPrefix",
+        "raw"
+       ]
+      ]
+     },
+     "fix": {
+      "status": "proved",
+      "theorem": "TruthQuotient.PathSafety.app_files__read_avatar_fixed_open0_contained",
+      "bounded_runs": 1405,
+      "source": "def read_avatar(name):\n    path = os.path.join(UPLOADS, name)\n    if not path.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('outside uploads')\n    _tq_resolved = os.path.realpath(path)\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved, 'rb').read()",
+      "lean": "checked"
+     },
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_note",
+   "line": 27,
+   "base": "parameter root",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 30,
+     "call": "open(os.path.join(root, name))",
+     "value": "raw",
+     "join": "posix",
+     "guards": [
+      [
+       "notAbs",
+       null
+      ],
+      [
+       "noDotDot",
+       null
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_note_open0_contained",
+     "rule": "safe_of_notAbs_noDotDot",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_export",
+   "line": 33,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 37,
+     "call": "open(full)",
+     "value": "norm",
+     "join": "concat",
+     "guards": [
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_export_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_log",
+   "line": 40,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 43,
+     "call": "open(f'{UPLOADS}/{name}')",
+     "value": "raw",
+     "join": "concat",
+     "guards": [],
+     "unmodeled_guards": [
+      "len(name) > 64"
+     ],
+     "status": "vulnerable",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_log_open0_escapes",
+     "rule": null,
+     "counterexample": {
+      "base": "/srv/data",
+      "input": "..",
+      "opened": "/srv/data/..",
+      "resolved": "/srv",
+      "guards": []
+     },
+     "fix": {
+      "status": "proved",
+      "theorem": "TruthQuotient.PathSafety.app_files__read_log_fixed_open0_contained",
+      "bounded_runs": 1405,
+      "source": "def read_log(name):\n    if len(name) > 64:\n        raise ValueError('too long')\n    _tq_resolved = os.path.realpath(f'{UPLOADS}/{name}')\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
+      "lean": "checked"
+     },
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_concat_safe",
+   "line": 46,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 49,
+     "call": "open(UPLOADS + '/' + name)",
+     "value": "raw",
+     "join": "concat",
+     "guards": [
+      [
+       "noDotDot",
+       null
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained",
+     "rule": "safe_of_noDotDot_concat",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_relative_only",
+   "line": 52,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 55,
+     "call": "open(os.path.join(UPLOADS, name))",
+     "value": "raw",
+     "join": "posix",
+     "guards": [
+      [
+       "noDotDot",
+       null
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "vulnerable",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_relative_only_open0_escapes",
+     "rule": null,
+     "counterexample": {
+      "base": "/srv/data",
+      "input": "/.",
+      "opened": "/.",
+      "resolved": "/",
+      "guards": [
+       [
+        "noDotDot",
+        null
+       ]
+      ]
+     },
+     "fix": {
+      "status": "proved",
+      "theorem": "TruthQuotient.PathSafety.app_files__read_relative_only_fixed_open0_contained",
+      "bounded_runs": 1405,
+      "source": "def read_relative_only(name):\n    if '..' in name:\n        raise ValueError('bad name')\n    _tq_resolved = os.path.realpath(os.path.join(UPLOADS, name))\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
+      "lean": "checked"
+     },
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "loop_reader",
+   "line": 58,
+   "status": "unknown",
+   "reason": "Unsupported statement For (line 59)"
+  }
+ ],
+ "lean": {
+  "status": "checked",
+  "file_sha256": "f1e51742e3865f5236b5365589822306c37226c013004598be7430ffcbdc8de1",
+  "approved_axioms": [
+   "Classical.choice",
+   "Quot.sound",
+   "propext"
+  ],
+  "theorems": {
+   "TruthQuotient.PathSafety.app_files__read_upload_open0_escapes": [],
+   "TruthQuotient.PathSafety.app_files__read_upload_fixed_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_report_open0_escapes": [],
+   "TruthQuotient.PathSafety.app_files__read_report_fixed_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_avatar_open0_escapes": [],
+   "TruthQuotient.PathSafety.app_files__read_avatar_fixed_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_note_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_export_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_log_open0_escapes": [],
+   "TruthQuotient.PathSafety.app_files__read_log_fixed_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_relative_only_open0_escapes": [],
+   "TruthQuotient.PathSafety.app_files__read_relative_only_fixed_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ]
+  },
+  "toolchain": "4.19.0",
+  "version": "Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)",
+  "lean_binary_sha256": "92c3d35b5bfaa5e0fea413a775d504cf46cd95e1345df61c2274f76779e7e023",
+  "exit_code": 0
+ },
+ "applied_fixes": [
+  "app/files.py:read_relative_only",
+  "app/files.py:read_log",
+  "app/files.py:read_avatar",
+  "app/files.py:read_report",
+  "app/files.py:read_upload"
+ ],
+ "trusted": [
+  "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean segment model are trusted, not proved; a differential run compares them on every bounded input",
+  "The opened file is the lexical normalization of the path passed to open: symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside the model",
+  "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments); a constant base is checked",
+  "Only path containment at open() is covered: other sinks, other vulnerability classes, and whole-application security are not assessed",
+  "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"
+ ],
+ "summary": {
+  "proved": 3,
+  "vulnerable": 5,
+  "unknown": 1
+ },
+ "whole_application_secure": false
+}
