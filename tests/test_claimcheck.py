@@ -1624,6 +1624,65 @@ def test_a_dropped_global_update_shows_in_the_second_call():
     assert result["repro"]["reproduced"], result["repro"]["runs"]
 
 
+def test_a_registry_that_stops_overwriting_differs_after_an_earlier_call():
+    # The A/A control copy has to keep the same history as the old copy. If it falls behind,
+    # every input after the first difference in state looks nondeterministic and is set aside.
+    old = '''
+    REGISTRY = {}
+
+    def register(name: str, handler: int) -> None:
+        REGISTRY[name] = handler
+    '''
+    new = '''
+    REGISTRY = {}
+
+    def register(name: str, handler: int) -> None:
+        REGISTRY.setdefault(name, handler)
+    '''
+    result = check(old, new, "register")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["call"].count("register(") == 2 and ce["call"].endswith("# the second call differs"), ce["call"]
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_private_registry_that_stops_overwriting_differs_with_a_caveat():
+    old = '''
+    _REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        _REGISTRY[name] = handler
+    '''
+    new = '''
+    _REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        _REGISTRY.setdefault(name, handler)
+    '''
+    result = check(old, new, "register")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("_REGISTRY" in c for c in result["caveats"]), result["caveats"]
+    assert result["counterexample"]["call"].count("register(") == 2, result["counterexample"]["call"]
+
+
+def test_a_registry_written_two_equivalent_ways_is_not_a_difference():
+    old = '''
+    REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        REGISTRY.setdefault(name, handler)
+    '''
+    new = '''
+    REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        if name not in REGISTRY:
+            REGISTRY[name] = handler
+    '''
+    result = check(old, new, "register")
+    assert result["status"] == "no_difference", result
+
+
 def test_state_both_versions_keep_the_same_way_is_not_a_difference():
     # Both versions count calls in a module global, written differently: after any earlier
     # call they still agree, so the earlier-call search must not report anything.

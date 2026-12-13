@@ -831,7 +831,7 @@ def within_rounding(world, target, inputs, old, new, seconds):
 
 
 def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False,
-          before=None):
+          before=None, sync=None):
     """Run both versions on one input and grade the difference.
 
     A strong or subtle difference counts only if the old version, run again in a
@@ -850,6 +850,9 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     before (a call input, or a function from a world to one) is called once in every
     copy first, on its own instance, and only the call after it is compared: state a
     version keeps between calls (on a class, in a module) shows up there.
+
+    sync, when given, is called just before the control copy is used, so that a long-lived
+    control can first replay the inputs its old copy ran without it (see Search.run_one).
     """
     make = inputs if callable(inputs) else (lambda world: inputs)
     firsts = []
@@ -892,6 +895,8 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             tier, kind = "strong", probe["class"]
             old.after, new.after = probe["old_after_text"], probe["new_after_text"]
     if tier in ("strong", "subtle"):
+        if sync is not None and probe is None:
+            sync()
         if probe is not None:
             control = replay(fresh("old"), targets["old"], make, probe["steps"], seconds)
             stable = control is not None and probe["old_after"] is not None and control == probe["old_after"]
@@ -1186,6 +1191,8 @@ class Search:
         self.subtle_hit = None   # first subtle difference (== holds; order, type or sharing differs)
         self.repeatable = []     # inputs both versions returned on, for the repeated-call probe
         self.history = []        # the latest inputs the long-lived copies ran, for after_earlier
+        self.backlog = []        # inputs the long-lived old copy ran without its control copy
+        self.synced = False
         self.made = 0
 
     def setup(self):
@@ -1257,14 +1264,27 @@ class Search:
         """fresh() while the search may still run consequence probes (each loads both versions again)."""
         return self.fresh if PROBE_RUNS[0] < self.MAX_PROBES else None
 
+    def sync_control(self):
+        """Replay into the long-lived control copy the inputs its old copy ran without it, so that
+        both have the same history when the control is asked to repeat the old result: stateful
+        code (a registry, a counter) would otherwise disagree with itself and every input after
+        the first difference would be set aside as nondeterministic."""
+        for item in self.backlog:
+            call(self.control, self.targets["old"], item, self.timeout).keep = None
+        self.backlog.clear()
+        self.synced = True
+
     def run_one(self, call_input):
         self.counts["examples"] += 1
         self.history.append(call_input)
         if len(self.history) > 400:
             del self.history[:200]
         self.coverage.start()
+        self.synced = False
         old, new, tier, kind = judge(self.old, self.new, self.control, self.targets, call_input, self.timeout,
-                                     fresh=self.probe_factory())
+                                     fresh=self.probe_factory(), sync=self.sync_control)
+        if not self.synced:   # the control did not run this input: it owes it
+            self.backlog.append(call_input)
         hits = self.coverage.stop()
         self.counts[tier] += 1
         if tier == "excluded":
@@ -1418,12 +1438,20 @@ class Search:
 
     MAX_EARLIER = 24
 
-    def after_earlier(self, call_input):
+    def after_earlier(self, call_input, accept=("strong",)):
         """A difference the long-lived copies showed that fresh copies do not: look for one earlier
         input of the search after which the call differs in fresh copies (state kept on a class or
         in a module, such as a cache moved from the instance to the class)."""
+        def shared(item):   # how many argument values an earlier input has in common with this one
+            pairs = list(zip(item.get("args", []), call_input.get("args", [])))
+            pairs += [(v, call_input.get("kwargs", {}).get(k)) for k, v in item.get("kwargs", {}).items()]
+            pairs.append((item.get("self"), call_input.get("self")))
+            return sum(1 for a, b in pairs if a is not None and repr(a) == repr(b))
+        # Earlier inputs that share argument values with this one first (a registry differs when one
+        # name is registered twice), the most recent first among equals.
+        order = sorted(range(len(self.history)), key=lambda i: (-shared(self.history[i]), -i))
         seen, tried = set(), 0
-        for before in reversed(self.history):
+        for before in (self.history[i] for i in order):
             if before is call_input:
                 continue
             key = repr(before)
@@ -1435,10 +1463,10 @@ class Search:
                 break
             old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
             _, _, tier, _ = judge(old_world, new_world, control, self.targets, call_input, self.timeout, before=before)
-            if tier != "strong":
+            if tier not in accept:
                 continue
             ok, (old, new, tier, kind) = self.confirm(call_input, before=before)
-            if ok:
+            if ok and tier in accept:
                 return call_input, {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
                                     "reached": sorted(set(old.reached + new.reached))[:5], "before": before}
         return None
@@ -1512,7 +1540,9 @@ class Search:
             # A difference the long-lived copies showed that a fresh start does not, or shows only
             # in a weaker form: look for the earlier call that brings it back.
             earlier = None
-            if not twice and (not ok or (candidate[1]["tier"] == "strong" and first[2] != "strong")):
+            if not twice and not ok:
+                earlier = self.after_earlier(candidate[0], accept=("strong", "subtle"))
+            elif not twice and candidate[1]["tier"] == "strong" and first[2] != "strong":
                 earlier = self.after_earlier(candidate[0])
             if earlier is not None:
                 candidate, ok = earlier, True
@@ -1564,7 +1594,8 @@ class Search:
                     "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
             result["status"] = "counterexample" if stable else "unknown"
             if not stable:
-                result["reason"] = "a difference was found but did not repeat on fresh copies (nondeterministic)"
+                result["reason"] = ("a difference was found but did not repeat on fresh copies, alone or after one earlier "
+                                    "call (it may depend on chance or on a longer history)")
         elif self.counts["same"] + self.counts["weak"] + self.counts["minor"] + self.counts["subtle"] == 0:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
