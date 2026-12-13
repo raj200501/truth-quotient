@@ -111,7 +111,7 @@ def main():
         return 1 if fresh else 0
     make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world.data is OLD else TARGET_NEW)
     old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0, fresh=fresh,
-                                          repeat=EXPECTED.get("repeat", False))
+                                          repeat=EXPECTED.get("repeat", False), new_instance=EXPECTED.get("new_instance", False))
     print("call:", {call!r})
     print("old version:", json.dumps(old.summary(), default=repr))
     print("new version:", json.dumps(new.summary(), default=repr))
@@ -151,7 +151,7 @@ def script(job, result, claim=""):
         target_new=json.dumps(job["target_new"]),
         input=json.dumps(counterexample["input"]),
         expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
-                             "load": bool(counterexample.get("load"))}),
+                             "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load"))}),
     )
     return body
 

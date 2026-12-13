@@ -18,12 +18,36 @@ def decorator_names(node):
     return out
 
 
+def split_method(qualname):
+    """(class qualname, method name, accessor) for a method: "A.B.f" -> ("A.B", "f", None),
+    "A.p.setter" -> ("A", "p", "setter")."""
+    accessor = None
+    if qualname.endswith((".setter", ".deleter")):
+        qualname, _, accessor = qualname.rpartition(".")
+    cls, _, name = qualname.rpartition(".")
+    return cls, name, accessor
+
+
 def target(world, qualname):
     module, path = world["entry"]["module"], world["entry"]["path"]
     if "." in qualname:
-        cls, name = qualname.split(".", 1)
-        return {"kind": "method", "module": module, "qualname": qualname, "class": cls, "name": name, "path": path}
+        cls, name, accessor = split_method(qualname)
+        out = {"kind": "method", "module": module, "qualname": qualname, "class": cls, "name": name, "path": path}
+        if accessor:
+            out["accessor"] = accessor
+        return out
     return {"kind": "function", "module": module, "qualname": qualname, "path": path}
+
+
+def class_node(context, qualname):
+    """The ClassDef for a class qualname, nested classes included, or None."""
+    parts = qualname.split(".")
+    node = context.classes.get(parts[0])
+    for part in parts[1:]:
+        if node is None:
+            return None
+        node = next((s for s in node.body if isinstance(s, ast.ClassDef) and s.name == part), None)
+    return node
 
 
 def once_lines(node):
@@ -155,9 +179,11 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     self_spec = None
     constructor = None
     if is_method and not ({"staticmethod", "classmethod"} & names_o):
-        cls_name, method = old_q.split(".", 1)
-        cls_node = context.classes.get(cls_name)
-        if method in ("__init__", "__post_init__") and "." not in method:
+        cls_name, method, accessor = split_method(old_q)
+        cls_node = class_node(context, cls_name)
+        if split_method(new_q)[0] != cls_name:
+            return None, "moved to another class"
+        if method in ("__init__", "__post_init__") and not accessor:
             # A changed constructor: build instances of the class in both versions and compare them.
             init = infer.constructor_params(cls_node, context) if cls_node is not None else None
             if init is None or new_q != old_q:
@@ -252,6 +278,10 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
         return [{"path": path, "status": "skipped", "reason": "file added or removed"}]
     out = []
     for change in functions.changes(old_source, new_source):
+        if change["status"] == "uncovered":
+            out.append({"path": path, "qualname": change.get("qualname"), "change": "uncovered", "status": "not_compared",
+                        "reason": change.get("reason")})
+            continue
         if change["status"] in ("modified", "renamed", "affected"):
             out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
                                     sandboxed, real_packages=real_packages))

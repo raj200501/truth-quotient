@@ -7,6 +7,8 @@ import ast
 import collections
 import copy
 import decimal
+import functools
+import inspect
 import json
 import math
 import os
@@ -101,13 +103,74 @@ def to_src(value, world=None):
     return text
 
 
-def call_src(name, call_input, world=None):
+def call_src(name, call_input, world=None, access=None):
+    """The call as Python a reader would write.  access: "property" (read without a call),
+    "setter" (assignment) or "deleter" (del), for a property's accessors."""
     parts = [to_src(a, world) for a in call_input["args"] if a is not OMIT]
     parts += [f"{k}={to_src(v, world)}" for k, v in call_input["kwargs"].items() if v is not OMIT]
-    head = name
+    bits = name.split(".")
     if call_input.get("self") is not None:
-        head = f"{to_src(call_input['self'], world)}.{name.split('.')[-1]}"
-    return f"{head}({', '.join(parts)})"
+        obj = to_src(call_input["self"], world)
+        if access in ("setter", "deleter") and len(bits) >= 3:
+            prop = bits[-2]
+            if access == "setter":
+                return f"obj = {obj}; obj.{prop} = {', '.join(parts)}"
+            return f"obj = {obj}; del obj.{prop}"
+        if access == "property":
+            return f"{obj}.{bits[-1]}"
+        return f"{obj}.{bits[-1]}({', '.join(parts)})"
+    return f"{name}({', '.join(parts)})"
+
+
+MISSING_TEXT = "<absent>"
+
+
+def first_difference(a, b, path):
+    """(path, old part, new part) where two forms first differ, descending through containers and
+    objects of the same kind; None when they are equal."""
+    if a == b:
+        return None
+    if isinstance(a, tuple) and isinstance(b, tuple) and a and b and isinstance(a[0], str) and a[0] == b[0]:
+        head = a[0]
+        if head in ("list", "tuple") and len(a) == len(b) == 2 and len(a[1]) == len(b[1]):
+            for i, (x, y) in enumerate(zip(a[1], b[1])):
+                if x != y:
+                    return first_difference(x, y, path + (("i", i),))
+        if head == "dict" and len(a) == len(b) == 2:
+            da, db = dict(a[1]), dict(b[1])
+            for key in list(da) + [k for k in db if k not in da]:
+                if da.get(key) != db.get(key):
+                    if key in da and key in db:
+                        return first_difference(da[key], db[key], path + (("k", key),))
+                    return path + (("k", key),), da.get(key), db.get(key)
+        if head == "object" and len(a) == len(b) == 3 and a[1] == b[1]:
+            da, db = dict(a[2]), dict(b[2])
+            for key in sorted(set(da) | set(db)):
+                if da.get(key) != db.get(key):
+                    if key in da and key in db:
+                        return first_difference(da[key], db[key], path + (("a", key),))
+                    return path + (("a", key),), da.get(key), db.get(key)
+    return path, a, b
+
+
+def state_difference(old_state, new_state):
+    """("self._c", old text, new text) for where the two states first differ after a call, or None."""
+    try:
+        a, b = module_effects(old_state, new_state)
+        da, db = dict(a[1]), dict(b[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    for key in list(da) + [k for k in db if k not in da]:
+        if da.get(key) == db.get(key):
+            continue
+        root = key[1] if isinstance(key, tuple) and len(key) == 2 else str(key)
+        found = first_difference(da.get(key), db.get(key), (root,))
+        if found is None:
+            continue
+        path, x, y = found
+        text = lambda form: MISSING_TEXT if form is None else runtime.shorten(runtime.pretty(form), 160)
+        return runtime.path_text(path), text(x), text(y)
+    return None
 
 
 # -- comparing two outcomes ---------------------------------------------------------
@@ -540,6 +603,39 @@ def instance_text(op):
     return f"{op[0]} self.{op[1]}"
 
 
+def instance_code(op, obj="obj"):
+    kind, name = op
+    if kind.startswith("append"):
+        return f"{obj}.{name}.append(copy.copy({obj}.{name}[0]))"
+    if kind == "add 1 to":
+        return f"{obj}.{name} += 1"
+    return f"{obj}.{name} += 'x'"
+
+
+def repeat_call_src(name, call_input, world, between):
+    """The two calls and the change between them, as one line a reader can run."""
+    op, instance_op, new_instance = tuple(between or ()) + (None, None, False)[len(between or ()):]
+    parts = [to_src(a, world) for a in call_input["args"] if a is not OMIT]
+    parts += [f"{k}={to_src(v, world)}" for k, v in call_input["kwargs"].items() if v is not OMIT]
+    steps = []
+    second = None
+    if call_input.get("self") is not None:
+        built = to_src(call_input['self'], world)
+        steps.append(f"obj = {built}")
+        call = f"obj.{name.split('.')[-1]}({', '.join(parts)})"
+        if new_instance:
+            second = f"{built}.{name.split('.')[-1]}({', '.join(parts)})"
+    else:
+        call = f"{name}({', '.join(parts)})"
+    steps.append(f"result = {call}" if op else call)
+    if op:
+        steps.append(operation_text((), op))
+    if instance_op:
+        steps.append(instance_code(instance_op))
+    steps.append(second or call)
+    return "; ".join(steps) + "  # the second call differs"
+
+
 def after(world, outcome, seconds):
     """(value, state) forms of a call's objects again, after a probe changed them."""
     args, kwargs, instance, result = outcome.keep[:4]
@@ -632,15 +728,16 @@ def replay(world, target, make, steps, seconds):
         outcome.keep = None
 
 
-def run_twice(world, target, make, seconds, op, instance_op=None):
+def run_twice(world, target, make, seconds, op, instance_op=None, new_instance=False):
     """Call, change the first result with `op` (when given), call again; both outcomes.  A method
-    is called again on the same instance, changed in between with `instance_op` (when given)."""
+    is called again on the same instance, changed in between with `instance_op` (when given), or
+    with new_instance on an instance built afresh (state kept on the class shows through)."""
     first = call(world, target, make(world), seconds)
     reuse = None
     if first.kind == "return" and first.keep is not None:
         if op:
             apply_operation(world, first.keep[3], op, seconds)
-        if first.keep[2] is not None:
+        if first.keep[2] is not None and not new_instance:
             reuse = (first.keep[2], first.keep[4])
             if instance_op:
                 apply_instance_operation(world, first.keep[2], instance_op, seconds)
@@ -733,7 +830,7 @@ def within_rounding(world, target, inputs, old, new, seconds):
     return min(spreads) > 0 and d_new <= 4 * min(spreads)
 
 
-def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False):
+def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False):
     """Run both versions on one input and grade the difference.
 
     A strong or subtle difference counts only if the old version, run again in a
@@ -760,20 +857,21 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             op = operation(old_first.keep[3])
             if op:
                 apply_operation(old_world, old_first.keep[3], op, seconds)
-            if old_first.keep[2] is not None:
+            if old_first.keep[2] is not None and not new_instance:
                 reuse = (old_first.keep[2], old_first.keep[4])
                 instance_op = instance_operation(old_first.keep[2])
                 if instance_op and apply_instance_operation(old_world, old_first.keep[2], instance_op, seconds) is not None:
                     instance_op = None
         old = call(old_world, targets["old"], make(old_world), seconds, reuse=reuse)
-        new_first, new = run_twice(new_world, targets["new"], make, seconds, op, instance_op)
+        new_first, new = run_twice(new_world, targets["new"], make, seconds, op, instance_op, new_instance)
         firsts.append(new_first)
+        old.between = new.between = (op, instance_op, new_instance)
     else:
         old = call(old_world, targets["old"], make(old_world), seconds)
         new = call(new_world, targets["new"], make(new_world), seconds)
     tier, kind = compare(old, new)
     if repeat and tier in ("strong", "subtle", "weak", "minor"):
-        kind = ("second call" + (" on the same instance" if instance_op or (firsts and firsts[0].keep is not None and firsts[0].keep[2] is not None) else "")
+        kind = ("second call" + (" on a new instance" if new_instance else " on the same instance" if instance_op or (firsts and firsts[0].keep is not None and firsts[0].keep[2] is not None) else "")
                 + ": " + str(kind) + (f" (the first result was changed with {operation_text((), op)})" if op else "")
                 + (f" (after {instance_text(instance_op)})" if instance_op else ""))
     probe = None
@@ -787,7 +885,7 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             control = replay(fresh("old"), targets["old"], make, probe["steps"], seconds)
             stable = control is not None and probe["old_after"] is not None and control == probe["old_after"]
         elif repeat:
-            control_first, again = run_twice(control_world, targets["old"], make, seconds, op, instance_op)
+            control_first, again = run_twice(control_world, targets["old"], make, seconds, op, instance_op, new_instance)
             stable = compare(old, again)[0] == "same"
             control_first.keep = again.keep = None
         else:
@@ -1173,10 +1271,34 @@ class Search:
             self.repeatable.append((hits, len(self.repeatable), call_input))
         return record
 
+    def access(self):
+        """How the target is called: "property", "setter", "deleter" or None (a plain call)."""
+        target = self.targets["old"]
+        if target.get("accessor"):
+            return target["accessor"]
+        if target.get("kind") == "method":
+            try:
+                cls = self.old.resolve(target["module"], target["class"])
+                if isinstance(inspect.getattr_static(cls, target["name"]), (property, functools.cached_property)):
+                    return "property"
+            except Exception:
+                pass
+        return None
+
+    def outcomes(self, record):
+        """The two outcomes for a report, with where their states differ when that is the difference."""
+        old, new = record["old"].summary(), record["new"].summary()
+        if str(record.get("class", "")).startswith(("mutation", "module state")):
+            found = state_difference(record["old"].state, record["new"].state)
+            if found is not None:
+                where, before, after = found
+                old["state"], new["state"] = f"{where} = {before}", f"{where} = {after}"
+        return old, new
+
     def describe(self, call_input, record):
         name = self.targets["old"]["qualname"]
-        return {"call": call_src(name, call_input, self.old), "class": record["class"],
-                "old": record["old"].summary(), "new": record["new"].summary()}
+        old, new = self.outcomes(record)
+        return {"call": call_src(name, call_input, self.old, self.access()), "class": record["class"], "old": old, "new": new}
 
     def explicit(self):
         for spec in self.job.get("explicit", []):
@@ -1261,7 +1383,7 @@ class Search:
             note = f"search stopped: {describe(error)}"
         return (found[-1] if found else None), note
 
-    def confirm(self, call_input, repeat=False):
+    def confirm(self, call_input, repeat=False, new_instance=False):
         """Re-run on fresh copies of both versions, three times."""
         real = self.job.get("real_packages", [])
         outcomes = []
@@ -1270,7 +1392,7 @@ class Search:
             new_world = World(self.job["new"], f"n{attempt}", real)
             control = World(self.job["old"], f"c{attempt}", real)
             old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout,
-                                         fresh=self.fresh, repeat=repeat)
+                                         fresh=self.fresh, repeat=repeat, new_instance=new_instance)
             outcomes.append(((tier, kind), (old.kind, repr(old.value), old.error), (new.kind, repr(new.value), new.error)))
         stable = all(o == outcomes[0] for o in outcomes) and outcomes[0][0][0] in ("strong", "subtle")
         return stable, outcomes[0][0]
@@ -1280,15 +1402,18 @@ class Search:
         in between: a cache or a mutable default argument that hands every caller the
         same object makes the second call differ."""
         chosen = sorted(self.repeatable, key=lambda item: (-item[0], item[1]))[:4]
+        variants = (False, True) if self.job.get("self") else (False,)
         for _, _, call_input in chosen:
-            old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
-            old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout, repeat=True)
-            self.counts["repeat_examples"] = self.counts.get("repeat_examples", 0) + 1
-            if tier == "strong":
-                record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
-                          "reached": sorted(set(old.reached + new.reached))[:5]}
-                if not record["reached"]:
-                    return call_input, record
+            for new_instance in variants:
+                old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
+                old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout,
+                                             repeat=True, new_instance=new_instance)
+                self.counts["repeat_examples"] = self.counts.get("repeat_examples", 0) + 1
+                if tier == "strong":
+                    record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
+                              "reached": sorted(set(old.reached + new.reached))[:5], "new_instance": new_instance}
+                    if not record["reached"]:
+                        return call_input, record
         return None
 
     def run(self):
@@ -1336,7 +1461,7 @@ class Search:
             candidate = search()
             if candidate is None:
                 continue
-            ok, _ = self.confirm(candidate[0], repeat=twice)
+            ok, _ = self.confirm(candidate[0], repeat=twice, new_instance=bool(candidate[1].get("new_instance")))
             if ok:
                 hit, phase, repeat, stable = candidate, name, twice, True
                 break
@@ -1350,16 +1475,18 @@ class Search:
         if hit is not None:
             call_input, record = hit
             name = self.targets["old"]["qualname"]
-            call_text = call_src(name, call_input, self.old)
+            call_text = call_src(name, call_input, self.old, self.access())
             if repeat:
-                call_text += "  # called twice in one process; see the class for what changed in between"
+                call_text = repeat_call_src(name, call_input, self.old, record["new"].between)
+            old_summary, new_summary = self.outcomes(record)
             result["counterexample"] = {
                 "call": call_text,
                 "class": record["class"],
                 "difference": record["tier"],
                 "repeat": repeat,
-                "old": record["old"].summary(),
-                "new": record["new"].summary(),
+                "new_instance": bool(record.get("new_instance")),
+                "old": old_summary,
+                "new": new_summary,
                 "stable": stable,
                 "phase": phase,
                 "reached_missing_code": record["reached"],

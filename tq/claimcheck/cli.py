@@ -34,10 +34,11 @@ def changed_python_files(repo, base, head):
 def fmt_outcome(outcome):
     if not outcome:
         return "?"
+    after = f"; afterwards {outcome['state']}" if outcome.get("state") else ""
     if outcome.get("kind") == "return":
-        return f"returns {outcome.get('value')}"
+        return f"returns {outcome.get('value')}{after}"
     if outcome.get("kind") == "raise":
-        return f"raises {outcome.get('error')}: {outcome.get('message', '')[:120]}"
+        return f"raises {outcome.get('error')}: {outcome.get('message', '')[:120]}{after}"
     return outcome.get("kind", "?")
 
 
@@ -58,7 +59,7 @@ def report(results, claim, out=sys.stdout):
     for r in results:
         name = f"{r.get('path')}::{r.get('qualname')}"
         if r.get("via"):
-            name += f"  (code unchanged; reads changed module-level name(s): {', '.join(r['via'][:4])})"
+            name += f"  (code unchanged; depends on changed name(s): {', '.join(r['via'][:4])})"
         status = r.get("status")
         if status == "counterexample":
             ce = r["counterexample"]
@@ -83,6 +84,9 @@ def report(results, claim, out=sys.stdout):
             print(f"  {r.get('reason')}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
+        elif status == "not_compared" and r.get("change") == "uncovered":
+            print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
+            print(f"  {r.get('reason')}", file=out)
 
 
 def code(text):
@@ -97,10 +101,11 @@ def code(text):
 def outcome_cell(outcome):
     if not outcome:
         return "?"
+    after = f"; afterwards {code(outcome['state'])}" if outcome.get("state") else ""
     if outcome.get("kind") == "return":
-        return code(outcome.get("value"))
+        return code(outcome.get("value")) + after
     if outcome.get("kind") == "raise":
-        return f"raises {code(outcome.get('error'))}"
+        return f"raises {code(outcome.get('error'))}" + after
     return outcome.get("kind", "?")
 
 
@@ -110,6 +115,7 @@ def markdown_report(results, claim, repro_link=None):
     differ = [r for r in checked if r["status"] == "counterexample"]
     same = [r for r in checked if r["status"] == "no_difference"]
     unknown = [r for r in checked if r["status"] == "unknown"]
+    unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") == "uncovered"]
     claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
     lines = []
     if differ:
@@ -128,8 +134,10 @@ def markdown_report(results, claim, repro_link=None):
         lines.append("")
         lines.append("Each row reproduced in fresh processes. " + (f"Repro scripts (standard library only; exit status 1 when the "
                      f"versions differ): {repro_link}" if repro_link else "Each has a standalone repro script (standard library only)."))
-    else:
+    elif same:
         lines.append(f"### Claim Check: no difference found for \"{claim_text}\"")
+    else:
+        lines.append(f"### Claim Check: nothing in this change could be checked for \"{claim_text}\"")
     if same:
         lines.append("")
         lines.append("No difference found (not a proof): " + ", ".join(

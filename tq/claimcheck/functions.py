@@ -5,17 +5,57 @@ import difflib
 from . import astutil
 
 
+ACCESSORS = ("setter", "deleter")
+
+
+def accessor(member):
+    """"setter" or "deleter" for a method decorated @name.setter / @name.deleter, else None."""
+    for decorator in member.decorator_list:
+        if isinstance(decorator, ast.Attribute) and decorator.attr in ACCESSORS and isinstance(decorator.value, ast.Name) \
+                and decorator.value.id == member.name:
+            return decorator.attr
+    return None
+
+
+def classes(tree):
+    """qualname -> ClassDef for module-level classes and the classes nested in them."""
+    out = {}
+
+    def visit(node, prefix):
+        out[prefix] = node
+        for member in node.body:
+            if isinstance(member, ast.ClassDef):
+                visit(member, f"{prefix}.{member.name}")
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            visit(node, node.name)
+    return out
+
+
 def definitions(tree):
-    """qualname -> node for module-level functions and methods of module-level classes."""
+    """qualname -> node for module-level functions and the methods of classes, nested classes
+    included.  A property's setter and deleter are "Class.name.setter" and "Class.name.deleter"
+    (the getter keeps "Class.name")."""
     out = {}
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             out[node.name] = node
-        elif isinstance(node, ast.ClassDef):
-            for member in node.body:
-                if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    out[f"{node.name}.{member.name}"] = member
+    for qualname, cls in classes(tree).items():
+        for member in cls.body:
+            if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                kind = accessor(member)
+                out[f"{qualname}.{member.name}" + (f".{kind}" if kind else "")] = member
     return out
+
+
+def owner_class(qualname, class_names):
+    """The class a method's qualname belongs to (the longest prefix that names a class), or None."""
+    parts = qualname.split(".")
+    for end in range(len(parts) - 1, 0, -1):
+        prefix = ".".join(parts[:end])
+        if prefix in class_names:
+            return prefix
+    return None
 
 
 def span(node):
@@ -140,6 +180,83 @@ def class_header(node):
     return [astutil.normalized_dump(p) for p in parts] + [k.arg for k in node.keywords]
 
 
+def class_bindings(node):
+    """name -> dumps of the class-body statements binding it (nested classes and annotated fields
+    included), and "<header>" -> the bases, keywords, decorators and statements that bind nothing."""
+    out = {}
+    header = [astutil.normalized_dump(p) for p in node.bases + [k.value for k in node.keywords] + node.decorator_list]
+    header += [k.arg or "**" for k in node.keywords]
+    for statement in node.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str):
+            continue
+        dump = astutil.normalized_dump(statement)
+        names = astutil.binds(statement)
+        if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            names = {statement.target.id}   # a dataclass field, with or without a default
+        for name in names:
+            out.setdefault(name, []).append(dump)
+        if not names:
+            header.append(dump)
+    out["<header>"] = header
+    return out
+
+
+def changed_class_attributes(old_tree, new_tree):
+    """class qualname -> names bound in its body whose statements changed ("<header>" when its
+    bases, keywords, decorators or other class-level statements changed)."""
+    old, new = classes(old_tree), classes(new_tree)
+    out = {}
+    for name in set(old) & set(new):
+        a, b = class_bindings(old[name]), class_bindings(new[name])
+        changed = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+        if changed:
+            out[name] = changed
+    return out
+
+
+def module_bases(tree, class_names):
+    """class qualname -> qualnames of the classes in this module it inherits from (by plain name)."""
+    nodes = classes(tree)
+    out = {}
+    for qualname, node in nodes.items():
+        bases = []
+        for base in node.bases:
+            if isinstance(base, ast.Name) and base.id in class_names:
+                bases.append(base.id)
+        out[qualname] = bases
+    return out
+
+
+def attribute_reads(node, owners):
+    """{attribute: {line, ...}} for owner.attribute in a definition, owner one of `owners`."""
+    out = {}
+    for child in ast.walk(node):
+        if isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name) and child.value.id in owners:
+            out.setdefault(child.attr, set()).add(child.lineno)
+    return out
+
+
+def class_via(name, node, owner, class_attrs, bases):
+    """(names, lines) a method's unchanged code depends on through its class: class attributes the
+    change altered that it reads through self, cls or the class, or every line when the class's
+    bases, decorators or field declarations changed."""
+    attrs = set(class_attrs.get(owner, ()))
+    for base in bases.get(owner, ()):
+        attrs |= class_attrs.get(base, set())
+    if not attrs:
+        return [], set()
+    if "<header>" in attrs:
+        first = node.body[0] if node.body else node
+        return [f"class {owner}"], set(range(first.lineno, (getattr(first, "end_lineno", None) or first.lineno) + 1))
+    args = node.args.posonlyargs + node.args.args
+    owners = {"self", "cls", owner.split(".")[-1]} | ({args[0].arg} if args else set())
+    reads = attribute_reads(node, owners)
+    hit = sorted(set(reads) & attrs)
+    return [f"{owner}.{a}" for a in hit], set().union(*(reads[a] for a in hit)) if hit else set()
+
+
 def changed_class_headers(old_tree, new_tree):
     old = {s.name: s for s in old_tree.body if isinstance(s, ast.ClassDef)}
     new = {s.name: s for s in new_tree.body if isinstance(s, ast.ClassDef)}
@@ -179,8 +296,15 @@ def changes(old_source, new_source):
                    if "." not in name and astutil.normalized_dump(old_defs[name]) != astutil.normalized_dump(new_defs[name])}
     # A class whose bases, decorators or class-level statements changed (class ConfigError(ValueError)
     # -> class ConfigError(Exception), @enum.unique added) changes what every reader of its name gets.
+    module_altered = set(altered)
     altered |= changed_class_headers(old_tree, new_tree)
+    # Class attributes a change altered (TAX = 0.2 -> 0.25, a list moved into the class body, a nested
+    # class): methods whose own code is unchanged but that read them through self, cls or the class.
+    class_attrs = changed_class_attributes(old_tree, new_tree)
+    old_classes = set(classes(old_tree))
+    bases = module_bases(old_tree, old_classes)
     affected = 0
+    skipped_affected = []
     for name in sorted(set(old_defs) & set(new_defs)):
         o, n = old_defs[name], new_defs[name]
         if astutil.normalized_dump(o) == astutil.normalized_dump(n):
@@ -190,11 +314,17 @@ def changes(old_source, new_source):
             for decorator in getattr(o, "decorator_list", []):
                 decorators |= set(global_reads(decorator))
             via += sorted((decorators & changed_top) - set(via))
-            if via and affected < MAX_AFFECTED:
+            owner = owner_class(name, old_classes)
+            cls_via, cls_lines = class_via(name, o, owner, class_attrs, bases) if owner else ([], set())
+            via += [v for v in cls_via if v not in via]
+            if via and affected >= MAX_AFFECTED:
+                skipped_affected.append(name)
+            elif via:
                 affected += 1
-                old_read = sorted(set().union(*(reads[v] for v in via)))
+                old_read = sorted(set().union(*(reads.get(v, set()) for v in via)) | cls_lines)
                 new_reads = global_reads(n)
-                new_read = sorted(set().union(*(new_reads.get(v, set()) for v in via)))
+                _, new_cls_lines = class_via(name, n, owner, class_attrs, bases) if owner else ([], set())
+                new_read = sorted(set().union(*(new_reads.get(v, set()) for v in via)) | new_cls_lines)
                 out.append({"qualname": name, "new_qualname": name, "status": "affected", "old": o, "new": n,
                             "changed_old": old_read, "changed_new": new_read, "via": via})
                 continue
@@ -228,4 +358,43 @@ def changes(old_source, new_source):
             added.remove(best)
     out += [{"qualname": name, "status": "removed"} for name in removed]
     out += [{"qualname": name, "status": "added"} for name in added]
+    out += uncovered(old_tree, new_tree, out, module_altered, skipped_affected)
+    return out
+
+
+def uncovered(old_tree, new_tree, rows, module_altered, skipped_affected):
+    """Changes no reported definition accounts for, so that a change is never passed over in silence:
+    a class whose class-level code changed but none of whose methods depends on what changed,
+    a module-level name no function in the file reads, more affected definitions than are checked."""
+    out = []
+    covered = {r["qualname"].split(".")[0] for r in rows if r.get("qualname") and r["status"] != "cosmetic"}
+    read = set()
+    for r in rows:
+        read |= set(r.get("via") or ())
+        for key in ("old", "new"):
+            if isinstance(r.get(key), ast.AST) and r["status"] in ("modified", "renamed", "affected"):
+                read |= set(global_reads(r[key]))
+    imported = set()
+    for tree in (old_tree, new_tree):
+        for statement in tree.body:
+            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+                imported |= astutil.binds(statement)
+    old_top = {s.name: s for s in old_tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    new_top = {s.name: s for s in new_tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    for name in sorted(set(old_top) & set(new_top)):
+        if name in covered or astutil.normalized_dump(old_top[name]) == astutil.normalized_dump(new_top[name]):
+            continue
+        if isinstance(old_top[name], ast.ClassDef):
+            out.append({"qualname": name, "status": "uncovered",
+                        "reason": "class-level code changed (attributes, decorators, bases or nested classes) and no method "
+                                  "in this file depends on what changed; not checked"})
+    for name in sorted(module_altered - read - imported):
+        if name in old_top or name in new_top:
+            continue
+        out.append({"qualname": name, "status": "uncovered",
+                    "reason": "module-level name changed and no function in this file reads it (other files may); not checked"})
+    if skipped_affected:
+        out.append({"qualname": ", ".join(skipped_affected[:5]) + (" ..." if len(skipped_affected) > 5 else ""),
+                    "status": "uncovered",
+                    "reason": f"{len(skipped_affected)} more definition(s) read changed names; only {MAX_AFFECTED} are checked"})
     return out

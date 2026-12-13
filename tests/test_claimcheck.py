@@ -1314,3 +1314,113 @@ def test_bisect_assumes_a_sorted_list():
     right = "import bisect\n\ndef rank(xs: list[int], x: int) -> int:\n    return bisect.bisect_right(xs, x)\n"
     result = check(left, right, "rank")
     assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+# -- changes outside a function's own code are checked, or reported as not checked --------
+
+def results_for(old, new, path="m.py"):
+    return engine.check_file(DictTree({path: textwrap.dedent(old)}), DictTree({path: textwrap.dedent(new)}), path, budget=BUDGET)
+
+
+def test_a_property_getter_with_a_setter_is_checked_and_so_is_the_setter():
+    old = '''
+    class Temperature:
+        def __init__(self, celsius: float):
+            self._c = celsius
+
+        @property
+        def fahrenheit(self) -> float:
+            return self._c * 9 / 5 + 32
+
+        @fahrenheit.setter
+        def fahrenheit(self, value: float) -> None:
+            self._c = (value - 32) * 5 / 9
+    '''
+    getter = old.replace("* 9 / 5 + 32", "* 9 / 5 - 32")
+    result = check(old, getter, "Temperature.fahrenheit")
+    assert result["status"] == "counterexample", result
+    setter = old.replace("(value - 32) * 5 / 9", "(value - 30) * 5 / 9")
+    result = check(old, setter, "Temperature.fahrenheit.setter")
+    assert result["status"] == "counterexample", result
+    ce = result["counterexample"]
+    assert ce["call"].startswith("obj = Temperature(") and "; obj.fahrenheit = " in ce["call"], ce
+    assert ce["old"]["state"].startswith("self._c = ") and ce["old"]["state"] != ce["new"]["state"], ce
+
+
+def test_a_changed_class_constant_reaches_the_methods_that_read_it():
+    old = '''
+    class Pricing:
+        TAX = 0.2
+
+        def __init__(self, base: float):
+            self.base = base
+
+        def gross(self) -> float:
+            return self.base * (1 + self.TAX)
+    '''
+    result = check(old, old.replace("TAX = 0.2", "TAX = 0.25"), "Pricing.gross")
+    assert result["change"] == "affected" and result["via"] == ["Pricing.TAX"], result
+    assert result["status"] == "counterexample", result
+
+
+def test_methods_of_nested_classes_are_checked():
+    old = '''
+    class Outer:
+        class Helper:
+            def __init__(self, n: int):
+                self.n = n
+
+            def double(self) -> int:
+                return self.n * 2
+
+        def run(self, n: int) -> int:
+            return self.Helper(n).double()
+    '''
+    new = old.replace("self.n * 2", "self.n + 2")
+    by_name = {r["qualname"]: r for r in results_for(old, new)}
+    assert by_name["Outer.Helper.double"]["status"] == "counterexample", by_name
+    assert by_name["Outer.run"]["status"] == "counterexample" and by_name["Outer.run"]["change"] == "affected", by_name
+
+
+def test_a_list_moved_to_the_class_is_shared_between_instances():
+    old = '''
+    class Cart:
+        def __init__(self, owner: str):
+            self.owner = owner
+            self.items = []
+
+        def add(self, item: str) -> int:
+            self.items.append(item)
+            return len(self.items)
+    '''
+    new = '''
+    class Cart:
+        items = []
+
+        def __init__(self, owner: str):
+            self.owner = owner
+
+        def add(self, item: str) -> int:
+            self.items.append(item)
+            return len(self.items)
+    '''
+    result = check(old, new, "Cart.add")
+    assert result["status"] == "counterexample", result
+    assert "new instance" in result["counterexample"]["class"], result
+    assert result["repro"]["reproduced"], result
+
+
+def test_changes_no_checked_function_depends_on_are_reported_not_checked():
+    old = "RATE = 0.07\nLIMIT = 3\n\nclass Box:\n    SIZE = 1\n\n    def name(self) -> str:\n        return 'box'\n\ndef cap(n: int) -> int:\n    return min(n, LIMIT)\n"
+    new = old.replace("RATE = 0.07", "RATE = 0.08").replace("SIZE = 1", "SIZE = 2")
+    rows = results_for(old, new)
+    uncovered = {r["qualname"]: r for r in rows if r.get("change") == "uncovered"}
+    assert set(uncovered) == {"RATE", "Box"}, rows
+    assert all(r["status"] == "not_compared" for r in uncovered.values())
+    from tq.claimcheck import cli
+    text = cli.markdown_report(rows, "refactor: tidy constants")
+    assert "nothing in this change could be checked" in text and "`RATE`" in text and "`Box`" in text, text
+    # An import a changed function now uses is not reported as an unchecked change.
+    old = "def total(xs: list[int]) -> int:\n    t = 0\n    for x in xs:\n        t += x\n    return t\n"
+    new = "import functools\nimport operator\n\ndef total(xs: list[int]) -> int:\n    return functools.reduce(operator.add, xs, 0)\n"
+    assert not [r for r in results_for(old, new) if r.get("change") == "uncovered"]

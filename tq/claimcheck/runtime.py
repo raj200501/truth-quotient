@@ -1340,7 +1340,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
-                 "raised_by", "output", "exit_code")
+                 "raised_by", "output", "exit_code", "between")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -1358,6 +1358,7 @@ class Outcome:
         self.raised_by = None          # "raise statement" when the code under test raised it explicitly
         self.output = ("", "")          # what the call printed: (stdout, stderr)
         self.exit_code = None          # for SystemExit: repr of its code
+        self.between = None            # for a second call: (change to the first result, change to the instance)
 
     def summary(self):
         out = {"kind": self.kind}
@@ -1512,7 +1513,14 @@ def _prepare(world, target, call_input, reuse=None):
                 except (Exception, CallTimeout) as error:
                     raise _Invalid(describe(error))
                 ctor = world.constructed
-            if isinstance(member, property):
+            if isinstance(member, property) and target.get("accessor") in ("setter", "deleter"):
+                accessor = member.fset if target["accessor"] == "setter" else member.fdel
+                if accessor is None:   # what `obj.name = value` raises when the property has no setter
+                    def function(*args, _name=target["name"], _kind=target["accessor"], **kwargs):
+                        raise AttributeError(f"property {_name!r} has no {_kind}")
+                else:
+                    function = functools.partial(accessor, instance)
+            elif isinstance(member, property):
                 function = (lambda: getattr(instance, target["name"]))
             else:
                 function = getattr(instance, target["name"])
