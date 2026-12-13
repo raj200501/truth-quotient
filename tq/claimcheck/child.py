@@ -4,6 +4,8 @@ Reads one job (JSON) on stdin and writes one result (JSON) on the stdout it was
 given; the code under test sees stdout and stderr pointed at /dev/null.
 """
 import ast
+import collections
+import copy
 import decimal
 import json
 import math
@@ -14,7 +16,10 @@ import types
 import unicodedata
 
 from . import runtime
-from .runtime import Construct, EnumPick, OMIT, Outcome, World, call, close, describe, loose, same_items, unordered
+from .runtime import (ALL_PRIVATE, PROBE, Construct, EnumPick, OMIT, OneShot, Outcome, World, call, canon, canon_call, close, deref,
+                      describe, missing_change, object_state, path_text, private_names, py_equal, same_items, short, strip_private,
+                      type_change, type_name, unordered, widen)
+from .stubs import StubTouched
 from .stubs import TOUCHED
 
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
@@ -46,6 +51,8 @@ def audit(event, args):
 def to_src(value, world=None):
     if value is OMIT:
         return None
+    if isinstance(value, OneShot):
+        return "iter([" + ", ".join(to_src(v, world) for v in value.items) + "])"
     if isinstance(value, Construct):
         parts = [to_src(a, world) for a in value.args] + [f"{k}={to_src(v, world)}" for k, v in value.kwargs.items() if v is not OMIT]
         return f"{value.qualname}({', '.join(parts)})"
@@ -72,6 +79,13 @@ def to_src(value, world=None):
         return "frozenset({" + ", ".join(sorted(to_src(v, world) for v in value)) + "})" if value else "frozenset()"
     if isinstance(value, set):
         return "{" + ", ".join(sorted(to_src(v, world) for v in value)) + "}" if value else "set()"
+    if isinstance(value, collections.defaultdict):
+        factory = getattr(value.default_factory, "__name__", "None")
+        return f"collections.defaultdict({factory}, " + "{" + ", ".join(f"{to_src(k, world)}: {to_src(v, world)}" for k, v in value.items()) + "})"
+    if isinstance(value, (collections.Counter, collections.OrderedDict)):
+        return f"collections.{type(value).__name__}(" + "{" + ", ".join(f"{to_src(k, world)}: {to_src(v, world)}" for k, v in value.items()) + "})"
+    if isinstance(value, collections.deque):
+        return "collections.deque([" + ", ".join(to_src(v, world) for v in value) + "]" + (f", {value.maxlen}" if value.maxlen is not None else "") + ")"
     if isinstance(value, dict):
         return "{" + ", ".join(f"{to_src(k, world)}: {to_src(v, world)}" for k, v in value.items()) + "}"
     if isinstance(value, types.SimpleNamespace):
@@ -101,65 +115,692 @@ def call_src(name, call_input, world=None):
 EXCLUDED = ("unavailable", "invalid", "timeout")
 
 
+def ref_sites(form, path, out):
+    """(where, what it is the same object as) for each shared object in a form."""
+    if not isinstance(form, tuple) or not form or not isinstance(form[0], str):
+        return out
+    head = form[0]
+    if head == "ref" and len(form) == 3:
+        if form[2] != ("cycle",):
+            out.append((path, form[1]))
+        return out
+    if head in ("list", "tuple") and len(form) == 2:
+        for i, x in enumerate(form[1]):
+            ref_sites(x, path + (("i", i),), out)
+    elif head == "seq" and len(form) == 5:
+        for i, x in enumerate(form[3]):
+            ref_sites(x, path + (("i", i),), out)
+    elif head == "dict" and len(form) == 2:
+        for k, v in form[1]:
+            ref_sites(v, path + (("k", k),), out)
+    elif head == "mapping" and len(form) == 4:
+        for k, v in form[2]:
+            ref_sites(v, path + (("k", k),), out)
+    elif head == "object" and len(form) == 3:
+        for k, v in form[2]:
+            ref_sites(v, path + (("a", k),), out)
+    return out
+
+
+def sites(part, form):
+    if part in ("mutation", "module state") and isinstance(form, tuple) and form[:1] == ("dict",):
+        out = []
+        for key, value in form[1]:
+            ref_sites(value, (key[1],), out)
+        return out
+    return ref_sites(form, ("result",), [])
+
+
+def sharing(part, a, b):
+    old, new = sites(part, a), sites(part, b)
+    extra_new = [x for x in new if x not in old]
+    extra_old = [x for x in old if x not in new]
+    if extra_new:
+        where, target = extra_new[0]
+        return f"in the new version {path_text(where)} is the same object as {path_text(target)} (== holds)"
+    if extra_old:
+        where, target = extra_old[0]
+        return f"in the old version {path_text(where)} is the same object as {path_text(target)}; the new version copies (== holds)"
+    return "only which objects are shared differs (== holds)"
+
+
+def _pairwise(a, b, special):
+    """Walk two forms side by side; `special(a, b)` returns a replacement pair or None."""
+    if not (isinstance(a, tuple) and isinstance(b, tuple) and a and b):
+        return a, b
+    replaced = special(a, b)
+    if replaced is not None:
+        return replaced
+    if len(a) != len(b) or a[0] != b[0]:
+        return a, b
+    pairs = [_pairwise(x, y, special) if isinstance(x, tuple) and isinstance(y, tuple) else (x, y) for x, y in zip(a, b)]
+    return tuple(p[0] for p in pairs), tuple(p[1] for p in pairs)
+
+
+def _relax(a, b):
+    if a[0] == b[0] == "callable" and len(a) == len(b) == 4 and "class" not in (a[2], b[2]):
+        pa, pb = _pairwise(a[3], b[3], _relax)
+        return ("callable", "", "", pa), ("callable", "", "", pb)
+    if a[0] == b[0] == "cm" and len(a) == len(b) == 5 and a[1] != b[1]:
+        pa, pb = _pairwise((a[2], a[3]), (b[2], b[3]), _relax)
+        return ("cm", "", pa[0], pa[1], ()), ("cm", "", pb[0], pb[1], ())
+    return None
+
+
+def relax(a, b):
+    """The two forms without what a caller of a returned function or context manager cannot
+    see: the function's name and kind (a lambda turned into a def, a function into
+    operator.itemgetter, a moved function); for context managers of different classes,
+    everything but what a with-statement does with them."""
+    return _pairwise(a, b, _relax)
+
+
+def _align(a, b):
+    if a[0] == b[0] == "callable" and len(a) == len(b) == 4 and isinstance(a[3], tuple) and isinstance(b[3], tuple) \
+            and len(a[3]) == len(b[3]) and a[3] and all(isinstance(x, tuple) and x for x in a[3] + b[3]):
+        pa, pb = [], []
+        for x, y in zip(a[3], b[3]):
+            if x[0] in ("raise", "unavailable") or y[0] == "unavailable":
+                pa.append(("skip",))
+                pb.append(("skip",))
+            else:
+                x, y = _pairwise(x, y, _align)
+                pa.append(x)
+                pb.append(y)
+        return a[:3] + (tuple(pa),), b[:3] + (tuple(pb),)
+    return None
+
+
+def align_probes(a, b):
+    """Probe calls on which the old function raised (inputs it did not accept) set aside in both."""
+    return _pairwise(a, b, _align)
+
+
+def _erase_class(a, b):
+    if a[0] == b[0] == "object" and len(a) == len(b) == 3 and a[1] != b[1]:
+        pa, pb = _pairwise(a[2], b[2], _erase_class)
+        return ("object", "", pa), ("object", "", pb)
+    return None
+
+
 def grade(part, a, b):
-    """How much a difference in one part (the value, or the arguments' state) matters."""
+    """How much a difference in one part (the value, or the arguments' state) matters.
+
+    minor:  floating-point rounding; private attributes that one version adds (a
+            cache); a subtype that keeps the base type's behaviour (tuple -> NamedTuple).
+    subtle: Python's == still holds but something else a caller can see differs:
+            which objects are shared, the order of dict items, the type (int -> float,
+            set -> frozenset), the sign of a zero, or an existing private attribute.
+            Reported, with a caveat, when nothing stronger is found.
+    strong: anything else, including mappings whose missing keys now behave
+            differently (Counter -> dict) and lists in another order.
+    """
     if close(a, b):
         return "minor", f"{part}: floating-point rounding"
-    if unordered(a) == unordered(b):
-        return "minor", f"{part}: dict order only"
-    if loose(a, mappings=False) == loose(b, mappings=False):
-        return "minor", f"{part}: private attributes only"
-    if loose(a) == loose(b):
-        return "minor", f"{part}: mapping type only (== holds)"
-    if same_items(a, b):
+    ra, rb = relax(a, b)
+    if (ra, rb) != (a, b) and close(ra, rb):
+        return "minor", f"{part}: a returned function or context manager differs only in name or class (it behaves the same when called or used)"
+    pa, pb = align_probes(ra, rb)
+    if (pa, pb) != (ra, rb) and close(pa, pb):
+        return "minor", f"{part}: a returned function accepts inputs the old one rejected, or raises another error on them"
+    a, b = pa, pb
+    a1, b1 = deref(a), deref(b)
+    if close(a1, b1):
+        return "subtle", f"{part}: {sharing(part, a, b)}"
+    a2, b2 = unordered(a1), unordered(b1)
+    if close(a2, b2):
+        return "subtle", f"{part}: only the order of dict items differs (== holds)"
+    hidden = private_names(a2) ^ private_names(b2)
+    a3, b3 = strip_private(a2, hidden), strip_private(b2, hidden)
+    if hidden and close(a3, b3):
+        return "minor", f"{part}: private attributes added or removed ({', '.join(sorted(hidden)[:3])})"
+    a4, b4 = strip_private(a3, ALL_PRIVATE), strip_private(b3, ALL_PRIVATE)
+    if close(a4, b4):
+        names = sorted(private_names(a3) | private_names(b3))[:3]
+        return "subtle", f"{part}: only private attributes differ ({', '.join(names)})"
+    if close(a4, widen(b4)) or close(unordered(a4), unordered(widen(b4))):
+        change = type_change(a4, b4)
+        return "minor", f"{part}: a compatible subtype" + (f" ({change[0]} -> {change[1]})" if change else "")
+    if py_equal(a4, b4):
+        change = type_change(a4, b4)
+        if change and "-0.0" in change:
+            return "subtle", f"{part}: only the sign of a zero differs ({change[0]} -> {change[1]}) (== holds)"
+        return "subtle", f"{part}: only the type differs" + (f" ({change[0]} -> {change[1]})" if change else "") + " (== holds)"
+    if py_equal(a4, b4, missing=False):
+        change = missing_change(a4, b4)
+        text = f"{part}: missing keys behave differently" + (f" ({change[0]} -> {change[1]})" if change else "")
+        if change and change[0] in ("dict", "OrderedDict") and change[1] == "Counter":
+            # Looking up an absent key raised KeyError and now gives 0 without changing the
+            # mapping: the new version answers what the old refused (like "old raised, new returns").
+            return "subtle", text + " (== holds)"
+        return "strong", text
+    ea, eb = _pairwise(a4, b4, _erase_class)
+    if (ea, eb) != (a4, b4) and (close(ea, eb) or py_equal(ea, eb)):
+        change = type_change(a4, b4)
+        return "subtle", f"{part}: an instance of another class with the same attributes" + (f" ({change[0]} -> {change[1]})" if change else "")
+    if same_items(a1, b1):
         return "strong", f"{part}: same items, different order"
     return "strong", part
 
 
+def raised_while_reading(form):
+    """The exception type an iterator result raised while it was read, or None."""
+    if isinstance(form, tuple) and len(form) == 2 and form[0] == "iterator" and form[1] and isinstance(form[1][-1], tuple) \
+            and form[1][-1][:1] == ("raised",):
+        return form[1][-1][1]
+    return None
+
+
 def compare(old, new):
-    """(tier, class).  Tiers: same, strong, weak, minor, excluded."""
+    """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded."""
     if old.kind in EXCLUDED or new.kind in EXCLUDED:
         return "excluded", f"{old.kind}/{new.kind}"
     if old.blocked or new.blocked:
         return "excluded", "sandbox"
     if old.kind == "return" and new.kind == "return":
-        if old.value == new.value and old.state == new.state:
-            return "same", None
         grades = []
         if old.value != new.value:
             grades.append(grade("value", old.value, new.value))
-        if old.state != new.state:
-            grades.append(grade("mutation", old.state, new.state))
-        strong = [g for g in grades if g[0] == "strong"]
-        return strong[0] if strong else grades[0]
+        state_old, state_new = module_effects(old.state, new.state)
+        if state_old != state_new:
+            grades.append(grade(state_part(state_old, state_new), state_old, state_new))
+        printed = output_grade(old, new)
+        if printed:
+            grades.append(printed)
+        if not grades:
+            return "same", None
+        for level in ("strong", "subtle", "minor"):
+            for g in grades:
+                if g[0] == level:
+                    return g
     if old.kind == "return" and new.kind == "raise":
+        if raised_while_reading(old.value) == new.error:
+            return "strong", "new raises at the call (the old version raised only while its result was read)"
         return "strong", "new raises"
     if old.kind == "raise" and new.kind == "return":
+        if raised_while_reading(new.value) == old.error:
+            return "strong", "the error is deferred: the old version raised at the call, the new one only while its result is read"
+        if deliberate(old):
+            return "strong", f"new accepts an input the old version rejected with {short(old.error)}"
         return "weak", "old raised, new returns"
     if old.error == new.error:
+        if old.exit_code != new.exit_code:
+            return "strong", f"exit status differs: sys.exit({old.exit_code}) -> sys.exit({new.exit_code})"
+        lost = [c for c in (old.mro or ())[1:] if c.startswith("builtins.") and c not in (new.mro or ())]
+        if lost and deliberate(old):
+            return "strong", (f"{short(old.error)} is no longer a {short(lost[0])} "
+                              f"(except {short(lost[0])} no longer catches it)")
+        printed = output_grade(old, new)
+        if printed:
+            return printed
         return "same", None
+    if old.error in (new.mro or ()):
+        return "minor", f"new raises a subclass of the old exception ({short(old.error)} -> {short(new.error)})"
+    if deliberate(old):
+        return "strong", (f"different exception: {short(old.error)} -> {short(new.error)} "
+                          f"(except {short(old.error)} no longer catches it)")
     return "weak", "different exception"
 
 
-def judge(old_world, new_world, control_world, targets, inputs, seconds):
-    """Run both versions on one input and grade the difference.
+def _module_rows(state):
+    if not (isinstance(state, tuple) and state[:1] == ("dict",)):
+        return None
+    for key, form in state[1]:
+        if key == ("str", "module") and isinstance(form, tuple) and form[:1] == ("module-data",):
+            return {row[0]: row for row in form[1]}
+    return None
 
-    A strong difference counts only if the old version, run again in a fresh
-    copy of itself (the control), repeats its first result.  All three runs'
-    objects stay alive until the verdict, so no run reuses another's memory
-    addresses: a result that depends on id() or on memory layout differs between
-    the two old runs and is set aside as nondeterministic.  `inputs` is a call
-    input (built afresh for each run) or a function from a world to a call input.
-    """
-    make = inputs if callable(inputs) else (lambda world: inputs)
+
+def _changed(row):
+    name, before, after = row
+    return before is None or after == ("deleted",) or deref(after) != deref(before)
+
+
+def module_effects(a, b):
+    """The two states with the module's data reduced to what the calls changed: a name either
+    version's call changed (or added, or deleted), as it is afterwards.  Data the two versions
+    simply define differently (a constant one of them dropped) is not something a call did."""
+    rows_a, rows_b = _module_rows(a), _module_rows(b)
+    if rows_a is None or rows_b is None:
+        return a, b
+    names = {n for n, row in rows_a.items() if _changed(row)} | {n for n, row in rows_b.items() if _changed(row)}
+
+    def reduce(state, rows):
+        kept = tuple((n, rows[n][2]) for n in sorted(names) if n in rows)
+        return ("dict", tuple((key, ("object", "<module>", kept)) if key == ("str", "module") else (key, form) for key, form in state[1]))
+    return reduce(a, rows_a), reduce(b, rows_b)
+
+
+def state_part(a, b):
+    """'module state' when only the module's data differs after the call, else 'mutation'."""
+    try:
+        da, db = dict(a[1]), dict(b[1])
+    except (TypeError, ValueError, IndexError):
+        return "mutation"
+    keys = [k for k in set(da) | set(db) if da.get(k) != db.get(k)]
+    return "module state" if keys and all(k == ("str", "module") for k in keys) else "mutation"
+
+
+def output_grade(old, new):
+    """What the call printed: a different stdout is strong; a different stderr (warnings, log
+    messages) is subtle."""
+    (out_old, err_old), (out_new, err_new) = old.output or ("", ""), new.output or ("", "")
+    if out_old != out_new:
+        return "strong", "printed output differs"
+    if err_old != err_new:
+        return "subtle", "error output differs (warnings or log messages on stderr)"
+    return None
+
+
+CAUGHT = ("builtins.ValueError", "builtins.OSError")
+
+
+def deliberate(outcome):
+    """An exception that is part of what the old version promised: one the code under test raises
+    with a raise statement, a ValueError (how int(), float() and parsers reject a bad value), an OS
+    error, or an exception class a library or the code defines.  A ZeroDivisionError, IndexError,
+    KeyError, TypeError or AttributeError coming out of an operation is usually a crash on an input
+    the code did not expect, and a new version that handles that input is not contradicting a claim."""
+    if outcome.raised_by == "raise statement":
+        return True
+    mro = outcome.mro or (outcome.error,)
+    return any(name in CAUGHT for name in mro) or not str(outcome.error).startswith("builtins.")
+
+
+# -- consequence probes ----------------------------------------------------------------
+
+MISSING = object()
+PROBE_RUNS = [0]     # consequence probes run in this process (the search caps them; see Search.MAX_PROBES)
+
+
+def operation(value, root=False):
+    """A change a caller could make to a result of this type (or, at the top, hash it)."""
+    if isinstance(value, list):
+        return "append"
+    if isinstance(value, dict):
+        return "setitem"
+    if isinstance(value, set):
+        return "add"
+    if isinstance(value, bytearray):
+        return "append-byte"
+    if root and isinstance(value, (frozenset, tuple)):
+        return "hash"
+    return None
+
+
+def operation_text(path, op):
+    where = path_text(("result",) + tuple(path))
+    return {"append": f"{where}.append(<probe>)", "setitem": f"{where}[<probe>] = <probe>", "add": f"{where}.add(<probe>)",
+            "append-byte": f"{where}.append(0)", "hash": f"hash({where})"}.get(op, f"{op} {where}")
+
+
+def probe_targets(value, limit=12):
+    """(path, operation) for the objects in a result a caller could change, outermost first."""
+    out, queue, seen = [], [((), value, 0)], set()
+    while queue and len(out) < limit:
+        path, obj, depth = queue.pop(0)
+        if id(obj) in seen:
+            continue
+        seen.add(id(obj))
+        op = operation(obj, root=not path)
+        if op:
+            out.append((path, op))
+        if depth >= 3:
+            continue
+        if isinstance(obj, (list, tuple)):
+            queue.extend((path + (("i", i),), x, depth + 1) for i, x in enumerate(list(obj)[:20]))
+        elif isinstance(obj, dict):
+            for k, v in list(obj.items())[:20]:
+                try:
+                    queue.append((path + (("k", canon(k)),), v, depth + 1))
+                except Exception:
+                    pass
+    return out
+
+
+def resolve(value, path):
+    for step in path:
+        try:
+            if step[0] == "i":
+                value = value[step[1]]
+            elif step[0] == "k":
+                value = next(v for k, v in value.items() if canon(k) == step[1])
+            else:
+                return MISSING
+        except Exception:
+            return MISSING
+    return value
+
+
+def apply_operation(world, value, op, seconds):
+    """Apply a probe operation in one version; the exception type it raised, or None."""
+    def run():
+        with runtime.timeout(seconds):
+            if op == "append":
+                value.append(PROBE)
+            elif op == "setitem":
+                value[PROBE] = PROBE
+            elif op == "add":
+                value.add(PROBE)
+            elif op == "append-byte":
+                value.append(0)
+            elif op == "hash":
+                hash(value)
+    try:
+        world.enter(run)
+        return None
+    except (StubTouched, runtime.CallTimeout):
+        return "unavailable"
+    except Exception as error:
+        return type_name(error)
+
+
+def instance_operation(instance):
+    """A change a caller could make to an instance between two method calls: append a copy of
+    an item to a list attribute, add one to a number, extend a string (public attributes only)."""
+    try:
+        state = dict(vars(instance))
+    except TypeError:
+        return None
+    for name in sorted(state):
+        value = state[name]
+        if name.startswith("_") or isinstance(value, bool) or hasattr(type(instance), name):
+            continue   # private, a flag, or shadowing something the class defines (a cached property)
+        if isinstance(value, list) and value:
+            return ("append a copy of an item to", name)
+        if isinstance(value, (int, float)):
+            return ("add 1 to", name)
+        if isinstance(value, str):
+            return ("extend", name)
+    return None
+
+
+def apply_instance_operation(world, instance, op, seconds):
+    kind, name = op
+
+    def run():
+        with runtime.timeout(seconds):
+            value = getattr(instance, name)
+            if kind.startswith("append"):
+                value.append(copy.copy(value[0]))
+            elif kind == "add 1 to":
+                setattr(instance, name, value + 1)
+            else:
+                setattr(instance, name, value + "x")
+    try:
+        world.enter(run)
+        return None
+    except (StubTouched, runtime.CallTimeout):
+        return "unavailable"
+    except Exception as error:
+        return type_name(error)
+
+
+def instance_text(op):
+    return f"{op[0]} self.{op[1]}"
+
+
+def after(world, outcome, seconds):
+    """(value, state) forms of a call's objects again, after a probe changed them."""
+    args, kwargs, instance, result = outcome.keep[:4]
+
+    def run():
+        with runtime.timeout(seconds):
+            return canon_call(result, args, kwargs, instance)
+    try:
+        return world.enter(run)
+    except (StubTouched, runtime.CallTimeout):
+        return None
+    except Exception:
+        return None
+
+
+def probes(form):
+    if form == ("probe",):
+        return 1
+    if isinstance(form, tuple):
+        return sum(probes(x) for x in form if isinstance(x, tuple))
+    return 0
+
+
+def consequence(fresh, targets, make, seconds):
+    """For a difference == cannot see (shared objects, a read-only type), change the
+    result the way a caller could (append to a list, set a key, add to a set, hash
+    it) in fresh copies of both versions, and see whether the versions then differ.
+    Only a difference the new version introduces counts: if the old version shared
+    an object that the new one copies, or refused a change the new one allows, the
+    new version is the more forgiving one and the difference stays subtle."""
+    PROBE_RUNS[0] += 1
+    old_world, new_world = fresh("old"), fresh("new")
     old = call(old_world, targets["old"], make(old_world), seconds)
     new = call(new_world, targets["new"], make(new_world), seconds)
+    try:
+        if old.kind != "return" or new.kind != "return" or old.keep is None or new.keep is None:
+            return None
+        steps = []
+        for path, op in probe_targets(old.keep[3]):
+            target_old, target_new = resolve(old.keep[3], path), resolve(new.keep[3], path)
+            if target_old is MISSING or target_new is MISSING:
+                continue
+            steps.append((path, op))
+            error_old = apply_operation(old_world, target_old, op, seconds)
+            error_new = apply_operation(new_world, target_new, op, seconds)
+            text = operation_text(path, op)
+            if "unavailable" in (error_old, error_new):
+                return None
+            if error_old != error_new:
+                if error_new and not error_old:
+                    found = after(old_world, old, seconds)
+                    return {"class": f"value: {text} raises {short(error_new)} in the new version", "steps": steps,
+                            "old_after": found, "old_after_text": "no error", "new_after_text": f"raises {short(error_new)}"}
+                return None
+            if op == "hash":
+                continue
+            forms_old, forms_new = after(old_world, old, seconds), after(new_world, new, seconds)
+            if forms_old is None or forms_new is None:
+                return None
+            (value_old, state_old), (value_new, state_new) = forms_old, forms_new
+            if py_equal(value_old, value_new) and py_equal(state_old, state_new):
+                continue
+            if probes(value_new) + probes(state_new) <= probes(value_old) + probes(state_old):
+                return None
+            part = "value" if not py_equal(value_old, value_new) else "mutation"
+            changed = "the result" if part == "value" else "an argument or the instance"
+            return {"class": f"{part}: after {text}, {changed} differs (the new version shares an object the old one did not)",
+                    "steps": steps, "old_after": forms_old,
+                    "old_after_text": runtime.shorten(value_old if part == "value" else state_old, 300),
+                    "new_after_text": runtime.shorten(value_new if part == "value" else state_new, 300)}
+        return None
+    finally:
+        old.keep = new.keep = None
+
+
+def replay(world, target, make, steps, seconds):
+    """The old version again, with the same probe steps: its forms afterwards (for the control)."""
+    outcome = call(world, target, make(world), seconds)
+    try:
+        if outcome.kind != "return" or outcome.keep is None:
+            return None
+        for path, op in steps:
+            value = resolve(outcome.keep[3], path)
+            if value is MISSING:
+                return None
+            if apply_operation(world, value, op, seconds) is not None and op != "hash":
+                return None
+        return after(world, outcome, seconds)
+    finally:
+        outcome.keep = None
+
+
+def run_twice(world, target, make, seconds, op, instance_op=None):
+    """Call, change the first result with `op` (when given), call again; both outcomes.  A method
+    is called again on the same instance, changed in between with `instance_op` (when given)."""
+    first = call(world, target, make(world), seconds)
+    reuse = None
+    if first.kind == "return" and first.keep is not None:
+        if op:
+            apply_operation(world, first.keep[3], op, seconds)
+        if first.keep[2] is not None:
+            reuse = (first.keep[2], first.keep[4])
+            if instance_op:
+                apply_instance_operation(world, first.keep[2], instance_op, seconds)
+    second = call(world, target, make(world), seconds, reuse=reuse)
+    return first, second
+
+
+# -- rounding: a difference no larger than the old version's own sensitivity to its inputs --
+
+def float_pairs(a, b, out=None):
+    """(old, new) for the float leaves where two forms differ, or None if they differ anywhere else."""
+    out = [] if out is None else out
+    if a == b:
+        return out
+    if not (isinstance(a, tuple) and isinstance(b, tuple) and a and b):
+        return None
+    if len(a) == len(b) == 2 and a[0] == b[0] == "float":
+        out.append((runtime._number(a), runtime._number(b)))
+        return out
+    if len(a) != len(b) or (isinstance(a[0], str) and a[0] != b[0]):
+        return None
+    for x, y in zip(a, b):
+        if isinstance(x, tuple) and isinstance(y, tuple):
+            if float_pairs(x, y, out) is None:
+                return None
+        elif x != y:
+            return None
+    return out
+
+
+def float_distance(pairs):
+    worst = 0.0
+    for x, y in pairs:
+        if x != x or y != y or math.isinf(x) or math.isinf(y):
+            if not (x == y or (x != x and y != y)):
+                return math.inf
+            continue
+        worst = max(worst, abs(x - y) / max(1.0, abs(x), abs(y)))
+    return worst
+
+
+def nudge(value, direction, steps=4):
+    """The input with every finite non-zero float moved `steps` floating-point steps toward `direction`."""
+    if isinstance(value, float) and math.isfinite(value) and value != 0.0:
+        for _ in range(steps):
+            value = math.nextafter(value, direction)
+        return value
+    if type(value) is list:
+        return [nudge(v, direction, steps) for v in value]
+    if type(value) is tuple:
+        return tuple(nudge(v, direction, steps) for v in value)
+    if type(value) is dict:
+        return {k: nudge(v, direction, steps) for k, v in value.items()}
+    if isinstance(value, OneShot):
+        return OneShot([nudge(v, direction, steps) for v in value.items])
+    if isinstance(value, Construct):
+        return Construct(value.module, value.qualname, tuple(nudge(a, direction, steps) for a in value.args),
+                         {k: nudge(v, direction, steps) for k, v in value.kwargs.items()})
+    return value
+
+
+def within_rounding(world, target, inputs, old, new, seconds):
+    """Whether a difference in floats only is no larger than what the old version itself does when
+    every float input moves a few steps up, and also a few steps down: then it is rounding
+    amplified by an ill-conditioned computation (sin of a huge angle), not a change of behaviour.
+    A threshold the input sits on moves the old result in one direction only, so it still counts."""
+    if not isinstance(inputs, dict):
+        return False
+    pairs = float_pairs(("pair", old.value, old.state), ("pair", new.value, new.state))
+    if not pairs:
+        return False
+    moved = nudge(inputs, math.inf)
+    if moved == inputs:
+        return False
+    d_new = float_distance(pairs)
+    if not math.isfinite(d_new):
+        return False
+    spreads = []
+    for direction in (math.inf, -math.inf):
+        again = call(world, target, nudge(inputs, direction), seconds)
+        try:
+            if again.kind != "return":
+                return False
+            shifted = float_pairs(("pair", old.value, old.state), ("pair", again.value, again.state))
+            if shifted is None:
+                return False
+            spreads.append(float_distance(shifted))
+        finally:
+            again.keep = None
+    return min(spreads) > 0 and d_new <= 4 * min(spreads)
+
+
+def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False):
+    """Run both versions on one input and grade the difference.
+
+    A strong or subtle difference counts only if the old version, run again in a
+    fresh copy of itself (the control), repeats its first result.  All runs' objects
+    stay alive until the verdict, so no run reuses another's memory addresses: a
+    result that depends on id() or on memory layout differs between the two old runs
+    and is set aside as nondeterministic.  `inputs` is a call input (built afresh for
+    each run) or a function from a world to a call input.
+
+    fresh(version) makes a new copy of a version; when given, a subtle difference in
+    object sharing or type is followed up by a consequence probe (see consequence).
+    repeat=True calls each version twice in the same copy, changing the first result
+    in between: a cache or a mutable default that hands one object to every caller
+    shows up in the second call.
+    """
+    make = inputs if callable(inputs) else (lambda world: inputs)
+    firsts = []
+    op = instance_op = None
+    if repeat:
+        old_first = call(old_world, targets["old"], make(old_world), seconds)
+        firsts.append(old_first)
+        reuse = None
+        if old_first.kind == "return" and old_first.keep is not None:
+            op = operation(old_first.keep[3])
+            if op:
+                apply_operation(old_world, old_first.keep[3], op, seconds)
+            if old_first.keep[2] is not None:
+                reuse = (old_first.keep[2], old_first.keep[4])
+                instance_op = instance_operation(old_first.keep[2])
+                if instance_op and apply_instance_operation(old_world, old_first.keep[2], instance_op, seconds) is not None:
+                    instance_op = None
+        old = call(old_world, targets["old"], make(old_world), seconds, reuse=reuse)
+        new_first, new = run_twice(new_world, targets["new"], make, seconds, op, instance_op)
+        firsts.append(new_first)
+    else:
+        old = call(old_world, targets["old"], make(old_world), seconds)
+        new = call(new_world, targets["new"], make(new_world), seconds)
     tier, kind = compare(old, new)
-    if tier == "strong":
-        again = call(control_world, targets["old"], make(control_world), seconds)
-        if compare(old, again)[0] != "same":
+    if repeat and tier in ("strong", "subtle", "weak", "minor"):
+        kind = ("second call" + (" on the same instance" if instance_op or (firsts and firsts[0].keep is not None and firsts[0].keep[2] is not None) else "")
+                + ": " + str(kind) + (f" (the first result was changed with {operation_text((), op)})" if op else "")
+                + (f" (after {instance_text(instance_op)})" if instance_op else ""))
+    probe = None
+    if tier == "subtle" and fresh is not None and not repeat and ("same object" in kind or "type differs" in kind):
+        probe = consequence(fresh, targets, make, seconds)
+        if probe is not None:
+            tier, kind = "strong", probe["class"]
+            old.after, new.after = probe["old_after_text"], probe["new_after_text"]
+    if tier in ("strong", "subtle"):
+        if probe is not None:
+            control = replay(fresh("old"), targets["old"], make, probe["steps"], seconds)
+            stable = control is not None and probe["old_after"] is not None and control == probe["old_after"]
+        elif repeat:
+            control_first, again = run_twice(control_world, targets["old"], make, seconds, op, instance_op)
+            stable = compare(old, again)[0] == "same"
+            control_first.keep = again.keep = None
+        else:
+            again = call(control_world, targets["old"], make(control_world), seconds)
+            stable = compare(old, again)[0] == "same"
+            again.keep = None
+        if not stable:
             tier, kind = "excluded", "nondeterministic"
-        again.keep = None
+        elif tier == "strong" and not repeat and probe is None and old.kind == new.kind == "return" \
+                and within_rounding(control_world, targets["old"], inputs, old, new, seconds):
+            tier, kind = "minor", f"{kind}: floating-point rounding (no larger than the old version's own change when its float inputs move a few steps)"
+    for outcome in firsts:
+        outcome.keep = None
     old.keep = new.keep = None
     return old, new, tier, kind
 
@@ -177,6 +818,10 @@ def unusual(value, out=None, depth=0):
     if isinstance(value, float):
         if math.isnan(value) or math.isinf(value):
             out.add("nan or infinite float")
+        elif abs(value) > 2.0 ** 53:
+            out.add("float beyond 2**53")
+        elif value != 0.0 and abs(value) < 2.2250738585072014e-308:
+            out.add("subnormal float")
     elif isinstance(value, int):
         if abs(value) >= 2 ** 63:
             out.add("integer beyond 64 bits")
@@ -190,6 +835,8 @@ def unusual(value, out=None, depth=0):
     elif isinstance(value, decimal.Decimal):
         if not value.is_finite():
             out.add("nan or infinite decimal")
+        elif len(value.as_tuple().digits) > 28 or abs(value.adjusted()) > 100:
+            out.add("decimal beyond the default precision or exponent range")
     elif isinstance(value, (list, tuple, set, frozenset)):
         for item in list(value)[:100]:
             unusual(item, out, depth + 1)
@@ -200,16 +847,48 @@ def unusual(value, out=None, depth=0):
     elif isinstance(value, Construct):
         for item in list(value.args) + list(value.kwargs.values()):
             unusual(item, out, depth + 1)
+    elif isinstance(value, OneShot):
+        out.add("iterator argument")
+        for item in value.items[:100]:
+            unusual(item, out, depth + 1)
     elif isinstance(value, types.SimpleNamespace):
         for item in vars(value).values():
             unusual(item, out, depth + 1)
     return out
 
 
-def input_notes(call_input):
+def declared(value, spec, out, depth=0):
+    """Edge notes that depend on a parameter's declared type."""
+    if depth > 4 or not isinstance(spec, dict) or value is OMIT:
+        return
+    t = spec.get("t")
+    if t == "int" and isinstance(value, bool):
+        out.add("a bool where an int is expected")
+    elif t == "list" and isinstance(value, list):
+        if spec.get("sorted"):
+            try:
+                if any(b < a for a, b in zip(value, value[1:])):
+                    out.add("a list out of sorted order, which bisect in the code assumes")
+            except Exception:
+                pass
+        for item in value[:100]:
+            declared(item, spec.get("of"), out, depth + 1)
+    elif t in ("set", "frozenset") and isinstance(value, (set, frozenset)):
+        for item in list(value)[:100]:
+            declared(item, spec.get("of"), out, depth + 1)
+
+
+def input_notes(call_input, params=()):
     out = set()
     for part in (call_input.get("args", []), call_input.get("kwargs", {}), call_input.get("self")):
         unusual(part, out)
+    positional = [p for p in params if p.get("kind", "pos_or_kw") == "pos" or (p.get("kind", "pos_or_kw") == "pos_or_kw" and not p.get("default"))]
+    for p, value in zip(positional, call_input.get("args", [])):
+        declared(value, p.get("spec"), out)
+    by_name = {p.get("name"): p for p in params}
+    for name, value in call_input.get("kwargs", {}).items():
+        if name in by_name:
+            declared(value, by_name[name].get("spec"), out)
     return sorted(out)
 
 
@@ -312,17 +991,92 @@ def literal_input(spec):
             "self": None}
 
 
+SWEEP = {
+    "str": ["", " ", "a", "A", "0", "-1", " 1", "1 ", "1.5", "a b", "a\nb", "\u00df", "\u0130", "\u03a3", "\u03c2", "\ufb01", "\u00b2",
+            "\u00bd", "\u0663", "\u4e00", "\u00a0", "\u00e9", "e\u0301", "\u2028", "\u01c5", "\u00c5", "\u212b"],
+    "int": [0, 1, -1, 2, 7, 100],
+    "float": [0.0, -0.0, 0.5, 1.0, -1.0, 0.1, 2.5, 1e-9],
+    "bool": [True, False],
+}
+CASE = ["\u00df", "\u0130", "\u03a3", "\u03c2", "\ufb01", "\u01c5", "\u00c5", "\u0131", "\u017f"]
+PLAIN = {"str": "a", "int": 1, "float": 1.0, "bool": True, "bytes": b"a", "none": None}
+
+
+def plain_type(spec):
+    """'str', 'int', ... for a parameter of a simple type (an Optional of one counts), else None."""
+    t = spec.get("t")
+    if t in PLAIN:
+        return t
+    if t == "union":
+        kinds = [plain_type(s) for s in spec.get("of", []) if s.get("t") != "none"]
+        return kinds[0] if len(kinds) == 1 else None
+    return None
+
+
+def sweep_inputs(params, seeds, limit=160):
+    """Fixed inputs tried before the random search, for functions whose parameters are all
+    simple values: each parameter in turn takes special values (empty and padded strings,
+    non-decimal digits, letters whose case mapping changes length, signed zeros, the integers
+    the code mentions and their neighbours), and pairs of parameters of one type are made equal,
+    one apart, or upper- and lower-case forms of one string."""
+    kinds = [plain_type(p.get("spec", {})) for p in params]
+    if not params or any(k is None for k in kinds) or any(p.get("kind") in ("var_pos", "var_kw") for p in params):
+        return []
+    positional = [p.get("kind") == "pos" or (p.get("kind", "pos_or_kw") == "pos_or_kw" and not p.get("default")) for p in params]
+
+    def build(values):
+        args = [v for v, pos in zip(values, positional) if pos]
+        kwargs = {p["name"]: v for p, v, pos in zip(params, values, positional) if not pos}
+        return {"args": args, "kwargs": kwargs, "self": None}
+
+    base = [PLAIN[k] if pos else OMIT for k, pos in zip(kinds, positional)]
+    out = []
+    ints = sorted({n for v in seeds.get("ints", []) for n in (v - 1, v, v + 1) if isinstance(n, int) and abs(n) < 10 ** 9})[:12]
+    for i, kind in enumerate(kinds):
+        values = SWEEP.get(kind, []) + (ints if kind == "int" else []) + ([float(n) for n in ints[:6]] if kind == "float" else [])
+        for value in values:
+            row = list(base)
+            row[i] = value
+            out.append(build(row))
+    for i in range(len(kinds)):
+        for j in range(i + 1, len(kinds)):
+            if kinds[i] != kinds[j]:
+                continue
+            pairs = []
+            if kinds[i] == "str":
+                pairs = [(c, f(c)) for c in CASE for f in (str.upper, str.lower, str.casefold)] + [("a", "a"), ("a", "A"), ("a", "a ")]
+            elif kinds[i] == "int":
+                pairs = [(0, 0), (1, 1), (1, 2), (2, 1), (-1, -1), (5, 5)] + [(n, n) for n in ints[:4]]
+            elif kinds[i] == "float":
+                pairs = [(0.0, -0.0), (-0.0, 0.0), (1.0, 1.0), (0.5, 1.0), (1.0, 0.5)]
+            for a, b in pairs:
+                row = list(base)
+                row[i], row[j] = a, b
+                out.append(build(row))
+    unique, seen = [], set()
+    for item in out:
+        key = repr(item)
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique[:limit]
+
+
 class Search:
     def __init__(self, job):
         self.job = job
         self.budget = job.get("budget", {})
         self.timeout = float(self.budget.get("call_timeout", 1.0))
-        self.counts = {"examples": 0, "same": 0, "strong": 0, "weak": 0, "minor": 0, "excluded": 0, "old_returned": 0}
+        self.counts = {"examples": 0, "same": 0, "strong": 0, "subtle": 0, "weak": 0, "minor": 0, "excluded": 0, "old_returned": 0}
         self.excluded = {}
         self.weak = []
         self.minor = []
+        self.subtle = []
         self.found = None
         self.fallback = None     # first strong difference that looked at a stand-in for missing code
+        self.subtle_hit = None   # first subtle difference (== holds; order, type or sharing differs)
+        self.repeatable = []     # inputs both versions returned on, for the repeated-call probe
+        self.made = 0
 
     def setup(self):
         job = self.job
@@ -353,10 +1107,51 @@ class Search:
         self.coverage.watch([self.old, self.new])
         return problems
 
+    def load_difference(self):
+        """A statement of the new version that fails when its module is loaded where the old
+        version's statements all load: importing the new code raises (a decorator misused, an
+        enum.unique on aliased members, a class body that raises).  Failures the checker
+        causes (stand-ins for missing packages, names outside the slice) do not count."""
+        seen = {(f["module"], f.get("type")) for f in self.old.failures if f.get("genuine")}
+        fresh = [f for f in self.new.failures if f.get("genuine") and (f["module"], f.get("type")) not in seen]
+        if not fresh:
+            return None
+        failure = fresh[0]
+        again = World(self.job["new"], "nload", self.job.get("real_packages", []))
+        try:
+            with runtime.timeout(20.0):
+                again.resolve(self.targets["new"]["module"], self.targets["new"]["qualname"])
+        except BaseException as error:
+            if isinstance(error, KeyboardInterrupt):
+                raise
+        stable = any(f.get("genuine") and f.get("type") == failure.get("type") and f["line"] == failure["line"] for f in again.failures)
+        message = failure["error"].partition(": ")[2]
+        return {
+            "call": f"import {failure['module']}  # the module of {self.targets['new']['qualname']}",
+            "class": f"the new version fails when its module is loaded (line {failure['line']}: {short(failure['type'])})",
+            "difference": "strong", "repeat": False, "load": True,
+            "old": {"kind": "return", "value": "the module loads"},
+            "new": {"kind": "raise", "error": failure["type"], "message": message[:200], "line": failure["line"]},
+            "stable": stable, "phase": "loading", "reached_missing_code": [], "input_notes": [],
+            "input": {"args": [], "kwargs": {}, "self": None},
+        }
+
+    def fresh(self, version):
+        """A new copy of one version (for probes, which change the objects they look at)."""
+        self.made += 1
+        return World(self.job[version], f"{version[0]}x{self.made}", self.job.get("real_packages", []))
+
+    MAX_PROBES = 4
+
+    def probe_factory(self):
+        """fresh() while the search may still run consequence probes (each loads both versions again)."""
+        return self.fresh if PROBE_RUNS[0] < self.MAX_PROBES else None
+
     def run_one(self, call_input):
         self.counts["examples"] += 1
         self.coverage.start()
-        old, new, tier, kind = judge(self.old, self.new, self.control, self.targets, call_input, self.timeout)
+        old, new, tier, kind = judge(self.old, self.new, self.control, self.targets, call_input, self.timeout,
+                                     fresh=self.probe_factory())
         hits = self.coverage.stop()
         self.counts[tier] += 1
         if tier == "excluded":
@@ -369,6 +1164,13 @@ class Search:
             self.weak.append(self.describe(call_input, record))
         if tier == "minor" and len(self.minor) < 3:
             self.minor.append(self.describe(call_input, record))
+        if tier == "subtle":
+            if len(self.subtle) < 3:
+                self.subtle.append(self.describe(call_input, record))
+            if self.subtle_hit is None and not record["reached"]:
+                self.subtle_hit = (call_input, record)
+        if tier in ("same", "minor", "subtle") and old.kind == "return" and len(self.repeatable) < 40:
+            self.repeatable.append((hits, len(self.repeatable), call_input))
         return record
 
     def describe(self, call_input, record):
@@ -390,7 +1192,21 @@ class Search:
                     self.fallback = (call_input, record)
         return None
 
-    def hypothesis(self, edge=False):
+    def sweep(self):
+        """The fixed boundary inputs (see sweep_inputs); the first strong difference, if any."""
+        if self.job.get("self"):
+            return None
+        for call_input in sweep_inputs(self.job["params"], self.job.get("seeds", {})):
+            record = self.run_one(call_input)
+            self.counts["sweep_examples"] = self.counts.get("sweep_examples", 0) + 1
+            if record["tier"] == "strong":
+                if not record["reached"]:
+                    return call_input, record
+                if self.fallback is None:
+                    self.fallback = (call_input, record)
+        return None
+
+    def hypothesis(self, edge=False, subtle=False):
         """Search for a strong difference.  Ordinary inputs first; edge cases (NaN, lone
         surrogates, control characters, huge integers) only in the second, smaller phase.
         In the first phase a difference that looked at a stand-in for missing code is
@@ -410,6 +1226,8 @@ class Search:
         if edge:
             seconds *= 0.35
             examples = max(30, examples // 3)
+        if subtle:   # a second, shorter pass that shrinks a subtle difference already seen
+            seconds *= 0.3
 
         def prop(call_input):
             if time.monotonic() - start > seconds:
@@ -418,7 +1236,7 @@ class Search:
             if edge:
                 self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
             target(float(record["hits"]), label="changed lines reached")
-            if record["tier"] == "strong":
+            if record["tier"] == "strong" or (subtle and record["tier"] == "subtle" and not record["reached"]):
                 if record["reached"] and not edge:
                     if self.fallback is None:
                         self.fallback = (call_input, record)
@@ -443,7 +1261,7 @@ class Search:
             note = f"search stopped: {describe(error)}"
         return (found[-1] if found else None), note
 
-    def confirm(self, call_input):
+    def confirm(self, call_input, repeat=False):
         """Re-run on fresh copies of both versions, three times."""
         real = self.job.get("real_packages", [])
         outcomes = []
@@ -451,47 +1269,101 @@ class Search:
             old_world = World(self.job["old"], f"o{attempt}", real)
             new_world = World(self.job["new"], f"n{attempt}", real)
             control = World(self.job["old"], f"c{attempt}", real)
-            old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout)
+            old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout,
+                                         fresh=self.fresh, repeat=repeat)
             outcomes.append(((tier, kind), (old.kind, repr(old.value), old.error), (new.kind, repr(new.value), new.error)))
-        stable = all(o == outcomes[0] for o in outcomes) and outcomes[0][0][0] == "strong"
+        stable = all(o == outcomes[0] for o in outcomes) and outcomes[0][0][0] in ("strong", "subtle")
         return stable, outcomes[0][0]
+
+    def repeated_calls(self):
+        """Call each version twice on a few inputs that returned, changing the first result
+        in between: a cache or a mutable default argument that hands every caller the
+        same object makes the second call differ."""
+        chosen = sorted(self.repeatable, key=lambda item: (-item[0], item[1]))[:4]
+        for _, _, call_input in chosen:
+            old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
+            old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout, repeat=True)
+            self.counts["repeat_examples"] = self.counts.get("repeat_examples", 0) + 1
+            if tier == "strong":
+                record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
+                          "reached": sorted(set(old.reached + new.reached))[:5]}
+                if not record["reached"]:
+                    return call_input, record
+        return None
 
     def run(self):
         started = time.monotonic()
         problems = self.setup()
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
+        load = self.load_difference()
+        if load is not None:
+            result["counterexample"] = load
+            result["status"] = "counterexample" if load["stable"] else "unknown"
+            if not load["stable"]:
+                result["reason"] = "the new version failed to load once but not again (nondeterministic)"
+            return self.finish(result, started)
         if problems:
             result.update(status="unknown", reason="; ".join(problems))
             return self.finish(result, started)
-        hit = self.explicit()
-        note = None
-        phase = "explicit"
-        if hit is None:
-            hit, note = self.hypothesis()
-            phase = "ordinary inputs"
-        if hit is None:
-            hit, edge_note = self.hypothesis(edge=True)
-            phase = "edge inputs"
-            note = note or edge_note
-        if hit is None and self.fallback is not None:
-            hit = self.fallback
-            phase = "ordinary inputs (looked at missing code)"
+        notes = []
+        unconfirmed = None
+        hit, phase, repeat, stable = None, None, False, False
+
+        def subtle_pass():
+            if self.subtle_hit is None:
+                return None
+            shrunk, _ = self.hypothesis(subtle=True)
+            if shrunk is not None and shrunk[1]["tier"] == "subtle" and shrunk[1]["class"] == self.subtle_hit[1]["class"]:
+                return shrunk
+            return self.subtle_hit
+
+        def ordinary():
+            found, note = self.hypothesis()
+            notes.append(note)
+            return found
+
+        def edge():
+            found, note = self.hypothesis(edge=True)
+            notes.append(note)
+            return found
+
+        phases = [("explicit", self.explicit, False), ("boundary sweep", self.sweep, False), ("ordinary inputs", ordinary, False),
+                  ("repeated call", self.repeated_calls, True), ("edge inputs", edge, False),
+                  ("ordinary inputs (== holds)", subtle_pass, False),
+                  ("ordinary inputs (looked at missing code)", lambda: self.fallback, False)]
+        for name, search, twice in phases:
+            candidate = search()
+            if candidate is None:
+                continue
+            ok, _ = self.confirm(candidate[0], repeat=twice)
+            if ok:
+                hit, phase, repeat, stable = candidate, name, twice, True
+                break
+            if unconfirmed is None:
+                unconfirmed = (candidate, name, twice)
+        if hit is None and unconfirmed is not None:
+            (hit, phase, repeat), stable = unconfirmed, False
+        note = next((n for n in notes if n), None)
         if note:
             result["note"] = note
         if hit is not None:
             call_input, record = hit
-            stable, verdict = self.confirm(call_input)
             name = self.targets["old"]["qualname"]
+            call_text = call_src(name, call_input, self.old)
+            if repeat:
+                call_text += "  # called twice in one process; see the class for what changed in between"
             result["counterexample"] = {
-                "call": call_src(name, call_input, self.old),
+                "call": call_text,
                 "class": record["class"],
+                "difference": record["tier"],
+                "repeat": repeat,
                 "old": record["old"].summary(),
                 "new": record["new"].summary(),
                 "stable": stable,
                 "phase": phase,
                 "reached_missing_code": record["reached"],
-                "input_notes": input_notes(call_input),
+                "input_notes": input_notes(call_input, self.job.get("params", [])),
                 "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
                           "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
                           "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
@@ -499,10 +1371,13 @@ class Search:
             result["status"] = "counterexample" if stable else "unknown"
             if not stable:
                 result["reason"] = "a difference was found but did not repeat on fresh copies (nondeterministic)"
-        elif self.counts["same"] + self.counts["weak"] + self.counts["minor"] == 0:
+        elif self.counts["same"] + self.counts["weak"] + self.counts["minor"] + self.counts["subtle"] == 0:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
             result["reason"] = f"no input ran to completion in both versions ({reasons or 'no inputs'})"
+        elif self.counts["old_returned"] == 0:
+            result["status"] = "unknown"
+            result["reason"] = "the old version raised on every input, so the inputs may not be what the code expects"
         else:
             unreached = self.coverage.unreached_versions() if self.coverage.enabled else []
             if unreached:
@@ -519,6 +1394,7 @@ class Search:
         result["excluded"] = self.excluded
         result["weak"] = self.weak
         result["minor"] = self.minor
+        result["subtle"] = self.subtle
         result["coverage"] = self.coverage.report() if hasattr(self, "coverage") else {}
         result["seconds"] = round(time.monotonic() - started, 3)
         return result
@@ -533,6 +1409,8 @@ def main():
     sys.stdout = open(os.devnull, "w")
     sys.stderr = sys.stdout
     sys.setrecursionlimit(4000)
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
     import hypothesis  # noqa: F401  (imported before the audit hook is installed)
     from . import strategies  # noqa: F401
     if job.get("sandbox", True):

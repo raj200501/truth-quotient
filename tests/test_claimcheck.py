@@ -483,3 +483,834 @@ def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_pa
 def test_sandbox_runs_without_network_and_without_new_privileges():
     report = sandbox.isolation()
     assert report["network"] == "isolated" and report["no_new_privs"] is True and report["uid"] == 65534, report
+
+
+# -- what counts as a difference: == first, then what else a caller can see --------------------
+
+def test_grades_follow_python_equality_then_observable_extras():
+    import collections
+    from typing import NamedTuple
+    from tq.claimcheck.child import grade
+    from tq.claimcheck.runtime import canon
+
+    class Bounds(NamedTuple):
+        lo: int
+        hi: int
+
+    def g(a, b):
+        return grade("value", canon(a), canon(b))
+
+    assert g({"a": 1, "b": 2}, {"b": 2, "a": 1})[0] == "subtle"                    # dict order: == holds
+    assert g(collections.OrderedDict(a=1, b=2), collections.OrderedDict(b=2, a=1))[0] == "strong"   # OrderedDict == checks order
+    assert "missing keys" in g(collections.Counter(a=1), {"a": 1})[1]               # c['x'] was 0, now KeyError
+    assert g(collections.Counter(a=1), {"a": 1})[0] == "strong"
+    assert g({"a": [1]}, collections.defaultdict(list, a=[1]))[0] == "strong"
+    assert g((0, 1), Bounds(0, 1))[0] == "minor"                                     # a NamedTuple is still a tuple
+    assert g({"a": 1}, collections.OrderedDict(a=1))[0] == "minor"
+    assert g(0, 0.0) == ("subtle", "value: only the type differs (int -> float) (== holds)")
+    assert g(0.0, -0.0)[0] == "subtle" and "sign of a zero" in g(0.0, -0.0)[1]
+    assert g({1}, frozenset({1}))[0] == "subtle"
+    assert g(1j, complex(6.1e-17, 1.0))[0] == "minor"                                 # rounding in a complex result
+    assert g({"mean": 0.1 + 0.2, "lo": 1.0}, {"lo": 1.0, "mean": 0.3})[0] == "subtle"   # order and rounding together
+    assert g([1, 2], [2, 1]) == ("strong", "value: same items, different order")
+    assert g({"a": 1}.keys(), {"a": 1, "b": 2}.keys())[0] == "strong"
+
+
+def test_shared_rows_are_a_difference_shown_by_changing_one_row():
+    old = """
+    def make_grid(width: int, height: int) -> list[list[int]]:
+        return [[0] * width for _ in range(height)]
+    """
+    new = """
+    def make_grid(width: int, height: int) -> list[list[int]]:
+        return [[0] * width] * height
+    """
+    result = check(old, new, "make_grid")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["class"].startswith("value: after result[0].append(<probe>)"), ce
+    assert ce["old"]["after_probe"] != ce["new"]["after_probe"]
+    assert result["repro"]["reproduced"]
+
+
+def test_returning_the_argument_itself_is_a_difference_but_a_defensive_copy_is_only_subtle():
+    shares = """
+    def unique(items: list[int]) -> list[int]:
+        if len(set(items)) == len(items):
+            return items
+        return list(dict.fromkeys(items))
+    """
+    copies = """
+    def unique(items: list[int]) -> list[int]:
+        return list(dict.fromkeys(items))
+    """
+    result = check(copies, shares, "unique")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "after result.append(<probe>)" in result["counterexample"]["class"]
+    reverse = check(shares, copies, "unique")
+    assert reverse["status"] == "counterexample" and reverse["tier"] == "B", reverse
+    assert reverse["counterexample"]["difference"] == "subtle"
+
+
+def test_read_only_result_type_is_shown_by_a_refused_change():
+    old = """
+    def frozen_view(d: dict[str, int]) -> dict[str, int]:
+        return dict(d)
+    """
+    new = """
+    import types
+    def frozen_view(d: dict[str, int]) -> dict[str, int]:
+        return types.MappingProxyType(dict(d))
+    """
+    result = check(old, new, "frozen_view")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "raises TypeError in the new version" in result["counterexample"]["class"]
+
+
+def test_cache_that_hands_out_one_list_is_found_by_a_second_call():
+    old = """
+    def parse_tags(s: str) -> list[str]:
+        return [t.strip() for t in s.split(",") if t.strip()]
+    """
+    new = """
+    _cache = {}
+    def parse_tags(s: str) -> list[str]:
+        if s not in _cache:
+            _cache[s] = [t.strip() for t in s.split(",") if t.strip()]
+        return _cache[s]
+    """
+    result = check(old, new, "parse_tags")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["phase"] == "repeated call" and ce["repeat"] and ce["class"].startswith("second call"), ce
+    assert result["repro"]["reproduced"]
+
+
+def test_mutable_default_argument_is_found_by_a_second_call():
+    old = """
+    def tags(name: str, acc: list | None = None) -> list[str]:
+        acc = [] if acc is None else acc
+        acc.append(name)
+        return acc
+    """
+    new = """
+    def tags(name: str, acc: list = []) -> list[str]:
+        acc.append(name)
+        return acc
+    """
+    result = check(old, new, "tags")
+    assert result["status"] == "counterexample", result
+    assert result["counterexample"]["class"].startswith("second call"), result["counterexample"]
+
+
+def test_validation_moved_into_a_generator_is_a_deferred_error():
+    old = """
+    def doubled(xs: list[int]):
+        if any(x < 0 for x in xs):
+            raise ValueError("negative")
+        return (x * 2 for x in xs)
+    """
+    new = """
+    def doubled(xs: list[int]):
+        if any(x < 0 for x in xs):
+            raise ValueError("negative")
+        yield from (x * 2 for x in xs)
+    """
+    result = check(old, new, "doubled")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "deferred" in result["counterexample"]["class"]
+
+
+def test_iterable_parameter_gets_iterator_inputs():
+    old = """
+    from typing import Iterable
+    def stats(xs: Iterable[int]) -> tuple[int, int]:
+        n = total = 0
+        for x in xs:
+            n += 1
+            total += x
+        return n, total
+    """
+    new = """
+    from typing import Iterable
+    def stats(xs: Iterable[int]) -> tuple[int, int]:
+        return len(list(xs)), sum(xs)
+    """
+    result = check(old, new, "stats")
+    assert result["status"] == "counterexample", result
+    assert "iter(" in result["counterexample"]["call"]
+    assert result["tier"] == "B" and any("iterator argument" in c for c in result["caveats"]), result
+
+
+def test_list_lengths_come_from_the_constants_in_the_code():
+    old = """
+    BATCH = 8
+    def batches(items: list[int]) -> list[list[int]]:
+        return [items[i:i + BATCH] for i in range(0, len(items), BATCH)]
+    """
+    new = """
+    BATCH = 8
+    def batches(items: list[int]) -> list[list[int]]:
+        if len(items) <= BATCH:
+            return [items[:]] if items else []
+        full = len(items) // BATCH * BATCH
+        return [items[i:i + BATCH] for i in range(0, full, BATCH)]
+    """
+    result = check(old, new, "batches")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_order_of_a_set_is_not_tier_a():
+    old = """
+    def merge_ids(a: list[int], b: list[int]) -> list[int]:
+        return list(set(a) | set(b))
+    """
+    new = """
+    def merge_ids(a: list[int], b: list[int]) -> list[int]:
+        return list({*a, *b})
+    """
+    result = check(old, new, "merge_ids")
+    assert result["status"] != "counterexample" or result["tier"] == "B", result
+
+
+def test_dict_order_alone_is_reported_as_subtle_tier_b():
+    old = """
+    def summary(xs: list[float]) -> dict:
+        return {"lo": min(xs), "hi": max(xs)}
+    """
+    new = """
+    def summary(xs: list[float]) -> dict:
+        return {"hi": max(xs), "lo": min(xs)}
+    """
+    result = check(old, new, "summary")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["difference"] == "subtle"
+    assert "order of dict items" in result["counterexample"]["class"]
+
+
+def test_unicode_digits_tell_isdigit_from_isdecimal():
+    old = """
+    def all_digits(s: str) -> bool:
+        return s.isdigit()
+    """
+    new = """
+    def all_digits(s: str) -> bool:
+        return s.isdecimal()
+    """
+    result = check(old, new, "all_digits")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_overflow_only_at_huge_floats_is_an_edge_case():
+    old = """
+    import math
+    def dist(x: float, y: float) -> float:
+        return math.sqrt(x * x + y * y)
+    """
+    new = """
+    import math
+    def dist(x: float, y: float) -> float:
+        return math.hypot(x, y)
+    """
+    result = check(old, new, "dist")
+    assert result["status"] != "counterexample" or result["tier"] == "B", result
+
+
+def test_changed_constructor_is_checked_by_building_instances():
+    old = """
+    class Account:
+        def __init__(self, owner: str, balance: int = 0):
+            self.owner = owner
+            self.balance = balance
+    """
+    new = """
+    class Account:
+        def __init__(self, owner: str, balance: int = 0):
+            self.owner = owner.strip()
+            self.balance = balance
+    """
+    result = check(old, new, "Account.__init__")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_value_enum_and_namedtuple_results_are_compatible_with_their_base_values():
+    old = """
+    def color(i: int) -> str:
+        return "red" if i % 2 else "blue"
+    """
+    new = """
+    import enum
+    class Color(str, enum.Enum):
+        RED = "red"
+        BLUE = "blue"
+    def color(i: int) -> str:
+        return Color.RED if i % 2 else Color.BLUE
+    """
+    result = check(old, new, "color")
+    assert result["status"] == "no_difference", result
+
+
+def test_streams_memoryviews_and_deques_compare_by_content():
+    old = """
+    import io
+    def render(lines: list[str]) -> io.StringIO:
+        out = io.StringIO()
+        for line in lines:
+            out.write(line + "\\n")
+        return out
+    """
+    new = """
+    import io
+    def render(lines: list[str]) -> io.StringIO:
+        out = io.StringIO()
+        for line in lines:
+            out.write(line)
+        return out
+    """
+    result = check(old, new, "render")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    old = """
+    from collections import deque
+    def window(xs: list[int]) -> deque:
+        return deque(xs, maxlen=3)
+    """
+    new = """
+    from collections import deque
+    def window(xs: list[int]) -> deque:
+        return deque(xs[-2:], maxlen=3)
+    """
+    result = check(old, new, "window")
+    assert result["status"] == "counterexample", result
+
+
+def test_counter_parameter_hint_builds_counters():
+    old = """
+    from collections import Counter
+    def top(counts: Counter[str]) -> list[str]:
+        return [w for w, _ in counts.most_common(2)]
+    """
+    new = """
+    from collections import Counter
+    def top(counts: Counter[str]) -> list[str]:
+        return [w for w, _ in counts.most_common(1)]
+    """
+    result = check(old, new, "top")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_private_state_is_compared_when_an_object_has_nothing_else():
+    old = """
+    class Stack:
+        def __init__(self, items: list[int]):
+            self._items = list(items)
+        def push(self, x: int) -> None:
+            self._items.append(x)
+    """
+    new = """
+    class Stack:
+        def __init__(self, items: list[int]):
+            self._items = list(items)
+        def push(self, x: int) -> None:
+            self._items.insert(0, x)
+    """
+    result = check(old, new, "Stack.push")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_correlated_arguments_reach_comparisons_between_parameters():
+    old = """
+    def same_name(a: str, b: str) -> bool:
+        return a.lower() == b.lower()
+    """
+    new = """
+    def same_name(a: str, b: str) -> bool:
+        return a.casefold() == b.casefold()
+    """
+    result = check(old, new, "same_name")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    old = """
+    def in_range(lo: int, hi: int) -> bool:
+        return lo < hi
+    """
+    new = """
+    def in_range(lo: int, hi: int) -> bool:
+        return lo <= hi
+    """
+    result = check(old, new, "in_range")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_rejecting_bad_input_is_part_of_the_contract_but_a_crash_is_not():
+    old = """
+    def parse_count(s: str) -> int:
+        return int(s)
+    """
+    new = """
+    from decimal import Decimal
+    def parse_count(s: str) -> int:
+        return int(Decimal(s))
+    """
+    result = check(old, new, "parse_count")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "rejected with ValueError" in result["counterexample"]["class"] or "different exception" in result["counterexample"]["class"]
+    old = """
+    def check_age(age: int) -> int:
+        if age < 0:
+            raise RuntimeError("negative age")
+        return age
+    """
+    new = """
+    def check_age(age: int) -> int:
+        return max(age, 0)
+    """
+    result = check(old, new, "check_age")
+    assert result["status"] == "counterexample" and "rejected with RuntimeError" in result["counterexample"]["class"], result
+
+
+def test_huge_integer_results_do_not_break_the_checker():
+    old = """
+    def power(n: int) -> int:
+        return 7 ** (abs(n) % 9000 + 6000)
+    """
+    new = """
+    def power(n: int) -> int:
+        return pow(7, abs(n) % 9000 + 6000)
+    """
+    result = check(old, new, "power")
+    assert result["status"] == "no_difference", result
+
+
+# -- objects, returned functions, module loading, side effects (hunt round 2) -------------
+
+def test_moving_a_class_or_making_it_a_dataclass_or_a_property_is_not_a_difference():
+    moved_old = """
+    class P:
+        def __init__(self, x: int):
+            self.x = x
+
+    def make(x: int) -> P:
+        return P(x)
+    """
+    moved_new = """
+    from shapes import P
+
+    def make(x: int) -> P:
+        return P(x)
+    """
+    shapes = {"shapes.py": "class P:\n    def __init__(self, x: int):\n        self.x = x\n"}
+    result = check(moved_old, moved_new, "make", extra=shapes)
+    assert result["status"] == "no_difference", result
+
+    plain = """
+    class C:
+        def __init__(self, b: int, a: int):
+            self.b = b
+            self.a = a
+
+        def total(self) -> int:
+            return self.b + self.a
+    """
+    dataclass = """
+    from dataclasses import dataclass
+
+    @dataclass
+    class C:
+        b: int
+        a: int
+
+        def total(self) -> int:
+            return self.a + self.b
+    """
+    assert check(plain, dataclass, "C.total")["status"] == "no_difference"
+
+    attribute = """
+    class A:
+        retries = 0
+
+        def __init__(self, v: int):
+            self.v = v
+
+        def inc(self) -> int:
+            self.v = self.v + 1
+            return self.v
+    """
+    prop = """
+    class A:
+        def __init__(self, v: int):
+            self._v = v
+            self.retries = 0
+
+        @property
+        def v(self) -> int:
+            return self._v
+
+        @v.setter
+        def v(self, value: int) -> None:
+            self._v = value
+
+        def inc(self) -> int:
+            self.v += 1
+            return self.v
+    """
+    result = check(attribute, prop, "A.inc")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_dataclass_attribute_set_outside_the_fields_is_compared():
+    old = """
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class Article:
+        title: str
+        slug: str = field(init=False, default="")
+
+        def __post_init__(self):
+            self.slug = self.title.lower()
+            self.words = len(self.title.split())
+    """
+    new = old.replace("len(self.title.split())", "len(self.title.split(' '))")
+    result = check(old, new, "Article.__post_init__")
+    assert result["status"] == "counterexample", result
+
+
+def test_returned_functions_are_compared_by_calling_them():
+    renamed_old = """
+    def make_validator(limit: int):
+        def check(value):
+            return value <= limit
+        return check
+    """
+    renamed_new = """
+    def make_validator(limit: int):
+        return lambda value: value <= limit
+    """
+    result = check(renamed_old, renamed_new, "make_validator")
+    assert result["status"] == "no_difference", result
+
+    getter_old = "def key_for(i: int):\n    return lambda row: row[i]\n"
+    getter_new = "import operator\n\ndef key_for(i: int):\n    return operator.itemgetter(i)\n"
+    assert check(getter_old, getter_new, "key_for")["status"] == "no_difference"
+
+    body_old = "def make_scaler(factor: int):\n    return lambda x: x * factor\n"
+    body_new = "def make_scaler(factor: int):\n    return lambda x: x + factor\n"
+    result = check(body_old, body_new, "make_scaler")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_decorator_that_drops_keyword_arguments_changes_the_functions_it_decorates():
+    old = """
+    import functools
+
+    def logged(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            return fn(*args, **kwargs)
+        return wrapper
+
+    @logged
+    def scale(x: int, factor: int = 2) -> int:
+        return x * factor
+    """
+    new = old.replace("def wrapper(*args, **kwargs):\n            return fn(*args, **kwargs)",
+                      "def wrapper(*args):\n            return fn(*args)")
+    result = check(old, new, "scale")
+    assert result["change"] == "affected" and result["status"] == "counterexample", result
+
+
+def test_new_code_that_fails_when_its_module_is_loaded_is_a_counterexample():
+    old = """
+    import enum
+
+    class Status(enum.Enum):
+        ACTIVE = 1
+        ENABLED = 1
+        INACTIVE = 2
+
+    def is_on(code: int) -> bool:
+        return Status(code) is Status.ACTIVE
+    """
+    new = old.replace("    class Status(enum.Enum):", "    @enum.unique\n    class Status(enum.Enum):")
+    result = check(old, new, "is_on")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["phase"] == "loading" and "ValueError" in result["counterexample"]["class"], result
+    assert result["repro"]["reproduced"]
+
+    cache_old = "import functools\n\ndef slug(text: str) -> str:\n    return '-'.join(text.lower().split())\n"
+    cache_new = cache_old.replace("def slug", "@functools.cache()\ndef slug")
+    result = check(cache_old, cache_new, "slug")
+    assert result["status"] == "counterexample" and "TypeError" in result["counterexample"]["class"], result
+
+
+def test_a_method_cache_that_ignores_changes_to_the_instance_is_found():
+    old = """
+    class Cart:
+        def __init__(self, prices: list[int]):
+            self.prices = prices
+
+        def total(self) -> int:
+            return sum(self.prices)
+    """
+    new = """
+    import functools
+
+    class Cart:
+        def __init__(self, prices: list[int]):
+            self.prices = prices
+
+        @functools.lru_cache(maxsize=None)
+        def total(self) -> int:
+            return sum(self.prices)
+    """
+    result = check(old, new, "Cart.total")
+    assert result["status"] == "counterexample", result
+    assert "same instance" in result["counterexample"]["class"], result
+
+
+def test_changing_a_list_the_caller_passed_in_is_a_difference():
+    old = """
+    class Bag:
+        def __init__(self, items: list[int]):
+            self.items = items
+
+        def add(self, x: int) -> int:
+            self.items.append(x)
+            return len(self.items)
+    """
+    new = old.replace("self.items.append(x)", "self.items = self.items + [x]")
+    result = check(old, new, "Bag.add")
+    assert result["status"] == "counterexample", result
+
+
+def test_printed_output_exit_status_and_exception_classes_are_compared():
+    printed_old = 'def report(values: list[int]) -> None:\n    print(f"{len(values)} values, total {sum(values)}")\n'
+    printed_new = 'def report(values: list[int]) -> None:\n    print(f"{len(values)} values; total={sum(values)}")\n'
+    result = check(printed_old, printed_new, "report")
+    assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
+
+    exit_old = "import sys\n\ndef main(argv: list[str]) -> int:\n    if not argv:\n        sys.exit(2)\n    return len(argv[0])\n"
+    result = check(exit_old, exit_old.replace("sys.exit(2)", "sys.exit(1)"), "main")
+    assert result["status"] == "counterexample" and "exit status" in result["counterexample"]["class"], result
+
+    hierarchy_old = """
+    class ConfigError(ValueError):
+        pass
+
+    def parse_level(text: str) -> int:
+        levels = {"low": 1, "mid": 2, "high": 3}
+        if text not in levels:
+            raise ConfigError(f"unknown level {text!r}")
+        return levels[text]
+    """
+    hierarchy_new = hierarchy_old.replace("class ConfigError(ValueError):", "class ConfigError(Exception):")
+    result = check(hierarchy_old, hierarchy_new, "parse_level")
+    assert result["status"] == "counterexample" and "no longer a ValueError" in result["counterexample"]["class"], result
+
+
+def test_local_time_and_utc_differ_in_the_checkers_time_zone():
+    old = 'import datetime\n\ndef stamp(ts: float) -> str:\n    return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")\n'
+    new = old.replace("fromtimestamp(ts)", "fromtimestamp(ts, tz=datetime.timezone.utc)")
+    result = check(old, new, "stamp")
+    assert result["status"] == "counterexample", result
+
+
+def test_context_managers_are_compared_by_what_a_with_statement_does():
+    generator = """
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _pushed(stack, name):
+        stack.append(name)
+        try:
+            yield stack
+        finally:
+            stack.pop()
+
+    def pushed(stack: list, name: str):
+        return _pushed(stack, name)
+    """
+    as_class = """
+    class _Pushed:
+        def __init__(self, stack, name):
+            self.stack = stack
+            self.name = name
+
+        def __enter__(self):
+            self.stack.append(self.name)
+            return self.stack
+
+        def __exit__(self, *exc):
+            self.stack.pop()
+            return False
+
+    def pushed(stack: list, name: str):
+        return _Pushed(stack, name)
+    """
+    result = check(generator, as_class, "pushed")
+    assert result["status"] == "no_difference", result
+    no_finally = generator.replace("        try:\n            yield stack\n        finally:\n            stack.pop()",
+                                   "        yield stack\n        stack.pop()")
+    result = check(generator, no_finally, "_pushed")   # the helper changed; it is what is checked
+    assert result["status"] == "counterexample", result
+
+
+def test_thread_pools_and_dynamic_imports_run_like_ordinary_code():
+    pool_old = "def squares(nums: list[int]) -> list[int]:\n    return [n * n for n in nums]\n"
+    pool_new = """
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _square(n):
+        return n * n
+
+    def squares(nums: list[int]) -> list[int]:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            return list(pool.map(_square, nums))
+    """
+    assert check(pool_old, pool_new, "squares")["status"] == "no_difference"
+
+    helpers = {"helpers.py": "def slugify(s):\n    return '-'.join(s.lower().split())\n"}
+    dynamic_old = "from helpers import slugify\n\ndef make_slug(title: str) -> str:\n    return slugify(title)\n"
+    dynamic_new = "import importlib\n\ndef make_slug(title: str) -> str:\n    return importlib.import_module('helpers').slugify(title)\n"
+    assert check(dynamic_old, dynamic_new, "make_slug", extra=helpers)["status"] == "no_difference"
+
+    optional_old = "try:\n    import numpy\n    HAVE = True\nexcept ImportError:\n    HAVE = False\n\ndef backend() -> str:\n    return 'numpy' if HAVE else 'python'\n"
+    optional_new = "import importlib.util\n\nHAVE = importlib.util.find_spec('numpy') is not None\n\ndef backend() -> str:\n    return 'numpy' if HAVE else 'python'\n"
+    result = check(optional_old, optional_new, "backend")
+    assert result["status"] != "counterexample", result
+
+
+def test_module_level_state_a_call_leaves_behind_is_compared():
+    old = """
+    _settings = {"timeout": 30}
+
+    def set_timeout(seconds: int) -> None:
+        _settings["timeout"] = seconds
+    """
+    new = old.replace('    _settings["timeout"] = seconds', '    if seconds > 0:\n            _settings["timeout"] = seconds')
+    result = check(old, new, "set_timeout")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result   # private module state: a caveat
+
+    public_old = "EVENTS = []\n\ndef record(name: str) -> int:\n    EVENTS.append(name)\n    return len(name)\n"
+    public_new = "EVENTS = []\n\ndef record(name: str) -> int:\n    return len(name)\n"
+    result = check(public_old, public_new, "record")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_random_generator_parameters_and_omitted_constructor_defaults():
+    rng_old = "import random\n\ndef jitter(delay: float, rng: random.Random) -> float:\n    return delay + rng.random() * 0.1\n"
+    result = check(rng_old, rng_old.replace("0.1", "0.5"), "jitter")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+    counter_old = """
+    class Counter:
+        def __init__(self, start: int = 0):
+            self.value = start
+
+        def bump(self, step: int = 1) -> int:
+            self.value += step
+            return self.value
+    """
+    counter_new = counter_old.replace("        self.value += step", "        if step > 0:\n                self.value += step")
+    result = check(counter_old, counter_new, "Counter.bump")
+    assert result["status"] == "counterexample", result
+
+
+def test_only_module_data_a_call_changes_is_compared():
+    old = "LOW = 1\nHIGH = 2\n\ndef priority(urgent: bool) -> int:\n    return HIGH if urgent else LOW\n"
+    new = """
+    import enum
+
+    class Priority(enum.IntEnum):
+        LOW = 1
+        HIGH = 2
+
+    def priority(urgent: bool) -> int:
+        return Priority.HIGH if urgent else Priority.LOW
+    """
+    result = check(old, new, "priority")
+    assert result["status"] == "no_difference", result
+
+
+def test_functools_wraps_on_a_wrapper_is_not_a_difference():
+    old = "def traced(fn):\n    def wrapper(*args, **kwargs):\n        return fn(*args, **kwargs)\n    return wrapper\n"
+    new = ("import functools\n\ndef traced(fn):\n    @functools.wraps(fn)\n    def wrapper(*args, **kwargs):\n"
+           "        return fn(*args, **kwargs)\n    return wrapper\n")
+    result = check(old, new, "traced")
+    assert result["status"] != "counterexample", result
+
+
+def test_rounding_amplified_by_an_ill_conditioned_function_is_not_a_difference():
+    old = "import cmath, math\n\ndef rotor(deg: float) -> complex:\n    return cmath.exp(1j * deg * math.pi / 180)\n"
+    new = "import cmath, math\n\ndef rotor(deg: float) -> complex:\n    return cmath.exp(1j * math.radians(deg))\n"
+    result = check(old, new, "rotor")
+    # Rounding on ordinary inputs is not a difference.  What remains is real but only at an extreme input:
+    # deg * pi overflows to inf near 1.8e308 (old result nan), while math.radians stays finite.  That is
+    # reported, as a tier-B result whose caveat names the edge-case input.
+    assert result["status"] in ("no_difference", "counterexample"), result
+    if result["status"] == "counterexample":
+        assert result["tier"] == "B" and any("edge-case input" in c for c in result["caveats"]), result
+        assert result["counterexample"]["phase"] == "edge inputs", result
+
+    two_pass = """
+    def variance(xs: list[float]) -> float:
+        m = sum(xs) / len(xs)
+        return sum((x - m) ** 2 for x in xs) / len(xs)
+    """
+    one_pass = """
+    def variance(xs: list[float]) -> float:
+        n = len(xs)
+        return sum(x * x for x in xs) / n - (sum(xs) / n) ** 2
+    """
+    result = check(two_pass, one_pass, "variance")
+    assert result["status"] == "counterexample", result   # cancellation far from zero is not rounding
+
+
+def test_square_roots_near_perfect_squares_are_edge_inputs():
+    old = "import math\n\ndef side(n: int) -> int:\n    return int(math.sqrt(n))\n"
+    new = "import math\n\ndef side(n: int) -> int:\n    return math.isqrt(n)\n"
+    result = check(old, new, "side")
+    assert result["status"] == "counterexample", result
+
+
+def test_order_of_iterating_a_set_argument_is_not_tier_a():
+    old = "def positives(ids: set[int]) -> list[int]:\n    return [i for i in ids if i > 0]\n"
+    new = "def positives(ids: set[int]) -> list[int]:\n    return [i for i in sorted(ids) if i > 0]\n"
+    result = check(old, new, "positives")
+    assert result["status"] != "counterexample" or result["tier"] == "B", result
+
+
+def test_a_bool_where_an_int_is_expected_is_an_edge_input():
+    old = "def show(n: int) -> str:\n    return str(n)\n"
+    new = "def show(n: int) -> str:\n    return f'{n:d}'\n"
+    result = check(old, new, "show")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("a bool where an int is expected" in c for c in result["caveats"]), result
+
+
+def test_bisect_assumes_a_sorted_list():
+    # The docstring's promise: callers keep xs sorted.  On sorted lists the two agree, so any difference
+    # found is on an unsorted list, and says so.
+    old = '''
+    def insert_sorted(xs: list[int], x: int) -> list[int]:
+        """xs is already sorted (callers keep it that way)."""
+        xs.append(x)
+        xs.sort()
+        return xs
+    '''
+    new = '''
+    import bisect
+
+    def insert_sorted(xs: list[int], x: int) -> list[int]:
+        """xs is already sorted (callers keep it that way)."""
+        bisect.insort(xs, x)
+        return xs
+    '''
+    result = check(old, new, "insert_sorted")
+    assert result["status"] in ("no_difference", "counterexample"), result
+    if result["status"] == "counterexample":
+        assert result["tier"] == "B" and any("sorted order" in c for c in result["caveats"]), result
+    # A difference on sorted lists stays tier A: left and right insertion points differ on duplicates.
+    left = "import bisect\n\ndef rank(xs: list[int], x: int) -> int:\n    return bisect.bisect_left(xs, x)\n"
+    right = "import bisect\n\ndef rank(xs: list[int], x: int) -> int:\n    return bisect.bisect_right(xs, x)\n"
+    result = check(left, right, "rank")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result

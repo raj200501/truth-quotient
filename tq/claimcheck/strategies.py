@@ -7,6 +7,7 @@ Spec forms: {"t": "int"|"float"|"str"|"bytes"|"bool"|"none"|"any"|"callable"},
 {"t": "obj", "attrs": {name: spec}}, {"t": "class", "module": m, "qualname": q, "params": [...]},
 {"t": "enum", "module": m, "qualname": q}, {"t": "date"|"datetime"|"decimal"|"path"}.
 """
+import collections
 import datetime
 import decimal
 import pathlib
@@ -15,7 +16,7 @@ import types
 
 from hypothesis import strategies as st
 
-from .runtime import Construct, EnumPick, OMIT
+from .runtime import Construct, EnumPick, OMIT, OneShot, Seeded
 
 PRINTABLE = string.ascii_letters + string.digits + " _-.,:/@#"
 SMALL_INT = st.integers(-3, 12)
@@ -25,6 +26,26 @@ INT64 = (-(2 ** 63), 2 ** 63 - 1)
 # through TRICKY).  Edge-case text is generated only in the second search phase.
 ORDINARY_CHARACTERS = st.characters(exclude_categories=("Cc", "Cs", "Co", "Cn"))
 EDGE_TEXT = ["\x00", "a\x00b", "\ud800", "\udfff", "\u200b", "\ufeff", "\r\n", "\x1b[0m", "\x7f", "\u2028", "\U0010ffff"]
+# Ordinary characters that string methods treat specially: digits that are not
+# decimal (superscripts, fractions, CJK and Roman numerals), decimal digits of
+# other scripts, Unicode spaces and line separators, letters whose case mapping
+# changes length or meaning, ligatures and combining marks.
+UNICODE_SPECIAL = ["\u00b2", "\u00b3", "\u00bd", "\u0663", "\u4e00", "\u216b", "\u00a0", "\u00df", "\u0130", "\ufb01", "\u03a3",
+                   "\u03c2", "\u01c5", "e\u0301", "\u2028", "\u3000", "1\u00b2", "a\u00a0b", "\u00c5", "\u212b"]
+UNICODE_MIX = list("\u00b2\u00b3\u00bd\u0663\u06f5\u4e00\u216b\u00a0\u2009\u3000\u2028\u00df\u0130\ufb01\u00e9\u03a3\u03c2\u01c5\u0301") + list("aA1 -")
+
+
+def sizes(seeds):
+    """Collection lengths next to the integers the code mentions (len(x) > 10 needs 9, 10 and 11 items)."""
+    return sorted({n for v in seeds.get("ints", []) for n in (v - 1, v, v + 1) if isinstance(n, int) and 7 <= n <= 64})
+
+
+def sized_lists(element, seeds, max_size=6):
+    base = st.lists(element, max_size=max_size)
+    lengths = sizes(seeds)
+    if not lengths:
+        return base
+    return st.one_of(base, st.sampled_from(lengths).flatmap(lambda n: st.lists(element, min_size=n, max_size=n)))
 
 
 def ints(seeds, edge=False):
@@ -33,13 +54,18 @@ def ints(seeds, edge=False):
     if values:
         options.insert(0, st.sampled_from(values))
     if edge:   # edge cases first: this phase runs only after ordinary inputs found nothing
-        options = [st.sampled_from([2 ** 63, -(2 ** 63) - 1, 2 ** 64, 10 ** 30]), st.integers()] + options
+        squares = st.tuples(st.integers(2 ** 20, 2 ** 40), st.sampled_from([-1, 0, 1])).map(lambda t: t[0] * t[0] + t[1])
+        options = [st.sampled_from([2 ** 63, -(2 ** 63) - 1, 2 ** 64, 10 ** 30]), squares, st.integers(), st.booleans()] + options
     return st.one_of(*options)
 
 
 def floats(seeds, edge=False):
-    options = [st.floats(-1e6, 1e6, allow_nan=False, allow_infinity=False), st.floats(-2.0, 2.0, allow_nan=False),
-               st.integers(-10, 10).map(float)]
+    """Ordinary floats are finite, normal and within 2**53 (where integers stop being exact);
+    NaN, infinities, subnormals and huge magnitudes come in the edge phase."""
+    options = [st.floats(-1e6, 1e6, allow_nan=False, allow_infinity=False, allow_subnormal=False),
+               st.floats(-2.0, 2.0, allow_nan=False, allow_subnormal=False), st.integers(-10, 10).map(float),
+               st.sampled_from([0.0, -0.0, 0.5, -0.5, 0.1, 1e-9]), st.integers(-1000, 1000),   # an int is a valid float argument
+               st.floats(-2.0 ** 53, 2.0 ** 53, allow_nan=False, allow_infinity=False, allow_subnormal=False)]
     values = sorted({float(v) for v in seeds.get("floats", []) + seeds.get("ints", []) if isinstance(v, (int, float)) and abs(v) < 1e300})
     if values:
         options.insert(0, st.sampled_from(values))
@@ -48,19 +74,25 @@ def floats(seeds, edge=False):
     return st.one_of(*options)
 
 
-TRICKY = ["", " ", "  ", "\t", "\n", "a b", "A", "a", "0", "-1", "+1", " 1", "1 ", "1.5", "1e3", "1_000", "0x1f", "-0",
+TRICKY = ["", " ", "  ", "\t", "\n", "a b", "A", "a", "0", "-1", "+1", " 1", "1 ", "1.5", "1e3", "1_000", "0x1f", "-0", "e\u0301",
+          "\u00b2", "\u00bd", "\u0663", "\u4e00", "a\u00a0b", "\u00a01", "1\u2009000",
           "None", "true", "False", "null", "ß", "İ", "é", "Σ", "١٢", "a\nb", "a,b", "a;b", "a=b", "/", "a/b", ".", "..", "x.y",
           "http://a.b/c?d=1", "user@example.com", "2024-01-31", "12:30", "{}", "[]", "%s", "{0}", "\\", "'", '"', "a-b_c"]
 
 
 def numeric_texts():
     return st.one_of(st.integers(-10 ** 6, 10 ** 6).map(str), st.floats(-1e4, 1e4, allow_nan=False).map(repr),
+                     st.integers(10 ** 15, 10 ** 30).map(str),
                      st.tuples(st.sampled_from(["", " ", "+", "-", "  "]), st.integers(0, 999), st.sampled_from(["", " ", "\n", ".0"])).map(lambda p: f"{p[0]}{p[1]}{p[2]}"))
 
 
 def texts(seeds, edge=False):
     options = [st.text(alphabet=PRINTABLE, max_size=12), st.sampled_from(TRICKY), numeric_texts(),
-               st.text(alphabet=ORDINARY_CHARACTERS, max_size=6)]
+               st.text(alphabet=ORDINARY_CHARACTERS, max_size=6), st.text(alphabet=st.sampled_from(UNICODE_MIX), min_size=1, max_size=4),
+               st.sampled_from(UNICODE_SPECIAL)]
+    lengths = sizes(seeds)
+    if lengths:
+        options.append(st.sampled_from(lengths).flatmap(lambda n: st.text(alphabet=PRINTABLE, min_size=n, max_size=n)))
     if edge:
         options = [st.sampled_from(EDGE_TEXT), st.text(max_size=8),
                    st.text(alphabet=st.characters(min_codepoint=0, max_codepoint=0x1F), min_size=1, max_size=3)] + options
@@ -107,6 +139,7 @@ def hashable(spec, seeds, depth, edge):
 
 
 CALLABLES = [len, str, abs, bool, repr, (lambda *a, **k: None), (lambda x: x)]
+FACTORIES = {"list": list, "int": int, "set": set, "dict": dict, "str": str, "float": float}
 
 
 def build(spec, seeds, depth=0, edge=False):
@@ -126,23 +159,52 @@ def build(spec, seeds, depth=0, edge=False):
     if t == "none":
         return st.none()
     if t == "list":
-        return st.lists(build(spec.get("of", {"t": "any"}), seeds, depth + 1, edge), max_size=6)
+        items = sized_lists(build(spec.get("of", {"t": "any"}), seeds, depth + 1, edge), seeds)
+        if spec.get("of", {}).get("t") == "float":
+            # the same numbers far from zero: where one-pass sums of squares lose everything to cancellation
+            shifted = st.tuples(items, st.sampled_from([1e6, 1e9, 1e12])).map(
+                lambda t: [x + t[1] if isinstance(x, float) else x for x in t[0]])
+            items = st.one_of(items, shifted)
+        if spec.get("sorted"):
+            # the code bisects this list, which assumes it is sorted: ordinary inputs keep that promise,
+            # edge inputs may break it (and a difference found that way is reported with a caveat)
+            items = st.one_of(items.map(in_order), items) if edge else items.map(in_order)
+        abc = spec.get("abc")
+        if abc in ("Iterator", "Generator"):
+            return items.map(OneShot)
+        if abc == "Iterable":
+            return st.one_of(items, items.map(tuple), items.map(OneShot))
+        if abc in ("Sequence", "Collection", "Reversible"):
+            return st.one_of(items, items.map(tuple))
+        if abc in ("deque", "Deque"):
+            return items.map(collections.deque)
+        return items
     if t == "set":
         return st.sets(hashable(spec.get("of", {"t": "int"}), seeds, depth + 1, edge), max_size=6)
     if t == "frozenset":
         return st.frozensets(hashable(spec.get("of", {"t": "int"}), seeds, depth + 1, edge), max_size=6)
     if t == "tuple":
         if spec.get("variadic"):
-            return st.lists(build(spec.get("of", {"t": "any"}), seeds, depth + 1, edge), max_size=5).map(tuple)
+            return sized_lists(build(spec.get("of", {"t": "any"}), seeds, depth + 1, edge), seeds, max_size=5).map(tuple)
         return st.tuples(*[build(s, seeds, depth + 1, edge) for s in spec.get("of", [])])
     if t == "dict":
         keys = spec.get("keys") or []
         key = hashable(spec.get("k", {"t": "str"}), seeds, depth + 1, edge)
         value = build(spec.get("v", {"t": "any"}), seeds, depth + 1, edge)
+        abc = spec.get("abc")
+        if abc == "Counter":
+            return st.dictionaries(key, st.integers(0, 5), max_size=5).map(collections.Counter)
         if keys:
             fixed = st.fixed_dictionaries({}, optional={k: value for k in keys})
-            return st.one_of(fixed, st.tuples(fixed, st.dictionaries(key, value, max_size=3)).map(lambda p: {**p[1], **p[0]}))
-        return st.dictionaries(key, value, max_size=5)
+            plain = st.one_of(fixed, st.tuples(fixed, st.dictionaries(key, value, max_size=3)).map(lambda p: {**p[1], **p[0]}))
+        else:
+            plain = st.dictionaries(key, value, max_size=5)
+        if abc == "OrderedDict":
+            return plain.map(collections.OrderedDict)
+        if abc in ("defaultdict", "DefaultDict"):
+            factory = FACTORIES.get(spec.get("v", {}).get("t"))
+            return plain.map(lambda d: collections.defaultdict(factory, d))
+        return plain
     if t == "union":
         return st.one_of(*[build(s, seeds, depth + 1, edge) for s in spec.get("of", [])] or [st.none()])
     if t == "literal":
@@ -166,7 +228,17 @@ def build(spec, seeds, depth=0, edge=False):
         return st.one_of(ordinary, st.decimals()) if edge else ordinary
     if t == "path":
         return texts(seeds, edge).map(lambda s: pathlib.PurePosixPath(s or "x"))
+    if t == "rng":
+        return st.integers(0, 2 ** 32 - 1).map(Seeded)
     return anything(seeds, edge)
+
+
+def in_order(items):
+    """The list sorted, or as drawn when its items do not compare."""
+    try:
+        return sorted(items)
+    except Exception:
+        return items
 
 
 def signature_strategies(params, seeds, depth=0, edge=False):
@@ -188,7 +260,37 @@ def signature_strategies(params, seeds, depth=0, edge=False):
             positional.append(value)
         else:
             keywords[p["name"]] = st.one_of(st.just(OMIT), value) if p.get("default") else value
-    return st.tuples(*positional).map(list), st.fixed_dictionaries(keywords)
+    args = st.tuples(*positional).map(list)
+    if len(positional) >= 2:
+        args = args.flatmap(correlated)
+    return args, st.fixed_dictionaries(keywords)
+
+
+TRANSFORMS = {
+    str: [str.upper, str.lower, str.casefold, str.swapcase, lambda s: s + " ", lambda s: " " + s, str.strip, lambda s: s[:-1],
+          lambda s: s],
+    int: [lambda n: n, lambda n: n + 1, lambda n: n - 1, lambda n: -n],
+    float: [lambda x: x, lambda x: -x, lambda x: x + 1.0],
+}
+
+
+def correlated(values):
+    """The arguments as drawn, or with a later argument derived from an earlier one of the same
+    type: equal, one apart, upper- or lower-cased, padded.  Comparisons between parameters
+    (lo < hi against lo <= hi, a.lower() == b.lower() against a.casefold() == b.casefold())
+    only differ on such pairs, which independent draws almost never produce."""
+    variants = [values]
+    for i, first in enumerate(values):
+        for j in range(i + 1, len(values)):
+            if type(first) is type(values[j]) and type(first) in TRANSFORMS:
+                for transform in TRANSFORMS[type(first)]:
+                    try:
+                        variant = list(values)
+                        variant[j] = transform(first)
+                        variants.append(variant)
+                    except Exception:
+                        pass
+    return st.sampled_from(variants) if len(variants) > 1 else st.just(values)
 
 
 def input_strategy(params, self_spec, seeds, edge=False):

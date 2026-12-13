@@ -85,6 +85,65 @@ def report(results, claim, out=sys.stdout):
             print(f"\n{r['change'].upper():9} {name}", file=out)
 
 
+def code(text):
+    """Inline code for a markdown table cell."""
+    text = " ".join(str(text).split()).replace("|", "\\|")
+    if len(text) > 160:
+        text = text[:157] + "..."
+    fence = "``" if "`" in text else "`"
+    return f"{fence} {text} {fence}" if fence == "``" else f"`{text}`"
+
+
+def outcome_cell(outcome):
+    if not outcome:
+        return "?"
+    if outcome.get("kind") == "return":
+        return code(outcome.get("value"))
+    if outcome.get("kind") == "raise":
+        return f"raises {code(outcome.get('error'))}"
+    return outcome.get("kind", "?")
+
+
+def markdown_report(results, claim, repro_link=None):
+    """A pull request comment: what was contradicted, with inputs, and what was not checked."""
+    checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
+    differ = [r for r in checked if r["status"] == "counterexample"]
+    same = [r for r in checked if r["status"] == "no_difference"]
+    unknown = [r for r in checked if r["status"] == "unknown"]
+    claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
+    lines = []
+    if differ:
+        lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
+        lines.append("")
+        lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
+                     "on inputs the old version handled without error.")
+        lines.append("")
+        lines.append("| Function | Call | Before | After | Evidence |")
+        lines.append("|---|---|---|---|---|")
+        for r in differ:
+            ce = r["counterexample"]
+            evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
+            lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
+                         f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
+        lines.append("")
+        lines.append("Each row reproduced in fresh processes. " + (f"Repro scripts (standard library only; exit status 1 when the "
+                     f"versions differ): {repro_link}" if repro_link else "Each has a standalone repro script (standard library only)."))
+    else:
+        lines.append(f"### Claim Check: no difference found for \"{claim_text}\"")
+    if same:
+        lines.append("")
+        lines.append("No difference found (not a proof): " + ", ".join(
+            f"{code(r['qualname'])} ({(r.get('counts') or {}).get('examples', 0)} inputs, changed lines run: {coverage_text(r)})" for r in same[:10]))
+    if unknown:
+        lines.append("")
+        lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+    lines.append("")
+    lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox "
+                 "without network or file writes. A difference is reported only if the old version returned normally and the "
+                 "result repeats in fresh processes.</sub>")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="tq claim-check", description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", default=".")
@@ -94,14 +153,28 @@ def main(argv=None):
     parser.add_argument("--pr", default=None, help="GitHub pull request URL (fetched with git)")
     parser.add_argument("--commits", type=int, default=None, help="number of commits in the pull request")
     parser.add_argument("--path", action="append", default=[], help="only these files")
-    parser.add_argument("--claim", default="")
+    parser.add_argument("--claim", default="", help="the claim, usually the pull request title")
+    parser.add_argument("--claim-body-file", default=None, help="file holding the pull request description")
+    parser.add_argument("--require-claim", action="store_true",
+                        help="exit 0 without checking unless the title/description claim unchanged behavior")
     parser.add_argument("--examples", type=int, default=300)
     parser.add_argument("--seconds", type=float, default=10.0)
     parser.add_argument("--json", default=None, help="write all results as JSON")
+    parser.add_argument("--markdown", default=None, help="write a pull request comment (markdown)")
+    parser.add_argument("--repro-link", default=None, help="where the repro scripts can be downloaded (for --markdown)")
     parser.add_argument("--repro-dir", default="claimcheck-repro")
     parser.add_argument("--no-sandbox", action="store_true", help="run without the OS sandbox (trusted code only)")
     args = parser.parse_args(argv)
     budget = {"max_examples": args.examples, "seconds": args.seconds}
+    if args.require_claim:
+        from .claims import classify
+        body = open(args.claim_body_file, encoding="utf-8", errors="replace").read() if args.claim_body_file else ""
+        included, tier, why = classify(args.claim, body)
+        if not included:
+            print(f"Claim Check: no claim of unchanged behavior ({why}); nothing to check.")
+            return 0
+        print(f"Claim Check: claim of unchanged behavior found (tier {tier}: "
+              f"{'explicit statement in the description' if tier == 'A' else 'refactor-type title'}).")
 
     cleanup = None
     if args.pr:
@@ -146,6 +219,9 @@ def main(argv=None):
             with open(r["repro_path"], "w") as handle:
                 handle.write(repro["script"])
     report(results, claim)
+    if args.markdown:
+        with open(args.markdown, "w") as handle:
+            handle.write(markdown_report(results, claim, args.repro_link))
     if args.json:
         slim = []
         for r in results:

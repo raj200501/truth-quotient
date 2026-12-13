@@ -6,6 +6,8 @@ Nothing is shared between the two versions except the standard library.
 """
 import ast
 import builtins
+import collections
+import contextlib
 import contextvars
 import copy
 import dataclasses
@@ -13,12 +15,21 @@ import datetime
 import decimal
 import enum
 import fractions
+import functools
+import importlib
+import importlib.machinery
+import importlib.util
 import inspect
+import io
+import logging
 import math
+import operator
 import pathlib
+import random
 import re
 import signal
 import sys
+import threading
 import types
 import uuid
 
@@ -58,6 +69,30 @@ class EnumPick:
         return f"EnumPick({self.qualname}, {self.index})"
 
 
+class Seeded:
+    """A random.Random seeded with `seed` (an input for parameters typed random.Random)."""
+
+    def __init__(self, seed):
+        self.seed = seed
+
+    def __repr__(self):
+        return f"random.Random({self.seed})"
+
+
+class OneShot:
+    """An iterator argument: a generator over these items, made afresh in each version."""
+
+    def __init__(self, items):
+        self.items = list(items)
+
+    def __repr__(self):
+        return f"OneShot({self.items!r})"
+
+
+def _one_shot(items):
+    yield from items
+
+
 class Omitted:
     """A parameter left at its default."""
 
@@ -66,6 +101,9 @@ class Omitted:
 
 
 OMIT = Omitted()
+
+
+ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
 
 
 class World:
@@ -78,6 +116,7 @@ class World:
         self.failures = []
         self.stripped = []
         self.stubbed = []
+        self.constructed = None   # (args, kwargs) the last instance of a class under test was built with
         self._root = types.ModuleType(self.prefix)
         self._root.__path__ = []
         sys.modules[self.prefix] = self._root
@@ -97,9 +136,11 @@ class World:
         if self._active:
             return function(*args, **kwargs)
         self._active = True
+        ACTIVE.append(self)
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
+            ACTIVE.pop()
             self._active = False
 
     # -- imports --------------------------------------------------------------
@@ -177,6 +218,12 @@ class World:
     def filename(self, path):
         return f"<{self.tag}>/{path}"
 
+    def lines(self, filename):
+        """Source lines of one of this version's files, by the file name its code runs under."""
+        if not hasattr(self, "_lines"):
+            self._lines = {self.filename(m["path"]): m.get("source", "").splitlines() for m in self.data["modules"].values()}
+        return self._lines.get(filename)
+
     def _execute(self, name, module, info):
         source = info["source"]
         if not source.strip():
@@ -202,8 +249,9 @@ class World:
             return
         except (Exception, StubTouched, CallTimeout, SystemExit) as error:
             first_error = error
+        genuine = genuine_failure(first_error)
         decorated = isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and statement.decorator_list
-        if decorated:
+        if decorated and not genuine:
             bare = copy.deepcopy(statement)
             dropped = [ast.unparse(d) for d in bare.decorator_list]
             bare.decorator_list = []
@@ -215,7 +263,8 @@ class World:
                 return
             except (Exception, StubTouched, CallTimeout, SystemExit):
                 pass
-        self.failures.append({"module": name, "line": statement.lineno, "error": describe(first_error)})
+        self.failures.append({"module": name, "line": statement.lineno, "error": describe(first_error), "genuine": genuine,
+                              "type": type_name(first_error) if genuine else None})
         for bound in astutil.binds(statement):
             if bound != "*" and bound not in namespace:
                 namespace[bound] = Stub(f"{name}.{bound} (statement at line {statement.lineno} failed)")
@@ -229,18 +278,32 @@ class World:
         return value
 
     def materialize(self, value):
+        if isinstance(value, Seeded):
+            return random.Random(value.seed)
+        if isinstance(value, OneShot):
+            return _one_shot([self.materialize(v) for v in value.items])
         if isinstance(value, EnumPick):
             members = list(self.resolve(value.module, value.qualname))
             return members[value.index % len(members)]
         if isinstance(value, Construct):
             cls = self.resolve(value.module, value.qualname)
-            return cls(*[self.materialize(a) for a in value.args], **{k: self.materialize(v) for k, v in value.kwargs.items()})
+            args = [self.materialize(a) for a in value.args if a is not OMIT]
+            kwargs = {k: self.materialize(v) for k, v in value.kwargs.items() if v is not OMIT}
+            instance = cls(*args, **kwargs)
+            self.constructed = (args, kwargs)
+            return instance
         if isinstance(value, list):
             return [self.materialize(v) for v in value]
         if isinstance(value, tuple):
             return tuple(self.materialize(v) for v in value)
+        if isinstance(value, collections.defaultdict):
+            return collections.defaultdict(value.default_factory, {self.materialize(k): self.materialize(v) for k, v in value.items()})
+        if isinstance(value, (collections.Counter, collections.OrderedDict)):
+            return type(value)({self.materialize(k): self.materialize(v) for k, v in value.items()})
         if isinstance(value, dict):
             return {self.materialize(k): self.materialize(v) for k, v in value.items()}
+        if isinstance(value, collections.deque):
+            return collections.deque([self.materialize(v) for v in value], value.maxlen)
         if isinstance(value, set):
             return {self.materialize(v) for v in value}
         if isinstance(value, frozenset):
@@ -250,6 +313,66 @@ class World:
         if isinstance(value, bytearray):
             return bytearray(value)
         return value
+
+
+def genuine_failure(error):
+    """Whether a statement's failure is the code's own doing (it would fail on import in any
+    checkout), not the checker's: a stand-in for a missing package, a name the slice left
+    out, an import of something unavailable, or a timeout."""
+    if isinstance(error, (StubTouched, CallTimeout, NameError, ImportError, RecursionError, MemoryError)):
+        return False
+    if isinstance(error, (KeyboardInterrupt,)):
+        return False
+    try:
+        if stand_in_cause(error):
+            return False
+    except Exception:
+        return False
+    text = str(error)
+    return "Unavailable" not in text and "unavailable" not in text and "stand-in" not in text
+
+
+_real_import_module = importlib.import_module
+_real_find_spec = importlib.util.find_spec
+
+
+def _absolute(world, name, package):
+    if name.startswith("."):
+        return importlib.util.resolve_name(name, world.real_name(package) if package else None)
+    return name
+
+
+def _import_module(name, package=None):
+    """importlib.import_module inside the code under test: the version's own modules come
+    from its world, like `import`; packages the checker does not have are absent."""
+    world = ACTIVE[-1] if ACTIVE else None
+    if world is None:
+        return _real_import_module(name, package)
+    absolute = _absolute(world, name, package)
+    if world.is_repo(absolute):
+        world._import(absolute, None, None, ("__name__",), 0)
+        return world.load(absolute)
+    top = absolute.split(".")[0]
+    if top in sys.stdlib_module_names or top in world.real_packages:
+        return _real_import_module(absolute)
+    raise ModuleNotFoundError(f"No module named {absolute!r} (not available to the checker)", name=absolute)
+
+
+def _find_spec(name, package=None):
+    world = ACTIVE[-1] if ACTIVE else None
+    if world is None:
+        return _real_find_spec(name, package)
+    absolute = _absolute(world, name, package)
+    if world.is_repo(absolute):
+        return importlib.machinery.ModuleSpec(absolute, None)
+    top = absolute.split(".")[0]
+    if top in sys.stdlib_module_names or top in world.real_packages:
+        return _real_find_spec(absolute)
+    return None
+
+
+importlib.import_module = _import_module
+importlib.util.find_spec = _find_spec
 
 
 class ExceptClauses(ast.NodeTransformer):
@@ -295,124 +418,904 @@ _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _WORLD_FILE = re.compile(r"<[a-z0-9]+>/")
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
-          uuid.UUID, pathlib.PurePath, complex, range, slice)
+          uuid.UUID, pathlib.PurePath, range, slice)
+DICT_VIEWS = {type({}.keys()): "keys", type({}.items()): "items", type({}.values()): "values"}
+
+
+class Probe:
+    """The marker a consequence probe puts into a result (result.append(<probe>))."""
+
+    def __repr__(self):
+        return "<probe>"
+
+
+PROBE = Probe()
 
 
 def clean(text):
     return _PREFIX.sub("", _ADDRESS.sub("", text))
 
 
+def class_label(cls):
+    """module.Qualname for a class; just the qualname for a class of the code under test, so
+    that moving a class to another module (and re-exporting it) is not a difference."""
+    module = str(getattr(cls, "__module__", None) or "")
+    qualname = str(getattr(cls, "__qualname__", None) or getattr(cls, "__name__", None) or repr(cls))
+    if module.startswith("_cc_"):
+        return clean(qualname)
+    return clean(f"{module}.{qualname}" if module else qualname)
+
+
 def type_name(value):
-    t = type(value)
-    return clean(f"{t.__module__}.{t.__qualname__}")
+    return class_label(type(value))
 
 
-def canon(value, depth=0, seen=None):
-    """A plain-data form of a value that can be compared across the two versions."""
-    if seen is None:
-        seen = set()
-    if depth > 12:
-        return ("depth",)
-    if is_stub(value) or isinstance(value, StubBase):
-        TOUCHED.append("result holds an unavailable value")
-        raise StubTouched("result", "returned")
-    t = type(value)
-    if value is None or t in (bool, int, str, bytes):
-        return (t.__name__, value)
-    if t is float:
-        return ("float", "nan") if value != value else ("float", value)
-    if isinstance(value, enum.Enum):
-        return ("enum", type_name(value), value.name)
-    if isinstance(value, SIMPLE):
-        return ("value", type_name(value), clean(repr(value)))
-    if isinstance(value, (int, str, bytes, float)):
-        base = int if isinstance(value, int) else str if isinstance(value, str) else bytes if isinstance(value, bytes) else float
-        return ("sub", type_name(value), canon(base(value), depth + 1, seen))
-    key = id(value)
-    if key in seen:
-        return ("cycle",)
-    seen = seen | {key}
-    if isinstance(value, (list, tuple)):
-        items = tuple(canon(v, depth + 1, seen) for v in value)
-        if t in (list, tuple):
-            return (t.__name__, items)
-        fields = getattr(value, "_fields", None)
-        return ("seq", type_name(value), items, tuple(fields) if fields else None)
-    if isinstance(value, bytearray):
-        return ("bytearray", bytes(value))
-    if isinstance(value, (dict, types.MappingProxyType)):
-        items = tuple((canon(k, depth + 1, seen), canon(v, depth + 1, seen)) for k, v in value.items())
-        return ("dict", items) if t is dict else ("mapping", type_name(value), items)
-    if isinstance(value, (set, frozenset)):
-        items = [canon(v, depth + 1, seen) for v in value]
-        return ("set" if t in (set, frozenset) else type_name(value), tuple(sorted(items, key=repr)))
-    if isinstance(value, BaseException):
-        return ("exception", type_name(value), canon(value.args, depth + 1, seen))
-    if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__") and not isinstance(value, type)):
-        items = []
-        for item in value:
-            items.append(canon(item, depth + 1, seen))
-            if len(items) >= 1000:
-                items.append(("truncated",))
-                break
-        return ("iterator", tuple(items))
-    if isinstance(value, re.Pattern):
-        return ("pattern", value.pattern, value.flags)
-    if isinstance(value, (types.FunctionType, types.BuiltinFunctionType, types.MethodType, type, functools_partial())):
-        return ("callable", clean(getattr(value, "__module__", "") or ""), clean(getattr(value, "__qualname__", repr(value))))
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return ("object", type_name(value), tuple((f.name, canon(getattr(value, f.name, None), depth + 1, seen)) for f in dataclasses.fields(value)))
+def under_test(cls):
+    """Whether a class (or function) is defined by the code under test."""
+    return str(getattr(cls, "__module__", None) or "").startswith("_cc_")
+
+
+def short(name):
+    return name.rsplit(".", 1)[-1]
+
+
+def mapping_traits(value):
+    """What, beyond its items, a mapping's type changes for callers: an order that == checks
+    (OrderedDict), what a missing key does (Counter, defaultdict), and read-only views."""
+    traits = []
+    if isinstance(value, collections.OrderedDict):
+        traits.append("ordered")
+    if isinstance(value, types.MappingProxyType):
+        traits.append("readonly")
+    missing = None
+    for cls in type(value).__mro__:
+        if cls is dict or cls is object:
+            break
+        if "__missing__" in vars(cls):
+            missing = cls
+            break
+    if missing is not None:
+        if isinstance(value, collections.defaultdict):
+            factory = value.default_factory
+            label = clean(getattr(factory, "__qualname__", None) or repr(factory)) if factory is not None else "None"
+            traits.append(f"missing=defaultdict({label})")
+        else:
+            traits.append(f"missing={short(clean(missing.__qualname__))}")
+    return tuple(traits)
+
+
+class Unreadable:
+    """An attribute whose getter raised while the checker read it."""
+
+    def __init__(self, error):
+        self.error = error
+
+
+class Large:
+    """A module-level collection too big to copy on every call: its type and size stand for it."""
+
+    def __init__(self, label, size):
+        self.label = label
+        self.size = size
+
+
+def read_attribute(value, name):
+    mark = len(TOUCHED)
+    try:
+        return getattr(value, name)
+    except (CallTimeout, RecursionError, MemoryError):
+        raise
+    except StubTouched:
+        del TOUCHED[mark:]
+        return Unreadable("unavailable")
+    except Exception as error:
+        del TOUCHED[mark:]
+        return Unreadable(type_name(error))
+
+
+METHOD_LIKE = (types.FunctionType, types.BuiltinFunctionType, types.MethodType, staticmethod, classmethod, type,
+               types.MethodDescriptorType, types.WrapperDescriptorType, types.ClassMethodDescriptorType,
+               types.GetSetDescriptorType, types.MemberDescriptorType)
+
+
+def object_state(value):
+    """What a caller reads from an object: the attributes it stores (its __dict__ and slots)
+    and, for classes of the code under test, the public class-level data and properties it
+    shows through the instance.  An attribute turned into a property, a class-level default
+    moved into __init__, or a plain class turned into a dataclass therefore reads the same."""
     state = {}
-    if hasattr(value, "__dict__"):
+    try:
         state.update(vars(value))
+    except TypeError:
+        pass
     for cls in type(value).__mro__:
         for slot in getattr(cls, "__slots__", ()) or ():
-            if isinstance(slot, str) and slot not in ("__dict__", "__weakref__") and hasattr(value, slot):
-                state[slot] = getattr(value, slot)
-    if state or hasattr(value, "__dict__"):
-        return ("object", type_name(value), tuple(sorted(((k, canon(v, depth + 1, seen)) for k, v in state.items()), key=lambda kv: kv[0])))
-    return ("repr", type_name(value), clean(repr(value)))
+            if not isinstance(slot, str) or slot in ("__dict__", "__weakref__"):
+                continue
+            name = f"_{cls.__name__.lstrip('_')}{slot}" if slot.startswith("__") and not slot.endswith("__") else slot
+            if name not in state:
+                try:
+                    state[name] = getattr(value, name)
+                except AttributeError:
+                    pass
+    for cls in type(value).__mro__:
+        if not under_test(cls):
+            continue
+        for name, member in list(vars(cls).items()):
+            if name.startswith("_") or name in state:
+                continue
+            if isinstance(member, (property, functools.cached_property)):
+                state[name] = read_attribute(value, name)
+            elif isinstance(member, METHOD_LIKE) or callable(member) or hasattr(type(member), "__get__"):
+                continue
+            else:
+                state[name] = member
+    return state
 
 
-def functools_partial():
-    import functools
-    return functools.partial
+# -- returned functions: compared by what they do when called ----------------------
+
+PROBE_VALUES = (0, 1, -1, 2, 10, 0.5, "", "a", "Ab c", None, (1, 2, 3), [0, 1])
+GETTERS = (operator.itemgetter, operator.attrgetter, operator.methodcaller)
+CALLABLE_TYPES = (types.FunctionType, types.BuiltinFunctionType, types.MethodType, functools.partial,
+                  types.MethodDescriptorType, types.WrapperDescriptorType, types.MethodWrapperType,
+                  types.ClassMethodDescriptorType) + GETTERS
+MAX_PROBED = 2   # returned functions probed per call (others are compared by name)
+
+
+def callable_kind(value):
+    if isinstance(value, types.FunctionType):
+        return "function"
+    if isinstance(value, types.MethodType):
+        return "method"
+    if isinstance(value, functools.partial):
+        return "partial"
+    if isinstance(value, GETTERS):
+        return "getter"
+    return "builtin"
+
+
+def callable_label(value):
+    if isinstance(value, functools.partial):
+        return f"partial({callable_label(value.func)})"
+    if isinstance(value, GETTERS):
+        return clean(repr(value))
+    target = value.__func__ if isinstance(value, types.MethodType) else value
+    module = getattr(target, "__module__", None)
+    if module is None and getattr(target, "__objclass__", None) is not None:
+        module = target.__objclass__.__module__
+    qualname = getattr(target, "__qualname__", None) or getattr(target, "__name__", None) or type(target).__qualname__
+    if under_test(target):
+        return clean(str(qualname))
+    return clean(f"{module}.{qualname}" if module else str(qualname))
+
+
+def arity(fn):
+    """(positional arguments to pass, optional parameters that can be passed by keyword), or
+    None when the callable needs keyword-only arguments the probes cannot guess."""
+    try:
+        signature = inspect.signature(fn, follow_wrapped=False)
+    except (TypeError, ValueError):
+        return 1, ()
+    required, optional, variadic = 0, [], False
+    for p in signature.parameters.values():
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            if p.default is p.empty:
+                required += 1
+            elif p.kind is p.POSITIONAL_OR_KEYWORD:
+                optional.append(p.name)
+        elif p.kind is p.VAR_POSITIONAL:
+            variadic = True
+        elif p.kind is p.KEYWORD_ONLY and p.default is p.empty:
+            return None
+    if required == 0 and variadic:
+        required = 1
+    return min(required, 3), tuple(optional)
+
+
+def probe_pool(seeds):
+    pool, seen = [], set()
+
+    def add(v):
+        key = (type(v).__name__, repr(v))
+        if key not in seen:
+            seen.add(key)
+            pool.append(v)
+
+    for s in seeds:
+        if isinstance(s, int) and not isinstance(s, bool):
+            for v in (s - 1, s, s + 1):
+                add(v)
+        elif isinstance(s, (bool, float, str, bytes)):
+            add(s)
+    for v in PROBE_VALUES:
+        add(v)
+    return pool[:14]
+
+
+def probe_calls(fn, seeds):
+    shape = arity(fn)
+    if shape is None:
+        return []
+    n, optional = shape
+    pool = probe_pool(seeds)
+    if n == 0:
+        calls = [((), {})]
+    elif n == 1:
+        calls = [((v,), {}) for v in pool]
+    elif n == 2:
+        calls = [((a, b), {}) for a in pool[:5] for b in pool[:5]]
+    else:
+        calls = [(tuple(pool[(i + j) % len(pool)] for j in range(n)), {}) for i in range(8)]
+    if optional and calls:
+        calls.append((calls[min(1, len(calls) - 1)][0], {optional[0]: pool[0]}))
+    return calls
+
+
+def seeds_of(values, out=None, depth=0):
+    """Plain values (numbers, strings) in a call's arguments, to build probe inputs from."""
+    out = [] if out is None else out
+    for v in values:
+        if len(out) >= 8:
+            break
+        if isinstance(v, (bool, int, float, str, bytes)) and not isinstance(v, enum.Enum):
+            out.append(v)
+        elif depth < 1 and isinstance(v, (list, tuple, set, frozenset)):
+            seeds_of(list(v)[:4], out, depth + 1)
+        elif depth < 1 and isinstance(v, dict):
+            seeds_of(list(v.values())[:4], out, depth + 1)
+    return out
+
+
+def run_probes(fn, seeds):
+    """Call a returned function the way a caller would, on a few inputs built from the call's
+    own arguments and plain values: ("ret", form) or ("raise", exception type) for each."""
+    out = []
+    for args, kwargs in probe_calls(fn, seeds):
+        mark = len(TOUCHED)
+        try:
+            result = fn(*copy.deepcopy(args), **copy.deepcopy(kwargs))
+            out.append(("ret", Canon(probing=False)(result, ("probe",))))
+        except (CallTimeout, RecursionError, MemoryError):
+            raise
+        except StubTouched:
+            del TOUCHED[mark:]
+            out.append(("unavailable",))
+        except Exception as error:
+            del TOUCHED[mark:]
+            out.append(("raise", type_name(error)))
+    return tuple(out)
+
+
+def fill(form, results):
+    """The form with each pending function's probe results put in."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    if form[0] == "callable" and len(form) == 4 and isinstance(form[3], tuple) and form[3][:1] == ("pending",):
+        return form[:3] + (results[form[3][1]],)
+    return tuple(fill(x, results) if isinstance(x, tuple) else x for x in form)
+
+
+# -- returned context managers: compared by what a with-statement does ----------------
+
+class ProbeError(Exception):
+    """Raised inside a with-block by the checker, to see how a context manager handles an error."""
+
+
+def is_context_manager(value):
+    t = type(value)
+    if not (hasattr(t, "__enter__") and hasattr(t, "__exit__")) or isinstance(value, type):
+        return False
+    return under_test(t) or t.__module__ == "contextlib"
+
+
+SEVERE = (CallTimeout, StubTouched, RecursionError, MemoryError)
+
+
+def raised_protocol(again):
+    """A second call's context manager with an exception raised inside its with-block: whether
+    it suppressed the error, and the arguments and instance afterwards (a missing finally
+    shows here)."""
+    try:
+        result, args, kwargs, instance = again()
+    except SEVERE:
+        raise
+    except Exception as error:
+        return ("call raised", type_name(error))
+    if not is_context_manager(result):
+        return ("not a context manager",)
+    try:
+        result.__enter__()
+    except SEVERE:
+        raise
+    except Exception as error:
+        return ("enter raised", type_name(error))
+    error = ProbeError("raised inside the with-block")
+    try:
+        outcome = "suppressed" if result.__exit__(ProbeError, error, None) else "propagated"
+    except ProbeError:
+        outcome = "propagated"
+    except SEVERE:
+        raise
+    except Exception as exc:
+        outcome = "exit raised " + type_name(exc)
+    after = Canon(consume=False)
+    return (outcome, after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
+
+
+LOCKS = (type(threading.Lock()), type(threading.RLock()), threading.Event, threading.Condition, threading.Semaphore)
+DATA_TYPES = (type(None), bool, int, float, complex, str, bytes, tuple, frozenset, list, dict, set, bytearray,
+              collections.deque, re.Pattern, enum.Enum, random.Random) + SIMPLE
+
+
+def module_data(module):
+    """The data a module holds at module level (what one call can change for the next)."""
+    out = {}
+    for name, value in list(vars(module).items()):
+        if name.startswith("__") or is_stub(value) or isinstance(value, StubBase):
+            continue
+        if isinstance(value, DATA_TYPES) or (under_test(type(value)) and not isinstance(value, type) and not callable(value)):
+            if isinstance(value, (list, dict, set, frozenset, tuple, bytearray, collections.deque)) and len(value) > 500:
+                value = Large(type_name(value), len(value))
+            out[name] = value
+    return out
+
+
+class Canon:
+    """Plain-data forms of values that can be compared across the two versions.
+
+    Mutable objects (lists, dicts, sets, objects with attributes) are numbered by
+    where they are first met; meeting one again gives ("ref", path, form), so two
+    places that hold the same object differ from two places holding equal copies.
+    The value and the arguments' state share one registry: a result that is an
+    argument shows up as a reference in the state.  consume=False leaves iterators
+    in the arguments unread (reading them would change the state being recorded), and
+    leaves context managers unentered.  Returned functions are recorded as pending and
+    called afterwards (see run_probes), so their calls do not show in the state.
+    """
+
+    def __init__(self, consume=True, registry=None, probing=True, seeds=()):
+        self.consume = consume
+        self.registry = {} if registry is None else registry
+        self.alive = []
+        self.probing = probing and consume
+        self.pending = []
+        self.seeds = list(seeds)
+        self.top_cm = False
+
+    def __call__(self, value, path):
+        return self.form(value, 0, path)
+
+    def form(self, value, depth, path):
+        if depth > 12:
+            return ("depth",)
+        if is_stub(value) or isinstance(value, StubBase):
+            TOUCHED.append("result holds an unavailable value")
+            raise StubTouched("result", "returned")
+        if value is PROBE:
+            return ("probe",)
+        t = type(value)
+        if value is None or t in (bool, int, str, bytes):
+            return (t.__name__, value)
+        if t is float:
+            if value != value:
+                return ("float", "nan")
+            if value == 0.0 and math.copysign(1.0, value) < 0:
+                return ("float", "-0.0")
+            return ("float", value)
+        if t is complex:
+            return ("complex", self.form(value.real, depth + 1, path), self.form(value.imag, depth + 1, path))
+        if isinstance(value, Unreadable):
+            return ("unreadable", value.error)
+        if isinstance(value, Large):
+            return ("large", value.label, value.size)
+        if isinstance(value, enum.Enum):
+            base = next((b for b in (int, str, float, bytes) if isinstance(value, b)), None)
+            if base is not None:   # IntEnum, StrEnum, (str, Enum): the member is also a plain value (== compares it)
+                plain = str.__str__(value) if base is str else base(value)
+                return ("enum", type_name(value), value.name, self.form(plain, depth + 1, path))
+            return ("enum", type_name(value), value.name)
+        if isinstance(value, memoryview):
+            try:
+                return ("memoryview", value.tobytes(), value.format, tuple(value.shape or ()))
+            except (ValueError, TypeError):
+                return ("memoryview", "released")
+        if isinstance(value, (io.StringIO, io.BytesIO)):
+            try:
+                return ("stream", type_name(value), value.getvalue(), value.tell())
+            except ValueError:
+                return ("stream", type_name(value), "closed")
+        if isinstance(value, SIMPLE):
+            return ("value", type_name(value), clean(repr(value)))
+        if isinstance(value, random.Random):
+            return ("rng", type_name(value), hash(value.getstate()) & 0xFFFFFFFF)
+        if isinstance(value, logging.Logger):
+            return ("value", "logging.Logger", clean(value.name))
+        if isinstance(value, LOCKS):
+            return ("value", type_name(value), "")
+        if isinstance(value, (int, str, bytes, float)):
+            base = int if isinstance(value, int) else str if isinstance(value, str) else bytes if isinstance(value, bytes) else float
+            return ("sub", type_name(value), self.form(base(value), depth + 1, path))
+        tracked = self.tracked(value)
+        if tracked:
+            entry = self.registry.get(id(value))
+            if entry is not None:
+                return ("ref", entry[0], entry[1] if entry[1] is not None else ("cycle",))
+            entry = [path, None]
+            self.registry[id(value)] = entry
+            self.alive.append(value)
+        form = self.container(value, t, depth, path)
+        if tracked:
+            entry[1] = form
+        return form
+
+    @staticmethod
+    def tracked(value):
+        if isinstance(value, (list, dict, set, bytearray, collections.deque)):
+            return True
+        if isinstance(value, (tuple, frozenset, BaseException, type, re.Pattern, types.FunctionType, types.BuiltinFunctionType,
+                              types.MethodType, types.ModuleType, types.GeneratorType)):
+            return False
+        return hasattr(value, "__dict__") or dataclasses.is_dataclass(value)
+
+    def attributes(self, value, depth, path):
+        return tuple(sorted(((k, self.form(v, depth + 1, path + (("a", k),))) for k, v in object_state(value).items()),
+                            key=lambda kv: kv[0]))
+
+    def context_manager(self, value, depth, path):
+        """What a with-statement does with it: the value the block gets (a snapshot taken inside
+        the block) and how it exits.  Kept apart from the registry of shared objects: what the
+        manager holds on to is its own business."""
+        label = type_name(value)
+        attrs = Canon(probing=False).attributes(value, depth, path) if under_test(type(value)) else ()
+        try:
+            entered = value.__enter__()
+        except SEVERE:
+            raise
+        except Exception as error:
+            return ("cm", label, ("enter raised", type_name(error)), None, attrs)
+        inside = Canon(probing=False).form(entered, depth + 1, path + (("a", "<with>"),))
+        try:
+            exit_form = ("exit", bool(value.__exit__(None, None, None)))
+        except SEVERE:
+            raise
+        except Exception as error:
+            exit_form = ("exit raised", type_name(error))
+        if depth == 0:
+            self.top_cm = True
+        return ("cm", label, (inside, exit_form), None, attrs)
+
+    def container(self, value, t, depth, path):
+        form = self.form
+        if isinstance(value, (list, tuple)):
+            items = tuple(form(v, depth + 1, path + (("i", i),)) for i, v in enumerate(value))
+            if t in (list, tuple):
+                return (t.__name__, items)
+            fields = getattr(value, "_fields", None)
+            base = "list" if isinstance(value, list) else "tuple"
+            return ("seq", type_name(value), base, items, tuple(fields) if fields else None)
+        if isinstance(value, bytearray):
+            return ("bytearray", bytes(value))
+        if isinstance(value, collections.deque):
+            items = tuple(form(v, depth + 1, path + (("i", i),)) for i, v in enumerate(list(value)))
+            return ("deque", type_name(value), items, value.maxlen)
+        if isinstance(value, (dict, types.MappingProxyType)):
+            items = []
+            for k, v in list(value.items()):
+                key = form(k, depth + 1, path + (("key",),))
+                items.append((key, form(v, depth + 1, path + (("k", key),))))
+            if t is dict:
+                return ("dict", tuple(items))
+            return ("mapping", type_name(value), tuple(items), mapping_traits(value))
+        if t in DICT_VIEWS:
+            kind = DICT_VIEWS[t]
+            if kind == "items":
+                return ("items", tuple((form(k, depth + 1, path + (("key",),)), form(v, depth + 1, path + (("e",),))) for k, v in value))
+            return (kind, tuple(form(v, depth + 1, path + (("e",),)) for v in value))
+        if isinstance(value, (set, frozenset)):
+            items = tuple(sorted((form(v, depth + 1, path + (("e",),)) for v in value), key=repr))
+            if t in (set, frozenset):
+                return (t.__name__, items)
+            return ("sset", type_name(value), "set" if isinstance(value, set) else "frozenset", items)
+        if isinstance(value, BaseException):
+            return ("exception", type_name(value), form(value.args, depth + 1, path + (("a", "args"),)))
+        if isinstance(value, type):
+            return ("callable", class_label(value), "class", ())
+        if isinstance(value, CALLABLE_TYPES):
+            label, kind = callable_label(value), callable_kind(value)
+            if self.probing and len(self.pending) < MAX_PROBED:
+                self.pending.append(value)
+                return ("callable", label, kind, ("pending", len(self.pending) - 1))
+            return ("callable", label, kind, ())
+        if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__")):
+            if not self.consume:
+                return ("iterator", ("unread",))
+            items = []
+            try:
+                for item in value:
+                    items.append(form(item, depth + 1, path + (("it", len(items)),)))
+                    if len(items) >= 1000:
+                        items.append(("truncated",))
+                        break
+            except (StubTouched, CallTimeout, RecursionError, MemoryError):
+                raise
+            except Exception as error:   # the iterator raised while it was read
+                items.append(("raised", type_name(error), clean(str(error))[:200]))
+            return ("iterator", tuple(items))
+        if isinstance(value, re.Pattern):
+            return ("pattern", value.pattern, value.flags)
+        if self.consume and is_context_manager(value):
+            return self.context_manager(value, depth, path)
+        attrs = self.attributes(value, depth, path)
+        if attrs or hasattr(value, "__dict__"):
+            return ("object", type_name(value), attrs)
+        return ("repr", type_name(value), clean(repr(value)))
+
+
+def canon(value):
+    """The form of one value on its own (no shared registry)."""
+    return Canon()(value, ("result",))
+
+
+def module_snapshot(module):
+    """Forms of a module's data before a call (compared with afterwards to see what the call changed)."""
+    if module is None:
+        return None
+    snapshot = Canon(consume=False, probing=False)
+    return {k: snapshot(v, ("module", ("a", k))) for k, v in module_data(module).items()}
+
+
+def canon_call(result, args, kwargs, instance, again=None, ctor=None, module=None, before=None):
+    """(value, state) forms of one call: its result, then what the call left behind: the
+    arguments, the instance (and the arguments it was built from) and the module's data."""
+    canon_ = Canon(seeds=seeds_of(list(args) + list(kwargs.values())))
+    value = canon_(result, ("result",))
+    state_canon = Canon(consume=False, registry=canon_.registry)
+    entries = [(("str", "args"), state_canon(list(args), ("args",))),
+               (("str", "kwargs"), state_canon(dict(kwargs), ("kwargs",))),
+               (("str", "self"), state_canon(instance, ("self",)))]
+    if ctor is not None:
+        entries.append((("str", "ctor"), state_canon(list(ctor[0]) + [dict(ctor[1])], ("ctor",))))
+    if module is not None:   # (name, form before the call or None, form after) for each piece of module data
+        data = module_data(module)
+        before = before or {}
+        rows = [(k, before.get(k), state_canon(v, ("module", ("a", k)))) for k, v in data.items()]
+        rows += [(k, form, ("deleted",)) for k, form in before.items() if k not in data]
+        entries.append((("str", "module"), ("module-data", tuple(sorted(rows, key=lambda row: row[0])))))
+    state = ("dict", tuple(entries))
+    if canon_.pending:
+        results = [run_probes(fn, canon_.seeds) for fn in canon_.pending]
+        value, state = fill(value, results), fill(state, results)
+    if canon_.top_cm and again is not None and isinstance(value, tuple) and value[:1] == ("cm",) and len(value) == 5:
+        value = value[:3] + (raised_protocol(again),) + value[4:]
+    return value, state
+
+
+# -- reading forms -----------------------------------------------------------------
+
+def path_text(path):
+    """result[0], args[1], self.items, ... for a path the canonical form recorded."""
+    if not path:
+        return "result"
+    out = path[0]
+    if out == "args" and len(path) > 1 and path[1][0] == "i":
+        out, path = f"argument {path[1][1] + 1}", path[1:]
+    elif out == "kwargs" and len(path) > 1 and path[1][0] == "k":
+        key = path[1][1]
+        out, path = f"argument {key[1] if isinstance(key, tuple) and len(key) == 2 else key}", path[1:]
+    elif out == "ctor" and len(path) > 1 and path[1][0] == "i":
+        out, path = f"constructor argument {path[1][1] + 1}", path[1:]
+    elif out == "module" and len(path) > 1 and path[1][0] == "a":
+        out, path = f"module-level {path[1][1]}", path[1:]
+    for step in path[1:]:
+        if step[0] == "i":
+            out += f"[{step[1]}]"
+        elif step[0] == "k":
+            out += f"[{pretty(step[1])}]"
+        elif step[0] == "a":
+            out += f".{step[1]}"
+        elif step[0] == "it":
+            out += f" (item {step[1]})"
+        else:
+            out += "[...]"
+    return out
+
+
+def deref(form):
+    """The form with references to shared objects replaced by the objects' forms."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    if form[0] == "ref" and len(form) == 3:
+        return deref(form[2])
+    return tuple(deref(x) if isinstance(x, tuple) else x for x in form)
+
+
+def refs(form, out=None):
+    """(path of a reference, path it points to) for every reference in the form."""
+    out = [] if out is None else out
+    if isinstance(form, tuple) and form:
+        if form[0] == "ref" and len(form) == 3:
+            out.append(form[1])
+            return out
+        for x in form:
+            if isinstance(x, tuple):
+                refs(x, out)
+    return out
+
+
+def _sorted_items(items):
+    return tuple(sorted(items, key=lambda kv: repr(kv[0]) if isinstance(kv, tuple) and len(kv) == 2 else repr(kv)))
 
 
 def unordered(form):
-    """The canonical form with dictionary order removed.
+    """The form with the order removed where Python's == ignores it.
 
-    Python's own == ignores the order of dict items, so a difference only in that
-    order is minor.  Lists, tuples and iterators keep their order: [1, 2] != [2, 1].
+    dict items, keys and items views, and plain mappings compare without order;
+    OrderedDicts compare with it (OrderedDict == OrderedDict checks order), as do
+    lists, tuples, iterators and dict.values() views.  Items are sorted rather than
+    put in a set so that floating-point rounding can still be allowed afterwards.
     """
     if isinstance(form, tuple) and form:
         head = form[0]
         if head == "dict" and len(form) == 2:
-            return (head, frozenset((unordered(k), unordered(v)) for k, v in form[1]))
-        if head == "mapping" and len(form) == 3:
-            return (head, form[1], frozenset((unordered(k), unordered(v)) for k, v in form[2]))
+            return (head, _sorted_items((unordered(k), unordered(v)) for k, v in form[1]))
+        if head == "mapping" and len(form) == 4 and "ordered" not in form[3]:
+            return (head, form[1], _sorted_items((unordered(k), unordered(v)) for k, v in form[2]), form[3])
+        if head in ("keys", "items") and len(form) == 2:
+            return (head, tuple(sorted((unordered(x) for x in form[1]), key=repr)))
         return tuple(unordered(x) if isinstance(x, tuple) else x for x in form)
     return form
 
 
-def loose(form, private=True, mappings=True):
-    """The canonical form without what callers cannot rely on.
+def private_names(form, out=None):
+    out = set() if out is None else out
+    if isinstance(form, tuple) and form:
+        if form[0] == "object" and len(form) == 3:
+            out.update(str(k) for k, _ in form[2] if str(k).startswith("_"))
+        for x in form:
+            if isinstance(x, tuple):
+                private_names(x, out)
+    return out
 
-    private:  attributes whose names start with an underscore (a cache a refactor
-              adds as self._area is not behaviour).
-    mappings: the type of a mapping whose items are equal (dict and OrderedDict
-              compare equal with ==), and the order of its items.
-    """
+
+ALL_PRIVATE = None
+
+
+def strip_private(form, names=ALL_PRIVATE):
+    """The form without private attributes (all of them, or those named)."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    if form[0] == "object" and len(form) == 3:
+        if names is ALL_PRIVATE and form[1] != "<module>" and not any(not str(k).startswith("_") for k, _ in form[2]):
+            # An object whose whole state is private (a stack keeping self._items): that state is what it holds.
+            return ("object", form[1], tuple((k, strip_private(v, names)) for k, v in form[2]))
+        keep = tuple((k, strip_private(v, names)) for k, v in form[2]
+                     if not (str(k).startswith("_") and (names is ALL_PRIVATE or str(k) in names)))
+        return ("object", form[1], keep)
+    return tuple(strip_private(x, names) if isinstance(x, tuple) else x for x in form)
+
+
+def widen(form):
+    """The form with subtypes that keep their base type's behaviour turned into the base:
+    a NamedTuple into a tuple, an OrderedDict into a dict, a str subclass into str.
+    Not mappings whose missing keys behave differently, nor read-only views."""
     if not isinstance(form, tuple) or not form:
         return form
     head = form[0]
-    if head == "object" and len(form) == 3 and private:
-        return ("object", form[1], tuple((k, loose(v, private, mappings)) for k, v in form[2] if not str(k).startswith("_")))
-    if mappings and head == "dict" and len(form) == 2:
-        return ("mapping*", frozenset((loose(k, private, mappings), loose(v, private, mappings)) for k, v in form[1]))
-    if mappings and head == "mapping" and len(form) == 3:
-        return ("mapping*", frozenset((loose(k, private, mappings), loose(v, private, mappings)) for k, v in form[2]))
-    return tuple(loose(x, private, mappings) if isinstance(x, tuple) else x for x in form)
+    if head == "seq" and len(form) == 5:
+        return (form[2], tuple(widen(x) for x in form[3]))
+    if head == "mapping" and len(form) == 4 and not any(t.startswith("missing") or t == "readonly" for t in form[3]):
+        return ("dict", tuple((widen(k), widen(v)) for k, v in form[2]))
+    if head == "sub" and len(form) == 3:
+        return widen(form[2])
+    if head == "enum" and len(form) == 4:
+        return widen(form[3])
+    if head == "sset" and len(form) == 4:
+        return (form[2], tuple(widen(x) for x in form[3]))
+    return tuple(widen(x) if isinstance(x, tuple) else x for x in form)
+
+
+def _number(form):
+    head = form[0]
+    if head in ("int", "bool") and len(form) == 2:
+        return int(form[1])
+    if head == "float" and len(form) == 2:
+        return 0.0 if form[1] == "-0.0" else float("nan") if form[1] == "nan" else form[1]
+    if head == "complex" and len(form) == 3:
+        real, imag = _number(form[1]), _number(form[2])
+        if real is None or imag is None:
+            return None
+        return real if imag == 0 else complex(real, imag)
+    if head == "sub" and len(form) == 3 and isinstance(form[2], tuple) and form[2][0] in ("int", "float"):
+        return _number(form[2])
+    return None
+
+
+def _numbers_equal(x, y, rel, abs_):
+    if isinstance(x, float) and isinstance(y, float) and x != x and y != y:
+        return True
+    if x == y:
+        return True
+    try:
+        return abs(x - y) <= max(rel * max(abs(x), abs(y)), abs_)
+    except (TypeError, OverflowError):
+        return False
+
+
+def _sequence(form):
+    head = form[0]
+    if head in ("list", "tuple") and len(form) == 2:
+        return head, form[1]
+    if head == "seq" and len(form) == 5:
+        return form[2], form[3]
+    return None
+
+
+def _mapping(form):
+    """(items, ordered, missing trait, read-only) for mapping forms."""
+    head = form[0]
+    if head == "dict" and len(form) == 2:
+        return form[1], False, None
+    if head == "mapping" and len(form) == 4:
+        missing = next((t for t in form[3] if t.startswith("missing")), None)
+        return form[2], "ordered" in form[3], missing
+    return None
+
+
+def _collection(form):
+    head = form[0]
+    if head in ("set", "frozenset", "keys") and len(form) == 2:
+        return form[1]
+    if head == "items" and len(form) == 2:
+        return tuple(("tuple", pair) for pair in form[1])
+    if head == "sset" and len(form) == 4:
+        return form[3]
+    return None
+
+
+def py_equal(a, b, missing=True, rel=1e-9, abs_=1e-12):
+    """Whether Python's == would hold between the objects two forms describe, allowing
+    floating-point rounding.  1 == 1.0 == True, {1} == frozenset({1}), (1, 2) equals a
+    NamedTuple of 1 and 2, a dict equals an OrderedDict with the same items in any order
+    (two OrderedDicts must agree on order), and dict keys views compare as sets.  With
+    missing=True, mappings whose missing keys behave differently (Counter, defaultdict,
+    dict) are not equal: looking up an absent key no longer does the same thing."""
+    if a == b:
+        return True
+    if not (isinstance(a, tuple) and isinstance(b, tuple) and a and b):
+        return False
+    if a[0] == "ref" and len(a) == 3:
+        return py_equal(a[2], b, missing, rel, abs_)
+    if b[0] == "ref" and len(b) == 3:
+        return py_equal(a, b[2], missing, rel, abs_)
+    if a[0] == "enum" and len(a) == 4 and not (b[0] == "enum" and b[1] == a[1]):
+        return py_equal(a[3], b, missing, rel, abs_)
+    if b[0] == "enum" and len(b) == 4 and not (a[0] == "enum" and a[1] == b[1]):
+        return py_equal(a, b[3], missing, rel, abs_)
+    x, y = _number(a), _number(b)
+    if x is not None and y is not None:
+        return _numbers_equal(x, y, rel, abs_)
+    sa, sb = _sequence(a), _sequence(b)
+    if sa and sb:
+        return sa[0] == sb[0] and len(sa[1]) == len(sb[1]) and all(py_equal(p, q, missing, rel, abs_) for p, q in zip(sa[1], sb[1]))
+    ma, mb = _mapping(a), _mapping(b)
+    if ma and mb:
+        if missing and ma[2] != mb[2]:
+            return False
+        if len(ma[0]) != len(mb[0]):
+            return False
+        if ma[1] and mb[1]:
+            return all(py_equal(k1, k2, missing, rel, abs_) and py_equal(v1, v2, missing, rel, abs_)
+                       for (k1, v1), (k2, v2) in zip(ma[0], mb[0]))
+        return _match((("tuple", (k, v)) for k, v in ma[0]), [("tuple", (k, v)) for k, v in mb[0]], missing, rel, abs_)
+    ca, cb = _collection(a), _collection(b)
+    if ca is not None and cb is not None:
+        return len(ca) == len(cb) and _match(ca, list(cb), missing, rel, abs_)
+    if a[0] != b[0] or len(a) != len(b):
+        return False
+    if a[0] == "object" and a[1] != b[1]:
+        return False
+    return all(py_equal(p, q, missing, rel, abs_) if isinstance(p, tuple) else p == q for p, q in zip(a, b))
+
+
+def _match(left, right, missing, rel, abs_):
+    """Every form on the left pairs with a distinct, equal form on the right."""
+    pool = list(right)
+    exact = {}
+    for i, form in enumerate(pool):
+        exact.setdefault(form, []).append(i)
+    used = set()
+    for form in left:
+        hit = next((i for i in exact.get(form, []) if i not in used), None)
+        if hit is None:
+            hit = next((i for i, other in enumerate(pool) if i not in used and py_equal(form, other, missing, rel, abs_)), None)
+        if hit is None:
+            return False
+        used.add(hit)
+    return True
+
+
+def _label(form):
+    """A short type label for describing what changed."""
+    if not isinstance(form, tuple) or not form:
+        return type(form).__name__
+    head = form[0]
+    if head == "float" and form[1] == "-0.0":
+        return "float -0.0"
+    if head in ("int", "bool", "float", "str", "bytes", "NoneType", "list", "tuple", "set", "frozenset", "dict", "complex"):
+        return head
+    if head in ("keys", "items", "values"):
+        return f"dict_{head}"
+    if head in ("seq", "sub", "sset", "object", "value", "enum", "repr", "exception"):
+        return short(form[1])
+    if head == "mapping":
+        return short(form[1]) + ("" if not any(t.startswith("missing=defaultdict") for t in form[3]) else
+                                 "(" + next(t for t in form[3] if t.startswith("missing=defaultdict"))[len("missing=defaultdict("):-1] + ")")
+    return head
+
+
+def _children(a, b):
+    """Pairs of sub-forms to compare when two forms have the same type."""
+    sa, sb = _sequence(a), _sequence(b)
+    if sa and sb:
+        return list(zip(sa[1], sb[1]))
+    ma, mb = _mapping(a), _mapping(b)
+    if ma and mb:
+        right = {}
+        for k, v in mb[0]:
+            right.setdefault(k, v)
+        pairs = [(v, right[k]) for k, v in ma[0] if k in right]
+        return pairs + [(k1, k2) for (k1, _), (k2, _) in zip(ma[0], mb[0])]
+    ca, cb = _collection(a), _collection(b)
+    if ca is not None and cb is not None:
+        return list(zip(ca, cb))
+    if a[0] == b[0] == "object" and len(a) == len(b) == 3:
+        right = dict(b[2])
+        return [(v, right[k]) for k, v in a[2] if k in right]
+    if a[0] == b[0] and a[0] in ("iterator", "values") and len(a) == len(b) == 2:
+        return list(zip(a[1], b[1]))
+    if a[0] == b[0] and len(a) == len(b):
+        return [(x, y) for x, y in zip(a[1:], b[1:]) if isinstance(x, tuple) and isinstance(y, tuple) and x and isinstance(x[0], str)]
+    return []
+
+
+def type_change(a, b, depth=0):
+    """(old label, new label) for the first place two forms differ in type, or None."""
+    if depth > 12 or not (isinstance(a, tuple) and isinstance(b, tuple) and a and b and isinstance(a[0], str) and isinstance(b[0], str)):
+        return None
+    a, b = deref(a), deref(b)
+    la, lb = _label(a), _label(b)
+    if la != lb:
+        if {la, lb} == {"float -0.0", "float"}:
+            return ("-0.0", "0.0") if la != "float" else ("0.0", "-0.0")
+        return la, lb
+    for x, y in _children(a, b):
+        found = type_change(x, y, depth + 1)
+        if found:
+            return found
+    return None
+
+
+def _missing_kinds(form, out, depth=0):
+    if depth > 12 or not isinstance(form, tuple) or not form:
+        return out
+    form = deref(form)
+    if isinstance(form[0], str):
+        m = _mapping(form)
+        if m is not None:
+            out.append((m[2] or "KeyError", _label(form)))
+    for x in form:
+        if isinstance(x, tuple):
+            _missing_kinds(x, out, depth + 1)
+    return out
+
+
+def missing_change(a, b):
+    """(old type, new type) for the first pair of mappings whose missing keys behave differently."""
+    for (p, label_p), (q, label_q) in zip(_missing_kinds(a, []), _missing_kinds(b, [])):
+        if p != q:
+            return label_p, label_q
+    return None
 
 
 def same_items(a, b):
@@ -423,7 +1326,7 @@ def same_items(a, b):
 
 
 def close(a, b, rel=1e-9, abs_=1e-12):
-    """Equal up to floating-point rounding."""
+    """Equal up to floating-point rounding (same shape and types otherwise)."""
     if isinstance(a, tuple) and isinstance(b, tuple):
         if len(a) != len(b):
             return False
@@ -436,7 +1339,8 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 # -- calling ----------------------------------------------------------------------
 
 class Outcome:
-    __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep")
+    __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
+                 "raised_by", "output", "exit_code")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -449,6 +1353,11 @@ class Outcome:
         self.lines = lines
         self.reached = list(reached)   # stand-ins looked at during the run (see stubs.REACHED)
         self.keep = None               # the run's objects, held so that no later run reuses their addresses
+        self.after = None              # what a consequence probe saw afterwards (text), if one ran
+        self.mro = ()                  # for a raise: the exception's classes, most specific first
+        self.raised_by = None          # "raise statement" when the code under test raised it explicitly
+        self.output = ("", "")          # what the call printed: (stdout, stderr)
+        self.exit_code = None          # for SystemExit: repr of its code
 
     def summary(self):
         out = {"kind": self.kind}
@@ -463,6 +1372,14 @@ class Outcome:
             out["blocked"] = self.blocked[:3]
         if self.reached:
             out["reached"] = self.reached[:3]
+        if self.after is not None:
+            out["after_probe"] = self.after
+        if self.output and self.output[0]:
+            out["printed"] = self.output[0][:200]
+        if self.output and self.output[1]:
+            out["stderr"] = self.output[1][:200]
+        if self.exit_code is not None:
+            out["exit_code"] = self.exit_code
         return out
 
 
@@ -471,47 +1388,88 @@ def pretty(form, depth=0):
     if not isinstance(form, tuple) or not form or depth > 8:
         return repr(form)
     head = form[0]
+    items = lambda xs: ", ".join(pretty(x, depth + 1) for x in xs)
+    pairs = lambda xs: ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" for k, v in xs)
     if head in ("int", "str", "bytes", "bool", "NoneType") and len(form) == 2:
         return repr(form[1])
     if head == "float":
-        return "nan" if form[1] == "nan" else repr(form[1])
+        return form[1] if isinstance(form[1], str) else repr(form[1])
+    if head == "complex" and len(form) == 3:
+        number = _number(form)
+        return repr(complex(number)) if number is not None else f"complex({pretty(form[1])}, {pretty(form[2])})"
     if head == "list":
-        return "[" + ", ".join(pretty(x, depth + 1) for x in form[1]) + "]"
+        return "[" + items(form[1]) + "]"
     if head == "tuple":
-        inner = ", ".join(pretty(x, depth + 1) for x in form[1])
-        return f"({inner},)" if len(form[1]) == 1 else f"({inner})"
+        return f"({items(form[1])},)" if len(form[1]) == 1 else f"({items(form[1])})"
     if head == "set":
-        return "{" + ", ".join(pretty(x, depth + 1) for x in form[1]) + "}" if form[1] else "set()"
+        return "{" + items(form[1]) + "}" if form[1] else "set()"
+    if head == "frozenset":
+        return "frozenset({" + items(form[1]) + "})" if form[1] else "frozenset()"
+    if head == "sset" and len(form) == 4:
+        return f"{short(form[1])}({{{items(form[3])}}})"
     if head == "dict":
-        return "{" + ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" for k, v in form[1]) + "}"
-    if head == "mapping" and len(form) == 3:
-        inner = ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" for k, v in form[2])
-        return f"{form[1].rsplit('.', 1)[-1]}({{{inner}}})" if inner else f"{form[1].rsplit('.', 1)[-1]}()"
+        return "{" + pairs(form[1]) + "}"
+    if head == "mapping" and len(form) == 4:
+        name = short(form[1])
+        factory = next((t[len("missing=defaultdict("):-1] for t in form[3] if t.startswith("missing=defaultdict(")), None)
+        if factory is not None:
+            return f"{name}({factory}, {{{pairs(form[2])}}})"
+        return f"{name}({{{pairs(form[2])}}})" if form[2] else f"{name}()"
+    if head in ("keys", "values") and len(form) == 2:
+        return f"dict_{head}([{items(form[1])}])"
+    if head == "items" and len(form) == 2:
+        return "dict_items([" + ", ".join(f"({pretty(k, depth + 1)}, {pretty(v, depth + 1)})" for k, v in form[1]) + "])"
     if head == "iterator":
-        return "iter([" + ", ".join(pretty(x, depth + 1) for x in form[1]) + "])"
+        if form[1] == ("unread",):
+            return "<iterator>"
+        return "iter([" + items(form[1]) + "])"
+    if head == "raised" and len(form) == 3:
+        return f"<raises {short(form[1])}: {form[2][:80]}>"
+    if head == "ref" and len(form) == 3:
+        if form[2] == ("cycle",):
+            return f"<{path_text(form[1])}>"
+        return f"{pretty(form[2], depth + 1)} (the same object as {path_text(form[1])})"
+    if head == "probe":
+        return "<probe>"
+    if head == "deque" and len(form) == 4:
+        inner = f"[{items(form[2])}]" + (f", maxlen={form[3]}" if form[3] is not None else "")
+        return f"{short(form[1])}({inner})"
+    if head == "memoryview":
+        return f"memoryview({form[1]!r})"
+    if head == "stream" and len(form) == 4:
+        return f"{short(form[1])}({form[2]!r}) at position {form[3]}"
     if head in ("value", "repr"):
         return form[2]
     if head == "enum":
-        return f"{form[1].rsplit('.', 1)[-1]}.{form[2]}"
+        return f"{short(form[1])}.{form[2]}"
     if head == "sub":
-        return f"{form[1].rsplit('.', 1)[-1]}({pretty(form[2], depth + 1)})"
-    if head == "seq":
-        return f"{form[1].rsplit('.', 1)[-1]}(" + ", ".join(pretty(x, depth + 1) for x in form[2]) + ")"
+        return f"{short(form[1])}({pretty(form[2], depth + 1)})"
+    if head == "seq" and len(form) == 5:
+        if form[4]:
+            return f"{short(form[1])}(" + ", ".join(f"{name}={pretty(x, depth + 1)}" for name, x in zip(form[4], form[3])) + ")"
+        return f"{short(form[1])}({items(form[3])})"
     if head == "object":
-        return f"{form[1].rsplit('.', 1)[-1]}(" + ", ".join(f"{k}={pretty(v, depth + 1)}" for k, v in form[2]) + ")"
+        return f"{short(form[1])}(" + ", ".join(f"{k}={pretty(v, depth + 1)}" for k, v in form[2]) + ")"
     if head == "exception":
-        return f"{form[1].rsplit('.', 1)[-1]}{pretty(form[2], depth + 1)}"
-    if head == "callable":
-        return f"<function {form[2]}>"
+        return f"{short(form[1])}{pretty(form[2], depth + 1)}"
+    if head == "callable" and len(form) == 4:
+        return f"<class {form[1]}>" if form[2] == "class" else f"<function {form[1]}>"
+    if head == "cm" and len(form) == 5:
+        normal = form[2]
+        inside = pretty(normal[0], depth + 1) if isinstance(normal, tuple) and len(normal) == 2 and isinstance(normal[0], tuple) else None
+        return f"<context manager {short(form[1])}" + (f"; with-block gets {inside}" if inside is not None else "") + ">"
+    if head == "unreadable":
+        return f"<attribute raised {short(form[1])}>"
+    if head == "large":
+        return f"<{short(form[1])} of {form[2]} items>"
+    if head == "rng":
+        return f"{short(form[1])}(<state {form[2]:08x}>)"
     if head == "pattern":
         return f"re.compile({form[1]!r})"
     if head == "cycle":
         return "..."
     if head == "bytearray":
         return f"bytearray({form[1]!r})"
-    if len(form) == 2 and isinstance(form[1], tuple):
-        return f"{head.rsplit('.', 1)[-1]}(" + ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" if isinstance(k, tuple) else pretty(k, depth + 1)
-                                                for k, v in (p if isinstance(p, tuple) and len(p) == 2 else (p, None) for p in form[1])) + ")"
     return repr(form)
 
 
@@ -520,54 +1478,84 @@ def shorten(form, limit=400):
     return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
-def call(world, target, call_input, seconds):
-    """Run the function under test in one version on one input."""
-    return world.enter(_call, world, target, call_input, seconds)
+def call(world, target, call_input, seconds, reuse=None):
+    """Run the function under test in one version on one input.  reuse=(instance, constructor
+    arguments) calls a method on an instance from an earlier call instead of a new one."""
+    return world.enter(_call, world, target, call_input, seconds, reuse)
 
 
-def _call(world, target, call_input, seconds):
+class _Invalid(Exception):
+    pass
+
+
+def _prepare(world, target, call_input, reuse=None):
+    """(function, args, kwargs, instance, constructor arguments) for one call, built afresh."""
+    args = world.materialize(call_input["args"])
+    kwargs = world.materialize(call_input["kwargs"])
+    args = [a for a in args if a is not OMIT]
+    kwargs = {k: v for k, v in kwargs.items() if v is not OMIT}
+    instance, ctor = None, None
+    if target["kind"] == "function":
+        function = world.resolve(target["module"], target["qualname"])
+    else:
+        cls = world.resolve(target["module"], target["class"])
+        member = inspect.getattr_static(cls, target["name"])
+        if isinstance(member, (staticmethod, classmethod)):
+            function = getattr(cls, target["name"])
+        else:
+            if reuse is not None:
+                instance, ctor = reuse
+            else:
+                world.constructed = None
+                try:
+                    instance = world.materialize(call_input["self"])
+                except (Exception, CallTimeout) as error:
+                    raise _Invalid(describe(error))
+                ctor = world.constructed
+            if isinstance(member, property):
+                function = (lambda: getattr(instance, target["name"]))
+            else:
+                function = getattr(instance, target["name"])
+    return function, args, kwargs, instance, ctor
+
+
+def _call(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
     instance = None
     try:
         with timeout(seconds):
-            args = world.materialize(call_input["args"])
-            kwargs = world.materialize(call_input["kwargs"])
-            args = [a for a in args if a is not OMIT]
-            kwargs = {k: v for k, v in kwargs.items() if v is not OMIT}
-            if target["kind"] == "function":
-                function = world.resolve(target["module"], target["qualname"])
-            else:
-                cls = world.resolve(target["module"], target["class"])
-                member = inspect.getattr_static(cls, target["name"])
-                if isinstance(member, (staticmethod, classmethod)):
-                    function = getattr(cls, target["name"])
-                else:
-                    try:
-                        instance = world.materialize(call_input["self"])
-                    except (Exception, CallTimeout) as error:
-                        return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
-                    if isinstance(member, property):
-                        function = (lambda: getattr(instance, target["name"]))
-                    else:
-                        function = getattr(instance, target["name"])
+            function, args, kwargs, instance, ctor = _prepare(world, target, call_input, reuse)
+    except _Invalid as error:
+        return Outcome("invalid", error=str(error), touched=list(TOUCHED))
     except StubTouched:
         return Outcome("unavailable", touched=list(TOUCHED))
     except CallTimeout:
         return Outcome("timeout")
     except Exception as error:
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
-    del REACHED[:]
-    result = None
+    module = world.modules.get(target["module"])
     try:
         with timeout(seconds):
+            before = module_snapshot(module)
+    except (Exception, CallTimeout, StubTouched):
+        before = None
+    del REACHED[:]
+    result = None
+    out, err = io.StringIO(), io.StringIO()
+
+    def again():
+        f2, a2, k2, i2, _ = _prepare(world, target, call_input)
+        return f2(*a2, **k2), a2, k2, i2
+
+    try:
+        with timeout(seconds), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             result = function(*args, **kwargs)
             if inspect.iscoroutine(result):
                 result.close()
                 return Outcome("invalid", error="coroutine (async functions are not run)")
-            value = canon(result)
-            state = canon({"args": args, "kwargs": kwargs, "self": instance})
+            value, state = canon_call(result, args, kwargs, instance, again=again, ctor=ctor, module=module, before=before)
         if TOUCHED:
             return Outcome("unavailable", touched=list(TOUCHED))
         outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
@@ -581,7 +1569,7 @@ def _call(world, target, call_input, seconds):
     except MemoryError:
         return Outcome("timeout", error="MemoryError")
     except BaseException as error:
-        if isinstance(error, (KeyboardInterrupt, SystemExit)) and not isinstance(error, SystemExit):
+        if isinstance(error, KeyboardInterrupt):
             raise
         if TOUCHED:
             return Outcome("unavailable", touched=list(TOUCHED))
@@ -590,8 +1578,29 @@ def _call(world, target, call_input, seconds):
             return Outcome("unavailable", touched=[cause])
         outcome = Outcome("raise", error=type_name(error), message=clean(str(error))[:300], blocked=list(SANDBOX_BLOCKS),
                           reached=list(REACHED))
-    outcome.keep = (args, kwargs, instance, result)
+        outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
+        outcome.raised_by = raise_site(world, error)
+        if isinstance(error, SystemExit):
+            outcome.exit_code = repr(error.code)
+    outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+    outcome.keep = (args, kwargs, instance, result, ctor)
     return outcome
+
+
+def raise_site(world, error):
+    """'raise statement' when the innermost frame is a raise statement in the code under test."""
+    tb = error.__traceback__
+    last = None
+    while tb is not None:
+        last = tb
+        tb = tb.tb_next
+    if last is None or not _WORLD_FILE.match(last.tb_frame.f_code.co_filename):
+        return None
+    lines = world.lines(last.tb_frame.f_code.co_filename)
+    number = last.tb_lineno
+    if lines and 0 < number <= len(lines) and lines[number - 1].lstrip().startswith("raise"):
+        return "raise statement"
+    return None
 
 
 def _holds_stub(value, depth=0):

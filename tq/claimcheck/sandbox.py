@@ -5,8 +5,9 @@ the `nobody` user (when the checker runs as root) in its own session and its own
 network namespace (no interfaces but a loopback that is down), with
 no_new_privs set, no writable directory, no inherited environment, and limits on
 CPU time, memory, file size (zero: no file can be written), open files and
-processes (zero: no fork, no threads); inside it, a Python audit hook that
-refuses file writes, sockets, subprocesses and ctypes.  The audit hook is not a
+processes (at most 64 tasks for the unprivileged user, so thread pools work);
+inside it, a Python audit hook that refuses file writes, sockets, fork, exec,
+subprocesses and ctypes.  The audit hook is not a
 security boundary on its own; the operating-system layers are what hold if it is
 bypassed.  Layers the host does not allow (a network namespace needs root) are
 skipped, and `isolation()` reports which ones were in force.
@@ -49,12 +50,17 @@ def _limits(cpu_seconds, memory_mb, drop):
             os.setgroups([])
             os.setgid(NOBODY)
             os.setuid(NOBODY)
-            resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+            # Threads are allowed (a thread pool is ordinary code); new processes are refused by the
+            # child's audit hook (os.fork, subprocess, os.exec*, os.posix_spawn) and capped here.
+            resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
     return apply
 
 
+TZ = "XST+3:30"   # local time 3h30 behind UTC, no daylight saving: code that mixes local time and UTC shows it
+
+
 def environment(hash_seed):
-    return {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC",
+    return {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": TZ,
             "PYTHONHASHSEED": str(hash_seed), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
             "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
 

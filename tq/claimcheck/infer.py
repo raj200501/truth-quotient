@@ -19,8 +19,12 @@ ITERATING = {"sorted", "sum", "enumerate", "zip", "list", "set", "tuple", "any",
 SIMPLE = {"int": "int", "float": "float", "str": "str", "bytes": "bytes", "bool": "bool", "None": "none", "NoneType": "none",
           "object": "any", "Any": "any", "bytearray": "bytes", "complex": "float", "Decimal": "decimal", "date": "date",
           "datetime": "datetime", "Path": "path", "PurePath": "path", "PosixPath": "path", "PathLike": "path",
-          "Text": "str", "AnyStr": "str", "Number": "float", "SupportsInt": "int", "SupportsFloat": "float"}
+          "Text": "str", "AnyStr": "str", "Number": "float", "SupportsInt": "int", "SupportsFloat": "float",
+          "Random": "rng"}
 LISTS = {"list", "List", "Sequence", "MutableSequence", "Iterable", "Collection", "Iterator", "Generator", "Reversible", "Deque", "deque"}
+# Declared types that let callers pass more than a list (the strategies then pass tuples and iterators too).
+ABSTRACT = {"Iterable", "Iterator", "Generator", "Sequence", "Collection", "Reversible", "deque", "Deque"}
+SPECIFIC = {"Counter", "OrderedDict", "defaultdict", "DefaultDict"}   # mapping types whose behaviour differs from dict
 DICTS = {"dict", "Dict", "Mapping", "MutableMapping", "DefaultDict", "defaultdict", "OrderedDict", "Counter", "ChainMap"}
 SETS = {"set", "Set", "MutableSet", "AbstractSet", "KeysView"}
 WRAPPERS = {"Annotated", "Final", "ClassVar", "Required", "NotRequired", "ReadOnly"}
@@ -123,9 +127,9 @@ def hint_spec(node, context, depth=0):
         if name in SIMPLE:
             return {"t": SIMPLE[name]}
         if name in LISTS:
-            return {"t": "list", "of": {"t": "any"}}
+            return dict({"t": "list", "of": {"t": "any"}}, **({"abc": name} if name in ABSTRACT else {}))
         if name in DICTS:
-            return {"t": "dict", "k": {"t": "str"}, "v": {"t": "any"}}
+            return dict({"t": "dict", "k": {"t": "str"}, "v": {"t": "any"}}, **({"abc": name} if name in SPECIFIC else {}))
         if name in SETS:
             return {"t": "set", "of": {"t": "int"}}
         if name in ("tuple", "Tuple"):
@@ -153,7 +157,7 @@ def hint_spec(node, context, depth=0):
             return {"t": "literal", "values": [v for v in values if isinstance(v, (int, str, bool, float, bytes)) or v is None]}
         if head in LISTS:
             inner = hint_spec(args[0], context, depth + 1) or {"t": "any"}
-            return {"t": "list", "of": inner}
+            return dict({"t": "list", "of": inner}, **({"abc": head} if head in ABSTRACT else {}))
         if head in SETS:
             return {"t": "set", "of": hint_spec(args[0], context, depth + 1) or {"t": "int"}}
         if head in ("frozenset", "FrozenSet"):
@@ -161,7 +165,7 @@ def hint_spec(node, context, depth=0):
         if head in DICTS:
             key = hint_spec(args[0], context, depth + 1) or {"t": "str"} if len(args) > 1 else {"t": "str"}
             value = hint_spec(args[1], context, depth + 1) if len(args) > 1 else hint_spec(args[0], context, depth + 1)
-            return {"t": "dict", "k": key, "v": value or {"t": "any"}}
+            return dict({"t": "dict", "k": key, "v": value or {"t": "any"}}, **({"abc": head} if head in SPECIFIC else {}))
         if head in ("tuple", "Tuple"):
             if len(args) == 2 and isinstance(args[1], ast.Constant) and args[1].value is Ellipsis:
                 return {"t": "tuple", "of": hint_spec(args[0], context, depth + 1) or {"t": "any"}, "variadic": True}

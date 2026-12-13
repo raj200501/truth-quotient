@@ -1,5 +1,6 @@
 """Check a code change: for each changed function, look for an input on which the versions differ."""
 import ast
+import json
 import time
 
 from . import functions, infer, repro, sandbox
@@ -48,9 +49,74 @@ def provenance(params, self_spec=None):
     return "declared"
 
 
-def grade(counterexample, provenance_label):
+SET_METHODS = {"union", "intersection", "difference", "symmetric_difference"}
+
+
+def iterates_set(node):
+    """Whether a function builds a set (whose iteration order Python leaves unspecified)."""
+    if node is None:
+        return False
+    for sub in ast.walk(node):
+        if isinstance(sub, (ast.Set, ast.SetComp)):
+            return True
+        if isinstance(sub, ast.Call):
+            func = sub.func
+            if isinstance(func, ast.Name) and func.id in ("set", "frozenset"):
+                return True
+            if isinstance(func, ast.Attribute) and func.attr in SET_METHODS:
+                return True
+    return False
+
+
+def has_set_input(specs):
+    """Whether any parameter (or part of one) is declared as a set, whose iteration order Python leaves unspecified."""
+    stack = list(specs)
+    while stack:
+        spec = stack.pop()
+        if isinstance(spec, dict):
+            if spec.get("t") in ("set", "frozenset"):
+                return True
+            stack.extend(v for v in spec.values() if isinstance(v, (dict, list)))
+        elif isinstance(spec, list):
+            stack.extend(spec)
+    return False
+
+
+BISECT = {"bisect", "bisect_left", "bisect_right", "insort", "insort_left", "insort_right"}
+
+
+def bisected(node):
+    """Names of parameters a function passes as the list to a bisect function, which needs it sorted."""
+    names = {a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs}
+    out = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Call) and sub.args and isinstance(sub.args[0], ast.Name) and sub.args[0].id in names:
+            func = sub.func
+            name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else None
+            if name in BISECT and (isinstance(func, ast.Name) or (isinstance(func.value, ast.Name) and func.value.id == "bisect")):
+                out.add(sub.args[0].id)
+    return out
+
+
+def mark_sorted(params, names):
+    for p in params:
+        spec = p.get("spec")
+        if p.get("name") in names and isinstance(spec, dict) and spec.get("t") == "list":
+            p["spec"] = {**spec, "sorted": True}
+    return params
+
+
+def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=()):
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
     caveats = []
+    kind = str(counterexample.get("class", ""))
+    if counterexample.get("difference") == "subtle":
+        caveats.append("the results are equal under ==; " + kind.split(": ", 1)[-1].replace(" (== holds)", ""))
+    if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node) or has_set_input(params)):
+        caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
+    olds = [json.dumps(run.get("old"), sort_keys=True, default=repr) for run in seed_runs if run.get("ran")]
+    if len(set(olds)) > 1:
+        caveats.append("the old version's own result changes with the hash seed (set or dict ordering)")
     if counterexample.get("phase") == "explicit":
         provenance_label = "call site"
     if counterexample.get("reached_missing_code"):
@@ -85,23 +151,30 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     module_name = old_world["entry"]["module"]
     context = infer.Context(module_name, old_slicer.modules[module_name].tree, old_slicer)
     is_method = "." in old_q
-    params = infer.function_params(o, context, method=is_method)
+    params = mark_sorted(infer.function_params(o, context, method=is_method), bisected(o) | bisected(n))
     self_spec = None
+    constructor = None
     if is_method and not ({"staticmethod", "classmethod"} & names_o):
         cls_name, method = old_q.split(".", 1)
         cls_node = context.classes.get(cls_name)
-        if method == "__init__":
-            return None, "constructor (checked through the methods that use it)"
+        if method in ("__init__", "__post_init__") and "." not in method:
+            # A changed constructor: build instances of the class in both versions and compare them.
+            init = infer.constructor_params(cls_node, context) if cls_node is not None else None
+            if init is None or new_q != old_q:
+                return None, "constructor whose parameters the checker cannot build"
+            constructor = cls_name
+            params, is_method = init, False
         init = infer.constructor_params(cls_node, context) if cls_node is not None else None
         if init is None:
             return None, "cannot construct an instance (constructor inherited from a class the checker does not build)"
-        self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
+        if constructor is None:
+            self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
     if {"property", "cached_property"} & names_o:
         params = []
-    explicit = infer.call_sites(sources, old_q) if not is_method else []
+    explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
     job = {
         "old": old_world, "new": new_world,
-        "target_old": target(old_world, old_q), "target_new": target(new_world, new_q),
+        "target_old": target(old_world, constructor or old_q), "target_new": target(new_world, constructor or new_q),
         "params": params, "self": self_spec,
         "seeds": infer.seeds(o, n, *slice_statements(old_slicer, module_name), *slice_statements(new_slicer, new_world["entry"]["module"])),
         "explicit": explicit,
@@ -151,17 +224,20 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     if result.get("status") == "counterexample" and confirm:
         script = repro.script(job, result, claim)
         runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed) for seed in (0, 1)]
+        expected = result["counterexample"].get("difference", "strong")
         result["repro"] = {
             "script": script,
             "sha256": repro.digest(script),
-            "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason")} for r in runs],
-            "reproduced": all(r.get("ran") and r.get("tier") == "strong" for r in runs),
+            "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old")} for r in runs],
+            "reproduced": all(r.get("ran") and r.get("tier") == expected for r in runs),
         }
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = "counterexample did not reproduce in a fresh process"
     if result.get("status") == "counterexample":
-        tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")))
+        tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
+                                     (result.get("repro") or {}).get("runs", ()),
+                                     [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])])
         result["tier"] = tier
         result["caveats"] = caveats
         result["counterexample"]["provenance"] = label

@@ -54,32 +54,75 @@ def checker():
 
 def build_input(runtime, world, target):
     import datetime, decimal, fractions, pathlib, uuid
-    namespace = {{"types": types, "datetime": datetime, "decimal": decimal, "fractions": fractions,
+    import collections
+    import random
+    namespace = {{"types": types, "datetime": datetime, "decimal": decimal, "fractions": fractions, "collections": collections, "random": random,
                  "pathlib": pathlib, "uuid": uuid, "float": float, "frozenset": frozenset, "set": set, "list": list}}
     module = world.load(target["module"])
     for key, value in vars(module).items():
         if isinstance(value, type):
             namespace.setdefault(key, value)
-    evaluate = lambda text: eval(text, dict(namespace))
+    evaluate = lambda text, extra=None: eval(text, dict(namespace, **(extra or {{}})))
+    instance = None
+    if INPUT.get("self"):
+        # The instance is built the way the checker builds it, so that its constructor's
+        # arguments are known afterwards (a method may change a list the caller passed in).
+        build = lambda *a, **k: runtime.Construct(target["module"], target["class"], a, k)
+        instance = evaluate(INPUT["self"], {{target["class"].split(".")[-1]: build}})
     return {{"args": [evaluate(a) for a in INPUT["args"]],
             "kwargs": {{k: evaluate(v) for k, v in INPUT["kwargs"].items()}},
-            "self": evaluate(INPUT["self"]) if INPUT.get("self") else None}}
+            "self": instance}}
 
 
 def main():
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
+    import os, time
+    os.environ["TZ"] = "XST+3:30"   # the checker's time zone (3h30 behind UTC), so local-time differences show
+    if hasattr(time, "tzset"):
+        time.tzset()
     cc = checker()
     old_world = cc.runtime.World(OLD, "old")
     new_world = cc.runtime.World(NEW, "new")
     control = cc.runtime.World(OLD, "ctl")   # the old version again, to show it repeats itself
     targets = {{"old": TARGET_OLD, "new": TARGET_NEW}}
-    make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world is not new_world else TARGET_NEW)
-    old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0)
+    copies = []
+
+    def fresh(version):   # further copies, for the probes that change a result to see what follows
+        copies.append(version)
+        return cc.runtime.World(OLD if version == "old" else NEW, version[0] + "x" + str(len(copies)))
+
+    if EXPECTED.get("load"):   # the counterexample is the new version failing when its module is loaded
+        failures = {{}}
+        for tag, world in (("old", old_world), ("new", new_world)):
+            try:
+                world.resolve(targets[tag]["module"], targets[tag]["qualname"])
+            except Exception:
+                pass
+            failures[tag] = [f for f in world.failures if f.get("genuine")]
+        seen = {{(f["module"], f.get("type")) for f in failures["old"]}}
+        fresh = [f for f in failures["new"] if (f["module"], f.get("type")) not in seen]
+        print("old version:", "loads" if not failures["old"] else json.dumps(failures["old"][:2], default=repr))
+        print("new version:", json.dumps(fresh[:2] or failures["new"][:2], default=repr) if failures["new"] else "loads")
+        tier = "strong" if fresh else "same"
+        print("verdict: " + ("the new version fails when its module is loaded" if fresh else "both versions load"))
+        print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": EXPECTED.get("class"), "old": None,
+                                                 "new": fresh[:1]}}, default=repr))
+        return 1 if fresh else 0
+    make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world.data is OLD else TARGET_NEW)
+    old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0, fresh=fresh,
+                                          repeat=EXPECTED.get("repeat", False))
     print("call:", {call!r})
     print("old version:", json.dumps(old.summary(), default=repr))
     print("new version:", json.dumps(new.summary(), default=repr))
-    print("verdict:", "the versions differ (" + str(kind) + ")" if tier == "strong" else "no strong difference (" + tier + ")")
+    if tier == "strong":
+        print("verdict: the versions differ (" + str(kind) + ")")
+    elif tier == "subtle":
+        print("verdict: the results are equal under == but differ in another way a caller can see (" + str(kind) + ")")
+    else:
+        print("verdict: no difference found on this input (" + tier + ")")
     print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": kind, "old": old.summary(), "new": new.summary()}}, default=repr))
-    return 1 if tier == "strong" else 0
+    return 1 if tier in ("strong", "subtle") else 0
 
 
 if __name__ == "__main__":
@@ -107,7 +150,8 @@ def script(job, result, claim=""):
         target_old=json.dumps(job["target_old"]),
         target_new=json.dumps(job["target_new"]),
         input=json.dumps(counterexample["input"]),
-        expected=json.dumps({"class": counterexample["class"]}),
+        expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
+                             "load": bool(counterexample.get("load"))}),
     )
     return body
 

@@ -186,6 +186,20 @@ class Resolver:
         return "external"
 
 
+def dynamic_import(node):
+    """The module named by importlib.import_module("name") or __import__("name"), else None."""
+    if not isinstance(node, ast.Call) or not node.args:
+        return None
+    func = node.func
+    name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else None
+    if name not in ("import_module", "__import__"):
+        return None
+    first = node.args[0]
+    if isinstance(first, ast.Constant) and isinstance(first.value, str) and first.value and not first.value.startswith("."):
+        return first.value
+    return None
+
+
 def absolute_module(module_name, is_package, node):
     """Absolute name of the module an ImportFrom node imports from."""
     if not node.level:
@@ -420,6 +434,14 @@ class Slicer:
             return astutil.attribute_chains(scope, alias)
 
         for node in ast.walk(statement):
+            dynamic = dynamic_import(node)
+            if dynamic and self.resolver.kind(dynamic) == "repo":
+                # importlib.import_module("pkg.mod"): which names get used is not known, so all of them
+                parts = dynamic.split(".")
+                for i in range(1, len(parts) + 1):
+                    requests.append((".".join(parts[:i]), None))
+                requests.append((dynamic, "*"))
+                continue
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if self.resolver.kind(alias.name) != "repo":

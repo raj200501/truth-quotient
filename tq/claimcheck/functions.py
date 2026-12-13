@@ -132,6 +132,20 @@ def changed_module_names(old_tree, new_tree):
     return changed
 
 
+def class_header(node):
+    """A class's bases, keywords, decorators and class-level statements other than definitions."""
+    body = [s for s in node.body if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and not (isinstance(s, ast.Expr) and isinstance(getattr(s, "value", None), ast.Constant) and isinstance(s.value.value, str))]
+    parts = node.bases + [k.value for k in node.keywords] + node.decorator_list + body
+    return [astutil.normalized_dump(p) for p in parts] + [k.arg for k in node.keywords]
+
+
+def changed_class_headers(old_tree, new_tree):
+    old = {s.name: s for s in old_tree.body if isinstance(s, ast.ClassDef)}
+    new = {s.name: s for s in new_tree.body if isinstance(s, ast.ClassDef)}
+    return {name for name in set(old) & set(new) if class_header(old[name]) != class_header(new[name])}
+
+
 def global_reads(node):
     """Lines of a definition that read each name: {name: {line, ...}} (loads only)."""
     out = {}
@@ -159,12 +173,23 @@ def changes(old_source, new_source):
     new_lines = (new_source or "").splitlines()
     out = []
     altered = changed_module_names(old_tree, new_tree)
+    # Top-level functions and classes whose code changed: a definition decorated with one of
+    # them is wrapped differently, though its own code is the same.
+    changed_top = {name for name in set(old_defs) & set(new_defs)
+                   if "." not in name and astutil.normalized_dump(old_defs[name]) != astutil.normalized_dump(new_defs[name])}
+    # A class whose bases, decorators or class-level statements changed (class ConfigError(ValueError)
+    # -> class ConfigError(Exception), @enum.unique added) changes what every reader of its name gets.
+    altered |= changed_class_headers(old_tree, new_tree)
     affected = 0
     for name in sorted(set(old_defs) & set(new_defs)):
         o, n = old_defs[name], new_defs[name]
         if astutil.normalized_dump(o) == astutil.normalized_dump(n):
             reads = global_reads(o)
             via = sorted(set(reads) & altered - {a.arg for a in ast.walk(o.args) if isinstance(a, ast.arg)})
+            decorators = set()
+            for decorator in getattr(o, "decorator_list", []):
+                decorators |= set(global_reads(decorator))
+            via += sorted((decorators & changed_top) - set(via))
             if via and affected < MAX_AFFECTED:
                 affected += 1
                 old_read = sorted(set().union(*(reads[v] for v in via)))
