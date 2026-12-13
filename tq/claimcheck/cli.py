@@ -55,7 +55,8 @@ def coverage_text(result):
     return ", ".join(parts) if parts else "no changed lines to reach"
 
 
-def report(results, claim, out=sys.stdout):
+def report(results, claim, out=None):
+    out = sys.stdout if out is None else out
     checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
     differ = [r for r in checked if r["status"] == "counterexample"]
     print(f"Claim Check{(' - ' + claim) if claim else ''}", file=out)
