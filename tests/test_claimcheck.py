@@ -3932,9 +3932,9 @@ def test_a_repro_script_ends_even_if_the_code_leaves_a_thread_that_never_finishe
 
 def test_a_stand_in_one_version_makes_at_load_does_not_cost_it_a_frame_the_other_keeps():
     # An optional import moved from the top of the module into the only branch that uses it: the old copy
-    # makes a stand-in when it loads, the new one does not.  `except` clauses name their types through a
-    # call once a stand-in exists; that used to be so only in the copy that made it, a frame the other
-    # version did not spend at the deepest point of the recursion (a tier-A counterexample).
+    # makes a stand-in when it loads, the new one does not.  An `except` clause used to name its types through
+    # a call in a copy that had made a stand-in, a frame the other version did not spend at the deepest point
+    # of the recursion (a tier-A counterexample); now a clause calls nothing unless it names a stand-in.
     old = """
     import zz_fastcodec_missing
 
@@ -4267,3 +4267,275 @@ def test_attributes_that_share_one_object_set_in_another_order_are_not_a_differe
             self.first = items""")
     assert new != old
     assert quick(old, new, "Pair.__init__", max_examples=20)["status"] == "no_difference"
+
+
+def test_a_narrowed_except_costs_no_more_than_a_bare_one_where_a_stand_in_exists():
+    # A lint cleanup: an unused import of a package the checker does not have removed, and a bare `except:`
+    # narrowed to `except RecursionError:`.  Once a stand-in existed, a typed clause named its types through a
+    # call (frames), a bare one did not: the new version gave up a few frames higher and logged fewer
+    # give-ups (a tier-A counterexample).  A typed clause now costs no frame unless it names a stand-in.
+    old = '''
+    import logging
+
+    import statsd_metrics_xyz
+
+    SEND_METRICS = False
+    log = logging.getLogger(__name__)
+    gave_up = []
+
+    def countdown(n: int) -> None:
+        if n == 0:
+            return None
+        try:
+            countdown(n - 1)
+        except:  # noqa: E722
+            gave_up.append(True)
+            if SEND_METRICS:
+                statsd_metrics_xyz.incr("countdown.gave_up")
+            log.debug("countdown gave up")
+        return None
+    '''
+    new = '''
+    import logging
+
+    log = logging.getLogger(__name__)
+    gave_up = []
+
+    def countdown(n: int) -> None:
+        if n == 0:
+            return None
+        try:
+            countdown(n - 1)
+        except RecursionError:
+            gave_up.append(True)
+            log.debug("countdown gave up")
+        return None
+    '''
+    result = quick(old, new, "countdown", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_stand_in_made_while_a_module_loads_does_not_change_what_it_measured_before():
+    # A module measures at import how deep it can recurse, and only then imports a package the checker does
+    # not have.  The old version's copy measured before its stand-in existed, the new one's after, 3 frames
+    # less: every input was set aside as nondeterministic, and identical code came out 'unknown'.
+    old = '''
+    def _probe(n=0):
+        try:
+            return _probe(n + 1)
+        except RecursionError:
+            return n
+
+    MAX_DEPTH = _probe()
+
+    import fastdepth_ext_xyz
+
+    def depth_budget(used: int) -> int:
+        if used is None:
+            return fastdepth_ext_xyz.budget()
+        return MAX_DEPTH - used
+    '''
+    new = old.replace("return MAX_DEPTH - used", "return -used + MAX_DEPTH")
+    assert new != old
+    result = quick(old, new, "depth_budget", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_depth_check_does_not_count_module_data_a_call_left_alone():
+    # Module data holding the module's own __name__, which names each copy: the depth check used to compare
+    # all the module's data as read, and gave a plain difference (x*2 against x*3) the recursion caveat.
+    old = '''
+    import logging
+
+    LOGGER_NAME = __name__
+    log = logging.getLogger(LOGGER_NAME)
+
+    def scale(x: int) -> int:
+        log.debug("scaling %r", x)
+        return x * 2
+    '''
+    new = old.replace("return x * 2", "return x * 3")
+    result = quick(old, new, "scale", max_examples=20)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert not result["counterexample"].get("depth_dependent"), result
+
+
+def test_the_size_of_large_data_follows_what_its_forms_read(monkeypatch):
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(runtime, "under_test", lambda cls: getattr(cls, "__module__", "") == __name__)
+    # A tuple shared rather than built again: the forms show a tuple wherever it is (they do not track
+    # tuples), so the count does too.
+    pair = (None, None)
+    assert runtime.items_over({k: pair for k in range(6000)}, 100) == runtime.items_over(
+        {k: (None, None) for k in range(6000)}, 100) == 18000
+
+    # An attribute turned into a property, or a class-level default moved into __init__: the same names read.
+    class Stored:
+        def __init__(self, x):
+            self.x, self.norm, self.tags = x, x * 2, ("a", "b")
+
+    class Getter:
+        def __init__(self, x):
+            self.x, self.tags = x, ("a", "b")
+
+        @property
+        def norm(self):
+            return self.x * 2
+
+    class Default:
+        tags = ("a", "b")
+
+        def __init__(self, x):
+            self.x = x
+
+        @property
+        def norm(self):
+            return self.x * 2
+    sizes = {runtime.items_over([cls(i) for i in range(4000)], 100) for cls in (Stored, Getter, Default)}
+    assert sizes == {4000 * (1 + 3 + 2)}, sizes
+
+    # Past the cap the size still says how many items the top level holds: a call that removes one shows.
+    index = {i: [i, -i, i] for i in range(70000)}
+    before = runtime.items_over(index, 10_000)
+    del index[0]
+    assert before.startswith("more than") and runtime.items_over(index, 10_000) != before
+
+
+def test_a_shared_tuple_hoisted_out_of_a_loop_is_not_a_difference():
+    old = '''
+    TABLE = {i: (i, i) for i in range(6000)}
+
+    def reset(keys: list[int], default: int) -> int:
+        for k in keys:
+            TABLE[k] = (default, default)
+        return len(TABLE)
+    '''
+    new = old.replace('''        for k in keys:
+            TABLE[k] = (default, default)''', '''        pair = (default, default)
+        for k in keys:
+            TABLE[k] = pair''')
+    assert new != old
+    result = quick(old, new, "reset", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_an_attribute_turned_into_a_property_shows_a_shared_object_in_the_same_place():
+    # The object is met first through the dict in one version (stored attributes are read before getters run)
+    # and through the attribute in the other: it used to look shared the other way round (a tier-B "same
+    # object" counterexample).  Where a shared object's full form goes no longer depends on reading order.
+    old = '''
+    class Config:
+        def __init__(self, limits: list[int], name: str):
+            self.settings = {"limits": limits, "name": name}
+            self.limits = self.settings["limits"]
+    '''
+    new = '''
+    import functools
+
+    class Config:
+        def __init__(self, limits: list[int], name: str):
+            self.settings = {"limits": limits, "name": name}
+
+        @functools.cached_property
+        def limits(self):
+            return self.settings["limits"]
+    '''
+    result = quick(old, new, "Config.__init__", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_place_moves_a_shared_object_to_where_a_walk_of_the_forms_meets_it_first(monkeypatch):
+    from tq.claimcheck import runtime
+
+    class Holder:
+        def __init__(self, shared):
+            self.b = shared
+
+        @property
+        def a(self):   # read after what the object stores, though its name comes first
+            return self.b
+
+    monkeypatch.setattr(runtime, "under_test", lambda cls: cls is Holder)
+    shared = [1, 2]
+    reading = runtime.Canon()
+    form = reading(Holder(shared), ("self",))
+    (name_a, read_a), (name_b, read_b) = form[2]
+    assert (name_a, name_b) == ("a", "b") and read_a[0] == "ref" and read_b[0] == "list"   # met first at b
+    (placed,) = reading.placed(form)
+    (_, placed_a), (_, placed_b) = placed[2]
+    assert placed_a == ("list", (("int", 1), ("int", 2)))
+    assert placed_b == ("ref", ("self", ("a", "a")), placed_a), placed
+    plain = runtime.Canon()   # forms read in their own order are left as they are
+    forms = plain({"x": shared, "y": [shared]}, ("result",))
+    assert plain.placed(forms)[0] is forms
+
+
+def test_a_call_that_changes_data_past_the_count_cap_still_shows():
+    old = '''
+    INDEX = {i: (i, -i) for i in range(70000)}
+
+    def forget(key: int) -> None:
+        INDEX.pop(key, None)
+    '''
+    new = old.replace('''        INDEX.pop(key, None)''', '''        if key in INDEX:
+            INDEX[key] = None''')
+    result = quick(old, new, "forget", max_examples=20)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result
+
+
+def test_a_module_object_with_a_getter_that_waits_does_not_hide_what_a_call_did_to_its_argument():
+    # A getter that ran out of time anywhere (here on a module-level object, read before every call) used to
+    # leave all a call left behind out of the comparison: the old version's sort of its argument went unseen.
+    old = '''
+    import time
+
+    class Settings:
+        def __init__(self):
+            self.ascending = True
+
+        @property
+        def remote_flags(self):
+            time.sleep(30)
+            return {}
+
+    SETTINGS = Settings()
+
+    def normalize(items: list[int]) -> int:
+        if SETTINGS.ascending:
+            items.sort()
+        return len(items)
+    '''
+    new = old.replace('''        if SETTINGS.ascending:
+            items.sort()
+        return len(items)''', '''        ordered = sorted(items) if SETTINGS.ascending else items
+        return len(ordered)''')
+    assert new != old
+    result = quick(old, new, "normalize", max_examples=10, seconds=6, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "mutation", result
+
+
+def test_a_getter_slow_in_one_version_while_the_arguments_are_read_is_no_difference():
+    # What the old getter printed while the checker read the argument, against nothing from the new one,
+    # whose getter ran out of time: a "printed output differs" that is the checker's reading, not the call.
+    old = '''
+    class Report:
+        def __init__(self, rows: list[int]):
+            self.rows = rows
+
+        @property
+        def total(self):
+            t = sum(self.rows)
+            print("total", t)
+            return t
+
+    def count_rows(report: Report) -> int:
+        return len(report.rows)
+    '''
+    new = old.replace('''        def total(self):
+            t = sum(self.rows)''', '''        def total(self):
+            import time
+            time.sleep(2)
+            t = sum(self.rows)''').replace("        return len(report.rows)", "        n = len(report.rows)\n        return n")
+    assert new.count("time.sleep(2)") == 1 and "n = len" in new
+    result = quick(old, new, "count_rows", max_examples=5, seconds=4, call_timeout=0.5)
+    assert result["status"] != "counterexample", result

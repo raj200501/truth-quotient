@@ -24,6 +24,7 @@ import importlib.machinery
 import importlib.util
 import inspect
 import io
+import itertools
 import logging
 import math
 import operator
@@ -38,7 +39,7 @@ import types
 import uuid
 
 from . import astutil
-from .stubs import REACHED, Stub, StubBase, StubTouched, TOUCHED, exception_types, is_stub, stub_name
+from .stubs import REACHED, Stub, StubBase, StubMeta, StubTouched, TOUCHED, exception_types, is_stub, stub_name
 
 FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
 SANDBOX_BLOCKS = []
@@ -215,12 +216,6 @@ OMIT = Omitted()
 ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
 
 
-# Non-empty once any copy has made a stand-in (see World._stand_in): from then on the `except` clauses of
-# every copy look for stand-ins (see ExceptClauses), so that all copies, of both versions, try them alike.
-# A list: telling whether it is empty runs no Python code.
-STUBS_MADE = []
-
-
 class World:
     def __init__(self, data, tag, real_packages=()):
         self.data = data
@@ -238,10 +233,9 @@ class World:
         sys.modules[self.prefix] = self._root
         self.builtins = dict(builtins.__dict__)
         self.builtins["__import__"] = self._import
-        self.builtins["__cc_exc__"] = exception_types
         self.builtins["__cc_pass__"] = pass_interruption
         self.builtins["__cc_fired__"] = _FIRED
-        self.builtins["__cc_stubs__"] = STUBS_MADE
+        self.builtins.update(EXCEPT_NAMES)
         self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
         # Each version runs in its own context, with its own decimal context: a
         # module-level `getcontext().prec = 50` in one version must not change
@@ -309,12 +303,7 @@ class World:
         return stub
 
     def _stand_in(self, name):
-        """A stand-in made by this copy: from now on the `except` clauses of every copy look for stand-ins (see
-        ExceptClauses and STUBS_MADE).  All copies, not only this one: trying a clause then calls a Python function,
-        which takes a frame, and a version that makes a stand-in where the other does not (an optional import
-        moved into a function) must not run out of recursion headroom one frame sooner for it."""
-        if not STUBS_MADE:
-            STUBS_MADE.append(True)
+        """A stand-in for something this copy could not import or define."""
         return Stub(name)
 
     def is_real(self, top):
@@ -587,6 +576,12 @@ importlib.import_module = _import_module
 importlib.util.find_spec = _find_spec
 
 
+# What the `except` clauses ExceptClauses writes call: C functions, under names the code under test does not
+# use, and stubs.exception_types for a clause that names a stand-in.
+EXCEPT_NAMES = {"__cc_exc__": exception_types, "__cc_isinstance__": isinstance, "__cc_any__": any, "__cc_map__": map,
+                "__cc_repeat__": itertools.repeat, "__cc_tuple__": tuple, "__cc_stand_ins__": (Stub, StubMeta)}
+
+
 class ExceptClauses(ast.NodeTransformer):
     """The code under test cannot hold on to a call once its time is up, and costs nothing extra (no call,
     no frame: at the deepest point of a recursion a call would raise RecursionError) until then:
@@ -596,18 +591,43 @@ class ExceptClauses(ast.NodeTransformer):
     from an `__exit__` or `__aexit__` method (one that returns True swallows the exception).  __cc_fired__
     is non-empty only once a time limit has passed (see _FIRED); then pass_interruption raises it again.
 
-    `except X:` becomes `except (__cc_exc__(X) if __cc_stubs__ else X):`: only a copy with stand-ins needs
-    stubs.exception_types (it calls a Python function), and only there does trying the clause call it."""
+    A clause naming a stand-in (a class from a package the checker does not have) must not match, rather than
+    make Python raise TypeError: `except X:` becomes
+
+        except [__cc_exc__(x) if <x is or holds a stand-in> else x for x in (X,)][0]:
+
+    which evaluates X once, as Python does, and runs no Python code (no frame) unless X names a stand-in:
+    the test is made of calls to C functions only (isinstance, any, map, itertools.repeat), and the list
+    comprehension is inlined (Python 3.12 and later run it in the function's own frame).  So a clause costs
+    the same in every copy of either version, whatever stand-ins any copy has made; only a clause that does
+    name a stand-in calls stubs.exception_types (see EXCEPT_NAMES)."""
 
     def visit_ExceptHandler(self, node):
         self.generic_visit(node)
         if node.type is not None:
-            wrapped = ast.IfExp(test=ast.Name(id="__cc_stubs__", ctx=ast.Load()),
-                                body=ast.Call(func=ast.Name(id="__cc_exc__", ctx=ast.Load()), args=[node.type], keywords=[]),
-                                orelse=copy.deepcopy(node.type))
-            node.type = self._at(wrapped, node.type)
+            node.type = self._at(self._clause(node.type), node.type)
         node.body.insert(0, self._check(node))   # on the `except` line, which runs whenever the clause is tried
         return node
+
+    @staticmethod
+    def _clause(expression):
+        def name(identifier):
+            return ast.Name(id=identifier, ctx=ast.Load())
+
+        def call(function, *args):
+            return ast.Call(func=name(function), args=list(args), keywords=[])
+        item = "__cc_x__"
+        holds_stand_in = ast.BoolOp(op=ast.Or(), values=[
+            call("__cc_isinstance__", name(item), name("__cc_stand_ins__")),
+            ast.BoolOp(op=ast.And(), values=[
+                call("__cc_isinstance__", name(item), name("__cc_tuple__")),
+                call("__cc_any__", call("__cc_map__", name("__cc_isinstance__"), name(item),
+                                        call("__cc_repeat__", name("__cc_stand_ins__"))))])])
+        choose = ast.IfExp(test=holds_stand_in, body=call("__cc_exc__", name(item)), orelse=name(item))
+        each = ast.ListComp(elt=choose, generators=[ast.comprehension(
+            target=ast.Name(id=item, ctx=ast.Store()), iter=ast.Tuple(elts=[expression], ctx=ast.Load()),
+            ifs=[], is_async=0)])
+        return ast.Subscript(value=each, slice=ast.Constant(value=0), ctx=ast.Load())
 
     def visit_Try(self, node):
         self.generic_visit(node)
@@ -1064,6 +1084,11 @@ class Large:
 
 READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
 _SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
+# (id, name) of the getters of module-level objects that ran out of time: not run again, in any later call either
+# (a module object's slow getter would otherwise cost a time limit before and after every call); the objects are
+# kept, so that their ids stay theirs.
+_SLOW_KEPT = {}
+READING_MODULE = [False]   # whether the module's data is being read (see module_snapshot and canon_left)
 SLOW_FORM = ("unreadable", "timed out")
 SLOW_READS = [0]       # getters found too slow (or known to be), so far
 
@@ -1073,7 +1098,7 @@ def read_attribute(value, name):
     limit included (a getter that calls itself is the getter's fault, not the call's), or that it ran out
     of time (a getter that waits for something), which is never a difference (see mask_slow)."""
     key = (type(value), name)
-    if key in _SLOW_GETTERS:
+    if key in _SLOW_GETTERS or (id(value), name) in _SLOW_KEPT:
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     mark = len(TOUCHED)
@@ -1086,6 +1111,8 @@ def read_attribute(value, name):
             raise
         del TOUCHED[mark:]
         _SLOW_GETTERS.add(key)
+        if READING_MODULE[0]:
+            _SLOW_KEPT[(id(value), name)] = value
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     except MemoryError:
@@ -1261,7 +1288,8 @@ def run_probes(fn, seeds):
         mark = len(TOUCHED)
         try:
             result = fn(*copy.deepcopy(args), **copy.deepcopy(kwargs))
-            out.append(("ret", Canon(probing=False)(result, ("probe",))))
+            probe = Canon(probing=False)
+            out.append(("ret", probe.placed(probe(result, ("probe",)))[0]))
         except (CallTimeout, RecursionError, MemoryError):
             raise
         except StubTouched:
@@ -1326,7 +1354,7 @@ def raised_protocol(again):
     except Exception as exc:
         outcome = "exit raised " + type_name(exc)
     after = Canon(consume=False)
-    return (outcome, after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
+    return (outcome,) + after.placed(after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
 
 
 LOCKS = (type(threading.Lock()), type(threading.RLock()), threading.Event, threading.Condition, threading.Semaphore)
@@ -1359,44 +1387,140 @@ _CONTAINERS = ((list, list.__iter__, list.__len__), (tuple, tuple.__iter__, tupl
 
 LARGE_CAP = 20 * MODULE_ITEMS   # items counted at most for the size of a value too big to copy (see items_over)
 _SCALARS = frozenset({int, float, complex, str, bytes, bool, type(None)})
+_IMMUTABLE = frozenset({tuple, frozenset})   # (exact types: a flat table of these is counted in C)
+
+
+def _shown_by_class(cls, cache):
+    """(names of the properties, {name: value} of the class-level data) that a class of the code under test
+    shows through its instances, as object_state reads them (the first class in the MRO that has a name wins)."""
+    if cls not in cache:
+        getters, data = set(), {}
+        for klass in cls.__mro__:
+            if not under_test(klass):
+                continue
+            for name, member in list(vars(klass).items()):
+                if name.startswith("_") or name in data or name in getters:
+                    continue
+                if isinstance(member, (property, functools.cached_property)):
+                    getters.add(name)
+                elif not (isinstance(member, METHOD_LIKE) or callable(member) or hasattr(type(member), "__get__")):
+                    data[name] = member
+        cache[cls] = (getters, data)
+    return cache[cls]
 
 
 def items_over(value, budget, cap=LARGE_CAP):
     """How many items the value holds in all, if more than `budget`; else None.  Items are counted through
     nested lists, tuples, dicts (their values), sets, deques, bytearrays (64 bytes as one item) and objects
-    of the code under test (their attributes), without running any of the program's own code; a container
-    met twice (shared, or in a cycle) counts once.  The count goes on to the end, so that it does not depend
-    on the order things were put in (an object's attributes, a dict's keys), up to `cap` items: past that
-    the size is "more than" the cap."""
-    stack, count, seen = [value], 0, set()
+    of the code under test, without running any of the program's own code.  The count follows the rules the
+    checker's forms follow (see Canon), so that what they read as the same counts the same:
+
+    - an object counts the names a caller reads from it (object_state): what it stores, the class-level data
+      it shows and its properties, each once (a property's value is not read: its getter is code); so an
+      attribute turned into a property, or a class-level default moved into __init__, counts the same;
+    - a mutable container or object met twice (shared, or in a cycle) counts once, as the forms show it
+      once; a tuple or frozenset counts each time it is met, as the forms show it each time, so a tuple
+      shared rather than built again counts the same.
+
+    The count goes on to the end, so that it does not depend on the order things were put in (an object's
+    attributes, a dict's keys), up to `cap` items; past that, the size is "more than" the cap, with the
+    number of items at the top level, so that a call that adds or removes one there still changes it."""
+    stack, count, seen, classes = [value], 0, set(), {}
     while stack:
         item = stack.pop()
         kind = type(item)
-        if kind in _SCALARS or id(item) in seen:
+        if kind in _SCALARS:
             continue
-        if kind is bytearray:
+        if kind not in _IMMUTABLE:
+            if id(item) in seen:
+                continue
             seen.add(id(item))
+        if kind is bytearray:
             count += len(item) // 64
         elif under_test(kind) and not isinstance(item, type):
-            seen.add(id(item))
             try:
                 attributes = object.__getattribute__(item, "__dict__")
             except Exception:
                 continue
             if type(attributes) is dict:
-                count += len(attributes)
+                getters, data = _shown_by_class(kind, classes)
+                count += len(attributes) + len((getters | set(data)) - attributes.keys())
                 stack.extend(dict.values(attributes))
+                stack.extend(v for k, v in data.items() if k not in attributes)
         else:
             for base, iterate, length in _CONTAINERS:
                 if isinstance(item, base):
-                    seen.add(id(item))
                     count += length(item)
-                    if not set(map(type, iterate(item))) <= _SCALARS:   # (in C: a flat table costs no Python loop)
-                        stack.extend(iterate(item))
+                    kinds = set(map(type, iterate(item)))   # (in C: a flat table costs no Python loop)
+                    if kinds <= _SCALARS:
+                        break
+                    if kinds <= _IMMUTABLE and set(map(type, itertools.chain.from_iterable(iterate(item)))) <= _SCALARS:
+                        count += sum(map(len, iterate(item)))   # rows of plain values, in C too
+                        break
+                    stack.extend(iterate(item))
                     break
         if count > cap:
-            return f"more than {cap}"
+            return f"more than {cap} ({top_level(value, classes)} at the top level)"
     return count if count > budget else None
+
+
+def top_level(value, classes):
+    """How many items a value holds at its top level, counted as items_over counts them."""
+    if under_test(type(value)) and not isinstance(value, type):
+        try:
+            attributes = object.__getattribute__(value, "__dict__")
+            getters, data = _shown_by_class(type(value), classes)
+            return len(attributes) + len((getters | set(data)) - attributes.keys())
+        except Exception:
+            return 0
+    for base, _, length in _CONTAINERS:
+        if isinstance(value, base):
+            return length(value)
+    return len(value) // 64 if isinstance(value, bytearray) else 0
+
+
+def place(registry, sites, forms):
+    """The forms with each shared object's full form at the first place a walk of the finished forms meets it
+    (in their order, each part in its own order: attributes and module data by name, lists by index), and a
+    reference ("ref", path, form) at every other place, wherever the reading happened to meet it first.  The
+    reading cannot always go in that order (what an object stores is read before its getters run, see
+    Canon.attributes), and an object met first through a getter in one version and through a stored
+    attribute in the other must not look shared in another way.  An object's form is the one read when it
+    was first met; only where it sits, and the paths inside it, change."""
+    if "reorder" not in sites:   # the reading went in the forms' order (see Canon.out_of_order): nothing moves
+        return forms
+    full = {id(entry[1]): oid for oid, entry in registry.items() if entry[1] is not None}
+    home, emitted = {}, {}
+
+    def moved(path, formed, final):
+        return final + path[len(formed):] if path[:len(formed)] == formed else path
+
+    def occurrence(oid, path):
+        if oid not in home:   # first met here: the full form goes here
+            home[oid] = path
+            emitted[oid] = None
+            formed, form = registry[oid][0], registry[oid][1]
+            emitted[oid] = parts(form, formed, path)
+            return emitted[oid]
+        target = emitted[oid]
+        return ("ref", home[oid], target if target is not None else ("cycle",))
+
+    def walk(node, formed, final):   # formed -> final: where the object around this part was read, and goes
+        if type(node) is not tuple or not node:
+            return node
+        site = sites.get(id(node))
+        if site is not None and site[2] is node:
+            return occurrence(site[0], moved(site[1], formed, final))
+        oid = full.get(id(node))
+        if oid is not None and registry[oid][1] is node:
+            return occurrence(oid, moved(registry[oid][0], formed, final))
+        return parts(node, formed, final)
+
+    def parts(node, formed, final):
+        out = tuple(walk(x, formed, final) for x in node)
+        return node if all(a is b for a, b in zip(out, node)) else out
+
+    return tuple(walk(form, (), ()) for form in forms)
 
 
 class Canon:
@@ -1412,9 +1536,11 @@ class Canon:
     called afterwards (see run_probes), so their calls do not show in the state.
     """
 
-    def __init__(self, consume=True, registry=None, probing=True, seeds=()):
+    def __init__(self, consume=True, registry=None, probing=True, seeds=(), sites=None):
         self.consume = consume
         self.registry = {} if registry is None else registry
+        self.sites = {} if sites is None else sites   # the references made, for place (shared with the registry)
+        self.getting = []   # (path of an object, name of its getter) whose value is being read, innermost last
         self.alive = []
         self.probing = probing and consume
         self.pending = []
@@ -1425,6 +1551,23 @@ class Canon:
 
     def __call__(self, value, path):
         return self.form(value, 0, path)
+
+    def placed(self, *forms):
+        """The forms (made with this registry, in this order) with shared objects placed as place does."""
+        return place(self.registry, self.sites, forms)
+
+    def out_of_order(self, path, target):
+        """Whether a reference made at `path` to an object read first at `target` may sit before it in the
+        finished forms.  The reading goes in their order (module data in name order too, see canon_left)
+        everywhere but an object's getters, read after what it stores though a getter's name may come first,
+        and a set's elements, put in order once read; place has nothing to move unless this held once."""
+        if ("e",) in path or ("e",) in target:
+            return True
+        for where, name in self.getting:
+            n = len(where)
+            if len(target) > n and target[:n] == where and target[n][0] == "a" and str(target[n][1]) > str(name):
+                return True
+        return False
 
     def form(self, value, depth, path):
         if depth > 12:
@@ -1480,7 +1623,11 @@ class Canon:
         if tracked:
             entry = self.registry.get(id(value))
             if entry is not None:
-                return ("ref", entry[0], entry[1] if entry[1] is not None else ("cycle",))
+                ref = ("ref", entry[0], entry[1] if entry[1] is not None else ("cycle",))
+                self.sites[id(ref)] = (id(value), path, ref)
+                if "reorder" not in self.sites and self.out_of_order(path, entry[0]):
+                    self.sites["reorder"] = True
+                return ref
             entry = [path, None]
             self.registry[id(value)] = entry
             self.alive.append(value)
@@ -1505,22 +1652,29 @@ class Canon:
         the order the attributes were set, which two versions may do differently."""
         stored, getters = object_state(value)
         forms = [(k, self.form(v, depth + 1, path + (("a", k),))) for k, v in sorted(stored.items(), key=lambda kv: str(kv[0]))]
-        forms += [(k, self.form(read_attribute(value, k), depth + 1, path + (("a", k),))) for k in sorted(getters)]
-        return tuple(sorted(forms, key=lambda kv: kv[0]))
+        for k in sorted(getters):
+            self.getting.append((path, k))
+            try:
+                forms.append((k, self.form(read_attribute(value, k), depth + 1, path + (("a", k),))))
+            finally:
+                self.getting.pop()
+        return tuple(sorted(forms, key=lambda kv: str(kv[0])))
 
     def context_manager(self, value, depth, path):
         """What a with-statement does with it: the value the block gets (a snapshot taken inside
         the block) and how it exits.  Kept apart from the registry of shared objects: what the
         manager holds on to is its own business."""
         label = type_name(value)
-        attrs = Canon(probing=False).attributes(value, depth, path) if under_test(type(value)) else ()
+        own = Canon(probing=False)
+        attrs = own.placed(own.attributes(value, depth, path))[0] if under_test(type(value)) else ()
         try:
             entered = value.__enter__()
         except SEVERE:
             raise
         except Exception as error:
             return ("cm", label, ("enter raised", type_name(error)), None, attrs)
-        inside = Canon(probing=False).form(entered, depth + 1, path + (("a", "<with>"),))
+        inner = Canon(probing=False)
+        inside = inner.placed(inner.form(entered, depth + 1, path + (("a", "<with>"),)))[0]
         try:
             exit_form = ("exit", bool(value.__exit__(None, None, None)))
         except SEVERE:
@@ -1603,7 +1757,8 @@ class Canon:
 
 def canon(value):
     """The form of one value on its own (no shared registry)."""
-    return Canon()(value, ("result",))
+    one = Canon()
+    return one.placed(one(value, ("result",)))[0]
 
 
 def module_snapshot(module):
@@ -1611,7 +1766,11 @@ def module_snapshot(module):
     if module is None:
         return None
     snapshot = Canon(consume=False, probing=False)
-    return {k: snapshot(v, ("module", ("a", k))) for k, v in module_data(module).items()}
+    READING_MODULE[0] = True
+    try:
+        return {k: snapshot(v, ("module", ("a", k))) for k, v in module_data(module).items()}
+    finally:
+        READING_MODULE[0] = False
 
 
 READ_ERROR = [None]
@@ -1641,7 +1800,7 @@ def canon_value(result, args, kwargs, opened=None):
 
 def canon_left(reading, args, kwargs, instance, ctor=None, module=None, before=None):
     """The state form: what the call left behind (read before any returned function is called)."""
-    state_canon = Canon(consume=False, registry=reading.registry)
+    state_canon = Canon(consume=False, registry=reading.registry, sites=reading.sites)
     entries = [(("str", "args"), state_canon(list(args), ("args",))),
                (("str", "kwargs"), state_canon(dict(kwargs), ("kwargs",))),
                (("str", "self"), state_canon(instance, ("self",)))]
@@ -1650,15 +1809,20 @@ def canon_left(reading, args, kwargs, instance, ctor=None, module=None, before=N
     if module is not None:   # (name, form before the call or None, form after) for each piece of module data
         data = module_data(module)
         before = before or {}
-        rows = [(k, before.get(k), state_canon(v, ("module", ("a", k)))) for k, v in data.items()]
+        READING_MODULE[0] = True
+        try:
+            rows = [(k, before.get(k), state_canon(v, ("module", ("a", k)))) for k, v in sorted(data.items(), key=lambda kv: kv[0])]
+        finally:
+            READING_MODULE[0] = False
         rows += [(k, form, ("deleted",)) for k, form in before.items() if k not in data]
         entries.append((("str", "module"), ("module-data", tuple(sorted(rows, key=lambda row: row[0])))))
     return ("dict", tuple(entries))
 
 
 def canon_finish(reading, value, state, again=None):
-    """(value, state) with what the result's returned functions do when called, and how a returned
-    context manager treats an exception, put in."""
+    """(value, state) with shared objects placed (see place), and what the result's returned functions do when
+    called, and how a returned context manager treats an exception, put in."""
+    value, state = reading.placed(value, state)
     if reading.pending:
         results = [run_probes(fn, reading.seeds) for fn in reading.pending]
         value, state = fill(value, results), fill(state, results)

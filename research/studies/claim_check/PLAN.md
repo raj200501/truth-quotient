@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 10. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 11. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -147,6 +147,30 @@ is in [`dev_notes.md`](dev_notes.md)):*
   (counted up to 200,000), whatever order its parts were added in.*
 - *An `__exit__` written as a lambda passes the time limit on, and a check the operating system stopped
   for processor time says that it ran out of time.*
+
+*Revision 11, after a review of revision 10's engine (no pull request run):*
+- *An `except` clause tries its types without a call unless it names a stand-in: the test is made of C
+  functions and runs in the function's own frame (Python 3.12 inlines the list comprehension it is
+  written as). Revision 10 made every copy name its types through a call once any copy had made a
+  stand-in; a bare `except:` then cost nothing where a narrowed one cost frames (a tier-A counterexample
+  on a lint cleanup), and code that ran before the first stand-in measured its depth differently from
+  code that ran after (identical versions came out unknown).*
+- *The depth check compares the outcomes by the comparison the two versions get, so module data a call
+  left alone (a module's own name, a load time) and an error's message no longer count as a change with
+  less headroom.*
+- *Where a shared object's full form sits no longer depends on the order the reading met it: it goes
+  where a walk of the finished forms, in name order, meets it first. An attribute turned into a property
+  no longer makes an object look shared the other way round.*
+- *The size of large module data is counted as the forms read it: a tuple each time it is met (a tuple
+  shared rather than built again counts the same), an object by the names it shows (an attribute turned
+  into a property, or a class-level default moved into `__init__`, counts the same). Past 200,000 items
+  the size keeps the number at the top level, so a call that removes an entry still shows; a table of
+  rows of plain values is counted in C.*
+- *A getter that ran out of time leaves out only what it could not read: revision 10 left all a call left
+  behind out of the comparison whenever a getter ran out of time anywhere, including on a module-level
+  object read before every call. A module-level object's slow getter is not run again. A getter that ran
+  out of time in one version only, while what the call left behind was read, now sets the input aside
+  too, as one that did while the result was read already did.*
 
 ## Question
 

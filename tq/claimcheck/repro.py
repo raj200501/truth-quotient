@@ -113,8 +113,6 @@ def main():
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
     cc.runtime.HEADROOM_SHIFT[0] = EXPECTED.get("headroom_shift", 0)   # (only the checker's depth check sets this)
-    if EXPECTED.get("stand_ins"):   # the check's copies had made stand-ins, so all its copies' `except` clauses looked for them
-        cc.runtime.STUBS_MADE.append(True)
     if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
         cc.runtime.enable_monitoring()
     for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
@@ -206,7 +204,6 @@ def script(job, result, claim="", headroom_shift=0):
         expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
                              "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load")),
                              "monitored": bool(result.get("monitored"))}
-                            | ({"stand_ins": True} if result.get("stand_ins") else {})
                             | ({"headroom_shift": headroom_shift} if headroom_shift else {})),
         # Exactly the packages the check ran for real, so the script makes the same choices the check made
         # (a package the sandbox would not let import stays a stand-in here, even where it would import).
