@@ -120,41 +120,44 @@ flowchart LR
    four different inputs the search stops looking. The code under test cannot hold on to the limit: the
    interruption repeats every 0.05 s; every `except` clause, every `finally` block that leaves by
    `return`, `break` or `continue`, and every `__exit__` method (or lambda) that returns passes it on; and
-   a call that kept running after its time was up has no result. Nor can the code take the alarm signal or
-   the real-time timer the limit uses: an input on which it tries is set aside, like one on which the
-   sandbox refused a file write. Reading what a call left behind has a time limit of its own; if it runs
-   out, that state is left out of the comparison, not the call (a version that raised and one that
-   returned still differ). A property getter that takes longer than the call limit on an input is left out
-   for both versions on that input, and only it: the rest of what the call returned and left behind is
-   still compared (a getter of a module-level object that has run out of time gets 0.05 s at later calls,
-   and is read as any getter is once it finishes in that time). An object's stored attributes are read
-   before its getters run, so a cache a getter fills does not count. Where a getter ran out of time in one
-   version only, no difference is reported from that input, but one in the result where that happened
-   only while what a call left behind was read (each result had been read in full by then). Where the
-   reading met a shared object first does not matter: its full form goes where a walk of the forms, in
-   name order, meets it first. Module data of more than 10,000 items is compared by type and by how many
-   items it holds in all, nested ones included, counted as the forms read it (an object by the public
-   names it shows and by what it stores, so an attribute turned into a property that reads a private one
-   counts the same; a tuple each time it is met; an enum member, an exception or an unread iterator as one
-   value), whatever order they were put in; past 200,000 items, with the number at the top level. After a call that runs past the time limit, the search goes on
-   in fresh copies, since the interrupted call may have left its copy half-changed; a call that did not
-   finish is never the earlier call of a difference. Every call, in a probe or a thread the code starts
-   too, starts at the same stack depth with the same recursion headroom (a thread within a frame or two,
-   on a 32 MB stack), on a stack deep recursion through C code cannot exhaust. A recursion limit the code
-   sets, when its module loads or during a call, holds at once and is the headroom of its later calls; one
-   below the depth the code has reached is refused, as Python refuses it. The checker's own
-   instrumentation takes no frame: the line monitor is a C function (which tells each copy's code apart,
-   even a function the change left alone), the checks at the start of `except` clauses call nothing until
-   a limit has passed, and a clause tries its types without a call, so with no frame and no C recursion
-   either, as Python's own matching (it compares classes by identity, in a list comprehension that Python
-   3.12 runs in the function's own frame), unless it names a stand-in; a clause holding an assignment
-   expression is left as written. A counterexample is run once more
-   with 40 frames less headroom, and carries a caveat (tier B) if either version's outcome changes, by the
-   comparison the two versions get (what it returned, raised, printed or changed; for one that only the
-   confirmation runs saw finish, the repro script is run that way). The repro script asks for the same
-   stack, starts at the same depth and watches lines the same way. The search uses a fixed seed, so a
-   change gets the same sequence of inputs on every run; how far down it the time budget reaches depends
-   on the machine.
+   a call that kept running after its time was up has no result. An interruption that comes where Python
+   cannot raise it (a `__del__` method, a garbage-collector callback) is dropped without printing anything,
+   and comes again 0.05 s later. Nor can the code take the alarm signal or the real-time timer the limit
+   uses: an input on which it tries is set aside, like one on which the sandbox refused a file write.
+   Reading what a call left behind has a time limit of its own; if it runs out, that state is left out of
+   the comparison, not the call (a version that raised and one that returned still differ). A property
+   getter that takes longer than the call limit on an input is left out for both versions on that input,
+   and only it: the rest of what the call returned and left behind is still compared (a getter of a
+   module-level object that has run out of time is tried again, with 0.05 s, at the 1st, 3rd, 7th, 15th...
+   call after, and is read as any getter is once it finishes in that time; each copy counts its own calls,
+   so where it ran out of time at the same call in both versions, both try it at the same calls). An
+   object's stored attributes are read before its getters run, so a cache a getter fills does not count.
+   Where a getter ran out of time in one version only, no difference is reported from that input, but one
+   in the result where that happened only while what a call left behind was read (each result had been read
+   in full by then). Where the reading met a shared object first does not matter: its full form goes where
+   a walk of the forms, in name order, meets it first. Module data of more than 10,000 items is compared by
+   type and by how many items it holds in all, nested ones included, counted as the forms read it (an
+   object by the public names it shows and by what it stores, so an attribute turned into a property that
+   reads a private one counts the same; a tuple each time it is met; an enum member, an exception or an
+   unread iterator as one value), whatever order they were put in; past 200,000 items, with the number at
+   the top level. After a call that runs past the time limit, the search goes on in fresh copies, since the
+   interrupted call may have left its copy half-changed; a call that did not finish is never the earlier
+   call of a difference. Every call, in a probe or a thread the code starts too, starts at the same stack
+   depth with the same recursion headroom (a thread within a frame or two, on a 32 MB stack), on a stack
+   deep recursion through C code cannot exhaust. A recursion limit the code sets, when its module loads or
+   during a call, holds at once and is the headroom of its later calls; one below the depth the code has
+   reached is refused, as Python refuses it. The checker's own instrumentation takes no frame: the line
+   monitor is a C function (which tells each copy's code apart, even a function the change left alone), the
+   checks at the start of `except` clauses call nothing until a limit has passed, and a clause tries its
+   types without a call, so with no frame and no C recursion either, as Python's own matching (it compares
+   classes by identity, in a list comprehension that Python 3.12 runs in the function's own frame), unless
+   it names a stand-in; a clause holding an assignment expression is left as written. A counterexample is
+   run once more with 40 frames less headroom, and carries a caveat (tier B) if either version's outcome
+   changes, by the comparison the two versions get (what it returned, raised, printed or changed; for one
+   that only the confirmation runs saw finish, the repro script is run that way). The repro script asks for
+   the same stack, starts at the same depth and watches lines the same way. The search uses a fixed seed,
+   so a change gets the same sequence of inputs on every run; how far down it the time budget reaches
+   depends on the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to

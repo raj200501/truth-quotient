@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 12. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 13. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -192,8 +192,19 @@ is in [`dev_notes.md`](dev_notes.md)):*
 - *Where a getter ran out of time in one version only while what a call left behind was read (before the
   call or after it), a difference in the result still counts, as in revision 10; revision 11 set every
   such input aside, so a module-level object's property made fast in one version hid a real change. A
-  module-level object's slow getter gets 0.05 s at later calls instead of never being run again, so one
-  that is slow only until a cache fills is read again.*
+  module-level object's slow getter is tried again, with 0.05 s, at later calls instead of never being
+  run again, so one that is slow only until a cache fills is read again.*
+
+*Revision 13, after re-running the earlier reviewers' cases on revision 12's engine (no pull request run):*
+- *A module-level object's slow getter is tried again at the 1st, 3rd, 7th, 15th... call after it ran out
+  of time, not at every call: one that never finishes cost 0.05 s per call in every version, and a search
+  ran a third as many inputs in its time. Each copy counts its own calls, so both versions try it at the
+  same calls.*
+- *The time limit's interruption, when it comes where Python cannot raise it (a `__del__` method, a
+  garbage-collector callback such as the search library's own), is dropped without a word and comes again
+  0.05 s later. Python printed "Exception ignored in ..." to the standard error, which the call's printed
+  output took in on some runs only: a reviewer's case came out tier B, with a depth caveat, on one run in
+  three.*
 
 ## Question
 

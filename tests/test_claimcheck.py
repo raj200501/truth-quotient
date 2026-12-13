@@ -4720,6 +4720,77 @@ def test_a_module_getter_slow_only_until_a_cache_fills_is_read_again_once_it_is_
     assert result["status"] == "counterexample", result
 
 
+def test_a_module_getter_that_stays_slow_is_tried_again_at_doubling_gaps(monkeypatch):
+    # A module-level object's getter that had run out of time was tried again, with 0.05 s, at every later call
+    # in every copy: with one that never finishes, a search ran a third as many inputs in its time.  It is now
+    # tried at the 1st, 3rd, 7th, 15th... call after (each copy counting its own calls), and read as any getter
+    # is from the first call at which it finishes in time.
+    import time
+    from tq.claimcheck import runtime
+    entered, fast = [], [False]
+
+    class Remote:
+        @property
+        def flags(self):
+            entered.append(calls[0])
+            if not fast[0]:
+                time.sleep(0.4)   # longer than any limit below: interrupted
+            return 1
+
+    remote, calls = Remote(), [0]
+    monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
+    monkeypatch.setattr(runtime, "CALLS", [calls])
+    monkeypatch.setattr(runtime, "READING_MODULE", [True])
+    monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
+    monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    read = []
+    for n in range(1, 41):
+        calls[0] = n
+        runtime._SLOW_GETTERS.clear()   # as at the start of every call
+        if n == 21:
+            fast[0] = True   # a cache it waited for has been filled
+        read.append(runtime.read_attribute(remote, "flags"))
+        again = runtime.read_attribute(remote, "flags")   # read again in the same call: not run again if slow
+        assert isinstance(again, runtime.Unreadable) == isinstance(read[-1], runtime.Unreadable)
+    assert entered[:6] == [1, 2, 4, 8, 16, 32]
+    assert entered[6:] == [n for n in range(32, 41) for _ in (0, 1)][1:]   # read as any getter from then on
+    assert all(isinstance(r, runtime.Unreadable) for r in read[:31]) and read[31:] == [1] * 9
+    assert runtime._SLOW_KEPT == {}
+
+
+def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch):
+    # The time limit's interruption can come while Python runs code whose exceptions it cannot raise (a __del__
+    # method, a garbage-collector callback, the search library's own among them).  Python then printed
+    # "Exception ignored in ..." to the standard error, which a call's printed output took in on some runs
+    # only: a reviewer's case came out tier B with a depth caveat on one run in three.
+    import time
+    from tq.claimcheck import runtime
+    seen = []
+    recorder = lambda unraisable: seen.append(unraisable.exc_type)
+    monkeypatch.setattr(sys, "unraisablehook", recorder)
+
+    class Slow:
+        def __del__(self):
+            time.sleep(0.4)   # the limit passes here
+
+    started = time.monotonic()
+    with pytest.raises(runtime.CallTimeout):
+        with runtime.timeout(0.1):
+            Slow()   # deleted at once: its __del__ is interrupted
+            time.sleep(1.0)   # and the interruption comes again here
+    assert time.monotonic() - started < 0.4
+    assert seen == []
+
+    class Raises:
+        def __del__(self):
+            raise ValueError("raised in __del__")
+
+    with runtime.timeout(1.0):
+        Raises()   # anything else is reported as Python would report it
+    assert seen == [ValueError]
+    assert sys.unraisablehook is recorder   # put back with the outermost limit
+
+
 def test_an_enum_member_in_module_data_is_one_value():
     # An enum member was counted as its class's members (each counted through all the others), so a module
     # variable holding a member of a 100-member enum became the same "large" value whichever member it held.

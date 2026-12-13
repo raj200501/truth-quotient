@@ -244,6 +244,7 @@ class World:
         self.context.run(decimal.setcontext, decimal.Context())
         self._active = False
         self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
+        self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
 
     def enter(self, function, *args, **kwargs):
         """Run `function` inside this version's context (re-entrant)."""
@@ -729,6 +730,7 @@ _FIRED = []     # the limits in force whose time has passed: while there is one,
 _PREVIOUS = [signal.SIG_DFL]   # the SIGALRM handler there was before the outermost limit began
 _PENDING = []   # the limit whose interruption was put off to the next instruction (see _alarm)
 _BUSY = [False]
+_PREVIOUS_HOOK = [None]   # sys.unraisablehook as it was before the outermost limit began (see _unraisable)
 INTERRUPT_TOOL = 3   # the sys.monitoring tool that raises an interruption put off to the next instruction
 # The signal functions as the checker found them (see guard_signals): the time limits use these.
 _SIGNAL_FUNCTIONS = {name: getattr(signal, name) for name in
@@ -736,6 +738,28 @@ _SIGNAL_FUNCTIONS = {name: getattr(signal, name) for name in
                      if hasattr(signal, name)}
 _setitimer = _SIGNAL_FUNCTIONS["setitimer"]
 _set_handler = _SIGNAL_FUNCTIONS["signal"]
+
+
+def _unraisable(unraisable):
+    """sys.unraisablehook while a time limit is in force.  The interruption can come while Python runs code
+    whose exceptions it cannot raise (a garbage-collector callback, the search library's own among them, a
+    __del__ method, a weakref callback); Python then prints "Exception ignored in ..." to the standard error,
+    which the call's printed output takes in, on some runs and not others.  That interruption is dropped
+    without a word: the limit interrupts again REPEAT later, and a block that ends past its time raises at
+    its end.  Anything else is reported as Python would report it."""
+    if isinstance(unraisable.exc_value, CallTimeout):
+        return
+    hook = _PREVIOUS_HOOK[0]
+    (hook if hook is not None and hook is not _unraisable else sys.__unraisablehook__)(unraisable)
+
+
+def _hook_unraisable(on):
+    """Put _unraisable in place (on) or put back the hook there was (off), with the outermost limit."""
+    if on:
+        if sys.unraisablehook is not _unraisable:
+            _PREVIOUS_HOOK[0], sys.unraisablehook = sys.unraisablehook, _unraisable
+    elif sys.unraisablehook is _unraisable:
+        sys.unraisablehook = _PREVIOUS_HOOK[0] if _PREVIOUS_HOOK[0] is not None else sys.__unraisablehook__
 
 
 def _alarm(signum, frame):
@@ -790,6 +814,7 @@ def _drop_stale(frame):
     else:
         _setitimer(signal.ITIMER_REAL, 0)
         _set_handler(signal.SIGALRM, _PREVIOUS[0])
+        _hook_unraisable(False)
 
 
 _BACK_EDGES = {}   # code object -> offsets of its loops' back edges that its exception table leaves out
@@ -876,6 +901,7 @@ class timeout:
             _LIMITS[-1].left, _LIMITS[-1].deadline = left, math.inf
         else:
             _PREVIOUS[0] = _set_handler(signal.SIGALRM, _alarm)
+            _hook_unraisable(True)
         self.frame = sys._getframe(1)
         self.fired = False
         self.deadline = time.monotonic() + self.seconds
@@ -901,6 +927,7 @@ class timeout:
             _setitimer(signal.ITIMER_REAL, max(outer.left, 1e-6), REPEAT)
         else:
             _set_handler(signal.SIGALRM, _PREVIOUS[0])
+            _hook_unraisable(False)
         if late and not isinstance(error, CallTimeout):
             raise CallTimeout(f"no result within {self.seconds}s (the interruption was caught)")
         return False
@@ -1090,12 +1117,16 @@ class Large:
 
 READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
 _SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
-# (id, name) of the getters of module-level objects that ran out of time: in a later call, given KEPT_SECONDS only
-# (a module object's slow getter would otherwise cost a time limit before and after every call), and read as any
-# getter is again once one finishes in that time (a cache it waited for has been filled); the objects are kept,
-# so that their ids stay theirs.
+# The getters of module-level objects that ran out of time, by (id, name): [object, the call count of its copy,
+# the call at which it is read again, the gap before the next].  A module object's slow getter would otherwise
+# cost a time limit before and after every call.  It is read again, given KEPT_SECONDS, at the 1st, 3rd, 7th,
+# 15th... call after (the gap doubles each time it is still slow, so one that stays slow costs a few reads, not
+# one per call), and read as any getter is once it finishes in that time (a cache it waited for has been filled).
+# The count is its copy's own: the two versions run the same calls, so they read it again at the same calls.
+# The objects are kept, so that their ids stay theirs.
 _SLOW_KEPT = {}
 KEPT_SECONDS = 0.05
+CALLS = [None]   # the call count of the copy whose call is running (see _run_call and World.calls)
 READING_MODULE = [False]   # whether the module's data is being read (see module_snapshot and canon_left)
 SLOW_FORM = ("unreadable", "timed out")
 SLOW_READS = [0]       # getters found too slow (or known to be), so far
@@ -1109,32 +1140,39 @@ def read_attribute(value, name):
     if key in _SLOW_GETTERS:
         SLOW_READS[0] += 1
         return Unreadable("timed out")
-    kept = (id(value), name) in _SLOW_KEPT
+    kept = _SLOW_KEPT.get((id(value), name))
+    if kept is not None and kept[1][0] < kept[2]:   # not due to be read again: as slow as when it was last read
+        _SLOW_GETTERS.add(key)
+        SLOW_READS[0] += 1
+        return Unreadable("timed out")
     mark = len(TOUCHED)
-    limit = timeout(min(KEPT_SECONDS, READ_SECONDS[0]) if kept else READ_SECONDS[0])
+    limit = timeout(min(KEPT_SECONDS, READ_SECONDS[0]) if kept is not None else READ_SECONDS[0])
     try:
         with limit:
             got = getattr(value, name)
-        if kept:
-            del _SLOW_KEPT[(id(value), name)]
-        return got
     except CallTimeout:
         if not limit.fired:
             raise
         del TOUCHED[mark:]
         _SLOW_GETTERS.add(key)
-        if READING_MODULE[0]:
-            _SLOW_KEPT[(id(value), name)] = value
+        if kept is not None:   # still slow: read again after twice the gap
+            kept[3] *= 2
+            kept[2] = kept[1][0] + kept[3]
+        elif READING_MODULE[0] and CALLS[0] is not None:
+            _SLOW_KEPT[(id(value), name)] = [value, CALLS[0], CALLS[0][0] + 1, 1]
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     except MemoryError:
         raise
     except StubTouched:
+        got = Unreadable("unavailable")
         del TOUCHED[mark:]
-        return Unreadable("unavailable")
     except Exception as error:   # RecursionError among them
+        got = Unreadable(type_name(error))
         del TOUCHED[mark:]
-        return Unreadable(type_name(error))
+    if kept is not None:   # it finished in time: read as any getter is from now on
+        del _SLOW_KEPT[(id(value), name)]
+    return got
 
 
 METHOD_LIKE = (types.FunctionType, types.BuiltinFunctionType, types.MethodType, staticmethod, classmethod, type,
@@ -2668,6 +2706,8 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     del SANDBOX_BLOCKS[:]
     _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
     READ_SECONDS[0] = seconds
+    world.calls[0] += 1
+    CALLS[0] = world.calls
     slow_reads = SLOW_READS[0]   # (counted again after each reading, to tell where a getter ran out of time)
     instance = None
     try:
