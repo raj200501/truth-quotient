@@ -189,8 +189,13 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
     caveats = []
     kind = str(counterexample.get("class", ""))
+    old, new = counterexample.get("old", {}), counterexample.get("new", {})
     if counterexample.get("difference") == "subtle":
-        caveats.append("the results are equal under ==; " + kind.split(": ", 1)[-1].replace(" (== holds)", ""))
+        detail = kind.split(": ", 1)[-1].replace(" (== holds)", "")
+        if old.get("kind") == "raise" and new.get("kind") == "raise":
+            caveats.append(f"both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
+        else:
+            caveats.append("the results are equal under ==; " + detail)
     if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node) or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
     olds = [json.dumps(run.get("old"), sort_keys=True, default=repr) for run in seed_runs if run.get("ran")]
@@ -207,10 +212,22 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
         caveats.append("edge-case input (" + ", ".join(counterexample["input_notes"]) + ")")
     if provenance_label == "guessed":
         caveats.append("the input's types were guessed (no type hints, defaults or telling use)")
-    new = counterexample.get("new", {})
-    if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError"):
+    if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError") \
+            and new.get("raised_by") != "raise statement":
         caveats.append("the new version hit the recursion limit")
+    if kind.endswith(child_hang()):
+        caveats.append("the new version ran past the time limit (1 second per call in the search, 10 in the confirmation "
+                       "runs): it hangs, or is far slower, on this input")
+    if counterexample.get("refused_while_loading"):
+        caveats.append("the sandbox refused something while loading one version's code (" + counterexample["refused_while_loading"][0]
+                       + "), so that version may not be in the state it would be in outside the sandbox")
     return ("A" if not caveats else "B"), caveats, provenance_label
+
+
+def child_hang():
+    """The class compare() gives a version that runs past the time limit (child.HANG), without importing
+    the child here (it imports Hypothesis)."""
+    return "the new version did not finish within the time limit, on an input the old version handled quickly"
 
 
 def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES, extra_paths=()):
@@ -292,6 +309,17 @@ def evidence(params):
     return sources
 
 
+def not_reproduced(runs, expected):
+    """Why the confirmation runs did not confirm a counterexample, as specifically as they say."""
+    if runs and all(r.get("ran") and r.get("tier") == "excluded" and r.get("class") == "sandbox" for r in runs):
+        return ("the confirmation runs were set aside: in them the code tried something the sandbox refuses "
+                "(writing a file, opening a socket or a database, starting a process)")
+    if not any(r.get("ran") for r in runs):
+        return "the confirmation runs did not finish (" + "; ".join(sorted({str(r.get("reason")) for r in runs})) + ")"
+    seen = sorted({f"{r.get('tier')}: {r.get('class')}" if r.get("class") else str(r.get("tier")) for r in runs if r.get("ran")})
+    return f"counterexample did not reproduce in a fresh process (expected {expected}; the fresh runs saw {'; '.join(seen)[:200]})"
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
     started = time.monotonic()
@@ -326,7 +354,7 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
         }
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
-            result["reason"] = "counterexample did not reproduce in a fresh process"
+            result["reason"] = not_reproduced(runs, expected)
     if result.get("status") == "counterexample":
         tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
                                      (result.get("repro") or {}).get("runs", ()),
@@ -343,7 +371,9 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
     """Results for every changed definition in one file."""
     old_source, new_source = old_tree.read(path), new_tree.read(path)
     if old_source is None or new_source is None:
-        return [{"path": path, "status": "skipped", "reason": "file added or removed"}]
+        added = old_source is None
+        return [{"path": path, "status": "skipped", "change": "file added" if added else "file deleted",
+                 "reason": "file added: nothing to compare it with" if added else "file deleted"}]
     out = []
     for change in functions.changes(old_source, new_source):
         if change["status"] == "uncovered":

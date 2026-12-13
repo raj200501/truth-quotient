@@ -121,8 +121,9 @@ def isolation_plan(mode):
         return "root", ""
     if mode in ("auto", "root") and passwordless_sudo():
         return "sudo", ""
-    weaker = ("The runner gave no root access, so the code ran as the runner's own user and with its network, and installed "
-              "packages were replaced by stand-ins (compiled code in a package is beyond the checker's audit hook); it "
+    weaker = ("The runner gave no root access, so the code ran as the runner's own user and without a private network "
+              "namespace (the checker's audit hook still refused network access and file writes made from Python), and "
+              "installed packages were replaced by stand-ins (compiled code in a package is beyond the audit hook); it "
               "still ran with resource limits, no file writes and no inherited environment.")
     return "user", weaker
 

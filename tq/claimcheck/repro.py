@@ -83,6 +83,7 @@ def build_input(runtime, world, target, source=None):
 
 
 def main():
+    sys.setrecursionlimit(4000)   # the checker's own limit, so a deep call gets as far as it did in the check
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)
     import importlib.util, os, time
@@ -97,13 +98,12 @@ def main():
         print("this script needs the installed package(s) " + ", ".join(missing) + ", which this Python cannot find")
         return 2
     import contextlib, io
-    for name in PACKAGES:   # imported up front, as the check imported them: outside any call's time limit
-        try:
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                importlib.import_module(name)
-        except Exception as error:   # the run below then gives it a stand-in, as the check would have
-            print("note: importing " + name + " failed here (" + type(error).__name__ + ")")
-    cc = checker()
+    cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
+    for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            imported = cc.runtime._import_first(name)
+        if not imported:   # the run below then gives it a stand-in, as the check would have
+            print("note: importing " + name + " failed here (" + cc.runtime.PACKAGE_FAILED.get(name, "error").split(":")[0] + ")")
     old_world = cc.runtime.World(OLD, "old", PACKAGES)
     new_world = cc.runtime.World(NEW, "new", PACKAGES)
     control = cc.runtime.World(OLD, "ctl", PACKAGES)   # the old version again, to show it repeats itself

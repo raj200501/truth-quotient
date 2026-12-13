@@ -1455,7 +1455,7 @@ def test_a_package_imported_inside_the_function_is_listed_for_the_repro(site_dir
     result = check(old, new, "total", real_packages=engine.INSTALLED, extra_paths=[path])
     assert result["status"] == "counterexample" and result["packages"]["used"] == ["lazylib"], result
     assert result["repro"]["reproduced"] and '["lazylib"]' in result["repro"]["script"], result["repro"]
-    assert "importlib.import_module(name)" in result["repro"]["script"]
+    assert "cc.runtime._import_first(name)" in result["repro"]["script"]
 
 
 def test_a_monorepo_package_is_never_imported_from_an_installed_copy():
@@ -2258,11 +2258,255 @@ def test_the_confirmation_runs_of_a_repro_get_the_audit_hook_too():
 def test_the_report_tells_the_projects_own_modules_from_uninstalled_packages(monkeypatch):
     from tq.claimcheck import cli, runtime
     monkeypatch.setattr(runtime, "PACKAGES", {"installed": True, "repo": frozenset({"myproj"})})
-    assert runtime.package_report(["myproj._speedups", "missinglib"]).get("project") == ["myproj"]
+    assert runtime.package_report(["myproj._speedups", "missinglib"]).get("project") == ["myproj._speedups"]
     results = [{"packages": {"used": ["fancylib"], "failed": {"appkit.models": "NotReady: apps are not loaded yet"},
-                             "project": ["myproj"]},
+                             "project": ["myproj._speedups"]},
                 "load": {"old": {"stubbed": ["myproj._speedups", "missinglib", "appkit.models"]}, "new": {"stubbed": []}}}]
     text = cli.packages_text(results)
-    assert "`myproj` (part of the project, but not among its files)" in text, text
+    # The module that got the stand-in is named, not the project's package (which did load from its files).
+    assert "`myproj._speedups` (the project has its own `myproj`, so this was not imported from an installed package)" in text, text
     assert "`missinglib` (not installed)" in text and "`appkit.models` (could not be imported in the sandbox)" in text, text
     assert "Installed packages run for real: `fancylib`." in text, text
+
+
+# -- final review: grading and reporting -------------------------------------------------
+
+def test_a_module_statement_the_sandbox_refuses_is_not_a_load_failure_of_the_code():
+    # Opening a database when the module is imported is refused by the sandbox, not by Python: the new
+    # version does not "fail when its module is loaded", and calls that need the refused object are
+    # set aside, with the refusal in the reason.
+    old = "import sqlite3\n\n\ndef total(xs: list[int]) -> int:\n    return sum(xs)\n"
+    new = """
+    import sqlite3
+
+    CACHE = sqlite3.connect(":memory:")
+
+
+    def total(xs: list[int]) -> int:
+        if CACHE is None:
+            return 0
+        return sum(xs)
+    """
+    result = check(old, new, "total")
+    # Outside the sandbox CACHE is a connection, so total() returns the sum in both versions; in the
+    # sandbox CACHE is a stand-in that is not None either.
+    assert result["status"] == "no_difference", result
+    failure = result["load"]["new"]["failed"][0]
+    assert failure["genuine"] is False and "sqlite3.connect" in failure["error"], failure
+    uses = new.replace("        return sum(xs)\n", "        return CACHE.execute('select 1').fetchone()[0] + sum(xs)\n")
+    result = check(old, uses, "total")
+    assert result["status"] == "unknown" and "sqlite3.connect" in result["reason"], result
+
+
+def test_a_refusal_the_module_catches_while_loading_makes_a_difference_tier_b():
+    old = "import sqlite3\n\n\ndef total(xs: list[int]) -> int:\n    return sum(xs)\n"
+    new = """
+    import sqlite3
+
+    try:
+        CACHE = sqlite3.connect(":memory:")
+    except Exception:
+        CACHE = None
+
+
+    def total(xs: list[int]) -> int:
+        if CACHE is None:
+            return 0
+        return sum(xs)
+    """
+    result = check(old, new, "total")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("refused something while loading" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_a_generator_that_rejects_an_input_with_a_raise_statement_promised_that_error():
+    old = """
+    def checked(xs: list[int]):
+        for x in xs:
+            if x < 0:
+                raise TypeError("negative item")
+            yield x
+    """
+    new = """
+    def checked(xs: list[int]):
+        for x in xs:
+            if x < 0:
+                raise TypeError("negative item")
+        return iter(xs)
+    """
+    result = check(old, new, "checked")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "only while its result was read" in result["counterexample"]["class"], result["counterexample"]
+
+
+def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
+    old = """
+    MAX_DEPTH = 10
+
+
+    def nesting(depth: int) -> int:
+        if depth > MAX_DEPTH:
+            raise RecursionError(f"nesting deeper than the allowed {MAX_DEPTH} levels")
+        return depth
+    """
+    new = "MAX_DEPTH = 10\n\n\ndef nesting(depth: int) -> int:\n    return depth\n"
+    result = check(old, new, "nesting")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "rejected with RecursionError" in result["counterexample"]["class"], result["counterexample"]
+    assert result["counterexample"]["old"]["message"].startswith("nesting deeper"), result["counterexample"]["old"]
+
+
+def test_the_confirmation_runs_allow_the_recursion_depth_the_search_allowed():
+    old = """
+    def depth(n: int) -> int:
+        if n <= 0:
+            return 0
+        return 1 + depth(n - 1)
+    """
+    new = """
+    def depth(n: int) -> int:
+        if n <= 0:
+            return 0
+        return n + (1 if n > 1500 else 0)
+    """
+    result = check(old, new, "depth")
+    assert result["status"] == "counterexample", result
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_an_exit_through_a_subclass_with_another_status_is_a_counterexample():
+    old = """
+    import sys
+
+
+    class UsageExit(SystemExit):
+        pass
+
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            sys.exit(2)
+        return 0
+    """
+    new = old.replace("sys.exit(2)", "raise UsageExit(1)")
+    result = check(old, new, "main")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "exit status differs: 2 -> 1", result["counterexample"]
+
+
+def test_exit_codes_are_compared_as_the_status_the_process_exits_with():
+    old = "import sys\n\n\ndef main(argv: list[str]) -> int:\n    if not argv:\n        sys.exit()\n    return 1\n"
+    result = check(old, old.replace("sys.exit()", "sys.exit(0)"), "main")
+    # Both exit with status 0: SystemExit.code differs (None -> 0), which a caller can see, so tier B at most.
+    assert result.get("tier") != "A", result
+    message = old.replace("sys.exit()", "sys.exit('usage: tool FILE')")
+    printed = old.replace("sys.exit()", "print('usage: tool FILE', file=sys.stderr)\n        sys.exit(1)")
+    result = check(message, printed, "main")
+    assert result.get("tier") != "A", result
+
+
+def test_a_line_that_starts_with_a_name_like_raised_is_not_a_raise_statement():
+    old = """
+    def average(total: float, count: int) -> float:
+        raised = total / count
+        return raised
+    """
+    new = """
+    def average(total: float, count: int) -> float:
+        if count == 0:
+            return 0.0
+        raised = total / count
+        return raised
+    """
+    result = check(old, new, "average")
+    assert result["status"] == "no_difference", result
+
+
+def test_losing_a_base_class_the_code_defines_is_reported_with_a_caveat():
+    old = """
+    class AppError(Exception):
+        pass
+
+
+    class ParseError(AppError):
+        pass
+
+
+    def parse(text: str) -> int:
+        if not text.isdigit():
+            raise ParseError(text)
+        return int(text)
+    """
+    new = old.replace("class ParseError(AppError):", "class ParseError(Exception):")
+    result = check(old, new, "parse")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "may no longer catch it" in result["counterexample"]["class"], result["counterexample"]
+
+
+def test_a_new_version_that_hangs_where_the_old_returned_is_reported_with_a_caveat():
+    old = """
+    def half(n: int) -> int:
+        if not 0 <= n <= 50:
+            raise ValueError(n)
+        return n // 2
+    """
+    new = """
+    def half(n: int) -> int:
+        if not 0 <= n <= 50:
+            raise ValueError(n)
+        count = 0
+        while n != 0:
+            n -= 2
+            count += 1
+        return count
+    """
+    result = check(old, new, "half")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("time limit" in c for c in result["caveats"]), result["caveats"]
+    assert engine.child_hang() == __import__("tq.claimcheck.child", fromlist=["HANG"]).HANG
+
+
+def test_reports_count_set_aside_inputs_and_name_added_and_removed_code():
+    from tq.claimcheck import cli
+    same = {"path": "m.py", "qualname": "half", "status": "no_difference", "counts": {"examples": 24, "old_returned": 24},
+            "excluded": {"return/timeout": 7}, "coverage": {}}
+    gone = [{"path": "utils.py", "status": "skipped", "change": "file deleted", "reason": "file deleted"},
+            {"path": "api.py", "qualname": "parse_legacy", "status": "not_compared", "change": "removed"}]
+    text = cli.markdown_report([same] + gone, "refactor")
+    assert "`half` (17 inputs; 7 more set aside: the new version ran past the time limit (7)" in text, text
+    assert "`utils.py` (file deleted)" in text and "`api.py::parse_legacy` (removed)" in text, text
+    assert "each in a sandbox without network or file writes" in text
+    assert "without the sandbox" in cli.markdown_report([same], "refactor", isolation="none")
+    assert "made from Python" in cli.markdown_report([same], "refactor", isolation="audit-hook")
+
+
+def test_the_reason_says_why_a_counterexample_was_not_confirmed():
+    sandboxed = [{"ran": True, "tier": "excluded", "class": "sandbox"}] * 2
+    assert "refuses" in engine.not_reproduced(sandboxed, "strong")
+    other = [{"ran": True, "tier": "weak", "class": "old raised, new returns"}] * 2
+    assert "old raised, new returns" in engine.not_reproduced(other, "strong")
+    assert "did not finish" in engine.not_reproduced([{"ran": False, "reason": "timed out"}] * 2, "strong")
+
+
+def test_a_repro_script_loads_the_checker_before_the_installed_packages():
+    from tq.claimcheck import repro
+    template = repro.TEMPLATE
+    assert template.index("cc = checker()") < template.index("_import_first(name)") < template.index("World(OLD")
+    assert "sys.setrecursionlimit(4000)" in template
+
+
+def test_added_and_deleted_python_files_are_listed_not_skipped_in_silence(tmp_path):
+    from tq.claimcheck import cli
+    repo = str(tmp_path)
+    run = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, check=True)
+    run("init", "-q")
+    (tmp_path / "utils.py").write_text("def f(x: int) -> int:\n    return x\n")
+    (tmp_path / "api.py").write_text("def g(x: int) -> int:\n    return x\n")
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one")
+    os.makedirs(tmp_path / "pkg")
+    (tmp_path / "utils.py").rename(tmp_path / "pkg" / "strings.py")
+    (tmp_path / "api.py").write_text("def g(x: int) -> int:\n    return x + 0\n")
+    run("add", "-A")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "two")
+    assert sorted(cli.changed_python_files(repo, "HEAD~1", "HEAD")) == ["api.py", "pkg/strings.py", "utils.py"]

@@ -23,12 +23,47 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
 
 
+CHECKED_STATUSES = ("M", "A", "D")   # modified, added, deleted (a moved file is one deleted and one added: --no-renames)
+
+
 def changed_python_files(repo, base, head):
     if head is None:
         out = git(repo, "diff", "--name-status", "--no-renames", base).stdout
     else:
         out = git(repo, "diff", "--name-status", "--no-renames", base, head).stdout
-    return [path for status, _, path in (line.partition("\t") for line in out.splitlines()) if status == "M" and path.endswith(".py")]
+    return [path for status, _, path in (line.partition("\t") for line in out.splitlines())
+            if status in CHECKED_STATUSES and path.endswith(".py")]
+
+
+SET_ASIDE = {"timeout": "ran past the time limit", "unavailable": "needed a stand-in", "invalid": "the input could not be built"}
+
+
+def set_aside(result):
+    """(number of inputs set aside, why) for a result: inputs on which a version ran past the time limit,
+    needed a stand-in or met the sandbox's refusal, or the old version did not repeat itself."""
+    excluded = result.get("excluded") or {}
+    total = sum(excluded.values())
+    reasons = {}
+    for key, count in excluded.items():
+        if key == "sandbox":
+            why = "the sandbox refused an operation"
+        elif key == "nondeterministic":
+            why = "the old version did not repeat its own result"
+        elif "/" in key:
+            old, _, new = key.partition("/")
+            sides = [f"the {side} version {SET_ASIDE.get(kind, kind)}" for side, kind in (("old", old), ("new", new)) if kind in SET_ASIDE]
+            why = " and ".join(sides) if len(sides) < 2 or old != new else f"both versions {SET_ASIDE.get(old, old)}"
+        else:
+            why = key
+        reasons[why] = reasons.get(why, 0) + count
+    text = "; ".join(f"{why} ({count})" for why, count in sorted(reasons.items(), key=lambda kv: -kv[1])[:3])
+    return total, text
+
+
+def compared(result):
+    """The inputs both versions ran to an outcome on and that were compared (set-aside ones not counted)."""
+    counts = result.get("counts") or {}
+    return counts.get("examples", 0) - set_aside(result)[0]
 
 
 def fmt_outcome(outcome):
@@ -78,8 +113,11 @@ def report(results, claim, out=None):
                 print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
         elif status == "no_difference":
             counts = r.get("counts", {})
-            print(f"\nSAME ON {counts.get('examples', 0)} INPUTS  {name}", file=out)
+            print(f"\nSAME ON {compared(r)} INPUTS  {name}", file=out)
             print(f"  the old version returned normally on {counts.get('old_returned', 0)} of them; changed lines reached: {coverage_text(r)}", file=out)
+            aside, why = set_aside(r)
+            if aside:
+                print(f"  {aside} more input(s) set aside: {why}", file=out)
             print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
             if r.get("weak"):
                 w = r["weak"][0]
@@ -90,6 +128,8 @@ def report(results, claim, out=None):
             print(f"  {r.get('reason')}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
+        elif status == "skipped":
+            print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
         elif status == "not_compared" and r.get("change") == "uncovered":
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
             print(f"  {r.get('reason')}", file=out)
@@ -134,10 +174,10 @@ def difference_rows(rows):
     return lines
 
 
-def markdown_report(results, claim, repro_link=None, fail_on="A"):
+def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
     """A pull request comment: what was contradicted, with inputs, and what was not checked.  Differences
     that carry a caveat (tier B, unless fail_on is "B") are listed apart, folded, so that they do not
-    read as the headline."""
+    read as the headline.  `isolation` says how the code ran (see footer)."""
     checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
     differ = [r for r in checked if failing(r, fail_on)]
     caveated = [r for r in checked if r["status"] == "counterexample" and not failing(r, fail_on)]
@@ -182,20 +222,50 @@ def markdown_report(results, claim, repro_link=None, fail_on="A"):
     if same:
         lines.append("")
         lines.append("No difference found (not a proof): " + ", ".join(
-            f"{code(r['qualname'])} ({(r.get('counts') or {}).get('examples', 0)} inputs, changed lines run: {coverage_text(r)})" for r in same[:10]))
+            f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})" for r in same[:10]))
     if unknown:
         lines.append("")
         lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+    gone = [r for r in results if r.get("status") == "skipped"]
+    gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
+    if gone:
+        lines.append("")
+        lines.append("Added or removed, so not compared: " + ", ".join(
+            f"{code(r['path'])} ({r.get('change', 'skipped')})" if r.get("status") == "skipped"
+            else f"{code(r['path'] + '::' + str(r.get('qualname')))} ({r['change']})" for r in gone[:12])
+            + (f", and {len(gone) - 12} more" if len(gone) > 12 else ""))
     packages = packages_text(results)
     if packages:
         lines.append("")
         lines.append(f"<sub>{packages}</sub>")
     lines.append("")
-    lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox "
-                 "without network or file writes. A difference counts only on an input the old version handled (it returned, "
-                 "rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if "
-                 "it repeats in fresh processes.</sub>")
+    lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, "
+                 + FOOTER_ISOLATION.get(isolation, FOOTER_ISOLATION["sandbox"]) + ". A difference counts only on an input the old "
+                 "version handled (it returned, rejected the input with an error it raises on purpose, or exited through "
+                 "<code>sys.exit</code>) and only if it repeats in fresh processes.</sub>")
     return "\n".join(lines) + "\n"
+
+
+FOOTER_ISOLATION = {
+    "sandbox": "each in a sandbox without network or file writes",
+    "audit-hook": ("each in a sandbox that refuses network access and file writes made from Python (without root, the "
+                   "operating system's private network and unprivileged user were not available)"),
+    "none": "without the sandbox (<code>--no-sandbox</code>: the code was trusted)",
+}
+
+
+def isolation_level(sandboxed, layers=None):
+    """How the code ran, for the report: "sandbox" (an unprivileged user in a private network namespace,
+    plus the audit hook), "audit-hook" (the audit hook and resource limits only) or "none"."""
+    if not sandboxed:
+        return "none"
+    layers = sandbox.isolation() if layers is None else layers
+    return "sandbox" if isolated(layers) else "audit-hook"
+
+
+def aside_text(result):
+    aside, why = set_aside(result)
+    return f"; {aside} more set aside: {why}" if aside else ""
 
 
 def packages_used(results):
@@ -210,20 +280,23 @@ def packages_text(results):
     reports = [r.get("packages") or {} for r in results]
     failed = sorted({name for p in reports for name in p.get("failed", {})})
     project = {name for p in reports for name in p.get("project", [])}
+    tops = {name.split(".")[0] for name in project}
     stand_ins = {}
     for r in results:
         for side in (r.get("load") or {}).values():
             for name in (side or {}).get("stubbed", []):
                 top = name.split(".")[0]
                 part = next((f for f in failed if name == f or name.startswith(f + ".")), None)
-                if top in project:
-                    stand_ins[top] = "part of the project, but not among its files"
+                if name in project:
+                    # A name under one of the project's own top-level names (a compiled extension, a generated
+                    # file, or an installed package that a directory of the project shadows).
+                    stand_ins[name] = f"the project has its own {code(top)}, so this was not imported from an installed package"
                 elif part:
                     stand_ins[part] = "could not be imported in the sandbox"
                 elif top not in used:
                     stand_ins[top] = "not installed"
     for name in failed:
-        if name.split(".")[0] not in project:
+        if name.split(".")[0] not in tops:
             stand_ins.setdefault(name, "could not be imported in the sandbox")
     parts = []
     if used:
@@ -292,7 +365,9 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
     budget = {"max_examples": args.examples, "seconds": args.seconds}
-    packages, note = package_mode(args.packages, sandboxed=not args.no_sandbox)
+    layers = sandbox.isolation() if not args.no_sandbox else {}
+    packages, note = package_mode(args.packages, sandboxed=not args.no_sandbox, layers=layers)
+    level = isolation_level(not args.no_sandbox, layers)
     if note:
         print(note, file=sys.stderr)
     if args.require_claim:
@@ -315,7 +390,7 @@ def main(argv=None):
             print(f"could not fetch {args.pr}: {pr.error}", file=sys.stderr)
             return 2
         old_tree, new_tree = pr.trees()
-        paths = [p for s, p in pr.changed_files() if s == "M" and p.endswith(".py")]
+        paths = [p for s, p in pr.changed_files() if s in CHECKED_STATUSES and p.endswith(".py")]
         claim = args.claim
     else:
         repo = os.path.abspath(args.repo)
@@ -352,7 +427,7 @@ def main(argv=None):
     # The files first, so that a failure while printing cannot cost them.
     if args.markdown:
         with open(args.markdown, "w", encoding="utf-8", errors="backslashreplace") as handle:
-            handle.write(markdown_report(results, claim, args.repro_link, args.fail_on))
+            handle.write(markdown_report(results, claim, args.repro_link, args.fail_on, level))
     if args.json:
         slim = []
         for r in results:
@@ -361,7 +436,8 @@ def main(argv=None):
                 r["repro"] = {k: v for k, v in r["repro"].items() if k != "script"}
             slim.append(r)
         with open(args.json, "w", encoding="utf-8") as handle:
-            json.dump({"claim": claim, "results": slim}, handle, indent=1, default=repr)
+            json.dump({"claim": claim, "isolation": {"level": level, "layers": layers, "packages": packages},
+                       "results": slim}, handle, indent=1, default=repr)
     report(results, claim)
     if cleanup:
         import shutil

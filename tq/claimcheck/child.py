@@ -354,8 +354,23 @@ def raised_while_reading(form):
     return None
 
 
+HANG = "the new version did not finish within the time limit, on an input the old version handled quickly"
+
+
+def ran_past_limit(old, new):
+    """Whether the new version ran past the call's time limit (not out of memory, and not while the sandbox
+    refused it something it might have waited on) on an input the old version handled in a tenth of that
+    time or less.  The confirmation runs allow ten times as long (10 s), so only a version that hangs, or
+    that is a hundred times slower, is reported."""
+    return (new.kind == "timeout" and new.error is None and new.limit and not new.blocked and not old.blocked
+            and (old.kind == "return" or (old.kind == "raise" and deliberate(old)))
+            and old.elapsed is not None and old.elapsed * 10 <= new.limit)
+
+
 def compare(old, new):
     """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded."""
+    if ran_past_limit(old, new):
+        return "strong", HANG
     if old.kind in EXCLUDED or new.kind in EXCLUDED:
         return "excluded", f"{old.kind}/{new.kind}"
     if old.blocked or new.blocked:
@@ -378,8 +393,9 @@ def compare(old, new):
                     return g
     if old.kind == "return" and new.kind == "raise":
         if raised_while_reading(old.value) == new.error:
-            # The old version's result crashed while it was read: only an error raised on purpose was a promise.
-            if not deliberate_class(new.error, new.mro):
+            # The old version's result raised while it was read: a promise only if it raised on purpose
+            # (a raise statement of the code under test, or a class that says so), not if it crashed.
+            if old.read_raised_by != "raise statement" and not deliberate_class(new.error, new.mro):
                 return "weak", "the same error, at the call instead of while the result is read"
             return "strong", "new raises at the call (the old version raised only while its result was read)"
         return "strong", "new raises"
@@ -390,22 +406,35 @@ def compare(old, new):
             return "strong", f"new accepts an input the old version rejected with {short(old.error)}"
         return "weak", "old raised, new returns"
     if old.error == new.error:
-        if old.exit_code != new.exit_code:
-            return "strong", f"exit status differs: sys.exit({old.exit_code}) -> sys.exit({new.exit_code})"
-        lost = [c for c in (old.mro or ())[1:] if c.startswith("builtins.") and c not in (new.mro or ())]
+        if old.exit_status != new.exit_status:
+            return "strong", f"exit status differs: {old.exit_status} -> {new.exit_status}"
+        lost = [c for c in (old.mro or ())[1:] if c not in (new.mro or ())]
         if lost and deliberate(old):
-            return "strong", (f"{short(old.error)} is no longer a {short(lost[0])} "
-                              f"(except {short(lost[0])} no longer catches it)")
+            # A built-in or a library's class is the same class in both versions; a class of the code under
+            # test is known by its own name, and an alias the new version keeps (AppError = BaseError) still
+            # catches it, so losing one of those is reported with a caveat.
+            known = [c for c in lost if c not in (old.own_classes or ())]
+            return ("strong" if known else "subtle"), (
+                f"{short(old.error)} is no longer a {short((known or lost)[0])} "
+                f"(except {short((known or lost)[0])} {'no longer catches it' if known else 'may no longer catch it'})")
+        code_differs = None
+        if old.exit_code != new.exit_code:
+            code_differs = ("subtle", f"the exit status is the same ({old.exit_status}), but SystemExit.code differs: "
+                                      f"{old.exit_code} -> {new.exit_code}")
         printed = output_grade(old, new)
         if printed:
             if deliberate(old):
-                return printed
+                return printed if printed[0] == "strong" or code_differs is None else code_differs
             # Both versions crashed the same way on an input the code did not expect (an
             # AttributeError on a missing setting, say); what each printed on the way is not
             # something the old version promised.
             return "weak", f"{printed[1]} before the same {short(old.error)} in both versions"
+        if code_differs:
+            return code_differs
         return "same", None
     if old.error in (new.mro or ()):
+        if old.exit_status is not None and new.exit_status is not None and old.exit_status != new.exit_status:
+            return "strong", f"exit status differs: {old.exit_status} -> {new.exit_status}"
         return "minor", f"new raises a subclass of the old exception ({short(old.error)} -> {short(new.error)})"
     if deliberate(old):
         return "strong", (f"different exception: {short(old.error)} -> {short(new.error)} "
@@ -1370,6 +1399,17 @@ class Search:
             "input": {"args": [], "kwargs": {}, "self": None},
         }
 
+    def refused_while_loading(self):
+        """What the sandbox refused while one version's modules were loaded but not the other's (a module
+        that opens a database or a socket when imported, and catches the refusal or fails): that version
+        may not be in the state it would be in outside the sandbox."""
+        key = lambda r: (r["module"], tuple(r["refused"]))
+        old, new = {key(r) for r in self.old.refused}, {key(r) for r in self.new.refused}
+        out = [f"{tag} version, {r['module']} line {r['line']}: {r['refused'][0]}"
+               for tag, world, other in (("new", self.new, old), ("old", self.old, new))
+               for r in world.refused if key(r) not in other]
+        return out[:3]
+
     def fresh(self, version):
         """A new copy of one version (for probes, which change the objects they look at)."""
         self.made += 1
@@ -1723,6 +1763,7 @@ class Search:
                 "phase": phase,
                 "reached_missing_code": record["reached"],
                 "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
+                "refused_while_loading": self.refused_while_loading(),
                 "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
                                           + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
                 "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
@@ -1742,6 +1783,10 @@ class Search:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
             result["reason"] = f"no input ran to completion in both versions ({reasons or 'no inputs'})"
+            refused = [f"{tag} version, {r['module']} line {r['line']}: {r['refused'][0]}"
+                       for tag, world in (("old", self.old), ("new", self.new)) for r in world.refused]
+            if refused:
+                result["reason"] += "; the sandbox refused something while loading the code (" + "; ".join(refused[:2]) + ")"
         elif self.counts["old_returned"] == 0:
             result["status"] = "unknown"
             result["reason"] = "the old version raised on every input, so the inputs may not be what the code expects"

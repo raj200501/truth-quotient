@@ -31,6 +31,7 @@ import re
 import signal
 import sys
 import threading
+import time
 import types
 import uuid
 
@@ -136,7 +137,7 @@ def package_report(stubbed=()):
     stand-in (`stubbed`: a module of the project the checker could not find among its files, such as
     a compiled extension or a generated file), so that a report does not call them uninstalled."""
     report = {"used": sorted(PACKAGE_USED), "failed": dict(sorted(PACKAGE_FAILED.items()))}
-    own = sorted({name.split(".")[0] for name in stubbed} & PACKAGES["repo"])
+    own = sorted({name for name in stubbed if name.split(".")[0] in PACKAGES["repo"]})
     if own:
         report["project"] = own
     return report
@@ -218,6 +219,7 @@ class World:
         self.failures = []
         self.stripped = []
         self.stubbed = []
+        self.refused = []         # module statements during which the sandbox refused something (see _run_statement)
         self.constructed = None   # (args, kwargs) the last instance of a class under test was built with
         self._root = types.ModuleType(self.prefix)
         self._root.__path__ = []
@@ -396,15 +398,22 @@ class World:
             code = compile(ast.Module(body=[node], type_ignores=[]), self.filename(info["path"]), "exec", flags=flags, dont_inherit=True)
             exec(code, namespace)
 
+        blocks = len(SANDBOX_BLOCKS)
         try:
             with timeout(5.0):
                 run(statement)
+            if len(SANDBOX_BLOCKS) > blocks:   # it caught what the sandbox refused, and went on without it
+                self.refused.append({"module": name, "line": statement.lineno, "refused": SANDBOX_BLOCKS[blocks:blocks + 3]})
             return
         except (Exception, StubTouched, CallTimeout, SystemExit) as error:
             first_error = error
+        refused = SANDBOX_BLOCKS[blocks:blocks + 3]
+        if refused:
+            self.refused.append({"module": name, "line": statement.lineno, "refused": refused, "failed": True})
         # A statement that fails inside an installed package (settings it needs, a file it reads) fails
-        # because of what the sandbox lacks, as far as the checker can tell, not because of the code.
-        genuine = genuine_failure(first_error) and not package_origin(self, first_error)
+        # because of what the sandbox lacks, as far as the checker can tell, not because of the code; so
+        # does one during which the sandbox refused something (a socket, a file written, a database opened).
+        genuine = genuine_failure(first_error) and not package_origin(self, first_error) and not refused
         decorated = isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and statement.decorator_list
         if decorated and not genuine:
             bare = copy.deepcopy(statement)
@@ -420,9 +429,10 @@ class World:
                 pass
         self.failures.append({"module": name, "line": statement.lineno, "error": describe(first_error), "genuine": genuine,
                               "type": type_name(first_error) if genuine else None})
+        why = f"failed: the sandbox refused {refused[0]}" if refused else "failed"
         for bound in astutil.binds(statement):
             if bound != "*" and bound not in namespace:
-                namespace[bound] = Stub(f"{name}.{bound} (statement at line {statement.lineno} failed)")
+                namespace[bound] = Stub(f"{name}.{bound} (statement at line {statement.lineno} {why})")
 
     # -- resolving the function under test -------------------------------------
     def resolve(self, module_name, qualname):
@@ -946,6 +956,7 @@ class Canon:
         self.pending = []
         self.seeds = list(seeds)
         self.top_cm = False
+        self.read_errors = []     # exceptions iterators raised while this form read them, in order
 
     def __call__(self, value, path):
         return self.form(value, 0, path)
@@ -1105,6 +1116,7 @@ class Canon:
                 raise
             except Exception as error:   # the iterator raised while it was read
                 items.append(("raised", type_name(error), clean(str(error))[:200]))
+                self.read_errors.append(error)
             return ("iterator", tuple(items))
         if isinstance(value, re.Pattern):
             return ("pattern", value.pattern, value.flags)
@@ -1129,11 +1141,17 @@ def module_snapshot(module):
     return {k: snapshot(v, ("module", ("a", k))) for k, v in module_data(module).items()}
 
 
+READ_ERROR = [None]
+
+
 def canon_call(result, args, kwargs, instance, again=None, ctor=None, module=None, before=None):
     """(value, state) forms of one call: its result, then what the call left behind: the
     arguments, the instance (and the arguments it was built from) and the module's data."""
     canon_ = Canon(seeds=seeds_of(list(args) + list(kwargs.values())))
     value = canon_(result, ("result",))
+    # The error a returned iterator raised while it was read is the last one the reading met (an inner
+    # iterator's error comes before it), kept so that _call can tell whether a raise statement raised it.
+    READ_ERROR[0] = canon_.read_errors[-1] if canon_.read_errors else None
     state_canon = Canon(consume=False, registry=canon_.registry)
     entries = [(("str", "args"), state_canon(list(args), ("args",))),
                (("str", "kwargs"), state_canon(dict(kwargs), ("kwargs",))),
@@ -1506,7 +1524,8 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
-                 "raised_by", "package", "output", "exit_code", "between")
+                 "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
+                 "own_classes")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -1521,11 +1540,16 @@ class Outcome:
         self.keep = None               # the run's objects, held so that no later run reuses their addresses
         self.after = None              # what a consequence probe saw afterwards (text), if one ran
         self.mro = ()                  # for a raise: the exception's classes, most specific first
+        self.own_classes = ()          # for a raise: those of them the code under test defines
         self.raised_by = None          # "raise statement" when the code under test raised it explicitly
         self.package = None            # for a raise: the installed package it came from (see package_origin)
         self.output = ("", "")          # what the call printed: (stdout, stderr)
         self.exit_code = None          # for SystemExit: repr of its code
+        self.exit_status = None        # for SystemExit: the status the process would exit with (see exit_status)
         self.between = None            # for a second call: (change to the first result, change to the instance)
+        self.read_raised_by = None     # for a returned iterator that raised while it was read: as raised_by, for that error
+        self.elapsed = None            # seconds the call took, for a return or a raise
+        self.limit = None              # for a timeout during the call: the time limit it ran past
 
     def summary(self):
         out = {"kind": self.kind}
@@ -1534,6 +1558,8 @@ class Outcome:
         if self.kind == "raise":
             out["error"] = self.error
             out["message"] = (self.message or "")[:200]
+            if self.raised_by:
+                out["raised_by"] = self.raised_by
             if self.package:
                 out["raised_in_package"] = self.package
         if self.touched:
@@ -1726,46 +1752,104 @@ def _call(world, target, call_input, seconds, reuse=None):
         f2, a2, k2, i2, _ = _prepare(world, target, call_input)
         return f2(*a2, **k2), a2, k2, i2
 
+    began = time.monotonic()
     try:
         with timeout(seconds), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            began = time.monotonic()
             result = function(*args, **kwargs)
             if inspect.iscoroutine(result):
                 result.close()
                 return Outcome("invalid", error="coroutine (async functions are not run)")
+            READ_ERROR[0] = None
             value, state = canon_call(result, args, kwargs, instance, again=again, ctor=ctor, module=module, before=before)
+            read_error, READ_ERROR[0] = READ_ERROR[0], None
+            elapsed = time.monotonic() - began   # reading a returned iterator included: that is where a generator works
         if TOUCHED:
             return Outcome("unavailable", touched=list(TOUCHED))
         outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
+        outcome.elapsed = elapsed
+        if read_error is not None and isinstance(value, tuple) and value[:1] == ("iterator",):
+            outcome.read_raised_by = raise_site(world, read_error)
     except StubTouched:
         return Outcome("unavailable", touched=list(TOUCHED))
     except CallTimeout:
-        return Outcome("timeout")
-    except RecursionError:
-        # A crash, not a raise statement (raise_site would walk thousands of frames to say so).
-        outcome = Outcome("raise", error="builtins.RecursionError", message="maximum recursion depth exceeded",
-                          touched=list(TOUCHED), reached=list(REACHED))
-        outcome.mro = tuple(class_label(c) for c in RecursionError.__mro__)
+        outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
+        outcome.limit = seconds
         return outcome
+    except RecursionError as error:
+        if type(error) is RecursionError and not raised_by_statement(world, error):
+            # The interpreter's recursion limit (or a library refusing deep input): a crash for the code
+            # under test.  Only the innermost frame is looked at: raise_site would walk thousands of them.
+            outcome = Outcome("raise", error="builtins.RecursionError", message=clean(str(error))[:300],
+                              touched=list(TOUCHED), reached=list(REACHED))
+            outcome.mro = tuple(class_label(c) for c in RecursionError.__mro__)
+            return outcome
+        outcome = _raised(world, error, began)   # `raise RecursionError("nested too deeply")`: a rejection on purpose
+        if outcome.kind != "raise":
+            return outcome
     except MemoryError:
         return Outcome("timeout", error="MemoryError")
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt):
             raise
-        if TOUCHED:
-            return Outcome("unavailable", touched=list(TOUCHED))
-        cause = stand_in_cause(error)
-        if cause:
-            return Outcome("unavailable", touched=[cause])
-        outcome = Outcome("raise", error=type_name(error), message=clean(str(error))[:300], blocked=list(SANDBOX_BLOCKS),
-                          reached=list(REACHED))
-        outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
-        outcome.raised_by = raise_site(world, error)
-        outcome.package = package_origin(world, error, outcome.raised_by)
-        if isinstance(error, SystemExit):
-            outcome.exit_code = repr(error.code)
+        outcome = _raised(world, error, began)
+        if outcome.kind != "raise":
+            return outcome
     outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
     outcome.keep = (args, kwargs, instance, result, ctor)
     return outcome
+
+
+def _raised(world, error, began):
+    """The outcome of a call that raised `error`."""
+    if TOUCHED:
+        return Outcome("unavailable", touched=list(TOUCHED))
+    cause = stand_in_cause(error)
+    if cause:
+        return Outcome("unavailable", touched=[cause])
+    outcome = Outcome("raise", error=type_name(error), message=clean(str(error))[:300], blocked=list(SANDBOX_BLOCKS),
+                      reached=list(REACHED))
+    outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
+    outcome.own_classes = tuple(class_label(c) for c in type(error).__mro__ if under_test(c))
+    outcome.raised_by = raise_site(world, error)
+    outcome.package = package_origin(world, error, outcome.raised_by)
+    outcome.elapsed = time.monotonic() - began
+    if isinstance(error, SystemExit):
+        outcome.exit_code = repr(error.code)
+        outcome.exit_status = exit_status(error.code)
+    return outcome
+
+
+def exit_status(code):
+    """The status a process exits with when SystemExit(code) reaches the top: None is 0, an integer (a
+    bool included) is itself, and anything else is printed on stderr and gives 1."""
+    if code is None:
+        return 0
+    if isinstance(code, int):
+        return int(code)
+    return 1
+
+
+RAISE_LINE = re.compile(r"raise\b")
+RECURSION_LIMIT = ("maximum recursion depth exceeded", "Stack overflow")
+
+
+def raised_by_statement(world, error):
+    """For a RecursionError: whether a raise statement of the code under test raised it (a parser that
+    refuses input nested too deeply), not the interpreter's limit.  The limit's own message rules it out,
+    and only the innermost frame is looked at, so a deep stack costs one walk down the traceback."""
+    if str(error).startswith(RECURSION_LIMIT):
+        return False
+    tb = error.__traceback__
+    if tb is None:
+        return False
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    filename = tb.tb_frame.f_code.co_filename
+    if not _WORLD_FILE.match(filename):
+        return False
+    lines = world.lines(filename)
+    return bool(lines) and 0 < tb.tb_lineno <= len(lines) and RAISE_LINE.match(lines[tb.tb_lineno - 1].lstrip()) is not None
 
 
 def raise_site(world, error):
@@ -1786,8 +1870,8 @@ def raise_site(world, error):
         if not lines:
             continue
 
-        def is_raise(number):
-            return isinstance(number, int) and 0 < number <= len(lines) and lines[number - 1].lstrip().startswith("raise")
+        def is_raise(number):   # `raise ...`, not a line that starts with a name such as `raised = ...`
+            return isinstance(number, int) and 0 < number <= len(lines) and RAISE_LINE.match(lines[number - 1].lstrip()) is not None
 
         stopped = entry.tb_frame.f_lineno
         if (index == len(entries) - 1 and is_raise(entry.tb_lineno)) or (stopped != entry.tb_lineno and is_raise(stopped)):

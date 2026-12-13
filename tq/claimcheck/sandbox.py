@@ -149,8 +149,9 @@ hooked = []
 
 def audit(event, args):
     # The checker's own audit hook, from the copy of the checker the script carries, once the script
-    # has loaded it (before that only the script's own setup runs).  It records what it refuses where
-    # the script's runs see it, so a run that tried to write a file or open a socket is set aside.
+    # has loaded it: the script loads it before anything else (the installed packages it imports, the
+    # two versions of the code).  It records what it refuses where the script's runs see it, so a run
+    # that tried to write a file or open a socket is set aside.
     if not hooked:
         found = getattr(sys.modules.get("claimcheck_repro.child"), "audit", None)
         if found is None:
