@@ -104,6 +104,28 @@ def isolation(drop=True):
         return {"error": f"probe exited {code}"}
 
 
+def unreadable_by_nobody(root=ROOT):
+    """The first path the unprivileged user cannot reach on the way to the checker's own code, or None.
+
+    When the checker runs as root, the code under test runs as `nobody`, which must be able to import
+    the checker itself.  A checkout inside a private directory (mode 700) cannot be, and every check
+    would then come back unknown."""
+    import stat
+    target = os.path.join(root, "tq", "claimcheck", "child.py")
+    path = os.path.sep
+    for part in os.path.dirname(target).split(os.path.sep)[1:]:
+        path = os.path.join(path, part)
+        try:
+            if not os.stat(path).st_mode & stat.S_IXOTH:
+                return path
+        except OSError:
+            return path
+    try:
+        return None if os.stat(target).st_mode & stat.S_IROTH else target
+    except OSError:
+        return target
+
+
 def run_job(job, seconds=60, memory_mb=2048, drop=True):
     out, code = run(["-c", BOOT], json.dumps(job, default=repr).encode(), seconds, memory_mb, job.get("hash_seed", 0), drop)
     if out is None:
@@ -111,6 +133,10 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
     try:
         return json.loads(out.decode("utf-8", "replace"))
     except json.JSONDecodeError:
+        blocked = unreadable_by_nobody() if drop and os.getuid() == 0 else None
+        if blocked:
+            return {"status": "unknown", "reason": f"the sandbox runs the code as the `nobody` user, which cannot read {blocked}:"
+                                                   " install the package, or make the checkout world-readable"}
         return {"status": "unknown", "reason": f"the sandbox process exited ({code}) without a result"}
 
 

@@ -1725,3 +1725,15 @@ def test_differences_with_a_caveat_are_folded_and_do_not_fail_by_default():
     strict = cli.markdown_report([caveated], "refactor: tidy", fail_on="B")
     assert "is contradicted" in strict and "<details>" not in strict, strict
     assert cli.failing(strong) and not cli.failing(caveated) and cli.failing(caveated, "B")
+
+
+def test_a_checker_the_unprivileged_user_cannot_read_is_named(tmp_path):
+    # As root, the code under test runs as `nobody`, which must import the checker itself; a checkout
+    # in a private directory would make every check unknown, so the reason names the blocking path.
+    from tq.claimcheck import sandbox
+    private = tmp_path / "private"
+    (private / "tq" / "claimcheck").mkdir(parents=True)
+    (private / "tq" / "claimcheck" / "child.py").write_text("")
+    private.chmod(0o700)
+    blocked = sandbox.unreadable_by_nobody(str(private))
+    assert blocked is not None and str(private).startswith(blocked), blocked
