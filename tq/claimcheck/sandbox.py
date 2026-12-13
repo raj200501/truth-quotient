@@ -143,9 +143,32 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
         return {"status": "unknown", "reason": f"the sandbox process exited ({code}) without a result"}
 
 
+REPRO_BOOT = """
+import sys
+hooked = []
+
+def audit(event, args):
+    # The checker's own audit hook, from the copy of the checker the script carries, once the script
+    # has loaded it (before that only the script's own setup runs).  It records what it refuses where
+    # the script's runs see it, so a run that tried to write a file or open a socket is set aside.
+    if not hooked:
+        found = getattr(sys.modules.get("claimcheck_repro.child"), "audit", None)
+        if found is None:
+            return
+        hooked.append(found)
+    hooked[0](event, args)
+
+if SANDBOXED:
+    sys.addaudithook(audit)
+source = sys.stdin.read()
+exec(compile(source, "repro.py", "exec"), {"__name__": "__main__"})
+"""
+
+
 def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=()):
-    """Run a repro script; return its CLAIMCHECK-RESULT line as data."""
-    boot = "import sys; source = sys.stdin.read(); exec(compile(source, 'repro.py', 'exec'), {'__name__': '__main__'})"
+    """Run a repro script, as the checker confirms a counterexample; return its CLAIMCHECK-RESULT line as
+    data.  Sandboxed runs get the operating-system layers and the checker's audit hook, as the search did."""
+    boot = REPRO_BOOT.replace("SANDBOXED", "True" if drop else "False")
     out, code = run(["-c", boot], script.encode(), seconds, memory_mb, hash_seed, drop, path)
     if out is None:
         return {"ran": False, "reason": "timed out"}

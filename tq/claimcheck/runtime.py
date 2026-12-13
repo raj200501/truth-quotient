@@ -2,7 +2,8 @@
 
 Each version of the code (old, new) gets its own World: its own module objects,
 built statement by statement from the slice, with a private import function.
-Nothing is shared between the two versions except the standard library.
+Nothing is shared between the two versions except the standard library and, with packages
+"installed", the installed packages imported for real.
 """
 import ast
 import builtins
@@ -130,8 +131,15 @@ def configure_packages(settings):
             sys.path.append(entry)
 
 
-def package_report():
-    return {"used": sorted(PACKAGE_USED), "failed": dict(sorted(PACKAGE_FAILED.items()))}
+def package_report(stubbed=()):
+    """What ran for real and what failed to import; and the project's own top-level names that got a
+    stand-in (`stubbed`: a module of the project the checker could not find among its files, such as
+    a compiled extension or a generated file), so that a report does not call them uninstalled."""
+    report = {"used": sorted(PACKAGE_USED), "failed": dict(sorted(PACKAGE_FAILED.items()))}
+    own = sorted({name.split(".")[0] for name in stubbed} & PACKAGES["repo"])
+    if own:
+        report["project"] = own
+    return report
 
 
 class CallTimeout(BaseException):
@@ -1733,8 +1741,11 @@ def _call(world, target, call_input, seconds, reuse=None):
     except CallTimeout:
         return Outcome("timeout")
     except RecursionError:
-        return Outcome("raise", error="RecursionError", message="maximum recursion depth exceeded", touched=list(TOUCHED),
-                       reached=list(REACHED))
+        # A crash, not a raise statement (raise_site would walk thousands of frames to say so).
+        outcome = Outcome("raise", error="builtins.RecursionError", message="maximum recursion depth exceeded",
+                          touched=list(TOUCHED), reached=list(REACHED))
+        outcome.mro = tuple(class_label(c) for c in RecursionError.__mro__)
+        return outcome
     except MemoryError:
         return Outcome("timeout", error="MemoryError")
     except BaseException as error:

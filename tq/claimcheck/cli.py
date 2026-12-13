@@ -205,16 +205,31 @@ def packages_text(results):
     """Which installed packages ran for real and which got stand-ins (installed mode only)."""
     if not any("packages" in r for r in results):
         return ""
-    used = packages_used(results)
-    failed = sorted({name for r in results for name in (r.get("packages") or {}).get("failed", {})})
-    stubbed = sorted({name.split(".")[0] for r in results for side in (r.get("load") or {}).values()
-                      for name in (side or {}).get("stubbed", [])} - set(used))
+    used = set(packages_used(results))
+    reports = [r.get("packages") or {} for r in results]
+    failed = sorted({name for p in reports for name in p.get("failed", {})})
+    project = {name for p in reports for name in p.get("project", [])}
+    stand_ins = {}
+    for r in results:
+        for side in (r.get("load") or {}).values():
+            for name in (side or {}).get("stubbed", []):
+                top = name.split(".")[0]
+                part = next((f for f in failed if name == f or name.startswith(f + ".")), None)
+                if top in project:
+                    stand_ins[top] = "part of the project, but not among its files"
+                elif part:
+                    stand_ins[part] = "could not be imported in the sandbox"
+                elif top not in used:
+                    stand_ins[top] = "not installed"
+    for name in failed:
+        if name.split(".")[0] not in project:
+            stand_ins.setdefault(name, "could not be imported in the sandbox")
     parts = []
     if used:
-        parts.append("Installed packages run for real: " + ", ".join(code(n) for n in used) + ".")
-    if stubbed:
+        parts.append("Installed packages run for real: " + ", ".join(code(n) for n in sorted(used)) + ".")
+    if stand_ins:
         parts.append("Stand-ins, so inputs that needed them were set aside: " + ", ".join(
-            code(n) + (" (could not be imported in the sandbox)" if n in failed else " (not installed)") for n in stubbed) + ".")
+            f"{code(name)} ({why})" for name, why in sorted(stand_ins.items())) + ".")
     return " ".join(parts)
 
 

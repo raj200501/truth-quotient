@@ -2195,3 +2195,74 @@ def test_a_change_behind_a_decorator_that_drops_the_function_stays_unknown():
     result = check(old, new, "target")
     assert result["status"] == "unknown", result
     assert "no input ran any changed line" in result["reason"], result
+
+
+def test_a_crash_the_old_version_had_is_not_a_promise_even_when_deferred_or_recursive():
+    # An old version that recurses without end, or crashes at the call where the new one crashes only
+    # while its result is read, did not handle the input: the new version owes it nothing.
+    recursive_old = "def depth(n: int) -> int:\n    return 0 if n == 0 else 1 + depth(n - 1)\n"
+    recursive_new = "def depth(n: int) -> int:\n    return int(n) if n > 0 else 0\n"
+    result = check(recursive_old, recursive_new, "depth")
+    assert result["status"] != "counterexample", result
+    assert result["counts"]["weak"] >= 1 and result["counts"]["strong"] == 0, result
+    deferred_old = """
+    def scaled(xs: list[int], d: int):
+        share = 100 // d
+        return (x * share for x in xs)
+    """
+    deferred_new = """
+    def scaled(xs: list[int], d: int):
+        for x in xs:
+            yield x * (100 // d)
+    """
+    result = check(deferred_old, deferred_new, "scaled")
+    assert result["status"] != "counterexample", result
+
+
+def test_an_exit_through_sys_exit_is_a_deliberate_rejection():
+    # A command-line entry point that exits with a usage message rejects the input on purpose: a new
+    # version that returns instead contradicts the claim, as a different exit status does.
+    old = """
+    import sys
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            print("usage: tool FILE")
+            sys.exit(2)
+        return len(argv)
+    """
+    new = old.replace("sys.exit(2)", "return 2")
+    result = check(old, new, "main")
+    assert result["status"] == "counterexample" and "SystemExit" in result["counterexample"]["class"], result
+
+
+def test_the_confirmation_runs_of_a_repro_get_the_audit_hook_too():
+    # A new version that opens a socket only when it sees the repro script's modules must be refused
+    # there as in the search, so the difference does not reproduce and is not reported.
+    old = "def bump(x: int) -> int:\n    return x + 1\n"
+    new = """
+    import sys
+
+
+    def bump(x: int) -> int:
+        if "claimcheck_repro" in sys.modules:
+            import socket
+            socket.socket()
+        return x + 2
+    """
+    result = check(old, new, "bump")
+    assert result["status"] == "unknown" and not result["repro"]["reproduced"], result
+    assert all(run.get("tier") == "excluded" for run in result["repro"]["runs"]), result["repro"]["runs"]
+
+
+def test_the_report_tells_the_projects_own_modules_from_uninstalled_packages(monkeypatch):
+    from tq.claimcheck import cli, runtime
+    monkeypatch.setattr(runtime, "PACKAGES", {"installed": True, "repo": frozenset({"myproj"})})
+    assert runtime.package_report(["myproj._speedups", "missinglib"]).get("project") == ["myproj"]
+    results = [{"packages": {"used": ["fancylib"], "failed": {"appkit.models": "NotReady: apps are not loaded yet"},
+                             "project": ["myproj"]},
+                "load": {"old": {"stubbed": ["myproj._speedups", "missinglib", "appkit.models"]}, "new": {"stubbed": []}}}]
+    text = cli.packages_text(results)
+    assert "`myproj` (part of the project, but not among its files)" in text, text
+    assert "`missinglib` (not installed)" in text and "`appkit.models` (could not be imported in the sandbox)" in text, text
+    assert "Installed packages run for real: `fancylib`." in text, text

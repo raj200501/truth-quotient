@@ -208,7 +208,7 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if provenance_label == "guessed":
         caveats.append("the input's types were guessed (no type hints, defaults or telling use)")
     new = counterexample.get("new", {})
-    if new.get("kind") == "raise" and new.get("error") == "RecursionError":
+    if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError"):
         caveats.append("the new version hit the recursion limit")
     return ("A" if not caveats else "B"), caveats, provenance_label
 

@@ -378,10 +378,13 @@ def compare(old, new):
                     return g
     if old.kind == "return" and new.kind == "raise":
         if raised_while_reading(old.value) == new.error:
+            # The old version's result crashed while it was read: only an error raised on purpose was a promise.
+            if not deliberate_class(new.error, new.mro):
+                return "weak", "the same error, at the call instead of while the result is read"
             return "strong", "new raises at the call (the old version raised only while its result was read)"
         return "strong", "new raises"
     if old.kind == "raise" and new.kind == "return":
-        if raised_while_reading(new.value) == old.error:
+        if raised_while_reading(new.value) == old.error and deliberate(old):
             return "strong", "the error is deferred: the old version raised at the call, the new one only while its result is read"
         if deliberate(old):
             return "strong", f"new accepts an input the old version rejected with {short(old.error)}"
@@ -395,7 +398,7 @@ def compare(old, new):
                               f"(except {short(lost[0])} no longer catches it)")
         printed = output_grade(old, new)
         if printed:
-            if deliberate(old) or old.error == "builtins.SystemExit":
+            if deliberate(old):
                 return printed
             # Both versions crashed the same way on an input the code did not expect (an
             # AttributeError on a missing setting, say); what each printed on the way is not
@@ -460,19 +463,25 @@ def output_grade(old, new):
     return None
 
 
-CAUGHT = ("builtins.ValueError", "builtins.OSError")
+CAUGHT = ("builtins.ValueError", "builtins.OSError", "builtins.SystemExit")
+
+
+def deliberate_class(name, mro=()):
+    """Whether an exception class, alone, marks a deliberate rejection: a ValueError (how int(), float()
+    and parsers reject a bad value), an OS error, an exit through sys.exit, or a class a library or the
+    code defines."""
+    return any(c in CAUGHT for c in (mro or (name,))) or not str(name).startswith("builtins.")
 
 
 def deliberate(outcome):
     """An exception that is part of what the old version promised: one the code under test raises
-    with a raise statement, a ValueError (how int(), float() and parsers reject a bad value), an OS
-    error, or an exception class a library or the code defines.  A ZeroDivisionError, IndexError,
-    KeyError, TypeError or AttributeError coming out of an operation is usually a crash on an input
-    the code did not expect, and a new version that handles that input is not contradicting a claim."""
+    with a raise statement, or one whose class says so (deliberate_class).  A ZeroDivisionError,
+    IndexError, KeyError, TypeError, AttributeError or RecursionError coming out of an operation is
+    usually a crash on an input the code did not expect, and a new version that handles that input is
+    not contradicting a claim."""
     if outcome.raised_by == "raise statement":
         return True
-    mro = outcome.mro or (outcome.error,)
-    return any(name in CAUGHT for name in mro) or not str(outcome.error).startswith("builtins.")
+    return deliberate_class(outcome.error, outcome.mro)
 
 
 # -- consequence probes ----------------------------------------------------------------
@@ -1750,7 +1759,8 @@ class Search:
     def finish(self, result, started):
         if runtime.PACKAGES["installed"]:
             # At the end, not after loading: a function may import a package only when it is called.
-            result["packages"] = runtime.package_report()
+            worlds = [w for w in (getattr(self, "old", None), getattr(self, "new", None)) if w is not None]
+            result["packages"] = runtime.package_report([name for w in worlds for name in w.stubbed])
         result["counts"] = self.counts
         result["excluded"] = self.excluded
         result["weak"] = self.weak
