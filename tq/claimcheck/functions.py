@@ -356,6 +356,23 @@ def changes(old_source, new_source):
                         "changed_old": lines_old, "changed_new": lines_new, "similarity": round(best_ratio, 3)})
             removed.remove(name)
             added.remove(best)
+    # A method moved up into a base class (Square.label -> Shape.label, with Square(Shape)): instances
+    # of the subclass still have it, so the subclass's method is compared with the one it now inherits.
+    new_classes = set(classes(new_tree))
+    new_bases = module_bases(new_tree, new_classes)
+    for name in list(removed):
+        cls, _, method = name.rpartition(".")
+        if not cls or cls not in new_classes or "." in method:
+            continue
+        for base in new_bases.get(cls, []):
+            moved = f"{base}.{method}"
+            if moved in added and signature(old_defs[name])["positional"] == signature(new_defs[moved])["positional"]:
+                o, n = old_defs[name], new_defs[moved]
+                body = lambda node: sorted(set(range(span(node)[0] + 1, span(node)[1] + 1)) - docstring_lines(node)) or [span(node)[0]]
+                out.append({"qualname": name, "new_qualname": name, "status": "modified", "old": o, "new": n,
+                            "changed_old": body(o), "changed_new": body(n), "moved_to": moved})
+                removed.remove(name)
+                break
     out += [{"qualname": name, "status": "removed"} for name in removed]
     out += [{"qualname": name, "status": "added"} for name in added]
     out += uncovered(old_tree, new_tree, out, module_altered, skipped_affected)

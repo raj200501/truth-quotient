@@ -830,7 +830,8 @@ def within_rounding(world, target, inputs, old, new, seconds):
     return min(spreads) > 0 and d_new <= 4 * min(spreads)
 
 
-def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False):
+def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False,
+          before=None):
     """Run both versions on one input and grade the difference.
 
     A strong or subtle difference counts only if the old version, run again in a
@@ -845,10 +846,18 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     repeat=True calls each version twice in the same copy, changing the first result
     in between: a cache or a mutable default that hands one object to every caller
     shows up in the second call.
+
+    before (a call input, or a function from a world to one) is called once in every
+    copy first, on its own instance, and only the call after it is compared: state a
+    version keeps between calls (on a class, in a module) shows up there.
     """
     make = inputs if callable(inputs) else (lambda world: inputs)
     firsts = []
     op = instance_op = None
+    if before is not None:
+        make_before = before if callable(before) else (lambda world: before)
+        for world, target in ((old_world, targets["old"]), (new_world, targets["new"]), (control_world, targets["old"])):
+            call(world, target, make_before(world), seconds).keep = None
     if repeat:
         old_first = call(old_world, targets["old"], make(old_world), seconds)
         firsts.append(old_first)
@@ -874,8 +883,10 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
         kind = ("second call" + (" on a new instance" if new_instance else " on the same instance" if instance_op or (firsts and firsts[0].keep is not None and firsts[0].keep[2] is not None) else "")
                 + ": " + str(kind) + (f" (the first result was changed with {operation_text((), op)})" if op else "")
                 + (f" (after {instance_text(instance_op)})" if instance_op else ""))
+    if before is not None and tier in ("strong", "subtle", "weak", "minor"):
+        kind = "after an earlier call: " + str(kind)
     probe = None
-    if tier == "subtle" and fresh is not None and not repeat and ("same object" in kind or "type differs" in kind):
+    if tier == "subtle" and fresh is not None and not repeat and before is None and ("same object" in kind or "type differs" in kind):
         probe = consequence(fresh, targets, make, seconds)
         if probe is not None:
             tier, kind = "strong", probe["class"]
@@ -1174,6 +1185,7 @@ class Search:
         self.fallback = None     # first strong difference that looked at a stand-in for missing code
         self.subtle_hit = None   # first subtle difference (== holds; order, type or sharing differs)
         self.repeatable = []     # inputs both versions returned on, for the repeated-call probe
+        self.history = []        # the latest inputs the long-lived copies ran, for after_earlier
         self.made = 0
 
     def setup(self):
@@ -1247,6 +1259,9 @@ class Search:
 
     def run_one(self, call_input):
         self.counts["examples"] += 1
+        self.history.append(call_input)
+        if len(self.history) > 400:
+            del self.history[:200]
         self.coverage.start()
         old, new, tier, kind = judge(self.old, self.new, self.control, self.targets, call_input, self.timeout,
                                      fresh=self.probe_factory())
@@ -1383,19 +1398,50 @@ class Search:
             note = f"search stopped: {describe(error)}"
         return (found[-1] if found else None), note
 
-    def confirm(self, call_input, repeat=False, new_instance=False):
-        """Re-run on fresh copies of both versions, three times."""
+    def confirm(self, call_input, repeat=False, new_instance=False, before=None):
+        """Re-run on fresh copies of both versions, three times: (stable, (old, new, tier, kind) of the
+        first run).  The report is built from that run, so that it shows what a fresh start repeats
+        rather than what the long-lived copies did after the search's earlier calls."""
         real = self.job.get("real_packages", [])
-        outcomes = []
+        outcomes, first = [], None
         for attempt in range(3):
             old_world = World(self.job["old"], f"o{attempt}", real)
             new_world = World(self.job["new"], f"n{attempt}", real)
             control = World(self.job["old"], f"c{attempt}", real)
             old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout,
-                                         fresh=self.fresh, repeat=repeat, new_instance=new_instance)
+                                         fresh=self.fresh, repeat=repeat, new_instance=new_instance, before=before)
             outcomes.append(((tier, kind), (old.kind, repr(old.value), old.error), (new.kind, repr(new.value), new.error)))
+            if first is None:
+                first = (old, new, tier, kind)
         stable = all(o == outcomes[0] for o in outcomes) and outcomes[0][0][0] in ("strong", "subtle")
-        return stable, outcomes[0][0]
+        return stable, first
+
+    MAX_EARLIER = 24
+
+    def after_earlier(self, call_input):
+        """A difference the long-lived copies showed that fresh copies do not: look for one earlier
+        input of the search after which the call differs in fresh copies (state kept on a class or
+        in a module, such as a cache moved from the instance to the class)."""
+        seen, tried = set(), 0
+        for before in reversed(self.history):
+            if before is call_input:
+                continue
+            key = repr(before)
+            if key in seen:
+                continue
+            seen.add(key)
+            tried += 1
+            if tried > self.MAX_EARLIER:
+                break
+            old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
+            _, _, tier, _ = judge(old_world, new_world, control, self.targets, call_input, self.timeout, before=before)
+            if tier != "strong":
+                continue
+            ok, (old, new, tier, kind) = self.confirm(call_input, before=before)
+            if ok:
+                return call_input, {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
+                                    "reached": sorted(set(old.reached + new.reached))[:5], "before": before}
+        return None
 
     def repeated_calls(self):
         """Call each version twice on a few inputs that returned, changing the first result
@@ -1461,7 +1507,19 @@ class Search:
             candidate = search()
             if candidate is None:
                 continue
-            ok, _ = self.confirm(candidate[0], repeat=twice, new_instance=bool(candidate[1].get("new_instance")))
+            new_instance = bool(candidate[1].get("new_instance"))
+            ok, first = self.confirm(candidate[0], repeat=twice, new_instance=new_instance)
+            # A difference the long-lived copies showed that a fresh start does not, or shows only
+            # in a weaker form: look for the earlier call that brings it back.
+            earlier = None
+            if not twice and (not ok or (candidate[1]["tier"] == "strong" and first[2] != "strong")):
+                earlier = self.after_earlier(candidate[0])
+            if earlier is not None:
+                candidate, ok = earlier, True
+            elif ok:
+                old, new, tier, kind = first
+                candidate = (candidate[0], dict(candidate[1], tier=tier, **{"class": kind}, old=old, new=new,
+                                                reached=sorted(set(old.reached + new.reached))[:5]))
             if ok:
                 hit, phase, repeat, stable = candidate, name, twice, True
                 break
@@ -1478,6 +1536,9 @@ class Search:
             call_text = call_src(name, call_input, self.old, self.access())
             if repeat:
                 call_text = repeat_call_src(name, call_input, self.old, record["new"].between)
+            before = record.get("before")
+            if before is not None:
+                call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
             old_summary, new_summary = self.outcomes(record)
             result["counterexample"] = {
                 "call": call_text,
@@ -1490,11 +1551,17 @@ class Search:
                 "stable": stable,
                 "phase": phase,
                 "reached_missing_code": record["reached"],
-                "input_notes": input_notes(call_input, self.job.get("params", [])),
+                "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
+                                          + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
                 "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
                           "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
                           "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
             }
+            if before is not None:
+                result["counterexample"]["before"] = {
+                    "args": [to_src(a, self.old) for a in before["args"] if a is not OMIT],
+                    "kwargs": {k: to_src(v, self.old) for k, v in before["kwargs"].items() if v is not OMIT},
+                    "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
             result["status"] = "counterexample" if stable else "unknown"
             if not stable:
                 result["reason"] = "a difference was found but did not repeat on fresh copies (nondeterministic)"

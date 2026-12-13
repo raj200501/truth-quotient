@@ -214,6 +214,45 @@ def absolute_module(module_name, is_package, node):
     return ".".join(base) if base else None
 
 
+MUTATORS = {"append", "appendleft", "add", "update", "setdefault", "insert", "extend", "__setitem__", "register"}
+
+
+def decorator_root(decorator):
+    """The name a decorator expression starts from: register for @register("x"), app for @app.route("/")."""
+    node = decorator.func if isinstance(decorator, ast.Call) else decorator
+    while isinstance(node, (ast.Attribute, ast.Call, ast.Subscript)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def registering_functions(statements):
+    """name -> names a top-level function's body (its nested functions included) changes in place:
+    HANDLERS for `def register(name): def deco(fn): HANDLERS[name] = fn ...`."""
+    out = {}
+    for statement in statements:
+        if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        roots = set()
+        for node in ast.walk(statement):
+            targets = []
+            if isinstance(node, (ast.Assign, ast.Delete)):
+                targets = node.targets
+            elif isinstance(node, ast.AugAssign):
+                targets = [node.target]
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MUTATORS:
+                targets = [node.func]
+            for target in targets:
+                if isinstance(target, (ast.Subscript, ast.Attribute)):
+                    base = target.value
+                    while isinstance(base, (ast.Subscript, ast.Attribute)):
+                        base = base.value
+                    if isinstance(base, ast.Name):
+                        roots.add(base.id)
+        if roots:
+            out[statement.name] = roots
+    return out
+
+
 class Module:
     def __init__(self, name, path, is_package, source):
         self.name = name
@@ -231,6 +270,7 @@ class Module:
         self.statements = self.tree.body
         self.binds = [astutil.binds(s) for s in self.statements]
         self.mutates = [astutil.mutated_roots(s) for s in self.statements]
+        self.registers = registering_functions(self.statements)
         # name -> top-level module it was imported from, for absolute imports at module level
         self.import_origin = {}
         for statement in self.statements:
@@ -374,6 +414,19 @@ class Slicer:
                     if roots & bound or any(module.import_origin.get(r) in used_stdlib for r in roots):
                         selected.add(i)
                         changed = True
+                # Registration by decorator (@register("upper") def _upper, @registry.add class X): the
+                # decorated definition fills a table the selected code reads, so it is part of the slice.
+                objects = set().union(*(module.binds[i] for i in selected
+                                        if isinstance(module.statements[i], (ast.Assign, ast.AnnAssign)))) if selected else set()
+                for i, statement in enumerate(module.statements):
+                    if i in selected or not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        continue
+                    for decorator in statement.decorator_list:
+                        root = decorator_root(decorator)
+                        if root is not None and (module.registers.get(root, set()) & bound or root in objects):
+                            selected.add(i)
+                            changed = True
+                            break
                 for i in sorted(selected):
                     statement = module.statements[i]
                     for read in self._reads(module, statement):

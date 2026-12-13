@@ -148,6 +148,16 @@ class UnavailableValue:
         reach(self, "subscript")
         return UnavailableValue(f"{_name(self)}[...]")
 
+    def __or__(self, other):
+        # `Session | None` in an annotation, evaluated when the function is defined: the
+        # result is another stub, and only using it touches it (as for subscripts).
+        reach(self, "| in an annotation")
+        return UnavailableValue(f"{_name(self)} | ...")
+
+    def __ror__(self, other):
+        reach(self, "| in an annotation")
+        return UnavailableValue(f"... | {_name(self)}")
+
 
 Stub = UnavailableValue
 
@@ -158,7 +168,7 @@ for _how in (
     "__matmul__", "__rmatmul__", "__truediv__", "__rtruediv__", "__floordiv__",
     "__rfloordiv__", "__mod__", "__rmod__", "__pow__", "__rpow__", "__divmod__",
     "__rdivmod__", "__lshift__", "__rlshift__", "__rshift__", "__rrshift__",
-    "__and__", "__rand__", "__or__", "__ror__", "__xor__", "__rxor__",
+    "__and__", "__rand__", "__xor__", "__rxor__",
     "__neg__", "__pos__", "__abs__", "__invert__", "__int__", "__float__",
     "__complex__", "__index__", "__round__", "__trunc__", "__floor__", "__ceil__",
     "__str__", "__format__", "__bytes__", "__enter__", "__exit__",

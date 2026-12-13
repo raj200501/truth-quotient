@@ -196,13 +196,46 @@ def class_spec(name, context, depth=0):
     return {"t": "class", "module": module, "qualname": node.name, "params": params}
 
 
+def module_base(node, context):
+    """The class node of a base class this module (or a repository module it imports) defines, when
+    it is the only base other than object; else None."""
+    names = [b for b in base_names(node) if b != "object"]
+    if len(names) != 1 or context is None:
+        return None
+    found = context.find_class(names[0])
+    return found[1] if found is not None and found[1] is not node else None
+
+
+def dataclass_fields(node, context, depth):
+    """A dataclass's fields in constructor order: those of dataclass bases first, then its own."""
+    params = []
+    base = module_base(node, context)
+    if base is not None and is_dataclass(base) and depth < 6:
+        params = dataclass_fields(base, context, depth + 1)
+    for statement in node.body:
+        if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            annotation = ast.unparse(statement.annotation)
+            if annotation.startswith(("ClassVar", "typing.ClassVar")):
+                continue
+            if statement.value is not None and isinstance(statement.value, ast.Call) and "init=False" in ast.unparse(statement.value):
+                continue
+            spec = hint_spec(statement.annotation, context, depth + 1) or {"t": "any"}
+            params = [p for p in params if p["name"] != statement.target.id]
+            params.append({"name": statement.target.id, "kind": "pos_or_kw", "spec": spec,
+                           "default": statement.value is not None, "source": "hint"})
+    return params
+
+
 def constructor_params(node, context, depth=0):
-    """Parameters of a class's constructor: its __init__, or its dataclass / NamedTuple fields."""
+    """Parameters of a class's constructor: its __init__, its dataclass / NamedTuple fields (those of
+    dataclass bases included), or the constructor it inherits from a class the repository defines."""
     for member in node.body:
         if isinstance(member, ast.FunctionDef) and member.name == "__init__":
             return function_params(member, context, method=True, depth=depth + 1)
     bases = base_names(node)
-    if is_dataclass(node) or "NamedTuple" in bases:
+    if is_dataclass(node) and depth < 6:
+        return dataclass_fields(node, context, depth)
+    if "NamedTuple" in bases:
         params = []
         for statement in node.body:
             if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
@@ -215,6 +248,9 @@ def constructor_params(node, context, depth=0):
                     continue
                 params.append({"name": statement.target.id, "kind": "pos_or_kw", "spec": spec, "default": default, "source": "hint"})
         return params
+    base = module_base(node, context)
+    if base is not None and depth < 6:
+        return constructor_params(base, context, depth + 1)
     if bases - {"object"}:
         return None  # inherits a constructor the checker would have to find elsewhere
     return []
@@ -274,6 +310,9 @@ class Usage(ast.NodeVisitor):
                 for t in types_:
                     name = t.id if isinstance(t, ast.Name) else getattr(t, "attr", None)
                     if name in SIMPLE or name in LISTS or name in DICTS or name in SETS or name in ("tuple",):
+                        self.isinstance.add(name)
+                    elif isinstance(t, ast.Name):
+                        # A class name; usage_spec keeps it only if the repository defines that class.
                         self.isinstance.add(name)
             if self.is_me(func):
                 self.vote("callable", 3)
@@ -396,7 +435,7 @@ def constant_locals(nodes):
     return out
 
 
-def usage_spec(function, name, depth=0, consts=None):
+def usage_spec(function, name, depth=0, consts=None, context=None):
     body = function.body if hasattr(function, "body") and isinstance(function.body, list) else list(function)
     consts = dict(consts or {}, **constant_locals(body))
     usage = Usage(name, consts)
@@ -405,7 +444,7 @@ def usage_spec(function, name, depth=0, consts=None):
     if usage.isinstance:
         options = []
         for t in sorted(usage.isinstance):
-            spec = hint_spec(ast.Name(id=t), None)
+            spec = hint_spec(ast.Name(id=t), context, depth + 1)
             if spec:
                 options.append(spec)
         if usage.nullable:
@@ -514,9 +553,14 @@ def param_spec(function, arg, default, kind, context, depth=0):
     has_default = default is not None
     if arg.annotation is not None:
         spec = hint_spec(arg.annotation, context, depth)
+        if spec is not None and spec.get("t") == "any":
+            # `other: object` / `Any`: what the code checks it for (isinstance(other, Point)) says more
+            usage, _ = usage_spec(function, arg.arg, context=context)
+            if usage is not None and usage.get("t") != "any":
+                spec = {"t": "union", "of": [usage, spec]}
         if spec is not None:
             return {"name": arg.arg, "kind": kind, "spec": spec, "default": has_default, "source": "hint"}
-    usage, use = usage_spec(function, arg.arg)
+    usage, use = usage_spec(function, arg.arg, context=context)
     dspec = default_spec(default)
     if dspec is not None and dspec.get("t") != "none":
         return {"name": arg.arg, "kind": kind, "spec": dspec, "default": has_default, "source": "default"}

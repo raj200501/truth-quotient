@@ -28,10 +28,19 @@ def split_method(qualname):
     return cls, name, accessor
 
 
+def mangled(cls, name):
+    """The attribute name Python stores a class-private method under (`__rotate` in Codec -> `_Codec__rotate`)."""
+    if name.startswith("__") and not name.endswith("__"):
+        return f"_{cls.split('.')[-1].lstrip('_')}{name}"
+    return name
+
+
 def target(world, qualname):
     module, path = world["entry"]["module"], world["entry"]["path"]
     if "." in qualname:
         cls, name, accessor = split_method(qualname)
+        name = mangled(cls, name)
+        qualname = f"{cls}.{name}" + (f".{accessor}" if accessor else "")
         out = {"kind": "method", "module": module, "qualname": qualname, "class": cls, "name": name, "path": path}
         if accessor:
             out["accessor"] = accessor
@@ -190,11 +199,15 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
                 return None, "constructor whose parameters the checker cannot build"
             constructor = cls_name
             params, is_method = init, False
-        init = infer.constructor_params(cls_node, context) if cls_node is not None else None
-        if init is None:
-            return None, "cannot construct an instance (constructor inherited from a class the checker does not build)"
-        if constructor is None:
-            self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
+        if cls_node is not None and infer.base_names(cls_node) & infer.ENUM_BASES and constructor is None:
+            # a method of an enumeration: self is one of its members
+            self_spec = {"t": "enum", "module": module_name, "qualname": cls_name}
+        else:
+            init = infer.constructor_params(cls_node, context) if cls_node is not None else None
+            if init is None:
+                return None, "cannot construct an instance (constructor inherited from a class the checker does not build)"
+            if constructor is None:
+                self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
     if {"property", "cached_property"} & names_o:
         params = []
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []

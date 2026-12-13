@@ -600,7 +600,9 @@ def test_mutable_default_argument_is_found_by_a_second_call():
     """
     result = check(old, new, "tags")
     assert result["status"] == "counterexample", result
-    assert result["counterexample"]["class"].startswith("second call"), result["counterexample"]
+    # Found either by the repeated-call probe or as a call that differs after an earlier one.
+    assert result["counterexample"]["class"].startswith(("second call", "after an earlier call")), result["counterexample"]
+    assert result["repro"]["reproduced"]
 
 
 def test_validation_moved_into_a_generator_is_a_deferred_error():
@@ -1406,7 +1408,10 @@ def test_a_list_moved_to_the_class_is_shared_between_instances():
     '''
     result = check(old, new, "Cart.add")
     assert result["status"] == "counterexample", result
-    assert "new instance" in result["counterexample"]["class"], result
+    ce = result["counterexample"]
+    # Two calls, each on a cart built afresh: the second sees the first one's item.
+    assert "new instance" in ce["class"] or ce["class"].startswith("after an earlier call"), ce
+    assert ce["call"].count("Cart(") == 2, ce["call"]
     assert result["repro"]["reproduced"], result
 
 
@@ -1424,3 +1429,219 @@ def test_changes_no_checked_function_depends_on_are_reported_not_checked():
     old = "def total(xs: list[int]) -> int:\n    t = 0\n    for x in xs:\n        t += x\n    return t\n"
     new = "import functools\nimport operator\n\ndef total(xs: list[int]) -> int:\n    return functools.reduce(operator.add, xs, 0)\n"
     assert not [r for r in results_for(old, new) if r.get("change") == "uncovered"]
+
+
+# -- hunt round 3: differences that used to end as "unknown" ---------------------------
+# Each pair below is from the synthetic hunt set (research/studies/claim_check/hunt): the
+# new version behaves differently, and the checker used to abstain.  Each must now give a
+# tier-A counterexample whose standalone repro script reproduces it.
+
+ROUND_THREE = [
+    ("cached_property", "Order.total", '''
+    import functools
+
+    class Order:
+        def __init__(self, price: int, qty: int):
+            self.price = price
+            self.qty = qty
+
+        @functools.cached_property
+        def total(self) -> int:
+            return self.price {op} self.qty
+    ''', ("*", "+"), ").total"),
+    ("inherited __init__", "Dog.speak", '''
+    class Animal:
+        def __init__(self, name: str):
+            self.name = name
+
+    class Dog(Animal):
+        def speak(self) -> str:
+            return f"{{self.name}} says {op}"
+    ''', ("woof", "Woof"), "Dog("),
+    ("dataclass fields from a base", "Tagged.render", '''
+    from dataclasses import dataclass
+
+    @dataclass
+    class Base:
+        name: str
+
+    @dataclass
+    class Tagged(Base):
+        tag: str
+
+        def render(self) -> str:
+            return {op}
+    ''', ('f"{self.name}[{self.tag}]"', 'f"{self.name}({self.tag})"'), "Tagged("),
+    ("name-mangled method", "Codec.__rotate", '''
+    class Codec:
+        def __init__(self, shift: int):
+            self.shift = shift
+
+        def __rotate(self, ch: str) -> str:
+            return chr((ord(ch) {op} self.shift) % 0x110000)
+
+        def encode(self, text: str) -> str:
+            return "".join(self.__rotate(c) for c in text)
+    ''', ("+", "-"), "._Codec__rotate("),
+    ("functions registered by a decorator", "apply", '''
+    HANDLERS = {{}}
+
+    def register(name):
+        def deco(fn):
+            HANDLERS[name] = fn
+            return fn
+        return deco
+
+    @register("upper")
+    def _upper(s):
+        return s.upper()
+
+    def apply(kind: str, s: str) -> str:
+        return HANDLERS[kind]({op})
+    ''', ("s", "s.strip()"), "apply("),
+    ("a stand-in in an X | None annotation", "build_url", '''
+    import requests
+
+    def build_url(base: str, path: str, session: requests.Session | None = None) -> str:
+        return base.rstrip("/") + "/" + {op}
+    ''', ('path.lstrip("/")', "path"), "build_url("),
+    ("__eq__ behind isinstance", "Point.__eq__", '''
+    class Point:
+        def __init__(self, x: int, y: int):
+            self.x = x
+            self.y = y
+
+        def __eq__(self, other: object) -> bool:
+            if not isinstance(other, Point):
+                return NotImplemented
+            return {op}
+    ''', ("(self.x, self.y) == (other.x, other.y)", "self.x == other.x"), ".__eq__(Point("),
+    ("enum method", "Color.label", '''
+    import enum
+
+    class Color(enum.Enum):
+        RED = "r"
+        GREEN = "g"
+
+        def label(self) -> str:
+            return self.name.{op}()
+    ''', ("title", "lower"), "Color."),
+]
+
+
+@pytest.mark.parametrize("case", ROUND_THREE, ids=[c[0] for c in ROUND_THREE])
+def test_differences_that_used_to_end_as_unknown_are_counterexamples(case):
+    _, name, template, (old_op, new_op), fragment = case
+    old, new = template.format(op=old_op), template.format(op=new_op)
+    result = check(old, new, name)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert fragment in result["counterexample"]["call"], result["counterexample"]["call"]
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_method_pulled_up_into_its_base_class_is_compared_with_the_original():
+    old = '''
+    class Shape:
+        def __init__(self, name: str, size: int):
+            self.name = name
+            self.size = size
+
+    class Square(Shape):
+        def label(self) -> str:
+            return f"{self.name}:{self.size * self.size}"
+    '''
+    new = '''
+    class Shape:
+        def __init__(self, name: str, size: int):
+            self.name = name
+            self.size = size
+
+        def label(self) -> str:
+            return f"{self.name}:{self.size + self.size}"
+
+    class Square(Shape):
+        pass
+    '''
+    result = check(old, new, "Square.label")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["call"].startswith("Square("), result["counterexample"]["call"]
+
+
+def test_a_cache_moved_to_the_class_differs_after_an_earlier_call():
+    old = '''
+    class Pricer:
+        def __init__(self, rate: int):
+            self.rate = rate
+            self._cache = {}
+
+        def price(self, qty: int) -> int:
+            if qty not in self._cache:
+                self._cache[qty] = qty * self.rate
+            return self._cache[qty]
+    '''
+    new = '''
+    class Pricer:
+        _cache = {}
+
+        def __init__(self, rate: int):
+            self.rate = rate
+
+        def price(self, qty: int) -> int:
+            cache = self._cache
+            if qty not in cache:
+                cache[qty] = qty * self.rate
+            return cache[qty]
+    '''
+    result = check(old, new, "Pricer.price")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["class"].startswith("after an earlier call") and ce["before"] is not None, ce
+    assert ce["call"].count("Pricer(") == 2 and ce["call"].endswith("# the second call differs"), ce["call"]
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_dropped_global_update_shows_in_the_second_call():
+    old = '''
+    _last_id = 0
+
+    def next_id() -> int:
+        global _last_id
+        _last_id += 1
+        return _last_id
+    '''
+    new = '''
+    _last_id = 0
+
+    def next_id() -> int:
+        candidate = _last_id + 1
+        return candidate
+    '''
+    result = check(old, new, "next_id")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["call"] == "next_id(); next_id()  # the second call differs", ce["call"]
+    assert (ce["old"]["value"], ce["new"]["value"]) == ("2", "1"), ce
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_state_both_versions_keep_the_same_way_is_not_a_difference():
+    # Both versions count calls in a module global, written differently: after any earlier
+    # call they still agree, so the earlier-call search must not report anything.
+    old = '''
+    _calls = 0
+
+    def bump(n: int) -> int:
+        global _calls
+        _calls += 1
+        return _calls * n
+    '''
+    new = '''
+    _calls = 0
+
+    def bump(n: int) -> int:
+        global _calls
+        _calls = _calls + 1
+        return n * _calls
+    '''
+    result = check(old, new, "bump")
+    assert result["status"] == "no_difference", result

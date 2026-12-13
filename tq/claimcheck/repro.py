@@ -36,6 +36,7 @@ NEW = json.loads({new_world!r})
 TARGET_OLD = json.loads({target_old!r})
 TARGET_NEW = json.loads({target_new!r})
 INPUT = json.loads({input!r})
+BEFORE = json.loads({before!r})   # an earlier call made first in every copy, or null
 EXPECTED = json.loads({expected!r})
 
 
@@ -52,7 +53,8 @@ def checker():
     return package
 
 
-def build_input(runtime, world, target):
+def build_input(runtime, world, target, source=None):
+    source = INPUT if source is None else source
     import datetime, decimal, fractions, pathlib, uuid
     import collections
     import random
@@ -64,13 +66,16 @@ def build_input(runtime, world, target):
             namespace.setdefault(key, value)
     evaluate = lambda text, extra=None: eval(text, dict(namespace, **(extra or {{}})))
     instance = None
-    if INPUT.get("self"):
+    if source.get("self"):
         # The instance is built the way the checker builds it, so that its constructor's
         # arguments are known afterwards (a method may change a list the caller passed in).
+        short = target["class"].split(".")[-1]
         build = lambda *a, **k: runtime.Construct(target["module"], target["class"], a, k)
-        instance = evaluate(INPUT["self"], {{target["class"].split(".")[-1]: build}})
-    return {{"args": [evaluate(a) for a in INPUT["args"]],
-            "kwargs": {{k: evaluate(v) for k, v in INPUT["kwargs"].items()}},
+        # An enum member (Color.RED) is looked up, not built.
+        extra = {{short: build}} if source["self"].startswith(short + "(") else None
+        instance = evaluate(source["self"], extra)
+    return {{"args": [evaluate(a) for a in source["args"]],
+            "kwargs": {{k: evaluate(v) for k, v in source["kwargs"].items()}},
             "self": instance}}
 
 
@@ -110,8 +115,12 @@ def main():
                                                  "new": fresh[:1]}}, default=repr))
         return 1 if fresh else 0
     make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world.data is OLD else TARGET_NEW)
+    before = None
+    if BEFORE:
+        before = lambda world: build_input(cc.runtime, world, TARGET_OLD if world.data is OLD else TARGET_NEW, BEFORE)
     old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0, fresh=fresh,
-                                          repeat=EXPECTED.get("repeat", False), new_instance=EXPECTED.get("new_instance", False))
+                                          repeat=EXPECTED.get("repeat", False), new_instance=EXPECTED.get("new_instance", False),
+                                          before=before)
     print("call:", {call!r})
     print("old version:", json.dumps(old.summary(), default=repr))
     print("new version:", json.dumps(new.summary(), default=repr))
@@ -150,6 +159,7 @@ def script(job, result, claim=""):
         target_old=json.dumps(job["target_old"]),
         target_new=json.dumps(job["target_new"]),
         input=json.dumps(counterexample["input"]),
+        before=json.dumps(counterexample.get("before")),
         expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
                              "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load"))}),
     )

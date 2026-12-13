@@ -1520,7 +1520,7 @@ def _prepare(world, target, call_input, reuse=None):
                         raise AttributeError(f"property {_name!r} has no {_kind}")
                 else:
                     function = functools.partial(accessor, instance)
-            elif isinstance(member, property):
+            elif isinstance(member, (property, functools.cached_property)):
                 function = (lambda: getattr(instance, target["name"]))
             else:
                 function = getattr(instance, target["name"])
