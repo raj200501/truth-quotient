@@ -1,5 +1,17 @@
 {
  "claim": "refactor: modernize helpers (no behavior change)",
+ "isolation": {
+  "level": "sandbox",
+  "layers": {
+   "uid": 65534,
+   "no_new_privs": true,
+   "network": "isolated",
+   "interfaces": [
+    "lo"
+   ]
+  },
+  "packages": "installed"
+ },
  "results": [
   {
    "load": {
@@ -32,6 +44,7 @@
     "phase": "ordinary inputs",
     "reached_missing_code": [],
     "raised_in_package": [],
+    "refused_while_loading": [],
     "input_notes": [],
     "input": {
      "args": [
@@ -76,7 +89,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.53,
+   "seconds": 0.52,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -99,7 +112,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "d1eaff5cde21b853f5c7dc0c6835fa13db30723e5fc23ef5c4e8b519ef6eed84",
+    "sha256": "4667b25af73feed04b6a136baa73c9e87b5787aa2b99b6e86f9380b160fa1da7",
     "runs": [
      {
       "ran": true,
@@ -159,6 +172,7 @@
     "phase": "repeated call",
     "reached_missing_code": [],
     "raised_in_package": [],
+    "refused_while_loading": [],
     "input_notes": [],
     "input": {
      "args": [],
@@ -194,7 +208,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.459,
+   "seconds": 0.393,
    "path": "shop/client.py",
    "qualname": "default_headers",
    "new_qualname": "default_headers",
@@ -213,7 +227,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "a76568e266a5dd874af8277f4c3da47531ad844540f77e266baec9e9c89f4879",
+    "sha256": "561aebe8895f65a800ea57d04bc917993630487464f4ff6ef6552104ead83bd4",
     "runs": [
      {
       "ran": true,
@@ -288,7 +302,7 @@
      "unreached": []
     }
    },
-   "seconds": 3.472,
+   "seconds": 2.96,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -346,6 +360,7 @@
     "phase": "edge inputs (fixed)",
     "reached_missing_code": [],
     "raised_in_package": [],
+    "refused_while_loading": [],
     "input_notes": [
      "nan or infinite float"
     ],
@@ -434,7 +449,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.936,
+   "seconds": 0.856,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -457,7 +472,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "4cb547b838f66d736c4684185773e66310a814c59b24a2c5b13dfabe1230beaf",
+    "sha256": "54fd10c169026430a6239877bd40d0abe93239f919e943a665f7856a98966e26",
     "runs": [
      {
       "ran": true,
@@ -519,6 +534,7 @@
     "phase": "boundary sweep",
     "reached_missing_code": [],
     "raised_in_package": [],
+    "refused_while_loading": [],
     "input_notes": [],
     "input": {
      "args": [
@@ -561,7 +577,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.426,
+   "seconds": 0.387,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -584,7 +600,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "d9acb2698dde9b1a08a1d91d3444a8374ea90be93be78bbae367a26fa01c2d75",
+    "sha256": "720f795930dbc57dd0a658aefcd7aa41405a7788ad1987511be202a9f4943819",
     "runs": [
      {
       "ran": true,
@@ -644,6 +660,7 @@
     "phase": "boundary sweep",
     "reached_missing_code": [],
     "raised_in_package": [],
+    "refused_while_loading": [],
     "input_notes": [],
     "input": {
      "args": [
@@ -686,7 +703,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.442,
+   "seconds": 0.386,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -709,7 +726,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "4f067db6286d61a1f4673751742b3891a71f7bad3d08df2529f197ab6c78a85a",
+    "sha256": "6461c31dfcebf661d5205c9dfbc556944900e288f44632f5f740778d2b3413c9",
     "runs": [
      {
       "ran": true,
