@@ -3,9 +3,13 @@ import http.server
 import json
 import os
 import subprocess
+import sys
 import threading
 
 import pytest
+
+if sys.version_info < (3, 12):
+    pytest.skip("Claim Check needs Python 3.12 or later (it uses sys.monitoring)", allow_module_level=True)
 
 from tq.claimcheck import action
 

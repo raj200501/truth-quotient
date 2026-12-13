@@ -8,6 +8,9 @@ import textwrap
 
 import pytest
 
+if sys.version_info < (3, 12):
+    pytest.skip("Claim Check needs Python 3.12 or later (it uses sys.monitoring)", allow_module_level=True)
+
 from tq.claimcheck import engine, functions, infer, sandbox
 from tq.claimcheck.slicer import DictTree, slice_function
 from tq.claimcheck.stubs import Stub, StubTouched

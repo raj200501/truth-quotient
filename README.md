@@ -298,7 +298,8 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 218 passed, 8 skipped in a fresh clone on 13 Dec 2026; the 8 need Lean
+python -m pytest -q                          # 230 passed, 8 skipped in a fresh clone on 13 Dec 2026; the 8 need Lean
+                                             # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
 # the Claim Check demo: builds a small repository with one agent-style PR and checks it
