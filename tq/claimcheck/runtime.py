@@ -1233,6 +1233,8 @@ def _numbers_equal(x, y, rel, abs_):
     if x == y:
         return True
     try:
+        if abs(x) == math.inf or abs(y) == math.inf:   # an infinity equals only itself (the tolerance would be infinite)
+            return False
         return abs(x - y) <= max(rel * max(abs(x), abs(y)), abs_)
     except (TypeError, OverflowError):
         return False

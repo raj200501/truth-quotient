@@ -1260,6 +1260,24 @@ def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
     assert result["counterexample"]["phase"] == "edge inputs", result["counterexample"]
 
 
+def test_an_infinity_is_not_equal_to_a_large_finite_float():
+    # The rounding tolerance is relative, so next to an infinity it was infinite too: inf counted as
+    # "equal under ==" to 1.8e308 and to -inf, and the comment said so.
+    from tq.claimcheck import runtime
+    inf = float("inf")
+    assert not runtime.py_equal(("float", inf), ("float", 1.7976931348623157e308))
+    assert not runtime.py_equal(("float", inf), ("float", -inf))
+    assert not runtime.py_equal(("complex", ("float", inf), ("float", 1.0)), ("complex", ("float", 1e308), ("float", 1.0)))
+    assert runtime.py_equal(("float", inf), ("float", inf)) and runtime.py_equal(("float", "nan"), ("float", "nan"))
+    assert runtime.py_equal(("float", 0.1 + 0.2), ("float", 0.3)) and runtime.py_equal(("int", 1), ("float", 1.0))
+    old = "import math\n\n\ndef dist(x: float, y: float) -> float:\n    return math.sqrt(x * x + y * y)\n"
+    new = "import math\n\n\ndef dist(x: float, y: float) -> float:\n    return math.hypot(x, y)\n"
+    result = check(old, new, "dist")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "== holds" not in result["counterexample"]["class"], result["counterexample"]
+    assert not any("equal under ==" in c for c in result["caveats"]), result["caveats"]
+
+
 def test_the_search_does_not_draw_on_the_checkers_own_source(monkeypatch):
     # Hypothesis mixes in literal constants from every module outside site-packages; here that would be
     # the checker itself, so an edit to the checker (or installing it) would change the inputs tried.

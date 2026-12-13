@@ -9,7 +9,11 @@ Two measurements on the same functions:
 An ablation runs the same search with every parameter typed "anything" and no seed
 constants, to show what input inference contributes.
 
-Usage: python validate_stdlib.py OUT.json [--functions N] [--mutants K] [--workers W]
+Usage: python validate_stdlib.py OUT.json [--functions N] [--mutants K] [--workers W] [--sample RESULTS.json]
+
+--sample takes the functions from an earlier results file instead of choosing them by the
+probes, in the same order, so the planted changes and rewrites are the same ones and two
+engine versions are compared on identical cases (the probes still run, for the identity check).
 """
 import argparse
 import ast
@@ -284,6 +288,7 @@ def main():
     parser.add_argument("--examples", type=int, default=150)
     parser.add_argument("--seconds", type=float, default=5.0)
     parser.add_argument("--seed", type=int, default=20261213)
+    parser.add_argument("--sample", help="results file whose functions to re-use (same planted changes)")
     args = parser.parse_args()
     budget = {"max_examples": args.examples, "seconds": args.seconds, "call_timeout": 1.0}
     rng = random.Random(args.seed)
@@ -308,6 +313,15 @@ def main():
             chosen.append((probe["path"], probe["function"]))
     chosen = chosen[:args.functions]
     print(f"probed {len(probed)}; identity false positives: {sum(p['status'] == 'counterexample' for p in probed)}; usable: {len(chosen)}", flush=True)
+    if args.sample:
+        with open(args.sample) as handle:
+            listed = json.load(handle)["functions"]
+        known = set(pool)
+        chosen = [tuple(entry.split("::", 1)) for entry in listed]
+        missing = [f"{p}::{n}" for p, n in chosen if (p, n) not in known]
+        if missing:
+            sys.exit(f"--sample names functions this Python's standard library does not have: {missing[:5]}")
+        print(f"using the {len(chosen)} functions of {os.path.basename(args.sample)}", flush=True)
 
     cases = []
     for path, name in chosen:
@@ -343,7 +357,7 @@ def main():
     dirty = bool(subprocess.run(["git", "-C", HERE, "status", "--porcelain", "--", "../../../tq/claimcheck"],
                                 capture_output=True, text=True).stdout.strip())
     report = {"date": "2026-12-13", "engine_commit": commit, "engine_dirty": dirty, "python": sys.version.split()[0],
-              "budget": budget, "seed": args.seed,
+              "budget": budget, "seed": args.seed, "sample": os.path.basename(args.sample) if args.sample else None,
               "functions": [f"{p}::{n}" for p, n in chosen], "probes": probed, "results": results,
               "seconds": round(time.monotonic() - started, 1)}
     with open(args.out, "w") as handle:
