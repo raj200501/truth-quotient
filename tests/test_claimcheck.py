@@ -4835,12 +4835,15 @@ def test_a_slow_module_getter_is_left_out_on_module_objects_only(monkeypatch):
         entry[2] = 5   # not due before call 5
 
 
-def test_the_copies_file_tags_are_left_out_of_printed_text(monkeypatch):
+def test_the_copies_file_tags_are_left_out_of_printed_text():
     from tq.claimcheck import runtime
-    monkeypatch.setattr(runtime, "_COPY_PATHS", set())
-    runtime.World({"modules": {}}, "o0").filename("pkg/m.py")   # a file the copies load
     for tag in ("old", "new", "ctl", "o0", "n2", "c1", "od", "nd", "cd", "ox3", "nx12", "nload"):
-        assert runtime.clean(f'  File "<{tag}>/pkg/m.py", line 3, in f') == '  File "pkg/m.py", line 3, in f'
+        filename = runtime.World({"modules": {}}, tag).filename("pkg/m.py")
+        assert runtime.clean(f'  File "{filename}", line 3, in f') == '  File "pkg/m.py", line 3, in f'
+        # A path the code builds from its file name (the inspect idiom): the directory, a file next to it.
+        assert runtime.clean(f"{filename.rsplit('/', 1)[0]}/rates.csv") == "pkg/rates.csv"
+        assert runtime.clean(f"<cc:{tag}>/parcels.csv") == "parcels.csv"
+        assert runtime.clean(f"data in [<cc:{tag}>]") == "data in []"
     assert runtime.clean("<b>/bold and <abc>/x") == "<b>/bold and <abc>/x"
     # The program's own text that looks like a tag is kept: every tag-shaped prefix was left out, so a dry-run
     # planner's "mv <old>/job-0 <new>/job-0" and its swapped version printed the same (round 14).
@@ -5206,7 +5209,11 @@ def test_a_slow_module_object_does_not_hide_a_difference_in_the_result():
     '''
     new = old.replace('return "kWh"', 'return "Wh"').replace("if raw > 100:", "if 101 < raw <= sys.maxsize:")
     result = quick(old, new, "reading", max_examples=30, seconds=4, call_timeout=0.3)
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    # The difference in the result's unit, on an ordinary input; the getter of LAST was cut short in the copies
+    # it showed in, which the report says (tier B: a getter cut short may leave state no caller reaches).
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "edge-case" not in " ".join(result["caveats"]), result
+    assert any("cut short a getter" in c and "Reading.unit" in c for c in result["caveats"]), result
 
 
 def test_a_fixed_phase_goes_on_after_a_difference_fresh_copies_do_not_repeat():
@@ -5234,6 +5241,156 @@ def test_a_fixed_phase_goes_on_after_a_difference_fresh_copies_do_not_repeat():
     result = quick(old, new, "tally", max_examples=30, seconds=3)
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert result["counterexample"]["call"] == "tally(100)", result["counterexample"]
+
+
+def test_a_path_built_from_the_codes_own_file_name_is_the_same_in_every_copy():
+    # A helper finds a data file next to the module from its code's own file name (the inspect idiom, which also
+    # works where __file__ is not set).  Printed text left out a copy's tag only before the exact path of a file
+    # a copy loaded, so each copy printed another directory: the old version's own runs disagreed and every
+    # input was set aside as nondeterministic ("unknown" for a real change), and where only the new version used
+    # the helper its paths looked like a difference (a false tier-B counterexample) (round 15).
+    old = '''
+    import inspect
+    import os
+
+
+    def _data_path(name):
+        here = os.path.dirname(inspect.getfile(inspect.currentframe()))
+        return os.path.join(here, name)
+
+
+    def letter_postage(grams: int) -> int:
+        print("rate table:", _data_path("rates.csv"))
+        if grams <= 20:
+            return 85
+        return 85 + (grams - 20) // 50 * 40
+
+
+    def parcel_postage(grams: int) -> int:
+        print("rate table:", os.path.join(os.path.dirname(__file__), "parcels.csv"))
+        return 450 + grams // 500 * 120
+    '''
+    new = old.replace("85 + (grams - 20) // 50 * 40", "85 + -(-(grams - 20) // 50) * 40").replace(
+        'os.path.join(os.path.dirname(__file__), "parcels.csv")', '_data_path("parcels.csv")')
+    assert new.count("_data_path(") == 3
+    letter = quick(old, new, "letter_postage", max_examples=30, seconds=3, call_timeout=0.5)
+    assert letter["status"] == "counterexample" and letter["tier"] == "A", letter
+    parcel = quick(old, new, "parcel_postage", max_examples=30, seconds=3, call_timeout=0.5)
+    assert parcel["status"] == "no_difference", parcel
+
+
+_TRACKER = '''
+import sys
+
+import errortracker
+
+errortracker.init(dsn="https://key@errors.example.com/42", environment="production")
+
+
+def _report_unraisable(unraisable):
+    errortracker.capture_exception(unraisable.exc_value)
+
+
+sys.unraisablehook = _report_unraisable
+'''
+
+_LOG_FILE = '''
+import sys
+
+try:
+    _errors = open("shop-errors.log", "a", encoding="utf-8")
+except OSError:
+    _errors = sys.stderr
+
+
+def _report_unraisable(unraisable):
+    print(f"ignored {unraisable.exc_type.__name__} in {unraisable.object!r}", file=_errors)
+
+
+sys.unraisablehook = _report_unraisable
+'''
+
+_POSTAGE = '''
+
+def letter_postage(grams: int) -> int:
+    if grams <= 20:
+        return 85
+    return 85 + (grams - 20) // 50 * 40
+'''
+
+
+@pytest.mark.parametrize("head", [_TRACKER, _LOG_FILE], ids=["tracker the checker lacks", "log file refused"])
+def test_what_a_module_meets_while_it_loads_does_not_count_against_a_fresh_copys_call(head):
+    # A fresh copy loads its modules inside its first call.  What the module's statements touched there (an
+    # error tracker the checker does not have, initialised when the module loads) made that call "unavailable",
+    # and the difference never confirmed ("unknown"); what the sandbox refused them (the module's own log file)
+    # set the call aside, and the difference was reported as one after an earlier call.  The hook statement
+    # put both into every slice (round 15).
+    old = head + _POSTAGE
+    new = old.replace("85 + (grams - 20) // 50 * 40", "85 + -(-(grams - 20) // 50) * 40")
+    result = quick(old, new, "letter_postage", max_examples=30, seconds=3, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "value" and "before" not in result["counterexample"], result
+
+
+def test_a_getter_cut_short_is_named_in_its_copy_and_gives_the_difference_a_caveat(monkeypatch):
+    import time
+    from tq.claimcheck import runtime
+
+    class Meter:
+        @property
+        def unit(self):
+            time.sleep(0.4)   # longer than the limit below: cut short
+            return "kWh"
+
+        @property
+        def raw(self):
+            return 1
+
+    cut = []
+    monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
+    monkeypatch.setattr(runtime, "CUT", [cut])
+    monkeypatch.setattr(runtime, "CALLS", [None])
+    monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
+    monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "_SLOW_MODULE_GETTERS", set())
+    assert runtime.read_attribute(Meter(), "raw") == 1 and cut == []
+    assert isinstance(runtime.read_attribute(Meter(), "unit"), runtime.Unreadable)
+    label = f"{runtime.class_label(Meter)}.unit"
+    assert cut == [label] and label.endswith("Meter.unit")
+    runtime._SLOW_GETTERS.clear()
+    assert isinstance(runtime.read_attribute(Meter(), "unit"), runtime.Unreadable)
+    assert cut == [label]   # named once
+    caveats = engine.grade({"class": "value", "difference": "strong", "cut_short": cut}, "declared")[1]
+    assert any("cut short a getter" in c and "Meter.unit" in c for c in caveats), caveats
+    assert engine.grade({"class": "value", "difference": "strong", "cut_short": []}, "declared")[0] == "A"
+
+
+def test_a_fixed_list_goes_on_only_within_the_budget_of_its_own_running():
+    # Both versions take 0.4 s on non-ASCII text.  The third swept input gives a difference fresh copies cannot
+    # repeat (only the third call ever), so the boundary sweep goes on; it had no time bound, ran the rest of
+    # its inputs (about 100 of them non-ASCII) and the sandbox process ran out of time, where an ordinary input
+    # (a large n) differs at tier A (round 15).
+    old = '''
+    import time
+
+    _seen = []
+
+
+    def label(n: int, a: str, b: str, c: str) -> str:
+        _seen.append(n)
+        if not (a + b + c).isascii():
+            time.sleep(0.4)   # the slow transliteration table
+        return f"{n}:{a}|{b}|{c}"
+    '''
+    new = old.replace('''        return f"{n}:{a}|{b}|{c}"''', '''        if len(_seen) == 3:
+            return f"{n}:{a}|{b}|{c}."
+        if n.bit_length() > 10:
+            return f"{n % 1000}:{a}|{b}|{c}"
+        return f"{n}:{a}|{b}|{c}"''')
+    assert new.count("return f") == 3
+    result = quick(old, new, "label", max_examples=200, seconds=3, call_timeout=1.0)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
 
 
 def test_a_difference_that_did_not_repeat_does_not_stop_the_search():

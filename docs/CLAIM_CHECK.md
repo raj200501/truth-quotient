@@ -136,7 +136,10 @@ flowchart LR
    class's other module-level objects too, which bounds what many slow ones cost, but never on what a call
    returned or was given, so fresh copies, which run it out of time at their first calls, compare a
    result as the long-lived ones do; each copy counts its own calls, so where it ran out of time at the
-   same call in both versions, both try it at the same calls). An
+   same call in both versions, both try it at the same calls). A getter cut short stops where no caller
+   would leave it (one that releases a lock after its wait, not in a `finally` clause, keeps it), and what
+   runs in that copy afterwards may differ for that alone: a difference found in a copy where the checker
+   cut a getter short is reported at tier B, with that caveat. An
    object's stored attributes are read before its getters run, so a cache a getter fills does not count.
    Where a getter ran out of time in one version only, no difference is reported from that input, but one
    in the result where that happened only while what a call left behind was read (each result had been read
@@ -184,7 +187,8 @@ flowchart LR
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
    report shows what the fresh copies did. When fresh copies do not repeat a difference that one of the
    fixed lists gave (call-site inputs, the boundary sweep, the repeated calls, the fixed edge cases), that
-   list goes on from its next input, up to twice more while the search is within its time budget. A difference that shows only after earlier calls (a cache
+   list goes on from its next input, up to twice more while the search is within its time budget; each of
+   the call-site, boundary and fixed edge lists stops after the budget's seconds of its own running. A difference that shows only after earlier calls (a cache
    moved from the instance to the class, a dropped `global` update, a registry that keeps the first
    handler for a name instead of the last) is searched for as one earlier call followed by the call
    that differs, trying earlier inputs that share argument values with the current one first, and is
@@ -251,7 +255,7 @@ refactors that agents wrote for the trial); the study on real agent pull request
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 233 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 238 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
@@ -286,6 +290,12 @@ refactors that agents wrote for the trial); the study on real agent pull request
   tier B with that caveat. Recursion that the C recursion limit stops (through C code such as `map()`,
   with the recursion limit raised) is not tried with less room, and the line monitor's first look at each
   line takes a little of that room.
+- **A getter the checker cuts short.** A property getter that runs past the time limit while the checker
+  reads state (a module-level object's, before or after the call) is interrupted where no caller would stop
+  it. A difference found afterwards in the same copy is reported at tier B with a caveat that names the
+  getter: it may be real (a module-level object of the result's class that waits, and a result that
+  differs) or the interruption's (a lock the getter took and did not release), and the checker does not
+  tell the two apart.
 - **Interpreter settings are shared, except the recursion limit and `sys.unraisablehook`.** A module-level
   `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Each copy
   also has its own `sys.unraisablehook` (the hook that reports an exception raised in a `__del__` method),

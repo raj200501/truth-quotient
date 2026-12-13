@@ -245,6 +245,7 @@ class World:
         self._active = False
         self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
         self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
+        self.cut = []      # the getters the checker cut short in this copy, at most three (see read_attribute)
         # The copy's own sys.unraisablehook, in force while its code runs (see enter): a hook one version's
         # module installs does not stay in place for the other, as it would not in a run of its own.
         self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
@@ -392,13 +393,21 @@ class World:
             setattr(self.load(parent), leaf, module)
         else:
             setattr(self._root, leaf, module)
-        self._execute(name, module, info)
+        marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
+        try:
+            self._execute(name, module, info)
+        finally:
+            # What the module's statements touched, or the sandbox refused them, is the module's (failures and
+            # refused keep it), not a call's: a fresh copy loads its modules inside its first call, where a
+            # stand-in the module set up (an error tracker initialised) or a log file it could not open would
+            # count against that call, as it does not in a long-lived copy, loaded before its calls.  A stand-in
+            # the call itself uses still counts, when it uses it.
+            del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
         watch_module(module)
         return module
 
     def filename(self, path):
-        _COPY_PATHS.add(path)
-        return f"<{self.tag}>/{path}"
+        return f"<cc:{self.tag}>/{path}"   # see clean: the tag is left out of what the code prints
 
     def lines(self, filename):
         """Source lines of one of this version's files, by the file name its code runs under."""
@@ -1081,9 +1090,8 @@ _GROUPS = getattr(builtins, "BaseExceptionGroup", ())   # Python 3.11 and later
 # -- canonical forms of results ---------------------------------------------------
 
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
-_WORLD_FILE = re.compile(r"<[a-z0-9]+>/")
-_COPY_FILE = re.compile(r"<(?:old|new|ctl|nload|[onc](?:\d+|d|x\d+))>/")   # the tags World copies are made with
-_COPY_PATHS = set()   # the paths copies have named their files with (see World.filename and clean)
+_WORLD_FILE = re.compile(r"<cc:[a-z0-9]+>/")   # the file names World copies give their code (see World.filename)
+_COPY_TAG = re.compile(r"<cc:[a-z0-9]+>/?")
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
           uuid.UUID, pathlib.PurePath, range, slice)
@@ -1100,22 +1108,13 @@ class Probe:
 PROBE = Probe()
 
 
-def _copy_file(match):
-    """A copy's tag, left out where a file a copy named follows it (see clean); kept anywhere else."""
-    text, end = match.string, match.end()
-    for path in _COPY_PATHS:
-        after = end + len(path)
-        if text.startswith(path, end) and (after == len(text) or not (text[after].isalnum() or text[after] in "._-/")):
-            return ""
-    return match.group(0)
-
-
 def clean(text):
-    # A traceback the code prints names its file under its copy's tag (<old>/m.py, <n0>/m.py): as m.py, the
-    # same in every copy, as a real run names one file.  Only a tag before the path of a file a copy loaded is
-    # left out: other text that looks like one is the program's own (a path such as <new>/job-0).
-    if "<" in text and _COPY_PATHS:
-        text = _COPY_FILE.sub(_copy_file, text)
+    # A traceback the code prints names its file under its copy's tag (<cc:old>/m.py, <cc:n0>/m.py): as m.py,
+    # the same in every copy, as a real run names one file; and so does a path the code builds from it (the
+    # directory of inspect.getfile(...) joined with "rates.csv"), or the directory alone.  The tags are the
+    # checker's own, so other text is never taken for one: a path such as <new>/job-0 is the program's.
+    if "<cc:" in text:
+        text = _COPY_TAG.sub("", text)
     text = _PREFIX.sub("", _ADDRESS.sub("", text))
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.
@@ -1218,6 +1217,7 @@ _SLOW_KEPT = {}
 KEPT_SECONDS = 0.05
 KEPT_TRIES = 4
 CALLS = [None]   # the call count of the copy whose call is running (see _run_call and World.calls)
+CUT = [None]     # the getters cut short in the copy whose call is running (see _run_call and World.cut)
 READING_MODULE = [False]   # whether the module's data is being read (see module_snapshot and canon_left)
 SLOW_FORM = ("unreadable", "timed out")
 SLOW_READS = [0]       # getters found too slow (or known to be), so far
@@ -1246,6 +1246,13 @@ def read_attribute(value, name):
         if not limit.fired:
             raise
         del TOUCHED[mark:]
+        # The getter stopped where the interruption found it, which no caller would see: one that took a lock
+        # and releases it after its wait (not in a finally clause) keeps it, and what is read or run in this
+        # copy afterwards (the result's own getter, a later call) may differ for that alone.  A difference
+        # found in this copy is reported with that caveat (see the counterexample's cut_short).
+        label = f"{class_label(type(value))}.{name}"
+        if CUT[0] is not None and label not in CUT[0] and len(CUT[0]) < 3:
+            CUT[0].append(label)
         (_SLOW_MODULE_GETTERS if READING_MODULE[0] else _SLOW_GETTERS).add(key)
         if kept is not None:   # still slow: tried at the next call, or, after KEPT_TRIES tries, after twice the gap
             kept[4] += 1
@@ -2353,7 +2360,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read")
+                 "own_classes", "slow_read", "cut")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -2379,6 +2386,7 @@ class Outcome:
         self.elapsed = None            # seconds the call took, for a return or a raise
         self.limit = None              # for a timeout during the call: the time limit it ran past
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
+        self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
 
     def summary(self):
         out = {"kind": self.kind}
@@ -2749,7 +2757,9 @@ def call(world, target, call_input, seconds, reuse=None):
     """Run the function under test in one version on one input.  reuse=(instance, constructor
     arguments) calls a method on an instance from an earlier call instead of a new one.  The call
     starts at the same depth wherever it is made from (see at_call_depth)."""
-    return world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
+    outcome = world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
+    outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
+    return outcome
 
 
 class _Invalid(Exception):
@@ -2803,6 +2813,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     READ_SECONDS[0] = seconds
     world.calls[0] += 1
     CALLS[0] = world.calls
+    CUT[0] = world.cut
     slow_reads = SLOW_READS[0]   # (counted again after each reading, to tell where a getter ran out of time)
     instance = None
     try:

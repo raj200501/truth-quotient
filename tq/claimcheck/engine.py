@@ -205,6 +205,10 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
         provenance_label = "call site"
     if counterexample.get("reached_missing_code"):
         caveats.append("the run looked at a stand-in for code the checker does not have: " + ", ".join(counterexample["reached_missing_code"][:2]))
+    if counterexample.get("cut_short"):
+        caveats.append("the checker cut short a getter that ran past the time limit (" + ", ".join(counterexample["cut_short"][:2])
+                       + ") in the copies the difference showed in; the code it interrupted may have left state no caller "
+                         "reaches (a lock still held, a flag half set), and the difference may come from that")
     if counterexample.get("raised_in_package"):
         caveats.append("the exception came from inside the installed package " + ", ".join(counterexample["raised_in_package"][:2])
                        + ", which may need settings, files or a network that the sandbox does not provide")

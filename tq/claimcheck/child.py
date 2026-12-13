@@ -447,8 +447,9 @@ def compare(old, new):
             # A getter ran out of time in one version's reading and not in the other's.  While the result was read:
             # the one that finished may have changed what was read after it (a cache it filled) or printed
             # something, which the other did not.  Only while what a call left behind was read (before the call or
-            # after it): each result was read in full before that, so a difference in it still counts, and only
-            # that (what was printed, and the rest of what was read, may be the reading's).
+            # after it): a difference in the result still counts, and only that (what was printed, and the rest of
+            # what was read, may be the reading's).  After the call, each result was read in full before; before
+            # it, the getter was cut short where no caller would leave it, which the report says (cut_short).
             if ("value" in old.slow_read) != ("value" in new.slow_read) or old_value == new_value:
                 return "excluded", SLOW_ONE_SIDE
             return grades[0]   # the result's
@@ -1251,6 +1252,23 @@ def plain_type(spec):
     return None
 
 
+class PhaseClock:
+    """The running time of a fixed phase (call-site inputs, the boundary sweep, the fixed edge inputs): what it
+    spent on its own inputs, without the time it waited while a difference it gave was confirmed."""
+
+    def __init__(self, limit):
+        self.limit, self.spent, self.mark = limit, 0.0, time.monotonic()
+
+    def over(self):
+        return self.spent + (time.monotonic() - self.mark) > self.limit
+
+    def pause(self):
+        self.spent += time.monotonic() - self.mark
+
+    def resume(self):
+        self.mark = time.monotonic()
+
+
 def sweep_inputs(params, seeds, limit=160):
     """Fixed inputs tried before the random search, for functions whose parameters are all
     simple values: each parameter in turn takes special values (empty and padded strings,
@@ -1613,7 +1631,8 @@ class Search:
     # strong differences one at a time.  When fresh copies do not repeat one (a difference that needs the state the
     # long-lived copies had built up, or an outcome the time limit cut short on one copy), run goes on with the
     # same phase from the next input, at most FIXED_RETRIES more times and while the search has used less than the
-    # budget's seconds: an input later in the list may differ in a way fresh copies do repeat.
+    # budget's seconds: an input later in the list may differ in a way fresh copies do repeat.  Each list also
+    # stops after the budget's seconds of its own running (see PhaseClock).
     FIXED_RETRIES = 2
 
     def explicit(self):
@@ -1621,9 +1640,10 @@ class Search:
         return next(self.explicit_candidates(), None)
 
     def explicit_candidates(self):
-        slow = 0
+        """The call-site inputs: each strong difference in turn.  It stops as the boundary sweep does."""
+        slow, clock = 0, PhaseClock(float(self.budget.get("seconds", 10)))
         for spec in self.job.get("explicit", []):
-            if self.hung_enough() or slow >= self.slow_limit():
+            if clock.over() or self.hung_enough() or slow >= self.slow_limit():
                 break
             try:
                 call_input = literal_input(spec)
@@ -1633,7 +1653,9 @@ class Search:
             slow += timed_out(record)
             if record["tier"] == "strong":
                 if not record["reached"]:
+                    clock.pause()
                     yield call_input, record
+                    clock.resume()
                 elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
 
@@ -1643,19 +1665,23 @@ class Search:
 
     def sweep_candidates(self):
         """The fixed boundary inputs (see sweep_inputs): each strong difference in turn.  It stops early after
-        slow_limit inputs that ran past the time limit, or once the new version has hung enough."""
+        slow_limit inputs that ran past the time limit, once the new version has hung enough, or after the
+        budget's seconds of its own running (see PhaseClock), which code slow on every input (but within the
+        time limit) would otherwise spend on the whole list once run goes on with it (see FIXED_RETRIES)."""
         if self.job.get("self"):
             return
-        slow = 0
+        slow, clock = 0, PhaseClock(float(self.budget.get("seconds", 10)))
         for call_input in sweep_inputs(self.job["params"], self.job.get("seeds", {})):
-            if self.hung_enough() or slow >= self.slow_limit():
+            if clock.over() or self.hung_enough() or slow >= self.slow_limit():
                 break
             record = self.run_one(call_input)
             slow += timed_out(record)
             self.counts["sweep_examples"] = self.counts.get("sweep_examples", 0) + 1
             if record["tier"] == "strong":
                 if not record["reached"]:
+                    clock.pause()
                     yield call_input, record
+                    clock.resume()
                 elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
 
@@ -1670,12 +1696,11 @@ class Search:
         so it cannot crowd out the rest."""
         if self.job.get("self"):
             return
-        limit, slow = float(self.budget.get("seconds", 10)), set()
-        spent, mark = 0.0, time.monotonic()
+        slow, clock = set(), PhaseClock(float(self.budget.get("seconds", 10)))
         for index, call_input in edge_sweep_inputs(self.job["params"], with_index=True):
             if index in slow:
                 continue
-            if spent + (time.monotonic() - mark) > limit or self.hung_enough():
+            if clock.over() or self.hung_enough():
                 break
             record = self.run_one(call_input)
             self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
@@ -1683,9 +1708,9 @@ class Search:
                 slow.add(index)
             if record["tier"] == "strong":
                 if not record["reached"]:
-                    spent += time.monotonic() - mark
+                    clock.pause()
                     yield call_input, record
-                    mark = time.monotonic()
+                    clock.resume()
                 elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
 
@@ -2010,6 +2035,7 @@ class Search:
                 "phase": phase,
                 "depth_dependent": deep,
                 "reached_missing_code": record["reached"],
+                "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
                 "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
                 "refused_while_loading": self.refused_while_loading(),
                 "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))

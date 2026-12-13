@@ -83,7 +83,7 @@ def coverage_text(result):
     for name, data in cov.items():
         if not data["changed"]:
             continue
-        side = "old" if name.startswith("<old>") else "new"
+        side = "old" if name.startswith("<cc:old>") else "new"
         parts.append(f"{side} {data['reached']}/{data['changed']}")
     if not parts and any(data.get("without_code") for data in cov.values()):
         return "none to run: only lines without code changed, such as a removed `else:`"

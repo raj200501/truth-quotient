@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 16. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 17. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -267,6 +267,30 @@ is in [`dev_notes.md`](dev_notes.md)):*
 - *Not changed: a getter that ran out of time in one version only still sets its input aside when a
   difference remains, so a reviewer's case that made a getter slower in one version gets "no difference".
   Counting such an input would let a slow getter's interruption pass as a difference.*
+
+*Revision 17, after an adversarial review of revision 16's engine (no pull request run):*
+- *A copy names its files with a tag of the checker's own (`<cc:old>/m.py`), and printed text leaves out
+  every such tag, before a path or alone. Revision 16 left one out only before the exact path of a file a
+  copy loaded, so a path the code built from its own file name (the directory of `inspect.getfile(...)`
+  joined with `rates.csv`) kept it: each copy printed another path, the old version's own runs disagreed,
+  and every input was set aside as nondeterministic (two reviewer's cases ended "unknown"; a third, where
+  only the new version used that idiom, gave a false tier-B counterexample). The program's own text that
+  looks like a tag (`<old>/job-0`) is kept, as in revision 16.*
+- *What a module's statements touch or are refused while it loads does not count against a call. A fresh
+  copy loads its modules inside its first call, so a module that initialises an error tracker the checker
+  does not have, or opens a log file the sandbox refuses, made that call "unavailable" or set it aside,
+  where a long-lived copy, loaded before its calls, was not affected: a reviewer's case ended "unknown",
+  another was reported as a difference after an earlier call when one call shows it. Revision 16 made this
+  common by putting the hook statement, and what it reads, into every slice.*
+- *A difference found in a copy where the checker cut a getter short is reported at tier B, with a caveat
+  that names the getter. The getter stops where no caller would leave it: in a reviewer's case it kept a
+  lock it releases after its wait, and the result's own getter, read next, returned None in the old
+  version only (a false tier-A counterexample). Revision 16 had stopped leaving that getter out on the
+  result, so that a slow module-level object would not hide a difference there; such a difference now
+  comes at tier B.*
+- *Each fixed list (call-site inputs, the boundary sweep, the fixed edge cases) stops after the budget's
+  seconds of its own running. A boundary sweep that went on after a difference fresh copies did not repeat
+  ran the rest of its 160 inputs on code that took 0.4 s per call, and the sandbox process ran out of time.*
 
 ## Question
 
