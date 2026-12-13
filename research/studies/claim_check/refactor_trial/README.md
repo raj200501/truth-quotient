@@ -73,8 +73,10 @@ measures what such evidence misses.
 
 **Follow-up after the fix (exploratory).** All 120 refactors were re-checked at commit `4a1420e`, which includes the
 fix (`2e09927`). The two unknowns became "no difference", since their only changed line, the removed `else:`, has
-no code. Nothing else changed: 1 contradicted, 107 no difference, 0 unknown
-([`data/results_followup.json`](data/results_followup.json)).
+no code. Nothing else changed: 1 contradicted, 107 no difference, 0 unknown. Re-checked again with the engine at
+`1d26361` (a fixed set of edge-case inputs, a search that repeats run to run, the rule that an accidental crash is
+no promise), every one of the 120 verdicts was the same
+([`data/results_followup.json`](data/results_followup.json), from that run).
 
 ## Method
 

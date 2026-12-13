@@ -17,16 +17,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
+     "examples": 206,
      "same": 199,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 1,
+     "minor": 7,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 206,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -43,7 +43,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.71
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -63,17 +63,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 210,
-     "same": 210,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
+     "old_returned": 215,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -90,7 +90,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -110,17 +110,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 211,
-     "same": 211,
+     "examples": 216,
+     "same": 216,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 211,
+     "old_returned": 216,
      "sweep_examples": 11,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -137,7 +137,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -165,17 +165,17 @@
      "value": "0.0"
     },
     "counts": {
-     "examples": 261,
+     "examples": 266,
      "same": 230,
      "strong": 0,
-     "subtle": 31,
+     "subtle": 36,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 261,
+     "old_returned": 266,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -192,7 +192,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.91
+  "seconds": 0.79
  },
  {
   "file": "pairs/values.json",
@@ -212,17 +212,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 208,
-     "same": 208,
+     "examples": 213,
+     "same": 213,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 208,
+     "old_returned": 213,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -239,7 +239,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -267,17 +267,17 @@
      "value": "'00000'"
     },
     "counts": {
-     "examples": 181,
-     "same": 177,
+     "examples": 184,
+     "same": 180,
      "strong": 4,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 181,
+     "old_returned": 184,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 22
+     "edge_examples": 25
     },
     "coverage": {
      "<old>/m.py": {
@@ -294,7 +294,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -314,17 +314,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
-     "same": 206,
+     "examples": 209,
+     "same": 209,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -341,7 +341,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -361,17 +361,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 207,
-     "same": 207,
+     "examples": 210,
+     "same": 210,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 207,
+     "old_returned": 210,
      "sweep_examples": 7,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -388,7 +388,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -408,17 +408,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 92,
+     "old_returned": 95,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -435,7 +435,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.5
+  "seconds": 1.51
  },
  {
   "file": "pairs/values.json",
@@ -455,17 +455,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 276,
-     "same": 276,
+     "examples": 282,
+     "same": 282,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 276,
+     "old_returned": 282,
      "sweep_examples": 76,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -482,7 +482,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.56
+  "seconds": 1.44
  },
  {
   "file": "pairs/values.json",
@@ -502,17 +502,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -529,7 +529,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.74
+  "seconds": 1.47
  },
  {
   "file": "pairs/values.json",
@@ -549,17 +549,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -576,7 +576,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.48
+  "seconds": 1.51
  },
  {
   "file": "pairs/values.json",
@@ -596,17 +596,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -623,7 +623,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.62
+  "seconds": 1.41
  },
  {
   "file": "pairs/values.json",
@@ -669,7 +669,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.41
+  "seconds": 1.51
  },
  {
   "file": "pairs/values.json",
@@ -715,7 +715,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.5
+  "seconds": 1.44
  },
  {
   "file": "pairs/values.json",
@@ -735,17 +735,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 208,
-     "same": 208,
+     "examples": 213,
+     "same": 213,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 202,
+     "old_returned": 199,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -762,7 +762,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -790,17 +790,17 @@
      "value": "-0.0"
     },
     "counts": {
-     "examples": 235,
-     "same": 225,
+     "examples": 241,
+     "same": 231,
      "strong": 0,
      "subtle": 10,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 170,
+     "old_returned": 176,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -817,7 +817,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.87
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -837,17 +837,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 211,
+     "examples": 216,
      "same": 156,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 55,
+     "minor": 60,
      "excluded": 0,
-     "old_returned": 111,
+     "old_returned": 121,
      "sweep_examples": 11,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -864,7 +864,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -910,7 +910,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.36
  },
  {
   "file": "pairs/values.json",
@@ -930,16 +930,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -956,7 +956,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -976,17 +976,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 217,
-     "same": 217,
+     "examples": 227,
+     "same": 227,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 185,
+     "old_returned": 200,
      "sweep_examples": 17,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -1003,7 +1003,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -1021,27 +1021,27 @@
      "edge-case input (nan or infinite float)"
     ],
     "class": "value",
-    "call": "direction(float('inf'), float('inf'))",
+    "call": "direction(float('inf'), 1.0)",
     "old": {
      "kind": "return",
      "value": "(nan+nanj)"
     },
     "new": {
      "kind": "return",
-     "value": "(0.7071067811865476+0.7071067811865475j)"
+     "value": "(1+0j)"
     },
     "counts": {
-     "examples": 194,
-     "same": 57,
-     "strong": 7,
+     "examples": 169,
+     "same": 25,
+     "strong": 1,
      "subtle": 1,
-     "weak": 12,
-     "minor": 117,
+     "weak": 13,
+     "minor": 129,
      "excluded": 0,
-     "old_returned": 182,
+     "old_returned": 156,
      "sweep_examples": 17,
      "repeat_examples": 4,
-     "edge_examples": 27
+     "edge_examples": 2
     },
     "coverage": {
      "<old>/m.py": {
@@ -1058,7 +1058,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.9
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -1073,29 +1073,30 @@
     "reason": null,
     "tier": "B",
     "caveats": [
-     "the results are equal under ==; only the order of dict items differs"
+     "edge-case input (nan or infinite float)"
     ],
-    "class": "value: only the order of dict items differs (== holds)",
-    "call": "summary([0.0])",
+    "class": "new raises",
+    "call": "summary([float('inf'), float('-inf')])",
     "old": {
      "kind": "return",
-     "value": "{'mean': 0.0, 'lo': 0.0, 'hi': 0.0}"
+     "value": "{'mean': nan, 'lo': -inf, 'hi': inf}"
     },
     "new": {
-     "kind": "return",
-     "value": "{'lo': 0.0, 'hi': 0.0, 'mean': 0.0}"
+     "kind": "raise",
+     "error": "builtins.ValueError",
+     "message": "-inf + inf in fsum"
     },
     "counts": {
-     "examples": 205,
+     "examples": 154,
      "same": 0,
-     "strong": 0,
-     "subtle": 181,
-     "weak": 24,
+     "strong": 1,
+     "subtle": 142,
+     "weak": 11,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 181,
+     "old_returned": 143,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -1112,7 +1113,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.24
+  "seconds": 0.66
  },
  {
   "file": "pairs/values.json",
@@ -1165,7 +1166,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6,
+  "seconds": 0.46,
   "corrected_label": "differ"
  },
  {
@@ -1186,17 +1187,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 210,
-     "same": 208,
+     "examples": 215,
+     "same": 210,
      "strong": 0,
      "subtle": 0,
-     "weak": 2,
+     "weak": 5,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 208,
+     "old_returned": 210,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -1213,7 +1214,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -1222,28 +1223,36 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "dist",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "edge-case input (float beyond 2**53)"
+    ],
+    "class": "value",
+    "call": "dist(1.7976931348623157e+308, 1.0)",
+    "old": {
+     "kind": "return",
+     "value": "inf"
+    },
+    "new": {
+     "kind": "return",
+     "value": "1.7976931348623157e+308"
+    },
     "counts": {
-     "examples": 217,
-     "same": 191,
-     "strong": 0,
+     "examples": 171,
+     "same": 158,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
-     "minor": 26,
+     "minor": 12,
      "excluded": 0,
-     "old_returned": 217,
+     "old_returned": 171,
      "sweep_examples": 17,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -1257,10 +1266,10 @@
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -1280,17 +1289,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 217,
+     "examples": 243,
+     "same": 234,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 11,
+     "minor": 9,
      "excluded": 0,
-     "old_returned": 171,
+     "old_returned": 185,
      "sweep_examples": 28,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 65
     },
     "coverage": {
      "<old>/m.py": {
@@ -1307,7 +1316,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -1358,7 +1367,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4,
+  "seconds": 0.42,
   "corrected_label": "differ"
  },
  {
@@ -1379,17 +1388,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 209,
-     "same": 209,
+     "examples": 214,
+     "same": 212,
      "strong": 0,
      "subtle": 0,
-     "weak": 0,
+     "weak": 2,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 207,
+     "old_returned": 209,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -1406,7 +1415,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -1426,17 +1435,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
-     "same": 206,
+     "examples": 209,
+     "same": 209,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -1453,7 +1462,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -1473,17 +1482,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 208,
-     "same": 208,
+     "examples": 213,
+     "same": 213,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 208,
+     "old_returned": 213,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -1500,7 +1509,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -1509,27 +1518,36 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "mean",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "edge-case input (nan or infinite float)"
+    ],
+    "class": "new raises",
+    "call": "mean([float('inf'), float('-inf')])",
+    "old": {
+     "kind": "return",
+     "value": "nan"
+    },
+    "new": {
+     "kind": "raise",
+     "error": "builtins.ValueError",
+     "message": "-inf + inf in fsum"
+    },
     "counts": {
-     "examples": 200,
-     "same": 177,
-     "strong": 0,
+     "examples": 154,
+     "same": 142,
+     "strong": 1,
      "subtle": 0,
-     "weak": 22,
-     "minor": 1,
+     "weak": 11,
+     "minor": 0,
      "excluded": 0,
-     "old_returned": 178,
+     "old_returned": 143,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -1543,10 +1561,10 @@
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.65
  },
  {
   "file": "pairs/values.json",
@@ -1597,7 +1615,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -1648,7 +1666,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -1699,7 +1717,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -1728,17 +1746,17 @@
      "message": "cannot convert float NaN to integer"
     },
     "counts": {
-     "examples": 166,
-     "same": 138,
-     "strong": 3,
-     "subtle": 25,
+     "examples": 164,
+     "same": 129,
+     "strong": 1,
+     "subtle": 34,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 166,
+     "old_returned": 164,
      "sweep_examples": 13,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 1
     },
     "coverage": {
      "<old>/m.py": {
@@ -1755,7 +1773,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -1806,7 +1824,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.52
  },
  {
   "file": "pairs/values.json",
@@ -1826,17 +1844,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 207,
-     "same": 207,
+     "examples": 210,
+     "same": 210,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 207,
+     "old_returned": 210,
      "sweep_examples": 7,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -1853,7 +1871,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46,
+  "seconds": 0.38,
   "corrected_label": "same"
  },
  {
@@ -1905,7 +1923,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -1956,7 +1974,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.34
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -2007,7 +2025,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -2058,7 +2076,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -2086,17 +2104,17 @@
      "value": "0.0"
     },
     "counts": {
-     "examples": 211,
-     "same": 152,
+     "examples": 216,
+     "same": 153,
      "strong": 0,
-     "subtle": 59,
+     "subtle": 63,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 211,
+     "old_returned": 216,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -2113,7 +2131,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.75
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -2141,17 +2159,17 @@
      "value": "-0.0"
     },
     "counts": {
-     "examples": 358,
-     "same": 357,
+     "examples": 363,
+     "same": 362,
      "strong": 0,
      "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 358,
+     "old_returned": 363,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -2168,7 +2186,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.92
+  "seconds": 0.78
  },
  {
   "file": "pairs/values.json",
@@ -2197,17 +2215,17 @@
      "value": "nan"
     },
     "counts": {
-     "examples": 161,
-     "same": 24,
-     "strong": 3,
-     "subtle": 134,
+     "examples": 159,
+     "same": 29,
+     "strong": 1,
+     "subtle": 129,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
      "old_returned": 158,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 1
     },
     "coverage": {
      "<old>/m.py": {
@@ -2224,7 +2242,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -2275,7 +2293,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -2325,7 +2343,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -2375,7 +2393,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -2426,7 +2444,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.54
  },
  {
   "file": "pairs/values.json",
@@ -2478,7 +2496,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -2530,7 +2548,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -2581,7 +2599,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -2632,7 +2650,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -2682,7 +2700,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -2710,17 +2728,17 @@
      "value": "30"
     },
     "counts": {
-     "examples": 196,
-     "same": 193,
-     "strong": 3,
+     "examples": 162,
+     "same": 161,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 126,
+     "old_returned": 94,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 37
+     "edge_examples": 3
     },
     "coverage": {
      "<old>/m.py": {
@@ -2737,7 +2755,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.76
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -2763,14 +2781,14 @@
      "value": "False"
     },
     "counts": {
-     "examples": 240,
-     "same": 181,
+     "examples": 241,
+     "same": 182,
      "strong": 59,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 240,
+     "old_returned": 241,
      "sweep_examples": 17
     },
     "coverage": {
@@ -2788,7 +2806,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.72
+  "seconds": 0.7
  },
  {
   "file": "pairs/values.json",
@@ -2840,7 +2858,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -2891,7 +2909,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -2919,17 +2937,17 @@
      "value": "2"
     },
     "counts": {
-     "examples": 191,
-     "same": 185,
+     "examples": 197,
+     "same": 189,
      "strong": 6,
-     "subtle": 0,
+     "subtle": 2,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 147,
+     "old_returned": 153,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 27
+     "edge_examples": 33
     },
     "coverage": {
      "<old>/m.py": {
@@ -2946,7 +2964,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.8
+  "seconds": 0.64
  },
  {
   "file": "pairs/values.json",
@@ -2999,7 +3017,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -3050,7 +3068,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -3101,7 +3119,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -3129,17 +3147,17 @@
      "value": "0"
     },
     "counts": {
-     "examples": 210,
+     "examples": 213,
      "same": 0,
      "strong": 0,
-     "subtle": 210,
+     "subtle": 213,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
+     "old_returned": 213,
      "sweep_examples": 7,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -3156,7 +3174,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.77
+  "seconds": 0.73
  },
  {
   "file": "pairs/values.json",
@@ -3207,7 +3225,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -3227,17 +3245,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 223,
-     "same": 135,
+     "examples": 233,
+     "same": 91,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 88,
+     "minor": 142,
      "excluded": 0,
-     "old_returned": 223,
+     "old_returned": 233,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3254,7 +3272,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -3274,17 +3292,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 223,
-     "same": 135,
+     "examples": 233,
+     "same": 91,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 88,
+     "minor": 142,
      "excluded": 0,
-     "old_returned": 223,
+     "old_returned": 233,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3301,7 +3319,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -3318,28 +3336,29 @@
     "caveats": [
      "edge-case input (nan or infinite float)"
     ],
-    "class": "value",
-    "call": "phasor(float('nan'), 0.0)",
+    "class": "new accepts an input the old version rejected with ValueError",
+    "call": "phasor(1.0, float('inf'))",
     "old": {
-     "kind": "return",
-     "value": "(nan+0j)"
+     "kind": "raise",
+     "error": "builtins.ValueError",
+     "message": "math domain error"
     },
     "new": {
      "kind": "return",
      "value": "(nan+nanj)"
     },
     "counts": {
-     "examples": 182,
-     "same": 169,
-     "strong": 7,
+     "examples": 174,
+     "same": 167,
+     "strong": 1,
      "subtle": 6,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 182,
+     "old_returned": 173,
      "sweep_examples": 17,
      "repeat_examples": 4,
-     "edge_examples": 15
+     "edge_examples": 7
     },
     "coverage": {
      "<old>/m.py": {
@@ -3356,7 +3375,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -3384,17 +3403,17 @@
      "value": "{'b': 0.1, 'a': 0.010000000000000002}"
     },
     "counts": {
-     "examples": 226,
+     "examples": 236,
      "same": 0,
      "strong": 0,
-     "subtle": 226,
+     "subtle": 236,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 226,
+     "old_returned": 236,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3411,7 +3430,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.75
+  "seconds": 0.64
  },
  {
   "file": "pairs/values.json",
@@ -3439,17 +3458,17 @@
      "value": "{'b': 10.0, 'a': 1.0}"
     },
     "counts": {
-     "examples": 226,
+     "examples": 236,
      "same": 0,
      "strong": 0,
-     "subtle": 226,
+     "subtle": 236,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 226,
+     "old_returned": 236,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3466,7 +3485,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.77
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -3486,17 +3505,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 223,
-     "same": 158,
+     "examples": 233,
+     "same": 115,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 65,
+     "minor": 118,
      "excluded": 0,
-     "old_returned": 223,
+     "old_returned": 233,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3513,7 +3532,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -3533,17 +3552,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 223,
+     "examples": 233,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 223,
+     "minor": 233,
      "excluded": 0,
-     "old_returned": 223,
+     "old_returned": 233,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3560,7 +3579,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -3581,13 +3600,13 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 8,
+     "same": 6,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 192,
+     "minor": 194,
      "excluded": 0,
-     "old_returned": 192,
+     "old_returned": 194,
      "repeat_examples": 8,
      "edge_examples": 50
     },
@@ -3606,7 +3625,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.56
  },
  {
   "file": "pairs/values.json",
@@ -3627,13 +3646,13 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 137,
+     "same": 139,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 63,
+     "minor": 61,
      "excluded": 0,
-     "old_returned": 192,
+     "old_returned": 194,
      "repeat_examples": 8,
      "edge_examples": 50
     },
@@ -3652,7 +3671,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -3672,17 +3691,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 221,
-     "same": 221,
+     "examples": 231,
+     "same": 231,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 221,
+     "old_returned": 231,
      "sweep_examples": 21,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3699,7 +3718,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -3754,7 +3773,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.71
+  "seconds": 0.58
  },
  {
   "file": "pairs/values.json",
@@ -3774,17 +3793,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 223,
-     "same": 206,
+     "examples": 233,
+     "same": 214,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 17,
+     "minor": 19,
      "excluded": 0,
-     "old_returned": 183,
+     "old_returned": 188,
      "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3801,7 +3820,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -3821,17 +3840,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 219,
-     "same": 219,
+     "examples": 229,
+     "same": 229,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 219,
+     "old_returned": 229,
      "sweep_examples": 19,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -3848,7 +3867,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -3876,17 +3895,17 @@
      "value": "nan"
     },
     "counts": {
-     "examples": 161,
-     "same": 140,
-     "strong": 3,
-     "subtle": 18,
+     "examples": 159,
+     "same": 141,
+     "strong": 1,
+     "subtle": 17,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 161,
+     "old_returned": 159,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 1
     },
     "coverage": {
      "<old>/m.py": {
@@ -3903,7 +3922,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -3931,16 +3950,16 @@
      "value": "inf"
     },
     "counts": {
-     "examples": 183,
-     "same": 126,
-     "strong": 11,
-     "subtle": 9,
-     "weak": 10,
-     "minor": 27,
+     "examples": 152,
+     "same": 107,
+     "strong": 1,
+     "subtle": 15,
+     "weak": 5,
+     "minor": 24,
      "excluded": 0,
-     "old_returned": 173,
+     "old_returned": 147,
      "repeat_examples": 4,
-     "edge_examples": 33
+     "edge_examples": 2
     },
     "coverage": {
      "<old>/m.py": {
@@ -3957,7 +3976,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.72
+  "seconds": 0.66
  },
  {
   "file": "pairs/values.json",
@@ -3972,29 +3991,30 @@
     "reason": null,
     "tier": "B",
     "caveats": [
-     "the results are equal under ==; only the type differs (int -> float)"
+     "edge-case input (nan or infinite float)"
     ],
-    "class": "value: only the type differs (int -> float) (== holds)",
-    "call": "total([])",
+    "class": "new raises",
+    "call": "total([float('inf'), float('-inf')])",
     "old": {
      "kind": "return",
-     "value": "0"
+     "value": "nan"
     },
     "new": {
-     "kind": "return",
-     "value": "0.0"
+     "kind": "raise",
+     "error": "builtins.ValueError",
+     "message": "-inf + inf in fsum"
     },
     "counts": {
-     "examples": 203,
-     "same": 171,
-     "strong": 0,
-     "subtle": 31,
+     "examples": 154,
+     "same": 139,
+     "strong": 1,
+     "subtle": 14,
      "weak": 0,
-     "minor": 1,
+     "minor": 0,
      "excluded": 0,
-     "old_returned": 203,
+     "old_returned": 154,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -4011,7 +4031,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.77
+  "seconds": 0.64
  },
  {
   "file": "pairs/values.json",
@@ -4020,27 +4040,36 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "total",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "edge-case input (nan or infinite float)"
+    ],
+    "class": "new raises",
+    "call": "total([float('inf'), float('-inf')])",
+    "old": {
+     "kind": "return",
+     "value": "nan"
+    },
+    "new": {
+     "kind": "raise",
+     "error": "builtins.ValueError",
+     "message": "-inf + inf in fsum"
+    },
     "counts": {
-     "examples": 200,
-     "same": 198,
-     "strong": 0,
+     "examples": 154,
+     "same": 146,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
-     "minor": 2,
+     "minor": 7,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 154,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -4054,10 +4083,10 @@
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -4085,16 +4114,16 @@
      "value": "0"
     },
     "counts": {
-     "examples": 203,
-     "same": 128,
+     "examples": 215,
+     "same": 142,
      "strong": 0,
-     "subtle": 67,
+     "subtle": 68,
      "weak": 0,
-     "minor": 8,
+     "minor": 5,
      "excluded": 0,
-     "old_returned": 203,
+     "old_returned": 215,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 62
     },
     "coverage": {
      "<old>/m.py": {
@@ -4111,7 +4140,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.93
+  "seconds": 0.9
  },
  {
   "file": "pairs/values.json",
@@ -4163,7 +4192,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.34
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -4214,7 +4243,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -4265,7 +4294,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -4316,7 +4345,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.52
  },
  {
   "file": "pairs/values.json",
@@ -4344,17 +4373,17 @@
      "value": "1.0"
     },
     "counts": {
-     "examples": 162,
-     "same": 17,
-     "strong": 3,
-     "subtle": 142,
+     "examples": 160,
+     "same": 18,
+     "strong": 1,
+     "subtle": 141,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 162,
+     "old_returned": 160,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 1
     },
     "coverage": {
      "<old>/m.py": {
@@ -4371,7 +4400,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -4391,17 +4420,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -4418,7 +4447,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.48
+  "seconds": 1.4
  },
  {
   "file": "pairs/values.json",
@@ -4438,17 +4467,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 210,
-     "same": 210,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
+     "old_returned": 215,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -4465,7 +4494,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -4485,17 +4514,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 208,
-     "same": 208,
+     "examples": 213,
+     "same": 213,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 202,
+     "old_returned": 199,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -4512,7 +4541,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -4532,16 +4561,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 206,
+     "same": 206,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 206,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -4558,7 +4587,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -4578,16 +4607,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 175,
+     "examples": 206,
+     "same": 184,
      "strong": 0,
      "subtle": 0,
-     "weak": 25,
+     "weak": 22,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 175,
+     "old_returned": 184,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -4604,7 +4633,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -4659,7 +4688,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -4687,17 +4716,17 @@
      "value": "0"
     },
     "counts": {
-     "examples": 241,
-     "same": 222,
+     "examples": 246,
+     "same": 227,
      "strong": 0,
      "subtle": 19,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 241,
+     "old_returned": 246,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -4714,7 +4743,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -4742,17 +4771,17 @@
      "value": "0"
     },
     "counts": {
-     "examples": 292,
-     "same": 287,
+     "examples": 297,
+     "same": 292,
      "strong": 0,
      "subtle": 5,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 292,
+     "old_returned": 297,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -4769,7 +4798,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.69
  },
  {
   "file": "pairs/values.json",
@@ -4820,7 +4849,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -4835,29 +4864,29 @@
     "reason": null,
     "tier": "B",
     "caveats": [
-     "the results are equal under ==; only the type differs (float -> int)"
+     "edge-case input (float beyond 2**53)"
     ],
-    "class": "value: only the type differs (float -> int) (== holds)",
-    "call": "mean([0])",
+    "class": "value",
+    "call": "mean([1.7976931348623157e+308, 1.7976931348623157e+308])",
     "old": {
      "kind": "return",
-     "value": "0.0"
+     "value": "inf"
     },
     "new": {
      "kind": "return",
-     "value": "0"
+     "value": "1.7976931348623157e+308"
     },
     "counts": {
-     "examples": 230,
-     "same": 176,
-     "strong": 0,
-     "subtle": 10,
-     "weak": 25,
-     "minor": 19,
+     "examples": 155,
+     "same": 127,
+     "strong": 1,
+     "subtle": 3,
+     "weak": 11,
+     "minor": 13,
      "excluded": 0,
-     "old_returned": 205,
+     "old_returned": 144,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 5
     },
     "coverage": {
      "<old>/m.py": {
@@ -4874,7 +4903,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.78
+  "seconds": 0.66
  },
  {
   "file": "pairs/values.json",
@@ -4902,17 +4931,17 @@
      "value": "0"
     },
     "counts": {
-     "examples": 260,
+     "examples": 265,
      "same": 229,
      "strong": 0,
-     "subtle": 31,
+     "subtle": 36,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 260,
+     "old_returned": 265,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -4929,7 +4958,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.65
  },
  {
   "file": "pairs/values.json",
@@ -4957,17 +4986,17 @@
      "value": "(1+0j)"
     },
     "counts": {
-     "examples": 231,
-     "same": 208,
+     "examples": 237,
+     "same": 210,
      "strong": 0,
-     "subtle": 23,
+     "subtle": 27,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 212,
+     "old_returned": 217,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -4984,7 +5013,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -5012,17 +5041,17 @@
      "value": "(1.0, 0.0)"
     },
     "counts": {
-     "examples": 231,
-     "same": 208,
+     "examples": 237,
+     "same": 210,
      "strong": 0,
-     "subtle": 23,
+     "subtle": 27,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 212,
+     "old_returned": 217,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -5039,7 +5068,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.69
  },
  {
   "file": "pairs/values.json",
@@ -5067,17 +5096,17 @@
      "value": "100"
     },
     "counts": {
-     "examples": 164,
+     "examples": 162,
      "same": 154,
-     "strong": 3,
+     "strong": 1,
      "subtle": 7,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 164,
+     "old_returned": 162,
      "sweep_examples": 11,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 1
     },
     "coverage": {
      "<old>/m.py": {
@@ -5122,17 +5151,17 @@
      "value": "nan"
     },
     "counts": {
-     "examples": 161,
-     "same": 140,
-     "strong": 3,
-     "subtle": 18,
+     "examples": 159,
+     "same": 141,
+     "strong": 1,
+     "subtle": 17,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 161,
+     "old_returned": 159,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 1
     },
     "coverage": {
      "<old>/m.py": {
@@ -5149,7 +5178,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -5178,17 +5207,17 @@
      "message": "(34, 'Numerical result out of range')"
     },
     "counts": {
-     "examples": 180,
-     "same": 176,
-     "strong": 4,
+     "examples": 164,
+     "same": 163,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 180,
+     "old_returned": 164,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 20
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -5205,7 +5234,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.56
  },
  {
   "file": "pairs/values.json",
@@ -5225,17 +5254,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 217,
-     "same": 163,
+     "examples": 227,
+     "same": 179,
      "strong": 0,
      "subtle": 0,
-     "weak": 5,
-     "minor": 49,
+     "weak": 13,
+     "minor": 35,
      "excluded": 0,
-     "old_returned": 129,
+     "old_returned": 177,
      "sweep_examples": 17,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -5252,7 +5281,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -5303,7 +5332,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58,
+  "seconds": 0.56,
   "corrected_label": "differ"
  },
  {
@@ -5324,17 +5353,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 221,
+     "examples": 243,
+     "same": 239,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 7,
+     "minor": 4,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 243,
      "sweep_examples": 28,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 65
     },
     "coverage": {
      "<old>/m.py": {
@@ -5351,7 +5380,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -5401,7 +5430,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.55
  },
  {
   "file": "pairs/values.json",
@@ -5451,7 +5480,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -5501,7 +5530,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -5521,16 +5550,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 22,
+     "examples": 206,
+     "same": 21,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 178,
+     "minor": 185,
      "excluded": 0,
-     "old_returned": 178,
+     "old_returned": 185,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -5547,7 +5576,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -5567,17 +5596,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 209,
+     "examples": 212,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 209,
+     "minor": 212,
      "excluded": 0,
-     "old_returned": 209,
+     "old_returned": 212,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -5594,7 +5623,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -5645,7 +5674,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.34
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -5665,17 +5694,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -5692,7 +5721,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.38
+  "seconds": 1.4
  },
  {
   "file": "pairs/values.json",
@@ -5746,7 +5775,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.58
  },
  {
   "file": "pairs/values.json",
@@ -5799,7 +5828,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.33,
+  "seconds": 0.41,
   "corrected_label": "differ"
  },
  {
@@ -5828,17 +5857,17 @@
      "value": "b'False'"
     },
     "counts": {
-     "examples": 178,
-     "same": 174,
+     "examples": 181,
+     "same": 177,
      "strong": 4,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 178,
+     "old_returned": 181,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 22
+     "edge_examples": 25
     },
     "coverage": {
      "<old>/m.py": {
@@ -5855,7 +5884,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -5883,17 +5912,17 @@
      "value": "'0'"
     },
     "counts": {
-     "examples": 178,
-     "same": 174,
+     "examples": 181,
+     "same": 177,
      "strong": 4,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 178,
+     "old_returned": 181,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 22
+     "edge_examples": 25
     },
     "coverage": {
      "<old>/m.py": {
@@ -5910,7 +5939,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -5930,17 +5959,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 210,
-     "same": 210,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
+     "old_returned": 215,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -5957,7 +5986,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -6008,7 +6037,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.34
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -6061,7 +6090,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.34
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -6090,16 +6119,16 @@
      "message": "-inf + inf in fsum"
     },
     "counts": {
-     "examples": 225,
+     "examples": 233,
      "same": 0,
      "strong": 8,
-     "subtle": 217,
+     "subtle": 225,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 225,
+     "old_returned": 233,
      "repeat_examples": 8,
-     "edge_examples": 75
+     "edge_examples": 83
     },
     "coverage": {
      "<old>/m.py": {
@@ -6116,7 +6145,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.87
+  "seconds": 0.89
  },
  {
   "file": "pairs/values.json",
@@ -6145,16 +6174,16 @@
      "message": "-inf + inf in fsum"
     },
     "counts": {
-     "examples": 225,
-     "same": 217,
+     "examples": 233,
+     "same": 225,
      "strong": 8,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 225,
+     "old_returned": 233,
      "repeat_examples": 8,
-     "edge_examples": 75
+     "edge_examples": 83
     },
     "coverage": {
      "<old>/m.py": {
@@ -6171,7 +6200,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.8
+  "seconds": 0.75
  },
  {
   "file": "pairs/values.json",
@@ -6191,17 +6220,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 212,
-     "same": 212,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 212,
+     "old_returned": 217,
      "sweep_examples": 12,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -6218,7 +6247,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -6268,7 +6297,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -6288,17 +6317,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 211,
-     "same": 211,
+     "examples": 216,
+     "same": 216,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 211,
+     "old_returned": 216,
      "sweep_examples": 11,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -6315,7 +6344,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -6330,10 +6359,9 @@
     "reason": null,
     "tier": "B",
     "caveats": [
-     "the results are equal under ==; only the type differs",
      "edge-case input (float beyond 2**53)"
     ],
-    "class": "value: only the type differs (== holds)",
+    "class": "value",
     "call": "to_rad(1.7976931348623157e+308)",
     "old": {
      "kind": "return",
@@ -6344,17 +6372,17 @@
      "value": "3.1375664143845866e+306"
     },
     "counts": {
-     "examples": 361,
-     "same": 293,
-     "strong": 0,
-     "subtle": 2,
+     "examples": 165,
+     "same": 134,
+     "strong": 1,
+     "subtle": 0,
      "weak": 0,
-     "minor": 66,
+     "minor": 30,
      "excluded": 0,
-     "old_returned": 361,
+     "old_returned": 165,
      "sweep_examples": 11,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -6371,7 +6399,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.77
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -6399,17 +6427,17 @@
      "value": "(0.37127941669980136-0.9285211870146288j)"
     },
     "counts": {
-     "examples": 181,
-     "same": 145,
-     "strong": 4,
+     "examples": 165,
+     "same": 134,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
-     "minor": 32,
+     "minor": 30,
      "excluded": 0,
-     "old_returned": 181,
+     "old_returned": 165,
      "sweep_examples": 11,
      "repeat_examples": 4,
-     "edge_examples": 20
+     "edge_examples": 4
     },
     "coverage": {
      "<old>/m.py": {
@@ -6426,7 +6454,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -6446,16 +6474,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 182,
+     "examples": 211,
+     "same": 193,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 18,
      "excluded": 0,
-     "old_returned": 162,
+     "old_returned": 175,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 61
     },
     "coverage": {
      "<old>/m.py": {
@@ -6472,7 +6500,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.54
  },
  {
   "file": "pairs/values.json",
@@ -6492,16 +6520,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
+     "examples": 206,
      "same": 199,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 1,
+     "minor": 7,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 206,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -6518,7 +6546,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -6538,17 +6566,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 221,
-     "same": 221,
+     "examples": 227,
+     "same": 227,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 212,
      "sweep_examples": 21,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -6565,7 +6593,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -6580,29 +6608,29 @@
     "reason": null,
     "tier": "B",
     "caveats": [
-     "the results are equal under ==; only the type differs (float -> int)"
+     "edge-case input (float beyond 2**53)"
     ],
-    "class": "value: only the type differs (float -> int) (== holds)",
-    "call": "mean([0])",
+    "class": "value",
+    "call": "mean([1.7976931348623157e+308, 1.7976931348623157e+308])",
     "old": {
      "kind": "return",
-     "value": "0.0"
+     "value": "inf"
     },
     "new": {
      "kind": "return",
-     "value": "0"
+     "value": "1.7976931348623157e+308"
     },
     "counts": {
-     "examples": 230,
-     "same": 176,
-     "strong": 0,
-     "subtle": 10,
-     "weak": 25,
-     "minor": 19,
+     "examples": 155,
+     "same": 127,
+     "strong": 1,
+     "subtle": 3,
+     "weak": 11,
+     "minor": 13,
      "excluded": 0,
-     "old_returned": 205,
+     "old_returned": 144,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 5
     },
     "coverage": {
      "<old>/m.py": {
@@ -6619,7 +6647,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.77
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -6645,14 +6673,14 @@
      "value": "0.8887939453125"
     },
     "counts": {
-     "examples": 63,
-     "same": 46,
-     "strong": 13,
+     "examples": 60,
+     "same": 41,
+     "strong": 12,
      "subtle": 0,
      "weak": 0,
-     "minor": 4,
+     "minor": 7,
      "excluded": 0,
-     "old_returned": 58
+     "old_returned": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -6669,7 +6697,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.64
  },
  {
   "file": "pairs/values.json",
@@ -6695,17 +6723,17 @@
      "value": "67108864"
     },
     "counts": {
-     "examples": 284,
-     "same": 241,
+     "examples": 287,
+     "same": 244,
      "strong": 43,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
+     "old_returned": 221,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 128
+     "edge_examples": 131
     },
     "coverage": {
      "<old>/m.py": {
@@ -6722,7 +6750,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.7
  },
  {
   "file": "pairs/values.json",
@@ -6750,17 +6778,17 @@
      "value": "0.0"
     },
     "counts": {
-     "examples": 358,
-     "same": 357,
+     "examples": 363,
+     "same": 362,
      "strong": 0,
      "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 242,
+     "old_returned": 216,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -6777,7 +6805,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.79
+  "seconds": 0.76
  },
  {
   "file": "pairs/values.json",
@@ -6797,17 +6825,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -6824,7 +6852,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.39
+  "seconds": 1.46
  },
  {
   "file": "pairs/values.json",
@@ -6875,7 +6903,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.33
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -6903,17 +6931,17 @@
      "value": "0j"
     },
     "counts": {
-     "examples": 358,
-     "same": 357,
+     "examples": 363,
+     "same": 362,
      "strong": 0,
      "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 358,
+     "old_returned": 363,
      "sweep_examples": 8,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -6930,7 +6958,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.75
+  "seconds": 0.83
  },
  {
   "file": "pairs/values.json",
@@ -6939,36 +6967,28 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "counterexample",
+    "status": "no_difference",
     "change": "modified",
     "qualname": "conj",
     "reason": null,
-    "tier": "B",
-    "caveats": [
-     "the results are equal under ==; only the sign of a zero differs (-0.0 -> 0.0)"
-    ],
-    "class": "value: only the sign of a zero differs (-0.0 -> 0.0) (== holds)",
-    "call": "conj(0.0, 0)",
-    "old": {
-     "kind": "return",
-     "value": "0j"
-    },
-    "new": {
-     "kind": "return",
-     "value": "0j"
-    },
+    "tier": null,
+    "caveats": null,
+    "class": null,
+    "call": null,
+    "old": null,
+    "new": null,
     "counts": {
-     "examples": 383,
-     "same": 376,
+     "examples": 227,
+     "same": 227,
      "strong": 0,
-     "subtle": 7,
+     "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 383,
+     "old_returned": 227,
      "sweep_examples": 17,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 60
     },
     "coverage": {
      "<old>/m.py": {
@@ -6982,10 +7002,10 @@
       "unreached": []
      }
     },
-    "reproduced": true
+    "reproduced": null
    }
   ],
-  "seconds": 0.81
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -7037,7 +7057,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35,
+  "seconds": 0.44,
   "corrected_label": "differ"
  },
  {
@@ -7089,7 +7109,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.33
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -7109,17 +7129,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 214,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 214,
+     "old_returned": 217,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -7136,7 +7156,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -7182,7 +7202,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.44
  },
  {
   "file": "pairs/collections.json",
@@ -7202,16 +7222,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -7228,7 +7248,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.52
+  "seconds": 1.49
  },
  {
   "file": "pairs/collections.json",
@@ -7248,16 +7268,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -7274,7 +7294,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.45
+  "seconds": 1.51
  },
  {
   "file": "pairs/collections.json",
@@ -7326,7 +7346,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44,
+  "seconds": 0.55,
   "corrected_label": "differ"
  },
  {
@@ -7379,7 +7399,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.69
  },
  {
   "file": "pairs/collections.json",
@@ -7395,24 +7415,24 @@
     "tier": null,
     "caveats": null,
     "class": "value: same items, different order",
-    "call": "merge_tags([''], ['7', 'ZC,'])",
+    "call": "merge_tags(['', '3', '0'], ['', '0'])",
     "old": {
      "kind": "return",
-     "value": "['', 'ZC,', '7']"
+     "value": "['', '3', '0']"
     },
     "new": {
      "kind": "return",
-     "value": "['', '7', 'ZC,']"
+     "value": "['', '0', '3']"
     },
     "counts": {
-     "examples": 241,
-     "same": 217,
-     "strong": 24,
+     "examples": 91,
+     "same": 66,
+     "strong": 25,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 241
+     "old_returned": 91
     },
     "coverage": {
      "<old>/m.py": {
@@ -7429,7 +7449,7 @@
     "reproduced": false
    }
   ],
-  "seconds": 0.87
+  "seconds": 0.72
  },
  {
   "file": "pairs/collections.json",
@@ -7458,9 +7478,9 @@
     },
     "counts": {
      "examples": 252,
-     "same": 100,
+     "same": 102,
      "strong": 0,
-     "subtle": 152,
+     "subtle": 150,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -7483,7 +7503,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.01
+  "seconds": 2.12
  },
  {
   "file": "pairs/collections.json",
@@ -7512,9 +7532,9 @@
     },
     "counts": {
      "examples": 252,
-     "same": 100,
+     "same": 102,
      "strong": 0,
-     "subtle": 152,
+     "subtle": 150,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -7537,7 +7557,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.01
+  "seconds": 2.12
  },
  {
   "file": "pairs/collections.json",
@@ -7557,16 +7577,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -7603,16 +7623,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 10,
+     "examples": 203,
+     "same": 9,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 190,
+     "minor": 194,
      "excluded": 0,
-     "old_returned": 190,
+     "old_returned": 194,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -7629,7 +7649,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.44
  },
  {
   "file": "pairs/collections.json",
@@ -7649,16 +7669,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 206,
+     "same": 206,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 206,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -7675,7 +7695,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.43
  },
  {
   "file": "pairs/collections.json",
@@ -7721,7 +7741,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -7741,16 +7761,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -7767,7 +7787,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.58
+  "seconds": 1.38
  },
  {
   "file": "pairs/collections.json",
@@ -7817,7 +7837,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.61
  },
  {
   "file": "pairs/collections.json",
@@ -7869,7 +7889,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.54
  },
  {
   "file": "pairs/collections.json",
@@ -7919,7 +7939,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.53
  },
  {
   "file": "pairs/collections.json",
@@ -7972,7 +7992,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.43
  },
  {
   "file": "pairs/collections.json",
@@ -8024,7 +8044,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.64
  },
  {
   "file": "pairs/collections.json",
@@ -8077,7 +8097,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.46
  },
  {
   "file": "pairs/collections.json",
@@ -8126,7 +8146,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.53
  },
  {
   "file": "pairs/collections.json",
@@ -8176,7 +8196,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.57
  },
  {
   "file": "pairs/collections.json",
@@ -8205,9 +8225,9 @@
     },
     "counts": {
      "examples": 232,
-     "same": 81,
+     "same": 89,
      "strong": 0,
-     "subtle": 151,
+     "subtle": 143,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -8230,7 +8250,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.83
+  "seconds": 1.89
  },
  {
   "file": "pairs/collections.json",
@@ -8282,7 +8302,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -8332,7 +8352,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.59
  },
  {
   "file": "pairs/collections.json",
@@ -8384,7 +8404,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.49
  },
  {
   "file": "pairs/collections.json",
@@ -8413,9 +8433,9 @@
     },
     "counts": {
      "examples": 255,
-     "same": 188,
+     "same": 192,
      "strong": 0,
-     "subtle": 67,
+     "subtle": 63,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -8438,7 +8458,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.06
+  "seconds": 2.09
  },
  {
   "file": "pairs/collections.json",
@@ -8490,7 +8510,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.57
  },
  {
   "file": "pairs/collections.json",
@@ -8508,24 +8528,24 @@
      "the old version's order may come from iterating a set, which Python leaves unspecified"
     ],
     "class": "value: same items, different order",
-    "call": "by_length(['', '1', '000', '0', '00'])",
+    "call": "by_length(['0001', '0000'])",
     "old": {
      "kind": "return",
-     "value": "['', '0', '1', '00', '000']"
+     "value": "['0000', '0001']"
     },
     "new": {
      "kind": "return",
-     "value": "['', '1', '0', '00', '000']"
+     "value": "['0001', '0000']"
     },
     "counts": {
-     "examples": 139,
-     "same": 111,
-     "strong": 28,
+     "examples": 94,
+     "same": 77,
+     "strong": 17,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 139
+     "old_returned": 94
     },
     "coverage": {
      "<old>/m.py": {
@@ -8542,7 +8562,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.78
+  "seconds": 0.68
  },
  {
   "file": "pairs/collections.json",
@@ -8554,30 +8574,30 @@
     "status": "unknown",
     "change": "modified",
     "qualname": "names",
-    "reason": "a difference was found but did not repeat on fresh copies, alone or after one earlier call (it may depend on chance or on a longer history)",
+    "reason": "counterexample did not reproduce in a fresh process",
     "tier": null,
     "caveats": null,
-    "class": "value: same items, different order",
-    "call": "names([Item('+116 '), Item('+116\\n'), Item('\u00d3'), Item('')])",
+    "class": "after an earlier call: value: same items, different order",
+    "call": "names([Item('\\x00'), Item('5')]); names([Item('\\x00'), Item('5')])  # the second call differs",
     "old": {
      "kind": "return",
-     "value": "['+116\\n', '', '+116 ', '\u00d3']"
+     "value": "['5', '\\x00']"
     },
     "new": {
      "kind": "return",
-     "value": "['+116 ', '+116\\n', '\u00d3', '']"
+     "value": "['\\x00', '5']"
     },
     "counts": {
-     "examples": 27,
-     "same": 16,
-     "strong": 2,
+     "examples": 155,
+     "same": 82,
+     "strong": 23,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 9,
-     "old_returned": 27,
+     "excluded": 50,
+     "old_returned": 155,
      "repeat_examples": 4,
-     "edge_examples": 9
+     "edge_examples": 118
     },
     "coverage": {
      "<old>/m.py": {
@@ -8591,10 +8611,10 @@
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": false
    }
   ],
-  "seconds": 1.35
+  "seconds": 1.79
  },
  {
   "file": "pairs/collections.json",
@@ -8622,16 +8642,16 @@
      "value": "Counter()"
     },
     "counts": {
-     "examples": 203,
+     "examples": 205,
      "same": 0,
      "strong": 0,
-     "subtle": 203,
+     "subtle": 205,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 203,
+     "old_returned": 205,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -8648,7 +8668,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.72
+  "seconds": 1.77
  },
  {
   "file": "pairs/collections.json",
@@ -8676,14 +8696,14 @@
      "state": "self.data = \"OrderedDict({'': 0, '0': 0})\""
     },
     "counts": {
-     "examples": 366,
-     "same": 130,
-     "strong": 236,
+     "examples": 203,
+     "same": 178,
+     "strong": 25,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 366
+     "old_returned": 203
     },
     "coverage": {
      "<old>/m.py": {
@@ -8700,7 +8720,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.44
+  "seconds": 0.95
  },
  {
   "file": "pairs/collections.json",
@@ -8730,16 +8750,16 @@
      "state": "argument 1 = '[] (the same object as result.songs)'"
     },
     "counts": {
-     "examples": 203,
+     "examples": 205,
      "same": 0,
      "strong": 0,
-     "subtle": 203,
+     "subtle": 205,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 203,
+     "old_returned": 205,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -8756,7 +8776,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.6
+  "seconds": 1.69
  },
  {
   "file": "pairs/collections.json",
@@ -8785,8 +8805,8 @@
     },
     "counts": {
      "examples": 66,
-     "same": 50,
-     "strong": 16,
+     "same": 51,
+     "strong": 15,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
@@ -8808,7 +8828,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.54
  },
  {
   "file": "pairs/collections.json",
@@ -8862,7 +8882,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -8916,7 +8936,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.58
  },
  {
   "file": "pairs/collections.json",
@@ -8968,7 +8988,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.83
+  "seconds": 0.89
  },
  {
   "file": "pairs/collections.json",
@@ -9018,7 +9038,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.75
  },
  {
   "file": "pairs/collections.json",
@@ -9069,7 +9089,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.51
  },
  {
   "file": "pairs/collections.json",
@@ -9122,7 +9142,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.51
  },
  {
   "file": "pairs/collections.json",
@@ -9173,7 +9193,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -9199,14 +9219,14 @@
      "value": "[1, 0]"
     },
     "counts": {
-     "examples": 106,
-     "same": 80,
-     "strong": 26,
+     "examples": 63,
+     "same": 44,
+     "strong": 19,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 106
+     "old_returned": 63
     },
     "coverage": {
      "<old>/m.py": {
@@ -9223,7 +9243,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -9273,7 +9293,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.45
  },
  {
   "file": "pairs/collections.json",
@@ -9301,16 +9321,16 @@
      "value": "(0, 0)"
     },
     "counts": {
-     "examples": 204,
-     "same": 11,
+     "examples": 207,
+     "same": 10,
      "strong": 0,
-     "subtle": 193,
+     "subtle": 197,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 193,
+     "old_returned": 197,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -9327,7 +9347,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.7
  },
  {
   "file": "pairs/collections.json",
@@ -9379,7 +9399,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.56
  },
  {
   "file": "pairs/collections.json",
@@ -9409,8 +9429,8 @@
     "counts": {
      "examples": 31,
      "same": 0,
-     "strong": 8,
-     "subtle": 23,
+     "strong": 9,
+     "subtle": 22,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -9431,7 +9451,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.49
  },
  {
   "file": "pairs/collections.json",
@@ -9483,7 +9503,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -9499,7 +9519,7 @@
     "tier": "A",
     "caveats": [],
     "class": "new raises",
-    "call": "has_small_ratio([1, 1, 1, 1, 1, 1, 1, -1, 0])",
+    "call": "has_small_ratio([1, -1, 0, 0, 0, 0, 0, 0, 0])",
     "old": {
      "kind": "return",
      "value": "True"
@@ -9510,14 +9530,14 @@
      "message": "division by zero"
     },
     "counts": {
-     "examples": 127,
-     "same": 103,
-     "strong": 24,
+     "examples": 59,
+     "same": 44,
+     "strong": 15,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 35
+     "old_returned": 23
     },
     "coverage": {
      "<old>/m.py": {
@@ -9534,7 +9554,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -9585,7 +9605,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.56
  },
  {
   "file": "pairs/collections.json",
@@ -9601,24 +9621,24 @@
     "tier": "A",
     "caveats": [],
     "class": "value",
-    "call": "by_first_letter(['0', '', '0'])",
+    "call": "by_first_letter(['', '0', ''])",
     "old": {
      "kind": "return",
-     "value": "{'0': ['0', '0'], '': ['']}"
+     "value": "{'': ['', ''], '0': ['0']}"
     },
     "new": {
      "kind": "return",
-     "value": "{'0': ['0'], '': ['']}"
+     "value": "{'': [''], '0': ['0']}"
     },
     "counts": {
-     "examples": 177,
-     "same": 158,
-     "strong": 19,
+     "examples": 45,
+     "same": 35,
+     "strong": 10,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 177
+     "old_returned": 45
     },
     "coverage": {
      "<old>/m.py": {
@@ -9635,7 +9655,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.81
+  "seconds": 0.61
  },
  {
   "file": "pairs/collections.json",
@@ -9689,7 +9709,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.79
+  "seconds": 1.85
  },
  {
   "file": "pairs/collections.json",
@@ -9743,7 +9763,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.75
+  "seconds": 1.8
  },
  {
   "file": "pairs/collections.json",
@@ -9763,16 +9783,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -9789,7 +9809,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -9810,13 +9830,13 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 188,
+     "same": 189,
      "strong": 0,
      "subtle": 0,
-     "weak": 12,
+     "weak": 11,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 188,
+     "old_returned": 189,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -9835,7 +9855,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.59
+  "seconds": 1.63
  },
  {
   "file": "pairs/collections.json",
@@ -9881,7 +9901,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.65
+  "seconds": 1.86
  },
  {
   "file": "pairs/collections.json",
@@ -9927,7 +9947,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.66
+  "seconds": 1.6
  },
  {
   "file": "pairs/collections.json",
@@ -9947,16 +9967,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -9993,16 +10013,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -10019,7 +10039,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.42
+  "seconds": 1.47
  },
  {
   "file": "pairs/collections.json",
@@ -10039,16 +10059,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -10065,7 +10085,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -10085,16 +10105,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -10111,7 +10131,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.42
  },
  {
   "file": "pairs/collections.json",
@@ -10157,7 +10177,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.47
+  "seconds": 1.53
  },
  {
   "file": "pairs/collections.json",
@@ -10185,16 +10205,16 @@
      "value": "[9223372036854775808, -9223372036854775809, 9223372036854775808]"
     },
     "counts": {
-     "examples": 193,
+     "examples": 192,
      "same": 179,
-     "strong": 14,
+     "strong": 13,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 193,
+     "old_returned": 192,
      "repeat_examples": 4,
-     "edge_examples": 43
+     "edge_examples": 42
     },
     "coverage": {
      "<old>/m.py": {
@@ -10211,7 +10231,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.68
  },
  {
   "file": "pairs/collections.json",
@@ -10313,7 +10333,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.45
  },
  {
   "file": "pairs/collections.json",
@@ -10363,7 +10383,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -10413,7 +10433,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.54
  },
  {
   "file": "pairs/collections.json",
@@ -10463,7 +10483,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.78
+  "seconds": 0.75
  },
  {
   "file": "pairs/collections.json",
@@ -10489,14 +10509,14 @@
      "value": "{'': 1}"
     },
     "counts": {
-     "examples": 44,
-     "same": 29,
-     "strong": 15,
+     "examples": 26,
+     "same": 19,
+     "strong": 7,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 44
+     "old_returned": 26
     },
     "coverage": {
      "<old>/m.py": {
@@ -10513,7 +10533,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.58
  },
  {
   "file": "pairs/collections.json",
@@ -10569,7 +10589,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.09
+  "seconds": 2.25
  },
  {
   "file": "pairs/collections.json",
@@ -10622,7 +10642,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -10672,7 +10692,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.47
  },
  {
   "file": "pairs/collections.json",
@@ -10724,7 +10744,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -10775,7 +10795,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -10801,14 +10821,14 @@
      "value": "[('', 0)]"
     },
     "counts": {
-     "examples": 83,
-     "same": 56,
-     "strong": 27,
+     "examples": 58,
+     "same": 47,
+     "strong": 11,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 83
+     "old_returned": 58
     },
     "coverage": {
      "<old>/m.py": {
@@ -10825,7 +10845,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.79
+  "seconds": 0.68
  },
  {
   "file": "pairs/collections.json",
@@ -10875,7 +10895,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.58
  },
  {
   "file": "pairs/collections.json",
@@ -10890,30 +10910,29 @@
     "reason": null,
     "tier": "B",
     "caveats": [
-     "the results are equal under ==; only the type differs (bool -> float -0.0)",
-     "edge-case input (a bool where an int is expected, float beyond 2**53, integer beyond 64 bits, nan or infinite float)"
+     "the results are equal under ==; only the type differs (int -> float)"
     ],
-    "class": "value: only the type differs (bool -> float -0.0) (== holds)",
-    "call": "all_values([-9223372036854775809, 634, 103, 9223372036854775808, False, 2556560], [-3.0, -3.0, float('inf'), 1.7976931348623157e+308, -0.0, 2.0])",
+    "class": "value: only the type differs (int -> float) (== holds)",
+    "call": "all_values([0], [0.0])",
     "old": {
      "kind": "return",
-     "value": "{False, -3.0, 1.7976931348623157e+308, 2.0, inf, -9223372036854775809, 103, 2556560, 634, 9223372036854775808}"
+     "value": "{0}"
     },
     "new": {
      "kind": "return",
-     "value": "{-0.0, -3.0, 1.7976931348623157e+308, 2.0, inf, -9223372036854775809, 103, 2556560, 634, 9223372036854775808}"
+     "value": "{0.0}"
     },
     "counts": {
-     "examples": 350,
-     "same": 349,
+     "examples": 289,
+     "same": 260,
      "strong": 0,
-     "subtle": 1,
+     "subtle": 29,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 350,
+     "old_returned": 289,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 59
     },
     "coverage": {
      "<old>/m.py": {
@@ -10950,16 +10969,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 205,
+     "same": 205,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 205,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/m.py": {
@@ -10976,7 +10995,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.46
  },
  {
   "file": "pairs/collections.json",
@@ -10996,16 +11015,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -11022,7 +11041,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.45
  },
  {
   "file": "pairs/collections.json",
@@ -11040,24 +11059,24 @@
      "the old version's order may come from iterating a set, which Python leaves unspecified"
     ],
     "class": "value: same items, different order",
-    "call": "common_ids([7, 15], [7, 15])",
+    "call": "common_ids([-1, -2], [-2, -1])",
     "old": {
      "kind": "return",
-     "value": "[7, 15]"
+     "value": "[-2, -1]"
     },
     "new": {
      "kind": "return",
-     "value": "[15, 7]"
+     "value": "[-1, -2]"
     },
     "counts": {
-     "examples": 284,
-     "same": 251,
-     "strong": 33,
+     "examples": 390,
+     "same": 360,
+     "strong": 30,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 284
+     "old_returned": 390
     },
     "coverage": {
      "<old>/m.py": {
@@ -11074,7 +11093,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.87
+  "seconds": 1.05
  },
  {
   "file": "pairs/collections.json",
@@ -11124,7 +11143,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.51
  },
  {
   "file": "pairs/collections.json",
@@ -11174,7 +11193,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.82
+  "seconds": 0.76
  },
  {
   "file": "pairs/collections.json",
@@ -11192,24 +11211,24 @@
      "the old version's order may come from iterating a set, which Python leaves unspecified"
     ],
     "class": "value: same items, different order",
-    "call": "positives({-1, -2, 0, 16, 2})",
+    "call": "positives({-1, 0, 1, 16, 3})",
     "old": {
      "kind": "return",
-     "value": "[2, 16]"
+     "value": "[1, 3, 16]"
     },
     "new": {
      "kind": "return",
-     "value": "[16, 2]"
+     "value": "[1, 16, 3]"
     },
     "counts": {
-     "examples": 274,
-     "same": 242,
+     "examples": 221,
+     "same": 189,
      "strong": 32,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 274
+     "old_returned": 221
     },
     "coverage": {
      "<old>/m.py": {
@@ -11226,7 +11245,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.96
+  "seconds": 0.9
  },
  {
   "file": "pairs/collections.json",
@@ -11245,24 +11264,24 @@
      "the old version's own result changes with the hash seed (set or dict ordering)"
     ],
     "class": "value: same items, different order",
-    "call": "nonempty({'', '0', '00', '1', '2'})",
+    "call": "nonempty({'', '0', '00', '000', '1'})",
     "old": {
      "kind": "return",
-     "value": "['2', '0', '00', '1']"
+     "value": "['000', '0', '00', '1']"
     },
     "new": {
      "kind": "return",
-     "value": "['00', '1', '2', '0']"
+     "value": "['00', '000', '1', '0']"
     },
     "counts": {
-     "examples": 144,
-     "same": 94,
-     "strong": 50,
+     "examples": 123,
+     "same": 80,
+     "strong": 43,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 144
+     "old_returned": 123
     },
     "coverage": {
      "<old>/m.py": {
@@ -11279,7 +11298,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.92
+  "seconds": 0.81
  },
  {
   "file": "pairs/collections.json",
@@ -11299,16 +11318,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 202,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/m.py": {
@@ -11325,7 +11344,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.44
  },
  {
   "file": "pairs/collections.json",
@@ -11345,16 +11364,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 204,
+     "same": 204,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 204,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 54
     },
     "coverage": {
      "<old>/m.py": {
@@ -11371,7 +11390,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.49
+  "seconds": 1.52
  },
  {
   "file": "pairs/collections.json",
@@ -11391,16 +11410,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -11417,7 +11436,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.43
  },
  {
   "file": "pairs/collections.json",
@@ -11465,7 +11484,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -11485,16 +11504,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
+     "examples": 203,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 200,
+     "minor": 203,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -11511,7 +11530,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.46
  },
  {
   "file": "pairs/collections.json",
@@ -11529,10 +11548,10 @@
      "edge-case input (iterator argument)"
     ],
     "class": "value",
-    "call": "header(iter(['\\u2028']))",
+    "call": "header(iter([' ']))",
     "old": {
      "kind": "return",
-     "value": "'\\u2028'"
+     "value": "' '"
     },
     "new": {
      "kind": "return",
@@ -11540,13 +11559,13 @@
     },
     "counts": {
      "examples": 36,
-     "same": 31,
-     "strong": 5,
+     "same": 29,
+     "strong": 7,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 33
+     "old_returned": 30
     },
     "coverage": {
      "<old>/m.py": {
@@ -11563,7 +11582,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.63
  },
  {
   "file": "pairs/collections.json",
@@ -11591,14 +11610,14 @@
      "value": "[1, 0]"
     },
     "counts": {
-     "examples": 29,
-     "same": 21,
+     "examples": 30,
+     "same": 22,
      "strong": 8,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 29
+     "old_returned": 30
     },
     "coverage": {
      "<old>/m.py": {
@@ -11615,7 +11634,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11635,17 +11654,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 214,
+     "examples": 220,
+     "same": 220,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 214,
+     "old_returned": 220,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -11662,7 +11681,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11708,7 +11727,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11754,7 +11773,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.89
+  "seconds": 2.94
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11808,7 +11827,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.18
+  "seconds": 1.04
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11854,7 +11873,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 7.93
+  "seconds": 8.19
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11874,16 +11893,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 10,
+     "examples": 203,
+     "same": 9,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 190,
+     "minor": 194,
      "excluded": 0,
-     "old_returned": 190,
+     "old_returned": 194,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -11900,7 +11919,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11920,17 +11939,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 209,
+     "examples": 212,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 209,
+     "minor": 212,
      "excluded": 0,
-     "old_returned": 209,
+     "old_returned": 212,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -11947,7 +11966,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11967,17 +11986,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
+     "examples": 209,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 206,
+     "minor": 209,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -11994,7 +12013,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12040,7 +12059,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12060,17 +12079,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 81,
+     "examples": 82,
      "same": 77,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 4,
+     "excluded": 5,
      "old_returned": 50,
      "sweep_examples": 7,
      "repeat_examples": 4,
-     "edge_examples": 1
+     "edge_examples": 2
     },
     "coverage": {
      "<new>/m.py": {
@@ -12082,7 +12101,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 14.7
+  "seconds": 17.04
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12128,7 +12147,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12148,14 +12167,14 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 151,
-     "same": 146,
+     "examples": 73,
+     "same": 67,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 5,
-     "old_returned": 146,
+     "excluded": 6,
+     "old_returned": 67,
      "repeat_examples": 8,
      "edge_examples": 1
     },
@@ -12174,7 +12193,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 7.02
+  "seconds": 15.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12194,17 +12213,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -12221,7 +12240,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.38
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12272,7 +12291,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12361,7 +12380,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.79
+  "seconds": 0.76
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12412,7 +12431,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12462,7 +12481,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12516,7 +12535,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12582,7 +12601,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12632,7 +12651,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.68
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12682,7 +12701,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.12
+  "seconds": 2.05
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12732,7 +12751,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12782,7 +12801,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.62
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12833,7 +12852,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12898,7 +12917,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12948,7 +12967,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13003,7 +13022,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13023,17 +13042,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
-     "same": 206,
+     "examples": 209,
+     "same": 209,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -13050,7 +13069,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13096,7 +13115,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.39
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13143,7 +13162,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.31
+  "seconds": 0.24
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13163,17 +13182,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -13236,7 +13255,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13282,7 +13301,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13328,7 +13347,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13348,17 +13367,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
-     "same": 206,
+     "examples": 209,
+     "same": 209,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -13375,7 +13394,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13421,7 +13440,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.98
+  "seconds": 0.88
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13467,7 +13486,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.04
+  "seconds": 0.89
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13513,7 +13532,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.01
+  "seconds": 0.86
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13564,7 +13583,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65,
+  "seconds": 0.61,
   "corrected_label": "differ"
  },
  {
@@ -13611,7 +13630,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.96
+  "seconds": 2.83
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13631,17 +13650,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
+     "examples": 209,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 206,
+     "minor": 209,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -13658,7 +13677,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13678,17 +13697,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
+     "examples": 209,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 206,
+     "minor": 209,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -13705,7 +13724,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13725,17 +13744,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
+     "examples": 230,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 227,
+     "minor": 230,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -13752,7 +13771,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.57
+  "seconds": 1.54
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13799,7 +13818,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.31
+  "seconds": 0.23
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13850,7 +13869,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13901,7 +13920,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13952,7 +13971,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.74
+  "seconds": 0.67
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14011,12 +14030,12 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 149,
+     "same": 131,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 51,
+     "excluded": 69,
      "old_returned": 200,
      "repeat_examples": 8,
      "edge_examples": 50
@@ -14036,7 +14055,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.92
+  "seconds": 1.95
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14128,7 +14147,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.02
+  "seconds": 2.0
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14169,7 +14188,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.33
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14189,17 +14208,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 206,
-     "same": 206,
+     "examples": 209,
+     "same": 209,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 206,
+     "old_returned": 209,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<new>/m.py": {
@@ -14211,7 +14230,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14260,7 +14279,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14316,7 +14335,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.39
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14366,7 +14385,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14432,7 +14451,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.57
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14484,7 +14503,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14534,7 +14553,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14580,7 +14599,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.72
+  "seconds": 0.6
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14630,7 +14649,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.05
+  "seconds": 0.95
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14684,7 +14703,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14736,7 +14755,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.01
+  "seconds": 1.07
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14801,7 +14820,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.57
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14851,7 +14870,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.56
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14903,7 +14922,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14923,17 +14942,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 215,
+     "examples": 221,
+     "same": 221,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
+     "old_returned": 221,
      "sweep_examples": 15,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/m.py": {
@@ -14950,7 +14969,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.38
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14970,17 +14989,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 15,
+     "old_returned": 14,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -14997,7 +15016,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.39
+  "seconds": 1.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15043,7 +15062,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15095,7 +15114,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15146,7 +15165,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15175,16 +15194,16 @@
      "message": "-inf + inf in fsum"
     },
     "counts": {
-     "examples": 225,
+     "examples": 233,
      "same": 0,
      "strong": 8,
      "subtle": 0,
      "weak": 0,
-     "minor": 217,
+     "minor": 225,
      "excluded": 0,
-     "old_returned": 225,
+     "old_returned": 233,
      "repeat_examples": 8,
-     "edge_examples": 75
+     "edge_examples": 83
     },
     "coverage": {
      "<old>/m.py": {
@@ -15201,7 +15220,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.92
+  "seconds": 0.9
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15230,9 +15249,9 @@
     },
     "counts": {
      "examples": 248,
-     "same": 134,
+     "same": 120,
      "strong": 0,
-     "subtle": 114,
+     "subtle": 128,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -15255,7 +15274,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.87
+  "seconds": 1.92
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15310,7 +15329,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48,
+  "seconds": 0.54,
   "corrected_label": "differ"
  },
  {
@@ -15357,7 +15376,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15403,7 +15422,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 3.16
+  "seconds": 3.01
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15456,7 +15475,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.4
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15482,14 +15501,14 @@
      "value": "'1'"
     },
     "counts": {
-     "examples": 28,
+     "examples": 25,
      "same": 18,
-     "strong": 10,
+     "strong": 7,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 10
+     "old_returned": 8
     },
     "coverage": {
      "<old>/m.py": {
@@ -15506,7 +15525,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.56
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15597,7 +15616,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.8
+  "seconds": 0.9
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15623,14 +15642,14 @@
      "value": "True"
     },
     "counts": {
-     "examples": 72,
-     "same": 65,
-     "strong": 7,
+     "examples": 29,
+     "same": 24,
+     "strong": 5,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 72
+     "old_returned": 29
     },
     "coverage": {
      "<old>/m.py": {
@@ -15647,7 +15666,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.74
+  "seconds": 0.63
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15698,7 +15717,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15744,7 +15763,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.49,
+  "seconds": 1.43,
   "corrected_label": "same"
  },
  {
@@ -15765,17 +15784,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -15792,7 +15811,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.45
+  "seconds": 1.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15812,16 +15831,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -15838,7 +15857,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.62
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15884,7 +15903,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.6
+  "seconds": 1.65
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15917,17 +15936,17 @@
      ]
     },
     "counts": {
-     "examples": 162,
-     "same": 72,
-     "strong": 90,
+     "examples": 165,
+     "same": 73,
+     "strong": 92,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 162,
+     "old_returned": 165,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 3
+     "edge_examples": 6
     },
     "coverage": {
      "<old>/m.py": {
@@ -15944,7 +15963,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.63
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15990,7 +16009,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.29
+  "seconds": 0.24
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16010,16 +16029,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 211,
+     "same": 211,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 211,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 61
     },
     "coverage": {
      "<old>/m.py": {
@@ -16040,7 +16059,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16070,9 +16089,9 @@
     },
     "counts": {
      "examples": 203,
-     "same": 89,
+     "same": 81,
      "strong": 0,
-     "subtle": 114,
+     "subtle": 122,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -16095,7 +16114,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.92
+  "seconds": 2.06
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16125,17 +16144,17 @@
      "state": "module-level _settings['timeout'] = '30'"
     },
     "counts": {
-     "examples": 212,
-     "same": 156,
+     "examples": 215,
+     "same": 154,
      "strong": 0,
-     "subtle": 56,
+     "subtle": 61,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 212,
+     "old_returned": 215,
      "sweep_examples": 9,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<new>/m.py": {
@@ -16147,7 +16166,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.71
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16198,7 +16217,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16254,7 +16273,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.59
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16300,7 +16319,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.61
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16352,7 +16371,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16406,7 +16425,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16452,7 +16471,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.29
+  "seconds": 0.23
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16503,7 +16522,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16553,7 +16572,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.56
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16598,7 +16617,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16624,17 +16643,17 @@
      "value": "[57]"
     },
     "counts": {
-     "examples": 202,
-     "same": 79,
+     "examples": 205,
+     "same": 80,
      "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 122,
-     "old_returned": 202,
+     "excluded": 124,
+     "old_returned": 205,
      "sweep_examples": 2,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -16651,7 +16670,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16701,7 +16720,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16754,7 +16773,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.4
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16800,7 +16819,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16820,17 +16839,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 31,
+     "old_returned": 52,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -16847,7 +16866,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.43
+  "seconds": 1.26
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16894,7 +16913,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.3
+  "seconds": 0.22
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16917,21 +16936,21 @@
     },
     "new": {
      "kind": "raise",
-     "error": "RecursionError",
+     "error": "builtins.RecursionError",
      "message": "maximum recursion depth exceeded"
     },
     "counts": {
-     "examples": 208,
-     "same": 187,
+     "examples": 211,
+     "same": 190,
      "strong": 21,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 187,
+     "old_returned": 188,
      "sweep_examples": 6,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -16948,7 +16967,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16968,17 +16987,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 41,
-     "same": 33,
+     "examples": 44,
+     "same": 36,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 8,
-     "old_returned": 30,
+     "old_returned": 31,
      "sweep_examples": 7,
      "repeat_examples": 4,
-     "edge_examples": 10
+     "edge_examples": 13
     },
     "coverage": {
      "<new>/m.py": {
@@ -16990,7 +17009,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 10.8
+  "seconds": 10.73
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17036,7 +17055,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.5
+  "seconds": 1.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17077,7 +17096,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.65
+  "seconds": 1.56
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17123,7 +17142,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.53
+  "seconds": 1.54
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17143,17 +17162,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 57,
+     "old_returned": 55,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -17170,7 +17189,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.42
+  "seconds": 1.4
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17190,16 +17209,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 203,
+     "same": 203,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 203,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/m.py": {
@@ -17216,6 +17235,6 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.48
  }
 ]

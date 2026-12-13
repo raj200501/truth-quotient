@@ -46,7 +46,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 >
-> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference counts only on an input the old version handled (it returned, or rejected the input with an error it raises on purpose) and only if it repeats in fresh processes.</sub>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -111,7 +111,8 @@ flowchart LR
    the largest and smallest float, integers beyond 64 bits or a lone surrogate; a list of floats also
    takes `[inf, -inf]`), then generated ones (huge integers, lone surrogates, control characters,
    perfect squares ±1, floats far from zero, `bool` where an `int` is expected). The search uses a
-   fixed seed, so the same change gets the same inputs on every run.
+   fixed seed, so a change gets the same sequence of inputs on every run; how far down it the time
+   budget reaches depends on the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do; changes to the arguments, the instance and
    module-level data; printed output and exit status; returned functions (called on derived inputs);
@@ -163,17 +164,21 @@ refactors that agents wrote for the trial); the study on real agent pull request
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
-  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `364209a` from a clean checkout (the numbers below are unchanged since `18b00ea`; the removed-`else:` fix moved 4 planted changes inside `textwrap.dedent`'s `if 0 and margin:` block, which the compiler drops, from unknown to no difference). **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 222 (69.8%), 179 of them at tier A, and for 222 of the 285 whose changed line ran on some input (77.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 168 (52.8%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 7 unknown) or on 160 functions compared with themselves.
+  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `1d26361` from a clean checkout, on the same functions and planted changes as the run at `364209a` before it. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 224 (70.4%), 177 of them at tier A, and for 224 of the 286 whose changed line ran on some input (78.3%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 172 (54.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 7 unknown) or on 160 functions compared with themselves. Against `364209a`, 7 verdicts on planted changes moved: the fixed edge cases and the new search gave 4 a tier-B counterexample, took one away and turned a tier-A one into tier B, and 1 tier-A is no longer counted, because the only difference found was the same accidental `TypeError`, raised at the call by one version and while its result was read by the other. A second run at the same commit gave the same verdict on all 925 cases; in 5 of them the time budget stopped the search at a different input.
 - **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
   340 synthetic old/new pairs written to fool the checker. Some are rewrites a careful reviewer would call
   behavior-preserving but that trip naive comparison (a loop to `sum()`, a class moved, `functools.wraps` added, a
   context manager rewritten as a class). The others are real differences that are easy to miss (a stale cached
   property, a shared class-level list, a dropped `except` base class, a time-zone switch). The labels as written
   agree with the checker on 328 of 340. Reading the code showed 10 of the 12 disagreements to be wrong labels (the
-  "equivalent" rewrite really does differ, for example on an empty list or when `lo > hi`). After correcting them:
+  "equivalent" rewrite really does differ, for example on an empty list or when `lo > hi`). After correcting them
+  (engine `1d26361`):
   - it found 161 of the 163 real differences, 138 at tier A;
   - it gave no tier-A counterexample on any of the 177 behavior-preserving pairs;
-  - 49 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
+  - 51 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
+
+  Run with installed packages imported for real instead of stand-ins, one verdict changes: a tier-B flag that
+  came from a stand-in goes away. A second run at the same commit gave the same verdict on every pair.
 
   The 2 misses are under Limits.
 - **Refactor trial** ([`research/studies/claim_check/refactor_trial/`](../research/studies/claim_check/refactor_trial/README.md),
@@ -182,7 +187,8 @@ refactors that agents wrote for the trial); the study on real agent pull request
   and benchmark their code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted 1 (0.9%,
   95% CI 0.2–5.1%), found no difference in 105 and could not check 2. The 1 passes `'big'` to `int.to_bytes`
   explicitly, which differs only for an argument whose `to_bytes` takes no byte order; a plain-Python re-run
-  confirms it. The 2 were the removed-`else:` defect, since fixed. Three reading-only AI reviewers of the same model
+  confirms it. The 2 were the removed-`else:` defect, since fixed; with the current engine (`1d26361`) they are "no
+  difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
 - **Tests:** 100 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
@@ -264,8 +270,7 @@ python -m tq claim-check --base "$BASE" --head "$HEAD" --claim "$TITLE" --claim-
 By default (`--packages auto`), packages installed in the Python that runs the checker are imported for
 real when the sandbox's user and network layers are in force (the checker runs as root, as in the
 Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
-`--packages stand-ins` replaces every package outside the standard library with a stand-in, as the
-validation runs above did (they predate the option).
+`--packages stand-ins` replaces every package outside the standard library with a stand-in.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed

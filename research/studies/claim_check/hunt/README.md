@@ -33,7 +33,7 @@ between instances, a dropped `except` base class, a time-zone switch, a cache mo
 python research/studies/claim_check/hunt/run_hunt.py research/studies/claim_check/hunt/pairs/values.json --json out.json
 ```
 
-## Result (engine `2e09927`, Python 3.13, 13 Dec 2026)
+## Result (engine `1d26361`, Python 3.13, 13 Dec 2026)
 
 [`results.json`](results.json) has every verdict (348 changed functions in 340 pairs; one pair name,
 `tuple-to-namedtuple`, appears in two files). Against the labels as written, 328 of 340 pairs agree. With the ten
@@ -42,26 +42,36 @@ corrections below (`corrected_label` in `results.json`):
 | Pairs | Tier-A counterexample | Tier-B counterexample (with a caveat) | No difference | Unknown |
 |---|---|---|---|---|
 | 163 whose versions differ | 138 | 23 | 2 (missed) | 0 |
-| 177 whose versions behave the same | **0** | 49 | 124 | 4 |
+| 177 whose versions behave the same | **0** | 51 | 122 | 4 |
 
 - **No tier-A counterexample on a pair that preserves behavior.** Every counterexample reproduced in a fresh process.
 - **161 of 163 real differences found** (99%), 138 of them at tier A.
-- **Tier B is where the checker hedges.** It fired on 49 of the 177 behavior-preserving pairs (28%), each time with the
+- **Tier B is where the checker hedges.** It fired on 51 of the 177 behavior-preserving pairs (29%), each time with the
   caveat that says why:
-  - 20: the results are equal under `==` and differ only in type, sign of zero, dict order or mapping type;
-  - 18: the input is an edge case (NaN or infinity, an integer beyond 64 bits, a `bool` where an `int` is expected,
-    an iterator, a list out of the order `bisect` assumes);
+  - 17: the results are equal under `==` and differ only in type, sign of zero, dict order or mapping type;
+  - 25: the input is an edge case (NaN or infinity, the largest float, an integer beyond 64 bits, a `bool` where an
+    `int` is expected, an iterator, a list out of the order `bisect` assumes);
   - 8: the old version's own order comes from iterating a set;
-  - 3: more than one of these, or a stand-in for missing code.
+  - 1: more than one of these, or a stand-in for missing code.
 
   The hunt was written to provoke exactly these. Because tier B is this common on rewrites that are fine, the pull
   request comment folds tier B away from the headline, and only tier A sets a failing exit status unless
   `--fail-on B` is given.
 - **Unknown on 4 behavior-preserving pairs:** a difference that came from set order or randomness and did not repeat
   in fresh processes, so it was not reported.
-- **Time:** median 0.55 s per pair, 90th percentile 1.5 s, slowest 14.7 s; 4.8 minutes for all 340 on one core.
-- **Re-run after the coverage fix.** The verdicts are those of engine `4eca740` for every one of the 340 pairs;
-  the fix for a removed `else:` (`2e09927`) changed none of them.
+- **Time:** median 0.55 s per pair, 90th percentile 1.5 s, slowest 17.0 s; 4.9 minutes for all 340 on one core.
+- **Repeatable.** A second run at the same commit gave the same verdict on all 340 pairs.
+- **What changed since the run at `4eca740`** (whose verdicts the removed-`else:` fix, `2e09927`, left as they were):
+  4 of the 340 pairs. Three rewrites gained a tier-B flag from the fixed edge cases the search now tries before the
+  generated ones: `S26-hypot` (`dist(1.7976931348623157e+308, 1.0)` is `inf` with `sqrt(x*x + y*y)` and finite with
+  `math.hypot`), and `S32-mean-fmean` and `C3-loop-vs-fsum` (on `[inf, -inf]` the plain sum gives `nan`, while
+  `math.fsum` and `statistics.fmean` raise `ValueError`). `Q6-complex-conj-idiom` lost its flag: its only difference
+  is the sign of an imaginary zero when the `int` `0` is passed where `float` is hinted, an input this run's draws
+  did not include. Of the flags already there, three now cite an edge case instead of an `==`-only difference, and
+  two that cited both now cite one, which explains the shift between the groups above.
+- **With installed packages.** Run with `--packages installed` (the packages installed here imported for real),
+  one verdict changes: `fp_exc_stub_mixin` loses its tier-B flag, which came from a stand-in for
+  `requests.RequestException`. The published run uses stand-ins.
 
 ### Labels we corrected
 

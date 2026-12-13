@@ -1,5 +1,5 @@
 {
- "engine_commit": "4a1420eead1a206d1aeb5ddcdcfb57c0e3e6640b",
+ "engine_commit": "1d26361dfe8bc2d967b6e1ffb355269551075f84",
  "engine_dirty": false,
  "python": "3.13.18",
  "budget": {
@@ -7,7 +7,7 @@
   "seconds": 5.0,
   "call_timeout": 1.0
  },
- "seconds": 54.6,
+ "seconds": 52.6,
  "rows": [
   {
    "id": "T00-r",
@@ -29,17 +29,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 222,
-     "same": 222,
+     "examples": 228,
+     "same": 228,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 222,
+     "old_returned": 228,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/calendar.py": {
@@ -55,7 +55,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.5
+    "seconds": 0.41
    }
   },
   {
@@ -78,17 +78,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 222,
-     "same": 222,
+     "examples": 228,
+     "same": 228,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 222,
+     "old_returned": 228,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/calendar.py": {
@@ -99,7 +99,7 @@
      }
     },
     "line_ran": false,
-    "seconds": 0.51
+    "seconds": 0.43
    }
   },
   {
@@ -129,7 +129,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 177,
+     "old_returned": 194,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -146,7 +146,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.58
    }
   },
   {
@@ -193,7 +193,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.59
+    "seconds": 1.53
    }
   },
   {
@@ -268,7 +268,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.99
+    "seconds": 1.86
    }
   },
   {
@@ -336,7 +336,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.9
+    "seconds": 1.8
    }
   },
   {
@@ -359,16 +359,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 166,
+     "old_returned": 168,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/ntpath.py": {
@@ -390,7 +390,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.67
    }
   },
   {
@@ -413,8 +413,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -422,7 +422,7 @@
      "excluded": 0,
      "old_returned": 161,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/ntpath.py": {
@@ -440,7 +440,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.79
+    "seconds": 1.65
    }
   },
   {
@@ -490,7 +490,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.48
    }
   },
   {
@@ -537,7 +537,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.63
    }
   },
   {
@@ -560,24 +560,23 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 291,
-     "same": 291,
+     "examples": 300,
+     "same": 300,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 237,
+     "old_returned": 251,
      "sweep_examples": 91,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 59
     },
     "coverage": {
      "<old>/email/quoprimime.py": {
       "changed": 12,
-      "reached": 8,
+      "reached": 9,
       "unreached": [
-       195,
        198,
        213,
        217
@@ -585,9 +584,8 @@
      },
      "<new>/email/quoprimime.py": {
       "changed": 12,
-      "reached": 8,
+      "reached": 9,
       "unreached": [
-       193,
        196,
        212,
        216
@@ -595,7 +593,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.51
+    "seconds": 2.53
    }
   },
   {
@@ -618,25 +616,23 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 291,
-     "same": 291,
+     "examples": 300,
+     "same": 300,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 239,
+     "old_returned": 251,
      "sweep_examples": 91,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 59
     },
     "coverage": {
      "<old>/email/quoprimime.py": {
       "changed": 18,
-      "reached": 12,
+      "reached": 14,
       "unreached": [
-       195,
-       196,
        198,
        199,
        213,
@@ -646,9 +642,8 @@
      },
      "<new>/email/quoprimime.py": {
       "changed": 16,
-      "reached": 12,
+      "reached": 13,
       "unreached": [
-       193,
        195,
        210,
        214
@@ -656,7 +651,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.54
+    "seconds": 2.59
    }
   },
   {
@@ -679,17 +674,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/email/quoprimime.py": {
@@ -704,7 +699,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.5
    }
   },
   {
@@ -727,17 +722,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/email/quoprimime.py": {
@@ -752,7 +747,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.46
+    "seconds": 1.4
    }
   },
   {
@@ -799,7 +794,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.49
+    "seconds": 1.5
    }
   },
   {
@@ -846,7 +841,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.49
+    "seconds": 1.45
    }
   },
   {
@@ -869,17 +864,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -894,7 +889,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.44
+    "seconds": 1.43
    }
   },
   {
@@ -917,17 +912,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -942,7 +937,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.39
    }
   },
   {
@@ -965,17 +960,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -990,7 +985,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.47
+    "seconds": 1.43
    }
   },
   {
@@ -1013,17 +1008,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<new>/urllib/parse.py": {
@@ -1033,7 +1028,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.47
+    "seconds": 1.45
    }
   },
   {
@@ -1056,17 +1051,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 276,
-     "same": 276,
+     "examples": 282,
+     "same": 282,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 276,
+     "old_returned": 282,
      "sweep_examples": 76,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/glob.py": {
@@ -1104,17 +1099,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 276,
-     "same": 276,
+     "examples": 282,
+     "same": 282,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 276,
+     "old_returned": 282,
      "sweep_examples": 76,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/glob.py": {
@@ -1129,7 +1124,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.87
+    "seconds": 2.0
    }
   },
   {
@@ -1152,17 +1147,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 231,
-     "same": 231,
+     "examples": 237,
+     "same": 237,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 104,
+     "old_returned": 105,
      "sweep_examples": 31,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -1179,7 +1174,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.56
+    "seconds": 0.49
    }
   },
   {
@@ -1202,17 +1197,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 231,
-     "same": 231,
+     "examples": 237,
+     "same": 237,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 104,
+     "old_returned": 105,
      "sweep_examples": 31,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -1229,7 +1224,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.57
+    "seconds": 0.48
    }
   },
   {
@@ -1282,7 +1277,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.78
    }
   },
   {
@@ -1329,7 +1324,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.46
+    "seconds": 1.51
    }
   },
   {
@@ -1376,7 +1371,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.53
    }
   },
   {
@@ -1399,16 +1394,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 211,
+     "same": 211,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 211,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 61
     },
     "coverage": {
      "<old>/statistics.py": {
@@ -1423,7 +1418,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.15
+    "seconds": 2.27
    }
   },
   {
@@ -1446,16 +1441,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 211,
+     "same": 211,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
+     "old_returned": 211,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 61
     },
     "coverage": {
      "<old>/statistics.py": {
@@ -1470,7 +1465,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.2
+    "seconds": 2.23
    }
   },
   {
@@ -1500,7 +1495,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 58,
+     "old_returned": 61,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -1517,7 +1512,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.41
    }
   },
   {
@@ -1564,7 +1559,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.41
    }
   },
   {
@@ -1611,7 +1606,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.66
+    "seconds": 1.58
    }
   },
   {
@@ -1658,7 +1653,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.63
    }
   },
   {
@@ -1705,7 +1700,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.71
+    "seconds": 1.61
    }
   },
   {
@@ -1752,7 +1747,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.65
    }
   },
   {
@@ -1782,7 +1777,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 138,
+     "old_returned": 143,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -1802,7 +1797,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.58
    }
   },
   {
@@ -1853,7 +1848,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.77
+    "seconds": 1.72
    }
   },
   {
@@ -1900,7 +1895,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.62
+    "seconds": 1.44
    }
   },
   {
@@ -1947,7 +1942,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.56
    }
   },
   {
@@ -1970,16 +1965,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 205,
+     "same": 205,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 47,
+     "old_returned": 35,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/glob.py": {
@@ -1994,7 +1989,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.59
+    "seconds": 1.46
    }
   },
   {
@@ -2017,16 +2012,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 205,
+     "same": 205,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 47,
+     "old_returned": 35,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/glob.py": {
@@ -2041,7 +2036,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.71
+    "seconds": 1.45
    }
   },
   {
@@ -2093,7 +2088,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.47
+    "seconds": 0.54
    }
   },
   {
@@ -2192,7 +2187,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.51
+    "seconds": 1.44
    }
   },
   {
@@ -2215,8 +2210,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -2225,7 +2220,7 @@
      "old_returned": 47,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/base64.py": {
@@ -2240,7 +2235,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.41
    }
   },
   {
@@ -2263,8 +2258,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -2273,7 +2268,7 @@
      "old_returned": 47,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/base64.py": {
@@ -2288,7 +2283,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.38
    }
   },
   {
@@ -2311,17 +2306,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -2336,7 +2331,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.46
+    "seconds": 1.35
    }
   },
   {
@@ -2359,17 +2354,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<new>/urllib/parse.py": {
@@ -2379,7 +2374,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.47
+    "seconds": 1.35
    }
   },
   {
@@ -2402,17 +2397,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -2427,7 +2422,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.38
    }
   },
   {
@@ -2450,17 +2445,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -2475,7 +2470,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.41
    }
   },
   {
@@ -2498,17 +2493,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/email/utils.py": {
@@ -2523,7 +2518,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.49
+    "seconds": 1.36
    }
   },
   {
@@ -2546,17 +2541,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/email/utils.py": {
@@ -2575,7 +2570,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.33
    }
   },
   {
@@ -2605,7 +2600,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 145,
+     "old_returned": 140,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -2622,7 +2617,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.54
    }
   },
   {
@@ -2652,7 +2647,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 145,
+     "old_returned": 140,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -2672,7 +2667,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.54
    }
   },
   {
@@ -2695,17 +2690,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 214,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 214,
+     "old_returned": 217,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -2720,7 +2715,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.54
+    "seconds": 0.47
    }
   },
   {
@@ -2743,17 +2738,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 214,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 214,
+     "old_returned": 217,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -2768,7 +2763,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.52
+    "seconds": 0.45
    }
   },
   {
@@ -2798,17 +2793,16 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 147,
+     "old_returned": 155,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
      "<old>/glob.py": {
       "changed": 10,
-      "reached": 5,
+      "reached": 6,
       "unreached": [
        309,
-       331,
        333,
        334,
        337
@@ -2817,9 +2811,8 @@
      },
      "<new>/glob.py": {
       "changed": 8,
-      "reached": 4,
+      "reached": 5,
       "unreached": [
-       329,
        331,
        332,
        333
@@ -2857,17 +2850,16 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 147,
+     "old_returned": 155,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
      "<old>/glob.py": {
       "changed": 9,
-      "reached": 4,
+      "reached": 5,
       "unreached": [
        309,
-       331,
        333,
        334,
        337
@@ -2876,9 +2868,8 @@
      },
      "<new>/glob.py": {
       "changed": 8,
-      "reached": 4,
+      "reached": 5,
       "unreached": [
-       332,
        334,
        335,
        336
@@ -2886,7 +2877,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.43
    }
   },
   {
@@ -2933,7 +2924,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.49
+    "seconds": 1.44
    }
   },
   {
@@ -2966,17 +2957,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 238,
-     "same": 238,
+     "examples": 244,
+     "same": 244,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 238,
+     "old_returned": 244,
      "sweep_examples": 38,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/tomllib/_parser.py": {
@@ -3005,7 +2996,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.62
+    "seconds": 1.65
    }
   },
   {
@@ -3028,17 +3019,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 238,
-     "same": 238,
+     "examples": 244,
+     "same": 244,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 238,
+     "old_returned": 244,
      "sweep_examples": 38,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/tomllib/_parser.py": {
@@ -3053,7 +3044,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.65
    }
   },
   {
@@ -3111,7 +3102,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.52
+    "seconds": 1.55
    }
   },
   {
@@ -3158,7 +3149,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.47
    }
   },
   {
@@ -3205,7 +3196,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.47
+    "seconds": 1.43
    }
   },
   {
@@ -3228,17 +3219,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 222,
-     "same": 222,
+     "examples": 228,
+     "same": 228,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 222,
+     "old_returned": 228,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/calendar.py": {
@@ -3249,7 +3240,7 @@
      }
     },
     "line_ran": false,
-    "seconds": 0.49
+    "seconds": 0.41
    }
   },
   {
@@ -3272,17 +3263,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 222,
-     "same": 222,
+     "examples": 228,
+     "same": 228,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 222,
+     "old_returned": 228,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 56
     },
     "coverage": {
      "<old>/calendar.py": {
@@ -3298,7 +3289,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.48
+    "seconds": 0.41
    }
   },
   {
@@ -3328,7 +3319,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 96,
+     "old_returned": 101,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -3345,7 +3336,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.62
+    "seconds": 1.57
    }
   },
   {
@@ -3375,7 +3366,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 96,
+     "old_returned": 101,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -3392,7 +3383,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.59
+    "seconds": 1.49
    }
   },
   {
@@ -3415,17 +3406,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -3444,7 +3435,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.39
    }
   },
   {
@@ -3467,17 +3458,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -3494,7 +3485,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.43
    }
   },
   {
@@ -3517,17 +3508,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 228,
+     "examples": 243,
+     "same": 243,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 243,
      "sweep_examples": 28,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 65
     },
     "coverage": {
      "<old>/colorsys.py": {
@@ -3542,7 +3533,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.48
+    "seconds": 0.38
    }
   },
   {
@@ -3565,17 +3556,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 228,
+     "examples": 243,
+     "same": 243,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 243,
      "sweep_examples": 28,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 65
     },
     "coverage": {
      "<old>/colorsys.py": {
@@ -3590,7 +3581,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.49
+    "seconds": 0.39
    }
   },
   {
@@ -3646,7 +3637,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.64
    }
   },
   {
@@ -3703,7 +3694,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.78
+    "seconds": 1.64
    }
   },
   {
@@ -3726,17 +3717,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 210,
-     "same": 210,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
+     "old_returned": 215,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/statistics.py": {
@@ -3752,7 +3743,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.57
+    "seconds": 0.45
    }
   },
   {
@@ -3775,17 +3766,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 210,
-     "same": 210,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
+     "old_returned": 215,
      "sweep_examples": 10,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 55
     },
     "coverage": {
      "<old>/statistics.py": {
@@ -3801,7 +3792,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.51
+    "seconds": 0.43
    }
   },
   {
@@ -3849,7 +3840,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.45
    }
   },
   {
@@ -3899,7 +3890,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.45
    }
   },
   {
@@ -3949,7 +3940,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 103,
+     "old_returned": 112,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -3966,7 +3957,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.46
+    "seconds": 1.55
    }
   },
   {
@@ -3996,7 +3987,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 95,
+     "old_returned": 94,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4013,7 +4004,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.51
    }
   },
   {
@@ -4060,7 +4051,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.6
+    "seconds": 1.56
    }
   },
   {
@@ -4107,7 +4098,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.53
    }
   },
   {
@@ -4137,7 +4128,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 105,
+     "old_returned": 98,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4154,7 +4145,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.77
+    "seconds": 1.73
    }
   },
   {
@@ -4184,7 +4175,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 102,
+     "old_returned": 100,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4201,7 +4192,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.8
+    "seconds": 1.71
    }
   },
   {
@@ -4231,7 +4222,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 86,
+     "old_returned": 95,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4248,7 +4239,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.93
+    "seconds": 1.92
    }
   },
   {
@@ -4278,7 +4269,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 45,
+     "old_returned": 66,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4294,7 +4285,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.79
+    "seconds": 1.88
    }
   },
   {
@@ -4318,13 +4309,13 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 72,
+     "same": 70,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 128,
-     "old_returned": 128,
+     "excluded": 130,
+     "old_returned": 130,
      "edge_examples": 50
     },
     "coverage": {
@@ -4340,7 +4331,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.56
+    "seconds": 1.63
    }
   },
   {
@@ -4364,13 +4355,13 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 72,
+     "same": 70,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 128,
-     "old_returned": 128,
+     "excluded": 130,
+     "old_returned": 130,
      "edge_examples": 50
     },
     "coverage": {
@@ -4386,7 +4377,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.61
    }
   },
   {
@@ -4419,17 +4410,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -4444,7 +4435,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.57
    }
   },
   {
@@ -4467,8 +4458,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 231,
-     "same": 231,
+     "examples": 234,
+     "same": 234,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -4477,7 +4468,7 @@
      "old_returned": 99,
      "sweep_examples": 31,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/base64.py": {
@@ -4503,7 +4494,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.55
    }
   },
   {
@@ -4526,8 +4517,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 231,
-     "same": 231,
+     "examples": 234,
+     "same": 234,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -4536,7 +4527,7 @@
      "old_returned": 172,
      "sweep_examples": 31,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<new>/base64.py": {
@@ -4550,7 +4541,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.6
    }
   },
   {
@@ -4580,7 +4571,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 145,
+     "old_returned": 140,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4600,7 +4591,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.82
+    "seconds": 1.55
    }
   },
   {
@@ -4630,7 +4621,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 145,
+     "old_returned": 140,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4647,7 +4638,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.57
    }
   },
   {
@@ -4670,16 +4661,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 119,
+     "old_returned": 108,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/posixpath.py": {
@@ -4694,7 +4685,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.72
+    "seconds": 1.57
    }
   },
   {
@@ -4717,16 +4708,16 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 200,
-     "same": 200,
+     "examples": 202,
+     "same": 202,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 119,
+     "old_returned": 108,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 52
     },
     "coverage": {
      "<old>/posixpath.py": {
@@ -4746,7 +4737,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.96
+    "seconds": 1.59
    }
   },
   {
@@ -4813,7 +4804,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.44
    }
   },
   {
@@ -4843,7 +4834,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 181,
+     "old_returned": 175,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -4860,7 +4851,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.51
+    "seconds": 1.46
    }
   },
   {
@@ -4883,17 +4874,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 214,
+     "examples": 222,
+     "same": 222,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 214,
+     "old_returned": 222,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 58
     },
     "coverage": {
      "<old>/difflib.py": {
@@ -4908,7 +4899,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.59
+    "seconds": 0.47
    }
   },
   {
@@ -4931,17 +4922,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 214,
+     "examples": 222,
+     "same": 222,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 214,
+     "old_returned": 222,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 58
     },
     "coverage": {
      "<old>/difflib.py": {
@@ -4956,7 +4947,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.56
+    "seconds": 0.45
    }
   },
   {
@@ -5006,7 +4997,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.39
    }
   },
   {
@@ -5050,7 +5041,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.56
+    "seconds": 1.41
    }
   },
   {
@@ -5100,7 +5091,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 190,
+     "old_returned": 195,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -5121,7 +5112,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 3.01
+    "seconds": 2.66
    }
   },
   {
@@ -5151,7 +5142,7 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 190,
+     "old_returned": 195,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -5172,7 +5163,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.93
+    "seconds": 2.7
    }
   },
   {
@@ -5196,13 +5187,13 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 193,
+     "same": 194,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 7,
-     "old_returned": 87,
+     "excluded": 6,
+     "old_returned": 80,
      "repeat_examples": 4,
      "edge_examples": 50
     },
@@ -5222,7 +5213,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.66
+    "seconds": 1.54
    }
   },
   {
@@ -5271,7 +5262,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.59
    }
   },
   {
@@ -5294,17 +5285,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -5319,7 +5310,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.48
    }
   },
   {
@@ -5342,17 +5333,17 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 230,
+     "same": 230,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
+     "old_returned": 230,
      "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 53
     },
     "coverage": {
      "<old>/urllib/parse.py": {
@@ -5368,7 +5359,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.58
+    "seconds": 1.48
    }
   },
   {
@@ -5391,8 +5382,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 306,
-     "same": 306,
+     "examples": 321,
+     "same": 321,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -5401,7 +5392,7 @@
      "old_returned": 90,
      "sweep_examples": 106,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 65
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -5416,7 +5407,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.83
+    "seconds": 0.52
    }
   },
   {
@@ -5439,8 +5430,8 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 306,
-     "same": 306,
+     "examples": 321,
+     "same": 321,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
@@ -5449,7 +5440,7 @@
      "old_returned": 58,
      "sweep_examples": 106,
      "repeat_examples": 4,
-     "edge_examples": 50
+     "edge_examples": 65
     },
     "coverage": {
      "<old>/_pydatetime.py": {
@@ -5464,7 +5455,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.58
+    "seconds": 0.53
    }
   }
  ]

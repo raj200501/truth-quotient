@@ -26,8 +26,11 @@ usage message before `sys.exit(2)`). The test is
 `test_printed_output_before_the_same_crash_is_not_a_counterexample`. None of the published
 counterexamples (standard-library validation, hunt, trial) goes through this rule. Other changes made
 since those runs do change what the search tries (a fixed set of edge-case inputs; a search that no
-longer depends on constants Hypothesis collects from the checker's own files), so all three are re-run
-on the current engine before their numbers are quoted for it.
+longer depends on constants Hypothesis collects from the checker's own files), so all three were re-run
+at `1d26361` on the same functions, pairs and refactors. Planted changes caught went from 222 to 224 of
+318, the hunt changed 4 of its 340 verdicts and the trial none, and there is still no false positive:
+no counterexample on a behavior-preserving rewrite or on a function compared with itself, and no tier-A
+one on a hunt pair that preserves behavior ([guide](../../../docs/CLAIM_CHECK.md#validation)).
 
 ## The documented rule was narrower than the engine's
 
@@ -47,8 +50,8 @@ installed one. Three changes followed:
 - **The checker imports installed packages for real,** inside the sandbox. This is the default in the
   Action, and in the CLI wherever the sandbox's unprivileged user and private network are in force
   (compiled code in a package is beyond the audit hook, so elsewhere the CLI uses stand-ins unless
-  told `--packages installed`). `--packages stand-ins` restores the old behavior, and the validation
-  runs use it. A package that cannot be imported inside the sandbox gets a stand-in. Examples are one that
+  told `--packages installed`). `--packages stand-ins` restores the old behavior; the published hunt
+  run uses it, and run with installed packages instead it changes one verdict. A package that cannot be imported inside the sandbox gets a stand-in. Examples are one that
   writes a cache file or opens a socket when imported. So does one whose first import takes longer
   than its own time limit, which is separate from the call's. The project's own modules always come
   from the version under test, never from an installed copy.

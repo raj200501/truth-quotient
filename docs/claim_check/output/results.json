@@ -14,10 +14,6 @@
      "stubbed": []
     }
    },
-   "packages": {
-    "used": [],
-    "failed": {}
-   },
    "counterexample": {
     "call": "chunk([-1], 1)",
     "class": "value",
@@ -35,6 +31,7 @@
     "stable": true,
     "phase": "ordinary inputs",
     "reached_missing_code": [],
+    "raised_in_package": [],
     "input_notes": [],
     "input": {
      "args": [
@@ -47,6 +44,10 @@
     "provenance": "declared"
    },
    "status": "counterexample",
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counts": {
     "examples": 32,
     "same": 16,
@@ -75,7 +76,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.482,
+   "seconds": 0.53,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -98,7 +99,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "bdc1041c32f14b7c9926a464fb4d2a28856b59bb7828db62210427f0760ce171",
+    "sha256": "d1eaff5cde21b853f5c7dc0c6835fa13db30723e5fc23ef5c4e8b519ef6eed84",
     "runs": [
      {
       "ran": true,
@@ -140,10 +141,6 @@
      "stubbed": []
     }
    },
-   "packages": {
-    "used": [],
-    "failed": {}
-   },
    "counterexample": {
     "call": "result = default_headers(); result[<probe>] = <probe>; default_headers()  # the second call differs",
     "class": "second call: value (the first result was changed with result[<probe>] = <probe>)",
@@ -161,6 +158,7 @@
     "stable": true,
     "phase": "repeated call",
     "reached_missing_code": [],
+    "raised_in_package": [],
     "input_notes": [],
     "input": {
      "args": [],
@@ -170,6 +168,10 @@
     "provenance": "declared"
    },
    "status": "counterexample",
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counts": {
     "examples": 7,
     "same": 7,
@@ -192,7 +194,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.369,
+   "seconds": 0.459,
    "path": "shop/client.py",
    "qualname": "default_headers",
    "new_qualname": "default_headers",
@@ -211,7 +213,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "a8d716aafc95623a954fafd14c308bf17d155e667392f4c2528795eff95e25ec",
+    "sha256": "a76568e266a5dd874af8277f4c3da47531ad844540f77e266baec9e9c89f4879",
     "runs": [
      {
       "ran": true,
@@ -253,11 +255,11 @@
      "stubbed": []
     }
    },
+   "status": "no_difference",
    "packages": {
     "used": [],
     "failed": {}
    },
-   "status": "no_difference",
    "counts": {
     "examples": 400,
     "same": 400,
@@ -286,7 +288,7 @@
      "unreached": []
     }
    },
-   "seconds": 2.671,
+   "seconds": 3.472,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -325,10 +327,6 @@
      "stubbed": []
     }
    },
-   "packages": {
-    "used": [],
-    "failed": {}
-   },
    "counterexample": {
     "call": "mean([float('inf'), float('-inf')])",
     "class": "new raises",
@@ -345,8 +343,9 @@
      "message": "-inf + inf in fsum"
     },
     "stable": true,
-    "phase": "edge inputs",
+    "phase": "edge inputs (fixed)",
     "reached_missing_code": [],
+    "raised_in_package": [],
     "input_notes": [
      "nan or infinite float"
     ],
@@ -360,6 +359,10 @@
     "provenance": "declared"
    },
    "status": "counterexample",
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counts": {
     "examples": 304,
     "same": 279,
@@ -431,7 +434,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.744,
+   "seconds": 0.936,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -454,7 +457,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "4b42570e410d2c4f9deeae4c133c479896ce5075779681c0525e345101d34e39",
+    "sha256": "4cb547b838f66d736c4684185773e66310a814c59b24a2c5b13dfabe1230beaf",
     "runs": [
      {
       "ran": true,
@@ -498,10 +501,6 @@
      "stubbed": []
     }
    },
-   "packages": {
-    "used": [],
-    "failed": {}
-   },
    "counterexample": {
     "call": "slugify('\u00df')",
     "class": "value",
@@ -519,6 +518,7 @@
     "stable": true,
     "phase": "boundary sweep",
     "reached_missing_code": [],
+    "raised_in_package": [],
     "input_notes": [],
     "input": {
      "args": [
@@ -530,6 +530,10 @@
     "provenance": "declared"
    },
    "status": "counterexample",
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counts": {
     "examples": 12,
     "same": 11,
@@ -557,7 +561,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.362,
+   "seconds": 0.426,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -580,7 +584,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "8a9e893c69a1da3f3610d50d9dca577194eeeff5ccf1fb83711259a64e5e1e06",
+    "sha256": "d9acb2698dde9b1a08a1d91d3444a8374ea90be93be78bbae367a26fa01c2d75",
     "runs": [
      {
       "ran": true,
@@ -622,10 +626,6 @@
      "stubbed": []
     }
    },
-   "packages": {
-    "used": [],
-    "failed": {}
-   },
    "counterexample": {
     "call": "to_utc_iso(0.0)",
     "class": "value",
@@ -643,6 +643,7 @@
     "stable": true,
     "phase": "boundary sweep",
     "reached_missing_code": [],
+    "raised_in_package": [],
     "input_notes": [],
     "input": {
      "args": [
@@ -654,6 +655,10 @@
     "provenance": "declared"
    },
    "status": "counterexample",
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counts": {
     "examples": 1,
     "same": 0,
@@ -681,7 +686,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.371,
+   "seconds": 0.442,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -704,7 +709,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "242f1a622db5ff399510ec50a5d3f3a9312c62dd4f3e833bb6189a00ff3116c7",
+    "sha256": "4f067db6286d61a1f4673751742b3891a71f7bad3d08df2529f197ab6c78a85a",
     "runs": [
      {
       "ran": true,
