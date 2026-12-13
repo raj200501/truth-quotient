@@ -1844,10 +1844,10 @@ class Search:
 
 
 # The random seed of the generated-input phases.  Under derandomize alone, Hypothesis derives it from the
-# source text of the property function (prop, in Search.hypothesis), so any edit to that function changed
-# every input the search tried, and the seed could differ between Python versions.  This is the seed it
-# derived from that function before the seed was fixed: the search tries the inputs the published
-# validation runs were measured with.
+# source text of the property function (prop, in Search.hypothesis): any change to that function's code
+# (comments and blank lines aside) changed the seed, and with it the inputs the search tried after the
+# first, simplest one.  This is the seed it derived from that function before the seed was fixed (the
+# same on Python 3.12 and 3.13), so the search tries the inputs the published validation runs used.
 SEARCH_SEED = int("ac0dc20a31ec71ff0b53887498bba39f60f0e561fbf782fd372f1df21e1327fc"
                   "d6b676c9797c02a5e76c82b4c2bf8fbe", 16)
 RECURSION_LIMIT = 4000   # for every call under test; the repro script (repro.py) sets the same

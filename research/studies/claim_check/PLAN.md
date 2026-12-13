@@ -53,8 +53,9 @@ is in [`dev_notes.md`](dev_notes.md)):*
   inputs it lowers the limit to its own entry depth plus 2000, so a difference in recursion depth found
   in phases 3, 6 and 7 did not repeat on fresh copies.*
 - *The seed of the generated inputs is now a constant in the checker. Before, Hypothesis derived it
-  from the source text of the checker's own search function, so an edit to that function changed
-  every input tried. The constant is the value it derived, so the inputs tried are unchanged.*
+  from the source text of the checker's own search function, so a change to that function's code
+  changed the inputs tried after the first. The constant is the value it derived, so the inputs tried
+  are unchanged.*
 
 ## Question
 

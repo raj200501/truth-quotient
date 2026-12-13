@@ -2496,8 +2496,8 @@ def test_a_hang_does_not_stop_the_search_for_a_plain_difference():
 
 def test_generated_inputs_do_not_depend_on_the_checkers_own_source():
     # With derandomize alone, Hypothesis seeds its search from a digest of the property function's
-    # source, so any edit to that function changed every input tried.  The seed is fixed instead:
-    # perturbing the digest leaves the inputs as they were.
+    # source, so a change to that function's code changed the inputs tried after the first, simplest
+    # one.  The seed is fixed instead: perturbing the digest leaves the inputs as they were.
     script = textwrap.dedent("""
         import json
         import hypothesis.core as core
