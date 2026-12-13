@@ -1,0 +1,472 @@
+"""Executable dependency slices of Python functions at one revision.
+
+A slice is the smallest set of top-level statements, across the repository's own
+modules, that a function needs in order to run: the statements that bind the
+names it reads, transitively, plus statements that change those objects in
+place.  Imports of the standard library are real.  Imports of packages the
+checker does not have become stubs at run time (see stubs.py): an input whose
+run touches one is left out instead of guessed.  Package initializers run only
+for the names a slice takes from them.
+
+Statements keep their original line numbers (the lines of statements outside the
+slice are blanked), so coverage and tracebacks point at the real file.
+"""
+import ast
+import os
+import subprocess
+import symtable
+import sys
+
+from . import astutil
+
+STDLIB = set(sys.stdlib_module_names) | {"__future__"}
+# Repository files never shadow these standard modules.
+NEVER_SHADOWED = {"__future__", "typing", "os", "sys", "re", "json", "abc", "enum", "dataclasses",
+                  "functools", "itertools", "collections", "math", "types", "copy", "string", "io"}
+SKIP_DIRS = {".git", ".hg", ".tox", ".venv", "venv", "env", "node_modules", "__pycache__", "site-packages", "dist-packages", "build", "dist"}
+
+
+class Tree:
+    """Read-only view of a repository at one revision."""
+
+    def files(self):
+        raise NotImplementedError
+
+    def read(self, path):
+        raise NotImplementedError
+
+
+class DictTree(Tree):
+    def __init__(self, files):
+        self._files = dict(files)
+
+    def files(self):
+        return set(self._files)
+
+    def read(self, path):
+        return self._files.get(path)
+
+
+class OverlayTree(Tree):
+    """Another tree with some files replaced (a working copy, or a planted change)."""
+
+    def __init__(self, base, files):
+        self.base = base
+        self.overrides = dict(files)
+
+    def files(self):
+        return self.base.files() | set(self.overrides)
+
+    def read(self, path):
+        if path in self.overrides:
+            return self.overrides[path]
+        return self.base.read(path)
+
+
+class DirTree(Tree):
+    def __init__(self, root):
+        self.root = os.path.abspath(root)
+        self._files = None
+
+    def files(self):
+        if self._files is None:
+            out = set()
+            for directory, dirs, names in os.walk(self.root):
+                dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+                for name in names:
+                    if name.endswith(".py"):
+                        out.add(os.path.relpath(os.path.join(directory, name), self.root).replace(os.sep, "/"))
+            self._files = out
+        return self._files
+
+    def read(self, path):
+        try:
+            with open(os.path.join(self.root, path), encoding="utf-8", errors="replace") as handle:
+                return handle.read()
+        except OSError:
+            return None
+
+
+class GitTree(Tree):
+    """A revision of a git repository; with a partial clone, blobs are fetched on first read."""
+
+    def __init__(self, repo, revision):
+        self.repo = repo
+        self.revision = revision
+        self._files = None
+        self._cache = {}
+
+    def _git(self, *args):
+        return subprocess.run(["git", "-C", self.repo, *args], capture_output=True, timeout=120)
+
+    def files(self):
+        if self._files is None:
+            result = self._git("ls-tree", "-r", "--name-only", self.revision)
+            self._files = {line for line in result.stdout.decode("utf-8", "replace").splitlines() if line.endswith(".py")} if result.returncode == 0 else set()
+        return self._files
+
+    def read(self, path):
+        if path not in self._cache:
+            result = self._git("show", f"{self.revision}:{path}")
+            self._cache[path] = result.stdout.decode("utf-8", "replace") if result.returncode == 0 else None
+        return self._cache[path]
+
+
+class Resolver:
+    """Maps module names to repository files, the way running from the repository root would."""
+
+    def __init__(self, tree, origin):
+        self.tree = tree
+        self.file_set = tree.files()
+        self.dirs = set()
+        for path in self.file_set:
+            parts = path.split("/")[:-1]
+            for i in range(1, len(parts) + 1):
+                self.dirs.add("/".join(parts[:i]))
+        root, name = self.place(origin)
+        self.origin_root = root
+        self.origin_name = name
+        roots = [root, "", "src", "lib", "python"]
+        self.roots = list(dict.fromkeys(r for r in roots if r == "" or r in self.dirs))
+
+    def place(self, path):
+        """(root, module name) for a file, following its chain of package initializers."""
+        parts = path.split("/")
+        directory, stem = parts[:-1], parts[-1][:-3]
+        names = [] if stem == "__init__" else [stem]
+        while directory and "/".join(directory + ["__init__.py"]) in self.file_set:
+            names.insert(0, directory[-1])
+            directory = directory[:-1]
+        if directory and not ("/".join(parts[:-1] + ["__init__.py"]) in self.file_set):
+            # No initializer next to the file: a namespace package or a script.  If
+            # the file imports its own top directory by name, it runs from there.
+            source = self.tree.read(path) or ""
+            try:
+                tree = ast.parse(source)
+            except SyntaxError:
+                tree = None
+            tops = set()
+            relative = False
+            if tree is not None:
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        tops |= {a.name.split(".")[0] for a in node.names}
+                    elif isinstance(node, ast.ImportFrom):
+                        if node.level:
+                            relative = True
+                        elif node.module:
+                            tops.add(node.module.split(".")[0])
+            for i, part in enumerate(directory):
+                if part in tops or (relative and i == 0):
+                    return "/".join(directory[:i]), ".".join(directory[i:] + names)
+        return "/".join(directory), ".".join(names) or stem
+
+    def find(self, name):
+        """(path, is_package) of a repository module, or None."""
+        if not name:
+            return None
+        if name.split(".")[0] in NEVER_SHADOWED:
+            return None
+        relative = name.replace(".", "/")
+        for root in self.roots:
+            base = f"{root}/{relative}" if root else relative
+            if base + ".py" in self.file_set:
+                return base + ".py", False
+            if base + "/__init__.py" in self.file_set:
+                return base + "/__init__.py", True
+            if base in self.dirs:
+                return base, True
+        return None
+
+    def kind(self, name):
+        if self.find(name) is not None:
+            return "repo"
+        if name.split(".")[0] in STDLIB:
+            return "stdlib"
+        return "external"
+
+
+def absolute_module(module_name, is_package, node):
+    """Absolute name of the module an ImportFrom node imports from."""
+    if not node.level:
+        return node.module
+    package = module_name if is_package else module_name.rpartition(".")[0]
+    parts = package.split(".") if package else []
+    if node.level - 1 > len(parts):
+        return None
+    base = parts[:len(parts) - (node.level - 1)]
+    if node.module:
+        base = base + node.module.split(".")
+    return ".".join(base) if base else None
+
+
+class Module:
+    def __init__(self, name, path, is_package, source):
+        self.name = name
+        self.path = path
+        self.is_package = is_package
+        self.source = source or ""
+        self.error = None
+        try:
+            self.tree = ast.parse(self.source)
+            self.table = symtable.symtable(self.source, path, "exec")
+        except (SyntaxError, ValueError) as error:
+            self.tree = ast.Module(body=[], type_ignores=[])
+            self.table = None
+            self.error = f"{type(error).__name__}: {error}"
+        self.statements = self.tree.body
+        self.binds = [astutil.binds(s) for s in self.statements]
+        self.mutates = [astutil.mutated_roots(s) for s in self.statements]
+        self._tables = {}
+        if self.table is not None:
+            for child in self.table.get_children():
+                self._tables.setdefault((child.get_name(), child.get_lineno()), child)
+
+    @property
+    def package(self):
+        return self.name if self.is_package else self.name.rpartition(".")[0]
+
+    def scope_table(self, node):
+        return self._tables.get((node.name, node.lineno))
+
+
+def table_globals(table):
+    out = set()
+    for symbol in table.get_symbols():
+        if symbol.is_global() and (symbol.is_referenced() or symbol.is_assigned()):
+            out.add(symbol.get_name())
+    for child in table.get_children():
+        out |= table_globals(child)
+    return out
+
+
+def loads(node):
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+
+def definition_reads(module, node):
+    """Globals a def or class needs: when the statement runs and whenever its code runs later."""
+    out = set()
+    for decorator in node.decorator_list:
+        out |= loads(decorator)
+    if isinstance(node, ast.ClassDef):
+        for base in node.bases:
+            out |= loads(base)
+        for keyword in node.keywords:
+            out |= loads(keyword.value)
+    else:
+        for default in node.args.defaults + [d for d in node.args.kw_defaults if d is not None]:
+            out |= loads(default)
+        for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs + [a for a in (node.args.vararg, node.args.kwarg) if a]:
+            if arg.annotation is not None:
+                out |= loads(arg.annotation)
+        if node.returns is not None:
+            out |= loads(node.returns)
+    table = module.scope_table(node)
+    if table is not None:
+        out |= table_globals(table)
+    else:
+        out |= loads(node)
+    if isinstance(node, ast.ClassDef):
+        for statement in node.body:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                out |= definition_reads(module, statement) if table is None else set()
+                for decorator in statement.decorator_list:
+                    out |= loads(decorator)
+    return out
+
+
+class Slicer:
+    """Computes the slice of one or more top-level names of a module, across modules."""
+
+    def __init__(self, tree, origin):
+        self.tree = tree
+        self.resolver = Resolver(tree, origin)
+        self.modules = {}
+        self.selected = {}
+        self.missing = set()
+        self.notes = []
+
+    @property
+    def origin_name(self):
+        return self.resolver.origin_name
+
+    def module(self, name):
+        if name in self.modules:
+            return self.modules[name]
+        if name == self.origin_name:
+            found = (self.origin_path, self.origin_path.endswith("__init__.py"))
+        else:
+            found = self.resolver.find(name)
+        if found is None:
+            return None
+        path, is_package = found
+        source = self.tree.read(path) if path.endswith(".py") else ""
+        module = Module(name, path, is_package, source)
+        if module.error:
+            self.notes.append({"kind": "syntax_error", "module": name, "path": path, "error": module.error})
+        self.modules[name] = module
+        self.selected[name] = set()
+        parent = name.rpartition(".")[0]
+        if parent:
+            self.module(parent)
+        return module
+
+    def slice(self, origin_path, names):
+        self.origin_path = origin_path
+        module = self.module(self.origin_name)
+        for name in names:
+            self._select(module, name)
+        self._fixpoint()
+        return self
+
+    def _select(self, module, name):
+        selected = self.selected[module.name]
+        before = len(selected)
+        if name == "*":
+            selected.update(range(len(module.statements)))
+        else:
+            hits = [i for i, b in enumerate(module.binds) if name in b]
+            if not hits:
+                hits = [i for i, b in enumerate(module.binds) if "*" in b]
+            selected.update(hits)
+        return len(selected) != before
+
+    def _fixpoint(self):
+        for _ in range(10000):
+            changed = False
+            for name in list(self.modules):
+                module = self.modules[name]
+                selected = self.selected[name]
+                bound = set().union(*(module.binds[i] for i in selected)) if selected else set()
+                for i, roots in enumerate(module.mutates):
+                    if i not in selected and roots & bound:
+                        selected.add(i)
+                        changed = True
+                for i in sorted(selected):
+                    statement = module.statements[i]
+                    for read in self._reads(module, statement):
+                        if self._select(module, read):
+                            changed = True
+                    for target, attribute in self._imports(module, statement):
+                        if self._request(target, attribute):
+                            changed = True
+            if not changed:
+                return
+        raise RuntimeError("slice did not converge")
+
+    def _reads(self, module, statement):
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return definition_reads(module, statement)
+        out = loads(statement)
+        for node in ast.walk(statement):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                out |= definition_reads(module, node)
+        return out
+
+    def _request(self, name, attribute):
+        target = self.module(name)
+        if target is None:
+            self.missing.add(name)
+            return False
+        if attribute is None:
+            return False
+        return self._select(target, attribute)
+
+    def _module_requests(self, referred, chains):
+        """Requests for an alias bound to the module `referred`, from the chains read through it."""
+        out = [(referred, None)]
+        for chain in chains:
+            current = referred
+            if not chain:
+                out.append((current, "*"))
+                continue
+            for attribute in chain:
+                child = f"{current}.{attribute}"
+                if self.resolver.find(child) is not None:
+                    out.append((child, None))
+                    current = child
+                    continue
+                out.append((current, attribute))
+                break
+            else:
+                out.append((current, "*"))
+        return out
+
+    def _imports(self, module, statement):
+        """Requests to other repository modules made by the imports in a statement."""
+        requests = []
+        selected = [module.statements[i] for i in sorted(self.selected[module.name])]
+        scope = ast.Module(body=selected, type_ignores=[])
+
+        def chains(alias):
+            return astutil.attribute_chains(scope, alias)
+
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if self.resolver.kind(alias.name) != "repo":
+                        continue
+                    parts = alias.name.split(".")
+                    for i in range(1, len(parts) + 1):
+                        requests.append((".".join(parts[:i]), None))
+                    if alias.asname:
+                        requests += self._module_requests(alias.name, chains(alias.asname))
+                    else:
+                        requests += self._module_requests(parts[0], chains(parts[0]))
+            elif isinstance(node, ast.ImportFrom):
+                source = absolute_module(module.name, module.is_package, node)
+                if source is None or self.resolver.kind(source) != "repo" and source != self.origin_name:
+                    continue
+                requests.append((source, None))
+                for alias in node.names:
+                    if alias.name == "*":
+                        requests.append((source, "*"))
+                        continue
+                    child = f"{source}.{alias.name}"
+                    if self.resolver.find(child) is not None:
+                        requests += self._module_requests(child, chains(alias.asname or alias.name))
+                    else:
+                        requests.append((source, alias.name))
+        return requests
+
+    def world(self, entry_qualname):
+        """The slice as plain data for the runner."""
+        modules = {}
+        for name, module in self.modules.items():
+            selected = self.selected[name]
+            lines = module.source.splitlines()
+            keep = set()
+            for i in selected:
+                first, last = astutil.statement_span(module.statements[i])
+                keep.update(range(first, last + 1))
+            text = "\n".join(line if n in keep else "" for n, line in enumerate(lines, 1))
+            bound = set().union(*(module.binds[i] for i in selected)) if selected else set()
+            reads = set()
+            for i in selected:
+                reads |= self._reads(module, module.statements[i])
+            builtins_ = set(dir(__builtins__)) if not isinstance(__builtins__, dict) else set(__builtins__)
+            unbound = sorted(r for r in reads - bound - builtins_ - {"__name__", "__file__", "__doc__", "__package__", "__spec__", "__loader__", "__path__", "__builtins__"})
+            modules[name] = {
+                "path": module.path,
+                "package": module.package,
+                "is_package": module.is_package,
+                "source": text,
+                "statements": len(selected),
+                "optional_imports": astutil.optional_import_lines(module.tree),
+                "unbound": unbound,
+                "future_annotations": any(isinstance(s, ast.ImportFrom) and s.module == "__future__" and any(a.name == "annotations" for a in s.names) for s in module.statements),
+            }
+        return {
+            "entry": {"module": self.origin_name, "qualname": entry_qualname, "path": self.origin_path},
+            "modules": modules,
+            "missing_repo_modules": sorted(self.missing),
+            "notes": self.notes,
+        }
+
+
+def slice_function(tree, path, qualname):
+    """World (plain data) in which `qualname` of the module at `path` can run."""
+    top = qualname.split(".")[0]
+    slicer = Slicer(tree, path).slice(path, [top])
+    return slicer.world(qualname)
