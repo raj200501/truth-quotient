@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 13. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 14. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -205,6 +205,26 @@ is in [`dev_notes.md`](dev_notes.md)):*
   0.05 s later. Python printed "Exception ignored in ..." to the standard error, which the call's printed
   output took in on some runs only: a reviewer's case came out tier B, with a depth caveat, on one run in
   three.*
+
+*Revision 14, after an adversarial review of revision 13's engine (no pull request run):*
+- *A module-level object's slow getter is tried again at each of the next four calls, then at gaps that
+  double, not at doubling gaps from the start: a getter slow just as a table it keeps reaches a power-of-two
+  size was tried only at those moments, so it was left out for the whole search, and a reviewer's tier-A
+  difference became "no difference". Between tries it is left out on that object only; it was left out on
+  every object of its class for the rest of the call, the call's own result among them.*
+- *Each copy has its own `sys.unraisablehook`, starting as Python's default, and the checker's own hook,
+  which drops the time limit's interruption, stands in for that default instead of being put in place
+  around each limit. A module's hook that chained onto the checker's recursed (a false tier-B
+  counterexample on an extract-function refactor); one installed only in place of the default stayed out
+  (tier B where tier A was right); one that passes reports on to the hook it found lost them (a missed
+  difference); and the repro script, which loads the module outside any limit, saw the hook change between
+  two module statements (a difference found in the search was "unknown"). The search library's own
+  garbage-collector callback, which the limit's interruption could reach, is not installed.*
+- *Printed text leaves out the copies' file tags (`<old>/`, `<n0>/`) as it leaves out memory addresses: a
+  traceback printed on standard error differed between copies of one version (an input set aside as
+  nondeterministic) and between the confirmation copies (a depth caveat).*
+- *A candidate difference that did not repeat on fresh copies no longer ends the search with a checker
+  error (it rebound the search's list of notes).*
 
 ## Question
 

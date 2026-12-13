@@ -4720,47 +4720,104 @@ def test_a_module_getter_slow_only_until_a_cache_fills_is_read_again_once_it_is_
     assert result["status"] == "counterexample", result
 
 
-def test_a_module_getter_that_stays_slow_is_tried_again_at_doubling_gaps(monkeypatch):
-    # A module-level object's getter that had run out of time was tried again, with 0.05 s, at every later call
-    # in every copy: with one that never finishes, a search ran a third as many inputs in its time.  It is now
-    # tried at the 1st, 3rd, 7th, 15th... call after (each copy counting its own calls), and read as any getter
-    # is from the first call at which it finishes in time.
+def _slow_getter_reads(monkeypatch, slow_at, calls_run=40):
+    """Read a module object's property once per simulated call, the way the checker reads module data, with
+    the getter slow at the given call numbers: (calls at which the getter ran, the values read)."""
     import time
     from tq.claimcheck import runtime
-    entered, fast = [], [False]
+    entered, calls = [], [0]
 
     class Remote:
         @property
         def flags(self):
             entered.append(calls[0])
-            if not fast[0]:
+            if calls[0] in slow_at:
                 time.sleep(0.4)   # longer than any limit below: interrupted
             return 1
 
-    remote, calls = Remote(), [0]
+    remote = Remote()
     monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
     monkeypatch.setattr(runtime, "CALLS", [calls])
     monkeypatch.setattr(runtime, "READING_MODULE", [True])
     monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
     monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
     read = []
-    for n in range(1, 41):
+    for n in range(1, calls_run + 1):
         calls[0] = n
         runtime._SLOW_GETTERS.clear()   # as at the start of every call
-        if n == 21:
-            fast[0] = True   # a cache it waited for has been filled
         read.append(runtime.read_attribute(remote, "flags"))
-        again = runtime.read_attribute(remote, "flags")   # read again in the same call: not run again if slow
+        again = runtime.read_attribute(remote, "flags")   # read again in the same call: not run again while slow
         assert isinstance(again, runtime.Unreadable) == isinstance(read[-1], runtime.Unreadable)
-    assert entered[:6] == [1, 2, 4, 8, 16, 32]
-    assert entered[6:] == [n for n in range(32, 41) for _ in (0, 1)][1:]   # read as any getter from then on
-    assert all(isinstance(r, runtime.Unreadable) for r in read[:31]) and read[31:] == [1] * 9
+    return entered, read
+
+
+def test_a_module_getter_that_stays_slow_is_tried_at_the_next_calls_then_at_doubling_gaps(monkeypatch):
+    # A module-level object's getter that had run out of time was tried again, with 0.05 s, at every later call
+    # in every copy: with one that never finishes, a search ran a third as many inputs in its time.  It is now
+    # tried at each of the next KEPT_TRIES calls, then at gaps that double, and read as any getter is from the
+    # first call at which it finishes in time.
+    from tq.claimcheck import runtime
+    assert runtime.KEPT_TRIES == 4
+    entered, read = _slow_getter_reads(monkeypatch, slow_at=set(range(1, 21)))
+    assert entered[:8] == [1, 2, 3, 4, 5, 7, 11, 19]
+    assert entered[8:] == [n for n in range(35, 41) for _ in (0, 1)]   # fast from call 21, tried at 35, then read
+    assert all(isinstance(r, runtime.Unreadable) for r in read[:34]) and read[34:] == [1] * 6
     assert runtime._SLOW_KEPT == {}
+
+
+def test_a_module_getter_slow_at_doubling_moments_is_read_at_every_other_call(monkeypatch):
+    # A getter slow just as a table it keeps reaches a power-of-two size: tries at gaps that double from the
+    # start landed on those moments every time, so it was left out for the whole search though fast at almost
+    # every call (a reviewer's tier-A difference became "no difference").  It is tried at the next calls first.
+    from tq.claimcheck import runtime
+    slow = {2, 3, 5, 9, 17, 33}
+    entered, read = _slow_getter_reads(monkeypatch, slow_at=slow)
+    for n, value in enumerate(read, start=1):
+        assert (value == 1) == (n not in slow), (n, value)
+
+
+def test_a_getter_not_due_to_be_tried_is_left_out_on_its_object_only(monkeypatch):
+    # Between tries a kept getter was left out on every object of its class for the rest of the call, the
+    # call's own result among them, so a difference in the result went unseen (round 12 read it).
+    import time
+    from tq.claimcheck import runtime
+
+    class Reading:
+        def __init__(self, slow):
+            self.slow = slow
+
+        @property
+        def label(self):
+            if self.slow:
+                time.sleep(0.4)
+            return "kWh"
+
+    last, result, calls = Reading(True), Reading(False), [1]
+    monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
+    monkeypatch.setattr(runtime, "CALLS", [calls])
+    monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
+    monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "READING_MODULE", [True])
+    assert isinstance(runtime.read_attribute(last, "label"), runtime.Unreadable)   # kept at call 1
+    entry = runtime._SLOW_KEPT[(id(last), "label")]
+    entry[2] = 5   # not due before call 5
+    calls[0] = 2
+    runtime._SLOW_GETTERS.clear()
+    assert isinstance(runtime.read_attribute(last, "label"), runtime.Unreadable)
+    runtime.READING_MODULE[0] = False
+    assert runtime.read_attribute(result, "label") == "kWh"   # another object of the class: read
+
+
+def test_the_copies_file_tags_are_left_out_of_printed_text():
+    from tq.claimcheck import runtime
+    for tag in ("old", "new", "ctl", "o0", "n2", "c1", "od", "nd", "cd", "ox3", "nx12", "nload"):
+        assert runtime.clean(f'  File "<{tag}>/pkg/m.py", line 3, in f') == '  File "pkg/m.py", line 3, in f'
+    assert runtime.clean("<b>/bold and <abc>/x") == "<b>/bold and <abc>/x"
 
 
 def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch):
     # The time limit's interruption can come while Python runs code whose exceptions it cannot raise (a __del__
-    # method, a garbage-collector callback, the search library's own among them).  Python then printed
+    # method, a garbage-collector callback such as the search library's own).  Python then printed
     # "Exception ignored in ..." to the standard error, which a call's printed output took in on some runs
     # only: a reviewer's case came out tier B with a depth caveat on one run in three.
     import time
@@ -4768,6 +4825,11 @@ def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch
     seen = []
     recorder = lambda unraisable: seen.append(unraisable.exc_type)
     monkeypatch.setattr(sys, "unraisablehook", recorder)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [None])
+    runtime.quiet_unraisable()
+    # it stands in for the default hook, which code under test may look for, keep, or put back
+    assert sys.unraisablehook is runtime._unraisable is sys.__unraisablehook__
 
     class Slow:
         def __del__(self):
@@ -4788,7 +4850,196 @@ def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch
     with runtime.timeout(1.0):
         Raises()   # anything else is reported as Python would report it
     assert seen == [ValueError]
-    assert sys.unraisablehook is recorder   # put back with the outermost limit
+    assert sys.unraisablehook is runtime._unraisable   # the limits leave the hook alone
+
+
+def test_each_copy_has_its_own_unraisable_hook(monkeypatch):
+    # The two versions run in one process: a hook one version's module installed stayed in place for the other.
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [lambda unraisable: None])
+    runtime.quiet_unraisable()
+    first, second = runtime.World({"modules": {}}, "o0"), runtime.World({"modules": {}}, "n0")
+    mine = lambda unraisable: None
+    first.enter(lambda: setattr(sys, "unraisablehook", mine))
+    assert sys.unraisablehook is runtime._unraisable   # outside the copy: the checker's own
+    assert second.enter(lambda: sys.unraisablehook is sys.__unraisablehook__)   # the other copy: the default
+    assert first.enter(lambda: sys.unraisablehook) is mine   # the copy's own, again
+
+
+def test_code_that_deletes_the_hooks_leaves_them_deleted_in_its_own_copy_only(monkeypatch):
+    # Deleting sys.unraisablehook in a call stopped the next time limit with an AttributeError (a reviewer's case).
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [lambda unraisable: None])
+    runtime.quiet_unraisable()
+    copy = runtime.World({"modules": {}}, "o0")
+
+    def delete():
+        del sys.unraisablehook
+        del sys.__unraisablehook__
+
+    with runtime.timeout(1.0):
+        copy.enter(delete)
+    with runtime.timeout(1.0):
+        pass
+    assert sys.unraisablehook is runtime._unraisable   # outside the copy: the checker's own, put back
+    assert copy.enter(lambda: hasattr(sys, "unraisablehook")) is False   # the copy's code deleted it
+    runtime.World({"modules": {}}, "n0")   # and a new copy is made all the same
+
+
+_HOOK_COMMON = '''
+import sys
+
+
+class Lease:
+    def __init__(self, broken):
+        self.broken = broken
+
+    def __del__(self):
+        if self.broken:
+            raise RuntimeError("lease could not be released")
+'''
+
+
+def test_a_module_that_chains_an_unraisable_hook_is_checked_as_it_runs():
+    # A module that, when imported, chains a hook onto the one it finds (marking each report on stdout) and an
+    # extract-function refactor: the module's hook had captured the checker's, which put itself back on top
+    # at the next time limit, and the chain recursed as deep as the stack allowed: a tier-B "printed output
+    # differs" on a refactor that changes nothing.
+    chain = _HOOK_COMMON + '''
+
+_previous_hook = sys.unraisablehook
+
+
+def _mark(unraisable):
+    sys.stdout.write("!")
+    try:
+        _previous_hook(unraisable)
+    except Exception:
+        pass
+
+
+sys.unraisablehook = _mark
+'''
+    old = chain + '''
+
+def renew(n: int) -> int:
+    lease = Lease(n < 0)
+    del lease
+    return min(n + 1, sys.maxsize)
+'''
+    new = chain + '''
+
+def renew(n: int) -> int:
+    _probe(n)
+    return min(n + 1, sys.maxsize)
+
+
+def _probe(n):
+    lease = Lease(n < 0)
+    del lease
+'''
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_module_that_installs_its_hook_only_in_place_of_the_default_does_so():
+    # A library hook installed only while the default is in place ("has the program a hook of its own?") saw
+    # the checker's hook and stayed out: a report a real run prints on stdout went to stderr, and a tier-A
+    # "printed output differs" became a tier-B stderr difference.
+    common = _HOOK_COMMON + '''
+
+def _report(unraisable):
+    sys.stdout.write(f"lost: {unraisable.exc_value}\\n")
+
+
+sys.unraisablehook = _report if sys.unraisablehook is sys.__unraisablehook__ else sys.unraisablehook
+'''
+    old = common + '''
+
+def renew(n: int) -> int:
+    lease = Lease(n < 0)
+    del lease
+    return min(n + 1, sys.maxsize)
+'''
+    new = old.replace("Lease(n < 0)", "Lease(n <= 0)")
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "printed output differs", result
+
+
+def test_a_module_that_passes_reports_on_to_the_hook_it_found_shows_them():
+    # A module hook that hands each report on to the hook it found when imported: that was the checker's, which
+    # dropped it, so a __del__ that fails in one version only printed nothing in either (a missed difference).
+    common = _HOOK_COMMON + '''
+
+_previous_hook = sys.unraisablehook
+
+
+def _pass_on(unraisable):
+    try:
+        _previous_hook(unraisable)
+    except Exception:
+        pass
+
+
+sys.unraisablehook = _pass_on
+'''
+    old = common + '''
+
+def renew(n: int) -> int:
+    lease = Lease(n < 0)
+    del lease
+    return min(n + 1, sys.maxsize)
+'''
+    new = old.replace("Lease(n < 0)", "Lease(n <= 0)")
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample", result
+
+
+def test_a_module_that_reads_its_hook_back_gives_the_same_result_in_the_repro_script():
+    # The repro script loaded the module outside any time limit, so the checker's hook was put back between
+    # two module statements and the module saw its hook gone there only: a tier-A difference found in the
+    # search did not reproduce ("unknown").
+    common = '''
+import sys
+
+
+def _quiet(unraisable):
+    pass
+
+
+sys.unraisablehook = _quiet
+QUIET = sys.unraisablehook is _quiet
+'''
+    old = common + '''
+
+def scale(n: int) -> int:
+    return n * 2 if QUIET else n
+'''
+    new = old.replace("n * 2 if QUIET", "n * 3 if QUIET")
+    result = quick(old, new, "scale", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_difference_that_did_not_repeat_does_not_stop_the_search():
+    # A candidate that did not repeat on fresh copies rebound the search's list of notes to a dict, and the next
+    # generated-input phase crashed ("checker error: 'dict' object has no attribute 'append'").
+    old = '''
+    _count = [0]
+
+
+    def bump(x: int) -> int:
+        _count[0] += 1
+        return x
+    '''
+    new = old.replace("return x", "return x + (1 if _count[0] >= 3 else 0)")
+    result = quick(old, new, "bump", max_examples=20, seconds=2, call_timeout=0.5)
+    assert "checker error" not in str(result.get("reason", "")), result
+    assert result["status"] in ("counterexample", "unknown"), result
 
 
 def test_an_enum_member_in_module_data_is_one_value():

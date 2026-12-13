@@ -1923,12 +1923,12 @@ class Search:
             for candidate, where, again, history in entries:
                 if history is None:
                     history = candidate[1].get("earlier")
-                candidate, ok, notes = self.settle(candidate, again, history)
+                candidate, ok, settle_notes = self.settle(candidate, again, history)
                 if ok:
                     hit, phase, repeat, stable = candidate, where, again, True
                     break
                 if unconfirmed is None:
-                    unconfirmed, unconfirmed_notes = (candidate, where, again), notes
+                    unconfirmed, unconfirmed_notes = (candidate, where, again), settle_notes
             if stable:
                 break
         if hit is None and unconfirmed is not None:
@@ -2069,6 +2069,20 @@ def no_local_constants():
         providers._get_local_constants = lambda: empty
 
 
+def no_gc_timing():
+    """Keep Hypothesis's garbage-collector timing out of the calls under test.  Hypothesis times collections
+    with a callback it adds to gc.callbacks when first asked; that callback then runs inside the calls, a
+    frame below the code's deepest one, and a time limit could interrupt it there, where Python cannot raise
+    the interruption (see runtime.quiet_unraisable).  The checker sets no deadline, so the timing is not
+    needed, and a repro script, which does not load Hypothesis, has no such callback either."""
+    try:
+        from hypothesis.internal.conjecture import junkdrawer
+    except Exception:   # a private module: absent or changed in another Hypothesis version
+        return
+    if hasattr(junkdrawer, "_gc_initialized") and not junkdrawer._gc_initialized:
+        junkdrawer._gc_initialized = True
+
+
 def main():
     job = json.loads(sys.stdin.read())
     runtime.configure_packages(job)
@@ -2089,6 +2103,7 @@ def main():
     # a plugin that prints when it is imported must not reach the results pipe.
     import hypothesis  # noqa: F401
     no_local_constants()
+    no_gc_timing()
     from . import strategies  # noqa: F401
     if job.get("sandbox", True):
         sys.addaudithook(audit)

@@ -128,9 +128,10 @@ flowchart LR
    the comparison, not the call (a version that raised and one that returned still differ). A property
    getter that takes longer than the call limit on an input is left out for both versions on that input,
    and only it: the rest of what the call returned and left behind is still compared (a getter of a
-   module-level object that has run out of time is tried again, with 0.05 s, at the 1st, 3rd, 7th, 15th...
-   call after, and is read as any getter is once it finishes in that time; each copy counts its own calls,
-   so where it ran out of time at the same call in both versions, both try it at the same calls). An
+   module-level object that has run out of time is tried again, with 0.05 s, at each of the next four calls,
+   then at the 6th, 10th, 18th, 34th... call after, and is read as any getter is once it finishes in that
+   time; between tries it is left out on that object only; each copy counts its own calls, so where it ran
+   out of time at the same call in both versions, both try it at the same calls). An
    object's stored attributes are read before its getters run, so a cache a getter fills does not count.
    Where a getter ran out of time in one version only, no difference is reported from that input, but one
    in the result where that happened only while what a call left behind was read (each result had been read
@@ -278,11 +279,15 @@ refactors that agents wrote for the trial); the study on real agent pull request
   tier B with that caveat. Recursion that the C recursion limit stops (through C code such as `map()`,
   with the recursion limit raised) is not tried with less room, and the line monitor's first look at each
   line takes a little of that room.
-- **Interpreter settings are shared, except the recursion limit.** A module-level
-  `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Other
-  settings a version changes when its module loads (a warnings filter, the locale) are shared by both
-  versions in one process, like installed packages' settings. A changed module-level recursion limit is
-  listed as not checked for the file's other definitions.
+- **Interpreter settings are shared, except the recursion limit and `sys.unraisablehook`.** A module-level
+  `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Each copy
+  also has its own `sys.unraisablehook` (the hook that reports an exception raised in a `__del__` method),
+  starting as Python's default. A module-level statement that installs one is part of the slice only if the
+  function uses `sys`, as a statement that changes a module's state is part of it only if the function uses
+  that module; where it is left out, such exceptions are printed on standard error, as Python's default
+  hook prints them. Other settings a version changes when its module loads (a warnings filter, the locale)
+  are shared by both versions in one process, like installed packages' settings. A changed module-level
+  recursion limit is listed as not checked for the file's other definitions.
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
   object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the

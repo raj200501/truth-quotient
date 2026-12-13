@@ -245,16 +245,23 @@ class World:
         self._active = False
         self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
         self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
+        # The copy's own sys.unraisablehook, in force while its code runs (see enter): a hook one version's
+        # module installs does not stay in place for the other, as it would not in a run of its own.
+        self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
 
     def enter(self, function, *args, **kwargs):
-        """Run `function` inside this version's context (re-entrant)."""
+        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook."""
         if self._active:
             return function(*args, **kwargs)
         self._active = True
         ACTIVE.append(self)
+        outer = getattr(sys, "unraisablehook", _NO_HOOK)
+        _set_unraisablehook(self.unraisablehook)
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
+            self.unraisablehook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
+            _set_unraisablehook(outer)
             ACTIVE.pop()
             self._active = False
 
@@ -730,7 +737,7 @@ _FIRED = []     # the limits in force whose time has passed: while there is one,
 _PREVIOUS = [signal.SIG_DFL]   # the SIGALRM handler there was before the outermost limit began
 _PENDING = []   # the limit whose interruption was put off to the next instruction (see _alarm)
 _BUSY = [False]
-_PREVIOUS_HOOK = [None]   # sys.unraisablehook as it was before the outermost limit began (see _unraisable)
+_PREVIOUS_HOOK = [sys.__unraisablehook__]   # the hook _unraisable hands on to (see quiet_unraisable)
 INTERRUPT_TOOL = 3   # the sys.monitoring tool that raises an interruption put off to the next instruction
 # The signal functions as the checker found them (see guard_signals): the time limits use these.
 _SIGNAL_FUNCTIONS = {name: getattr(signal, name) for name in
@@ -741,25 +748,35 @@ _set_handler = _SIGNAL_FUNCTIONS["signal"]
 
 
 def _unraisable(unraisable):
-    """sys.unraisablehook while a time limit is in force.  The interruption can come while Python runs code
-    whose exceptions it cannot raise (a garbage-collector callback, the search library's own among them, a
-    __del__ method, a weakref callback); Python then prints "Exception ignored in ..." to the standard error,
+    """The unraisable-exception hook of the checker's own process (see quiet_unraisable).  The interruption
+    can come while Python runs code whose exceptions it cannot raise (a __del__ method, a weakref callback,
+    a garbage-collector callback); Python then prints "Exception ignored in ..." to the standard error,
     which the call's printed output takes in, on some runs and not others.  That interruption is dropped
     without a word: the limit interrupts again REPEAT later, and a block that ends past its time raises at
-    its end.  Anything else is reported as Python would report it."""
+    its end.  Anything else goes to the hook Python had, so it is reported as Python reports it."""
     if isinstance(unraisable.exc_value, CallTimeout):
         return
-    hook = _PREVIOUS_HOOK[0]
-    (hook if hook is not None and hook is not _unraisable else sys.__unraisablehook__)(unraisable)
+    _PREVIOUS_HOOK[0](unraisable)
 
 
-def _hook_unraisable(on):
-    """Put _unraisable in place (on) or put back the hook there was (off), with the outermost limit."""
-    if on:
-        if sys.unraisablehook is not _unraisable:
-            _PREVIOUS_HOOK[0], sys.unraisablehook = sys.unraisablehook, _unraisable
-    elif sys.unraisablehook is _unraisable:
-        sys.unraisablehook = _PREVIOUS_HOOK[0] if _PREVIOUS_HOOK[0] is not None else sys.__unraisablehook__
+_NO_HOOK = object()   # sys.unraisablehook deleted (Python then reports as its default hook does)
+
+
+def _set_unraisablehook(hook):
+    if hook is not _NO_HOOK:
+        sys.unraisablehook = hook
+    elif hasattr(sys, "unraisablehook"):
+        del sys.unraisablehook
+
+
+def quiet_unraisable():
+    """Make _unraisable the process's unraisable-exception hook, once, before any code under test loads, and
+    let it stand in for the default hook (as sys.__unraisablehook__ too): code that installs a hook of its
+    own only in place of the default, keeps the hook it found and hands reports on to it, or puts the
+    default back, then does what it would in a real run, and the hook never changes under it."""
+    if sys.unraisablehook is not _unraisable:
+        _PREVIOUS_HOOK[0] = sys.unraisablehook
+    sys.unraisablehook = sys.__unraisablehook__ = _unraisable
 
 
 def _alarm(signum, frame):
@@ -814,7 +831,6 @@ def _drop_stale(frame):
     else:
         _setitimer(signal.ITIMER_REAL, 0)
         _set_handler(signal.SIGALRM, _PREVIOUS[0])
-        _hook_unraisable(False)
 
 
 _BACK_EDGES = {}   # code object -> offsets of its loops' back edges that its exception table leaves out
@@ -901,7 +917,6 @@ class timeout:
             _LIMITS[-1].left, _LIMITS[-1].deadline = left, math.inf
         else:
             _PREVIOUS[0] = _set_handler(signal.SIGALRM, _alarm)
-            _hook_unraisable(True)
         self.frame = sys._getframe(1)
         self.fired = False
         self.deadline = time.monotonic() + self.seconds
@@ -927,7 +942,6 @@ class timeout:
             _setitimer(signal.ITIMER_REAL, max(outer.left, 1e-6), REPEAT)
         else:
             _set_handler(signal.SIGALRM, _PREVIOUS[0])
-            _hook_unraisable(False)
         if late and not isinstance(error, CallTimeout):
             raise CallTimeout(f"no result within {self.seconds}s (the interruption was caught)")
         return False
@@ -986,12 +1000,14 @@ def guard_signals():
     signal or the real-time interval timer away from the time limits.  Setting SIGALRM's handler, blocking
     or raising it, or setting that timer, is refused the way the sandbox refuses writing a file (the run is
     set aside); other signals and timers are the code's own.  The checker keeps the functions themselves.
-    And a recursion limit the code sets is kept for its copy's calls (see _code_set_recursion_limit)."""
+    A recursion limit the code sets is kept for its copy's calls (see _code_set_recursion_limit), and the
+    time limit's interruption, where Python cannot raise it, prints nothing (see quiet_unraisable)."""
     for name, guard in _GUARDS.items():
         if name in _SIGNAL_FUNCTIONS:
             setattr(signal, name, guard)
     sys.setrecursionlimit = _code_set_recursion_limit
     sys.getrecursionlimit = _code_get_recursion_limit
+    quiet_unraisable()   # an interruption where Python cannot raise it prints nothing
 
 
 def pass_interruption():
@@ -1017,6 +1033,7 @@ _GROUPS = getattr(builtins, "BaseExceptionGroup", ())   # Python 3.11 and later
 
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _WORLD_FILE = re.compile(r"<[a-z0-9]+>/")
+_COPY_FILE = re.compile(r"<(?:old|new|ctl|nload|[onc](?:\d+|d|x\d+))>/")   # the tags World copies are made with
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
           uuid.UUID, pathlib.PurePath, range, slice)
@@ -1034,7 +1051,9 @@ PROBE = Probe()
 
 
 def clean(text):
-    text = _PREFIX.sub("", _ADDRESS.sub("", text))
+    # A traceback the code prints names its file under its copy's tag (<old>/m.py, <n0>/m.py): as m.py, the
+    # same in every copy, as a real run names one file.
+    text = _PREFIX.sub("", _ADDRESS.sub("", _COPY_FILE.sub("", text)))
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
@@ -1118,14 +1137,16 @@ class Large:
 READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
 _SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
 # The getters of module-level objects that ran out of time, by (id, name): [object, the call count of its copy,
-# the call at which it is read again, the gap before the next].  A module object's slow getter would otherwise
-# cost a time limit before and after every call.  It is read again, given KEPT_SECONDS, at the 1st, 3rd, 7th,
-# 15th... call after (the gap doubles each time it is still slow, so one that stays slow costs a few reads, not
-# one per call), and read as any getter is once it finishes in that time (a cache it waited for has been filled).
-# The count is its copy's own: the two versions run the same calls, so they read it again at the same calls.
-# The objects are kept, so that their ids stay theirs.
+# the call at which it is tried again, the gap before the next try, the tries in a row it was still slow].  A
+# module object's slow getter would otherwise cost a time limit before and after every call.  It is tried
+# again, given KEPT_SECONDS, at each of the next KEPT_TRIES calls, then at gaps that double (the 6th, 10th,
+# 18th... call after it was kept), so one that stays slow costs a few tries, not one per call; between tries it
+# is left out on that object only.  Once it finishes in that time (a cache it waited for has been filled) it is
+# read as any getter is.  The count is its copy's own: the two versions run the same calls, so they try it at
+# the same calls.  The objects are kept, so that their ids stay theirs.
 _SLOW_KEPT = {}
 KEPT_SECONDS = 0.05
+KEPT_TRIES = 4
 CALLS = [None]   # the call count of the copy whose call is running (see _run_call and World.calls)
 READING_MODULE = [False]   # whether the module's data is being read (see module_snapshot and canon_left)
 SLOW_FORM = ("unreadable", "timed out")
@@ -1141,8 +1162,7 @@ def read_attribute(value, name):
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     kept = _SLOW_KEPT.get((id(value), name))
-    if kept is not None and kept[1][0] < kept[2]:   # not due to be read again: as slow as when it was last read
-        _SLOW_GETTERS.add(key)
+    if kept is not None and kept[1][0] < kept[2]:   # not due to be tried: as at its last try, on this object only
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     mark = len(TOUCHED)
@@ -1155,11 +1175,13 @@ def read_attribute(value, name):
             raise
         del TOUCHED[mark:]
         _SLOW_GETTERS.add(key)
-        if kept is not None:   # still slow: read again after twice the gap
-            kept[3] *= 2
+        if kept is not None:   # still slow: tried at the next call, or, after KEPT_TRIES tries, after twice the gap
+            kept[4] += 1
+            if kept[4] >= KEPT_TRIES:
+                kept[3] *= 2
             kept[2] = kept[1][0] + kept[3]
         elif READING_MODULE[0] and CALLS[0] is not None:
-            _SLOW_KEPT[(id(value), name)] = [value, CALLS[0], CALLS[0][0] + 1, 1]
+            _SLOW_KEPT[(id(value), name)] = [value, CALLS[0], CALLS[0][0] + 1, 1, 0]
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     except MemoryError:
