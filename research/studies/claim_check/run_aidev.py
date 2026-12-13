@@ -4,8 +4,13 @@ The frame is built by frame_aidev.py: agent PRs whose title claims a refactor,
 cleanup, simplification or optimization, and that modify at least one Python
 file.  For each PR this script fetches the base and head commits with git (blobs
 on demand), runs the checker on every changed function of every modified Python
-file (at most MAX_FUNCTIONS per PR, chosen by a fixed hash), and appends one JSON
-line per PR.  Repro scripts are written next to the output.  Re-running resumes.
+file, and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified
+and renamed functions first (a fixed hash picks them when there are more), then
+"affected" ones (unchanged code that reads a changed module-level name; at most
+10 per file, the rest counted as uncovered) in file and name order.  A PR has
+PR_SECONDS from the start of its fetch; functions not reached by then are
+recorded as unknown.  Repro scripts are written next to the output.  Re-running
+resumes.
 
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.parquet]
 """
@@ -76,7 +81,10 @@ def run_pr(row, work, repro_dir):
         comparable += [f"{p}::{c['qualname']}" for p, c in plan if c["status"] == "affected"][:max(0, MAX_FUNCTIONS - len(comparable))]
         chosen = pick(comparable, MAX_FUNCTIONS)
         # affected functions (unchanged code that reads a changed module-level name) fill only the room modified ones leave
-        record["changes"] = {s: sum(c["status"] == s for _, c in plan) for s in ("modified", "renamed", "affected", "cosmetic", "added", "removed", "unparsable")}
+        record["changes"] = {s: sum(c["status"] == s for _, c in plan)
+                             for s in ("modified", "renamed", "affected", "cosmetic", "added", "removed", "unparsable", "uncovered")}
+        # definitions that read a changed name beyond the 10 per file the checker takes (functions.MAX_AFFECTED)
+        record["affected_beyond_cap"] = sum(c.get("skipped", 0) for _, c in plan if c["status"] == "uncovered")
         record["functions_capped"] = max(0, len(comparable) - MAX_FUNCTIONS)
         results = []
         for path, change in plan:

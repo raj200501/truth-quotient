@@ -412,6 +412,6 @@ def uncovered(old_tree, new_tree, rows, module_altered, skipped_affected):
                     "reason": "module-level name changed and no function in this file reads it (other files may); not checked"})
     if skipped_affected:
         out.append({"qualname": ", ".join(skipped_affected[:5]) + (" ..." if len(skipped_affected) > 5 else ""),
-                    "status": "uncovered",
+                    "status": "uncovered", "skipped": len(skipped_affected),
                     "reason": f"{len(skipped_affected)} more definition(s) read changed names; only {MAX_AFFECTED} are checked"})
     return out

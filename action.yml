@@ -43,8 +43,9 @@ inputs:
   seconds:
     description: >-
       Time budget for the generated ordinary inputs of each changed function, in seconds. The fixed edge cases may
-      take as long again and the generated edge cases about a third of it; a function's whole check stops after
-      roughly three times this plus 45 seconds.
+      take as long again and the generated edge cases about a third of it. The search for one function is stopped
+      after about three times this plus 50 seconds of wall-clock time; a difference it finds is then confirmed by
+      two fresh runs of up to 70 seconds each.
     default: "10"
   paths:
     description: Only these files (space-separated paths); empty for every changed Python file.

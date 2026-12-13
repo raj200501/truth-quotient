@@ -9,9 +9,9 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none), prints something else, exits with another status, or leaves its arguments, object or module in a different state. *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement, a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
-| **No difference on N inputs** | The two versions agreed on every input tried, and the inputs ran the changed lines (coverage is reported). Not a proof. |
-| **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence. |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
+| **No difference on N inputs** | The two versions agreed on all N inputs compared, and the inputs ran the changed lines (coverage is reported). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself) are not in N; the report counts them and says why. Not a proof. |
+| **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
 has a bug. Sometimes the new behavior is the better one; the claim that nothing changed is still false.
@@ -107,20 +107,30 @@ flowchart LR
 5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values
    next to the code's constants), ordinary generated inputs (Hypothesis), repeated calls (the same
    instance with a public attribute changed in between, a new instance, the first result mutated by
-   the caller), then edge cases: a fixed list first (each parameter in turn takes NaN, the infinities,
-   the largest and smallest float, integers beyond 64 bits or a lone surrogate; a list of floats also
+   the caller), then edge cases: a fixed list first, for functions (not methods) whose parameters are
+   plain values or lists of them (each parameter in turn takes NaN, the infinities, the largest and
+   smallest float, integers beyond 64 bits, a lone surrogate or a NUL character; a list of floats also
    takes `[inf, -inf]`), then generated ones (huge integers, lone surrogates, control characters,
-   perfect squares ±1, floats far from zero, `bool` where an `int` is expected). The search uses a
-   fixed seed, so a change gets the same sequence of inputs on every run; how far down it the time
-   budget reaches depends on the machine.
+   perfect squares ±1, floats far from zero, `bool` where an `int` is expected). Only some kinds of
+   input carry the edge-case caveat (tier B): NaN and the infinities, floats beyond 2\*\*53 or
+   subnormal, integers beyond 64 bits, lone surrogates, private-use, unassigned and control characters,
+   and a few more listed in the [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference
+   on a perfect square ±1 or a zero-width space is tier A. The search uses a fixed seed, so a change
+   gets the same sequence of inputs on every run; how far down it the time budget reaches depends on
+   the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
-   and whether `except` clauses that caught it still do; changes to the arguments, the instance and
-   module-level data; printed output and exit status; returned functions (called on derived inputs);
-   returned context managers (entered and left, normally and with an exception raised inside); and
-   which objects are shared. Differences callers rarely depend on are graded down: floating-point
-   rounding no larger than the old version's own change when its inputs move a few ulps, a new
-   exception that subclasses the old one, dict order, private attributes, a moved class, an equal
-   mapping of another type, output only on standard error.
+   and whether `except` clauses that caught it still do (a base class it lost; one the code itself
+   defines counts at tier B, since an alias the new version keeps would still catch it); changes to
+   the arguments, the instance and module-level data; printed output and the status a `sys.exit` would
+   exit the process with; returned functions (called on derived inputs); returned context managers
+   (entered and left, normally and with an exception raised inside); and which objects are shared. A
+   new version that runs past the 1-second call limit on an input the old version answered in a tenth
+   of that is reported at tier B, if the confirmation runs (10 seconds per call) see it too. Differences
+   callers rarely depend on are graded down: floating-point rounding (a relative difference up to 1e-9
+   or an absolute one up to 1e-12, or no more than four times the old version's own change when its
+   inputs move a few ulps), a new exception that subclasses the old one, dict order, private
+   attributes, a moved class, an equal mapping of another type, output only on standard error, the same
+   exit status with another `SystemExit.code`.
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
@@ -138,8 +148,8 @@ checker runs as root, switches to the unprivileged `nobody` user in its own sess
 namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size (no
 file can be written), open files and processes. Inside, an audit hook refuses file writes, sockets,
 fork, exec, subprocesses and ctypes; threads are allowed. The audit hook alone is not a security
-boundary; the operating-system layers are. Without root the user and network layers are skipped and
-the result says which layers were in force. Installed packages are imported inside the same sandbox;
+boundary; the operating-system layers are. Without root the user and network layers are skipped, and
+the JSON result and the comment's footer say which layers were in force. Installed packages are imported inside the same sandbox;
 one that needs something the sandbox refuses when it is imported (writing a cache file, opening a
 socket) gets a stand-in, and every first import has its own time limit, apart from the call's.
 Compiled code in a package (a database driver, an HDF5 reader) can open a socket or read a file
@@ -270,7 +280,9 @@ python -m tq claim-check --base "$BASE" --head "$HEAD" --claim "$TITLE" --claim-
 By default (`--packages auto`), packages installed in the Python that runs the checker are imported for
 real when the sandbox's user and network layers are in force (the checker runs as root, as in the
 Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
-`--packages stand-ins` replaces every package outside the standard library with a stand-in.
+`--packages stand-ins` replaces every package outside the standard library with a stand-in. With
+`--no-sandbox` (trusted code only) they are imported for real, and the comment says the code ran
+without the sandbox.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed

@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 4. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 5. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -26,6 +26,23 @@ is in [`dev_notes.md`](dev_notes.md)):*
 - *The per-function budget includes the fixed edge-case inputs the engine tries before the generated
   ones, and states that the generated inputs no longer depend on constants Hypothesis collects from
   other loaded modules (Procedure).*
+
+*Revision 5, after a second review of the engine against this plan (no pull request run):*
+- *Engine and plan agree on these rules, which the engine now applies: a `raise` statement marks a
+  deliberate rejection also when the error comes while a returned iterator is read, and for a
+  `RecursionError` raised on purpose; an exit is compared by the status the process exits with (the
+  same status with another `SystemExit.code` is tier B); an exception that loses any of its base
+  classes counts (one the code itself defines only at tier B); a new version that runs past the time
+  limit where the old version answered quickly counts at tier B; a module statement the sandbox
+  refuses is not a load failure of the code.*
+- *Revision 4 said Outcomes named every class of difference the engine does not count. They did not:
+  Outcomes now also list the inputs that are set aside (time limits, memory, the sandbox's refusals,
+  stand-ins, nondeterminism), state the rounding rule as the engine applies it, and say when a
+  difference `==` does not see counts at tier A after all.*
+- *Procedure lists every search phase with its cap and which functions skip the fixed sweeps, states
+  that the versions share one sandboxed process, and gives the per-pull-request time budget and the
+  selection rules [`run_aidev.py`](run_aidev.py) applies; the definition of a checkable function adds
+  the two conditions the engine checks.*
 
 ## Question
 
@@ -62,13 +79,36 @@ demand) and compares against GitHub's three-dot base: the commit the pull reques
 when the branch merged its target branch in, the target-branch side of the latest such merge. The
 changed-file list is compared with AIDev's file list and the overlap recorded. The checker runs on
 every changed top-level function and method of every modified non-test Python file, and on unchanged
-functions that read a module-level name the change altered ("affected"); at most 25 functions per
-pull request (modified and renamed first, then affected, picked by a fixed hash). Per function: up to
-300 ordinary inputs and 10 seconds; then up to 60 fixed edge-case inputs (each parameter in turn takes
-NaN, the infinities, the largest and smallest float, integers beyond 64 bits or a lone surrogate; at
-most 10 seconds) and up to 100 generated edge-case inputs (3.5 seconds); 1 second per call. The
-generated inputs depend only on the function (its hints, defaults, call sites and constants): the search
-uses a fixed seed, and Hypothesis's own collection of constants from other loaded modules is turned off.
+functions that read a module-level name the change altered ("affected"; at most 10 per file, the rest
+counted as uncovered). At most 25 functions per pull request: the modified and renamed ones first (a
+fixed hash picks 25 when there are more), then affected ones in file and name order in the places
+left. A pull request has 15 minutes from the start of its fetch; a function not reached by then is
+recorded as unknown ("PR time budget spent").
+
+Per function, the search runs these phases in order and stops at the first difference that repeats
+on fresh copies of both versions:
+1. the literal inputs found at call sites in the repository;
+2. a boundary sweep, for functions (not methods) whose parameters are all plain values: each in turn
+   takes special values (empty and padded strings, signed zeros, the integers the code mentions and
+   their neighbours), and pairs of parameters of one type are made equal or one apart; up to 160
+   inputs, with no time limit of its own;
+3. up to 300 generated ordinary inputs, in 10 seconds;
+4. a repeated call: each version is called twice in one copy, with the first result changed in between
+   (a cache or a mutable default that hands one object to every caller shows up the second time);
+5. up to 60 fixed edge-case inputs, for functions (not methods) whose parameters are plain values or
+   plain lists of them: each parameter in turn takes NaN, the infinities, the largest and smallest
+   float, integers beyond 64 bits, a lone surrogate or a NUL character, and a list also takes values
+   that cancel or overflow together; at most 10 seconds, and a parameter whose value runs into the
+   time limit is not swept further;
+6. up to 100 generated edge-case inputs, in 3.5 seconds;
+7. when only a difference `==` does not see was found, a second pass of up to 300 ordinary inputs in
+   3 seconds that shrinks it; last, a difference set aside earlier because its run looked at a
+   stand-in for missing code.
+
+Each call has 1 second. The generated inputs depend only on the function (its hints, defaults, call
+sites and constants): the search uses a fixed seed, and Hypothesis's own collection of constants from
+other loaded modules is turned off. How far down this sequence the time budget reaches depends on the
+machine.
 
 **Dependencies.** Before a pull request is checked, the dependencies its repository declares at the
 merge base are installed into a fresh virtual environment by the rule the GitHub Action uses
@@ -76,43 +116,64 @@ merge base are installed into a fresh virtual environment by the rule the GitHub
 from a copy of the merge base's files, with a 15-minute limit. Whether the install succeeded is
 recorded per pull request.
 
-Each version runs in its own sandboxed process (no network, no file writes, unprivileged user, CPU
-and memory limits). Installed packages are imported for real inside the sandbox. Packages that are
+The old version, the new version and a second copy of the old one (the control) run as separate
+copies of the code's modules in one sandboxed process per function (no network, no file writes,
+unprivileged user, CPU and memory limits). They share the standard library and the installed
+packages, so a setting one version changes there (a warnings filter, numpy's error handling) can
+reach the others. Installed packages are imported for real inside the sandbox. Packages that are
 not installed, or cannot be imported inside the sandbox, are stand-ins: any input whose run needs
 their behaviour is excluded, never guessed. Which packages ran for real and which were stand-ins is
 recorded per function. An input is excluded as **nondeterministic** when the old
 version, re-run in a fresh copy of itself with every earlier run's objects still alive, does not
 repeat its first result (this removes results that depend on time, randomness, id() or memory
 layout). A counterexample is shrunk, re-run on three fresh copies of both versions, and re-run as a
-standalone script in two fresh processes with different hash seeds; only counterexamples that
-reproduce every time count.
+standalone script in two fresh processes with different hash seeds (with the search's recursion limit
+and audit hook, and 10 seconds per call); only counterexamples that reproduce every time count.
 
 ## Outcomes
 
-- **Checkable function:** at least one input ran to completion in both versions, and at least one
-  input ran a changed line (or, for an affected function, a line that reads the altered name).
+- **Checkable function:** at least one input ran to completion in both versions, the old version
+  returned normally on at least one input, and inputs ran a changed line of each version that has one
+  (for an affected function, a line that reads the altered name).
 - **Checkable pull request:** at least one checkable function.
 - **Mechanical counterexample (function):** a reproduced input that the old version handled, on
   which the new version returns a different value, raises an exception that is neither the old one
-  nor a subclass of it (or raises none), prints different output or exits with a different status, or
-  leaves its arguments, object or module state different. *Handled:* the old version returned
-  normally, or rejected the input on purpose: with a `raise` statement (a re-raise included), a
+  nor a subclass of it (or raises none), raises one that is no longer an instance of one of the old
+  exception's base classes, exits with a different status (the status the process would exit with:
+  `sys.exit()` and `sys.exit(0)` both exit 0), prints different output, or leaves its arguments, object
+  or module state different. *Handled:* the old version returned normally, or rejected the input on
+  purpose: with a `raise` statement of the code under test (a re-raise included, and one that runs
+  while a returned iterator is read; a line counts only if it starts with the keyword `raise`), a
   `ValueError` or `OSError`, an exit through `sys.exit`, or an exception class defined by the code or
   a library. An accidental crash (a `TypeError`, `KeyError` or `ZeroDivisionError` from an operation,
-  or the recursion limit) is not handled, even when the other version raises the same error at another
-  moment (at the call instead of while its result is read); nor does printed output count that differs
-  before the same accidental crash in both versions.
-  *Not counted at all* (reported separately as minor): floating-point rounding (relative 1e-9, or no
-  larger than the old version's own change when its float inputs move a few steps); private attributes
-  (names starting with an underscore) that one version adds; a new exception that subclasses the old
-  one; a subtype that keeps its base type's behaviour (a NamedTuple for a tuple, an OrderedDict for a
-  dict, a str subclass, an enum member for its value); a returned function or context manager that
-  differs only in name or class, or that accepts inputs the old one rejected.
+  or the interpreter's recursion limit) is not handled, even when the other version raises the same
+  error at another moment (at the call instead of while its result is read); nor does printed output
+  count that differs before the same accidental crash in both versions.
+  *Not counted at all* (reported separately as minor): floating-point rounding (a relative difference
+  up to 1e-9 or an absolute one up to 1e-12, or a difference in floats no larger than four times what
+  the old version itself does when its float inputs move a few steps up and a few steps down); private
+  attributes (names starting with an underscore) that one version adds; a new exception that
+  subclasses the old one, unless the exit status changes; a subtype that keeps its base type's
+  behaviour (a NamedTuple for a tuple, an OrderedDict for a dict, a str subclass, an enum member for
+  its value); a returned function or context manager that differs only in name or class, or that
+  accepts inputs the old one rejected.
+  *Set aside, not compared* (the report says how many inputs and why; "no difference on N inputs"
+  counts only those compared): inputs on which the old version ran past the 1-second limit, or the new
+  version did where the old version took more than a tenth of it; either version ran out of memory;
+  the sandbox refused an operation during either version's call; a run needed a stand-in; the old
+  version did not repeat its own result; or the input could not be built.
   *Counted only at tier B,* with that caveat: differences Python's `==` does not see (dictionary order,
   the type of an equal value, which objects are shared, the sign of a zero, a `Counter` that answers a
-  missing key where a `dict` raised `KeyError`), an instance of another class with the same
-  attributes, different values of existing private attributes, and output that differs only on
-  standard error (warnings, log messages).
+  missing key where a `dict` raised `KeyError`), except that a type or sharing difference counts at
+  tier A when a follow-up operation on the result (appending to it, setting an item, hashing it) then
+  behaves differently in the two versions; an instance of another class with the same attributes;
+  different values of existing private attributes (an object with no public attributes has its
+  private ones compared like any others); output that differs only on standard error (warnings, log
+  messages); the same exit status with a different `SystemExit.code` (`sys.exit()` for `sys.exit(0)`);
+  an exception that is no longer an instance of a base class the code itself defines (an alias the new
+  version keeps would still catch it); and a new version that does not finish within the time limit on
+  an input the old version handled in a tenth of it (reported only if the confirmation runs, at 10
+  seconds per call, see it too).
 - **Evidence tier of a counterexample.** *A:* none of the caveats below. *B:* reproduced, with at least
   one caveat: one of the tier-B differences above; a difference in order where the old version's order
   may come from iterating a set; an old version whose own result changes with the hash seed; an
@@ -121,7 +182,10 @@ reproduce every time count.
   default context, an iterator argument, a bool where an int is expected, an unsorted list the code
   passes to bisect); a run that looked at a stand-in for missing code; an exception raised inside an
   installed package (which may need settings, files or a network the sandbox lacks); input types that
-  were guessed (no type hint, default or telling use); a new version that hit the recursion limit.
+  were guessed (no type hint, default or telling use); a new version that hit the interpreter's
+  recursion limit; a new version that ran past the time limit; something the sandbox refused while one
+  version's modules were loaded and not the other's (that version may not be in the state it would be
+  in outside the sandbox).
 - **Primary outcome (pull request):** at least one changed function has a tier-A counterexample.
 - **Adjudicated outcome:** after blind review (below), the input fits the function's evident purpose,
   and the change is neither stated in the pull request nor needed by its stated purpose.
@@ -139,7 +203,8 @@ reproduce every time count.
 5. Coverage: the share of changed lines that inputs ran, for functions with no difference.
 6. **The funnel, always shown:** pull requests in the sample, fetched, with a modified function,
    checkable, with a counterexample (tier A, tier B), adjudicated; and the reasons functions were not
-   checkable (stand-in needed, signature changed, constructor not buildable, async, no changed line ran),
+   checkable (stand-in needed, signature changed, constructor not buildable, async, no changed line ran,
+   the old version raised on every input),
    split by whether the repository's dependencies installed.
 
 ## Blind adjudication
