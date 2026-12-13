@@ -90,6 +90,16 @@ def classify(title, body):
     tier = 'A' if explicit else 'B'
     return (True, tier, 'ok')
 
+def claims_unchanged(title, body):
+    """(included, tier, reason) for one pull request on its own: the study frame's rule (a refactor-type
+    title, then classify), widened to a description that states unchanged behavior outright, whatever the
+    title.  classify alone assumes the title has already passed TITLE_RE."""
+    title = title or ''
+    explicit = bool(PRESERVE.search(claim_text(body)))
+    if not explicit and not (TITLE_RE.search(title) or TITLE_RE.search(norm_title(title))):
+        return (False, None, 'no refactor-type title and no statement that behavior is unchanged')
+    return classify(title, body)
+
 def claim_text(body):
     """Agent-written text without unchecked checklist items (plans are not claims)."""
     at = agent_text(body)

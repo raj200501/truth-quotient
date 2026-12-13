@@ -212,9 +212,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     budget = {"max_examples": args.examples, "seconds": args.seconds}
     if args.require_claim:
-        from .claims import classify
+        from .claims import claims_unchanged
         body = open(args.claim_body_file, encoding="utf-8", errors="replace").read() if args.claim_body_file else ""
-        included, tier, why = classify(args.claim, body)
+        included, tier, why = claims_unchanged(args.claim, body)
         if not included:
             print(f"Claim Check: no claim of unchanged behavior ({why}); nothing to check.")
             return 0

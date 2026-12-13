@@ -1,0 +1,215 @@
+"""The GitHub Action step (tq/claimcheck/action.py): a pull request event in, outputs, summary and a comment out."""
+import http.server
+import json
+import os
+import subprocess
+import threading
+
+import pytest
+
+from tq.claimcheck import action
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+OLD = """
+def first_word(text: str) -> str:
+    return text.split()[0]
+
+
+def shout(text: str) -> str:
+    return text.upper() + "!"
+"""
+CONTRADICTED = OLD.replace("text.split()[0]", 'text.split(" ")[0]')
+EQUIVALENT = OLD.replace('text.upper() + "!"', 'f"{text.upper()}!"')
+
+
+class Repo:
+    def __init__(self, path):
+        self.path = path
+        path.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "t@example.com")
+        self.git("config", "user.name", "t")
+
+    def git(self, *args):
+        done = subprocess.run(["git", "-C", str(self.path), *args], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    def commit(self, name, text, message):
+        (self.path / name).write_text(text)
+        self.git("add", name)
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+
+def run_check(tmp_path, monkeypatch, repo, base, head, title, body="", event_name="pull_request", **settings):
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"number": 7, "title": title, "body": body,
+                                                  "base": {"sha": base}, "head": {"sha": head}}}))
+    outputs, summary, temp = tmp_path / "outputs", tmp_path / "summary.md", tmp_path / "runner-temp"
+    temp.mkdir(exist_ok=True)
+    for name, value in {"GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": event_name, "GITHUB_OUTPUT": str(outputs),
+                        "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_WORKSPACE": str(repo.path), "RUNNER_TEMP": str(temp),
+                        "GITHUB_REPOSITORY": "octo/demo", "GITHUB_RUN_ID": "42", "PYTHONPATH": ROOT,
+                        "CC_EXAMPLES": "60", "CC_SECONDS": "4", **settings}.items():
+        monkeypatch.setenv(name, value)
+    assert action.main(["check"]) == 0
+    values = {}
+    for line in outputs.read_text().splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            values[key] = value          # later lines win, as on GitHub
+    return values, (summary.read_text() if summary.exists() else "")
+
+
+def test_a_contradicted_claim_fails_with_a_report_and_a_repro(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: tidy first_word (no behavior change)")
+    assert out["verdict"] == "contradicted" and out["exit-code"] == "1", out
+    assert "is contradicted" in summary and "first_word" in summary, summary
+    assert "claim-check-repro" in summary and "octo/demo/actions/runs/42" in summary, summary
+    scripts = os.listdir(out["repro-dir"])
+    assert len(scripts) == 1, scripts
+    rerun = subprocess.run(["python3", os.path.join(out["repro-dir"], scripts[0])], capture_output=True, text=True)
+    assert rerun.returncode == 1, rerun.stdout + rerun.stderr
+
+
+def test_an_equivalent_refactor_passes_and_says_no_difference(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", EQUIVALENT, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "Refactor shout", "Pure refactor, behavior unchanged.")
+    assert out["verdict"] == "no-difference" and out["exit-code"] == "0", out
+    assert "no difference found" in summary and "shout" in summary, summary
+
+
+def test_a_pull_request_that_claims_nothing_is_not_checked(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "change")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "Split on single spaces in first_word")
+    assert out["verdict"] == "skipped" and out["exit-code"] == "0" and out["report"] == "", out
+    assert "does not claim unchanged behavior" in summary
+    out, _ = run_check(tmp_path, monkeypatch, repo, base, head, "Split on single spaces in first_word", CC_CHECK="all")
+    assert out["verdict"] == "contradicted", out
+
+
+def test_report_only_mode_never_fails(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, _ = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_FAIL_ON="none")
+    assert out["verdict"] == "contradicted" and out["exit-code"] == "0", out
+
+
+def test_the_merge_base_is_compared_not_the_base_branch_tip(tmp_path, monkeypatch):
+    # main moved on after the branch was cut (shout changed there); only the pull request's own change counts.
+    repo = Repo(tmp_path / "repo")
+    repo.commit("words.py", OLD, "base")
+    repo.git("checkout", "-qb", "agent")
+    head = repo.commit("words.py", EQUIVALENT.replace("shout", "shout"), "refactor shout")
+    repo.git("checkout", "-q", "main")
+    repo.commit("other.py", "def g(x: int) -> int:\n    return x + 1\n", "main moves on")
+    tip = repo.commit("other.py", "def g(x: int) -> int:\n    return x + 2\n", "main changes g")
+    out, summary = run_check(tmp_path, monkeypatch, repo, tip, head, "refactor: shout (no behavior change)")
+    assert out["verdict"] == "no-difference", (out, summary)
+    assert "g(" not in summary and "`g`" not in summary, summary
+
+
+def test_pull_request_target_is_refused(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, _ = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", event_name="pull_request_target")
+    assert out["verdict"] == "error" and out["exit-code"] == "2", out
+
+
+class FakeGitHub(http.server.BaseHTTPRequestHandler):
+    comments = []
+    calls = []
+    status = 200
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, payload):
+        data = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self):
+        return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+
+    def do_GET(self):
+        FakeGitHub.calls.append(("GET", self.path, self.headers["Authorization"]))
+        if FakeGitHub.status != 200:
+            return self.reply(FakeGitHub.status, {"message": "Resource not accessible by integration"})
+        self.reply(200, FakeGitHub.comments)
+
+    def do_POST(self):
+        payload = self.body()
+        FakeGitHub.calls.append(("POST", self.path, payload["body"]))
+        made = {"id": 100 + len(FakeGitHub.comments), "body": payload["body"]}
+        FakeGitHub.comments.append(made)
+        self.reply(201, made)
+
+    def do_PATCH(self):
+        payload = self.body()
+        FakeGitHub.calls.append(("PATCH", self.path, payload["body"]))
+        self.reply(200, {"id": int(self.path.rsplit("/", 1)[1]), "body": payload["body"]})
+
+
+@pytest.fixture
+def github(monkeypatch, tmp_path):
+    FakeGitHub.comments, FakeGitHub.calls, FakeGitHub.status = [{"id": 1, "body": "LGTM"}], [], 200
+    server = http.server.HTTPServer(("127.0.0.1", 0), FakeGitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"number": 7}}))
+    report = tmp_path / "report.md"
+    report.write_text("### Claim Check: the claim \"refactor\" is contradicted\n")
+    for name, value in {"GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}", "GITHUB_REPOSITORY": "octo/demo",
+                        "GITHUB_EVENT_PATH": str(event), "GITHUB_TOKEN": "t0ken", "CC_REPORT": str(report),
+                        "CC_VERDICT": "contradicted"}.items():
+        monkeypatch.setenv(name, value)
+    yield FakeGitHub
+    server.shutdown()
+
+
+def test_the_comment_is_posted_once_then_updated_in_place(github):
+    assert action.main(["comment"]) == 0
+    assert github.calls[0][:2] == ("GET", "/repos/octo/demo/issues/7/comments?per_page=100&page=1")
+    assert github.calls[0][2] == "Bearer t0ken"
+    method, path, body = github.calls[1]
+    assert (method, path) == ("POST", "/repos/octo/demo/issues/7/comments") and body.startswith(action.MARKER), github.calls
+    assert action.main(["comment"]) == 0
+    method, path, body = github.calls[-1]
+    assert (method, path) == ("PATCH", "/repos/octo/demo/issues/comments/101") and "contradicted" in body, github.calls
+    assert sum(call[0] == "POST" for call in github.calls) == 1
+
+
+def test_a_read_only_token_does_not_fail_the_job(github, capsys):
+    github.status = 403
+    assert action.main(["comment"]) == 0
+    assert "could not comment (HTTP 403)" in capsys.readouterr().out
+
+
+def test_comments_only_on_differences_when_asked(github, monkeypatch):
+    monkeypatch.setenv("CC_COMMENT", "on-difference")
+    monkeypatch.setenv("CC_VERDICT", "no-difference")
+    assert action.main(["comment"]) == 0
+    assert github.calls == []
+
+
+def test_which_pull_requests_claim_unchanged_behavior():
+    from tq.claimcheck.claims import claims_unchanged
+    assert claims_unchanged("refactor: tidy first_word", "")[:2] == (True, "B")
+    assert claims_unchanged("Update the parser", "No functional changes.")[:2] == (True, "A")
+    assert claims_unchanged("Split on single spaces in first_word", "")[0] is False
+    assert claims_unchanged("Fix crash on empty input", "Behavior is otherwise unchanged.")[0] is False

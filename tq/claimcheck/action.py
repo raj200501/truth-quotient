@@ -1,0 +1,267 @@
+"""Claim Check as a GitHub Action step (see action.yml at the repository root).
+
+  python -m tq.claimcheck.action check     # the check step: runs the pull request's code, holds no token
+  python -m tq.claimcheck.action comment   # the comment step: posts or updates one comment, runs no code
+
+The check step reads the pull request from $GITHUB_EVENT_PATH, decides whether its title or
+description claims unchanged behavior, and runs `tq claim-check` on the pull request's own commits
+(merge base to head).  It writes the report to the job summary and sets the step outputs `verdict`,
+`report`, `repro-dir` and `exit-code`; it exits 0 itself, so that the steps after it can upload the
+repro scripts and comment before the action's last step sets the status.
+
+The code under test runs in Claim Check's sandbox.  The sandbox's strongest layers (a separate user,
+`nobody`, and a network namespace with no way out) need root.  GitHub-hosted runners run jobs as an
+ordinary user with passwordless sudo, so by default (`sandbox: auto`) the check runs through sudo when
+it can.  The token used for commenting is never in the check step's environment.
+
+Only `pull_request` events are supported, never `pull_request_target`: that event runs with a
+write token and secrets in reach, and running a pull request's code there would hand both to it.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+MARKER = "<!-- mainprise-claim-check -->"
+COMMENT_LIMIT = 65000            # GitHub refuses comments longer than 65536 characters
+
+
+def env(name, default=""):
+    value = os.environ.get(name)
+    return default if value is None or value == "" else value
+
+
+def set_output(name, value):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        if "\n" in value:
+            handle.write(f"{name}<<CLAIMCHECK_EOF\n{value}\nCLAIMCHECK_EOF\n")
+        else:
+            handle.write(f"{name}={value}\n")
+
+
+def add_summary(text):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(text.rstrip("\n") + "\n\n")
+
+
+def notice(kind, text):
+    print(f"::{kind}::{text}", flush=True)
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+
+
+def have_commit(repo, sha):
+    return git(repo, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
+
+
+def pull_request_commits(repo, base_sha, head_sha):
+    """(old, head, note): the merge base of the pull request and its head, fetching what a shallow
+    checkout lacks.  The merge base, not the base branch's tip, is the version the pull request
+    changes: comparing with the tip would count the base branch's newer commits as the pull request's."""
+    missing = [sha for sha in (base_sha, head_sha) if not have_commit(repo, sha)]
+    if missing:
+        git(repo, "fetch", "--no-tags", "--quiet", "--depth=1", "origin", *missing)
+    if not have_commit(repo, head_sha):
+        return None, None, f"the pull request's head commit {head_sha[:12]} could not be fetched"
+    found = git(repo, "merge-base", base_sha, head_sha)
+    if found.returncode != 0 and git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        git(repo, "fetch", "--no-tags", "--quiet", "--unshallow", "origin")
+        found = git(repo, "merge-base", base_sha, head_sha)
+    if found.returncode == 0 and found.stdout.strip():
+        return found.stdout.strip(), head_sha, ""
+    if have_commit(repo, base_sha):
+        return base_sha, head_sha, ("no merge base was found, so the comparison is with the base branch's tip; changes made "
+                                    "there since the pull request branched off count as the pull request's")
+    return None, None, f"the base commit {base_sha[:12]} could not be fetched"
+
+
+def passwordless_sudo():
+    if not shutil.which("sudo"):
+        return False
+    try:
+        return subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def isolation_plan(mode):
+    """("root" | "sudo" | "user", sentence for the report)."""
+    if os.geteuid() == 0:
+        return "root", ""
+    if mode in ("auto", "root") and passwordless_sudo():
+        return "sudo", ""
+    weaker = ("The runner gave no root access, so the code ran as the runner's own user and with its network; it still "
+              "ran with resource limits, no file writes and no inherited environment.")
+    return "user", weaker
+
+
+def verdict_of(results, fail_on):
+    from .cli import failing
+    if any(failing(r, fail_on if fail_on in ("A", "B") else "A") for r in results):
+        return "contradicted"
+    if any(r.get("status") == "counterexample" for r in results):
+        return "caveat"
+    if any(r.get("status") == "no_difference" for r in results):
+        return "no-difference"
+    return "nothing-checked"
+
+
+def check():
+    event_path = env("GITHUB_EVENT_PATH")
+    event = json.load(open(event_path, encoding="utf-8")) if event_path and os.path.exists(event_path) else {}
+    pr = event.get("pull_request")
+    set_output("report", "")
+    set_output("repro-dir", "")
+    set_output("exit-code", "0")
+    if not pr:
+        add_summary("Claim Check runs on `pull_request` events; this run has no pull request.")
+        set_output("verdict", "skipped")
+        return 0
+    if env("GITHUB_EVENT_NAME") == "pull_request_target":
+        notice("error", "Claim Check refuses to run on pull_request_target: it runs the pull request's code, and that event "
+                        "puts a write token and secrets within its reach. Use the pull_request event.")
+        set_output("verdict", "error")
+        set_output("exit-code", "2")
+        return 0
+    title, body = pr.get("title") or "", pr.get("body") or ""
+    fail_on = env("CC_FAIL_ON", "A")
+    if env("CC_CHECK", "claims") == "claims":
+        from .claims import claims_unchanged
+        included, tier, why = claims_unchanged(title, body)
+        if not included:
+            add_summary(f"Claim Check: this pull request does not claim unchanged behavior ({why}), so nothing was checked.")
+            set_output("verdict", "skipped")
+            return 0
+    repo = env("GITHUB_WORKSPACE", os.getcwd())
+    old, head, note = pull_request_commits(repo, pr["base"]["sha"], pr["head"]["sha"])
+    if old is None:
+        add_summary(f"Claim Check could not run: {note}. Check out the repository with `fetch-depth: 0`.")
+        notice("error", f"Claim Check could not run: {note}")
+        set_output("verdict", "error")
+        set_output("exit-code", "2")
+        return 0
+
+    out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    body_file, report, results_file, repro = (os.path.join(out, name) for name in ("pr-body.md", "report.md", "results.json", "repro"))
+    with open(body_file, "w", encoding="utf-8") as handle:
+        handle.write(body)
+    run_url = f"{env('GITHUB_SERVER_URL', 'https://github.com')}/{env('GITHUB_REPOSITORY')}/actions/runs/{env('GITHUB_RUN_ID')}"
+    args = ["--repo", repo, "--base", old, "--head", head, "--claim", title, "--claim-body-file", body_file,
+            "--markdown", report, "--json", results_file, "--repro-dir", repro,
+            "--repro-link", f"the `{env('CC_ARTIFACT', 'claim-check-repro')}` artifact of [this run]({run_url})",
+            "--examples", env("CC_EXAMPLES", "300"), "--seconds", env("CC_SECONDS", "10"),
+            "--fail-on", fail_on if fail_on in ("A", "B") else "A"]
+    for path in env("CC_PATHS").split():
+        args += ["--path", path]
+    command = [sys.executable, "-m", "tq", "claim-check", *args]
+    how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
+    if how == "sudo":
+        # Root reads a checkout owned by the runner: git refuses that unless the directory is marked safe.
+        command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
+                   *([f"PYTHONPATH={env('PYTHONPATH')}"] if env("PYTHONPATH") else []), *command]
+    print(f"Claim Check: comparing {old[:12]} (merge base) with {head[:12]} (head); sandbox as {how}", flush=True)
+    done = subprocess.run(command, cwd=out)
+    if how == "sudo":
+        subprocess.run(["sudo", "-n", "chown", "-R", f"{os.getuid()}:{os.getgid()}", out], capture_output=True)
+    if not os.path.exists(results_file):
+        add_summary(f"Claim Check failed to finish (exit status {done.returncode}); the log of this step says why.")
+        set_output("verdict", "error")
+        set_output("exit-code", "2")
+        return 0
+    results = json.load(open(results_file, encoding="utf-8"))["results"]
+    verdict = verdict_of(results, fail_on)
+    text = open(report, encoding="utf-8").read() if os.path.exists(report) else ""
+    extra = [line for line in (note, weaker) if line]
+    if extra:
+        text = text.rstrip("\n") + "\n\n" + "\n\n".join(f"<sub>{line}</sub>" for line in extra) + "\n"
+        with open(report, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    add_summary(text)
+    set_output("verdict", verdict)
+    set_output("report", report)
+    if os.path.isdir(repro) and os.listdir(repro):
+        set_output("repro-dir", repro)
+    failed = done.returncode != 0 and fail_on in ("A", "B")
+    set_output("exit-code", "1" if failed else "0")
+    print(f"Claim Check: {verdict}", flush=True)
+    return 0
+
+
+def api(method, url, token, payload=None):
+    data = json.dumps(payload).encode() if payload is not None else None
+    request = urllib.request.Request(url, data=data, method=method, headers={
+        "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "mainprise-claim-check"})
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        text = response.read().decode()
+        return json.loads(text) if text else None
+
+
+def comment():
+    report, token = env("CC_REPORT"), env("GITHUB_TOKEN")
+    mode = env("CC_COMMENT", "always")
+    if not report or not os.path.exists(report) or mode in ("never", "false"):
+        return 0
+    if mode == "on-difference" and env("CC_VERDICT") not in ("contradicted", "caveat"):
+        return 0
+    if not token:
+        notice("warning", "Claim Check has no token to comment with; the report is in the job summary.")
+        return 0
+    event = json.load(open(env("GITHUB_EVENT_PATH"), encoding="utf-8"))
+    number = event["pull_request"]["number"]
+    base = f"{env('GITHUB_API_URL', 'https://api.github.com')}/repos/{env('GITHUB_REPOSITORY')}"
+    text = open(report, encoding="utf-8").read()
+    if len(text) > COMMENT_LIMIT:
+        text = text[:COMMENT_LIMIT] + "\n\n(cut short: the full report is in the job summary)\n"
+    body = f"{MARKER}\n{text}"
+    try:
+        existing = None
+        page = 1
+        while existing is None:
+            batch = api("GET", f"{base}/issues/{number}/comments?per_page=100&page={page}", token) or []
+            existing = next((c for c in batch if (c.get("body") or "").startswith(MARKER)), None)
+            if len(batch) < 100:
+                break
+            page += 1
+        if existing:
+            api("PATCH", f"{base}/issues/comments/{existing['id']}", token, {"body": body})
+            print(f"Claim Check: updated comment {existing['id']}")
+        else:
+            made = api("POST", f"{base}/issues/{number}/comments", token, {"body": body})
+            print(f"Claim Check: posted comment {(made or {}).get('id')}")
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 404):
+            notice("warning", f"Claim Check could not comment (HTTP {error.code}): a pull request from a fork gets a read-only "
+                              "token, and the workflow needs `permissions: pull-requests: write`. The report is in the job summary.")
+            return 0
+        raise
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["check"]:
+        return check()
+    if argv[:1] == ["comment"]:
+        return comment()
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
