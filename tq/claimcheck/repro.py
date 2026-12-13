@@ -83,7 +83,17 @@ def build_input(runtime, world, target, source=None):
 
 
 def main():
-    sys.setrecursionlimit(4000)   # the checker's own limit, so a deep call gets as far as it did in the check
+    sys.setrecursionlimit(4000)   # the checker's own limit; each call under test sets its own, as in the check
+    import threading
+    threading.stack_size(8 << 20)   # threads the code under test starts get the stack they had in the check
+    try:   # the stack the check had (child.raise_stack: 64 MB), so deep recursion through C code raises RecursionError
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+        stack = 64 << 20 if hard == resource.RLIM_INFINITY else min(64 << 20, hard)
+        if soft != resource.RLIM_INFINITY and soft < stack:
+            resource.setrlimit(resource.RLIMIT_STACK, (stack, hard))
+    except (ImportError, ValueError, OSError):
+        pass
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)
     import importlib.util, os, time

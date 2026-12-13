@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 6. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 7. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -57,6 +57,24 @@ is in [`dev_notes.md`](dev_notes.md)):*
   changed the inputs tried after the first. The constant is the value it derived, so the inputs tried
   are unchanged.*
 
+*Revision 7, after a review of revision 6's engine (no pull request run):*
+- *Up to three inputs the new version hangs on are kept aside and confirmed in turn, one whose run
+  looked at a stand-in last; after four such inputs the search stops looking for another difference.
+  Revision 6 kept only the first, dropped one whose run looked at a stand-in (the verdict became "no
+  difference"), and went on through every input of the boundary sweep at the full time limit each, so
+  a version that hangs on every input could run the job out of time.*
+- *After any call that runs past the time limit, the search goes on in fresh copies of both versions:
+  the interrupted call may have left its copy half-changed, in a state no caller can reach. Revision 6
+  could report a difference that state caused. An earlier call that does not finish is no evidence.*
+- *Every call under test has the same recursion headroom below it, wherever the checker calls it from.
+  Revision 6 gave every call the same limit, but the limit counts the whole stack and generated inputs
+  run about 20 frames deeper, so a difference in recursion depth still did not repeat. The checker's
+  processes raise their stack limit to 64 MB once started (threads keep their usual size), so deep
+  recursion through C code (list.sort calling a Python `__lt__`) raises RecursionError instead of
+  crashing the process; the repro script does the same where the machine allows it.*
+- *Phases 1 and 2 stop after 10 inputs that run past the time limit (as many as fit in the budget's
+  10 seconds).*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -104,7 +122,8 @@ on fresh copies of both versions (a hang is the exception; see below):
 2. a boundary sweep, for functions (not methods) whose parameters are all plain values: each in turn
    takes special values (empty and padded strings, signed zeros, the integers the code mentions and
    their neighbours), and pairs of parameters of one type are made equal or one apart; up to 160
-   inputs, with no time limit of its own;
+   inputs, with no time limit of its own (like phase 1, it stops after 10 inputs that run past the
+   time limit);
 3. up to 300 generated ordinary inputs, in 10 seconds;
 4. a repeated call: each version is called twice in one copy, with the first result changed in between
    (a cache or a mutable default that hands one object to every caller shows up the second time);
@@ -118,11 +137,14 @@ on fresh copies of both versions (a hang is the exception; see below):
    3 seconds that shrinks it; last, a difference set aside earlier because its run looked at a
    stand-in for missing code.
 
-A new version that runs past the time limit, on an input the old version handled in a tenth of it,
-does not stop the search: the first such input is kept aside and reported only if phases 1 to 6 find
-no other difference, before the weaker differences of phase 7.
+A new version that runs past the time limit, on an input the old version handled in a tenth of it (a
+hang), does not stop the search: up to three such inputs are kept aside, and they are confirmed in turn
+only if phases 1 to 6 find no other difference, before the weaker differences of phase 7 (a hang whose
+run looked at a stand-in comes after those). After four inputs that hang, the search stops looking.
+After any call that runs past the time limit, the search goes on in fresh copies of both versions.
 
-Each call has 1 second and the checker's recursion limit (4000 frames). The generated inputs depend only on the function (its hints, defaults, call
+Each call has 1 second and the same recursion headroom (3992 frames below the call, wherever the
+checker makes it from). The generated inputs depend only on the function (its hints, defaults, call
 sites and constants): the search uses a fixed seed, and Hypothesis's own collection of constants from
 other loaded modules is turned off. How far down this sequence the time budget reaches depends on the
 machine.
@@ -144,7 +166,7 @@ recorded per function. An input is excluded as **nondeterministic** when the old
 version, re-run in a fresh copy of itself with every earlier run's objects still alive, does not
 repeat its first result (this removes results that depend on time, randomness, id() or memory
 layout). A counterexample is shrunk, re-run on three fresh copies of both versions, and re-run as a
-standalone script in two fresh processes with different hash seeds (with the search's recursion limit
+standalone script in two fresh processes with different hash seeds (with the search's recursion headroom
 and audit hook, and 10 seconds per call); only counterexamples that reproduce every time count.
 
 ## Outcomes

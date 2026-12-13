@@ -40,6 +40,7 @@ from .stubs import REACHED, Stub, StubBase, StubTouched, TOUCHED, exception_type
 
 FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
 SANDBOX_BLOCKS = []
+TIMED_OUT = [0]   # calls the time limit (or memory) interrupted, so far: a copy one ran in may be left half-changed
 
 # Installed packages.  By default every package outside the standard library is a stand-in.  With
 # packages "installed", one this interpreter can find is imported for real, once per process, and the
@@ -1674,10 +1675,43 @@ def shorten(form, limit=400):
     return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
+# Python frames a call under test may use below the call.  The recursion limit is a limit on the depth of
+# the whole stack, and the checker calls code from different depths: from a sweep, from inside a Hypothesis
+# test (about 20 frames deeper, where Hypothesis also lowers the limit), from a confirmation run, from the
+# repro script.  So each call sets the limit to its own depth plus this many frames, and a recursion depth
+# a version reaches in one place it reaches in all: the depth a call from the sweeps reached under the
+# checker's limit of 4000.
+CALL_HEADROOM = 3992
+# Frames a monitoring callback may push at the deepest point of a call: the search's line coverage calls a
+# Python function on a line's first run, which can be the base case at the bottom of a recursion.  While it
+# is on, calls get this many frames more, so that a recursion the search sees fail fails without it too
+# (in the confirmation runs and the repro script).
+MONITOR_FRAMES = [0]
+
+
+def stack_depth():
+    """How many Python frames the caller's stack holds, the caller's own included."""
+    frame, depth = sys._getframe(1), 0
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    return depth
+
+
 def call(world, target, call_input, seconds, reuse=None):
     """Run the function under test in one version on one input.  reuse=(instance, constructor
-    arguments) calls a method on an instance from an earlier call instead of a new one."""
+    arguments) calls a method on an instance from an earlier call instead of a new one.  The call
+    has CALL_HEADROOM frames of recursion below it, wherever it is made from."""
     return world.enter(_call, world, target, call_input, seconds, reuse)
+
+
+def _call(world, target, call_input, seconds, reuse=None):
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(stack_depth() + CALL_HEADROOM + MONITOR_FRAMES[0])
+    try:
+        return _run_call(world, target, call_input, seconds, reuse)
+    finally:
+        sys.setrecursionlimit(limit)
 
 
 class _Invalid(Exception):
@@ -1722,7 +1756,7 @@ def _prepare(world, target, call_input, reuse=None):
     return function, args, kwargs, instance, ctor
 
 
-def _call(world, target, call_input, seconds, reuse=None):
+def _run_call(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
@@ -1735,6 +1769,7 @@ def _call(world, target, call_input, seconds, reuse=None):
     except StubTouched:
         return Outcome("unavailable", touched=list(TOUCHED))
     except CallTimeout:
+        TIMED_OUT[0] += 1
         return Outcome("timeout")
     except Exception as error:
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
@@ -1773,6 +1808,7 @@ def _call(world, target, call_input, seconds, reuse=None):
     except StubTouched:
         return Outcome("unavailable", touched=list(TOUCHED))
     except CallTimeout:
+        TIMED_OUT[0] += 1
         outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
         outcome.limit = seconds
         return outcome
@@ -1788,6 +1824,7 @@ def _call(world, target, call_input, seconds, reuse=None):
         if outcome.kind != "raise":
             return outcome
     except MemoryError:
+        TIMED_OUT[0] += 1
         return Outcome("timeout", error="MemoryError")
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt):

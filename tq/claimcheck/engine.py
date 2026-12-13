@@ -215,19 +215,13 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError") \
             and new.get("raised_by") != "raise statement":
         caveats.append("the new version hit the recursion limit")
-    if kind.endswith(child_hang()):
+    if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append("the new version ran past the time limit (1 second per call in the search, 10 in the confirmation "
                        "runs): it hangs, or is far slower, on this input")
     if counterexample.get("refused_while_loading"):
         caveats.append("the sandbox refused something while loading one version's code (" + counterexample["refused_while_loading"][0]
                        + "), so that version may not be in the state it would be in outside the sandbox")
     return ("A" if not caveats else "B"), caveats, provenance_label
-
-
-def child_hang():
-    """The class compare() gives a version that runs past the time limit (child.HANG), without importing
-    the child here (it imports Hypothesis)."""
-    return "the new version did not finish within the time limit, on an input the old version handled quickly"
 
 
 def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES, extra_paths=()):

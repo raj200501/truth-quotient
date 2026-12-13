@@ -116,10 +116,13 @@ flowchart LR
    subnormal, integers beyond 64 bits, lone surrogates, private-use, unassigned and control characters,
    and a few more listed in the [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference
    on a perfect square ±1 or a zero-width space is tier A. A new version that runs past the time
-   limit does not end the search: the input is kept aside, and the hang is reported (tier B) only if no
-   other difference turns up. Every call runs at the same recursion limit. The search uses a fixed seed, so a change
-   gets the same sequence of inputs on every run; how far down it the time budget reaches depends on
-   the machine.
+   limit does not end the search: up to three such inputs are kept aside and confirmed (tier B) only if
+   no other difference turns up, and after four the search stops looking. After a call that runs past
+   the time limit, the search goes on in fresh copies, since the interrupted call may have left its copy
+   half-changed. Every call has the same recursion headroom, wherever the checker makes it from, and a
+   stack deep recursion through C code cannot exhaust (the repro script asks for the same stack). The
+   search uses a fixed seed, so a change gets the same sequence of inputs on every run; how far down it
+   the time budget reaches depends on the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to

@@ -13,6 +13,7 @@ import json
 import math
 import os
 import sys
+import threading
 import time
 import types
 import unicodedata
@@ -365,6 +366,11 @@ def ran_past_limit(old, new):
     return (new.kind == "timeout" and new.error is None and new.limit and not new.blocked and not old.blocked
             and (old.kind == "return" or (old.kind == "raise" and deliberate(old)))
             and old.elapsed is not None and old.elapsed * 10 <= new.limit)
+
+
+def timed_out(record):
+    """Whether either version's call in a search record ran past the time limit (or out of memory)."""
+    return "timeout" in (record["old"].kind, record["new"].kind)
 
 
 def compare(old, new):
@@ -892,7 +898,10 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
 
     before (a call input, or a function from a world to one) is called once in every
     copy first, on its own instance, and only the call after it is compared: state a
-    version keeps between calls (on a class, in a module) shows up there.
+    version keeps between calls (on a class, in a module) shows up there.  It must finish
+    (return or raise) in every copy: one the time limit interrupted, or that met a
+    stand-in, stopped partway, in a state no caller can reach, so what the next call does
+    there is no evidence (excluded).
 
     sync, when given, is called just before the control copy is used, so that a long-lived
     control can first replay the inputs its old copy ran without it (see Search.run_one).
@@ -903,7 +912,10 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     if before is not None:
         make_before = before if callable(before) else (lambda world: before)
         for world, target in ((old_world, targets["old"]), (new_world, targets["new"]), (control_world, targets["old"])):
-            call(world, target, make_before(world), seconds).keep = None
+            earlier = call(world, target, make_before(world), seconds)
+            earlier.keep = None
+            if earlier.kind not in ("return", "raise"):
+                return earlier, earlier, "excluded", "an earlier call did not finish"
     if repeat:
         old_first = call(old_world, targets["old"], make(old_world), seconds)
         firsts.append(old_first)
@@ -1091,9 +1103,11 @@ class Coverage:
     def start(self):
         self.now = set()
         if self.enabled:
+            runtime.MONITOR_FRAMES[0] = 1   # _line's own frame (see runtime.MONITOR_FRAMES)
             sys.monitoring.restart_events()
 
     def stop(self):
+        runtime.MONITOR_FRAMES[0] = 0
         hits = 0
         ran = set()
         for filename, line in self.now:
@@ -1331,7 +1345,9 @@ class Search:
         self.found = None
         self.fallback = None     # first strong difference that looked at a stand-in for missing code
         self.subtle_hit = None   # first subtle difference (== holds; order, type or sharing differs)
-        self.hang = None         # first input the new version ran past the time limit on: (input, record, phase, twice)
+        self.hangs = []          # inputs the new version ran past the time limit on, kept aside (see keep_hang)
+        self.hang_inputs = 0     # how many inputs it did that on, repeats included
+        self.retired = []        # what the long-lived copies replaced after a timeout stubbed (see renew)
         self.phase = None        # the search phase running now
         self.repeatable = []     # inputs both versions returned on, for the repeated-call probe
         self.history = []        # the latest inputs the long-lived copies ran, for after_earlier
@@ -1433,22 +1449,65 @@ class Search:
         self.backlog.clear()
         self.synced = True
 
+    def renew(self):
+        """Fresh long-lived copies of both versions (and the control), after a call that ran past the time
+        limit.  The interrupted call stopped partway and may have left its copy half-changed (a guard flag
+        set, a cache half-filled), in a state no caller can reach: the next input must not run there.  The
+        earlier inputs those copies ran no longer count as their history (see after_earlier)."""
+        real = self.job.get("real_packages", [])
+        for world in (self.old, self.new):
+            self.retired.extend(world.stubbed)
+        self.old = World(self.job["old"], "old", real)
+        self.new = World(self.job["new"], "new", real)
+        self.control = World(self.job["old"], "ctl", real)
+        for tag, world in (("old", self.old), ("new", self.new)):
+            target = self.targets[tag]
+            try:
+                with runtime.timeout(20.0):
+                    world.resolve(target["module"], target["qualname"])
+            except BaseException as error:
+                if isinstance(error, KeyboardInterrupt):
+                    raise
+        self.coverage.watch([self.old, self.new])
+        self.backlog.clear()
+        self.history.clear()
+
+    # A hang (see ran_past_limit) is kept aside and the search goes on: it can be reported only with the
+    # time-limit caveat (tier B), so a plain difference on another input is worth more.  Run confirms the
+    # kept hangs, in turn, after the phases that look for a plain difference.  Each input the new version
+    # hangs on costs the whole time limit, so after HANG_STOP of them the search stops looking.
+    MAX_HANGS = 3
+    HANG_STOP = 4
+
+    def keep_hang(self, call_input, record, twice, earlier=()):
+        """Keep a hang aside: (input, record, phase, twice, earlier), where earlier is the inputs the copies
+        it ran in had run before it (for after_earlier), and twice whether it was a repeated call."""
+        self.hang_inputs += 1
+        key = (repr(call_input), twice, bool(record.get("new_instance")))
+        if len(self.hangs) < self.MAX_HANGS and all(h[5] != key for h in self.hangs):
+            self.hangs.append((call_input, dict(record, tier="strong"), self.phase, twice, list(earlier), key))
+
+    def hung_enough(self):
+        """Whether the new version has hung on HANG_STOP inputs: the search stops looking for a plain difference."""
+        return self.hang_inputs >= self.HANG_STOP
+
+    def slow_limit(self):
+        """How many inputs that run past the time limit a fixed phase (call-site inputs, the boundary sweep)
+        tries before it stops: as many as fit in the budget's seconds, since each costs the whole limit."""
+        return max(1, int(float(self.budget.get("seconds", 10)) / self.timeout))
+
     def run_one(self, call_input):
         self.counts["examples"] += 1
-        self.history.append(call_input)
-        if len(self.history) > 400:
-            del self.history[:200]
         self.coverage.start()
         self.synced = False
+        interrupted = runtime.TIMED_OUT[0]
         old, new, tier, kind = judge(self.old, self.new, self.control, self.targets, call_input, self.timeout,
                                      fresh=self.probe_factory(), sync=self.sync_control)
         if not self.synced:   # the control did not run this input: it owes it
             self.backlog.append(call_input)
         hits = self.coverage.stop()
-        hang = tier == "strong" and kind == HANG
-        if hang:
-            # Kept aside, and the search goes on: a hang can be reported only with the time-limit caveat
-            # (tier B), so a plain difference on another input is worth more.  Run reports it if none is found.
+        hang = tier == "strong" and ran_past_limit(old, new)
+        if hang:   # kept aside (see keep_hang); counted as set aside meanwhile
             tier, kind = "excluded", f"{old.kind}/{new.kind}"
         self.counts[tier] += 1
         if tier == "excluded":
@@ -1457,8 +1516,14 @@ class Search:
             self.counts["old_returned"] += 1
         record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": hits,
                   "reached": sorted(set(old.reached + new.reached))[:5]}
-        if hang and self.hang is None and not record["reached"]:
-            self.hang = (call_input, dict(record, tier="strong", **{"class": HANG}), self.phase, False)
+        if hang:
+            self.keep_hang(call_input, dict(record, **{"class": HANG}), False, self.history)
+        if runtime.TIMED_OUT[0] != interrupted:   # a call of this input (any copy) was interrupted
+            self.renew()
+        else:
+            self.history.append(call_input)
+            if len(self.history) > 400:
+                del self.history[:200]
         if tier == "weak" and len(self.weak) < 3:
             self.weak.append(self.describe(call_input, record))
         if tier == "minor" and len(self.minor) < 3:
@@ -1502,12 +1567,16 @@ class Search:
         return {"call": call_src(name, call_input, self.old, self.access()), "class": record["class"], "old": old, "new": new}
 
     def explicit(self):
+        slow = 0
         for spec in self.job.get("explicit", []):
+            if self.hung_enough() or slow >= self.slow_limit():
+                break
             try:
                 call_input = literal_input(spec)
             except (ValueError, SyntaxError):
                 continue
             record = self.run_one(call_input)
+            slow += timed_out(record)
             if record["tier"] == "strong":
                 if not record["reached"]:
                     return call_input, record
@@ -1516,11 +1585,16 @@ class Search:
         return None
 
     def sweep(self):
-        """The fixed boundary inputs (see sweep_inputs); the first strong difference, if any."""
+        """The fixed boundary inputs (see sweep_inputs); the first strong difference, if any.  It stops early
+        after slow_limit inputs that ran past the time limit, or once the new version has hung enough."""
         if self.job.get("self"):
             return None
+        slow = 0
         for call_input in sweep_inputs(self.job["params"], self.job.get("seeds", {})):
+            if self.hung_enough() or slow >= self.slow_limit():
+                break
             record = self.run_one(call_input)
+            slow += timed_out(record)
             self.counts["sweep_examples"] = self.counts.get("sweep_examples", 0) + 1
             if record["tier"] == "strong":
                 if not record["reached"]:
@@ -1539,11 +1613,11 @@ class Search:
         for index, call_input in edge_sweep_inputs(self.job["params"], with_index=True):
             if index in slow:
                 continue
-            if time.monotonic() - start > limit:
+            if time.monotonic() - start > limit or self.hung_enough():
                 break
             record = self.run_one(call_input)
             self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
-            if "timeout" in (record["old"].kind, record["new"].kind):
+            if timed_out(record):
                 slow.add(index)
             if record["tier"] == "strong":
                 if not record["reached"]:
@@ -1565,6 +1639,8 @@ class Search:
         class Diverged(Exception):
             pass
 
+        if self.hung_enough():
+            return None, None
         strategy = input_strategy(self.job["params"], self.job.get("self"), self.job.get("seeds", {}), edge=edge)
         found = []
         start = time.monotonic()
@@ -1577,9 +1653,9 @@ class Search:
             seconds *= 0.3
 
         def prop(call_input):
-            if time.monotonic() - start > seconds:
+            if time.monotonic() - start > seconds or self.hung_enough():
                 reject()
-            record = at_recursion_limit(self.run_one, call_input)
+            record = self.run_one(call_input)
             if edge:
                 self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
             target(float(record["hits"]), label="changed lines reached")
@@ -1626,12 +1702,37 @@ class Search:
         stable = all(o == outcomes[0] for o in outcomes) and outcomes[0][0][0] in ("strong", "subtle")
         return stable, first
 
+    def settle(self, candidate, twice, history=None):
+        """(candidate, confirmed, after_earlier tried): confirm a candidate on fresh copies, and build its
+        record from the first fresh run.  A difference the long-lived copies showed that a fresh start does
+        not, or shows only in a weaker form, sends the search for the earlier call that brings it back:
+        state kept between calls.  Not for a hang that also hung on the first fresh run: one that hangs
+        only some of the time is chance or the machine's load, not an earlier call."""
+        new_instance = bool(candidate[1].get("new_instance"))
+        ok, first = self.confirm(candidate[0], repeat=twice, new_instance=new_instance)
+        flaky_hang = ran_past_limit(candidate[1]["old"], candidate[1]["new"]) and first[1].kind == "timeout"
+        earlier, tried = None, False
+        if not twice and not flaky_hang and (not ok or (candidate[1]["tier"] == "strong" and first[2] != "strong")):
+            tried = True
+            earlier = self.after_earlier(candidate[0], accept=("strong",) if ok else ("strong", "subtle"), history=history)
+        if earlier is not None:
+            return earlier, True, tried
+        if ok:
+            old, new, tier, kind = first
+            return (candidate[0], dict(candidate[1], tier=tier, **{"class": kind}, old=old, new=new,
+                                       reached=sorted(set(old.reached + new.reached))[:5])), True, tried
+        return candidate, False, tried
+
     MAX_EARLIER = 24
 
-    def after_earlier(self, call_input, accept=("strong",)):
+    def after_earlier(self, call_input, accept=("strong",), history=None):
         """A difference the long-lived copies showed that fresh copies do not: look for one earlier
         input of the search after which the call differs in fresh copies (state kept on a class or
-        in a module, such as a cache moved from the instance to the class)."""
+        in a module, such as a cache moved from the instance to the class).  history is the inputs
+        those copies had run before it (default: the current copies').  It gives up after two tries
+        in which a call ran past the time limit: each costs the whole limit."""
+        history = self.history if history is None else history
+
         def shared(item):   # how many argument values an earlier input has in common with this one
             pairs = list(zip(item.get("args", []), call_input.get("args", [])))
             pairs += [(v, call_input.get("kwargs", {}).get(k)) for k, v in item.get("kwargs", {}).items()]
@@ -1639,9 +1740,9 @@ class Search:
             return sum(1 for a, b in pairs if a is not None and repr(a) == repr(b))
         # Earlier inputs that share argument values with this one first (a registry differs when one
         # name is registered twice), the most recent first among equals.
-        order = sorted(range(len(self.history)), key=lambda i: (-shared(self.history[i]), -i))
-        seen, tried = set(), 0
-        for before in (self.history[i] for i in order):
+        order = sorted(range(len(history)), key=lambda i: (-shared(history[i]), -i))
+        seen, tried, slow = set(), 0, 0
+        for before in (history[i] for i in order):
             if before is call_input:
                 continue
             key = repr(before)
@@ -1651,14 +1752,18 @@ class Search:
             tried += 1
             if tried > self.MAX_EARLIER:
                 break
+            interrupted = runtime.TIMED_OUT[0]
             old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
             _, _, tier, _ = judge(old_world, new_world, control, self.targets, call_input, self.timeout, before=before)
-            if tier not in accept:
-                continue
-            ok, (old, new, tier, kind) = self.confirm(call_input, before=before)
-            if ok and tier in accept:
-                return call_input, {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
-                                    "reached": sorted(set(old.reached + new.reached))[:5], "before": before}
+            if tier in accept:
+                ok, (old, new, tier, kind) = self.confirm(call_input, before=before)
+                if ok and tier in accept:
+                    return call_input, {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
+                                        "reached": sorted(set(old.reached + new.reached))[:5], "before": before}
+            if runtime.TIMED_OUT[0] != interrupted:
+                slow += 1
+                if slow >= 2:
+                    break
         return None
 
     def repeated_calls(self):
@@ -1669,6 +1774,8 @@ class Search:
         variants = (False, True) if self.job.get("self") else (False,)
         for _, _, call_input in chosen:
             for new_instance in variants:
+                if self.hung_enough():
+                    return None
                 old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
                 old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout,
                                              repeat=True, new_instance=new_instance)
@@ -1678,9 +1785,8 @@ class Search:
                               "reached": sorted(set(old.reached + new.reached))[:5], "new_instance": new_instance}
                     if record["reached"]:
                         continue
-                    if str(kind).endswith(HANG):   # kept aside, as in run_one
-                        if self.hang is None:
-                            self.hang = (call_input, record, "repeated call", True)
+                    if ran_past_limit(old, new):   # the second call hung: kept aside, as in run_one
+                        self.keep_hang(call_input, record, True)
                         continue
                     return call_input, record
         return None
@@ -1722,47 +1828,42 @@ class Search:
             notes.append(note)
             return found
 
-        def hang():
-            return self.hang[:2] if self.hang else None
+        settled = set()
 
-        # A hang the earlier phases kept aside (see run_one) comes after every phase that looks for a plain
+        def hangs(last):   # last: every kept hang not yet tried, those that looked at a stand-in included
+            return [h for h in self.hangs if h[5] not in settled and (last or not h[1]["reached"])]
+
+        # Hangs the earlier phases kept aside (see keep_hang) come after every phase that looks for a plain
         # difference, and before the weaker ones: a difference only in type, order or sharing, or one that
-        # looked at a stand-in.  It is confirmed the way it was found (twice=None: from self.hang).
+        # looked at a stand-in; a hang that looked at a stand-in comes last.  Each is confirmed the way it
+        # was found, in turn (twice=None marks a list of kept hangs).
         phases = [("explicit", self.explicit, False), ("boundary sweep", self.sweep, False), ("ordinary inputs", ordinary, False),
                   ("repeated call", self.repeated_calls, True), ("edge inputs (fixed)", self.edge_sweep, False),
                   ("edge inputs", edge, False),
-                  ("ran past the time limit", hang, None),
+                  ("ran past the time limit", lambda: hangs(last=False), None),
                   ("ordinary inputs (== holds)", subtle_pass, False),
-                  ("ordinary inputs (looked at missing code)", lambda: self.fallback, False)]
+                  ("ordinary inputs (looked at missing code)", lambda: self.fallback, False),
+                  ("ran past the time limit (looked at missing code)", lambda: hangs(last=True), None)]
+        tried_earlier = False
         for name, search, twice in phases:
             self.phase = name
-            candidate = search()
-            if candidate is None:
+            found = search()
+            if not found:
                 continue
-            kept_hang = twice is None
-            if kept_hang:
-                name, twice = self.hang[2], self.hang[3]
-            new_instance = bool(candidate[1].get("new_instance"))
-            ok, first = self.confirm(candidate[0], repeat=twice, new_instance=new_instance)
-            # A difference the long-lived copies showed that a fresh start does not, or shows only
-            # in a weaker form: look for the earlier call that brings it back.  Not for a hang: one
-            # that does not repeat in fresh copies is more likely the machine's load than state.
-            earlier = None
-            if not twice and not ok and not kept_hang:
-                earlier = self.after_earlier(candidate[0], accept=("strong", "subtle"))
-            elif not twice and not kept_hang and candidate[1]["tier"] == "strong" and first[2] != "strong":
-                earlier = self.after_earlier(candidate[0])
-            if earlier is not None:
-                candidate, ok = earlier, True
-            elif ok:
-                old, new, tier, kind = first
-                candidate = (candidate[0], dict(candidate[1], tier=tier, **{"class": kind}, old=old, new=new,
-                                                reached=sorted(set(old.reached + new.reached))[:5]))
-            if ok:
-                hit, phase, repeat, stable = candidate, name, twice, True
+            if twice is None:
+                settled.update(h[5] for h in found)
+                entries = [((h[0], h[1]), h[2], h[3], h[4]) for h in found]
+            else:
+                entries = [(found, name, twice, None)]
+            for candidate, where, again, history in entries:
+                candidate, ok, tried = self.settle(candidate, again, history)
+                if ok:
+                    hit, phase, repeat, stable = candidate, where, again, True
+                    break
+                if unconfirmed is None:
+                    unconfirmed, tried_earlier = (candidate, where, again), tried
+            if stable:
                 break
-            if unconfirmed is None:
-                unconfirmed = (candidate, name, twice)
         if hit is None and unconfirmed is not None:
             (hit, phase, repeat), stable = unconfirmed, False
         note = next((n for n in notes if n), None)
@@ -1778,10 +1879,12 @@ class Search:
             if before is not None:
                 call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
             old_summary, new_summary = self.outcomes(record)
+            hang = ran_past_limit(record["old"], record["new"])
             result["counterexample"] = {
                 "call": call_text,
                 "class": record["class"],
                 "difference": record["tier"],
+                "hang": hang,
                 "repeat": repeat,
                 "new_instance": bool(record.get("new_instance")),
                 "old": old_summary,
@@ -1804,8 +1907,11 @@ class Search:
                     "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
             result["status"] = "counterexample" if stable else "unknown"
             if not stable:
-                result["reason"] = ("a difference was found but did not repeat on fresh copies, alone or after one earlier "
-                                    "call (it may depend on chance or on a longer history)")
+                where = "on fresh copies, alone or after one earlier call" if tried_earlier else "on fresh copies"
+                result["reason"] = (f"the new version ran past the time limit in the search, but not every time {where} (it may "
+                                    "depend on the machine's load, on chance or on a longer history)" if hang else
+                                    f"a difference was found but did not repeat {where} (it may depend on chance or on a "
+                                    "longer history)")
         elif self.counts["same"] + self.counts["weak"] + self.counts["minor"] + self.counts["subtle"] == 0:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
@@ -1832,7 +1938,7 @@ class Search:
         if runtime.PACKAGES["installed"]:
             # At the end, not after loading: a function may import a package only when it is called.
             worlds = [w for w in (getattr(self, "old", None), getattr(self, "new", None)) if w is not None]
-            result["packages"] = runtime.package_report([name for w in worlds for name in w.stubbed])
+            result["packages"] = runtime.package_report([name for w in worlds for name in w.stubbed] + self.retired)
         result["counts"] = self.counts
         result["excluded"] = self.excluded
         result["weak"] = self.weak
@@ -1850,20 +1956,27 @@ class Search:
 # same on Python 3.12 and 3.13), so the search tries the inputs the published validation runs used.
 SEARCH_SEED = int("ac0dc20a31ec71ff0b53887498bba39f60f0e561fbf782fd372f1df21e1327fc"
                   "d6b676c9797c02a5e76c82b4c2bf8fbe", 16)
-RECURSION_LIMIT = 4000   # for every call under test; the repro script (repro.py) sets the same
+RECURSION_LIMIT = 4000   # the checker's own; each call under test sets its own (see runtime.CALL_HEADROOM)
+STACK_BYTES = 64 << 20   # the main thread's stack (see raise_stack); the repro script asks for the same
+THREAD_STACK = 8 << 20   # bytes, for threads the code under test starts
 
 
-def at_recursion_limit(function, *args):
-    """function(*args) at the checker's recursion limit.  While a Hypothesis test runs, Hypothesis sets the
-    limit to the depth it was entered at plus 2000, about half the checker's: code under test would hit it
-    sooner in the generated-input phases than in the sweeps, the confirmation runs and the repro script,
-    and a difference in recursion depth found there would not repeat on fresh copies."""
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(RECURSION_LIMIT)
+def raise_stack():
+    """Let the main thread's stack grow to STACK_BYTES (or the hard limit, if lower), so that the recursion
+    limit comes first even in recursion through C code with large frames (list.sort calling a Python __lt__
+    takes about 3 KB a level, more than the usual 8 MB holds for 4000 frames): a RecursionError, where the
+    process would otherwise crash.  Raised after start-up, not before the process starts: Linux checks the
+    limit as the stack grows, while the C library sizes the stacks of new threads from the limit it saw at
+    start-up, so the threads C extensions start (one per core, in some numeric libraries) keep their usual
+    size within the process's memory limit."""
     try:
-        return function(*args)
-    finally:
-        sys.setrecursionlimit(limit)   # Hypothesis checks on exit that the limit is the one it set
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+        stack = STACK_BYTES if hard == resource.RLIM_INFINITY else min(STACK_BYTES, hard)
+        if soft != resource.RLIM_INFINITY and soft < stack:
+            resource.setrlimit(resource.RLIMIT_STACK, (stack, hard))
+    except (ImportError, ValueError, OSError):
+        pass
 
 
 def no_local_constants():
@@ -1892,6 +2005,8 @@ def main():
     sys.stdout = open(os.devnull, "w")
     sys.stderr = sys.stdout
     sys.setrecursionlimit(RECURSION_LIMIT)
+    threading.stack_size(THREAD_STACK)
+    raise_stack()   # before the audit hook, which refuses resource.setrlimit to the code under test
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
     # Hypothesis is imported before the audit hook is installed, and after stdout is redirected:

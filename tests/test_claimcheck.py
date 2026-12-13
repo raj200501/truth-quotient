@@ -1238,6 +1238,7 @@ def test_the_edge_sweep_skips_a_parameter_that_times_out_and_has_a_time_limit():
 
     search.run_one = run_one
     search.budget = {"seconds": 10}
+    search.hang_inputs = 0
     assert search.edge_sweep() is None
     plain = child.PLAIN["int"]
     assert [args for args in tried if args[1] == plain and args[0] != plain] == [[2 ** 63, plain]], tried
@@ -2463,7 +2464,7 @@ def test_a_new_version_that_hangs_where_the_old_returned_is_reported_with_a_cave
     result = check(old, new, "half")
     assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert any("time limit" in c for c in result["caveats"]), result["caveats"]
-    assert engine.child_hang() == __import__("tq.claimcheck.child", fromlist=["HANG"]).HANG
+    assert result["counterexample"]["hang"] is True, result["counterexample"]
 
 
 def test_a_hang_does_not_stop_the_search_for_a_plain_difference():
@@ -2492,6 +2493,193 @@ def test_a_hang_does_not_stop_the_search_for_a_plain_difference():
     assert not any("time limit" in c for c in result["caveats"]), result["caveats"]
     assert result["counterexample"]["new"]["kind"] == "return", result["counterexample"]
     assert result["excluded"].get("return/timeout"), result["excluded"]   # the hang was met, and set aside
+
+
+def check_quick(old, new, name, call_timeout=0.5):
+    """check() with a shorter time limit per call and without the repro runs (10 s per call), for hangs."""
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c.get("qualname") == name)
+    return engine.check_change(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                               budget={"max_examples": 60, "seconds": 3, "call_timeout": call_timeout}, confirm=False)
+
+
+def test_a_hang_whose_run_looked_at_a_stand_in_is_still_reported():
+    # Every run looks at a stand-in (numpy is not installed for the check), so the hang carries both caveats;
+    # it used to be dropped, and the verdict was "no difference".
+    old = """
+    import numpy as np
+
+    def total(n: int) -> int:
+        if isinstance(n, np.integer):
+            n = int(n)
+        t = 0
+        i = 0
+        while i < n:
+            t += i
+            i += 1
+        return t
+    """
+    result = check_quick(old, old.replace("            i += 1\n", ""), "total")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["hang"] and result["counterexample"]["reached_missing_code"], result["counterexample"]
+    assert any("stand-in" in c for c in result["caveats"]) and any("time limit" in c for c in result["caveats"]), result
+
+
+def test_the_search_goes_on_in_fresh_copies_after_a_call_runs_past_the_time_limit():
+    # The time limit interrupts the new version with its guard flag still set.  Run in that copy, the next
+    # input would return -1, which no caller can see (the call that set the flag never returns): the
+    # search must go on in fresh copies, and report the hang itself.
+    old = """
+    class _State:
+        busy = False
+
+
+    def total(n: int) -> int:
+        if _State.busy:
+            return -1
+        _State.busy = True
+        t = 0
+        i = 0
+        while i < n:
+            t += i
+            i += 1
+        _State.busy = False
+        return t
+    """
+    result = check_quick(old, old.replace("            i += 1\n", ""), "total")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    counterexample = result["counterexample"]
+    assert counterexample["hang"] and "earlier call" not in counterexample["class"] and not counterexample.get("before"), counterexample
+
+
+def test_a_version_that_hangs_on_every_input_is_reported_after_a_few_inputs():
+    # Each input it hangs on costs the whole time limit: the search stops looking for a plain difference
+    # after a few, instead of running every input of the sweep into the limit (and the job out of time).
+    from tq.claimcheck import child
+    old = """
+    def join2(a: str, b: str) -> str:
+        parts = [a, b]
+        out = ""
+        i = 0
+        while i < len(parts):
+            out += parts[i]
+            i += 1
+        return out
+    """
+    result = check_quick(old, old.replace("            i += 1\n", ""), "join2")
+    assert result["status"] == "counterexample" and result["tier"] == "B" and result["counterexample"]["hang"], result
+    assert result["excluded"] == {"return/timeout": child.Search.HANG_STOP}, result["excluded"]
+
+
+def test_a_hang_after_an_earlier_call_is_found_and_later_hangs_are_kept():
+    # step(1) hangs only after another call in the same copy (state on a class); step(2) hangs every time.
+    old = """
+    import time
+
+
+    class _Log:
+        calls = []
+
+
+    def step(n: int) -> int:
+        _Log.calls.append(n)
+        return n * 2
+    """
+    new = """
+    import time
+
+
+    class _Log:
+        calls = []
+
+
+    def step(n: int) -> int:
+        _Log.calls.append(n)
+        if n == 1 and len(_Log.calls) > 1:
+            time.sleep(30)
+        while n == 2:
+            pass
+        return n * 2
+    """
+    result = check_quick(old, new, "step")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    counterexample = result["counterexample"]
+    assert counterexample["hang"], counterexample
+    assert counterexample["call"] == "step(2)" or counterexample.get("before"), counterexample
+
+
+def test_a_second_call_that_hangs_is_graded_as_a_hang():
+    # The probe appends to the first result, and the new version's second call loops for ever.  The class
+    # names the change to the first result after the hang text, so the hang is told by the outcomes.
+    old = """
+    class _Store:
+        cache = {}
+
+
+    def tags(n: int) -> list:
+        out = [n, n + 1]
+        i = 0
+        while i < len(out):
+            if isinstance(out[i], int):
+                i += 1
+        return out
+    """
+    new = old.replace("    out = [n, n + 1]\n", "    out = _Store.cache.setdefault(n, [n, n + 1])\n")
+    result = check_quick(old, new, "tags")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["repeat"] and result["counterexample"]["hang"], result["counterexample"]
+    assert any("time limit" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_a_fixed_phase_stops_after_inputs_that_run_past_the_time_limit():
+    from types import SimpleNamespace
+    from tq.claimcheck import child
+    search = child.Search.__new__(child.Search)
+    search.job = {"params": [{"name": "n", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False}],
+                  "explicit": [{"args": [str(n)]} for n in range(1, 5)]}
+    search.counts, search.fallback, search.timeout, search.hang_inputs, tried = {"examples": 0}, None, 1.0, 0, []
+
+    def run_one(call_input):   # every input runs into the time limit in both versions
+        tried.append(call_input["args"])
+        return {"tier": "excluded", "old": SimpleNamespace(kind="timeout"), "new": SimpleNamespace(kind="timeout"),
+                "reached": []}
+
+    search.run_one = run_one
+    search.budget = {"seconds": 3}
+    assert search.sweep() is None and len(tried) == 3, tried
+    tried.clear()
+    assert search.explicit() is None and len(tried) == 3, tried
+    tried.clear()
+    search.hang_inputs = child.Search.HANG_STOP   # the new version has hung enough: no phase runs another input
+    assert search.sweep() is None and search.explicit() is None and search.edge_sweep() is None and not tried
+    assert search.hypothesis() == (None, None)
+
+
+def test_an_earlier_call_that_did_not_finish_is_no_evidence():
+    # judge(before=...) compares the call after an earlier one.  An earlier call the time limit interrupted
+    # stopped partway, in a state no caller can reach: what the next call does there does not count.
+    from tq.claimcheck import child, runtime
+    source = textwrap.dedent("""
+    class _State:
+        busy = False
+
+
+    def total(n: int) -> int:
+        if _State.busy:
+            return -1
+        _State.busy = True
+        while n > 0:
+            pass
+        _State.busy = False
+        return 0
+    """)
+    change = next(c for c in functions.changes(source, source.replace("return 0", "return 0 + 0")) if c["qualname"] == "total")
+    job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": source}), "m.py", change, {"seconds": 2})
+    worlds = [runtime.World(job[v], f"before{i}") for i, v in enumerate(("old", "new", "old"))]
+    targets = {"old": job["target_old"], "new": job["target_new"]}
+    call = lambda n: {"args": [n], "kwargs": {}, "self": None}
+    old, new, tier, kind = child.judge(*worlds, targets, call(0), 0.3, before=call(1))
+    assert tier == "excluded" and kind == "an earlier call did not finish", (tier, kind)
 
 
 def test_generated_inputs_do_not_depend_on_the_checkers_own_source():
@@ -2526,19 +2714,40 @@ def test_generated_inputs_do_not_depend_on_the_checkers_own_source():
     assert count >= 10 and same, (count, same, out.stderr[-2000:])
 
 
-def test_generated_inputs_run_at_the_checkers_recursion_limit():
-    # Hypothesis lowers the recursion limit while its test runs (to the entry depth plus 2000).
+def test_every_call_under_test_has_the_same_recursion_headroom():
+    # The recursion limit bounds the whole stack, and the checker calls code from different depths (a sweep,
+    # inside a Hypothesis test, where Hypothesis also lowers the limit, a confirmation run, the repro script).
+    # Each call sets the limit from its own depth, so the code under test reaches the same depth from all.
     from hypothesis.internal.conjecture.junkdrawer import ensure_free_stackframes
-    from tq.claimcheck import child
+    from tq.claimcheck import runtime
+    source = textwrap.dedent("""
+    def reach(n: int) -> int:
+        def down(k):
+            try:
+                return down(k + 1)
+            except RecursionError:
+                return k
+        return down(n)
+    """)
+    change = next(c for c in functions.changes(source, source.replace("return k\n", "return k + 0\n")) if c["qualname"] == "reach")
+    job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": source}), "m.py", change, {"seconds": 2})
+    world = runtime.World(job["old"], "headroom")
+
+    def reached(depth):   # the deepest frame reach() gets to, called from `depth` frames further down
+        if depth:
+            return reached(depth - 1)
+        return runtime.call(world, job["target_old"], {"args": [0], "kwargs": {}, "self": None}, 5.0).value
+
+    plain = reached(0)
     with ensure_free_stackframes():
-        lowered = sys.getrecursionlimit()
-        seen = child.at_recursion_limit(sys.getrecursionlimit)
-        after = sys.getrecursionlimit()
-    assert seen == child.RECURSION_LIMIT and after == lowered != child.RECURSION_LIMIT, (seen, lowered, after)
-    # The hunt's helper-frame pair: a helper that doubles the frames per level hit the lowered limit
-    # inside the generated-input phase only, so the difference did not repeat and the verdict was
-    # "unknown".  At one limit throughout, it is a counterexample that names the recursion limit, or
-    # no difference.
+        lowered = reached(25)
+    assert plain == reached(200) == lowered and plain[1] > 3900, (plain, lowered)
+
+
+def test_a_recursion_depth_difference_found_by_generated_inputs_is_confirmed():
+    # The hunt's helper-frame pair: the new version uses two frames a level, so it hits the recursion limit
+    # at half the old version's depth.  Generated inputs find it; it used to fail to repeat on fresh copies
+    # (Hypothesis's lower limit, then a deeper stack, then the coverage callback's frame) and end "unknown".
     old = """
     def depth_sum(n: int) -> int:
         if n <= 0:
@@ -2554,10 +2763,71 @@ def test_generated_inputs_run_at_the_checkers_recursion_limit():
             return 0
         return _step(n)
     """
-    result = check(old, new, "depth_sum")
-    assert result["status"] in ("counterexample", "no_difference"), result
-    if result["status"] == "counterexample":
-        assert result["tier"] == "B" and any("recursion limit" in c for c in result["caveats"]), result
+    old_files, new_files = {"m.py": textwrap.dedent(old)}, {"m.py": textwrap.dedent(new)}
+    results = engine.check_file(DictTree(old_files), DictTree(new_files), "m.py", budget=dict(engine.DEFAULT_BUDGET))
+    result = next(r for r in results if r.get("qualname") == "depth_sum")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("recursion limit" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_recursion_through_c_code_does_not_crash_the_checker():
+    # list.sort calling a Python __lt__ takes about 3 KB of C stack a level: 4000 levels would overflow an
+    # 8 MB stack and kill the process.  The checker's processes get a larger one, so it is a RecursionError.
+    old = """
+    class Step:
+        def __init__(self, n):
+            self.n = n
+
+        def __lt__(self, other):
+            return levels(self.n - 1) < 0
+
+
+    def levels(n: int) -> int:
+        if n <= 0:
+            return 0
+        sorted([Step(n), Step(n)])
+        return n
+    """
+    new = old.replace("        sorted([Step(n), Step(n)])\n", "        pair = [Step(n), Step(n)]\n        pair.sort()\n")
+    assert new != old
+    result = check(old, new, "levels")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_repro_script_has_the_checks_stack_on_a_machine_with_a_smaller_one(tmp_path):
+    # The new version recurses through list.sort (C code) until it hits the recursion limit.  The check's
+    # processes have a 64 MB stack; the repro script raises its own soft limit to match, so on a machine
+    # whose default is 8 MB it shows the RecursionError instead of crashing.
+    import resource
+    hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
+    if hard != resource.RLIM_INFINITY and hard < 64 << 20:
+        pytest.skip("this machine's hard stack limit is below the check's")
+    old = "def levels(n: int) -> int:\n    return max(n, 0)\n"
+    new = """
+    class Step:
+        def __init__(self, n):
+            self.n = n
+
+        def __lt__(self, other):
+            return levels(self.n - 1) < 0
+
+
+    def levels(n: int) -> int:
+        if n <= 0:
+            return 0
+        pair = [Step(n), Step(n)]
+        pair.sort()
+        return n
+    """
+    result = check(old, new, "levels")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("recursion limit" in c for c in result["caveats"]), result["caveats"]
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120,
+                         preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_STACK, (8 << 20, hard)))
+    assert run.returncode == 1, (run.returncode, run.stdout[-1500:], run.stderr[-1500:])
+    assert "the versions differ" in run.stdout and "RecursionError" in run.stdout, run.stdout[-1500:]
 
 
 def test_reports_count_set_aside_inputs_and_name_added_and_removed_code():
