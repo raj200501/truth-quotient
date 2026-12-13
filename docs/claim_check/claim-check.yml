@@ -11,6 +11,8 @@
 # token and no secrets; the comment then fails quietly and the report stays in the job summary. The
 # check runs through sudo, so the code under test runs as the `nobody` user in a network namespace with
 # no way out; the token is only given to the step that comments, which runs no code from the pull request.
+# The dependency install (below) runs outside the sandbox, so it uses a copy of the merge base's files:
+# what the pull request changes is never installed.
 name: Claim Check
 
 on:
@@ -31,14 +33,12 @@ jobs:
           fetch-depth: 0              # the action compares the pull request's merge base with its head
           persist-credentials: false  # no token left on disk for the code under test
 
-      # Optional: install your project's dependencies first, so that fewer of them are replaced by
-      # stand-ins, and then pass `python-version: ""` to use this Python.
-      # - uses: actions/setup-python@v5
-      #   with: {python-version: "3.12"}
-      # - run: pip install -e .
-
+      # The action installs the dependencies the merge base declares (requirements.txt, else the
+      # dependencies in pyproject.toml, else `pip install .`), so that code using them runs for real
+      # inside the sandbox; packages it cannot install are replaced by stand-ins.
       - uses: raj200501/truth-quotient@main
         # with:
+        #   install: auto         # auto (default), none, or a command such as: pip install -r requirements-dev.txt
         #   fail-on: A            # A (default), B (also differences with a caveat) or none (report only)
         #   comment: always       # always, on-difference or never
         #   check: claims         # claims (default) or all pull requests

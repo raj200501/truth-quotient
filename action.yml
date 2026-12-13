@@ -11,9 +11,17 @@ inputs:
   python-version:
     description: >-
       Python to set up for the checker and the code under test (3.12 or later). Set it to an empty string to use
-      the python already on PATH, for example after installing your project's dependencies, so that fewer of
-      them are replaced by stand-ins.
+      the python already on PATH, for example one where earlier steps installed your project's dependencies.
     default: "3.12"
+  install:
+    description: >-
+      How to install the project's dependencies before the check, so that code using them runs for real (inside
+      the sandbox) instead of against stand-ins. auto: requirements.txt if there is one, else the dependencies in
+      pyproject.toml, else `pip install .` for a project with setup.py, setup.cfg or a build system. none: install
+      nothing. Anything else is a shell command, such as `pip install -e ".[test]"`. The install runs outside the
+      sandbox, so it runs in a copy of the merge base's files: a pull request cannot change what is installed. It
+      runs in the check step, which holds no token; if it fails, the check still runs and the report says so.
+    default: auto
   check:
     description: "claims: only pull requests whose title or description claims unchanged behavior. all: every pull request."
     default: claims
@@ -74,6 +82,7 @@ runs:
         CC_SECONDS: ${{ inputs.seconds }}
         CC_PATHS: ${{ inputs.paths }}
         CC_SANDBOX: ${{ inputs.sandbox }}
+        CC_INSTALL: ${{ inputs.install }}
         CC_ARTIFACT: ${{ inputs.artifact-name }}
       run: python -m tq.claimcheck.action check
 

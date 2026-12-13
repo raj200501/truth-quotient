@@ -9,6 +9,11 @@ description claims unchanged behavior, and runs `tq claim-check` on the pull req
 `report`, `repro-dir` and `exit-code`; it exits 0 itself, so that the steps after it can upload the
 repro scripts and comment before the action's last step sets the status.
 
+Before the check, the step installs the project's dependencies (`install: auto`), so that code which
+uses them runs for real instead of against stand-ins; installed packages run inside the sandbox too.
+The install runs outside the sandbox, so it works on a copy of the merge base's files: what the pull
+request changes (its requirements, its setup.py) is never installed or run there.
+
 The code under test runs in Claim Check's sandbox.  The sandbox's strongest layers (a separate user,
 `nobody`, and a network namespace with no way out) need root.  GitHub-hosted runners run jobs as an
 ordinary user with passwordless sudo, so by default (`sandbox: auto`) the check runs through sudo when
@@ -28,6 +33,9 @@ import urllib.request
 
 MARKER = "<!-- mainprise-claim-check -->"
 COMMENT_LIMIT = 65000            # GitHub refuses comments longer than 65536 characters
+INSTALL_SECONDS = 900
+REQUIREMENTS = ("requirements.txt", "requirements/base.txt", "requirements/main.txt", "requirements/prod.txt")
+NO_INSTALL = ("", "none", "false", "no", "off")
 
 
 def env(name, default=""):
@@ -106,6 +114,111 @@ def isolation_plan(mode):
     return "user", weaker
 
 
+def pyproject(root):
+    """The parsed pyproject.toml at the root, or None."""
+    path = os.path.join(root, "pyproject.toml")
+    if not os.path.isfile(path):
+        return None
+    import tomllib
+    try:
+        with open(path, "rb") as handle:
+            return tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+
+
+def install_command(setting, root):
+    """The command that installs the project's dependencies before the check, or None.
+
+    auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
+    dependencies listed in pyproject.toml; else, for a project that declares a build (setup.py,
+    setup.cfg, or a pyproject.toml build system), `pip install .`.  Installing the project itself is
+    harmless: its own modules are always taken from the versions under test, never from site-packages.
+    Any other setting except "none" is a shell command."""
+    setting = (setting or "").strip()
+    if setting.lower() in NO_INSTALL:
+        return None
+    if setting.lower() != "auto":
+        return ["bash", "-c", setting]
+    for name in REQUIREMENTS:
+        if os.path.isfile(os.path.join(root, name)):
+            return [sys.executable, "-m", "pip", "install", "-r", name]
+    data = pyproject(root) or {}
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    dependencies = project.get("dependencies")
+    if isinstance(dependencies, list) and "dependencies" not in (project.get("dynamic") or []):
+        dependencies = [d for d in dependencies if isinstance(d, str) and d.strip()]
+        return [sys.executable, "-m", "pip", "install", *dependencies] if dependencies else None
+    if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
+        return [sys.executable, "-m", "pip", "install", "."]
+    return None
+
+
+def base_files(repo, commit):
+    """A temporary copy of the files at `commit` (without .git), or None if git cannot give one."""
+    import tarfile
+    target = tempfile.mkdtemp(prefix="claim-check-base-")
+    try:
+        with subprocess.Popen(["git", "-C", repo, "archive", "--format=tar", commit],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as archive:
+            with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+                tar.extractall(target, filter="data")
+        if archive.returncode != 0:
+            raise OSError(f"git archive exited with status {archive.returncode}")
+    except (OSError, tarfile.TarError):
+        shutil.rmtree(target, ignore_errors=True)
+        return None
+    return target
+
+
+def install_base_dependencies(setting, repo, commit):
+    """Install the dependencies that the merge base declares, from a copy of its files.  The install runs
+    outside the sandbox, so the pull request's own files take no part in it.  Returns a note for the
+    report when it did not work, else ""."""
+    setting = (setting or "").strip()
+    if setting.lower() in NO_INSTALL:
+        return ""
+    if setting.lower() == "auto":
+        declared = git(repo, "ls-tree", "--name-only", commit, "--", *REQUIREMENTS, "pyproject.toml", "setup.py", "setup.cfg")
+        if declared.returncode == 0 and not declared.stdout.strip():
+            return ""   # nothing declares dependencies: no copy needed
+    base = base_files(repo, commit)
+    if base is None:
+        return ("The merge base's files could not be copied, so the project's dependencies were not installed and "
+                "packages that were not already installed were replaced by stand-ins.")
+    try:
+        return install_dependencies(setting, base)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def install_dependencies(setting, root):
+    """Run the install command, if any, in `root`.  Returns a note for the report when it did not work, else ""."""
+    command = install_command(setting, root)
+    if command is None:
+        return ""
+    shown = " ".join(command[2:] if command[0] == "bash" else ["pip", *command[3:]])
+    print(f"Claim Check: installing the project's dependencies: {shown}", flush=True)
+    # A copy of the files has no .git, from which setuptools-scm and hatch-vcs read the version; the version
+    # of the installed copy does not matter (the project's own modules always come from the versions under test).
+    environment = {**os.environ, "SETUPTOOLS_SCM_PRETEND_VERSION": os.environ.get("SETUPTOOLS_SCM_PRETEND_VERSION") or "0"}
+    try:
+        done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=INSTALL_SECONDS, env=environment)
+    except subprocess.TimeoutExpired:
+        return (f"Installing the project's dependencies (`{shown}`) took longer than {INSTALL_SECONDS // 60} minutes and was "
+                "stopped, so packages that were not installed were replaced by stand-ins.")
+    except OSError as error:
+        return f"Could not run `{shown}` ({error}), so packages that were not installed were replaced by stand-ins."
+    output = (done.stdout or "") + (done.stderr or "")
+    print(output[-4000:], flush=True)
+    if done.returncode != 0:
+        last = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")
+        return (f"Installing the project's dependencies (`{shown}`) failed with exit status {done.returncode}"
+                + (f" ({last[:200].replace('`', chr(39))})" if last else "")
+                + ", so packages that were not installed were replaced by stand-ins.")
+    return ""
+
+
 def verdict_of(results, fail_on):
     from .cli import failing
     if any(failing(r, fail_on if fail_on in ("A", "B") else "A") for r in results):
@@ -152,6 +265,7 @@ def check():
         set_output("exit-code", "2")
         return 0
 
+    installed = install_base_dependencies(env("CC_INSTALL", "auto"), repo, old)
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -184,7 +298,7 @@ def check():
     results = json.load(open(results_file, encoding="utf-8"))["results"]
     verdict = verdict_of(results, fail_on)
     text = open(report, encoding="utf-8").read() if os.path.exists(report) else ""
-    extra = [line for line in (note, weaker) if line]
+    extra = [line for line in (note, installed, weaker) if line]
     if extra:
         text = text.rstrip("\n") + "\n\n" + "\n\n".join(f"<sub>{line}</sub>" for line in extra) + "\n"
         with open(report, "w", encoding="utf-8") as handle:

@@ -217,3 +217,55 @@ def test_which_pull_requests_claim_unchanged_behavior():
     assert claims_unchanged("Update the parser", "No functional changes.")[:2] == (True, "A")
     assert claims_unchanged("Split on single spaces in first_word", "")[0] is False
     assert claims_unchanged("Fix crash on empty input", "Behavior is otherwise unchanged.")[0] is False
+
+
+def test_auto_install_picks_requirements_then_pyproject_then_a_build(tmp_path):
+    def project(name, files):
+        root = tmp_path / name
+        root.mkdir()
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+        return str(root)
+
+    py = action.sys.executable
+    assert action.install_command("auto", project("req", {"requirements.txt": "attrs\n", "setup.py": ""})) == \
+        [py, "-m", "pip", "install", "-r", "requirements.txt"]
+    listed = project("listed", {"pyproject.toml": '[project]\nname = "x"\ndependencies = ["attrs>=22", "idna"]\n'})
+    assert action.install_command("auto", listed) == [py, "-m", "pip", "install", "attrs>=22", "idna"]
+    assert action.install_command("auto", project("empty", {"pyproject.toml": '[project]\nname = "x"\ndependencies = []\n'})) is None
+    assert action.install_command("auto", project("tools", {"pyproject.toml": "[tool.black]\nline-length = 100\n"})) is None
+    dynamic = project("dynamic", {"pyproject.toml": '[build-system]\nrequires = ["setuptools"]\n[project]\nname = "x"\n'
+                                                    'dynamic = ["dependencies"]\n'})
+    assert action.install_command("auto", dynamic) == [py, "-m", "pip", "install", "."]
+    assert action.install_command("auto", project("legacy", {"setup.py": "from setuptools import setup\nsetup()\n"})) == \
+        [py, "-m", "pip", "install", "."]
+    assert action.install_command("auto", project("bare", {"words.py": "x = 1\n"})) is None
+    assert action.install_command("none", listed) is None
+    assert action.install_command("pip install -e .[test]", listed) == ["bash", "-c", "pip install -e .[test]"]
+
+
+def test_the_install_runs_on_the_merge_base_files_and_a_failure_is_reported(tmp_path, monkeypatch):
+    # The install runs outside the sandbox, so it must not see the pull request's files: a pull request
+    # could otherwise change what is installed (its requirements, its setup.py) and run it unsandboxed.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    seen = tmp_path / "seen-by-install.py"
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=f"cp words.py '{seen}'")
+    assert seen.read_text() == OLD, "the install saw the pull request's files"
+    assert out["verdict"] == "contradicted" and "dependencies" not in summary, summary
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word",
+                             CC_INSTALL="echo 'no matching distribution' >&2; exit 3")
+    assert out["verdict"] == "contradicted", out
+    assert "failed with exit status 3 (no matching distribution)" in summary and "stand-ins" in summary, summary
+
+
+def test_auto_install_ignores_requirements_the_pull_request_adds(tmp_path, monkeypatch, capsys):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    repo.commit("requirements.txt", "claimcheck-no-such-package-anywhere\n", "add a requirement")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word")
+    assert "installing" not in capsys.readouterr().out and "dependencies" not in summary, summary
+    assert out["verdict"] == "contradicted", out
