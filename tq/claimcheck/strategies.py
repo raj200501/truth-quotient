@@ -275,10 +275,11 @@ TRANSFORMS = {
 
 
 def correlated(values):
-    """The arguments as drawn, or with a later argument derived from an earlier one of the same
-    type: equal, one apart, upper- or lower-cased, padded.  Comparisons between parameters
+    """The arguments as drawn (half the time), or with a later argument derived from an earlier one of
+    the same type: equal, one apart, upper- or lower-cased, padded.  Comparisons between parameters
     (lo < hi against lo <= hi, a.lower() == b.lower() against a.casefold() == b.casefold())
-    only differ on such pairs, which independent draws almost never produce."""
+    only differ on such pairs, which independent draws almost never produce; arithmetic between them
+    (a // b against int(a / b)) differs on pairs no transform gives, so the draws stay half of all."""
     variants = [values]
     for i, first in enumerate(values):
         for j in range(i + 1, len(values)):
@@ -290,7 +291,7 @@ def correlated(values):
                         variants.append(variant)
                     except Exception:
                         pass
-    return st.sampled_from(variants) if len(variants) > 1 else st.just(values)
+    return st.one_of(st.just(values), st.sampled_from(variants[1:])) if len(variants) > 1 else st.just(values)
 
 
 def input_strategy(params, self_spec, seeds, edge=False):

@@ -846,6 +846,21 @@ def test_correlated_arguments_reach_comparisons_between_parameters():
     assert result["status"] == "counterexample" and result["tier"] == "A", result
 
 
+def test_arithmetic_between_parameters_is_tried_on_independent_values():
+    # Four in five inputs of two ints were pairs derived from one value (equal, one apart, negated), and half
+    # of the rest went to aiming at changed lines every input already ran: floor division against truncation,
+    # which differ only where the signs differ and one value is not a multiple of the other, was found only
+    # on a 64-bit edge case, at tier B.
+    old = """
+    def ratio(a: int, b: int) -> int:
+        return a // b if b else 0
+    """
+    new = old.replace("a // b", "int(a / b)")
+    result = quick(old, new, "ratio", max_examples=40, seconds=4)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["input_notes"] == [], result
+
+
 def test_rejecting_bad_input_is_part_of_the_contract_but_a_crash_is_not():
     old = """
     def parse_count(s: str) -> int:

@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 14. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 15. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -225,6 +225,18 @@ is in [`dev_notes.md`](dev_notes.md)):*
   nondeterministic) and between the confirmation copies (a depth caveat).*
 - *A candidate difference that did not repeat on fresh copies no longer ends the search with a checker
   error (it rebound the search's list of notes).*
+
+*Revision 15, after re-running every earlier reviewer's case on revision 14's engine (no pull request run):*
+- *Generated inputs with two or more required parameters of the same type are drawn independently half
+  the time. Four in five were pairs derived from one value (equal, one apart, negated), so floor division
+  turned into truncation (`a // b` to `int(a / b)`), which differs only where the signs differ and one
+  value is not a multiple of the other, was found only on a 64-bit edge case, at tier B, where
+  `ratio(-1, 2)` shows it at tier A.*
+- *Ordinary generated inputs are aimed at running the changed lines only while some line that can run has
+  not run. Once every one has, the score is the same on almost every input, and Hypothesis's targeting
+  phase spent up to half the examples walking that plateau. Edge inputs keep the aim: there the walk's
+  growing steps reach numbers far from where they were drawn (a perfect square past 2\*\*53, where a float
+  square root is off by one), which that phase is for.*
 
 ## Question
 

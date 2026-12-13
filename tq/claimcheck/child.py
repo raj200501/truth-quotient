@@ -1187,6 +1187,10 @@ class Coverage:
             return lines
         return lines & (runnable | self.free.get(filename, set()))
 
+    def all_reached(self):
+        """Whether every changed line that can run has run on some input (False without line events)."""
+        return self.enabled and all(self.countable(f) <= self.ever[f] for f in self.tracked)
+
     def unreached_versions(self):
         """Versions with changed lines that can run, of which no input ran a single one."""
         return [f for f in self.tracked if self.countable(f) and not self.ever[f] & self.countable(f)]
@@ -1691,13 +1695,22 @@ class Search:
         if subtle:   # a second, shorter pass that shrinks a subtle difference already seen
             seconds *= 0.3
 
+        # Ordinary inputs are aimed at running more of the changed lines only while some line that can run has
+        # run on no input: after that the score is the same on almost every input, and Hypothesis's targeting
+        # phase spent up to half the examples walking that plateau instead of drawing new inputs.  Edge inputs
+        # keep it: there the walk's growing steps take a number far from where it was drawn (a perfect square
+        # past 2**53, where a float square root is off by one), which is what that phase is for.
+        aim = [edge or (self.coverage.enabled and not self.coverage.all_reached())]
+
         def prop(call_input):
             if time.monotonic() - start > seconds or self.hung_enough():
                 reject()
             record = self.run_one(call_input)
             if edge:
                 self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
-            target(float(record["hits"]), label="changed lines reached")
+            if aim[0]:
+                target(float(record["hits"]), label="changed lines reached")
+                aim[0] = edge or not self.coverage.all_reached()
             if record["tier"] == "strong" or (subtle and record["tier"] == "subtle" and not record["reached"]):
                 if record["reached"] and not edge:
                     if self.fallback is None:

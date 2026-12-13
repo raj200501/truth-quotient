@@ -97,15 +97,17 @@ flowchart LR
    raised inside an installed package gives a counterexample a caveat. The project's own modules always
    come from the version under test, never from an installed copy, wherever they sit in the tree.
 3. **Build inputs.** From type hints, defaults, call sites in the repository, how the code uses each
-   parameter, and constants in the code. Parameters that are compared with each other get correlated
-   values (equal, one apart, re-cased).
+   parameter, and constants in the code. Two required parameters of the same type get related values half the
+   time (equal, one apart, negated, re-cased, padded), which comparisons between them need, and values
+   drawn apart the other half, which arithmetic between them needs.
 4. **Run both versions side by side,** each in its own copy of its modules (its own `contextvars`,
    `decimal` context and module state), plus a second copy of the old version as a control: an input
    whose old result does not repeat is set aside as nondeterministic, never reported. The control
    replays every input the old copy ran before it is consulted, so code that keeps state (a registry,
    a counter) is compared with a control that has the same history, not set aside.
 5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values next
-   to the code's constants), ordinary generated inputs (Hypothesis), repeated calls (the same instance
+   to the code's constants), ordinary generated inputs (Hypothesis, aimed at running the changed lines
+   until each has run), repeated calls (the same instance
    with a public attribute changed in between, a new instance, the first result mutated by the caller),
    then edge cases: a fixed list first, for functions (not methods) whose parameters are plain values or
    lists of them (each parameter in turn takes NaN, the infinities, the largest and smallest float,
