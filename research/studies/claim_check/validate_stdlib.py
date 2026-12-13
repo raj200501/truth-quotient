@@ -17,12 +17,14 @@ import copy
 import json
 import os
 import random
+import subprocess
 import sys
 import sysconfig
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, ROOT)
 
 from tq.claimcheck import engine, functions  # noqa: E402
@@ -43,10 +45,40 @@ BANNED = {"open", "exec", "eval", "compile", "input", "print", "system", "popen"
 
 # -- picking functions -----------------------------------------------------------------
 
+def overridden(tree):
+    """Names that a later import rebinds, usually to a C accelerator (`from _heapq import *`).
+
+    The Python definition of such a function never runs in the real module, so a
+    planted change in it cannot change behavior; the checker (faithfully) runs the
+    accelerated version and reports the change as not exercised.  They are left out.
+    """
+    import importlib
+    out = set()
+    for node in tree.body:
+        if isinstance(node, ast.Try):
+            body = node.body
+        else:
+            body = [node]
+        for statement in body:
+            if not isinstance(statement, ast.ImportFrom) or not statement.module or statement.level:
+                continue
+            for alias in statement.names:
+                if alias.name == "*":
+                    try:
+                        module = importlib.import_module(statement.module)
+                    except ImportError:
+                        continue
+                    out |= set(getattr(module, "__all__", None) or [n for n in dir(module) if not n.startswith("__")])
+                else:
+                    out.add(alias.asname or alias.name)
+    return out
+
+
 def candidates(tree, path):
     out = []
+    shadowed = overridden(tree)
     for node in tree.body:
-        if not isinstance(node, ast.FunctionDef) or node.decorator_list:
+        if not isinstance(node, ast.FunctionDef) or node.decorator_list or node.name in shadowed:
             continue
         args = node.args
         if not (args.posonlyargs + args.args) or len(args.posonlyargs + args.args + args.kwonlyargs) > 5:
@@ -231,8 +263,11 @@ def run_case(case):
     else:
         result = engine.check_change(base, new_tree, path, change, budget=budget)
     counterexample = result.get("counterexample") or {}
+    coverage = result.get("coverage") or {}
+    line_ran = any(v.get("reached", 0) > 0 for v in coverage.values()) if coverage else None
     return {"path": path, "function": name, "kind": kind, "label": label, "ablate": ablate,
             "status": result.get("status"), "reason": result.get("reason"),
+            "tier": result.get("tier"), "caveats": result.get("caveats"), "line_ran": line_ran,
             "reproduced": bool((result.get("repro") or {}).get("reproduced")),
             "class": counterexample.get("class"), "call": (counterexample.get("call") or "")[:300],
             "old": counterexample.get("old"), "new": counterexample.get("new"),
@@ -304,7 +339,11 @@ def main():
     started = time.monotonic()
     with ProcessPoolExecutor(args.workers) as executor:
         results = list(executor.map(run_case, cases))
-    report = {"date": "2026-12-13", "python": sys.version.split()[0], "budget": budget, "seed": args.seed,
+    commit = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "-C", HERE, "status", "--porcelain", "--", "../../../tq/claimcheck"],
+                                capture_output=True, text=True).stdout.strip())
+    report = {"date": "2026-12-13", "engine_commit": commit, "engine_dirty": dirty, "python": sys.version.split()[0],
+              "budget": budget, "seed": args.seed,
               "functions": [f"{p}::{n}" for p, n in chosen], "probes": probed, "results": results,
               "seconds": round(time.monotonic() - started, 1)}
     with open(args.out, "w") as handle:
@@ -326,9 +365,20 @@ def summarize(report):
             by[r["label"]][1] += 1
             by[r["label"]][0] += r["status"] == "counterexample" and r["reproduced"]
         print("   by operator:", {k: f"{a}/{b}" for k, (a, b) in sorted(by.items())})
+        ran = [r for r in mutants if r.get("line_ran")]
+        ran_caught = [r for r in ran if r["status"] == "counterexample" and r["reproduced"]]
+        print(f"   mutants whose changed line ran on some input: {len(ran)}, caught {len(ran_caught)}"
+              f" ({100 * len(ran_caught) / max(1, len(ran)):.1f}%); line never ran: {sum(r.get('line_ran') is False for r in mutants)}")
+        if not ablate:
+            tiers = {}
+            for r in caught:
+                tiers[r.get("tier") or "?"] = tiers.get(r.get("tier") or "?", 0) + 1
+            print("   caught by evidence tier:", tiers)
     controls = [r for r in results if r["kind"] == "control"]
     false = [r for r in controls if r["status"] == "counterexample"]
     print(f"controls {len(controls)}, counterexamples (false positives) {len(false)}, unknown {sum(r['status'] == 'unknown' for r in controls)}")
+    probes = report.get("probes") or []
+    print(f"identity probes {len(probes)}, counterexamples (false positives) {sum(p['status'] == 'counterexample' for p in probes)}")
     for r in false[:10]:
         print("   FP:", r["path"], r["function"], r["label"], r["call"][:120], r["old"], r["new"])
 

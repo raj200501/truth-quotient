@@ -14,7 +14,7 @@ import types
 import unicodedata
 
 from . import runtime
-from .runtime import Construct, EnumPick, OMIT, Outcome, World, call, close, describe, same_items, unordered
+from .runtime import Construct, EnumPick, OMIT, Outcome, World, call, close, describe, loose, same_items, unordered
 from .stubs import TOUCHED
 
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
@@ -101,6 +101,21 @@ def call_src(name, call_input, world=None):
 EXCLUDED = ("unavailable", "invalid", "timeout")
 
 
+def grade(part, a, b):
+    """How much a difference in one part (the value, or the arguments' state) matters."""
+    if close(a, b):
+        return "minor", f"{part}: floating-point rounding"
+    if unordered(a) == unordered(b):
+        return "minor", f"{part}: dict order only"
+    if loose(a, mappings=False) == loose(b, mappings=False):
+        return "minor", f"{part}: private attributes only"
+    if loose(a) == loose(b):
+        return "minor", f"{part}: mapping type only (== holds)"
+    if same_items(a, b):
+        return "strong", f"{part}: same items, different order"
+    return "strong", part
+
+
 def compare(old, new):
     """(tier, class).  Tiers: same, strong, weak, minor, excluded."""
     if old.kind in EXCLUDED or new.kind in EXCLUDED:
@@ -110,14 +125,13 @@ def compare(old, new):
     if old.kind == "return" and new.kind == "return":
         if old.value == new.value and old.state == new.state:
             return "same", None
-        part = ("value", old.value, new.value) if old.value != new.value else ("mutation", old.state, new.state)
-        if close(part[1], part[2]):
-            return "minor", f"{part[0]}: floating-point rounding"
-        if unordered(part[1]) == unordered(part[2]):
-            return "minor", f"{part[0]}: dict order only"
-        if same_items(part[1], part[2]):
-            return "strong", f"{part[0]}: same items, different order"
-        return "strong", part[0]
+        grades = []
+        if old.value != new.value:
+            grades.append(grade("value", old.value, new.value))
+        if old.state != new.state:
+            grades.append(grade("mutation", old.state, new.state))
+        strong = [g for g in grades if g[0] == "strong"]
+        return strong[0] if strong else grades[0]
     if old.kind == "return" and new.kind == "raise":
         return "strong", "new raises"
     if old.kind == "raise" and new.kind == "return":

@@ -1,85 +1,126 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the pilot forces
-a change (each change listed), in a commit made before any main-sample PR is run.*
+*Draft of 13 Dec 2026, revision 2 (frame rules version 2, evidence tiers, kill criteria). Not frozen.
+It becomes `PREREG.md`, unchanged except where the pilot forces a change (each change listed), in a
+commit made before any main-sample pull request is run. No pull request from the pilot or main
+sample has been run at the time of writing.*
 
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
-"optimize". Each of those words claims that the code still does what it did. How often does a
-changed function in such a pull request behave differently from the version it replaced, on an
-input the old version handled without error?
+"optimize", and many say so outright: "no functional changes", "behavior is unchanged". Each of those
+statements is a claim that the code still does what it did. Where the claim can be checked by running
+the old and the new version of each changed function side by side, how often is it contradicted on
+an input the old version handled without error?
 
 ## Data
 
-- **Frame.** Agent pull requests in AIDev (local copy; six agents) whose title matches the claim
-  pattern in [`frame_aidev.py`](frame_aidev.py) and that modify at least one existing Python file:
-  3,741 pull requests, 2,642 merged, 1,176 repositories. Built by `frame_aidev.py` and saved in
-  `data/claim_frame.jsonl`.
-- **Disjoint draws (fixed seeds).** `data/dev_ids.txt`: 8 pull requests drawn for engine debugging
-  (never part of any reported number). `data/pilot_ids.txt`: 60, ten per agent. `data/main_order.txt`:
-  the other 3,673 in a random order.
-- **Claim type** from the title: *refactor* (refactor, cleanup, style, simplify, "no functional
-  change", "behavior-preserving"), *perf* (perf, optimize, speed up, faster), or *both*.
+- **Frame (rules version 2).** Agent pull requests in AIDev (local copy; six agents) chosen by
+  [`claims.py`](claims.py): a refactor/cleanup/simplify/optimise title (normalised) with no fix,
+  feature or removal in it and no feat/fix/docs/test/ci/build/revert type; a bare "optimize X" title
+  only with an explicit statement in the body. The pull request must modify, in a commit that is not
+  a merge, at least one Python file outside test directories that existed before it and still exists
+  after it. 1,895 pull requests, 1,367 merged, 654 repositories
+  ([`data/frame_summary.json`](data/frame_summary.json)). Hand checks: titles chosen by version 2
+  clearly claim preserved behavior 51% of the time and clearly or partly 84% (version 1: 43% and 70%).
+- **Claim tiers.** *Tier A* (193): the agent-written part of the description states that behavior is
+  preserved (bot summaries, quotes, HTML comments and unchecked checklist items removed first).
+  *Tier B* (1,702): a refactor-type title without such a statement. Tier A is the primary stratum: it
+  is an explicit claim that the check either supports or contradicts.
+- **Draws (fixed seed, disjoint).** `dev_ids.txt`: 8 pull requests used for engine debugging, never in
+  any reported number. `pilot_ids.txt`: 60 (30 tier A, 30 tier B), at most one per repository.
+  `main_order.txt`: the other pull requests in a random order, **at most 3 per repository** (51
+  repositories hold about half the frame; the cap keeps a few projects from deciding the estimate).
+  `overflow_ids.txt`: the pull requests the cap leaves out, not part of any estimate.
 
 ## Procedure
 
-For each pull request, [`run_aidev.py`](run_aidev.py) fetches the base and head commits with git and
-runs `tq.claimcheck` on every changed top-level function and method of every modified Python file
-(at most 25 per pull request, picked by a fixed hash). Per function: up to 300 generated inputs and
-10 seconds of search, 1 second per call. Inputs that touch an unavailable package, time out, or hit
-the sandbox are excluded, never guessed. Every counterexample is shrunk, re-run on fresh copies of
-both versions three times, and re-run as a standalone script in two fresh processes with different
-hash seeds; only counterexamples that reproduce every time count.
+For each pull request, [`run_aidev.py`](run_aidev.py) fetches its commits with git (file contents on
+demand) and compares against GitHub's three-dot base: the commit the pull request started from, or,
+when the branch merged its target branch in, the target-branch side of the latest such merge. The
+changed-file list is compared with AIDev's file list and the overlap recorded. The checker runs on
+every changed top-level function and method of every modified non-test Python file, and on unchanged
+functions that read a module-level name the change altered ("affected"); at most 25 functions per
+pull request (modified and renamed first, then affected, picked by a fixed hash). Per function: up to
+300 ordinary inputs and 10 seconds, then up to 100 edge-case inputs; 1 second per call.
+
+Each version runs in its own sandboxed process (no network, no file writes, unprivileged user, CPU
+and memory limits). Packages the checker does not have are stand-ins: any input whose run needs
+their behaviour is excluded, never guessed. An input is excluded as **nondeterministic** when the old
+version, re-run in a fresh copy of itself with every earlier run's objects still alive, does not
+repeat its first result (this removes results that depend on time, randomness, id() or memory
+layout). A counterexample is shrunk, re-run on three fresh copies of both versions, and re-run as a
+standalone script in two fresh processes with different hash seeds; only counterexamples that
+reproduce every time count.
 
 ## Outcomes
 
-- **Checkable function:** at least one input ran to completion in both versions.
+- **Checkable function:** at least one input ran to completion in both versions, and at least one
+  input ran a changed line (or, for an affected function, a line that reads the altered name).
 - **Checkable pull request:** at least one checkable function.
 - **Mechanical counterexample (function):** a reproduced input on which the old version returns
   normally and the new version returns a different value, leaves its arguments or object in a
-  different state, or raises. Differences only in floating-point rounding (relative 1e-9) or in
-  dictionary order are counted separately, as minor.
-- **Primary outcome (pull request):** at least one changed function has a mechanical counterexample.
-- **Adjudicated outcome:** after blind review (below), the counterexample uses an input that fits
-  the function's evident purpose, and the behavior change is neither stated in the pull request's
-  title or description nor needed by its stated purpose.
+  different state, or raises. Not counted (reported separately as minor): floating-point rounding
+  (relative 1e-9), dictionary order, differences only in private attributes (names starting with an
+  underscore), and a different mapping type whose items are equal.
+- **Evidence tier of a counterexample.** *A:* none of the caveats below. *B:* reproduced, with at least
+  one caveat: the input is an edge case (NaN or infinity, lone surrogate, control character, integer
+  beyond 64 bits); a run looked at a stand-in for missing code; the input's types were guessed (no
+  type hint, default or telling use); the new version hit the recursion limit.
+- **Primary outcome (pull request):** at least one changed function has a tier-A counterexample.
+- **Adjudicated outcome:** after blind review (below), the input fits the function's evident purpose,
+  and the change is neither stated in the pull request nor needed by its stated purpose.
 
 ## Estimands and analysis
 
-1. **Primary:** the share of checkable claim pull requests with a mechanical counterexample, with a
-   95% interval from a bootstrap over repositories (pull requests from one repository are not
-   independent), and the Wilson interval for reference.
-2. The same share for the adjudicated outcome.
-3. By agent; merged versus not merged; claim type. Descriptive, with intervals; no test is primary.
-4. Function level: counterexamples per checkable function; the classes of difference (new value,
-   new exception, changed mutation, order of the same items).
-5. Coverage: the share of changed lines that the inputs reached, for functions with no difference.
-6. Reach: the share of pull requests and of changed functions that were checkable, and the reasons
-   for the rest (unavailable package, signature change, constructor the checker cannot build, async,
-   no completed input).
+1. **Primary:** among checkable tier-A pull requests in the main sample, the share with a tier-A
+   counterexample (contradicted explicit claims), with a 95% interval from a bootstrap over
+   repositories and the Wilson interval for reference.
+2. The same share for tier B, and for all checkable pull requests; the adjudicated share for each.
+3. By agent (named only with at least 100 checkable pull requests; Cursor, Devin and Jules pooled
+   otherwise), merged versus not merged, claim type (refactor, perf). Descriptive, with intervals.
+4. Function level: counterexamples per checkable function; the classes of difference (new value, new
+   exception, changed mutation, same items in a different order); tier-B counts by caveat.
+5. Coverage: the share of changed lines that inputs ran, for functions with no difference.
+6. **The funnel, always shown:** pull requests in the sample, fetched, with a modified function,
+   checkable, with a counterexample (tier A, tier B), adjudicated; and the reasons functions were not
+   checkable (stand-in needed, signature changed, constructor not buildable, async, no changed line ran).
 
 ## Blind adjudication
 
 Each counterexample is shown to two independent automated reviewers and, where they disagree, to a
 third. They see the function's old and new code, the input, both outcomes, and the pull request's
 title and description with the agent's name removed. They answer: (a) does the input fit the
-function's evident purpose (yes, borderline, no); (b) is the change stated or plainly required by the
-pull request's stated purpose (yes, no). The family of the reviewing model is not named in any
+function's evident purpose (yes, borderline, no); (b) is the change stated or plainly required by
+the pull request's stated purpose (yes, no). The family of the reviewing model is not named in any
 output. A 20% random subset is also checked by a person before publication, and agreement is reported.
 
-## Decisions fixed in advance
+## Kill criteria and decisions fixed in advance
 
-- If fewer than 15% of pull requests are checkable, the result is reported as a measurement of the
-  engine's reach, and no claim is made about agent pull requests in general.
-- If the adjudicated share among checkable merged pull requests is below 2%, the headline is that
-  behavior-preserving claims mostly hold where they can be checked, and the product pitch leans on
-  the checked-safe label rather than on catching bugs.
-- Main-sample pull requests are run in `main_order.txt` order. If the run is stopped early, all
-  analyses use the completed prefix of that order, and the stopping time is reported.
+- **KC1 reach (pilot).** If fewer than 40% of pilot pull requests reach a verdict (a counterexample,
+  or no difference with at least 200 completed inputs and at least 60% of changed lines run in both
+  versions), the study publishes the funnel as a measurement of the engine's reach and stops; no rate
+  of contradicted claims is published.
+- **KC2 precision.** If fewer than 70% of tier-A counterexamples are confirmed by adjudication, or if
+  maintainers reject 3 of the first 8 counterexamples reported to them, no rate is published until
+  the cause is fixed and the run repeated on a fresh draw.
+- **KC3 value.** If fewer than 8 adjudicated counterexamples are found in merged tier-A pull requests,
+  or if review bots on those pull requests had already flagged half of them, Claim Check is presented
+  as a feature of the holdout product, not as a product on its own.
+- Main-sample pull requests are run in `main_order.txt` order. If the run is stopped early, every
+  analysis uses the completed prefix of that order, and the stopping time is reported.
+- Counterexamples are reported to maintainers only as "the claim is contradicted on this input", with
+  the repro script; never as "a bug", and never publicly before the maintainer has had a chance to
+  answer.
 
 ## Engine validation (reported alongside)
 
-[`validate_stdlib.py`](validate_stdlib.py): recall on planted single-point bugs and false positives
-on behavior-preserving rewrites, on standard-library functions, with an ablation without input
-inference.
+- [`validate_stdlib.py`](validate_stdlib.py), on standard-library functions: recall on planted
+  single-point changes (split by whether the changed line ran), false positives on
+  behavior-preserving rewrites, identity probes (a function against itself; must be zero), and an
+  ablation without input inference. Run on the frozen engine; the commit is recorded with the results.
+- The checker's own test suite (`tests/test_claimcheck.py`), including the adversarial cases found by
+  the red-team pass on synthetic code.
+- Known limits stated with the results: functions are checked one at a time, on inputs the checker
+  generates; a difference that needs a particular sequence of calls, files, network or a package the
+  checker does not have is out of reach; "no difference on N inputs" is not a proof.

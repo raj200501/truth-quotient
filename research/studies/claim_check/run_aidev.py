@@ -26,6 +26,7 @@ sys.path.insert(0, ROOT)
 MAX_FUNCTIONS = 25
 PR_SECONDS = 900
 BUDGET = {"max_examples": 300, "seconds": 10.0, "call_timeout": 1.0}
+TEST_PATH = re.compile(r"(?:^|/)(?:tests?|testing)/|(?:^|/)test_[^/]*\.py$|_test\.py$|(?:^|/)conftest\.py$")
 PERF = re.compile(r"(^perf(\(.+?\))?!?:)|\b(optimi[sz](e|ed|es|ation)|speed ?up|faster)\b", re.I)
 REFACTOR = re.compile(r"(^(refactor|style|cleanup)(\(.+?\))?!?:)|\b(refactor(ing|ed)?|no (functional|behaviou?r(al)?) changes?|"
                       r"behaviou?r[- ]preserving|clean ?up|simplif(y|ied|ies))\b", re.I)
@@ -47,7 +48,8 @@ def run_pr(row, work, repro_dir):
     started = time.monotonic()
     owner, repo = row["owner_repo"].split("/", 1)
     record = {"id": int(row["id"]), "agent": row["agent"], "merged": bool(row["merged"]), "repo": row["owner_repo"],
-              "number": int(row["number"]), "url": row["html_url"], "title": row["title"], "claim": claim_type(row["title"])}
+              "number": int(row["number"]), "url": row["html_url"], "title": row["title"], "claim": claim_type(row["title"]),
+              "tier": row.get("tier"), "claim_snippet": row.get("claim_snippet")}
     pr = PullRequest(owner, repo, int(row["number"]), work, commits=int(row["n_commits"] or 1)).fetch()
     if pr.error:
         record.update(status="unavailable", reason=pr.error, seconds=round(time.monotonic() - started, 1))
@@ -57,7 +59,7 @@ def run_pr(row, work, repro_dir):
         old_tree, new_tree = pr.trees()
         changed = pr.changed_files()
         expected = set(row["modified_py"] if row["modified_py"] is not None else [])
-        paths = sorted(p for s, p in changed if s == "M" and p.endswith(".py"))
+        paths = sorted(p for s, p in changed if s == "M" and p.endswith(".py") and not TEST_PATH.search(p))
         record["base"], record["head"], record["base_rule"] = pr.base, pr.head, pr.base_rule
         record["base_check"] = {"expected_modified_py": len(expected), "found_modified_py": len(paths),
                                 "overlap": len(expected & set(paths))}

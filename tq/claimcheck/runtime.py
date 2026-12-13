@@ -341,7 +341,8 @@ def canon(value, depth=0, seen=None):
     if isinstance(value, bytearray):
         return ("bytearray", bytes(value))
     if isinstance(value, (dict, types.MappingProxyType)):
-        return ("dict" if t is dict else type_name(value), tuple((canon(k, depth + 1, seen), canon(v, depth + 1, seen)) for k, v in value.items()))
+        items = tuple((canon(k, depth + 1, seen), canon(v, depth + 1, seen)) for k, v in value.items())
+        return ("dict", items) if t is dict else ("mapping", type_name(value), items)
     if isinstance(value, (set, frozenset)):
         items = [canon(v, depth + 1, seen) for v in value]
         return ("set" if t in (set, frozenset) else type_name(value), tuple(sorted(items, key=repr)))
@@ -386,11 +387,32 @@ def unordered(form):
     """
     if isinstance(form, tuple) and form:
         head = form[0]
-        if head == "dict" or (head not in ("list", "tuple", "set", "iterator", "seq", "object", "exception") and len(form) == 2
-                              and isinstance(form[1], tuple) and form[1] and all(isinstance(p, tuple) and len(p) == 2 and isinstance(p[0], tuple) for p in form[1])):
+        if head == "dict" and len(form) == 2:
             return (head, frozenset((unordered(k), unordered(v)) for k, v in form[1]))
+        if head == "mapping" and len(form) == 3:
+            return (head, form[1], frozenset((unordered(k), unordered(v)) for k, v in form[2]))
         return tuple(unordered(x) if isinstance(x, tuple) else x for x in form)
     return form
+
+
+def loose(form, private=True, mappings=True):
+    """The canonical form without what callers cannot rely on.
+
+    private:  attributes whose names start with an underscore (a cache a refactor
+              adds as self._area is not behaviour).
+    mappings: the type of a mapping whose items are equal (dict and OrderedDict
+              compare equal with ==), and the order of its items.
+    """
+    if not isinstance(form, tuple) or not form:
+        return form
+    head = form[0]
+    if head == "object" and len(form) == 3 and private:
+        return ("object", form[1], tuple((k, loose(v, private, mappings)) for k, v in form[2] if not str(k).startswith("_")))
+    if mappings and head == "dict" and len(form) == 2:
+        return ("mapping*", frozenset((loose(k, private, mappings), loose(v, private, mappings)) for k, v in form[1]))
+    if mappings and head == "mapping" and len(form) == 3:
+        return ("mapping*", frozenset((loose(k, private, mappings), loose(v, private, mappings)) for k, v in form[2]))
+    return tuple(loose(x, private, mappings) if isinstance(x, tuple) else x for x in form)
 
 
 def same_items(a, b):
@@ -462,6 +484,9 @@ def pretty(form, depth=0):
         return "{" + ", ".join(pretty(x, depth + 1) for x in form[1]) + "}" if form[1] else "set()"
     if head == "dict":
         return "{" + ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" for k, v in form[1]) + "}"
+    if head == "mapping" and len(form) == 3:
+        inner = ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" for k, v in form[2])
+        return f"{form[1].rsplit('.', 1)[-1]}({{{inner}}})" if inner else f"{form[1].rsplit('.', 1)[-1]}()"
     if head == "iterator":
         return "iter([" + ", ".join(pretty(x, depth + 1) for x in form[1]) + "])"
     if head in ("value", "repr"):
