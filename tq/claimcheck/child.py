@@ -1011,10 +1011,12 @@ def input_notes(call_input, params=()):
 class Coverage:
     TOOL = 4
 
-    def __init__(self, tracked, free=None):
+    def __init__(self, tracked, free=None, sources=None):
         self.tracked = tracked            # filename -> set of changed lines
         self.free = free or {}            # filename -> lines that run once, not per call (signature, decorators)
         self.ever = {f: set() for f in tracked}
+        # filename -> lines that have code of their own, from compiling the whole file (None: unknown)
+        self.runnable = {f: lines_with_code(text, f) for f, text in (sources or {}).items()}
         self.now = set()
         self.enabled = False
         monitoring = getattr(sys, "monitoring", None)
@@ -1063,13 +1065,47 @@ class Coverage:
                 self.ever[filename] |= free & self.tracked[filename]
         return hits
 
+    def countable(self, filename):
+        """Changed lines that can run at all: lines with code of their own, and definition lines that run once.
+
+        A line without code (an `else:` an agent removed, a branch the compiler drops, such as `if False:`)
+        can never be reached, so it must not decide that a change was not exercised.  Which lines have code
+        comes from compiling the whole file, not from the functions being watched, so that a change in code
+        the checker cannot see (a function behind a decorator that drops it) still counts as not run."""
+        lines = self.tracked[filename]
+        runnable = self.runnable.get(filename)
+        if runnable is None:
+            return lines
+        return lines & (runnable | self.free.get(filename, set()))
+
     def unreached_versions(self):
-        """Versions with changed lines of which no input ran a single one."""
-        return [f for f, lines in self.tracked.items() if lines and not self.ever[f]]
+        """Versions with changed lines that can run, of which no input ran a single one."""
+        return [f for f in self.tracked if self.countable(f) and not self.ever[f] & self.countable(f)]
 
     def report(self):
-        return {f: {"changed": len(lines), "reached": len(self.ever[f]), "unreached": sorted(lines - self.ever[f])[:50]}
-                for f, lines in self.tracked.items()}
+        out = {}
+        for f, lines in self.tracked.items():
+            countable = self.countable(f)
+            out[f] = {"changed": len(countable), "reached": len(self.ever[f] & countable),
+                      "unreached": sorted(countable - self.ever[f])[:50]}
+            if len(countable) < len(lines):
+                out[f]["without_code"] = len(lines) - len(countable)
+        return out
+
+
+def lines_with_code(source, filename):
+    """Every line of a file that some code object of it runs, nested functions included; None if it
+    does not compile."""
+    try:
+        stack = [compile(source, filename, "exec", dont_inherit=True)]
+    except (SyntaxError, ValueError):
+        return None
+    lines = set()
+    while stack:
+        code = stack.pop()
+        lines.update(line for _, _, line in code.co_lines() if line is not None)
+        stack.extend(c for c in code.co_consts if isinstance(c, types.CodeType))
+    return lines
 
 
 def codes(value, seen, depth=0):
@@ -1215,12 +1251,16 @@ class Search:
                 if isinstance(error, KeyboardInterrupt):
                     raise
                 problems.append(f"{tag}: could not load {target['qualname']}: {describe(error)}")
-        tracked, free = {}, {}
+        tracked, free, sources = {}, {}, {}
         for tag, world in (("old", self.old), ("new", self.new)):
             path = self.targets[tag]["path"]
-            tracked[world.filename(path)] = set(job.get("changed_lines", {}).get(tag, []))
-            free[world.filename(path)] = set(job.get("signature_lines", {}).get(tag, []))
-        self.coverage = Coverage({f: lines for f, lines in tracked.items() if lines}, free)
+            filename = world.filename(path)
+            tracked[filename] = set(job.get("changed_lines", {}).get(tag, []))
+            free[filename] = set(job.get("signature_lines", {}).get(tag, []))
+            text = world.lines(filename)
+            if text is not None:
+                sources[filename] = "\n".join(text) + "\n"
+        self.coverage = Coverage({f: lines for f, lines in tracked.items() if lines}, free, sources)
         self.coverage.watch([self.old, self.new])
         return problems
 

@@ -1737,3 +1737,45 @@ def test_a_checker_the_unprivileged_user_cannot_read_is_named(tmp_path):
     private.chmod(0o700)
     blocked = sandbox.unreadable_by_nobody(str(private))
     assert blocked is not None and str(private).startswith(blocked), blocked
+
+
+def test_a_removed_else_after_return_is_checked_not_unknown():
+    # `else:` has no code of its own, so no input can "run" it. Agents often remove a redundant else
+    # (linters ask for it); the coverage gate must not call that change unexercised.
+    from tq.claimcheck.cli import coverage_text
+    old = '''
+    def next_month(year: int, month: int):
+        if month == 12:
+            return year + 1, 1
+        else:
+            return year, month + 1
+    '''
+    new = '''
+    def next_month(year: int, month: int):
+        if month == 12:
+            return year + 1, 1
+        return year, month + 1
+    '''
+    result = check(old, new, "next_month")
+    assert result["status"] == "no_difference", result
+    assert "without code" in coverage_text(result), coverage_text(result)
+
+
+def test_a_change_behind_a_decorator_that_drops_the_function_stays_unknown():
+    # The decorator replaces the function with a wrapper that never calls it, so no input can run the
+    # changed line. Lines with code come from compiling the whole file, so the change is still counted
+    # (and not run): the answer is "unknown", not "no difference".
+    old = '''
+    def ignore(f):
+        def wrapper(*args):
+            return 0
+        return wrapper
+
+    @ignore
+    def target(x: int):
+        return x + 1
+    '''
+    new = old.replace("return x + 1", "return x + 2")
+    result = check(old, new, "target")
+    assert result["status"] == "unknown", result
+    assert "no input ran any changed line" in result["reason"], result
