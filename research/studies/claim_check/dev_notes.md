@@ -43,8 +43,10 @@ toolkit, or a project class built on one of them. Every package was a stand-in a
 installed one. Three changes followed:
 
 - **The checker imports installed packages for real,** inside the sandbox. This is the default in the
-  CLI and in the Action (`--packages stand-ins` restores the old behavior, and the validation runs
-  use it). A package that cannot be imported inside the sandbox gets a stand-in. Examples are one that
+  Action, and in the CLI wherever the sandbox's unprivileged user and private network are in force
+  (compiled code in a package is beyond the audit hook, so elsewhere the CLI uses stand-ins unless
+  told `--packages installed`). `--packages stand-ins` restores the old behavior, and the validation
+  runs use it. A package that cannot be imported inside the sandbox gets a stand-in. Examples are one that
   writes a cache file or opens a socket when imported. So does one whose first import takes longer
   than its own time limit, which is separate from the call's. The project's own modules always come
   from the version under test, never from an installed copy.

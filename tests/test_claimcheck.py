@@ -1317,7 +1317,8 @@ def test_a_slow_first_import_has_its_own_time_limit(tmp_path, monkeypatch):
     # Importing a package for the first time can take seconds; that time is not the function's,
     # so the call's timer is paused.  An import that never finishes still ends, as a stand-in.
     from tq.claimcheck import runtime
-    for name, body in (("slowlib", "import time\ntime.sleep(0.6)\nVALUE = 7\n"), ("stucklib", "import time\ntime.sleep(20)\n")):
+    for name, body in (("slowlib", "import time\ntime.sleep(0.6)\nVALUE = 7\n"), ("stucklib", "import time\ntime.sleep(20)\n"),
+                       ("namedlib", "import time\ntime.sleep(0.6)\nVALUE = 8\n")):
         (tmp_path / name).mkdir()
         (tmp_path / name / "__init__.py").write_text(body)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -1332,9 +1333,151 @@ def test_a_slow_first_import_has_its_own_time_limit(tmp_path, monkeypatch):
             assert world.import_real("stucklib") is None
         assert runtime.PACKAGE_USED == {"slowlib"} and "longer than 1s" in runtime.PACKAGE_FAILED["stucklib"]
         assert "stucklib" not in sys.modules
+        # A package the caller names as real (the repro script names the ones the check used) is
+        # protected the same way.
+        named = runtime.World({"modules": {}}, "named", real_packages=["namedlib"])
+        with runtime.timeout(0.3):
+            assert named.import_real("namedlib").VALUE == 8
     finally:
-        for name in ("slowlib", "stucklib", world.prefix):
+        for name in ("slowlib", "stucklib", "namedlib", world.prefix, "_cc_named_"):
             sys.modules.pop(name, None)
+
+
+def test_every_first_import_of_a_module_is_protected_and_a_failing_one_gets_a_stand_in(tmp_path, monkeypatch):
+    # import a.b.c and from a.b import c import modules for the first time as much as import a does: the
+    # call's timer is paused, what they print goes nowhere, they cannot change a version's decimal
+    # context, and one that fails for a reason other than not existing (a framework's "apps are not
+    # loaded yet") gets a stand-in instead of counting as the code's own exception.
+    import contextlib
+    import decimal
+    import io
+    from tq.claimcheck import runtime
+    package = tmp_path / "appkit"
+    package.mkdir()
+    (package / "__init__.py").write_text("__all__ = ['NotReady', 'starred']\n\n\nclass NotReady(Exception):\n    pass\n\n"
+                                         "print('appkit loaded')\n")
+    (package / "starred.py").write_text("print('starred imported')\nVALUE = 4\n")
+    (package / "models.py").write_text("from appkit import NotReady\n\nraise NotReady('apps are not loaded yet')\n")
+    (package / "heavy.py").write_text("import time\n\ntime.sleep(0.6)\nVALUE = 2\n")
+    (package / "precise.py").write_text("import decimal, warnings\n\ndecimal.getcontext().prec = 5\n"
+                                        "warnings.warn('precise imported')\nVALUE = 3\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(runtime, "PACKAGES", {"installed": True, "repo": frozenset()})
+    monkeypatch.setattr(runtime, "PACKAGE_USED", set())
+    monkeypatch.setattr(runtime, "PACKAGE_FAILED", {})
+    monkeypatch.setattr(runtime, "_PACKAGE_FOUND", {})
+    world = runtime.World({"modules": {}}, "modules")
+    printed = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            assert world.import_real("appkit.models") is None
+            assert "NotReady: apps are not loaded yet" in runtime.PACKAGE_FAILED["appkit.models"], runtime.PACKAGE_FAILED
+            assert "appkit" not in runtime.PACKAGE_FAILED and world.is_real("appkit")
+            assert world.import_real("appkit", ("models",)) is None          # from appkit import models
+            assert world.import_real("appkit", ("NotReady",)).NotReady       # an attribute, not a module
+            with pytest.raises(ModuleNotFoundError):                         # no such module: as anywhere
+                world.import_real("appkit.missing")
+            with runtime.timeout(0.3):
+                world.import_real("appkit.heavy")
+            assert sys.modules["appkit.heavy"].VALUE == 2
+            world.enter(world.import_real, "appkit", ("precise",))
+            assert sys.modules["appkit.precise"].VALUE == 3
+            world.import_real("appkit", ("*",))                               # from appkit import *
+            assert sys.modules["appkit.starred"].VALUE == 4
+            assert world.enter(lambda: decimal.getcontext().prec) == 28
+        assert printed.getvalue() == "", printed.getvalue()
+    finally:
+        for name in [n for n in list(sys.modules) if n == "appkit" or n.startswith("appkit.")] + [world.prefix]:
+            sys.modules.pop(name, None)
+
+
+SETTINGSLIB = """
+class ImproperlyConfigured(Exception):
+    pass
+
+
+def setting(name):
+    raise ImproperlyConfigured(f"Requested setting {name}, but settings are not configured.")
+"""
+
+
+def test_an_exception_from_inside_an_installed_package_carries_a_caveat(site_dir):
+    # A framework that needs settings raises inside itself when the sandbox has none: a version that
+    # stops reaching that code is not shown to contradict the claim without a caveat.  An exception the
+    # code under test raises itself, even of the package's class, is the code's own.
+    path = site_dir("settingslib", SETTINGSLIB)
+    old = """
+    import settingslib
+
+
+    def label(name: str) -> str:
+        if name == "debug":
+            return settingslib.setting("DEBUG_LABEL")
+        return name.upper()
+    """
+    new = "import settingslib\n\n\ndef label(name: str) -> str:\n    return name.upper()\n"
+    result = check(old, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("inside the installed package settingslib" in c for c in result["caveats"]), result
+    assert result["counterexample"]["old"]["raised_in_package"] == "settingslib", result
+    own = old.replace('return settingslib.setting("DEBUG_LABEL")', 'raise settingslib.ImproperlyConfigured("no debug label")')
+    result = check(own, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "raised_in_package" not in result["counterexample"]["old"], result
+
+
+def test_a_statement_that_fails_inside_an_installed_package_is_not_a_load_failure(site_dir):
+    # A module-level call into a framework that needs settings fails in the sandbox; with settings it
+    # would not.  The statement's names become stand-ins instead of "the new version fails to load".
+    path = site_dir("settingslib", SETTINGSLIB)
+    old = "import settingslib\n\n\ndef label(name: str) -> str:\n    return name.upper()\n"
+    new = """
+    import settingslib
+
+    DEFAULT = settingslib.setting("DEFAULT_LABEL")
+
+
+    def label(name: str) -> str:
+        return (name or DEFAULT).upper()
+    """
+    result = check(old, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] != "counterexample", result
+    failed = result["load"]["new"]["failed"]
+    assert failed and not failed[0]["genuine"] and "ImproperlyConfigured" in failed[0]["error"], result
+
+
+def test_a_package_imported_inside_the_function_is_listed_for_the_repro(site_dir):
+    # The packages a repro script imports for real are those the whole check used, including one the
+    # function imports only when it is called.
+    path = site_dir("lazylib", "def scale(x):\n    return 3 * x + 1\n")
+    old = "def total(xs: list[int]) -> int:\n    import lazylib\n    return lazylib.scale(sum(xs))\n"
+    new = "def total(xs: list[int]) -> int:\n    import lazylib\n    return sum(lazylib.scale(x) for x in xs)\n"
+    result = check(old, new, "total", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample" and result["packages"]["used"] == ["lazylib"], result
+    assert result["repro"]["reproduced"] and '["lazylib"]' in result["repro"]["script"], result["repro"]
+    assert "importlib.import_module(name)" in result["repro"]["script"]
+
+
+def test_a_monorepo_package_is_never_imported_from_an_installed_copy():
+    tree = DictTree({"libs/common/common/__init__.py": "", "libs/common/common/text.py": "def f():\n    return 1\n",
+                     "libs/common/setup.py": "", "services/api/app.py": "from common import text\n"})
+    names = engine.repo_top_names(tree, "services/api/app.py")
+    assert "common" in names, names
+
+
+def test_installed_packages_are_the_default_only_where_the_sandbox_isolates_them():
+    # Compiled code in a package is beyond the audit hook, so by default packages run for real only where
+    # the unprivileged user and the private network hold around them.
+    from tq.claimcheck import cli
+    full = {"uid": sandbox.NOBODY, "network": "isolated", "no_new_privs": True}
+    weak = {"uid": 1000, "network": "shared", "no_new_privs": True}
+    assert cli.package_mode("auto", layers=full) == ("installed", "")
+    mode, note = cli.package_mode("auto", layers=weak)
+    assert mode == "stand-ins" and "--packages installed" in note, note
+    mode, note = cli.package_mode("installed", layers=weak)
+    assert mode == "installed" and "warning" in note, note
+    assert cli.package_mode("stand-ins", layers=full) == ("stand-ins", "")
+    assert cli.package_mode("auto", sandboxed=False, layers=weak) == ("installed", "")
 
 
 def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():

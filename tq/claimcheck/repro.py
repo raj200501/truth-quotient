@@ -96,6 +96,13 @@ def main():
     if missing:
         print("this script needs the installed package(s) " + ", ".join(missing) + ", which this Python cannot find")
         return 2
+    import contextlib, io
+    for name in PACKAGES:   # imported up front, as the check imported them: outside any call's time limit
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                importlib.import_module(name)
+        except Exception as error:   # the run below then gives it a stand-in, as the check would have
+            print("note: importing " + name + " failed here (" + type(error).__name__ + ")")
     cc = checker()
     old_world = cc.runtime.World(OLD, "old", PACKAGES)
     new_world = cc.runtime.World(NEW, "new", PACKAGES)

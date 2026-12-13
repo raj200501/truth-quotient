@@ -1626,8 +1626,6 @@ class Search:
         problems = self.setup()
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
-        if runtime.PACKAGES["installed"]:
-            result["packages"] = runtime.package_report()
         load = self.load_difference()
         if load is not None:
             result["counterexample"] = load
@@ -1715,6 +1713,7 @@ class Search:
                 "stable": stable,
                 "phase": phase,
                 "reached_missing_code": record["reached"],
+                "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
                 "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
                                           + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
                 "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
@@ -1749,6 +1748,9 @@ class Search:
         return self.finish(result, started)
 
     def finish(self, result, started):
+        if runtime.PACKAGES["installed"]:
+            # At the end, not after loading: a function may import a package only when it is called.
+            result["packages"] = runtime.package_report()
         result["counts"] = self.counts
         result["excluded"] = self.excluded
         result["weak"] = self.weak

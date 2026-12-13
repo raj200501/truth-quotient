@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises something else, prints something else, or leaves its arguments, object or module in a different state. *Handled* means the old version returned, or rejected the input with an error it raises on purpose: a `raise` statement, a `ValueError`, an `OSError`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat (an edge-case input, a guessed input type, a stand-in for missing code). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises something else, prints something else, or leaves its arguments, object or module in a different state. *Handled* means the old version returned, or rejected the input with an error it raises on purpose: a `raise` statement, a `ValueError`, an `OSError`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat (an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks). |
 | **No difference on N inputs** | The two versions agreed on every input tried, and the inputs ran the changed lines (coverage is reported). Not a proof. |
 | **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence. |
 
@@ -89,10 +89,13 @@ flowchart LR
    listed as not checked.
 2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
    constants, classes, and the repository modules it imports. Installed packages are imported for real
-   (the GitHub Action first installs the dependencies the project declares). A package that is not
+   wherever the sandbox's unprivileged user and private network are in force (see Safety; the GitHub
+   Action has them, and first installs the dependencies the project declares). A package that is not
    installed, or cannot be imported inside the sandbox, becomes a stand-in that refuses to be used, so
-   a run never depends on a guess about it; inputs that need it are set aside. The project's own
-   modules always come from the version under test, never from an installed copy.
+   a run never depends on a guess about it; inputs that need it are set aside. So does a module of a
+   package that fails when imported (a framework's "settings are not configured"), and an exception
+   raised inside an installed package gives a counterexample a caveat. The project's own modules always
+   come from the version under test, never from an installed copy, wherever they sit in the tree.
 3. **Build inputs.** From type hints, defaults, call sites in the repository, how the code uses each
    parameter, and constants in the code. Parameters that are compared with each other get correlated
    values (equal, one apart, re-cased).
@@ -133,8 +136,11 @@ fork, exec, subprocesses and ctypes; threads are allowed. The audit hook alone i
 boundary; the operating-system layers are. Without root the user and network layers are skipped and
 the result says which layers were in force. Installed packages are imported inside the same sandbox;
 one that needs something the sandbox refuses when it is imported (writing a cache file, opening a
-socket) gets a stand-in, and a package's first import has its own time limit, apart from the call's.
-Use it on code you would already run in CI.
+socket) gets a stand-in, and every first import has its own time limit, apart from the call's.
+Compiled code in a package (a database driver, an HDF5 reader) can open a socket or read a file
+without the audit hook seeing it, so by default installed packages run for real only where the user
+and network layers are in force; elsewhere they are stand-ins unless `--packages installed` is passed,
+which prints a warning. Use it on code you would already run in CI.
 
 The GitHub Action installs the project's dependencies before the check, and that install runs outside
 the sandbox, as any CI install does. So it works on a copy of the merge base's files: it installs what
@@ -245,8 +251,11 @@ python -m tq claim-check --base "$BASE" --head "$HEAD" --claim "$TITLE" --claim-
     --require-claim --markdown comment.md --json results.json --repro-dir repro/
 ```
 
-Packages installed in the Python that runs the checker are imported for real; `--packages stand-ins`
-replaces every package outside the standard library with a stand-in, as the validation runs below do.
+By default (`--packages auto`), packages installed in the Python that runs the checker are imported for
+real when the sandbox's user and network layers are in force (the checker runs as root, as in the
+Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
+`--packages stand-ins` replaces every package outside the standard library with a stand-in, as the
+validation runs below do.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed

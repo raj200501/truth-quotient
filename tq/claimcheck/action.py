@@ -109,8 +109,9 @@ def isolation_plan(mode):
         return "root", ""
     if mode in ("auto", "root") and passwordless_sudo():
         return "sudo", ""
-    weaker = ("The runner gave no root access, so the code ran as the runner's own user and with its network; it still "
-              "ran with resource limits, no file writes and no inherited environment.")
+    weaker = ("The runner gave no root access, so the code ran as the runner's own user and with its network, and installed "
+              "packages were replaced by stand-ins (compiled code in a package is beyond the checker's audit hook); it "
+              "still ran with resource limits, no file writes and no inherited environment.")
     return "user", weaker
 
 
@@ -265,7 +266,10 @@ def check():
         set_output("exit-code", "2")
         return 0
 
-    installed = install_base_dependencies(env("CC_INSTALL", "auto"), repo, old)
+    how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
+    # Without root the check replaces installed packages with stand-ins (cli.package_mode): installing
+    # the project's dependencies would only cost time.
+    installed = install_base_dependencies(env("CC_INSTALL", "auto"), repo, old) if how != "user" else ""
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -281,7 +285,6 @@ def check():
     for path in env("CC_PATHS").split():
         args += ["--path", path]
     command = [sys.executable, "-m", "tq", "claim-check", *args]
-    how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
     if how == "sudo":
         # Root reads a checkout owned by the runner: git refuses that unless the directory is marked safe.
         command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",

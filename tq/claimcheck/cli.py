@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import engine
+from . import engine, sandbox
 from .slicer import DirTree, GitTree, OverlayTree
 
 
@@ -218,6 +218,30 @@ def packages_text(results):
     return " ".join(parts)
 
 
+def isolated(layers):
+    """Whether the sandbox runs the code as the unprivileged user, with no_new_privs, in a network
+    namespace of its own: what `sandbox.isolation()` reports when the checker runs as root."""
+    return layers.get("uid") == sandbox.NOBODY and layers.get("network") == "isolated" and layers.get("no_new_privs") is True
+
+
+def package_mode(setting, sandboxed=True, layers=None):
+    """("installed" | "stand-ins", a note for the terminal or "").  Installed packages are imported for
+    real only where the sandbox holds without the audit hook: compiled code in a package (a database
+    driver, an HDF5 reader) can open a socket or read a file without Python seeing it, so it needs the
+    unprivileged user and the private network around it.  With --no-sandbox the code is trusted."""
+    if setting == "stand-ins" or not sandboxed:
+        return ("stand-ins" if setting == "stand-ins" else "installed"), ""
+    layers = sandbox.isolation() if layers is None else layers
+    if isolated(layers):
+        return "installed", ""
+    if setting == "installed":
+        return "installed", ("Claim Check: warning: installed packages run for real here without the sandbox's unprivileged "
+                             "user and private network (those need root); compiled code in them is beyond its audit hook.")
+    return "stand-ins", ("Claim Check: installed packages are replaced by stand-ins, because the sandbox here cannot run the "
+                         "code as an unprivileged user without network (that needs root, as in the GitHub Action). "
+                         "Pass --packages installed to import them anyway.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="tq claim-check", description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", default=".")
@@ -238,9 +262,11 @@ def main(argv=None):
     parser.add_argument("--repro-link", default=None, help="where the repro scripts can be downloaded (for --markdown)")
     parser.add_argument("--repro-dir", default="claimcheck-repro")
     parser.add_argument("--no-sandbox", action="store_true", help="run without the OS sandbox (trusted code only)")
-    parser.add_argument("--packages", choices=("installed", "stand-ins"), default="installed",
-                        help="installed (default): import installed packages for real, inside the sandbox; stand-ins: "
-                             "replace every package outside the standard library with a stand-in")
+    parser.add_argument("--packages", choices=("auto", "installed", "stand-ins"), default="auto",
+                        help="auto (default): installed where the sandbox runs the code as an unprivileged user without "
+                             "network (the checker runs as root, as in the GitHub Action), else stand-ins; installed: "
+                             "import installed packages for real, inside the sandbox; stand-ins: replace every package "
+                             "outside the standard library with a stand-in")
     parser.add_argument("--fail-on", choices=("A", "B"), default="A",
                         help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
     args = parser.parse_args(argv)
@@ -250,6 +276,9 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
     budget = {"max_examples": args.examples, "seconds": args.seconds}
+    packages, note = package_mode(args.packages, sandboxed=not args.no_sandbox)
+    if note:
+        print(note, file=sys.stderr)
     if args.require_claim:
         from .claims import claims_unchanged
         body = open(args.claim_body_file, encoding="utf-8", errors="replace").read() if args.claim_body_file else ""
@@ -291,7 +320,7 @@ def main(argv=None):
     for path in paths:
         sources += [old_tree.read(path) or "", new_tree.read(path) or ""]
     results = []
-    real = engine.INSTALLED if args.packages == "installed" else ()
+    real = engine.INSTALLED if packages == "installed" else ()
     extra = engine.import_paths(exclude=[d for d in (cleanup, None if args.pr else repo) if d]) if real else ()
     for path in paths:
         results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,

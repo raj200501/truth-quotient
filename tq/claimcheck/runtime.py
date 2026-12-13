@@ -56,11 +56,22 @@ class _ImportTimeout(BaseException):
     pass
 
 
-def _first_import(top):
-    """Import the package `top` for the first time.  The call's own timer is paused meanwhile (a
-    package that takes seconds to import is not a slow function), and the import has its own limit."""
+def _first_import(name):
+    """Import `name` (a package, or a module of one) for the first time, as the checker's doing rather
+    than the code's.  The call's own timer is paused meanwhile (a package that takes seconds to import
+    is not a slow function) and the import has its own limit.  What it prints goes nowhere: a warning
+    printed only by whichever version happened to import the package first would look like a
+    difference between the versions.  And it runs in a context of its own, so that a package which
+    sets the decimal context (or another context variable) when imported cannot change one version's
+    arithmetic and not the other's."""
+    sink = io.StringIO()
+
+    def load():
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            builtins.__import__(name, None, None, (), 0)
+
     if threading.current_thread() is not threading.main_thread():
-        builtins.__import__(top, None, None, (), 0)
+        contextvars.Context().run(load)
         return
 
     def fire(signum, frame):
@@ -70,12 +81,44 @@ def _first_import(top):
     handler = signal.signal(signal.SIGALRM, fire)
     signal.setitimer(signal.ITIMER_REAL, IMPORT_SECONDS)
     try:
-        builtins.__import__(top, None, None, (), 0)
+        contextvars.Context().run(load)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, handler)
         if paused[0] > 0:
             signal.setitimer(signal.ITIMER_REAL, *paused)
+
+
+def _failed(name):
+    """Whether `name`, or a package it is part of, could not be imported in the sandbox."""
+    parts = name.split(".")
+    return any(".".join(parts[:i]) in PACKAGE_FAILED for i in range(1, len(parts) + 1))
+
+
+def _import_first(name):
+    """Import `name` for the first time (see _first_import); True when it imported.  When it cannot be
+    imported in the sandbox (it writes a cache, opens a socket, needs settings, takes too long), the
+    first part of it that failed is recorded in PACKAGE_FAILED, so that the code gets a stand-in for
+    it, and the result is False.  A module of an installed package that does not exist at all raises
+    ModuleNotFoundError, as it would anywhere: that is the code's own business."""
+    blocks = len(SANDBOX_BLOCKS)
+    try:
+        _first_import(name)
+        return True
+    except (Exception, _ImportTimeout) as error:
+        parts = name.split(".")
+        prefixes = [".".join(parts[:i]) for i in range(1, len(parts) + 1)]
+        failed = next((p for p in prefixes if p not in sys.modules), name)
+        if isinstance(error, ModuleNotFoundError) and error.name == failed and "." in failed:
+            raise
+        PACKAGE_FAILED[failed] = f"{type(error).__name__}: {error}"[:200]
+        for module in [n for n in sys.modules if n == failed or n.startswith(failed + ".")]:
+            del sys.modules[module]
+        return False
+    finally:
+        # The import was the checker's doing, not the code's: what the sandbox refused during it
+        # (a cache file the package then did without) says nothing about the code under test.
+        del SANDBOX_BLOCKS[blocks:]
 
 
 def configure_packages(settings):
@@ -241,9 +284,11 @@ class World:
 
     def is_real(self, top):
         """Whether the package `top` is imported for real rather than given a stand-in."""
+        if top in PACKAGE_FAILED:
+            return False
         if top in self.real_packages:
             return True
-        if not PACKAGES["installed"] or top in PACKAGES["repo"] or top in PACKAGE_FAILED:
+        if not PACKAGES["installed"] or top in PACKAGES["repo"]:
             return False
         found = _PACKAGE_FOUND.get(top)
         if found is None:
@@ -255,23 +300,32 @@ class World:
         return found
 
     def import_real(self, absolute, fromlist=()):
-        """Import an installed package for real, or None when it cannot be imported in the sandbox
-        (it then gets a stand-in).  Once the package itself has imported, errors importing a part of
-        it are the code's own behaviour and are raised as usual."""
+        """Import an installed package, or a module of one, for real; None when it cannot be imported in
+        the sandbox (the code then gets a stand-in).  Every first import, of the package or of any module
+        of it (`import a.b.c`, `from a.b import c`), is the checker's doing (see _import_first).  Modules
+        named in a from-import are looked up in the module's own namespace first, so that a package
+        which imports its modules lazily (a module __getattr__) does not import one unprotected."""
         top = absolute.split(".")[0]
-        if top not in sys.modules and top not in self.real_packages:
-            blocks = len(SANDBOX_BLOCKS)
-            try:
-                _first_import(top)
-            except (Exception, _ImportTimeout) as error:
-                PACKAGE_FAILED[top] = f"{type(error).__name__}: {error}"[:200]
-                for name in [n for n in sys.modules if n == top or n.startswith(top + ".")]:
-                    del sys.modules[name]
-                return None
-            finally:
-                # The import was the checker's doing, not the code's: what the sandbox refused during it
-                # (a cache file the package then did without) says nothing about the code under test.
-                del SANDBOX_BLOCKS[blocks:]
+        if _failed(absolute):
+            return None
+        if absolute not in sys.modules and not _import_first(absolute):
+            return None
+        module = sys.modules.get(absolute)
+        if module is not None and hasattr(module, "__path__"):
+            items = list(fromlist or ())
+            if "*" in items:   # from a import *: the modules its __all__ names are imported too
+                items += [n for n in getattr(module, "__all__", ()) if isinstance(n, str)]
+            for item in items:
+                child = f"{absolute}.{item}"
+                if item == "*" or child in sys.modules or item in getattr(module, "__dict__", {}):
+                    continue
+                if _failed(child):
+                    return None
+                try:
+                    if not _import_first(child):
+                        return None
+                except ModuleNotFoundError:
+                    pass   # not a module of the package: the from-import looks for an attribute, as usual
         PACKAGE_USED.add(top)
         return builtins.__import__(absolute, None, None, fromlist, 0)
 
@@ -340,7 +394,9 @@ class World:
             return
         except (Exception, StubTouched, CallTimeout, SystemExit) as error:
             first_error = error
-        genuine = genuine_failure(first_error)
+        # A statement that fails inside an installed package (settings it needs, a file it reads) fails
+        # because of what the sandbox lacks, as far as the checker can tell, not because of the code.
+        genuine = genuine_failure(first_error) and not package_origin(self, first_error)
         decorated = isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and statement.decorator_list
         if decorated and not genuine:
             bare = copy.deepcopy(statement)
@@ -446,8 +502,8 @@ def _import_module(name, package=None):
     top = absolute.split(".")[0]
     if top in sys.stdlib_module_names:
         return _real_import_module(absolute)
-    if world.is_real(top) and world.import_real(top) is not None:
-        return _real_import_module(absolute)
+    if world.is_real(top) and world.import_real(absolute) is not None:
+        return sys.modules.get(absolute) or _real_import_module(absolute)
     raise ModuleNotFoundError(f"No module named {absolute!r} (not available to the checker)", name=absolute)
 
 
@@ -461,8 +517,9 @@ def _find_spec(name, package=None):
     top = absolute.split(".")[0]
     if top in sys.stdlib_module_names:
         return _real_find_spec(absolute)
-    # A package that cannot be imported in the sandbox is absent here too, as it is to `import`.
-    if world.is_real(top) and world.import_real(top) is not None:
+    # A package that cannot be imported in the sandbox is absent here too, as it is to `import`.  Like
+    # importlib's own find_spec, this imports the parent package (protected, as every first import is).
+    if world.is_real(top) and world.import_real(absolute.rpartition(".")[0] or top) is not None:
         return _real_find_spec(absolute)
     return None
 
@@ -1441,7 +1498,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
-                 "raised_by", "output", "exit_code", "between")
+                 "raised_by", "package", "output", "exit_code", "between")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -1457,6 +1514,7 @@ class Outcome:
         self.after = None              # what a consequence probe saw afterwards (text), if one ran
         self.mro = ()                  # for a raise: the exception's classes, most specific first
         self.raised_by = None          # "raise statement" when the code under test raised it explicitly
+        self.package = None            # for a raise: the installed package it came from (see package_origin)
         self.output = ("", "")          # what the call printed: (stdout, stderr)
         self.exit_code = None          # for SystemExit: repr of its code
         self.between = None            # for a second call: (change to the first result, change to the instance)
@@ -1468,6 +1526,8 @@ class Outcome:
         if self.kind == "raise":
             out["error"] = self.error
             out["message"] = (self.message or "")[:200]
+            if self.package:
+                out["raised_in_package"] = self.package
         if self.touched:
             out["touched"] = self.touched[:3]
         if self.blocked:
@@ -1689,6 +1749,7 @@ def _call(world, target, call_input, seconds, reuse=None):
                           reached=list(REACHED))
         outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
         outcome.raised_by = raise_site(world, error)
+        outcome.package = package_origin(world, error, outcome.raised_by)
         if isinstance(error, SystemExit):
             outcome.exit_code = repr(error.code)
     outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
@@ -1721,6 +1782,32 @@ def raise_site(world, error):
         if (index == len(entries) - 1 and is_raise(entry.tb_lineno)) or (stopped != entry.tb_lineno and is_raise(stopped)):
             return "raise statement"
     return None
+
+
+def package_origin(world, error, raised_by=None):
+    """The installed package an exception came from, or None.  It came from one when a frame between
+    the raise and the code under test belongs to a package imported for real, or when the code under
+    test called the package's own C code (the exception is a class the package defines, and no raise
+    statement of the code under test raised it).  Such an exception may say more about what the sandbox
+    lacks (settings, environment variables, a network, files) than about the code under test."""
+    real = PACKAGE_USED | world.real_packages
+    if not real:
+        return None
+    frames = []
+    tb = error.__traceback__
+    while tb is not None:
+        frames.append(tb.tb_frame)
+        tb = tb.tb_next
+    for frame in reversed(frames):
+        if _WORLD_FILE.match(frame.f_code.co_filename):
+            break
+        top = str(frame.f_globals.get("__name__") or "").split(".")[0]
+        if top in real:
+            return top
+    if (raised_by or raise_site(world, error)) == "raise statement":
+        return None
+    top = str(getattr(type(error), "__module__", None) or "").split(".")[0]
+    return top if top in real else None
 
 
 def _holds_stub(value, depth=0):

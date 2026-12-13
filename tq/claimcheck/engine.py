@@ -14,19 +14,26 @@ INSTALLED = "installed"   # real_packages=INSTALLED: import installed packages f
 
 
 def repo_top_names(tree, origin):
-    """The top-level names the repository's own modules are imported by, from every root the import
-    resolver uses.  In installed mode these are never imported for real, so that a copy of the project
-    installed in site-packages cannot stand in for the version under test."""
+    """The top-level names the repository's own modules are imported by.  In installed mode these are
+    never imported for real, so that a copy of the project installed in site-packages cannot stand in
+    for the version under test.  They are the first name under every root the import resolver uses,
+    and the outermost package (a directory with an __init__.py, inside one without) anywhere in the
+    tree: a monorepo's libs/common/common/ is imported as `common` once it is installed."""
     resolver = Resolver(tree, origin)
+    files = [path for path in resolver.file_set if path.endswith(".py")]
+    packages = {path.rpartition("/")[0] for path in files if path.endswith("/__init__.py")}
     names = set()
-    for path in resolver.file_set:
-        if not path.endswith(".py"):
-            continue
+    for path in files:
         for root in resolver.roots:
             if root and not path.startswith(root + "/"):
                 continue
             first = (path[len(root) + 1:] if root else path).split("/")[0]
             names.add(first[:-3] if first.endswith(".py") else first)
+        directory, outer = path.rpartition("/")[0], None
+        while directory and directory in packages:
+            outer, directory = directory, directory.rpartition("/")[0]
+        if outer:
+            names.add(outer.rpartition("/")[2])
     names.discard("")
     return names
 
@@ -193,6 +200,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
         provenance_label = "call site"
     if counterexample.get("reached_missing_code"):
         caveats.append("the run looked at a stand-in for code the checker does not have: " + ", ".join(counterexample["reached_missing_code"][:2]))
+    if counterexample.get("raised_in_package"):
+        caveats.append("the exception came from inside the installed package " + ", ".join(counterexample["raised_in_package"][:2])
+                       + ", which may need settings, files or a network that the sandbox does not provide")
     if counterexample.get("input_notes"):
         caveats.append("edge-case input (" + ", ".join(counterexample["input_notes"]) + ")")
     if provenance_label == "guessed":

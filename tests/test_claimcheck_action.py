@@ -269,3 +269,18 @@ def test_auto_install_ignores_requirements_the_pull_request_adds(tmp_path, monke
     out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word")
     assert "installing" not in capsys.readouterr().out and "dependencies" not in summary, summary
     assert out["verdict"] == "contradicted", out
+
+
+def test_without_root_the_install_is_skipped_and_the_report_says_packages_are_stand_ins(tmp_path, monkeypatch):
+    # Without root the sandbox has no unprivileged user and no private network, so the check replaces
+    # installed packages with stand-ins (compiled code in a package is beyond the audit hook); installing
+    # the dependencies would only cost time.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    ran = tmp_path / "install-ran"
+    monkeypatch.setattr(action.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(action, "passwordless_sudo", lambda: False)
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=f"touch '{ran}'")
+    assert not ran.exists(), "the install ran without root"
+    assert out["verdict"] == "contradicted" and "installed packages were replaced by stand-ins" in summary, summary
