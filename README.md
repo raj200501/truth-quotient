@@ -1,9 +1,64 @@
 # Mainprise
 
-**Measures what an AI-approval lane lets through: escaped failures per 1,000 AI-approved pull requests, from a
-verifiable random holdout.**
+**AI coding agents label their pull requests "refactor" and write "no behavior change". Claim Check runs the old and
+the new version of every changed Python function side by side, in a sandbox, and hands the reviewer an input on which
+that claim is false, with a one-file script that reproduces it.**
+
+One agent-style pull request from the [demo](docs/claim_check/demo.py), "refactor: modernize helpers (no behavior
+change)", rewrites six helpers the way coding agents often do. This is the comment Claim Check posts on it
+([as text](docs/claim_check/output/comment.md)):
+
+![Claim Check's pull-request comment: the claim is contradicted for 4 of 6 changed functions, each with the call, the old result and the new result](docs/claim_check/comment.png)
+
+It finds a difference in five of the six rewrites, four outright and one only on an edge-case input:
+
+| The rewrite | Input | Old version | New version |
+|---|---|---|---|
+| `datetime.utcfromtimestamp` → `fromtimestamp` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` (local time, not UTC) |
+| list slicing → `itertools.batched` | `chunk([-1], 1)` | `[[-1]]` | `[(-1,)]` |
+| `@functools.lru_cache` added | call `default_headers()`, change the dict it returned, call again | a fresh dict | the dict with the first caller's change |
+| `re.sub(r"[^a-z0-9]+", ...)` → `re.split(r"\W+", ...)` | `slugify('ß')` | `''` | `'ß'` |
+| `sum(xs) / len(xs)` → `statistics.fmean` | `mean([inf, -inf])` | `nan` | raises `ValueError` (tier B: edge-case input) |
+
+The sixth, a loop turned into `sum()`, is reported as no difference on 400 inputs, with the changed lines those inputs
+ran. "No difference" is evidence, not a proof; anything the checker cannot run is listed as not checked, with the
+reason. Every row comes with a one-file script that shows it. Run one yourself (Python 3.10+, standard library only;
+it exits 1 because the versions differ):
+
+```sh
+python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
+```
+
+**How far to trust it** (trusted code only; [details](docs/CLAIM_CHECK.md#validation)):
+- **Planted changes in 80 standard-library functions:** it caught 222 of 318 (69.8%), and 77.9% of those whose changed line ran. **No false positive** on 289 behavior-preserving rewrites or on 160 functions compared with themselves.
+- **340 old/new pairs written to fool it** (10 wrong labels corrected): it found 161 of 163 real differences, 138 of them at tier A. It gave **no tier-A counterexample** on any of the 177 behavior-preserving rewrites; 49 of those got a tier-B flag with its caveat, which the comment folds away.
+- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in 105. Three reading-only AI reviewers, between them, approved all 108, that one included. Careful agents on small functions almost always kept their word.
+- **Not yet measured on real agent pull requests.** That study is planned, with its kill criteria fixed in advance
+  ([plan](research/studies/claim_check/README.md)), and has not been run.
+
+```sh
+pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth-quotient"
+python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior change"
+```
+
+In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0`
+([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
+behavior, it keeps one comment up to date, uploads the repro scripts and fails the check on a tier-A counterexample.
+The code under test never shares a step with the token. The action is tested on simulated pull-request events,
+not yet on GitHub's own runners. How it works, its sandbox and its limits: [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md). Others run checks of this kind on pull
+requests (Graphify's hosted check, doppeldiff for JavaScript, RealDiff on existing tests); what Claim Check adds and
+lacks is in [the guide](docs/CLAIM_CHECK.md#prior-art-and-similar-tools).
+
+**Why it leads to Mainprise.** The check alone is not a moat. What it opens is a record, kept per pull request, of
+whether agents' own claims hold. Teams that let agents merge with no human review then need the number Mainprise
+sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches the
+changes it can run. The rest (no difference found, not checked) is where the lane's risk lives, and that is what the
+holdout measures. Each contradicted claim is also a task with a mechanical check (two versions, an input, a script
+that exits 1). We think that could become training and evaluation data for coding agents. That is a hypothesis, and
+nothing is built.
 
 **At a glance.**
+- **Wedge:** Claim Check, open source, free in CI. Built and validated on trusted code; no customer has run it.
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
@@ -18,6 +73,8 @@ verifiable random holdout.**
   warning (so we make no network claims).
 - **Team:** two technical founders, GitHub raj200501 and anirudhs1010; backgrounds on request.
 - **Name:** the repository keeps the project's first working name, Truth Quotient (`truth-quotient`, package `tq`).
+
+## Mainprise: what an AI-approval lane lets through
 
 Companies now let AI approve agent-written pull requests (PRs) with no human review: at least six have published
 shares of 19% to over 60% of their PRs or merges (one post now offline). At the typical company the lane is still
@@ -111,6 +168,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 
 ## Read next
 
+- [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md): Claim Check, how it works, its validation and its limits.
 - [`research/thesis/PITCH_MEMO.md`](research/thesis/PITCH_MEMO.md): the short version.
 - [`research/thesis/FINAL_THESIS.md`](research/thesis/FINAL_THESIS.md): the thesis, with every source, limit, risk and
   kill criterion.
@@ -135,7 +193,15 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
 | A machine-checked proof (narrow transformations) | Not measured on agent work. Lean checks conditional equivalence and an operation-count minimum for a restricted Python sort/take subset, on hand-written models and an owned Git fixture. | [Lean guide](docs/LEAN_VERIFICATION.md) |
 
-## Two tracks in this repository
+## Three tracks in this repository
+
+### Claim Check: mechanical checks of agents' "no behavior change" claims
+
+| What | Where |
+|---|---|
+| The checker: change detection, slicing, input inference, sandboxed side-by-side runs, repro scripts, CLI | [`tq/claimcheck/`](tq/claimcheck/) |
+| Guide, demo, GitHub Actions workflow | [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md), [`docs/claim_check/`](docs/claim_check/) |
+| Validation (standard library, adversarial hunt), the refactor trial, and the planned study on AIDev agent PRs | [`research/studies/claim_check/`](research/studies/claim_check/README.md) |
 
 ### (a) Evidence about agent work: the measurement wedge
 
@@ -217,6 +283,9 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 | `research/landscape/` | Historical market, funding, competitor and compliance research (notes 00–17) |
 | `research/paper/` | Paper draft (dated 9 Dec 2026; predates later corrections) |
 | [`research/ideation/`](research/ideation/) | Round-1 proposals and adversarial audits under the old working name, Truth Quotient, which the repository started as (historical) |
+| `tq/claimcheck/` | Claim Check (`python -m tq claim-check --help`) |
+| `docs/CLAIM_CHECK.md`, `docs/claim_check/` | Claim Check guide, demo, GitHub Actions workflow |
+| `research/studies/claim_check/` | Claim Check validation and the planned agent-PR study |
 | `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/`, `tq/cli.py` | Say-do measurement reference implementation (`python -m tq --help`; the same command also runs the Lean track's `certify` and `verify-change`) |
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
@@ -228,9 +297,12 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-python -m pip install -e ".[mainprise,test]"
-python -m pytest -q                          # 91 passed, 6 skipped in a git clone on 10 Dec 2026; the 6 need Lean
+python -m pip install -e ".[mainprise,claimcheck,test]"
+python -m pytest -q                          # 218 passed, 8 skipped in a fresh clone on 13 Dec 2026; the 8 need Lean
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
+
+# the Claim Check demo: builds a small repository with one agent-style PR and checks it
+python docs/claim_check/demo.py
 
 # re-derive every designation in the demo holdout from the committed lane PR list and revealed demo seeds
 python -m mainprise designate --schedule mainprise/examples/demo/schedule.json \
