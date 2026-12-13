@@ -35,8 +35,9 @@ jobs:
           fetch-depth: 0              # the action compares the pull request's merge base with its head
           persist-credentials: false  # no token left on disk for the code under test
 
-      # The action installs the dependencies the base branch declares (requirements.txt, else the
-      # dependencies in pyproject.toml, else `pip install .`), so that code using them runs for real
+      # The action installs the dependencies the base branch declares (requirements.txt or
+      # requirements/base.txt, main.txt or prod.txt, else the dependencies in pyproject.toml, else
+      # `pip install .`), so that code using them runs for real
       # inside the sandbox; packages it cannot install are replaced by stand-ins.
       - uses: raj200501/truth-quotient@main
         # with:

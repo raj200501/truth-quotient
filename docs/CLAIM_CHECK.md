@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises something else, prints something else, or leaves its arguments, object or module in a different state. *Handled* means the old version returned, or rejected the input with an error it raises on purpose: a `raise` statement, a `ValueError`, an `OSError`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat (an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none), prints something else, exits with another status, or leaves its arguments, object or module in a different state. *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement, a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on every input tried, and the inputs ran the changed lines (coverage is reported). Not a proof. |
 | **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence. |
 
@@ -107,15 +107,19 @@ flowchart LR
 5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values
    next to the code's constants), ordinary generated inputs (Hypothesis), repeated calls (the same
    instance with a public attribute changed in between, a new instance, the first result mutated by
-   the caller), then edge cases (NaN, huge integers, lone surrogates, perfect squares ±1, floats far
-   from zero, `bool` where an `int` is expected).
+   the caller), then edge cases: a fixed list first (each parameter in turn takes NaN, the infinities,
+   the largest and smallest float, integers beyond 64 bits or a lone surrogate; a list of floats also
+   takes `[inf, -inf]`), then generated ones (huge integers, lone surrogates, control characters,
+   perfect squares ±1, floats far from zero, `bool` where an `int` is expected). The search uses a
+   fixed seed, so the same change gets the same inputs on every run.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do; changes to the arguments, the instance and
    module-level data; printed output and exit status; returned functions (called on derived inputs);
    returned context managers (entered and left, normally and with an exception raised inside); and
    which objects are shared. Differences callers rarely depend on are graded down: floating-point
-   rounding no larger than the old version's own change when its inputs move a few ulps, dict order,
-   private attributes, a moved class, an equal mapping of another type.
+   rounding no larger than the old version's own change when its inputs move a few ulps, a new
+   exception that subclasses the old one, dict order, private attributes, a moved class, an equal
+   mapping of another type, output only on standard error.
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
@@ -198,8 +202,9 @@ refactors that agents wrote for the trial); the study on real agent pull request
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared.
 - **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
-  function that needs one to run is unknown. The GitHub Action installs what the merge base declares, so
-  a package that only the pull request adds is a stand-in. Installed packages are shared by the two
+  function that needs one to run is unknown. The GitHub Action installs what the base branch declares, so
+  a package that only the pull request adds is a stand-in, unless it is already installed in the Python
+  that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
@@ -233,10 +238,10 @@ On a pull request whose title or description claims unchanged behavior, the acti
 request's merge base with its head, writes the report to the job summary, keeps one comment on the pull
 request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
 (`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). Before the check it
-installs the dependencies the merge base declares (`install: auto`: a requirements file, else the
-dependencies in `pyproject.toml`, else `pip install .`), so that code using them runs for real;
-`install: none` skips this, and any other value is a command to run instead, in a copy of the merge
-base's files. It refuses to run under
+installs the dependencies the base branch declares at its tip (`install: auto`: `requirements.txt` or
+`requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else
+`pip install .`), so that code using them runs for real; `install: none` skips this, and any other
+value is a command to run instead, in a copy of those files. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs as
 `nobody` without network; the token goes only to the step that comments, which runs none of the pull
@@ -260,7 +265,7 @@ By default (`--packages auto`), packages installed in the Python that runs the c
 real when the sandbox's user and network layers are in force (the checker runs as root, as in the
 Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
 `--packages stand-ins` replaces every package outside the standard library with a stand-in, as the
-validation runs below do.
+validation runs above did (they predate the option).
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed

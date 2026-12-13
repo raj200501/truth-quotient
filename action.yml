@@ -17,8 +17,9 @@ inputs:
   install:
     description: >-
       How to install the project's dependencies before the check, so that code using them runs for real (inside
-      the sandbox) instead of against stand-ins. auto: requirements.txt if there is one, else the dependencies in
-      pyproject.toml, else `pip install .` for a project with setup.py, setup.cfg or a build system. none: install
+      the sandbox) instead of against stand-ins. auto: requirements.txt (or requirements/base.txt, main.txt or
+      prod.txt) if there is one, else the dependencies in pyproject.toml, else `pip install .` for a project with
+      setup.py, setup.cfg or a build system. none: install
       nothing. Anything else is a shell command, such as `pip install -e ".[test]"`; the report never repeats it.
       The install runs outside the sandbox, so it runs in a copy of the base branch's files at its tip: the pull
       request's own files take no part in it (a pull request can still edit the workflow file itself, as on any
@@ -35,10 +36,15 @@ inputs:
     description: "always, on-difference or never: whether to post (and keep updating) one comment on the pull request."
     default: always
   examples:
-    description: Inputs to try per changed function.
+    description: >-
+      Generated ordinary inputs to try per changed function. Call-site inputs, boundary values, repeated calls and
+      up to 60 fixed edge cases come on top, and the generated edge cases are a third as many (at least 30).
     default: "300"
   seconds:
-    description: Time budget per changed function, in seconds.
+    description: >-
+      Time budget for the generated ordinary inputs of each changed function, in seconds. The fixed edge cases may
+      take as long again and the generated edge cases about a third of it; a function's whole check stops after
+      roughly three times this plus 45 seconds.
     default: "10"
   paths:
     description: Only these files (space-separated paths); empty for every changed Python file.

@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 3. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 4. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -15,6 +15,17 @@ is in [`dev_notes.md`](dev_notes.md)):*
   checked, and the checker imports installed packages for real (Procedure). Revision 2 replaced
   every package with a stand-in.*
 - *The list of differences that do not count as tier A follows the engine's grading (Outcomes).*
+
+*Revision 4, after a review of the engine against this plan (no pull request run):*
+- *An exit through `sys.exit` is a deliberate rejection everywhere (the engine had counted it only for
+  printed output and exit status); an accidental crash, the recursion limit included, is never a
+  promise, even when the other version raises the same error at another moment. Engine and plan now
+  agree on both.*
+- *Outcomes now name every class of difference the engine does not count, every class it counts only
+  at tier B, and every caveat; revision 3's list left some out.*
+- *The per-function budget includes the fixed edge-case inputs the engine tries before the generated
+  ones, and states that the generated inputs no longer depend on constants Hypothesis collects from
+  other loaded modules (Procedure).*
 
 ## Question
 
@@ -53,7 +64,11 @@ changed-file list is compared with AIDev's file list and the overlap recorded. T
 every changed top-level function and method of every modified non-test Python file, and on unchanged
 functions that read a module-level name the change altered ("affected"); at most 25 functions per
 pull request (modified and renamed first, then affected, picked by a fixed hash). Per function: up to
-300 ordinary inputs and 10 seconds, then up to 100 edge-case inputs; 1 second per call.
+300 ordinary inputs and 10 seconds; then up to 60 fixed edge-case inputs (each parameter in turn takes
+NaN, the infinities, the largest and smallest float, integers beyond 64 bits or a lone surrogate; at
+most 10 seconds) and up to 100 generated edge-case inputs (3.5 seconds); 1 second per call. The
+generated inputs depend only on the function (its hints, defaults, call sites and constants): the search
+uses a fixed seed, and Hypothesis's own collection of constants from other loaded modules is turned off.
 
 **Dependencies.** Before a pull request is checked, the dependencies its repository declares at the
 merge base are installed into a fresh virtual environment by the rule the GitHub Action uses
@@ -78,20 +93,35 @@ reproduce every time count.
   input ran a changed line (or, for an affected function, a line that reads the altered name).
 - **Checkable pull request:** at least one checkable function.
 - **Mechanical counterexample (function):** a reproduced input that the old version handled, on
-  which the new version returns a different value, raises a different exception or none, prints
-  different output or exits with a different status, or leaves its arguments, object or module state
-  different. *Handled:* the old version returned normally, or rejected the input with an error it
-  raises on purpose (a `raise` statement, a `ValueError` or `OSError`, or an exception class defined
-  by the code or a library). Printed output that differs before the same accidental crash in both
-  versions does not count. Not counted at all (reported separately as minor): floating-point rounding
-  (relative 1e-9, or no larger than the old version's own change when its float inputs move a few
-  steps) and private attributes (names starting with an underscore) that one version adds.
-  Differences Python's `==` does not see (dictionary order, the type of an equal value, which objects
-  are shared, the sign of a zero) count only at tier B, with that caveat.
+  which the new version returns a different value, raises an exception that is neither the old one
+  nor a subclass of it (or raises none), prints different output or exits with a different status, or
+  leaves its arguments, object or module state different. *Handled:* the old version returned
+  normally, or rejected the input on purpose: with a `raise` statement (a re-raise included), a
+  `ValueError` or `OSError`, an exit through `sys.exit`, or an exception class defined by the code or
+  a library. An accidental crash (a `TypeError`, `KeyError` or `ZeroDivisionError` from an operation,
+  or the recursion limit) is not handled, even when the other version raises the same error at another
+  moment (at the call instead of while its result is read); nor does printed output count that differs
+  before the same accidental crash in both versions.
+  *Not counted at all* (reported separately as minor): floating-point rounding (relative 1e-9, or no
+  larger than the old version's own change when its float inputs move a few steps); private attributes
+  (names starting with an underscore) that one version adds; a new exception that subclasses the old
+  one; a subtype that keeps its base type's behaviour (a NamedTuple for a tuple, an OrderedDict for a
+  dict, a str subclass, an enum member for its value); a returned function or context manager that
+  differs only in name or class, or that accepts inputs the old one rejected.
+  *Counted only at tier B,* with that caveat: differences Python's `==` does not see (dictionary order,
+  the type of an equal value, which objects are shared, the sign of a zero, a `Counter` that answers a
+  missing key where a `dict` raised `KeyError`), an instance of another class with the same
+  attributes, different values of existing private attributes, and output that differs only on
+  standard error (warnings, log messages).
 - **Evidence tier of a counterexample.** *A:* none of the caveats below. *B:* reproduced, with at least
-  one caveat: the input is an edge case (NaN or infinity, lone surrogate, control character, integer
-  beyond 64 bits); a run looked at a stand-in for missing code; the input's types were guessed (no
-  type hint, default or telling use); the new version hit the recursion limit.
+  one caveat: one of the tier-B differences above; a difference in order where the old version's order
+  may come from iterating a set; an old version whose own result changes with the hash seed; an
+  edge-case input (NaN or infinity, a float beyond 2**53 or subnormal, a lone surrogate, private-use
+  or unassigned character, a control character, an integer beyond 64 bits, a decimal outside the
+  default context, an iterator argument, a bool where an int is expected, an unsorted list the code
+  passes to bisect); a run that looked at a stand-in for missing code; an exception raised inside an
+  installed package (which may need settings, files or a network the sandbox lacks); input types that
+  were guessed (no type hint, default or telling use); a new version that hit the recursion limit.
 - **Primary outcome (pull request):** at least one changed function has a tier-A counterexample.
 - **Adjudicated outcome:** after blind review (below), the input fits the function's evident purpose,
   and the change is neither stated in the pull request nor needed by its stated purpose.

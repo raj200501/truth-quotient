@@ -43,7 +43,7 @@ python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior 
 
 In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0`
 ([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
-behavior, it installs the dependencies the merge base declares, keeps one comment up to date, uploads the repro
+behavior, it installs the dependencies the base branch declares, keeps one comment up to date, uploads the repro
 scripts and fails the check on a tier-A counterexample. The code under test runs in the sandbox with those packages and
 never shares a step with the token. The action is tested on simulated pull-request events,
 not yet on GitHub's own runners. How it works, its sandbox and its limits: [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md). Others run checks of this kind on pull
@@ -323,12 +323,12 @@ how to download and rebuild them; all sources are public.
 [d9]: research/RESULTS.md#d9-can-a-blind-ai-judge-pick-the-better-agent-pre-registered-judge_rankingpy-pre-registration-d9_preregistrationmd-protocol-note-d9_protocol_notemd-independent-check-auditsd9_verifymd
 [e2]: research/RESULTS.md#e2-track-record-vs-claims-in-production-track_recordpy
 [e5]: research/RESULTS.md#e5-autonomy-limits-which-agent-prs-can-skip-deep-review-autonomy_limitspy-audits-auditse5_replicationmd-auditse5_skepticmd-label-rerun-robustness_lanespy-independent-check-auditslanes_verifymd
-[e6]: research/RESULTS.md#e6-running-the-fast-lane-live-drift-random-audits-and-the-price-of-certification-certified_autonomypy-audit-auditse6_skepticmd
+[e6]: research/RESULTS.md#e6-running-the-fast-lane-live-drift-random-audits-and-the-price-of-a-bound-audit-auditse6_skepticmd
 [e6b]: research/RESULTS.md#e6b-an-escape-budget-with-probation-for-new-deployments-exploratory-autonomy_controllerpy-and-autonomy_simpy-pre-registration-e6b_preregmd-independent-checks-auditse6b_verifymd-and-auditse6b_sim_verifymd
 [e7b]: research/RESULTS.md#e7b-the-within-unit-figures-without-the-online-record-bias-pre-registered-within_unit_biaspy-pre-registration-e7b_preregmd-independent-check-auditswithin_unit_bias_verifymd
 [e8]: research/RESULTS.md#e8-can-one-organisation-hold-an-error-budget-on-its-own-agent-prs-exploratory-org_controllerpy-pre-registration-e8_preregmd-independent-check-auditse8_verifymd
 [e9]: research/RESULTS.md#e9-is-an-ai-reviewers-silence-an-approval-signal-and-does-a-vendors-reviewer-go-easy-on-its-own-agent-pre-registered-aireview_lanespy-pre-registration-e9_preregmd-independent-check-auditse9_verifymd
-[e10]: research/RESULTS.md#e10-a-random-lane-per-organisation-certified-by-the-prs-that-are-still-reviewed-exploratory-randomized_lanespy-pre-registration-e10_preregmd-independent-check-auditse10_verifymd
+[e10]: research/RESULTS.md#e10-a-random-lane-per-organisation-bounded-by-the-prs-that-are-still-reviewed-exploratory-randomized_lanespy-pre-registration-e10_preregmd-independent-check-auditse10_verifymd
 [e11]: research/RESULTS.md#e11-can-a-signal-known-before-review-steer-the-random-lane-to-safer-prs-and-buy-coverage-exploratory-signal_lanespy-pre-registration-e11_preregmd-with-amendment-1-independent-check-auditse11_verifymd
 [e12]: research/RESULTS.md#e12-does-a-network-see-an-agents-regression-before-one-organisation-does-pre-registered-exploratory-network_radarpy-pre-registration-e12_preregmd-independent-check-auditse12_verifymd
 [e13]: research/RESULTS.md#e13-do-two-agents-differ-inside-one-organisation-and-can-a-cheap-grader-pick-the-better-one-pre-registered-exploratory-config_trialspy-and-d_deployed_agentsgrader_rankingpy-pre-registration-researchthesise13_preregmd-independent-check-researchthesisauditse13_verifymd

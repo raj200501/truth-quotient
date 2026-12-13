@@ -24,8 +24,10 @@ mentions the first one as a note under a "no difference" result.
 Printed output still counts when the old version printed and then raised on purpose, or exited (a
 usage message before `sys.exit(2)`). The test is
 `test_printed_output_before_the_same_crash_is_not_a_counterexample`. None of the published
-counterexamples (standard-library validation, hunt, trial) goes through this rule, so their verdicts
-are unchanged.
+counterexamples (standard-library validation, hunt, trial) goes through this rule. Other changes made
+since those runs do change what the search tries (a fixed set of edge-case inputs; a search that no
+longer depends on constants Hypothesis collects from the checker's own files), so all three are re-run
+on the current engine before their numbers are quoted for it.
 
 ## The documented rule was narrower than the engine's
 

@@ -192,8 +192,9 @@ def markdown_report(results, claim, repro_link=None, fail_on="A"):
         lines.append(f"<sub>{packages}</sub>")
     lines.append("")
     lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox "
-                 "without network or file writes. A difference counts only on an input the old version handled (it returned, or "
-                 "rejected the input with an error it raises on purpose) and only if it repeats in fresh processes.</sub>")
+                 "without network or file writes. A difference counts only on an input the old version handled (it returned, "
+                 "rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if "
+                 "it repeats in fresh processes.</sub>")
     return "\n".join(lines) + "\n"
 
 
