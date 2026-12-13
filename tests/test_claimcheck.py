@@ -4136,7 +4136,7 @@ def test_the_size_of_a_large_value_is_its_whole_count_in_any_order():
     cycle.append(cycle)
     assert runtime.items_over(cycle, 5000) == 2 + 6000
     assert runtime.items_over(list(range(100)), 5000) is None
-    assert runtime.items_over([list(range(1000)) for _ in range(300)], 5000, cap=50_000) == "more than 50000 (300 at the top level)"
+    assert runtime.items_over([list(range(1000)) for _ in range(300)], 5000, cap=50_000) == "more than 50000 items in all (300 at the top level)"
 
 
 def test_a_cache_a_slow_getter_fills_is_not_a_difference():
@@ -4539,3 +4539,202 @@ def test_a_getter_slow_in_one_version_while_the_arguments_are_read_is_no_differe
     assert new.count("time.sleep(2)") == 1 and "n = len" in new
     result = quick(old, new, "count_rows", max_examples=5, seconds=4, call_timeout=0.5)
     assert result["status"] != "counterexample", result
+
+
+def test_a_one_class_tuple_or_a_bare_clause_reaches_the_same_c_depth_as_a_class():
+    # flake8-bugbear B013 and E722: `except (Exception,):` written as `except Exception:` or as a bare `except:`.
+    # The recursion goes through C (a loop over map()) with the recursion limit raised, so the C recursion
+    # limit stops it, and each level has run its handler before the deepest one.  The clause test used to call
+    # C functions (isinstance, any, map), which take C recursion that Python's own matching does not: at the
+    # deepest point the clause itself raised, and one version came out a level short (tier A).
+    old = '''
+    import sys
+
+    sys.setrecursionlimit(100_000)
+
+
+    def reach(n: int) -> int:
+        try:
+            if n < 0:
+                raise ValueError("negative")
+            deepest = 0
+            for below in map(reach, (-1, n - 1) if n else ()):
+                deepest = max(deepest, below + 1)
+            return deepest
+        except (Exception,):
+            return 0
+    '''
+    for clause in ("        except Exception:\n", "        except:\n"):
+        new = old.replace("        except (Exception,):\n", clause)
+        assert new != old
+        result = quick(old, new, "reach", max_examples=30, seconds=4)
+        assert result["status"] != "counterexample", (clause, result)
+
+
+def test_an_except_clause_holding_an_assignment_expression_is_left_as_written():
+    # Python allows no assignment expression in a list comprehension's iterable, where the clause test puts
+    # the clause: the function could not be defined in either version, and a real change went unseen.
+    old = '''
+    def ratio(a: int, b: int) -> str:
+        try:
+            return str(a // b)
+        except (caught := ZeroDivisionError):
+            return "undefined: " + caught.__name__
+    '''
+    new = old.replace("str(a // b)", "str(int(a / b))")
+    result = quick(old, new, "ratio", max_examples=40, seconds=4)
+    assert result["status"] == "counterexample", result
+
+
+def test_an_attribute_turned_into_a_property_counts_the_same_in_large_data(monkeypatch):
+    # The property reads a private attribute: an object showed one name more (the private one), and a module
+    # table past the copy limit in one version only (or of another size) was a tier-A "module state" change.
+    from tq.claimcheck import runtime
+
+    class Stored:
+        def __init__(self, name):
+            self.name = name
+
+    class Backed:
+        def __init__(self, name):
+            self._name = name
+
+        @property
+        def name(self):
+            return self._name
+
+    monkeypatch.setattr(runtime, "under_test", lambda cls: cls in (Stored, Backed))
+    stored = runtime.items_over([Stored([i]) for i in range(3000)], 5000)
+    backed = runtime.items_over([Backed([i]) for i in range(3000)], 5000)
+    assert stored == backed == 3000 + 3000 + 3000, (stored, backed)   # the list, one name each, one item each
+
+
+def test_two_unread_iterators_are_not_read_as_one_shared_object(monkeypatch):
+    # Every unread iterator's form is one constant; a tracked iterator object registered with it made the
+    # placement of shared objects (run here because a getter is read after what the object stores) turn
+    # every other unread iterator into a reference to it: "self.b is the same object as self.a" (tier B).
+    from tq.claimcheck import runtime
+
+    class Count:   # an iterator object of the code under test: it has a __dict__, so it is tracked
+        def __init__(self):
+            self.n = 1
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            raise StopIteration
+
+    class Feed:
+        def __init__(self):
+            self.items = [[1]]
+            self.a = Count()
+            self.b = iter([0])
+
+        @property
+        def first(self):   # read after `items`, though its name comes first
+            return self.items[0]
+
+    monkeypatch.setattr(runtime, "under_test", lambda cls: cls in (Count, Feed))
+    reading = runtime.Canon(consume=False)
+    (form,) = reading.placed(reading(Feed(), ("self",)))
+    attributes = dict(form[2])
+    assert attributes["a"] == attributes["b"] == ("iterator", ("unread",)), attributes
+    assert attributes["first"][0] == "list" and attributes["items"][1][0][0] == "ref", attributes
+
+
+def test_a_module_getter_slow_in_one_version_only_does_not_hide_a_different_result():
+    # The old version's module-level object has a property slower than the call's time limit (the new one
+    # fills it at once); f never reads it.  Every input was set aside ("a getter ran out of time in one version
+    # only"): what a call left behind was read slowly in one version, but each result had been read in full
+    # before that, and the results differ.
+    old = '''
+    import time
+
+
+    class Cfg:
+        def __init__(self, delay):
+            self.delay = delay
+
+        @property
+        def ready(self):
+            time.sleep(self.delay)
+            return True
+
+
+    CFG = Cfg(1.0)
+
+
+    def f(x: int):
+        return x + 1 if CFG is not None else 0
+    '''
+    new = old.replace("CFG = Cfg(1.0)", "CFG = Cfg(0)").replace("x + 1 if", "x + 2 if")
+    assert new.count("Cfg(0)") == 1 and "x + 2" in new
+    result = quick(old, new, "f", max_examples=10, seconds=4, call_timeout=0.4)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "value", result
+
+
+def test_a_module_getter_slow_only_until_a_cache_fills_is_read_again_once_it_is_fast():
+    # A module-level object's property is slow until a call has filled the cache behind it; once a getter of a
+    # module object had run out of time it was never read again, and what the calls did through it went unseen.
+    old = '''
+    import time
+
+
+    def _make():
+        data = {}
+
+        def get():
+            return data.get("v")
+
+        def put(v):
+            data["v"] = v
+        return get, put
+
+
+    _get, _put = _make()
+
+
+    class Store:
+        @property
+        def total(self):
+            v = _get()
+            if v is None:
+                time.sleep(1.0)
+                return 0
+            return v
+
+
+    STORE = Store()
+
+
+    def add(x: int):
+        if STORE is None:
+            return 0
+        _put((_get() or 0) + x)
+        return None
+    '''
+    new = old.replace("_put((_get() or 0) + x)", "_put((_get() or 0) + 2 * x)")
+    assert new != old
+    result = quick(old, new, "add", max_examples=10, seconds=4, call_timeout=0.4)
+    assert result["status"] == "counterexample", result
+
+
+def test_an_enum_member_in_module_data_is_one_value():
+    # An enum member was counted as its class's members (each counted through all the others), so a module
+    # variable holding a member of a 100-member enum became the same "large" value whichever member it held.
+    old = '''
+    import enum
+
+    Color = enum.Enum("Color", ["C%d" % i for i in range(100)])
+    CURRENT = Color.C0
+
+
+    def pick(i: int):
+        global CURRENT
+        CURRENT = list(Color)[i % 100]
+        return i
+    '''
+    new = old.replace("list(Color)[i % 100]", "list(Color)[(i + 1) % 100]")
+    result = quick(old, new, "pick", max_examples=20, seconds=3)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result

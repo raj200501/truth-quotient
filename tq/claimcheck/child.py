@@ -444,10 +444,14 @@ def compare(old, new):
         if not grades:
             return "same", None
         if old.slow_read != new.slow_read:
-            # A getter ran out of time in one version's reading and not in the other's (while its result was read,
-            # or what it left behind): the one that finished may have changed what was read after it (a cache it
-            # filled) or printed something, which the other did not.
-            return "excluded", SLOW_ONE_SIDE
+            # A getter ran out of time in one version's reading and not in the other's.  While the result was read:
+            # the one that finished may have changed what was read after it (a cache it filled) or printed
+            # something, which the other did not.  Only while what a call left behind was read (before the call or
+            # after it): each result was read in full before that, so a difference in it still counts, and only
+            # that (what was printed, and the rest of what was read, may be the reading's).
+            if ("value" in old.slow_read) != ("value" in new.slow_read) or old_value == new_value:
+                return "excluded", SLOW_ONE_SIDE
+            return grades[0]   # the result's
         for level in ("strong", "subtle", "minor"):
             for g in grades:
                 if g[0] == level:

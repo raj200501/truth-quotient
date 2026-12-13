@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 11. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 12. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -171,6 +171,29 @@ is in [`dev_notes.md`](dev_notes.md)):*
   object read before every call. A module-level object's slow getter is not run again. A getter that ran
   out of time in one version only, while what the call left behind was read, now sets the input aside
   too, as one that did while the result was read already did.*
+
+*Revision 12, after a review of revision 11's engine (no pull request run):*
+- *An `except` clause's test calls nothing: it compares classes by identity (`x.__class__ is ...`, for
+  each item of a tuple in a nested list comprehension). Revision 11's test called C functions
+  (`isinstance`, `any`, `map`), which take C recursion that Python's own matching does not; in a
+  recursion stopped by the C recursion limit (through `map()`, with the recursion limit raised), the
+  deepest clause raised, and a lint fix (`except (Exception,):` to `except Exception:`, or a bare
+  `except:` to `except Exception:`) came out a tier-A counterexample. A clause holding an assignment
+  expression is left as written (Python allows none in a comprehension's iterable; the function could
+  not be defined).*
+- *Large module data counts an object's public names (an attribute turned into a property that reads a
+  private attribute counted one name more, a tier-A "module state" change) and counts an enum member, an
+  exception or an unread iterator as one value, as the forms show them (a 100-member enum's member counted
+  as all its class's members, so the module variable holding it became the same large value whichever
+  member it held).*
+- *Every tracked object's full form is an object of its own: an unread iterator's form is a constant,
+  and placing shared objects turned every other unread iterator into a reference to a tracked one (a
+  false "the same object" tier-B counterexample).*
+- *Where a getter ran out of time in one version only while what a call left behind was read (before the
+  call or after it), a difference in the result still counts, as in revision 10; revision 11 set every
+  such input aside, so a module-level object's property made fast in one version hid a real change. A
+  module-level object's slow getter gets 0.05 s at later calls instead of never being run again, so one
+  that is slow only until a cache fills is read again.*
 
 ## Question
 

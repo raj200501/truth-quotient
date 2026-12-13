@@ -576,10 +576,9 @@ importlib.import_module = _import_module
 importlib.util.find_spec = _find_spec
 
 
-# What the `except` clauses ExceptClauses writes call: C functions, under names the code under test does not
-# use, and stubs.exception_types for a clause that names a stand-in.
-EXCEPT_NAMES = {"__cc_exc__": exception_types, "__cc_isinstance__": isinstance, "__cc_any__": any, "__cc_map__": map,
-                "__cc_repeat__": itertools.repeat, "__cc_tuple__": tuple, "__cc_stand_ins__": (Stub, StubMeta)}
+# What the `except` clauses ExceptClauses writes refer to, under names the code under test does not use: the
+# classes of stand-ins (an object, a class), tuple, and stubs.exception_types for a clause that names a stand-in.
+EXCEPT_NAMES = {"__cc_exc__": exception_types, "__cc_stub__": Stub, "__cc_stub_class__": StubMeta, "__cc_tuple__": tuple}
 
 
 class ExceptClauses(ast.NodeTransformer):
@@ -596,15 +595,18 @@ class ExceptClauses(ast.NodeTransformer):
 
         except [__cc_exc__(x) if <x is or holds a stand-in> else x for x in (X,)][0]:
 
-    which evaluates X once, as Python does, and runs no Python code (no frame) unless X names a stand-in:
-    the test is made of calls to C functions only (isinstance, any, map, itertools.repeat), and the list
-    comprehension is inlined (Python 3.12 and later run it in the function's own frame).  So a clause costs
-    the same in every copy of either version, whatever stand-ins any copy has made; only a clause that does
-    name a stand-in calls stubs.exception_types (see EXCEPT_NAMES)."""
+    which evaluates X once, as Python does, and calls nothing unless X names a stand-in: the test compares
+    classes by identity (x.__class__ is __cc_stub__, and the same for each item of a tuple, in a nested
+    list comprehension), and Python 3.12 and later run list comprehensions in the function's own frame.
+    No call means no frame and no C recursion either: Python's own matching of a clause uses neither, so a
+    narrowed, a bare or a differently written clause reaches the same depth, under the interpreter's limit
+    and under the C recursion limit alike.  Only a clause that does name a stand-in calls
+    stubs.exception_types (see EXCEPT_NAMES).  A clause holding an assignment expression is left as written:
+    Python allows none in a comprehension's iterable."""
 
     def visit_ExceptHandler(self, node):
         self.generic_visit(node)
-        if node.type is not None:
+        if node.type is not None and not any(isinstance(part, ast.NamedExpr) for part in ast.walk(node.type)):
             node.type = self._at(self._clause(node.type), node.type)
         node.body.insert(0, self._check(node))   # on the `except` line, which runs whenever the clause is tried
         return node
@@ -614,16 +616,20 @@ class ExceptClauses(ast.NodeTransformer):
         def name(identifier):
             return ast.Name(id=identifier, ctx=ast.Load())
 
-        def call(function, *args):
-            return ast.Call(func=name(function), args=list(args), keywords=[])
-        item = "__cc_x__"
+        def class_is(identifier, kind):   # identifier.__class__ is kind (an attribute read and an identity test)
+            return ast.Compare(left=ast.Attribute(value=name(identifier), attr="__class__", ctx=ast.Load()),
+                               ops=[ast.Is()], comparators=[name(kind)])
+
+        def stand_in(identifier):
+            return ast.BoolOp(op=ast.Or(), values=[class_is(identifier, "__cc_stub__"),
+                                                   class_is(identifier, "__cc_stub_class__")])
+        item, part = "__cc_x__", "__cc_e__"
+        stand_ins_held = ast.ListComp(elt=name(part), generators=[ast.comprehension(
+            target=ast.Name(id=part, ctx=ast.Store()), iter=name(item), ifs=[stand_in(part)], is_async=0)])
         holds_stand_in = ast.BoolOp(op=ast.Or(), values=[
-            call("__cc_isinstance__", name(item), name("__cc_stand_ins__")),
-            ast.BoolOp(op=ast.And(), values=[
-                call("__cc_isinstance__", name(item), name("__cc_tuple__")),
-                call("__cc_any__", call("__cc_map__", name("__cc_isinstance__"), name(item),
-                                        call("__cc_repeat__", name("__cc_stand_ins__"))))])])
-        choose = ast.IfExp(test=holds_stand_in, body=call("__cc_exc__", name(item)), orelse=name(item))
+            stand_in(item), ast.BoolOp(op=ast.And(), values=[class_is(item, "__cc_tuple__"), stand_ins_held])])
+        choose = ast.IfExp(test=holds_stand_in, body=ast.Call(func=name("__cc_exc__"), args=[name(item)], keywords=[]),
+                           orelse=name(item))
         each = ast.ListComp(elt=choose, generators=[ast.comprehension(
             target=ast.Name(id=item, ctx=ast.Store()), iter=ast.Tuple(elts=[expression], ctx=ast.Load()),
             ifs=[], is_async=0)])
@@ -1084,10 +1090,12 @@ class Large:
 
 READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
 _SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
-# (id, name) of the getters of module-level objects that ran out of time: not run again, in any later call either
-# (a module object's slow getter would otherwise cost a time limit before and after every call); the objects are
-# kept, so that their ids stay theirs.
+# (id, name) of the getters of module-level objects that ran out of time: in a later call, given KEPT_SECONDS only
+# (a module object's slow getter would otherwise cost a time limit before and after every call), and read as any
+# getter is again once one finishes in that time (a cache it waited for has been filled); the objects are kept,
+# so that their ids stay theirs.
 _SLOW_KEPT = {}
+KEPT_SECONDS = 0.05
 READING_MODULE = [False]   # whether the module's data is being read (see module_snapshot and canon_left)
 SLOW_FORM = ("unreadable", "timed out")
 SLOW_READS = [0]       # getters found too slow (or known to be), so far
@@ -1098,14 +1106,18 @@ def read_attribute(value, name):
     limit included (a getter that calls itself is the getter's fault, not the call's), or that it ran out
     of time (a getter that waits for something), which is never a difference (see mask_slow)."""
     key = (type(value), name)
-    if key in _SLOW_GETTERS or (id(value), name) in _SLOW_KEPT:
+    if key in _SLOW_GETTERS:
         SLOW_READS[0] += 1
         return Unreadable("timed out")
+    kept = (id(value), name) in _SLOW_KEPT
     mark = len(TOUCHED)
-    limit = timeout(READ_SECONDS[0])
+    limit = timeout(min(KEPT_SECONDS, READ_SECONDS[0]) if kept else READ_SECONDS[0])
     try:
         with limit:
-            return getattr(value, name)
+            got = getattr(value, name)
+        if kept:
+            del _SLOW_KEPT[(id(value), name)]
+        return got
     except CallTimeout:
         if not limit.fired:
             raise
@@ -1388,6 +1400,27 @@ _CONTAINERS = ((list, list.__iter__, list.__len__), (tuple, tuple.__iter__, tupl
 LARGE_CAP = 20 * MODULE_ITEMS   # items counted at most for the size of a value too big to copy (see items_over)
 _SCALARS = frozenset({int, float, complex, str, bytes, bool, type(None)})
 _IMMUTABLE = frozenset({tuple, frozenset})   # (exact types: a flat table of these is counted in C)
+_LEAVES = (enum.Enum, BaseException, int, float, str, bytes)   # objects the forms show as one value (see Canon.form)
+
+
+def _counted_as_object(kind, cache):
+    """Whether items_over counts an instance of this class by the names it shows, as Canon reads an object of
+    the code under test: not an enum member, an exception, a subclass of int, float, str or bytes, or an
+    iterator (read unread, see Canon.container), which the forms show as one value."""
+    if kind not in cache:
+        def defines(name):
+            return any(name in vars(k) for k in kind.__mro__)
+        cache[kind] = under_test(kind) and not issubclass(kind, _LEAVES) and not (defines("__next__") and defines("__iter__"))
+    return cache[kind]
+
+
+def _names_shown(attributes, getters, data):
+    """How many names an object shows a caller, as the grading compares them: its public ones (what it stores,
+    its properties, its class-level data), each once.  A private name is left out, as the grading leaves an
+    attribute added or removed out (an attribute turned into a property that reads a private one counts the
+    same); what a private attribute holds is still counted, through its value."""
+    public = {k for k in attributes if not (type(k) is str and k.startswith("_"))}
+    return len(public | getters | data.keys())
 
 
 def _shown_by_class(cls, cache):
@@ -1415,9 +1448,11 @@ def items_over(value, budget, cap=LARGE_CAP):
     of the code under test, without running any of the program's own code.  The count follows the rules the
     checker's forms follow (see Canon), so that what they read as the same counts the same:
 
-    - an object counts the names a caller reads from it (object_state): what it stores, the class-level data
-      it shows and its properties, each once (a property's value is not read: its getter is code); so an
-      attribute turned into a property, or a class-level default moved into __init__, counts the same;
+    - an object counts the public names a caller reads from it (object_state): what it stores, the
+      class-level data it shows and its properties, each once (a property's value is not read: its getter is
+      code), and everything it stores is counted through; so an attribute turned into a property (one that
+      reads a private attribute), or a class-level default moved into __init__, counts the same;
+    - what the forms show as one value (an enum member, an exception, an unread iterator) counts as one;
     - a mutable container or object met twice (shared, or in a cycle) counts once, as the forms show it
       once; a tuple or frozenset counts each time it is met, as the forms show it each time, so a tuple
       shared rather than built again counts the same.
@@ -1425,7 +1460,7 @@ def items_over(value, budget, cap=LARGE_CAP):
     The count goes on to the end, so that it does not depend on the order things were put in (an object's
     attributes, a dict's keys), up to `cap` items; past that, the size is "more than" the cap, with the
     number of items at the top level, so that a call that adds or removes one there still changes it."""
-    stack, count, seen, classes = [value], 0, set(), {}
+    stack, count, seen, classes, objects = [value], 0, set(), {}, {}
     while stack:
         item = stack.pop()
         kind = type(item)
@@ -1437,14 +1472,14 @@ def items_over(value, budget, cap=LARGE_CAP):
             seen.add(id(item))
         if kind is bytearray:
             count += len(item) // 64
-        elif under_test(kind) and not isinstance(item, type):
+        elif not isinstance(item, type) and _counted_as_object(kind, objects):
             try:
                 attributes = object.__getattribute__(item, "__dict__")
             except Exception:
                 continue
             if type(attributes) is dict:
                 getters, data = _shown_by_class(kind, classes)
-                count += len(attributes) + len((getters | set(data)) - attributes.keys())
+                count += _names_shown(attributes, getters, data)
                 stack.extend(dict.values(attributes))
                 stack.extend(v for k, v in data.items() if k not in attributes)
         else:
@@ -1460,17 +1495,17 @@ def items_over(value, budget, cap=LARGE_CAP):
                     stack.extend(iterate(item))
                     break
         if count > cap:
-            return f"more than {cap} ({top_level(value, classes)} at the top level)"
+            return f"more than {cap} items in all ({top_level(value, classes)} at the top level)"
     return count if count > budget else None
 
 
 def top_level(value, classes):
     """How many items a value holds at its top level, counted as items_over counts them."""
-    if under_test(type(value)) and not isinstance(value, type):
+    if not isinstance(value, type) and _counted_as_object(type(value), {}):
         try:
             attributes = object.__getattribute__(value, "__dict__")
             getters, data = _shown_by_class(type(value), classes)
-            return len(attributes) + len((getters | set(data)) - attributes.keys())
+            return _names_shown(attributes, getters, data)
         except Exception:
             return 0
     for base, _, length in _CONTAINERS:
@@ -1633,6 +1668,9 @@ class Canon:
             self.alive.append(value)
         form = self.container(value, t, depth, path)
         if tracked:
+            # An object of its own (place tells a full form by its identity): a container's form can be a
+            # constant shared by others, as an unread iterator's is.
+            form = tuple(list(form))
             entry[1] = form
         return form
 
@@ -2316,7 +2354,7 @@ def pretty(form, depth=0):
     if head == "unreadable":
         return f"<attribute raised {short(form[1])}>"
     if head == "large":
-        return f"<{short(form[1])} of {form[2]} items>"
+        return f"<{short(form[1])} holding {form[2]}{'' if isinstance(form[2], str) else ' items in all'}>"
     if head == "rng":
         return f"{short(form[1])}(<state {form[2]:08x}>)"
     if head == "pattern":
