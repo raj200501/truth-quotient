@@ -4136,7 +4136,7 @@ def test_the_size_of_a_large_value_is_its_whole_count_in_any_order():
     cycle.append(cycle)
     assert runtime.items_over(cycle, 5000) == 2 + 6000
     assert runtime.items_over(list(range(100)), 5000) is None
-    assert runtime.items_over([list(range(1000)) for _ in range(300)], 5000, cap=50_000) == "more than 50000"
+    assert runtime.items_over([list(range(1000)) for _ in range(300)], 5000, cap=50_000) == "more than 50000 (300 at the top level)"
 
 
 def test_a_cache_a_slow_getter_fills_is_not_a_difference():
