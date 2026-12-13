@@ -1,0 +1,273 @@
+# Claim Check
+
+**AI coding agents label their pull requests "refactor", "cleanup" or "perf" and write "no functional
+changes". Claim Check tests that claim: it runs the old and the new version of every changed Python
+function on the same generated inputs, in a sandbox, and shows you an input where they differ, with a
+standalone script that reproduces it.**
+
+It answers with one of three things for each changed function:
+
+| Answer | Meaning |
+|---|---|
+| **Counterexample** (tier A or B) | An input on which the old version returned normally and the new version returns something else, raises, prints something else, or leaves its arguments, object or module in a different state. Reproduced in fresh processes. Tier B carries a caveat (an edge-case input, a guessed input type, a stand-in for missing code). |
+| **No difference on N inputs** | The two versions agreed on every input tried, and the inputs ran the changed lines (coverage is reported). Not a proof. |
+| **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence. |
+
+The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
+has a bug. Sometimes the new behavior is the better one; the claim that nothing changed is still false.
+
+## What it looks like
+
+[`claim_check/demo.py`](claim_check/demo.py) builds a small repository with one agent-style pull
+request, "refactor: modernize helpers (no behavior change)", that rewrites six helpers the way coding
+agents often do, then runs `tq claim-check` on it as a CI job would. The comment it writes
+([`claim_check/output/comment.md`](claim_check/output/comment.md)):
+
+> ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
+>
+> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled without error.
+>
+> | Function | Call | Before | After | Evidence |
+> |---|---|---|---|---|
+> | `shop/batching.py::chunk` | `chunk([-1], 1)` | `[[-1]]` | `[(-1,)]` | tier A |
+> | `shop/client.py::default_headers` | `result = default_headers(); result[<probe>] = <probe>; default_headers() # the second call differs` | `{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}` | `{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}` | tier A |
+> | `shop/text.py::slugify` | `slugify('ß')` | `''` | `'ß'` | tier A |
+> | `shop/timeutil.py::to_utc_iso` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` | tier A |
+>
+> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/
+>
+> <details><summary>1 more function(s) differ only with a caveat (an edge-case input, a difference <code>==</code> does not see, or a stand-in for missing code)</summary>
+>
+> | Function | Call | Before | After | Evidence |
+> |---|---|---|---|---|
+> | `shop/stats.py::mean` | `mean([float('inf'), float('-inf')])` | `nan` | raises `builtins.ValueError` | tier B: edge-case input (nan or infinite float) |
+>
+> </details>
+>
+> No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
+
+Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
+infinite input, so it is tier B and folded):
+`itertools.batched` yields tuples, not lists; the new `lru_cache` hands every caller the same dict, so
+one caller's change leaks into the next call; `statistics.fmean` raises where `sum/len` returned NaN;
+`\W` keeps letters like ß that `[^a-z0-9]` dropped; and replacing the deprecated `utcfromtimestamp`
+with `fromtimestamp` silently switches from UTC to local time (the sandbox runs in a time zone 3h30
+behind UTC so that this shows). The one honest rewrite, a loop turned into `sum()`, is reported as
+no difference, with the changed lines it ran.
+
+The repro script for the time-zone row is committed, as an example of what the comment links to:
+`python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py` prints both results and exits 1. It carries the
+two dependency slices and the checker's loader, and needs nothing but Python 3.10 or later.
+
+## How it works
+
+```mermaid
+flowchart LR
+    D["Pull request diff<br/>+ its claim"] --> C["Changed and affected<br/>functions"]
+    C --> S["Dependency slice<br/>per version"]
+    S --> I["Inputs: hints, defaults,<br/>call sites, usage, constants"]
+    I --> R{"Run side by side<br/>in a sandbox"}
+    R --> O["old copy"]
+    R --> N["new copy"]
+    R --> A["A/A control<br/>(second old copy)"]
+    O --> X["Compare what a<br/>caller can observe"]
+    N --> X
+    A --> X
+    X -->|difference| F["Shrink, confirm on fresh copies,<br/>write a one-file repro script"]
+    X -->|"no difference,<br/>changed lines ran"| ND["No difference on N inputs"]
+    X -->|"cannot run"| U["Unknown, with the reason"]
+    F --> T["Counterexample, tier A or B"]
+```
+
+1. **Find what changed.** Modified, renamed and *affected* definitions: functions whose own code is
+   unchanged but that read something the change altered (a module-level constant or import, a class
+   attribute such as `TAX = 0.2 -> 0.25`, a decorator, a class's bases). Methods of nested classes and
+   property getters, setters and deleters are included. A change nothing checkable depends on is
+   listed as not checked.
+2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
+   constants, classes, and the repository modules it imports. Packages that are not installed become
+   stand-ins that refuse to be used, so a run never depends on a guess about them; inputs that need
+   them are excluded.
+3. **Build inputs.** From type hints, defaults, call sites in the repository, how the code uses each
+   parameter, and constants in the code. Parameters that are compared with each other get correlated
+   values (equal, one apart, re-cased).
+4. **Run both versions side by side,** each in its own copy of its modules (its own `contextvars`,
+   `decimal` context and module state), plus a second copy of the old version as a control: an input
+   whose old result does not repeat is set aside as nondeterministic, never reported. The control
+   replays every input the old copy ran before it is consulted, so code that keeps state (a registry,
+   a counter) is compared with a control that has the same history, not set aside.
+5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values
+   next to the code's constants), ordinary generated inputs (Hypothesis), repeated calls (the same
+   instance with a public attribute changed in between, a new instance, the first result mutated by
+   the caller), then edge cases (NaN, huge integers, lone surrogates, perfect squares ±1, floats far
+   from zero, `bool` where an `int` is expected).
+6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
+   and whether `except` clauses that caught it still do; changes to the arguments, the instance and
+   module-level data; printed output and exit status; returned functions (called on derived inputs);
+   returned context managers (entered and left, normally and with an exception raised inside); and
+   which objects are shared. Differences callers rarely depend on are graded down: floating-point
+   rounding no larger than the old version's own change when its inputs move a few ulps, dict order,
+   private attributes, a moved class, an equal mapping of another type.
+7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
+   both versions, and written out as a standalone script (standard library only) that a fresh process
+   runs with a different hash seed. Only differences that reproduce every time are reported, and the
+   report shows what the fresh copies did. A difference that shows only after earlier calls (a cache
+   moved from the instance to the class, a dropped `global` update, a registry that keeps the first
+   handler for a name instead of the last) is searched for as one earlier call followed by the call
+   that differs, trying earlier inputs that share argument values with the current one first, and is
+   replayed and confirmed the same way: `Pricer(1).price(1); Pricer(0).price(1)  # the second call
+   differs`. A "no difference" answer counts only if the inputs ran the changed lines.
+
+## Safety
+
+Claim Check executes the code under review. Each run is a separate Python process that, when the
+checker runs as root, switches to the unprivileged `nobody` user in its own session and network
+namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size (no
+file can be written), open files and processes. Inside, an audit hook refuses file writes, sockets,
+fork, exec, subprocesses and ctypes; threads are allowed. The audit hook alone is not a security
+boundary; the operating-system layers are. Without root the user and network layers are skipped and
+the result says which layers were in force. Use it on code you would already run in CI.
+
+## Validation
+
+Three measurements on trusted code only (the Python standard library, code written for the tests, and
+refactors that agents wrote for the trial); the study on real agent pull requests is planned and has not been run.
+
+- **Planted changes in the standard library**
+  ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
+  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, run at commit `18b00ea`. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 222 (69.8%), 179 of them at tier A, and for 222 of the 285 whose changed line ran on some input (77.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 168 (52.8%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 7 unknown) or on 160 functions compared with themselves.
+- **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
+  340 synthetic old/new pairs written to fool the checker. Some are rewrites a careful reviewer would call
+  behavior-preserving but that trip naive comparison (a loop to `sum()`, a class moved, `functools.wraps` added, a
+  context manager rewritten as a class). The others are real differences that are easy to miss (a stale cached
+  property, a shared class-level list, a dropped `except` base class, a time-zone switch). The labels as written
+  agree with the checker on 328 of 340. Reading the code showed 10 of the 12 disagreements to be wrong labels (the
+  "equivalent" rewrite really does differ, for example on an empty list or when `lo > hi`). After correcting them:
+  - it found 161 of the 163 real differences, 138 at tier A;
+  - it gave no tier-A counterexample on any of the 177 behavior-preserving pairs;
+  - 49 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
+
+  The 2 misses are under Limits.
+- **Refactor trial** ([`research/studies/claim_check/refactor_trial/`](../research/studies/claim_check/refactor_trial/README.md),
+  pre-registered). One current frontier model refactored 60 standard-library functions 120 times, for readability,
+  performance or modern idiom. The agents were told the function must behave exactly as before, and they could run
+  and benchmark their code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted 1 (0.9%,
+  95% CI 0.2–5.1%), found no difference in 105 and could not check 2. The 1 passes `'big'` to `int.to_bytes`
+  explicitly, which differs only for an argument whose `to_bytes` takes no byte order; a plain-Python re-run
+  confirms it. The 2 were the removed-`else:` defect, since fixed. Three reading-only AI reviewers of the same model
+  between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
+  a real difference that Claim Check missed (a year whose `%` returns an empty list).
+- **Tests:** 93 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+  once wrong, and 10 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
+  all pass on Python 3.12 and 3.13.
+
+## Limits
+
+- **Python functions and methods it can call.** Async functions, changed signatures and constructors it
+  cannot build are reported as unknown. Inputs are generated, so a difference that needs a rare input
+  can be missed; "no difference on N inputs" is evidence, not a proof.
+- **Inputs are arguments, the instance and module-level data.** Environment variables, files and the
+  network are not inputs (a renamed environment variable is missed). State built up by calls is
+  explored one earlier call deep, with earlier inputs taken from the search itself. A difference that
+  needs a longer sequence of calls, or a call to another function first, can be missed. So can the
+  content of a `queue.SimpleQueue`, which cannot be read without consuming it.
+- **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
+  compared.
+- **Packages that are not installed** are stand-ins; a function that needs one to run is unknown.
+- **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
+  object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
+  whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the
+  checker was of this kind: a comparison, `year % 4 == 0`, rewritten as a truth test, `if year % 4: return False`.
+
+## Use
+
+**In CI, as a GitHub Action.** Add [`claim_check/claim-check.yml`](claim_check/claim-check.yml) to
+`.github/workflows/`. Its core is:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  claim-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: raj200501/truth-quotient@main
+```
+
+On a pull request whose title or description claims unchanged behavior, the action
+([`action.yml`](../action.yml), [`tq/claimcheck/action.py`](../tq/claimcheck/action.py)) compares the pull
+request's merge base with its head, writes the report to the job summary, keeps one comment on the pull
+request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
+(`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). It refuses to run under
+`pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
+through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs as
+`nobody` without network; the token goes only to the step that comments, which runs none of the pull
+request's code. A pull request from a fork gets a read-only token: the comment then fails quietly and the
+report stays in the job summary. The action is tested against simulated pull-request events and a local
+stand-in for GitHub's API ([`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py)), and as a
+non-root user with and without sudo; it has not yet run on GitHub's own runners.
+
+**From the command line** (Python 3.12 or later, for `sys.monitoring`, which shows which changed lines ran):
+
+```sh
+pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth-quotient"
+python -m tq claim-check                                  # HEAD~1 -> HEAD in this repository
+python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior change"
+python -m tq claim-check --worktree                       # HEAD -> uncommitted changes
+python -m tq claim-check --base "$BASE" --head "$HEAD" --claim "$TITLE" --claim-body-file body.md \
+    --require-claim --markdown comment.md --json results.json --repro-dir repro/
+```
+
+`--require-claim` checks only pull requests whose title or description claims unchanged behavior
+([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
+reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed
+apart and folded, so that a dict-order or `-0.0` difference does not read as the headline.
+
+## Prior art and similar tools
+
+Differential testing is old (McKeeman, 1998), and so is checking two programs for equivalence:
+regression verification, symbolic tools such as KLEE and shadow symbolic execution. For Python,
+CrossHair's `diffbehavior` searches for inputs on which two functions differ, using symbolic execution
+with an SMT solver, and Hypothesis's ghostwriter writes property tests that two functions are
+equivalent.
+
+Tools that run this kind of check on a pull request already exist. As their own pages described them
+on 13 Dec 2026:
+- **Graphify** runs a hosted, advisory pull-request check that compares each changed function with its
+  previous version, in Python and six other language families, and answers "behavior changed" (with the
+  input), "proven same" within bounds, "no change found", "not checked" or "couldn't run". The pages do
+  not name the method or give accuracy figures.
+- **doppeldiff** (open source, JavaScript and TypeScript) runs the base and head versions of changed
+  exported functions on inputs generated from their types and mined from the code, and compares return
+  values, thrown errors and argument mutations, with the clock frozen and randomness seeded. It reports
+  finding 3 of 13 held-out bug-fix commits.
+- **RealDiff** (open source, six languages including Python) runs the existing tests on both sides and
+  compares the arguments and return values of the calls they make, leaving out differences that appear
+  among three runs of the base.
+- **Equivl** compares two snippets on generated inputs in the browser.
+
+What Claim Check adds, as far as those pages show:
+- **No dependencies or tests needed.** It slices each changed Python function out of the repository,
+  with stand-ins for packages that are not installed.
+- **More of what a caller sees.** Beyond return values it compares whether `except` clauses still catch,
+  printed output, instance and module state, state that leaks between calls, and returned functions and
+  context managers.
+- **An A/A control** on every reported difference.
+- **Coverage-gated agreement.** "No difference" counts only if the inputs ran the changed lines.
+- **A one-file repro script** for every counterexample.
+- **Published false-positive measurements** (above).
+- **It checks the pull request's claim** (`--require-claim`), and runs it in a study of how often agents'
+  claims hold.
+
+It lacks Graphify's bounded proofs and its language coverage.
+
+On agents' pull requests themselves, Gong et al. (MSR 2026) measured how often the descriptions of AIDev
+pull requests diverge from their diffs: 1.7% of 23,247 by a text-and-metadata score validated at
+F1 0.63, and 3.5% among refactors. No code was executed. The planned study tests the behavior claims by
+running the code.

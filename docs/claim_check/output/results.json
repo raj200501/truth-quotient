@@ -1,0 +1,750 @@
+{
+ "claim": "refactor: modernize helpers (no behavior change)",
+ "results": [
+  {
+   "load": {
+    "old": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    },
+    "new": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    }
+   },
+   "counterexample": {
+    "call": "chunk([-1], 1)",
+    "class": "value",
+    "difference": "strong",
+    "repeat": false,
+    "new_instance": false,
+    "old": {
+     "kind": "return",
+     "value": "[[-1]]"
+    },
+    "new": {
+     "kind": "return",
+     "value": "[(-1,)]"
+    },
+    "stable": true,
+    "phase": "ordinary inputs",
+    "reached_missing_code": [],
+    "input_notes": [],
+    "input": {
+     "args": [
+      "[-1]",
+      "1"
+     ],
+     "kwargs": {},
+     "self": null
+    },
+    "provenance": "declared"
+   },
+   "status": "counterexample",
+   "counts": {
+    "examples": 32,
+    "same": 16,
+    "strong": 15,
+    "subtle": 0,
+    "weak": 0,
+    "minor": 0,
+    "excluded": 1,
+    "old_returned": 18
+   },
+   "excluded": {
+    "return/timeout": 1
+   },
+   "weak": [],
+   "minor": [],
+   "subtle": [],
+   "coverage": {
+    "<old>/shop/batching.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    },
+    "<new>/shop/batching.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    }
+   },
+   "seconds": 0.598,
+   "path": "shop/batching.py",
+   "qualname": "chunk",
+   "new_qualname": "chunk",
+   "change": "modified",
+   "changed_lines": {
+    "old": [
+     5
+    ],
+    "new": [
+     8
+    ]
+   },
+   "inputs_from": [
+    "hint"
+   ],
+   "slice": {
+    "old_modules": 2,
+    "new_modules": 2,
+    "old_statements": 1,
+    "new_statements": 2
+   },
+   "repro": {
+    "sha256": "19a4ac66c6fed8238fd54a19578f0ab41c9260866f93f3c8a4c3b1c70dee4ed1",
+    "runs": [
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "value",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "[[-1]]"
+      }
+     },
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "value",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "[[-1]]"
+      }
+     }
+    ],
+    "reproduced": true
+   },
+   "tier": "A",
+   "caveats": [],
+   "repro_path": "docs/claim_check/output/repro/shop_batching__chunk.py"
+  },
+  {
+   "load": {
+    "old": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    },
+    "new": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    }
+   },
+   "counterexample": {
+    "call": "result = default_headers(); result[<probe>] = <probe>; default_headers()  # the second call differs",
+    "class": "second call: value (the first result was changed with result[<probe>] = <probe>)",
+    "difference": "strong",
+    "repeat": true,
+    "new_instance": false,
+    "old": {
+     "kind": "return",
+     "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}"
+    },
+    "new": {
+     "kind": "return",
+     "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}"
+    },
+    "stable": true,
+    "phase": "repeated call",
+    "reached_missing_code": [],
+    "input_notes": [],
+    "input": {
+     "args": [],
+     "kwargs": {},
+     "self": null
+    },
+    "provenance": "declared"
+   },
+   "status": "counterexample",
+   "counts": {
+    "examples": 7,
+    "same": 7,
+    "strong": 0,
+    "subtle": 0,
+    "weak": 0,
+    "minor": 0,
+    "excluded": 0,
+    "old_returned": 7,
+    "repeat_examples": 1
+   },
+   "excluded": {},
+   "weak": [],
+   "minor": [],
+   "subtle": [],
+   "coverage": {
+    "<new>/shop/client.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    }
+   },
+   "seconds": 0.514,
+   "path": "shop/client.py",
+   "qualname": "default_headers",
+   "new_qualname": "default_headers",
+   "change": "modified",
+   "changed_lines": {
+    "old": [],
+    "new": [
+     4
+    ]
+   },
+   "inputs_from": [],
+   "slice": {
+    "old_modules": 2,
+    "new_modules": 2,
+    "old_statements": 1,
+    "new_statements": 2
+   },
+   "repro": {
+    "sha256": "051e448922378ca1a845646818750aee8a5c16543b51d7f097b3196e54e03131",
+    "runs": [
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "second call: value (the first result was changed with result[<probe>] = <probe>)",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}"
+      }
+     },
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "second call: value (the first result was changed with result[<probe>] = <probe>)",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}"
+      }
+     }
+    ],
+    "reproduced": true
+   },
+   "tier": "A",
+   "caveats": [],
+   "repro_path": "docs/claim_check/output/repro/shop_client__default_headers.py"
+  },
+  {
+   "load": {
+    "old": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    },
+    "new": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    }
+   },
+   "status": "no_difference",
+   "counts": {
+    "examples": 400,
+    "same": 400,
+    "strong": 0,
+    "subtle": 0,
+    "weak": 0,
+    "minor": 0,
+    "excluded": 0,
+    "old_returned": 80,
+    "repeat_examples": 4,
+    "edge_examples": 100
+   },
+   "excluded": {},
+   "weak": [],
+   "minor": [],
+   "subtle": [],
+   "coverage": {
+    "<old>/shop/inventory.py": {
+     "changed": 4,
+     "reached": 4,
+     "unreached": []
+    },
+    "<new>/shop/inventory.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    }
+   },
+   "seconds": 2.813,
+   "path": "shop/inventory.py",
+   "qualname": "total_quantity",
+   "new_qualname": "total_quantity",
+   "change": "modified",
+   "changed_lines": {
+    "old": [
+     2,
+     3,
+     4,
+     5
+    ],
+    "new": [
+     2
+    ]
+   },
+   "inputs_from": [
+    "hint"
+   ],
+   "slice": {
+    "old_modules": 2,
+    "new_modules": 2,
+    "old_statements": 1,
+    "new_statements": 1
+   }
+  },
+  {
+   "load": {
+    "old": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    },
+    "new": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    }
+   },
+   "counterexample": {
+    "call": "mean([float('inf'), float('-inf')])",
+    "class": "new raises",
+    "difference": "strong",
+    "repeat": false,
+    "new_instance": false,
+    "old": {
+     "kind": "return",
+     "value": "nan"
+    },
+    "new": {
+     "kind": "raise",
+     "error": "builtins.ValueError",
+     "message": "-inf + inf in fsum"
+    },
+    "stable": true,
+    "phase": "edge inputs",
+    "reached_missing_code": [],
+    "input_notes": [
+     "nan or infinite float"
+    ],
+    "input": {
+     "args": [
+      "[float('inf'), float('-inf')]"
+     ],
+     "kwargs": {},
+     "self": null
+    },
+    "provenance": "declared"
+   },
+   "status": "counterexample",
+   "counts": {
+    "examples": 396,
+    "same": 351,
+    "strong": 9,
+    "subtle": 0,
+    "weak": 33,
+    "minor": 3,
+    "excluded": 0,
+    "old_returned": 363,
+    "repeat_examples": 4,
+    "edge_examples": 96
+   },
+   "excluded": {},
+   "weak": [
+    {
+     "call": "mean([])",
+     "class": "different exception",
+     "old": {
+      "kind": "raise",
+      "error": "builtins.ZeroDivisionError",
+      "message": "division by zero"
+     },
+     "new": {
+      "kind": "raise",
+      "error": "statistics.StatisticsError",
+      "message": "fmean requires at least one data point"
+     }
+    },
+    {
+     "call": "mean([])",
+     "class": "different exception",
+     "old": {
+      "kind": "raise",
+      "error": "builtins.ZeroDivisionError",
+      "message": "division by zero"
+     },
+     "new": {
+      "kind": "raise",
+      "error": "statistics.StatisticsError",
+      "message": "fmean requires at least one data point"
+     }
+    },
+    {
+     "call": "mean([])",
+     "class": "different exception",
+     "old": {
+      "kind": "raise",
+      "error": "builtins.ZeroDivisionError",
+      "message": "division by zero"
+     },
+     "new": {
+      "kind": "raise",
+      "error": "statistics.StatisticsError",
+      "message": "fmean requires at least one data point"
+     }
+    }
+   ],
+   "minor": [
+    {
+     "call": "mean([138, 0, 1e-09, 0, 0, 0.1])",
+     "class": "value: floating-point rounding",
+     "old": {
+      "kind": "return",
+      "value": "23.01666666683333"
+     },
+     "new": {
+      "kind": "return",
+      "value": "23.016666666833334"
+     }
+    },
+    {
+     "call": "mean([0.0, -0.1379923510570733, 0.5, -310, 0.5, 0.1])",
+     "class": "value: floating-point rounding",
+     "old": {
+      "kind": "return",
+      "value": "-51.50633205850951"
+     },
+     "new": {
+      "kind": "return",
+      "value": "-51.506332058509514"
+     }
+    },
+    {
+     "call": "mean([0.0, -0.1379923510570733, 0.5, -310, 0.5, 0.1])",
+     "class": "value: floating-point rounding",
+     "old": {
+      "kind": "return",
+      "value": "-51.50633205850951"
+     },
+     "new": {
+      "kind": "return",
+      "value": "-51.506332058509514"
+     }
+    }
+   ],
+   "subtle": [],
+   "coverage": {
+    "<old>/shop/stats.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    },
+    "<new>/shop/stats.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    }
+   },
+   "seconds": 1.119,
+   "path": "shop/stats.py",
+   "qualname": "mean",
+   "new_qualname": "mean",
+   "change": "modified",
+   "changed_lines": {
+    "old": [
+     2
+    ],
+    "new": [
+     5
+    ]
+   },
+   "inputs_from": [
+    "hint"
+   ],
+   "slice": {
+    "old_modules": 2,
+    "new_modules": 2,
+    "old_statements": 1,
+    "new_statements": 2
+   },
+   "repro": {
+    "sha256": "76178c2d07ee1a697ebe74a7cb26676099eee38447779a2234508064b8412e69",
+    "runs": [
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "new raises",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "nan"
+      }
+     },
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "new raises",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "nan"
+      }
+     }
+    ],
+    "reproduced": true
+   },
+   "tier": "B",
+   "caveats": [
+    "edge-case input (nan or infinite float)"
+   ],
+   "repro_path": "docs/claim_check/output/repro/shop_stats__mean.py"
+  },
+  {
+   "load": {
+    "old": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    },
+    "new": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    }
+   },
+   "counterexample": {
+    "call": "slugify('\u00df')",
+    "class": "value",
+    "difference": "strong",
+    "repeat": false,
+    "new_instance": false,
+    "old": {
+     "kind": "return",
+     "value": "''"
+    },
+    "new": {
+     "kind": "return",
+     "value": "'\u00df'"
+    },
+    "stable": true,
+    "phase": "boundary sweep",
+    "reached_missing_code": [],
+    "input_notes": [],
+    "input": {
+     "args": [
+      "'\u00df'"
+     ],
+     "kwargs": {},
+     "self": null
+    },
+    "provenance": "declared"
+   },
+   "status": "counterexample",
+   "counts": {
+    "examples": 12,
+    "same": 11,
+    "strong": 1,
+    "subtle": 0,
+    "weak": 0,
+    "minor": 0,
+    "excluded": 0,
+    "old_returned": 12,
+    "sweep_examples": 12
+   },
+   "excluded": {},
+   "weak": [],
+   "minor": [],
+   "subtle": [],
+   "coverage": {
+    "<old>/shop/text.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    },
+    "<new>/shop/text.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    }
+   },
+   "seconds": 0.377,
+   "path": "shop/text.py",
+   "qualname": "slugify",
+   "new_qualname": "slugify",
+   "change": "modified",
+   "changed_lines": {
+    "old": [
+     5
+    ],
+    "new": [
+     5
+    ]
+   },
+   "inputs_from": [
+    "hint"
+   ],
+   "slice": {
+    "old_modules": 2,
+    "new_modules": 2,
+    "old_statements": 2,
+    "new_statements": 2
+   },
+   "repro": {
+    "sha256": "e8dc4cc970899eea862474e621e78e5f0c2c7879724a790a60cac192d2f0ac24",
+    "runs": [
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "value",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "''"
+      }
+     },
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "value",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "''"
+      }
+     }
+    ],
+    "reproduced": true
+   },
+   "tier": "A",
+   "caveats": [],
+   "repro_path": "docs/claim_check/output/repro/shop_text__slugify.py"
+  },
+  {
+   "load": {
+    "old": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    },
+    "new": {
+     "failed": [],
+     "stripped_decorators": [],
+     "stubbed": []
+    }
+   },
+   "counterexample": {
+    "call": "to_utc_iso(0.0)",
+    "class": "value",
+    "difference": "strong",
+    "repeat": false,
+    "new_instance": false,
+    "old": {
+     "kind": "return",
+     "value": "'1970-01-01T00:00:00'"
+    },
+    "new": {
+     "kind": "return",
+     "value": "'1969-12-31T20:30:00'"
+    },
+    "stable": true,
+    "phase": "boundary sweep",
+    "reached_missing_code": [],
+    "input_notes": [],
+    "input": {
+     "args": [
+      "0.0"
+     ],
+     "kwargs": {},
+     "self": null
+    },
+    "provenance": "declared"
+   },
+   "status": "counterexample",
+   "counts": {
+    "examples": 1,
+    "same": 0,
+    "strong": 1,
+    "subtle": 0,
+    "weak": 0,
+    "minor": 0,
+    "excluded": 0,
+    "old_returned": 1,
+    "sweep_examples": 1
+   },
+   "excluded": {},
+   "weak": [],
+   "minor": [],
+   "subtle": [],
+   "coverage": {
+    "<old>/shop/timeutil.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    },
+    "<new>/shop/timeutil.py": {
+     "changed": 1,
+     "reached": 1,
+     "unreached": []
+    }
+   },
+   "seconds": 0.382,
+   "path": "shop/timeutil.py",
+   "qualname": "to_utc_iso",
+   "new_qualname": "to_utc_iso",
+   "change": "modified",
+   "changed_lines": {
+    "old": [
+     6
+    ],
+    "new": [
+     6
+    ]
+   },
+   "inputs_from": [
+    "hint"
+   ],
+   "slice": {
+    "old_modules": 2,
+    "new_modules": 2,
+    "old_statements": 2,
+    "new_statements": 2
+   },
+   "repro": {
+    "sha256": "abcc5ee220b8c7e3f53e6bfe3e8404d0e9275c870ff888f873e4e55753767922",
+    "runs": [
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "value",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "'1970-01-01T00:00:00'"
+      }
+     },
+     {
+      "ran": true,
+      "tier": "strong",
+      "class": "value",
+      "reason": null,
+      "old": {
+       "kind": "return",
+       "value": "'1970-01-01T00:00:00'"
+      }
+     }
+    ],
+    "reproduced": true
+   },
+   "tier": "A",
+   "caveats": [],
+   "repro_path": "docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py"
+  }
+ ]
+}
