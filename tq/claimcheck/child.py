@@ -1331,6 +1331,8 @@ class Search:
         self.found = None
         self.fallback = None     # first strong difference that looked at a stand-in for missing code
         self.subtle_hit = None   # first subtle difference (== holds; order, type or sharing differs)
+        self.hang = None         # first input the new version ran past the time limit on: (input, record, phase, twice)
+        self.phase = None        # the search phase running now
         self.repeatable = []     # inputs both versions returned on, for the repeated-call probe
         self.history = []        # the latest inputs the long-lived copies ran, for after_earlier
         self.backlog = []        # inputs the long-lived old copy ran without its control copy
@@ -1443,6 +1445,11 @@ class Search:
         if not self.synced:   # the control did not run this input: it owes it
             self.backlog.append(call_input)
         hits = self.coverage.stop()
+        hang = tier == "strong" and kind == HANG
+        if hang:
+            # Kept aside, and the search goes on: a hang can be reported only with the time-limit caveat
+            # (tier B), so a plain difference on another input is worth more.  Run reports it if none is found.
+            tier, kind = "excluded", f"{old.kind}/{new.kind}"
         self.counts[tier] += 1
         if tier == "excluded":
             self.excluded[kind] = self.excluded.get(kind, 0) + 1
@@ -1450,6 +1457,8 @@ class Search:
             self.counts["old_returned"] += 1
         record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": hits,
                   "reached": sorted(set(old.reached + new.reached))[:5]}
+        if hang and self.hang is None and not record["reached"]:
+            self.hang = (call_input, dict(record, tier="strong", **{"class": HANG}), self.phase, False)
         if tier == "weak" and len(self.weak) < 3:
             self.weak.append(self.describe(call_input, record))
         if tier == "minor" and len(self.minor) < 3:
@@ -1549,6 +1558,7 @@ class Search:
         In the first phase a difference that looked at a stand-in for missing code is
         kept aside and the search goes on for one that did not."""
         from hypothesis import HealthCheck, Phase, Verbosity, given, reject, settings, target
+        from hypothesis import seed as fixed_seed
         from hypothesis.errors import Flaky, HypothesisException, Unsatisfiable
         from .strategies import input_strategy
 
@@ -1569,7 +1579,7 @@ class Search:
         def prop(call_input):
             if time.monotonic() - start > seconds:
                 reject()
-            record = self.run_one(call_input)
+            record = at_recursion_limit(self.run_one, call_input)
             if edge:
                 self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
             target(float(record["hits"]), label="changed lines reached")
@@ -1581,10 +1591,10 @@ class Search:
                 found.append((call_input, record))
                 raise Diverged(record["class"])
 
-        test = settings(max_examples=examples, deadline=None, database=None,
+        test = fixed_seed(SEARCH_SEED)(settings(max_examples=examples, deadline=None, database=None,
                         derandomize=True, suppress_health_check=list(HealthCheck), verbosity=Verbosity.quiet,
                         phases=[Phase.explicit, Phase.generate, Phase.target, Phase.shrink],
-                        report_multiple_bugs=False, print_blob=False)(given(strategy)(prop))
+                        report_multiple_bugs=False, print_blob=False)(given(strategy)(prop)))
         note = None
         try:
             test()
@@ -1666,8 +1676,13 @@ class Search:
                 if tier == "strong":
                     record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
                               "reached": sorted(set(old.reached + new.reached))[:5], "new_instance": new_instance}
-                    if not record["reached"]:
-                        return call_input, record
+                    if record["reached"]:
+                        continue
+                    if str(kind).endswith(HANG):   # kept aside, as in run_one
+                        if self.hang is None:
+                            self.hang = (call_input, record, "repeated call", True)
+                        continue
+                    return call_input, record
         return None
 
     def run(self):
@@ -1707,23 +1722,35 @@ class Search:
             notes.append(note)
             return found
 
+        def hang():
+            return self.hang[:2] if self.hang else None
+
+        # A hang the earlier phases kept aside (see run_one) comes after every phase that looks for a plain
+        # difference, and before the weaker ones: a difference only in type, order or sharing, or one that
+        # looked at a stand-in.  It is confirmed the way it was found (twice=None: from self.hang).
         phases = [("explicit", self.explicit, False), ("boundary sweep", self.sweep, False), ("ordinary inputs", ordinary, False),
                   ("repeated call", self.repeated_calls, True), ("edge inputs (fixed)", self.edge_sweep, False),
                   ("edge inputs", edge, False),
+                  ("ran past the time limit", hang, None),
                   ("ordinary inputs (== holds)", subtle_pass, False),
                   ("ordinary inputs (looked at missing code)", lambda: self.fallback, False)]
         for name, search, twice in phases:
+            self.phase = name
             candidate = search()
             if candidate is None:
                 continue
+            kept_hang = twice is None
+            if kept_hang:
+                name, twice = self.hang[2], self.hang[3]
             new_instance = bool(candidate[1].get("new_instance"))
             ok, first = self.confirm(candidate[0], repeat=twice, new_instance=new_instance)
             # A difference the long-lived copies showed that a fresh start does not, or shows only
-            # in a weaker form: look for the earlier call that brings it back.
+            # in a weaker form: look for the earlier call that brings it back.  Not for a hang: one
+            # that does not repeat in fresh copies is more likely the machine's load than state.
             earlier = None
-            if not twice and not ok:
+            if not twice and not ok and not kept_hang:
                 earlier = self.after_earlier(candidate[0], accept=("strong", "subtle"))
-            elif not twice and candidate[1]["tier"] == "strong" and first[2] != "strong":
+            elif not twice and not kept_hang and candidate[1]["tier"] == "strong" and first[2] != "strong":
                 earlier = self.after_earlier(candidate[0])
             if earlier is not None:
                 candidate, ok = earlier, True
@@ -1816,6 +1843,29 @@ class Search:
         return result
 
 
+# The random seed of the generated-input phases.  Under derandomize alone, Hypothesis derives it from the
+# source text of the property function (prop, in Search.hypothesis), so any edit to that function changed
+# every input the search tried, and the seed could differ between Python versions.  This is the seed it
+# derived from that function before the seed was fixed: the search tries the inputs the published
+# validation runs were measured with.
+SEARCH_SEED = int("ac0dc20a31ec71ff0b53887498bba39f60f0e561fbf782fd372f1df21e1327fc"
+                  "d6b676c9797c02a5e76c82b4c2bf8fbe", 16)
+RECURSION_LIMIT = 4000   # for every call under test; the repro script (repro.py) sets the same
+
+
+def at_recursion_limit(function, *args):
+    """function(*args) at the checker's recursion limit.  While a Hypothesis test runs, Hypothesis sets the
+    limit to the depth it was entered at plus 2000, about half the checker's: code under test would hit it
+    sooner in the generated-input phases than in the sweeps, the confirmation runs and the repro script,
+    and a difference in recursion depth found there would not repeat on fresh copies."""
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(RECURSION_LIMIT)
+    try:
+        return function(*args)
+    finally:
+        sys.setrecursionlimit(limit)   # Hypothesis checks on exit that the limit is the one it set
+
+
 def no_local_constants():
     """Keep the search a function of the job alone.  Hypothesis (6.131 and later) also draws literal
     constants it finds in the source of every module loaded in the process that is outside
@@ -1841,7 +1891,7 @@ def main():
     os.dup2(null, 2)
     sys.stdout = open(os.devnull, "w")
     sys.stderr = sys.stdout
-    sys.setrecursionlimit(4000)
+    sys.setrecursionlimit(RECURSION_LIMIT)
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
     # Hypothesis is imported before the audit hook is installed, and after stdout is redirected:

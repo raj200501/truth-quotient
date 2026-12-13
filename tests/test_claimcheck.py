@@ -2466,6 +2466,100 @@ def test_a_new_version_that_hangs_where_the_old_returned_is_reported_with_a_cave
     assert engine.child_hang() == __import__("tq.claimcheck.child", fromlist=["HANG"]).HANG
 
 
+def test_a_hang_does_not_stop_the_search_for_a_plain_difference():
+    # locale._strip_padding with `lpos += 1` deleted: a negative amount now loops for ever, and a
+    # positive one leaves the padding in place.  The call site's input, tried first, is one it hangs
+    # on.  The hang (tier B at best) is kept aside, and the plain difference is the one reported.
+    old = """
+    def strip_padding(s: str, amount: int) -> str:
+        lpos = 0
+        while amount and s[lpos] == ' ':
+            lpos += 1
+            amount -= 1
+        rpos = len(s) - 1
+        while amount and s[rpos] == ' ':
+            rpos -= 1
+            amount -= 1
+        return s[lpos:rpos + 1]
+
+
+    def unpadded() -> str:
+        return strip_padding('  0', -1)
+    """
+    new = old.replace("            lpos += 1\n", "")
+    result = check(old, new, "strip_padding")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert not any("time limit" in c for c in result["caveats"]), result["caveats"]
+    assert result["counterexample"]["new"]["kind"] == "return", result["counterexample"]
+    assert result["excluded"].get("return/timeout"), result["excluded"]   # the hang was met, and set aside
+
+
+def test_generated_inputs_do_not_depend_on_the_checkers_own_source():
+    # With derandomize alone, Hypothesis seeds its search from a digest of the property function's
+    # source, so any edit to that function changed every input tried.  The seed is fixed instead:
+    # perturbing the digest leaves the inputs as they were.
+    script = textwrap.dedent("""
+        import json
+        import hypothesis.core as core
+        from tq.claimcheck import child, engine, functions
+        from tq.claimcheck.slicer import DictTree
+        old = "def f(n: int, s: str) -> int:\\n    return n + len(s)\\n"
+        new = "def f(n: int, s: str) -> int:\\n    return len(s) + n\\n"
+        change = [c for c in functions.changes(old, new) if c["qualname"] == "f"][0]
+        job = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                               budget={"max_examples": 20, "seconds": 2})
+        job = job[0] if isinstance(job, tuple) else job
+        job["sandbox"] = False
+        child.no_local_constants()
+        digest, tried = core.function_digest, []
+        for salt in (b"", b"an edit to the checker"):
+            core.function_digest = lambda function, salt=salt: digest(function) + salt
+            search = child.Search(job)
+            search.setup()
+            search.hypothesis()
+            tried.append([repr(x) for x in search.history])
+        print(json.dumps([len(tried[0]), tried[0] == tried[1]]))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    count, same = json.loads(out.stdout.strip().splitlines()[-1])
+    assert count >= 10 and same, (count, same, out.stderr[-2000:])
+
+
+def test_generated_inputs_run_at_the_checkers_recursion_limit():
+    # Hypothesis lowers the recursion limit while its test runs (to the entry depth plus 2000).
+    from hypothesis.internal.conjecture.junkdrawer import ensure_free_stackframes
+    from tq.claimcheck import child
+    with ensure_free_stackframes():
+        lowered = sys.getrecursionlimit()
+        seen = child.at_recursion_limit(sys.getrecursionlimit)
+        after = sys.getrecursionlimit()
+    assert seen == child.RECURSION_LIMIT and after == lowered != child.RECURSION_LIMIT, (seen, lowered, after)
+    # The hunt's helper-frame pair: a helper that doubles the frames per level hit the lowered limit
+    # inside the generated-input phase only, so the difference did not repeat and the verdict was
+    # "unknown".  At one limit throughout, it is a counterexample that names the recursion limit, or
+    # no difference.
+    old = """
+    def depth_sum(n: int) -> int:
+        if n <= 0:
+            return 0
+        return n + depth_sum(n - 1)
+    """
+    new = """
+    def _step(n):
+        return n + depth_sum(n - 1)
+
+    def depth_sum(n: int) -> int:
+        if n <= 0:
+            return 0
+        return _step(n)
+    """
+    result = check(old, new, "depth_sum")
+    assert result["status"] in ("counterexample", "no_difference"), result
+    if result["status"] == "counterexample":
+        assert result["tier"] == "B" and any("recursion limit" in c for c in result["caveats"]), result
+
+
 def test_reports_count_set_aside_inputs_and_name_added_and_removed_code():
     from tq.claimcheck import cli
     same = {"path": "m.py", "qualname": "half", "status": "no_difference", "counts": {"examples": 24, "old_returned": 24},
