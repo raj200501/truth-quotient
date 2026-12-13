@@ -1,0 +1,767 @@
+{
+ "reviews": [
+  {
+   "reviewer": 0,
+   "id": "T02-m",
+   "verdict": "approve",
+   "reason": "Every match of _percent_re is non-empty and ends in the conversion character, so endswith('%') is the same test as [-1] == '%'. perc['modifiers'] is the same as perc.group('modifiers'). The list comprehension, the early continue and the single tuple() at the return keep the same _format calls, in the same order, with the same arguments.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T02-r",
+   "verdict": "approve",
+   "reason": "isinstance(val, Mapping) is still evaluated once, and the tuple check still only runs for non-mappings. The single loop makes the same _format calls in the same order: the whole mapping for mapping values, and val[i] plus the '*' extras otherwise. '%%' entries still produce '%'.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T07-m",
+   "verdict": "approve",
+   "reason": "str(url).strip() gives an already-stripped str. startswith/endswith match the [:1] and [-1:] comparisons, and removeprefix('URL:') matches the [:4] test plus [4:] slice. When there is no 'URL:' prefix, the extra strip() runs on an already-stripped string and changes nothing (for exact str it even returns the same object).",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T09-r",
+   "verdict": "approve",
+   "reason": "Same partition() call and the same single truthiness test of delim; it returns (username, passwd) or (username, None) exactly as before.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T12-p",
+   "verdict": "approve",
+   "reason": "With no extra args or kwargs, the old call is pprint(object, sort_dicts=s), which builds PrettyPrinter(stream=None, indent=1, width=80, depth=None, compact=False, sort_dicts=s, underscore_numbers=False). Those are exactly PrettyPrinter's defaults, so the fast path builds an identical printer and calls .pprint(object). Every other call still goes through pprint().",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T17-m",
+   "verdict": "approve",
+   "reason": "PrettyPrinter._safe_repr returns a 3-tuple on every path, so unpacking it and returning the middle item is identical to indexing [1].",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T18-r",
+   "verdict": "approve",
+   "reason": "If the lowercased name is in locale_encoding_alias, its value is returned. Otherwise the name with '_' and '-' removed is looked up, falling back to the aliased (non-lowercased) normalized name. locale_encoding_alias is a plain dict, so get() matches 'in' followed by indexing.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T19-m",
+   "verdict": "approve",
+   "reason": "The walrus form makes the same single __le__ call. The value returned in the NotImplemented branch is the same singleton object.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T19-p",
+   "verdict": "approve",
+   "reason": "'not op_result or self == other' returns the bool True when op_result is falsy and self == other otherwise. The split version does the same, calling bool(op_result) once.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T20-r",
+   "verdict": "approve",
+   "reason": "The branches are the same. Truthiness is evaluated the same number of times in every case (dirname twice when it is falsy; dirname, basename, dirname when only basename is falsy), and it returns join/dirname/basename in the same cases.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T22-m",
+   "verdict": "approve",
+   "reason": "Only annotations are added and a temporary variable is inlined. The TextWrapper construction and the .wrap(text) call are identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T23-r",
+   "verdict": "approve",
+   "reason": "In 3.13, b64decode's signature is b64decode(s, altchars=None, validate=False), so passing these defaults explicitly changes nothing.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T25-m",
+   "verdict": "approve",
+   "reason": "For str (and str-like) input, split(';') always returns a fresh list with at least one element, so 'path, *attrs' gives the same first element and the same list as words[0], words[1:]. Bytes input still raises the same TypeError from split().",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T25-p",
+   "verdict": "approve",
+   "reason": "split(';') returns a fresh list with at least one element, so pop(0) followed by the rest gives the same (first, rest) pair. The tuple is evaluated left to right and the mutated list is never visible to the caller. Exceptions for bytes and None input are unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T27-p",
+   "verdict": "approve",
+   "reason": "The old split() scans the tail from splitroot() back to the last '\\\\' or '/'. tail[max(rfind(sep), rfind(altsep)) + 1:] picks the same suffix, and gives the whole tail when neither is found. os.fspath is still called first, so the TypeError for bad input is unchanged, and str/bytes results are identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T28-m",
+   "verdict": "approve",
+   "reason": "Only the annotations and docstring change; the expression is identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T28-p",
+   "verdict": "request_changes",
+   "reason": "The old code returns the comparison objects themselves ('year % 4 == 0', 'year % 100 != 0'). The new code tests the truthiness of the raw remainders and returns the literals True/False. The PR itself admits that NumPy scalars now get a plain bool instead of numpy.bool. More generally, the result changes whenever bool(year % n) does not match 'year % n != 0': for example, when % returns a falsy value that is not equal to 0. The old version then returns False and the new one returns True.",
+   "call": "_is_leap(type('Y', (), {'__mod__': lambda self, n: [] if n == 4 else [n]})())"
+  },
+  {
+   "reviewer": 0,
+   "id": "T29-m",
+   "verdict": "approve",
+   "reason": "glob already imports itertools. re.split with the fully escaped, group-free any_sep never yields None, so 'next_part is None' is true only for the last part, and next_part equals parts[idx+1]. All branches append the same pieces. The seps default is the same.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T31-m",
+   "verdict": "approve",
+   "reason": "On IndexError the old code set char = None, and None == '#' is false, so it returned pos; the new code returns pos directly. Other exceptions and the '#' path are unchanged. The local annotation was never evaluated.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T32-r",
+   "verdict": "approve",
+   "reason": "contextlib.closing.__exit__ just calls close() without suppressing exceptions, which is exactly try/finally: it.close().",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T33-r",
+   "verdict": "approve",
+   "reason": "This only renames the variable, and the NotImplemented singleton returned is the same object.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T36-p",
+   "verdict": "approve",
+   "reason": "Exact str and None return None, as before. str subclasses fall through to isinstance and pass. Everything else raises the same TypeError with the same message.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T36-r",
+   "verdict": "approve",
+   "reason": "The valid/invalid split is the same. f\"{type(name)!s}\" produces the same text as '%s' % type(name), so the TypeError message is identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T38-m",
+   "verdict": "approve",
+   "reason": "The string literal patterns compare subject == '-' / 'W' exactly like the old if tests. All nested branches, raises and return values are preserved, the while condition matches the loop with break, and the conditional expression matches the final if/else.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T39-r",
+   "verdict": "approve",
+   "reason": "The same comparison runs once, sign and p are assigned the same way, and the floating-point operations are the same.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T42-r",
+   "verdict": "approve",
+   "reason": "The comprehension calls _check_parenthesis once per value, in the same order, and yields the same values.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T47-r",
+   "verdict": "approve",
+   "reason": "Same partition() call and the same single truthiness test; it returns (name, None) or (name, value) as before.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T50-m",
+   "verdict": "approve",
+   "reason": "Filtering str/bytes components cannot raise, so filtering before the abs/rel check leaves the order of errors unchanged. Mixed str/bytes still fails in split(). Because s1 = min(...) <= s2 = max(...), s2 can never be a proper prefix of s1, so zip() sees the same mismatches the indexing did.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T52-p",
+   "verdict": "approve",
+   "reason": "The earliest delimiter position is the same. Each later find is bounded by the current delimiter, and any earlier delimiter is still found. Negative or over-long start values adjust the same way, and the first find raises the same TypeError for bytes.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T54-p",
+   "verdict": "approve",
+   "reason": "For exact str, searching with '([*?[])' finds a match exactly when '*', '?' or '[' is a substring. Subclasses, bytes and invalid types still take the regex path, so results and errors are unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T54-r",
+   "verdict": "approve",
+   "reason": "The same regex is chosen by the same isinstance test, and the result is the same 'is not None' bool.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T56-m",
+   "verdict": "approve",
+   "reason": "dict.get(key) is the same as dict.get(key, None), and the rename has no effect.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T57-p",
+   "verdict": "approve",
+   "reason": "When basename is truthy, _join returns os.path.join(dirname, basename) if dirname is truthy and basename otherwise, which is exactly the inlined code. The empty-basename branch is unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T57-r",
+   "verdict": "approve",
+   "reason": "_lexists and _isdir return bools. The same call is made in each branch and the same list is returned.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T58-m",
+   "verdict": "approve",
+   "reason": "The same find/rfind calls, in the same order, under the same conditions, with the same returns.",
+   "call": ""
+  },
+  {
+   "reviewer": 0,
+   "id": "T58-p",
+   "verdict": "approve",
+   "reason": "For an exact str containing '/' with no '/' after the first ';', every '/' comes before that ';', so find(';', rfind('/')) is that first ';'. With no ';' at all, the result is (url, ''). Every other case falls through to the original code.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T00-p",
+   "verdict": "approve",
+   "reason": "Removing the else after an early return changes nothing: the same tuple comes back on both branches.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T01-m",
+   "verdict": "approve",
+   "reason": "head is '' or ends with sep. Empty head: ''.rstrip(sep) is '', so 'or head' gives ''. All-slash head: rstrip gives '', so the head is kept as before. Any other head: rstrip leaves something non-empty, so it is returned, matching the old head.rstrip(sep). Same for bytes. Because 'or head' returns head itself, even an empty head of a subclass type comes back the same.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T03-p",
+   "verdict": "approve",
+   "reason": "splitroot() always returns three slices that join back to its input. str.lower() maps each character to one or more characters, never zero, and only U+0130 expands. So equal lengths mean a 1:1 mapping. That mapping keeps every backslash, colon and '?' where it was, and the case-insensitive '\\\\?\\UNC\\' test gives the same answer either way. The cut points from the lowercased split therefore equal splitroot() on the original; when the length changed, the code falls back to splitroot(). The filter is skipped only when a list has no '' or '.' entry, where it would be the identity, and the reused lists are never mutated. Drive and root checks run in the same order, so results and errors match.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T04-p",
+   "verdict": "approve",
+   "reason": "The old loop moves i back to just past the last '\\' or '/' in the tail (it tests int membership for bytes and one-character substrings for str). max(rfind(sep), rfind(altsep)) + 1 gives the same index, 0 when there is no slash. The seps value matches _get_bothseps(), and slicing and rstrip are unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T06-p",
+   "verdict": "approve",
+   "reason": "After s.replace('_', ' '), str input is always an exact str, so the early return only fires when there are no '=' and therefore no matches. re.split with one always-matching capture group finds the same leftmost non-overlapping =XX matches as re.sub and puts the two hex digits at the odd indices. bytes.fromhex(...).decode('latin-1') yields one character per escape, equal to chr(int(XX, 16)), and the slice assignment has matching length. re.ASCII has no effect on an explicit [a-fA-F0-9] class without IGNORECASE. Input that is not a str raises the same TypeError from replace() or from the re call.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T06-r",
+   "verdict": "approve",
+   "reason": "Same replace-then-substitute steps. [0-9A-Fa-f] is the same set as [a-fA-F0-9], and re.ASCII does not change explicit ranges without IGNORECASE. Argument evaluation order does not change what is observable.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T08-r",
+   "verdict": "approve",
+   "reason": "The conditional expression returns exactly the tuples the if/return pair returned.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T10-m",
+   "verdict": "approve",
+   "reason": "glob._glob0 in 3.13 is _glob0(dirname, basename, dir_fd, dironly, include_hidden=False), so dir_fd=None, dironly=False binds the same parameters. The warning call is unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T10-p",
+   "verdict": "approve",
+   "reason": "On 3.13, warnings._deprecated(remove=(3, 15)) cannot raise and calls warn(message.format(name=name, remove='3.15'), DeprecationWarning, stacklevel=3). The new call builds the same text and category. stacklevel=2 from glob0 points at the same caller frame as stacklevel=3 from inside _deprecated, so filters, the registry and the location are unchanged, as is the exception raised under -W error.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T11-m",
+   "verdict": "approve",
+   "reason": "Only annotations and docstring quoting changed. The conditional expression keeps the same short-circuit order (month == 2, then _is_leap), and the assert is unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T13-p",
+   "verdict": "approve",
+   "reason": "bool(op_result) is still evaluated exactly once. A truthy result returns False, as `not op_result and ...` did. Otherwise it returns `self != other`, as before.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T14-r",
+   "verdict": "approve",
+   "reason": "This is a rename only (c becomes mean in the c-is-None path, types_add becomes types.add). Every branch assigns mean, and the returned tuple is identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T15-p",
+   "verdict": "approve",
+   "reason": "b > 0 is tested once in both versions. It is followed by the same r > b or r < b test, then r == b and q % 2 == 1, with the same short-circuiting. Returning q + 1 instead of doing q += 1 and returning q gives the same value for int, float, Fraction and Decimal.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T17-r",
+   "verdict": "approve",
+   "reason": "PrettyPrinter._safe_repr(self, object, context, maxlevels, level) has exactly these keyword names. Every return path yields a 3-tuple, so unpacking it and returning the second item equals [1].",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T20-m",
+   "verdict": "approve",
+   "reason": "Same branches, same results, and the same number of truth tests on each argument on every path.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T24-r",
+   "verdict": "approve",
+   "reason": "Same rpartition. It returns (userinfo, hostport) when '@' is present, otherwise (None, hostport), as before.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T26-r",
+   "verdict": "approve",
+   "reason": "str.split(TICK, 2) returns 1 to 3 parts, so len(parts) <= 2 is the same test as len(parts) != 3. Both versions return the same list or tuple.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T27-r",
+   "verdict": "approve",
+   "reason": "split() always returns a 2-tuple, so unpacking and returning tail equals [1].",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T29-r",
+   "verdict": "approve",
+   "reason": "The default seps choice is the same, evaluated in the same order. Inside the loop, idx < last_part_idx is the same test as not is_last. The '**' branch is reordered but appends the same fragments, so the generated regex is identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T31-p",
+   "verdict": "approve",
+   "reason": "The end of the comment is found exactly as skip_until() finds it. Every character in ILLEGAL_COMMENT_CHARS is Cc and therefore not printable, so isprintable() implies no illegal character. The isdisjoint() test is the one skip_until() uses. Invalid comments still go through skip_until(src, pos + 1, ...) and raise the same error. Out-of-range positions still return pos, and non-str sequences skip the isprintable() test and behave as before.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T33-p",
+   "verdict": "approve",
+   "reason": "bool(op_result) is still evaluated once. A falsy result returns True, as `not op_result or ...` did. Otherwise it returns `self == other`.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T34-p",
+   "verdict": "approve",
+   "reason": "Removing the else after an early return changes nothing.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T35-m",
+   "verdict": "approve",
+   "reason": "Each tie group is still fully collected before any ranks are assigned. The positions are the same, so the same ranks go into result.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T35-r",
+   "verdict": "approve",
+   "reason": "This renames i to last_rank and collects only the positions. The arithmetic and assignments are identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T38-r",
+   "verdict": "approve",
+   "reason": "The guard clauses are exact negations of the old nested conditions. The `len_dtstr < 8` check is a real if, so it also survives -O, which makes `len_dtstr == 8 or dtstr[8] != '-'` the negation of `len_dtstr > 8 and dtstr[8] == '-'`. The digit loop is equivalent, and short strings under -O raise the same IndexError or take the same branch.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T40-m",
+   "verdict": "approve",
+   "reason": "The conditional expression is equivalent to the if/else.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T40-p",
+   "verdict": "approve",
+   "reason": "An exact str is never an instance of bytes. Every other type still goes through the same isinstance(path, bytes) test.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T43-m",
+   "verdict": "approve",
+   "reason": "An f-string with no placeholders is the same string, and the other change is a comment.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T44-r",
+   "verdict": "approve",
+   "reason": "ratio() is deterministic, and its second call only reused the cached matching_blocks, so binding it once gives the same score. %r and !r both use repr(). Validation and _nlargest are unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T46-m",
+   "verdict": "approve",
+   "reason": "Only annotations, a comment and whitespace changed. The try/except lookup and assignment are identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T48-r",
+   "verdict": "approve",
+   "reason": "`elif x not in ignorechars: raise` is equivalent to the old `elif x in ignorechars: continue` / `else: raise`. In the old code the inner loop rebinds x, but x is not read again before the next outer iteration. Dropping the bound-method aliases and using an f-string message does not change results or errors.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T49-m",
+   "verdict": "approve",
+   "reason": "The PEP 695 type parameter and the string annotation only add __type_params__ and __annotations__ to the function. Unpacking split() and returning head equals [0].",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T50-r",
+   "verdict": "approve",
+   "reason": "Filtering str or bytes components cannot raise, so running it before the isabs check changes no exception. Mixed str and bytes still fails in split() with the same TypeError path. Zipping min with max and stopping at the first mismatch builds the same common prefix as the old enumerate loop.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T52-m",
+   "verdict": "approve",
+   "reason": "The walrus form makes the same find() calls with the same comparisons. Only annotations and comments were added.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T53-r",
+   "verdict": "approve",
+   "reason": "f'{x}' and '{}'.format(x) both format with an empty spec and produce the same text. The logic is unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 1,
+   "id": "T59-m",
+   "verdict": "approve",
+   "reason": "999_999 is the same literal as 999999, and the annotations are evaluated without effect. The checks and messages are unchanged and run in the same order.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T00-r",
+   "verdict": "approve",
+   "reason": "The conditional expression evaluates `month == 1` once and returns the same tuples as the if/else. Adding a docstring does not change behavior.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T01-p",
+   "verdict": "approve",
+   "reason": "For exact str/bytes, rpartition gives head = old_head minus its final slash. head.rstrip(sep) equals old_head.rstrip(sep) whenever old_head has a non-slash character. Otherwise old_head (all slashes) equals head+found, which equals p when tail is empty. No separator gives ('', p) in both. Subclasses take the unchanged slicing path. Checked '/', '//', '///a', 'a//', b'/'.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T03-r",
+   "verdict": "approve",
+   "reason": "Same drive/root checks with the same messages and in the same order, and the same component filtering. The zip loop finds the same first mismatch: min <= max lexicographically means len(first) <= len(last) unless they differ earlier, so the old s2[i] never raised and zip runs len(first) times. Moving the tail splitting after the drive check cannot change exceptions: once the replace/lower calls in drivesplits succeed, every tail has the same type as sep.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T04-m",
+   "verdict": "approve",
+   "reason": "max(p.rfind('\\\\'), p.rfind('/')) + 1 is the index just past the last separator, which is what the while loop computes (0 if there is none). For bytes, iterating b'\\\\/' gives the ints 92 and 47, and bytes.rfind accepts ints. Slicing, rstrip and the result types are unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T05-m",
+   "verdict": "approve",
+   "reason": "Lines come from splitlines() of the translated exact str. `line and line[-1] in ' \\t'` is exactly line.endswith((' ', '\\t')), and since body is non-empty, `body[-1] in CRLF` is exactly body.endswith(('\\r', '\\n')). Dropping the append alias changes nothing.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T05-r",
+   "verdict": "approve",
+   "reason": "Branch 1: old line[start:stop-1] equals line[start:stop-2] + '=' because line[stop-2] == '=', and start becomes stop-2 in both. Branch 2 is the same argument one position later. Trailing whitespace: rest = line[start:] is non-empty iff line is, and ends with line[-1]. The new room maxlinelen - len(text) algebraically equals start - laststart. The final CRLF handling is unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T07-p",
+   "verdict": "approve",
+   "reason": "After str(url).strip() the value is an exact str, and for it url[:1] == '<', url[-1:] == '>' and url[:4] == 'URL:' are identical to the startswith/endswith tests, including empty and one-character strings.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T08-m",
+   "verdict": "approve",
+   "reason": "The conditional expression returns (path, tag) when delim is truthy, else (url, None), exactly as the two returns did.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T09-p",
+   "verdict": "approve",
+   "reason": "For an exact str with no ':', partition returns (user, '', ''), so the old code returns (user, None), the same as the fast path. All other inputs (subclasses, bytes, None) take the unchanged code.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T11-r",
+   "verdict": "approve",
+   "reason": "leap_february is truthy exactly when the old if-condition was, and _is_leap is still only called when month == 2. With the int/bool month that the assert allows, the extra bool() on a False comparison has no effect.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T13-m",
+   "verdict": "approve",
+   "reason": "The walrus binds and tests the same __lt__ result. Same call, same NotImplemented passthrough, same final expression.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T14-m",
+   "verdict": "approve",
+   "reason": "Only the types.add alias and the parentheses around the returned tuples are removed. types is a local set, so calling types.add directly is identical, and the returned tuples are the same.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T15-r",
+   "verdict": "approve",
+   "reason": "For the numeric r returned by divmod, `r *= 2` and `twice_r = r * 2` give the same value, which is then used in the same comparisons. The new parentheses match Python's existing and/or precedence.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T16-m",
+   "verdict": "approve",
+   "reason": "The body is untouched. The PEP 695 type parameter and the annotations are evaluated at definition time without error (Iterable[T] works), and the body still resolves Counter and StatisticsError as globals. The added import (Hashable, Iterable) shadows no existing name in statistics. Calls behave identically.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T16-p",
+   "verdict": "approve",
+   "reason": "Counter.most_common(1) calls heapq.nlargest(1, items, key=itemgetter(1)). In 3.13 that is [max(items, key=key)], or [] when there are no items. The new code computes exactly that: the same first-max tie-breaking and the same StatisticsError for empty data. itemgetter is already imported in statistics.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T18-p",
+   "verdict": "approve",
+   "reason": "The fast path only accepts exact ASCII str made of alphanumeric runs joined by single '-' or '_', with no separator at either end and no '.'. For such names normalize_encoding just maps each separator to '_', which equals candidate. The alias step gives the same value: when the lookup misses, lowered already equals encoding.lower(), and when it hits, it is recomputed. The locale_encoding_alias steps are unchanged. _builtin_str exists in locale.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T21-r",
+   "verdict": "approve",
+   "reason": "Since 3.11, int.to_bytes(length) defaults to byteorder 'big', so to_bytes(16) and to_bytes(16, 'big') give the same bytes and the same OverflowError (mapped to ValueError) for every int input.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T22-p",
+   "verdict": "approve",
+   "reason": "Without an ASCII '-' in the text (munging cannot add one), every hyphen- and em-dash alternative of wordsep_re fails. It then matches exactly the whitespace runs and the non-whitespace runs up to whitespace or the end, the same chunks wordsep_simple_re.split yields after empty strings are dropped. _handle_long_word's hyphen search also finds nothing. kwargs is a fresh dict, so setting the key leaks nowhere.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T23-m",
+   "verdict": "approve",
+   "reason": "Only annotations are added. collections.abc.Buffer | str builds a UnionType at definition time without error, Buffer collides with no base64 name, and the body still just returns b64decode(s).",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T24-p",
+   "verdict": "approve",
+   "reason": "For an exact str with no '@', rpartition returns ('', '', host), so the old code returns (None, host), the same as the fast path. Other inputs take the unchanged code.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T26-m",
+   "verdict": "approve",
+   "reason": "The walrus computes the same split once, and the annotations evaluate without error at definition time. Return values are unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T30-r",
+   "verdict": "approve",
+   "reason": "Renaming the variable and returning the NotImplemented singleton (the same object the old code returned) leaves behavior unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T34-m",
+   "verdict": "approve",
+   "reason": "The conditional expression evaluates `month == 12` once and returns the same tuples as the if/else. The docstring is the only other change.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T37-m",
+   "verdict": "approve",
+   "reason": "r - y and b - y are deterministic, so computing each once gives bit-identical I and Q for int, float, Fraction or complex inputs. The multiplications and additions are the same operations on the same operands.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T37-p",
+   "verdict": "approve",
+   "reason": "The same expressions are evaluated in the same order (y, then I, then Q) inside the tuple display, so results are bit-identical.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T39-p",
+   "verdict": "approve",
+   "reason": "The if/else evaluates `p <= 1/2` once and assigns the same sign and p as the tuple-unpacking conditional. The arithmetic is unchanged, including for NaN.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T42-p",
+   "verdict": "approve",
+   "reason": "For an exact str with no '(' or ')', _check_parenthesis always returns True: stripping quoted names cannot add parentheses, and escaped pairs never equal '(' or ')'. So skipping it does not change the result. Everything else still calls _check_parenthesis. The comprehension builds the same list in the same order.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T43-p",
+   "verdict": "approve",
+   "reason": "bisect_right(a, x, lo=0, hi=None, *, key=None) takes lo as its third positional argument, so bisect_right(data, x, i) is the same call as bisect_right(data, x, lo=i).",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T44-m",
+   "verdict": "approve",
+   "reason": "ratio() is deterministic (its matching blocks are cached), so computing it once and reusing the value gives the same score. f'{n!r}' and f'{cutoff!r}' produce the same messages as '%r' % (n,). The returned list is unchanged.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T45-p",
+   "verdict": "approve",
+   "reason": "codecs.charmap_decode with a list mapping looks up each byte and appends the mapped string (multi-character strings are allowed). That is exactly what decode('latin1').translate(_QUOPRI_HEADER_MAP) produces, since all 256 entries are ASCII strings. Only exact non-ASCII bytes take the new path. The added `codecs` import shadows nothing.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T45-r",
+   "verdict": "approve",
+   "reason": "'%s' and f'{charset!s}' both apply str() to charset, and encoded is always an exact str, so the output string is identical. Only comments changed besides this.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T46-p",
+   "verdict": "approve",
+   "reason": "id(memo) is constant during the call, so computing it once gives the same key for the lookup and the store. The same KeyError handling applies.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T48-p",
+   "verdict": "approve",
+   "reason": "digits is exactly bytes 33-117, and only ignorechars minus digits/y/z are deleted, matching the old check order. 'y' in ignorechars with foldspaces=False survives and forces the fallback. The fast path requires only digits, 'z' and ('y' if foldspaces), with every group before a marker a multiple of 5 long. '+<VdL' is 0x20202020, and 'zzzzz' decodes to 0. Padding the last group with (5-k)%5 'u' and trimming that many bytes reproduces the old 4-'u' padding for each k. Overflow falls back to the loop, which raises the same error. Inputs are never mutated.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T49-p",
+   "verdict": "approve",
+   "reason": "This is ntpath.split's head computation inlined: the same os.fspath call, separators and splitroot. max of the two rfind results + 1 equals the old loop's index, then the same rstrip(seps) and d + r prefix. Checked UNC, drive-only and mixed-separator paths.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T53-m",
+   "verdict": "approve",
+   "reason": "'{}'.format(x) and f'{x}' both call format(x, ''), so the output is identical for all values.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T56-r",
+   "verdict": "approve",
+   "reason": "dict.get(key) and dict.get(key, None) are identical on the module-level dict _localedirs. Renaming the variable and adding a docstring change nothing.",
+   "call": ""
+  },
+  {
+   "reviewer": 2,
+   "id": "T59-r",
+   "verdict": "approve",
+   "reason": "Unpacking the map calls _index on hour, minute, second and microsecond in the same order, stopping at the first failure. The loop checks the fields in the same order, and the f-string produces the same four messages with the same ValueError args. The fold check is unchanged.",
+   "call": ""
+  }
+ ]
+}
