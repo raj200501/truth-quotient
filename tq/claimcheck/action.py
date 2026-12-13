@@ -1,6 +1,6 @@
 """Claim Check as a GitHub Action step (see action.yml at the repository root).
 
-  python -m tq.claimcheck.action check     # the check step: runs the pull request's code, holds no token
+  python -m tq.claimcheck.action check     # the check step: runs the pull request's code (sandboxed), holds no token
   python -m tq.claimcheck.action comment   # the comment step: posts or updates one comment, runs no code
 
 The check step reads the pull request from $GITHUB_EVENT_PATH, decides whether its title or
@@ -11,8 +11,17 @@ repro scripts and comment before the action's last step sets the status.
 
 Before the check, the step installs the project's dependencies (`install: auto`), so that code which
 uses them runs for real instead of against stand-ins; installed packages run inside the sandbox too.
-The install runs outside the sandbox, so it works on a copy of the merge base's files: what the pull
-request changes (its requirements, its setup.py) is never installed or run there.
+The install runs outside the sandbox, so it works on a copy of the base branch's files at its tip:
+the pull request's own files (its requirements, its setup.py) take no part in it.  Not the merge
+base: whoever cuts the branch chooses that, and could point it at any commit in the base branch's
+history.  Like any CI install, it runs the dependencies' own install code, as your CI already trusts
+them.  (On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
+a pull request can change any step, this one included; that is why GitHub gives runs for fork pull
+requests a read-only token and no secrets, and can hold them for a maintainer's approval.)
+
+Every Python process here starts outside the checkout (the action's steps change to $RUNNER_TEMP and
+set PYTHONSAFEPATH), so that a module the pull request adds at the repository root (json.py,
+tarfile.py, tq/) cannot stand in for one these processes import.
 
 The code under test runs in Claim Check's sandbox.  The sandbox's strongest layers (a separate user,
 `nobody`, and a network namespace with no way out) need root.  GitHub-hosted runners run jobs as an
@@ -22,8 +31,10 @@ it can.  The token used for commenting is never in the check step's environment.
 Only `pull_request` events are supported, never `pull_request_target`: that event runs with a
 write token and secrets in reach, and running a pull request's code there would hand both to it.
 """
+import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +47,7 @@ COMMENT_LIMIT = 65000            # GitHub refuses comments longer than 65536 cha
 INSTALL_SECONDS = 900
 REQUIREMENTS = ("requirements.txt", "requirements/base.txt", "requirements/main.txt", "requirements/prod.txt")
 NO_INSTALL = ("", "none", "false", "no", "off")
+PIP_QUIET = "--disable-pip-version-check"   # else pip's upgrade notice can be the last line of a failed install
 
 
 def env(name, default=""):
@@ -124,7 +136,7 @@ def pyproject(root):
     try:
         with open(path, "rb") as handle:
             return tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError, RecursionError):   # TOMLDecodeError and UnicodeDecodeError are ValueErrors
         return None
 
 
@@ -143,39 +155,55 @@ def install_command(setting, root):
         return ["bash", "-c", setting]
     for name in REQUIREMENTS:
         if os.path.isfile(os.path.join(root, name)):
-            return [sys.executable, "-m", "pip", "install", "-r", name]
+            return [sys.executable, "-m", "pip", "install", PIP_QUIET, "-r", name]
     data = pyproject(root) or {}
     project = data.get("project") if isinstance(data.get("project"), dict) else {}
     dependencies = project.get("dependencies")
     if isinstance(dependencies, list) and "dependencies" not in (project.get("dynamic") or []):
         dependencies = [d for d in dependencies if isinstance(d, str) and d.strip()]
-        return [sys.executable, "-m", "pip", "install", *dependencies] if dependencies else None
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if dependencies else None
     if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
-        return [sys.executable, "-m", "pip", "install", "."]
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, "."]
     return None
 
 
 def base_files(repo, commit):
-    """A temporary copy of the files at `commit` (without .git), or None if git cannot give one."""
+    """(a temporary copy of the files at `commit` without .git, ""), or (None, why git could not give one)."""
     import tarfile
     target = tempfile.mkdtemp(prefix="claim-check-base-")
-    try:
-        with subprocess.Popen(["git", "-C", repo, "archive", "--format=tar", commit],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as archive:
-            with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
-                tar.extractall(target, filter="data")
-        if archive.returncode != 0:
-            raise OSError(f"git archive exited with status {archive.returncode}")
-    except (OSError, tarfile.TarError):
-        shutil.rmtree(target, ignore_errors=True)
-        return None
-    return target
+
+    def keep(member, path):
+        # A link that points outside the copy (a committed virtualenv's python -> /usr/bin/python3) is
+        # left out rather than failing the whole copy.
+        try:
+            return tarfile.data_filter(member, path)
+        except tarfile.FilterError:
+            return None
+
+    # No smudge filters: with git-lfs set up system-wide, `git archive` would download every large file
+    # (and fail without credentials). The install needs only the small files that declare dependencies.
+    command = ["git", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false",
+               "-C", repo, "archive", "--format=tar", commit]
+    with tempfile.TemporaryFile() as errors:
+        try:
+            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors,
+                                  env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}) as archive:
+                with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+                    tar.extractall(target, filter=keep)
+            if archive.returncode != 0:
+                errors.seek(0)
+                lines = [line for line in errors.read().decode("utf-8", "replace").splitlines() if line.strip()]
+                raise OSError(f"git archive exited with status {archive.returncode}" + (f": {lines[-1][:200]}" if lines else ""))
+        except (OSError, tarfile.TarError) as error:
+            shutil.rmtree(target, ignore_errors=True)
+            return None, scrub(str(error))
+    return target, ""
 
 
 def install_base_dependencies(setting, repo, commit):
-    """Install the dependencies that the merge base declares, from a copy of its files.  The install runs
-    outside the sandbox, so the pull request's own files take no part in it.  Returns a note for the
-    report when it did not work, else ""."""
+    """Install the dependencies that `commit` (the base branch's tip) declares, from a copy of its files.
+    The install runs outside the sandbox, so the pull request's own files take no part in it.  Returns a
+    note for the report when it did not work, else ""."""
     setting = (setting or "").strip()
     if setting.lower() in NO_INSTALL:
         return ""
@@ -183,14 +211,75 @@ def install_base_dependencies(setting, repo, commit):
         declared = git(repo, "ls-tree", "--name-only", commit, "--", *REQUIREMENTS, "pyproject.toml", "setup.py", "setup.cfg")
         if declared.returncode == 0 and not declared.stdout.strip():
             return ""   # nothing declares dependencies: no copy needed
-    base = base_files(repo, commit)
+    base, why = base_files(repo, commit)
     if base is None:
-        return ("The merge base's files could not be copied, so the project's dependencies were not installed and "
-                "packages that were not already installed were replaced by stand-ins.")
+        return ("The base branch's files could not be copied" + (f" ({why})" if why else "") + ", so the project's "
+                "dependencies were not installed and packages that were not already installed were replaced by stand-ins.")
     try:
         return install_dependencies(setting, base)
     finally:
         shutil.rmtree(base, ignore_errors=True)
+
+
+def scrub(text):
+    """Text for the report with the credentials in any URL (https://user:token@host) hidden, as pip hides them."""
+    return re.sub(r"(?<=://)[^/\s@]+@", "****@", text)
+
+
+def failure_line(output):
+    """The line of a failed install's output that says why: the last pip error, else the last line that
+    is not one of pip's notices."""
+    lines = [line.strip() for line in output.splitlines() if line.strip() and not line.strip().startswith("[notice]")]
+    errors = [line for line in lines if line.startswith("ERROR:")]
+    return scrub((errors or lines or [""])[-1])[:200]
+
+
+def project_name(root):
+    """The project's distribution name: from pyproject.toml, setup.cfg, or a literal name= in setup.py."""
+    project = (pyproject(root) or {}).get("project")
+    if isinstance(project, dict) and isinstance(project.get("name"), str) and project["name"].strip():
+        return project["name"].strip()
+    import configparser
+    config = configparser.ConfigParser(interpolation=None)
+    try:
+        config.read(os.path.join(root, "setup.cfg"), encoding="utf-8")
+        name = config.get("metadata", "name", fallback="").strip()
+        if name:
+            return name
+    except (configparser.Error, OSError, ValueError):
+        pass
+    try:
+        with open(os.path.join(root, "setup.py"), encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        return None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str):
+                    return keyword.value.value
+    return None
+
+
+def pretend_version(root):
+    """The setuptools-scm variable that gives the project itself a version, for `pip install .` in a copy
+    without .git (setuptools-scm and hatch-vcs read the version from git, and the installed copy's version
+    does not matter: the project's own modules always come from the versions under test).  Only for the
+    project: the generic SETUPTOOLS_SCM_PRETEND_VERSION would give every dependency pip builds from
+    source version 0 too, and pip then discards it as inconsistent with its file name."""
+    name = project_name(root)
+    if not name:
+        return {}
+    return {"SETUPTOOLS_SCM_PRETEND_VERSION_FOR_" + re.sub(r"[-_.]+", "-", name).replace("-", "_").upper(): "0"}
+
+
+def outside_workspace(pythonpath):
+    """PYTHONPATH without entries inside the checkout (or relative to wherever a process starts): they
+    would put the pull request's files ahead of the standard library in processes outside the sandbox."""
+    workspace = os.path.realpath(env("GITHUB_WORKSPACE", os.getcwd()))
+    keep = [entry for entry in (pythonpath or "").split(os.pathsep)
+            if entry and os.path.isabs(entry) and not (os.path.realpath(entry) + os.sep).startswith(workspace + os.sep)]
+    return os.pathsep.join(keep)
 
 
 def install_dependencies(setting, root):
@@ -198,24 +287,30 @@ def install_dependencies(setting, root):
     command = install_command(setting, root)
     if command is None:
         return ""
-    shown = " ".join(command[2:] if command[0] == "bash" else ["pip", *command[3:]])
-    print(f"Claim Check: installing the project's dependencies: {shown}", flush=True)
-    # A copy of the files has no .git, from which setuptools-scm and hatch-vcs read the version; the version
-    # of the installed copy does not matter (the project's own modules always come from the versions under test).
-    environment = {**os.environ, "SETUPTOOLS_SCM_PRETEND_VERSION": os.environ.get("SETUPTOOLS_SCM_PRETEND_VERSION") or "0"}
+    custom = command[0] == "bash"
+    # A command from the workflow can hold a secret (a private index URL with its token): the report, which
+    # becomes a pull request comment, names it only as the `install` command.
+    shown = scrub(" ".join(["pip", *[c for c in command[3:] if c != PIP_QUIET]])) if not custom else ""
+    what = "The `install` command" if custom else f"Installing the project's dependencies (`{shown}`)"
+    print(f"Claim Check: installing the project's dependencies: {shown or 'the install command'}", flush=True)
+    environment = {**os.environ, "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
+    pythonpath = outside_workspace(environment.pop("PYTHONPATH", ""))
+    if pythonpath:
+        environment["PYTHONPATH"] = pythonpath
+    if not custom and command[-1] == ".":
+        environment.update(pretend_version(root))
     try:
         done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=INSTALL_SECONDS, env=environment)
     except subprocess.TimeoutExpired:
-        return (f"Installing the project's dependencies (`{shown}`) took longer than {INSTALL_SECONDS // 60} minutes and was "
-                "stopped, so packages that were not installed were replaced by stand-ins.")
+        return (f"{what} took longer than {INSTALL_SECONDS // 60} minutes and was stopped, so packages that were not "
+                "installed were replaced by stand-ins.")
     except OSError as error:
-        return f"Could not run `{shown}` ({error}), so packages that were not installed were replaced by stand-ins."
+        return f"{what} could not be run ({scrub(str(error))}), so packages that were not installed were replaced by stand-ins."
     output = (done.stdout or "") + (done.stderr or "")
     print(output[-4000:], flush=True)
     if done.returncode != 0:
-        last = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")
-        return (f"Installing the project's dependencies (`{shown}`) failed with exit status {done.returncode}"
-                + (f" ({last[:200].replace('`', chr(39))})" if last else "")
+        last = failure_line(output)
+        return (f"{what} failed with exit status {done.returncode}" + (f" ({last.replace('`', chr(39))})" if last else "")
                 + ", so packages that were not installed were replaced by stand-ins.")
     return ""
 
@@ -269,7 +364,7 @@ def check():
     how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
     # Without root the check replaces installed packages with stand-ins (cli.package_mode): installing
     # the project's dependencies would only cost time.
-    installed = install_base_dependencies(env("CC_INSTALL", "auto"), repo, old) if how != "user" else ""
+    installed = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"]) if how != "user" else ""
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -284,13 +379,17 @@ def check():
             "--fail-on", fail_on if fail_on in ("A", "B") else "A"]
     for path in env("CC_PATHS").split():
         args += ["--path", path]
-    command = [sys.executable, "-m", "tq", "claim-check", *args]
+    command = [sys.executable, *(["-P"] if sys.version_info >= (3, 11) else []), "-m", "tq", "claim-check", *args]
+    pythonpath = outside_workspace(env("PYTHONPATH"))
+    child = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    if pythonpath:
+        child["PYTHONPATH"] = pythonpath
     if how == "sudo":
         # Root reads a checkout owned by the runner: git refuses that unless the directory is marked safe.
         command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
-                   *([f"PYTHONPATH={env('PYTHONPATH')}"] if env("PYTHONPATH") else []), *command]
+                   *([f"PYTHONPATH={pythonpath}"] if pythonpath else []), *command]
     print(f"Claim Check: comparing {old[:12]} (merge base) with {head[:12]} (head); sandbox as {how}", flush=True)
-    done = subprocess.run(command, cwd=out)
+    done = subprocess.run(command, cwd=out, env=child)
     if how == "sudo":
         subprocess.run(["sudo", "-n", "chown", "-R", f"{os.getuid()}:{os.getgid()}", out], capture_output=True)
     if not os.path.exists(results_file):

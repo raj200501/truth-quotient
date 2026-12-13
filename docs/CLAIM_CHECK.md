@@ -143,9 +143,14 @@ and network layers are in force; elsewhere they are stand-ins unless `--packages
 which prints a warning. Use it on code you would already run in CI.
 
 The GitHub Action installs the project's dependencies before the check, and that install runs outside
-the sandbox, as any CI install does. So it works on a copy of the merge base's files: it installs what
-the repository already declared, with the build scripts it already had, never what the pull request
-changes. It gets no token.
+the sandbox, as any CI install does. So it works on a copy of the base branch's files at its tip: it
+installs what the repository declares, with the build scripts it has, never the pull request's own
+files. (Not the merge base, which whoever cuts the branch chooses: it can be any commit in the base
+branch's history.) Like any CI install it runs the dependencies' own install code, which your CI
+already trusts. On the `pull_request` event GitHub runs the pull request's own copy of the workflow,
+so a pull request can change any step of it; that is why GitHub gives runs for fork pull requests a
+read-only token and no secrets. The action's Python processes start outside the checkout, so a module
+the pull request adds at its root (a `json.py`, say) cannot stand in for one they import.
 
 ## Validation
 

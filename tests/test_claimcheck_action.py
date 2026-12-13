@@ -230,16 +230,16 @@ def test_auto_install_picks_requirements_then_pyproject_then_a_build(tmp_path):
 
     py = action.sys.executable
     assert action.install_command("auto", project("req", {"requirements.txt": "attrs\n", "setup.py": ""})) == \
-        [py, "-m", "pip", "install", "-r", "requirements.txt"]
+        [py, "-m", "pip", "install", action.PIP_QUIET, "-r", "requirements.txt"]
     listed = project("listed", {"pyproject.toml": '[project]\nname = "x"\ndependencies = ["attrs>=22", "idna"]\n'})
-    assert action.install_command("auto", listed) == [py, "-m", "pip", "install", "attrs>=22", "idna"]
+    assert action.install_command("auto", listed) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs>=22", "idna"]
     assert action.install_command("auto", project("empty", {"pyproject.toml": '[project]\nname = "x"\ndependencies = []\n'})) is None
     assert action.install_command("auto", project("tools", {"pyproject.toml": "[tool.black]\nline-length = 100\n"})) is None
     dynamic = project("dynamic", {"pyproject.toml": '[build-system]\nrequires = ["setuptools"]\n[project]\nname = "x"\n'
                                                     'dynamic = ["dependencies"]\n'})
-    assert action.install_command("auto", dynamic) == [py, "-m", "pip", "install", "."]
+    assert action.install_command("auto", dynamic) == [py, "-m", "pip", "install", action.PIP_QUIET, "."]
     assert action.install_command("auto", project("legacy", {"setup.py": "from setuptools import setup\nsetup()\n"})) == \
-        [py, "-m", "pip", "install", "."]
+        [py, "-m", "pip", "install", action.PIP_QUIET, "."]
     assert action.install_command("auto", project("bare", {"words.py": "x = 1\n"})) is None
     assert action.install_command("none", listed) is None
     assert action.install_command("pip install -e .[test]", listed) == ["bash", "-c", "pip install -e .[test]"]
@@ -284,3 +284,106 @@ def test_without_root_the_install_is_skipped_and_the_report_says_packages_are_st
     out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=f"touch '{ran}'")
     assert not ran.exists(), "the install ran without root"
     assert out["verdict"] == "contradicted" and "installed packages were replaced by stand-ins" in summary, summary
+
+
+def test_the_install_uses_the_base_branch_tip_not_the_merge_base(tmp_path, monkeypatch):
+    # Whoever cuts the pull request's branch chooses its merge base: any commit in the base branch's
+    # history, such as an old one whose setup.py or requirements nobody would install today.
+    repo = Repo(tmp_path / "repo")
+    repo.commit("marker.txt", "old declaration\n", "an old commit")
+    fork_point = repo.commit("words.py", OLD, "base")
+    tip = repo.commit("marker.txt", "current declaration\n", "main moves on")
+    repo.git("checkout", "-q", "-b", "feature", fork_point)
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    seen = tmp_path / "seen-by-install.txt"
+    out, summary = run_check(tmp_path, monkeypatch, repo, tip, head, "refactor: first_word", CC_INSTALL=f"cp marker.txt '{seen}'")
+    assert seen.read_text() == "current declaration\n"
+    assert out["verdict"] == "contradicted", out
+
+
+def test_the_report_never_repeats_the_install_command_or_a_credential(tmp_path, monkeypatch):
+    # The report becomes a pull request comment, which the runner's secret masking does not cover.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    command = ("true https://__token__:s3cr3t@pkgs.example.com/simple; "
+               "echo 'ERROR: 403 from https://user:s3cr3t@pkgs.example.com/simple/foo/' >&2; exit 1")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=command)
+    assert "s3cr3t" not in summary and "The `install` command failed with exit status 1" in summary, summary
+    assert "https://****@pkgs.example.com" in summary, summary
+
+
+def test_a_failed_install_is_explained_by_pips_error_not_its_upgrade_notice():
+    output = ("Collecting foo==9.9\nERROR: No matching distribution found for foo==9.9\n"
+              "[notice] A new release of pip is available: 24.0 -> 25.1\n[notice] To update, run: pip install --upgrade pip\n")
+    assert action.failure_line(output) == "ERROR: No matching distribution found for foo==9.9"
+    assert action.failure_line("building wheel\nsome other failure\n") == "some other failure"
+
+
+def test_the_base_copy_survives_links_outside_it_and_large_file_filters(tmp_path):
+    # A committed virtualenv's link to the system python must not cost the whole copy, and git-lfs set up
+    # system-wide must not download (or fail on) large files the install does not need.
+    repo = Repo(tmp_path / "repo")
+    (repo.path / "venv").mkdir()
+    os.symlink("/usr/bin/python3", repo.path / "venv" / "python")
+    (repo.path / ".gitattributes").write_text("*.bin filter=lfs\n")
+    (repo.path / "data.bin").write_text("version https://git-lfs.github.com/spec/v1\n")
+    repo.git("add", "venv/python", ".gitattributes", "data.bin")
+    sha = repo.commit("requirements.txt", "attrs\n", "base")
+    repo.git("config", "filter.lfs.smudge", "false")      # a smudge filter that always fails...
+    repo.git("config", "filter.lfs.required", "true")     # ...and must not
+    target, why = action.base_files(str(repo.path), sha)
+    try:
+        assert target is not None, why
+        assert open(os.path.join(target, "requirements.txt")).read() == "attrs\n"
+        assert open(os.path.join(target, "data.bin")).read().startswith("version https://git-lfs")
+        assert not os.path.lexists(os.path.join(target, "venv", "python"))
+    finally:
+        if target:
+            import shutil
+            shutil.rmtree(target, ignore_errors=True)
+
+
+def test_only_the_project_itself_gets_a_pretend_version(tmp_path, monkeypatch):
+    # setuptools-scm reads the generic variable for every distribution pip builds, so a dependency built
+    # from source would get version 0 and be discarded; the project-specific one touches only the project.
+    root = tmp_path / "legacy"
+    root.mkdir()
+    (root / "setup.py").write_text("from setuptools import setup\nsetup(name='My.Demo_pkg', use_scm_version=True)\n")
+    assert action.pretend_version(str(root)) == {"SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MY_DEMO_PKG": "0"}
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen.update(kwargs["env"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+    monkeypatch.delenv("SETUPTOOLS_SCM_PRETEND_VERSION", raising=False)
+    monkeypatch.setattr(action.subprocess, "run", fake_run)
+    assert action.install_dependencies("auto", str(root)) == ""
+    assert seen.get("SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MY_DEMO_PKG") == "0" and "SETUPTOOLS_SCM_PRETEND_VERSION" not in seen
+    assert seen.get("PIP_DISABLE_PIP_VERSION_CHECK") == "1"
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / "setup.cfg").write_text("[metadata]\nname = cfg-name\n")
+    assert action.project_name(str(tmp_path / "cfg")) == "cfg-name"
+    (tmp_path / "latin").mkdir()
+    (tmp_path / "latin" / "pyproject.toml").write_bytes(b'[project]\nname = "x"\nauthors = [{name = "M\xfcller"}]\n')
+    assert action.pyproject(str(tmp_path / "latin")) is None   # not UTF-8: no crash, no install from it
+
+
+def test_python_steps_start_outside_the_checkout(monkeypatch):
+    # `python -m` puts the current directory first on sys.path: in the checkout, a json.py the pull
+    # request adds would run in the check step (with sudo) and in the comment step (with the token).
+    text = open(os.path.join(ROOT, "action.yml"), encoding="utf-8").read()
+    runs = [line.strip() for line in text.splitlines() if line.strip().startswith("run:") and "python" in line]
+    assert len(runs) == 3 and all(line.startswith('run: cd "$RUNNER_TEMP" && python') for line in runs), runs
+    assert text.count('PYTHONSAFEPATH: "1"') == 3
+    monkeypatch.setenv("GITHUB_WORKSPACE", "/work/repo")
+    assert action.outside_workspace("/work/repo/src:/opt/lib:src:/work/repo-other") == "/opt/lib:/work/repo-other"
+
+
+def test_an_empty_install_setting_installs_nothing(tmp_path, monkeypatch, capsys):
+    repo = Repo(tmp_path / "repo")
+    repo.commit("requirements.txt", "claimcheck-no-such-package-anywhere\n", "requirements")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL="")
+    assert "installing" not in capsys.readouterr().out and "dependencies" not in summary, summary

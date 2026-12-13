@@ -11,16 +11,19 @@ inputs:
   python-version:
     description: >-
       Python to set up for the checker and the code under test (3.12 or later). Set it to an empty string to use
-      the python already on PATH, for example one where earlier steps installed your project's dependencies.
+      the python already on PATH, for example one where earlier steps installed your project's dependencies (such
+      steps run outside the sandbox: have them install what the base branch declares, not the pull request's files).
     default: "3.12"
   install:
     description: >-
       How to install the project's dependencies before the check, so that code using them runs for real (inside
       the sandbox) instead of against stand-ins. auto: requirements.txt if there is one, else the dependencies in
       pyproject.toml, else `pip install .` for a project with setup.py, setup.cfg or a build system. none: install
-      nothing. Anything else is a shell command, such as `pip install -e ".[test]"`. The install runs outside the
-      sandbox, so it runs in a copy of the merge base's files: a pull request cannot change what is installed. It
-      runs in the check step, which holds no token; if it fails, the check still runs and the report says so.
+      nothing. Anything else is a shell command, such as `pip install -e ".[test]"`; the report never repeats it.
+      The install runs outside the sandbox, so it runs in a copy of the base branch's files at its tip: the pull
+      request's own files take no part in it (a pull request can still edit the workflow file itself, as on any
+      pull_request workflow). Like any CI install it runs your dependencies' install code; if it fails, the check
+      still runs and the report says so.
     default: auto
   check:
     description: "claims: only pull requests whose title or description claims unchanged behavior. all: every pull request."
@@ -68,9 +71,13 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
+    # Every python step starts outside the checkout, with PYTHONSAFEPATH set: `python -m` would otherwise put
+    # the current directory (the pull request's files) ahead of the standard library and of site-packages.
     - name: Install Claim Check
       shell: bash
-      run: python -m pip install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]"
+      env:
+        PYTHONSAFEPATH: "1"
+      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]"
 
     - name: Check the claim
       id: check
@@ -84,7 +91,8 @@ runs:
         CC_SANDBOX: ${{ inputs.sandbox }}
         CC_INSTALL: ${{ inputs.install }}
         CC_ARTIFACT: ${{ inputs.artifact-name }}
-      run: python -m tq.claimcheck.action check
+        PYTHONSAFEPATH: "1"
+      run: cd "$RUNNER_TEMP" && python -m tq.claimcheck.action check
 
     - name: Upload repro scripts
       if: always() && steps.check.outputs.repro-dir != ''
@@ -102,7 +110,8 @@ runs:
         CC_REPORT: ${{ steps.check.outputs.report }}
         CC_VERDICT: ${{ steps.check.outputs.verdict }}
         CC_COMMENT: ${{ inputs.comment }}
-      run: python -m tq.claimcheck.action comment
+        PYTHONSAFEPATH: "1"
+      run: cd "$RUNNER_TEMP" && python -m tq.claimcheck.action comment
 
     - name: Set the status
       if: always()

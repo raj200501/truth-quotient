@@ -54,9 +54,10 @@ installed one. Three changes followed:
   that the sandbox had refused could import in the repro, and the difference vanished. A test caught
   this.
 - **The GitHub Action installs the project's dependencies** before the check (`install: auto`). The
-  install runs outside the sandbox, so it uses a copy of the merge base's files: a pull request cannot
-  change what is installed. The plan now installs each repository's declared dependencies the same
-  way.
+  install runs outside the sandbox, so it uses a copy of the base branch's files at its tip, never
+  the pull request's own files. (A review pointed out that the merge base, used at first, is chosen by
+  whoever cuts the branch.) The plan now installs each repository's declared dependencies from a copy
+  of its files too.
 
 ## Other reasons a function could not be checked
 
