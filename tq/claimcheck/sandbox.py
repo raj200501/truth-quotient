@@ -1,19 +1,29 @@
 """Running untrusted code: a separate Python process with an unprivileged user and resource limits.
 
 Layers, outermost first: the container the checker runs in; a process running as
-the `nobody` user (when the checker runs as root) in its own session, with no
-writable directory, no inherited environment, and limits on CPU time, memory,
-file size (zero: no file can be written), open files and processes (zero: no
-fork, no threads); inside it, a Python audit hook that refuses file writes,
-sockets, subprocesses and ctypes.  The audit hook is not a security boundary on
-its own; the operating-system limits are what hold if it is bypassed.
+the `nobody` user (when the checker runs as root) in its own session and its own
+network namespace (no interfaces but a loopback that is down), with
+no_new_privs set, no writable directory, no inherited environment, and limits on
+CPU time, memory, file size (zero: no file can be written), open files and
+processes (zero: no fork, no threads); inside it, a Python audit hook that
+refuses file writes, sockets, subprocesses and ctypes.  The audit hook is not a
+security boundary on its own; the operating-system layers are what hold if it is
+bypassed.  Layers the host does not allow (a network namespace needs root) are
+skipped, and `isolation()` reports which ones were in force.
 """
+import ctypes
 import json
 import os
 import resource
 import signal
 import subprocess
 import sys
+
+try:
+    _LIBC = ctypes.CDLL(None, use_errno=True)
+except OSError:  # pragma: no cover
+    _LIBC = None
+PR_SET_NO_NEW_PRIVS = 38
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BOOT = f"import sys; sys.path.insert(0, {ROOT!r}); from tq.claimcheck.child import main; main()"
@@ -23,6 +33,13 @@ NOBODY = 65534
 def _limits(cpu_seconds, memory_mb, drop):
     def apply():
         os.setsid()
+        if drop and hasattr(os, "unshare") and os.getuid() == 0:
+            try:
+                os.unshare(os.CLONE_NEWNET)
+            except OSError:
+                pass
+        if _LIBC is not None:
+            _LIBC.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 5))
         resource.setrlimit(resource.RLIMIT_AS, (memory_mb << 20, memory_mb << 20))
@@ -56,6 +73,29 @@ def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True):
         process.communicate()
         return None, "timed out"
     return out, process.returncode
+
+
+PROBE = """
+import os, socket, json
+out = {"uid": os.getuid(), "no_new_privs": None, "network": "reachable"}
+try:
+    out["no_new_privs"] = open("/proc/self/status").read().split("NoNewPrivs:")[1].split()[0] == "1"
+except Exception:
+    pass
+names = [n for _, n in socket.if_nameindex()] if hasattr(socket, "if_nameindex") else []
+out["interfaces"] = names
+out["network"] = "isolated" if names in ([], ["lo"]) else "shared"
+print(json.dumps(out))
+"""
+
+
+def isolation(drop=True):
+    """Which operating-system layers the sandbox gets on this host."""
+    out, code = run(["-c", PROBE], b"", 20, drop=drop)
+    try:
+        return json.loads((out or b"{}").decode())
+    except json.JSONDecodeError:
+        return {"error": f"probe exited {code}"}
 
 
 def run_job(job, seconds=60, memory_mb=2048, drop=True):

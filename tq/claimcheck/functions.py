@@ -79,8 +79,76 @@ def compatible(old, new):
     return True, None
 
 
+MAX_AFFECTED = 10
+
+
+def import_origins(tree):
+    """name -> top-level module it is imported from (absolute imports at module level)."""
+    out = {}
+    for statement in tree.body:
+        if isinstance(statement, ast.Import):
+            for alias in statement.names:
+                out[alias.asname or alias.name.split(".")[0]] = alias.name.split(".")[0]
+        elif isinstance(statement, ast.ImportFrom) and not statement.level and statement.module:
+            for alias in statement.names:
+                if alias.name != "*":
+                    out[alias.asname or alias.name] = statement.module.split(".")[0]
+    return out
+
+
+def module_state(tree):
+    """(name -> dumps of the module-level statements binding it, root -> dumps of statements that only change state)."""
+    bound, effects = {}, {}
+    for statement in tree.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        dump = astutil.normalized_dump(statement)
+        names = astutil.binds(statement)
+        for name in names:
+            bound.setdefault(name, []).append(dump)
+        if not names:
+            for root in astutil.mutated_roots(statement):
+                effects.setdefault(root, []).append(dump)
+    return bound, effects
+
+
+def changed_module_names(old_tree, new_tree):
+    """Module-level names whose value or state a change alters outside any function.
+
+    `RATE = 0.07` -> `RATE = 0.08` changes RATE.  A statement that only changes
+    state (`getcontext().prec = 5`, `random.seed(1)`) changes its root and, when the
+    root comes from an imported module, every name imported from that module.
+    """
+    old_bound, old_effects = module_state(old_tree)
+    new_bound, new_effects = module_state(new_tree)
+    changed = {n for n in set(old_bound) | set(new_bound) if old_bound.get(n) != new_bound.get(n)}
+    roots = {r for r in set(old_effects) | set(new_effects) if old_effects.get(r) != new_effects.get(r)}
+    origins = {**import_origins(old_tree), **import_origins(new_tree)}
+    for root in roots:
+        changed.add(root)
+        origin = origins.get(root)
+        if origin:
+            changed |= {name for name, module in origins.items() if module == origin}
+    return changed
+
+
+def global_reads(node):
+    """Lines of a definition that read each name: {name: {line, ...}} (loads only)."""
+    out = {}
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+            out.setdefault(child.id, set()).add(child.lineno)
+    return out
+
+
 def changes(old_source, new_source):
-    """Definitions that differ between two versions of a module (ignoring docstrings and formatting)."""
+    """Definitions that differ between two versions of a module (ignoring docstrings and formatting).
+
+    Besides definitions whose own code changed (modified, renamed), a definition
+    whose code is unchanged but that reads a module-level name the change altered
+    (a constant, an import, a setting such as getcontext().prec) is reported as
+    `affected`; its "changed lines" are the lines that read the altered names.
+    """
     try:
         old_tree = ast.parse(old_source or "")
         new_tree = ast.parse(new_source or "")
@@ -90,9 +158,21 @@ def changes(old_source, new_source):
     old_lines = (old_source or "").splitlines()
     new_lines = (new_source or "").splitlines()
     out = []
+    altered = changed_module_names(old_tree, new_tree)
+    affected = 0
     for name in sorted(set(old_defs) & set(new_defs)):
         o, n = old_defs[name], new_defs[name]
         if astutil.normalized_dump(o) == astutil.normalized_dump(n):
+            reads = global_reads(o)
+            via = sorted(set(reads) & altered - {a.arg for a in ast.walk(o.args) if isinstance(a, ast.arg)})
+            if via and affected < MAX_AFFECTED:
+                affected += 1
+                old_read = sorted(set().union(*(reads[v] for v in via)))
+                new_reads = global_reads(n)
+                new_read = sorted(set().union(*(new_reads.get(v, set()) for v in via)))
+                out.append({"qualname": name, "new_qualname": name, "status": "affected", "old": o, "new": n,
+                            "changed_old": old_read, "changed_new": new_read, "via": via})
+                continue
             if ast.get_source_segment(old_source, o) != ast.get_source_segment(new_source, n):
                 out.append({"qualname": name, "status": "cosmetic", "old": o, "new": n})
             continue

@@ -1,9 +1,13 @@
 """Before and after code of a GitHub pull request, fetched lazily with git.
 
 Only the commits and trees of the pull request's own history are fetched (one
-round trip); file contents are fetched when first read.  The base is the commit
-the pull request's first commit was made on: `head~N` along first parents, where
-N is the number of the pull request's commits.
+round trip); file contents are fetched when first read.  The base is what
+GitHub's three-dot diff compares against: the commit the pull request's first
+commit was made on (`head~N` along first parents, N the number of the pull
+request's commits), or, when the branch merged its target branch in along the
+way, the target-branch commit of the latest such merge (its second parent).
+Without that rule, a pull request that merged `main` would be charged with every
+change `main` received in the meantime.
 """
 import os
 import re
@@ -29,6 +33,7 @@ class PullRequest:
         self.timeout = timeout
         self.dir = os.path.join(workdir, f"{owner}__{repo}")
         self.base = self.head = None
+        self.base_rule = None
         self.error = None
 
     def git(self, *args, check=False):
@@ -53,15 +58,22 @@ class PullRequest:
             count = self.commits
             if count is None:
                 count = 1
-            base = self.git("rev-parse", f"{self.head}~{count}")
-            if base.returncode != 0:
+            if self.git("rev-parse", "--verify", "-q", f"{self.head}~{count}").returncode != 0:
                 self.git("fetch", "-q", "--no-tags", "--filter=blob:none", f"--deepen={count + 5}", "origin",
                          f"+pull/{self.number}/head:{ref}")
-                base = self.git("rev-parse", f"{self.head}~{count}", check=True)
-            self.base = base.stdout.decode().strip()
+            self.base, self.base_rule = pr_base(self.git, self.head, count)
         except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
             self.error = str(error)[:300]
         return self
+
+    def numstat(self):
+        """{path: (added, deleted)} between base and head (binary files as (None, None))."""
+        out = self.git("diff", "--numstat", "--no-renames", self.base, self.head, check=True).stdout.decode("utf-8", "replace")
+        stats = {}
+        for line in out.splitlines():
+            added, deleted, path = (line.split("\t", 2) + ["", "", ""])[:3]
+            stats[path] = (int(added) if added.isdigit() else None, int(deleted) if deleted.isdigit() else None)
+        return stats
 
     def changed_files(self):
         out = self.git("diff", "--name-status", "--no-renames", self.base, self.head, check=True).stdout.decode("utf-8", "replace")
@@ -76,3 +88,14 @@ class PullRequest:
 
     def remove(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def pr_base(git, head, count):
+    """(base commit, rule) for a pull request whose head is `head` and that has `count` commits."""
+    listing = git("rev-list", "--first-parent", "--parents", f"--max-count={count}", head, check=True).stdout.decode().split("\n")
+    for line in listing:
+        parts = line.split()
+        if len(parts) > 2:          # a merge commit on the branch: the merged-in side is the target branch
+            return parts[2], "second parent of the latest merge commit on the branch"
+    base = git("rev-parse", f"{head}~{count}", check=True).stdout.decode().strip()
+    return base, "first-parent ancestor before the pull request's commits"

@@ -70,9 +70,10 @@ def main():
     cc = checker()
     old_world = cc.runtime.World(OLD, "old")
     new_world = cc.runtime.World(NEW, "new")
-    old = cc.runtime.call(old_world, TARGET_OLD, build_input(cc.runtime, old_world, TARGET_OLD), 10.0)
-    new = cc.runtime.call(new_world, TARGET_NEW, build_input(cc.runtime, new_world, TARGET_NEW), 10.0)
-    tier, kind = cc.child.compare(old, new)
+    control = cc.runtime.World(OLD, "ctl")   # the old version again, to show it repeats itself
+    targets = {{"old": TARGET_OLD, "new": TARGET_NEW}}
+    make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world is not new_world else TARGET_NEW)
+    old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0)
     print("call:", {call!r})
     print("old version:", json.dumps(old.summary(), default=repr))
     print("new version:", json.dumps(new.summary(), default=repr))

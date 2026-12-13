@@ -25,6 +25,46 @@ def target(world, qualname):
     return {"kind": "function", "module": module, "qualname": qualname, "path": path}
 
 
+def once_lines(node):
+    """Lines of a definition that run when it is defined, not on each call: decorators and the signature."""
+    first = min([d.lineno for d in node.decorator_list] + [node.lineno])
+    return list(range(first, node.body[0].lineno)) if node.body else []
+
+
+DECLARED = {"hint", "default"}
+INFERRED = {"usage", "name"}
+
+
+def provenance(params, self_spec=None):
+    """Where the input types came from: declared (type hints, defaults), inferred (how the
+    code uses the parameter, its name) or guessed (nothing known: any value)."""
+    sources = [p.get("source", "none") for p in params if p.get("kind") not in ("var_pos", "var_kw")]
+    if self_spec:
+        sources += [p.get("source", "none") for p in self_spec.get("params", []) if p.get("kind") not in ("var_pos", "var_kw")]
+    if any(s not in DECLARED | INFERRED for s in sources):
+        return "guessed"
+    if any(s in INFERRED for s in sources):
+        return "inferred"
+    return "declared"
+
+
+def grade(counterexample, provenance_label):
+    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
+    caveats = []
+    if counterexample.get("phase") == "explicit":
+        provenance_label = "call site"
+    if counterexample.get("reached_missing_code"):
+        caveats.append("the run looked at a stand-in for code the checker does not have: " + ", ".join(counterexample["reached_missing_code"][:2]))
+    if counterexample.get("input_notes"):
+        caveats.append("edge-case input (" + ", ".join(counterexample["input_notes"]) + ")")
+    if provenance_label == "guessed":
+        caveats.append("the input's types were guessed (no type hints, defaults or telling use)")
+    new = counterexample.get("new", {})
+    if new.get("kind") == "raise" and new.get("error") == "RecursionError":
+        caveats.append("the new version hit the recursion limit")
+    return ("A" if not caveats else "B"), caveats, provenance_label
+
+
 def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES):
     """The sandbox job for one changed function, or (None, reason) when it cannot be run."""
     old_q = change["qualname"]
@@ -66,6 +106,7 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         "seeds": infer.seeds(o, n, *slice_statements(old_slicer, module_name), *slice_statements(new_slicer, new_world["entry"]["module"])),
         "explicit": explicit,
         "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])},
+        "signature_lines": {"old": once_lines(o), "new": once_lines(n)},
         "budget": dict(DEFAULT_BUDGET, **(budget or {})),
         "real_packages": list(real_packages),
         "hash_seed": 0,
@@ -91,6 +132,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     started = time.monotonic()
     base = {"path": path, "qualname": change["qualname"], "new_qualname": change.get("new_qualname"),
             "change": change["status"], "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])}}
+    if change.get("via"):
+        base["via"] = change["via"]
     try:
         job, reason = build_job(old_tree, new_tree, path, change, budget, sources, real_packages)
     except RecursionError:
@@ -117,6 +160,11 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = "counterexample did not reproduce in a fresh process"
+    if result.get("status") == "counterexample":
+        tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")))
+        result["tier"] = tier
+        result["caveats"] = caveats
+        result["counterexample"]["provenance"] = label
     result["seconds"] = round(time.monotonic() - started, 3)
     return result
 
@@ -128,7 +176,7 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
         return [{"path": path, "status": "skipped", "reason": "file added or removed"}]
     out = []
     for change in functions.changes(old_source, new_source):
-        if change["status"] in ("modified", "renamed"):
+        if change["status"] in ("modified", "renamed", "affected"):
             out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
                                     sandboxed, real_packages=real_packages))
         else:

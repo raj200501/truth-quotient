@@ -57,13 +57,17 @@ def report(results, claim, out=sys.stdout):
     print(f"{len(checked)} changed function(s); {len(differ)} with a counterexample", file=out)
     for r in results:
         name = f"{r.get('path')}::{r.get('qualname')}"
+        if r.get("via"):
+            name += f"  (code unchanged; reads changed module-level name(s): {', '.join(r['via'][:4])})"
         status = r.get("status")
         if status == "counterexample":
             ce = r["counterexample"]
-            print(f"\nDIFFERS   {name}  ({ce['class']})", file=out)
+            print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
             print(f"  call:  {ce['call']}", file=out)
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
+            for caveat in r.get("caveats") or []:
+                print(f"  caveat: {caveat}", file=out)
             if r.get("repro_path"):
                 print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
         elif status == "no_difference":

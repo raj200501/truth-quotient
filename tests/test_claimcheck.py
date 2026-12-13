@@ -277,3 +277,209 @@ def test_weak_differences_on_rejected_inputs_are_not_counterexamples():
         "def mean(xs: list[float]) -> float:\n    if not xs:\n        return 0.0\n    return sum(xs) / len(xs)\n", "mean")
     assert result["status"] == "no_difference"
     assert result["counts"]["weak"] >= 1 and result["weak"][0]["class"] == "old raised, new returns"
+
+
+# -- hardening: control runs, stand-ins, global state, coverage, tiers ---------------------------
+
+def test_results_that_depend_on_object_identity_are_not_differences():
+    # memo-style code stores id(x): every run differs, so the control run of the old
+    # version does not repeat itself and the input is set aside
+    old = """
+        def remember(x, memo):
+            memo[id(x)] = x
+            return len(memo)
+    """
+    new = """
+        def remember(x, memo):
+            key = id(x)
+            memo[key] = x
+            return len(memo)
+    """
+    result = check(old, new, "remember")
+    assert result["status"] != "counterexample", result
+
+
+def test_except_clause_naming_a_missing_package_does_not_turn_errors_into_typeerrors():
+    old = """
+        import requests
+
+        def parse(text: str) -> int:
+            return int(text)
+    """
+    new = """
+        import requests
+
+        def parse(text: str) -> int:
+            try:
+                return int(text)
+            except requests.RequestException:
+                return -1
+    """
+    result = check(old, new, "parse")
+    assert result["status"] == "no_difference", result
+
+
+def test_typeerror_from_a_stand_in_is_unavailable_not_a_difference():
+    old = """
+        import re
+        import fancyregex
+        PATTERN = fancyregex.compile_pattern("a+")
+
+        def count(text: str) -> int:
+            return len(text)
+    """
+    new = """
+        import re
+        import fancyregex
+        PATTERN = fancyregex.compile_pattern("a+")
+
+        def count(text: str) -> int:
+            if text:
+                return len(re.findall(PATTERN, text)) * 0 + len(text)
+            return 0
+    """
+    result = check(old, new, "count")
+    assert result["status"] != "counterexample", result
+
+
+def test_unchanged_function_reading_a_changed_constant_is_checked():
+    old = """
+        RATE = 0.07
+
+        def tax(amount: int) -> float:
+            return amount * RATE
+    """
+    new = """
+        RATE = 0.08
+
+        def tax(amount: int) -> float:
+            return amount * RATE
+    """
+    result = check(old, new, "tax")
+    assert result["change"] == "affected" and result["via"] == ["RATE"], result
+    assert result["status"] == "counterexample", result
+
+
+def test_each_version_has_its_own_decimal_context():
+    old = """
+        from decimal import Decimal, getcontext
+
+        def third(x: int) -> str:
+            return str(Decimal(x) / Decimal(3))
+    """
+    new = """
+        from decimal import Decimal, getcontext
+        getcontext().prec = 5
+
+        def third(x: int) -> str:
+            return str(Decimal(x) / Decimal(3))
+    """
+    result = check(old, new, "third")
+    assert result["status"] == "counterexample", result
+
+
+def test_module_level_rounding_setting_is_part_of_the_slice():
+    old = """
+        from decimal import Decimal, ROUND_HALF_UP
+        from decimal import getcontext
+        getcontext().rounding = ROUND_HALF_UP
+
+        def cents(x: str) -> int:
+            return int(Decimal(x).quantize(Decimal(1)))
+    """
+    new = """
+        from decimal import Decimal, ROUND_HALF_UP
+        from decimal import getcontext
+        getcontext().rounding = ROUND_HALF_UP
+
+        def cents(x: str) -> int:
+            return int(Decimal(x).quantize(Decimal("1")))
+    """
+    result = check(old, new, "cents")
+    assert result["status"] in ("no_difference", "unknown"), result
+    world = slice_function(DictTree({"m.py": textwrap.dedent(old)}), "m.py", "cents")
+    assert "getcontext().rounding = ROUND_HALF_UP" in world["modules"]["m"]["source"]
+
+
+def test_no_difference_needs_a_changed_line_to_run():
+    old = """
+        def label(n: int) -> str:
+            if isinstance(n, complex):
+                return "complex"
+            return str(n)
+    """
+    new = """
+        def label(n: int) -> str:
+            if isinstance(n, complex):
+                return "imaginary"
+            return str(n)
+    """
+    result = check(old, new, "label")
+    assert result["status"] == "unknown" and "changed line" in result["reason"], result
+
+
+def test_difference_only_on_nan_is_found_with_edge_inputs_and_graded_b():
+    old = """
+        def relu(x: float) -> float:
+            return max(x, 0.0)
+    """
+    new = """
+        def relu(x: float) -> float:
+            return x if x > 0.0 else 0.0
+    """
+    result = check(old, new, "relu")
+    assert result["status"] == "counterexample", result
+    assert result["tier"] == "B" and any("edge-case input" in c for c in result["caveats"]), result
+
+
+def test_clear_difference_with_hints_is_tier_a():
+    old = """
+        def first_word(text: str) -> str:
+            return text.split()[0] if text.split() else ""
+    """
+    new = """
+        def first_word(text: str) -> str:
+            return text.split(" ")[0]
+    """
+    result = check(old, new, "first_word")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["provenance"] == "declared"
+
+
+def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_path):
+    from tq.claimcheck.prsource import pr_base
+
+    def git(*args, check=False):
+        done = subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True)
+        if check and done.returncode:
+            raise RuntimeError(done.stderr)
+        return done
+
+    git("init", "-q", "-b", "main", check=True)
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+
+    def commit(name, text, message):
+        (tmp_path / name).write_text(text)
+        git("add", name, check=True)
+        git("commit", "-qm", message, check=True)
+
+    commit("a.py", "a = 1\n", "M0")
+    git("checkout", "-qb", "pr", check=True)
+    commit("b.py", "b = 1\n", "A")
+    git("checkout", "-q", "main", check=True)
+    commit("c.py", "c = 1\n", "M1")
+    git("checkout", "-q", "pr", check=True)
+    git("merge", "-q", "--no-edit", "main", check=True)
+    commit("b.py", "b = 2\n", "B")
+    head = git("rev-parse", "pr", check=True).stdout.decode().strip()
+    base, rule = pr_base(git, head, 3)
+    assert base == git("rev-parse", "main", check=True).stdout.decode().strip()
+    changed = git("diff", "--name-only", base, head, check=True).stdout.decode().split()
+    assert changed == ["b.py"], changed
+
+
+@pytest.mark.skipif(os.getuid() != 0, reason="network namespaces need root")
+def test_sandbox_runs_without_network_and_without_new_privileges():
+    report = sandbox.isolation()
+    assert report["network"] == "isolated" and report["no_new_privs"] is True and report["uid"] == 65534, report

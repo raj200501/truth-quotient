@@ -6,6 +6,7 @@ Nothing is shared between the two versions except the standard library.
 """
 import ast
 import builtins
+import contextvars
 import copy
 import dataclasses
 import datetime
@@ -22,7 +23,7 @@ import types
 import uuid
 
 from . import astutil
-from .stubs import Stub, StubBase, StubTouched, TOUCHED, is_stub
+from .stubs import REACHED, Stub, StubBase, StubTouched, TOUCHED, exception_types, is_stub, stub_name
 
 FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
 SANDBOX_BLOCKS = []
@@ -82,7 +83,24 @@ class World:
         sys.modules[self.prefix] = self._root
         self.builtins = dict(builtins.__dict__)
         self.builtins["__import__"] = self._import
+        self.builtins["__cc_exc__"] = exception_types
         self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
+        # Each version runs in its own context, with its own decimal context: a
+        # module-level `getcontext().prec = 50` in one version must not change
+        # the arithmetic of the other.
+        self.context = contextvars.copy_context()
+        self.context.run(decimal.setcontext, decimal.Context())
+        self._active = False
+
+    def enter(self, function, *args, **kwargs):
+        """Run `function` inside this version's context (re-entrant)."""
+        if self._active:
+            return function(*args, **kwargs)
+        self._active = True
+        try:
+            return self.context.run(function, *args, **kwargs)
+        finally:
+            self._active = False
 
     # -- imports --------------------------------------------------------------
     def real_name(self, name):
@@ -134,6 +152,11 @@ class World:
     def load(self, name):
         if name in self.modules:
             return self.modules[name]
+        return self.enter(self._load, name)
+
+    def _load(self, name):
+        if name in self.modules:
+            return self.modules[name]
         info = self.data["modules"].get(name, {"path": name.replace(".", "/"), "package": name, "is_package": True, "source": "", "unbound": []})
         module = types.ModuleType(f"{self.prefix}.{name}")
         module.__file__ = info["path"]
@@ -159,7 +182,8 @@ class World:
         if not source.strip():
             return
         flags = FUTURE_ANNOTATIONS if info.get("future_annotations") else 0
-        tree = ast.parse(source)
+        tree = ExceptClauses().visit(ast.parse(source))
+        ast.fix_missing_locations(tree)
         namespace = module.__dict__
         for statement in tree.body:
             self._run_statement(name, info, statement, namespace, flags)
@@ -176,7 +200,7 @@ class World:
             with timeout(5.0):
                 run(statement)
             return
-        except (Exception, StubTouched, CallTimeout) as error:
+        except (Exception, StubTouched, CallTimeout, SystemExit) as error:
             first_error = error
         decorated = isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and statement.decorator_list
         if decorated:
@@ -189,7 +213,7 @@ class World:
                 self.stripped.append({"module": name, "line": statement.lineno, "name": statement.name, "decorators": dropped,
                                       "error": describe(first_error)})
                 return
-            except (Exception, StubTouched, CallTimeout):
+            except (Exception, StubTouched, CallTimeout, SystemExit):
                 pass
         self.failures.append({"module": name, "line": statement.lineno, "error": describe(first_error)})
         for bound in astutil.binds(statement):
@@ -228,6 +252,17 @@ class World:
         return value
 
 
+class ExceptClauses(ast.NodeTransformer):
+    """`except X:` becomes `except __cc_exc__(X):` (see stubs.exception_types)."""
+
+    def visit_ExceptHandler(self, node):
+        self.generic_visit(node)
+        if node.type is not None:
+            wrapped = ast.Call(func=ast.Name(id="__cc_exc__", ctx=ast.Load()), args=[node.type], keywords=[])
+            node.type = ast.copy_location(wrapped, node.type)
+        return node
+
+
 def describe(error):
     text = str(error)
     if len(text) > 160:
@@ -257,6 +292,7 @@ class timeout:
 # -- canonical forms of results ---------------------------------------------------
 
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
+_WORLD_FILE = re.compile(r"<[a-z0-9]+>/")
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
           uuid.UUID, pathlib.PurePath, complex, range, slice)
@@ -378,9 +414,9 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 # -- calling ----------------------------------------------------------------------
 
 class Outcome:
-    __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines")
+    __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep")
 
-    def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=()):
+    def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
         self.value = value
         self.error = error
@@ -389,6 +425,8 @@ class Outcome:
         self.touched = list(touched)
         self.blocked = list(blocked)
         self.lines = lines
+        self.reached = list(reached)   # stand-ins looked at during the run (see stubs.REACHED)
+        self.keep = None               # the run's objects, held so that no later run reuses their addresses
 
     def summary(self):
         out = {"kind": self.kind}
@@ -401,6 +439,8 @@ class Outcome:
             out["touched"] = self.touched[:3]
         if self.blocked:
             out["blocked"] = self.blocked[:3]
+        if self.reached:
+            out["reached"] = self.reached[:3]
         return out
 
 
@@ -457,7 +497,12 @@ def shorten(form, limit=400):
 
 def call(world, target, call_input, seconds):
     """Run the function under test in one version on one input."""
+    return world.enter(_call, world, target, call_input, seconds)
+
+
+def _call(world, target, call_input, seconds):
     del TOUCHED[:]
+    del REACHED[:]
     del SANDBOX_BLOCKS[:]
     instance = None
     try:
@@ -488,6 +533,8 @@ def call(world, target, call_input, seconds):
         return Outcome("timeout")
     except Exception as error:
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
+    del REACHED[:]
+    result = None
     try:
         with timeout(seconds):
             result = function(*args, **kwargs)
@@ -498,13 +545,14 @@ def call(world, target, call_input, seconds):
             state = canon({"args": args, "kwargs": kwargs, "self": instance})
         if TOUCHED:
             return Outcome("unavailable", touched=list(TOUCHED))
-        return Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS))
+        outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
     except StubTouched:
         return Outcome("unavailable", touched=list(TOUCHED))
     except CallTimeout:
         return Outcome("timeout")
     except RecursionError:
-        return Outcome("raise", error="RecursionError", message="maximum recursion depth exceeded", touched=list(TOUCHED))
+        return Outcome("raise", error="RecursionError", message="maximum recursion depth exceeded", touched=list(TOUCHED),
+                       reached=list(REACHED))
     except MemoryError:
         return Outcome("timeout", error="MemoryError")
     except BaseException as error:
@@ -512,4 +560,49 @@ def call(world, target, call_input, seconds):
             raise
         if TOUCHED:
             return Outcome("unavailable", touched=list(TOUCHED))
-        return Outcome("raise", error=type_name(error), message=clean(str(error))[:300], blocked=list(SANDBOX_BLOCKS))
+        cause = stand_in_cause(error)
+        if cause:
+            return Outcome("unavailable", touched=[cause])
+        outcome = Outcome("raise", error=type_name(error), message=clean(str(error))[:300], blocked=list(SANDBOX_BLOCKS),
+                          reached=list(REACHED))
+    outcome.keep = (args, kwargs, instance, result)
+    return outcome
+
+
+def _holds_stub(value, depth=0):
+    if is_stub(value):
+        return True
+    if depth < 2 and isinstance(value, (list, tuple, set, frozenset)):
+        return any(_holds_stub(v, depth + 1) for v in list(value)[:50])
+    if depth < 2 and isinstance(value, dict):
+        return any(_holds_stub(v, depth + 1) or _holds_stub(k, depth + 1) for k, v in list(value.items())[:50])
+    return False
+
+
+def stand_in_cause(error):
+    """A note when an exception was caused by a stand-in for missing code, else None.
+
+    C functions reject a stand-in with a TypeError that never touches it
+    (re.compile(stand_in)); attribute probes on one raise AttributeError.  Such an
+    error says nothing about the code under test.
+    """
+    if not isinstance(error, (TypeError, AttributeError)):
+        return None
+    text = str(error)
+    if "UnavailableValue" in text or "Unavailable[" in text or "of unavailable " in text:
+        return f"{type(error).__name__} from a stand-in: {text[:120]}"
+    if not isinstance(error, TypeError):
+        return None
+    tb = error.__traceback__
+    frame = None
+    while tb is not None:
+        if _WORLD_FILE.match(tb.tb_frame.f_code.co_filename):
+            frame = tb.tb_frame
+        tb = tb.tb_next
+    if frame is None:
+        return None
+    names = [v for v in list(frame.f_locals.values())[:100]]
+    names += [frame.f_globals.get(n) for n in frame.f_code.co_names[:200] if n in frame.f_globals]
+    if any(_holds_stub(v) for v in names):
+        return f"TypeError next to a stand-in for missing code: {text[:120]}"
+    return None

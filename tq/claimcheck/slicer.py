@@ -217,6 +217,16 @@ class Module:
         self.statements = self.tree.body
         self.binds = [astutil.binds(s) for s in self.statements]
         self.mutates = [astutil.mutated_roots(s) for s in self.statements]
+        # name -> top-level module it was imported from, for absolute imports at module level
+        self.import_origin = {}
+        for statement in self.statements:
+            if isinstance(statement, ast.Import):
+                for alias in statement.names:
+                    self.import_origin[alias.asname or alias.name.split(".")[0]] = alias.name.split(".")[0]
+            elif isinstance(statement, ast.ImportFrom) and not statement.level and statement.module:
+                for alias in statement.names:
+                    if alias.name != "*":
+                        self.import_origin[alias.asname or alias.name] = statement.module.split(".")[0]
         self._tables = {}
         if self.table is not None:
             for child in self.table.get_children():
@@ -339,8 +349,15 @@ class Slicer:
                 module = self.modules[name]
                 selected = self.selected[name]
                 bound = set().union(*(module.binds[i] for i in selected)) if selected else set()
+                # Standard-library modules the selected code uses: module-level statements that
+                # change their state (getcontext().rounding = ..., random.seed(0),
+                # json.JSONEncoder.item_separator = ...) change what the selected code does.
+                used_stdlib = {module.import_origin[b] for b in bound if b in module.import_origin
+                               and self.resolver.kind(module.import_origin[b]) == "stdlib"}
                 for i, roots in enumerate(module.mutates):
-                    if i not in selected and roots & bound:
+                    if i in selected:
+                        continue
+                    if roots & bound or any(module.import_origin.get(r) in used_stdlib for r in roots):
                         selected.add(i)
                         changed = True
                 for i in sorted(selected):

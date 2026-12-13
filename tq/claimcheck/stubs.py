@@ -8,6 +8,7 @@ left out of the comparison: the checker never guesses what missing code does.
 """
 
 TOUCHED = []
+REACHED = []   # stubs that were looked at without being used (attribute access, hashing, isinstance)
 
 
 class StubTouched(BaseException):
@@ -63,6 +64,11 @@ class StubBase(metaclass=StubMeta):
         raise StubTouched(name, "inherited attribute")
 
 
+def reach(stub, how):
+    if len(REACHED) < 50:
+        REACHED.append(f"{_name(stub)} ({how})")
+
+
 def _raiser(how):
     def method(self, *args, **kwargs):
         touch(self, how)
@@ -70,7 +76,14 @@ def _raiser(how):
     return method
 
 
-class Stub:
+class UnavailableValue:
+    """A stand-in for a name from a package the checker does not have.
+
+    The class name is distinctive on purpose: a TypeError raised by C code that
+    was handed one ("... not UnavailableValue") is recognised as caused by the
+    missing package, not by the code under test.
+    """
+
     __slots__ = ("_stub_name", "_stub_children", "_stub_base")
 
     def __init__(self, name):
@@ -80,10 +93,12 @@ class Stub:
 
     def __getattr__(self, attribute):
         if attribute.startswith("__") and attribute.endswith("__"):
-            raise AttributeError(attribute)
+            reach(self, f"probe {attribute}")
+            raise AttributeError(f"{attribute} of unavailable {_name(self)}")
+        reach(self, f"attribute {attribute}")
         children = object.__getattribute__(self, "_stub_children")
         if attribute not in children:
-            children[attribute] = Stub(f"{_name(self)}.{attribute}")
+            children[attribute] = UnavailableValue(f"{_name(self)}.{attribute}")
         return children[attribute]
 
     def __setattr__(self, attribute, value):
@@ -97,6 +112,7 @@ class Stub:
         return f"<unavailable {_name(self)}>"
 
     def __hash__(self):
+        reach(self, "hash")
         return id(self)
 
     def __eq__(self, other):
@@ -117,18 +133,23 @@ class Stub:
         return (base,)
 
     def __instancecheck__(self, instance):
+        reach(self, "isinstance")
         base = object.__getattribute__(self, "_stub_base")
         return base is not None and isinstance(instance, base)
 
     def __subclasscheck__(self, subclass):
+        reach(self, "issubclass")
         base = object.__getattribute__(self, "_stub_base")
         return base is not None and isinstance(subclass, type) and issubclass(subclass, base)
 
     def __getitem__(self, item):
         # Subscripting a stub is how typing generics are written (Model[int]); the
         # result is another stub, and only using it touches it.
-        return Stub(f"{_name(self)}[...]")
+        reach(self, "subscript")
+        return UnavailableValue(f"{_name(self)}[...]")
 
+
+Stub = UnavailableValue
 
 for _how in (
     "__call__", "__iter__", "__next__", "__len__", "__bool__", "__contains__",
@@ -151,3 +172,31 @@ del _how
 
 def is_stub(value):
     return isinstance(value, Stub) or (isinstance(value, type) and issubclass(value, StubBase))
+
+
+def stub_name(value):
+    if isinstance(value, Stub):
+        return _name(value)
+    return getattr(value, "_stub_base_name", None) or getattr(value, "__name__", "unavailable class")
+
+
+def exception_types(value):
+    """What an `except` clause of the code under test can catch.
+
+    Classes from packages the checker does not have are dropped from the clause:
+    no exception raised during a run can be an instance of a class whose code
+    never ran, so they could not have matched.  (Without this, Python raises
+    TypeError for a clause naming a stand-in, and that TypeError would replace
+    the exception the code really raised.)
+    """
+    items = value if isinstance(value, tuple) else (value,)
+    if not any(is_stub(item) for item in items):
+        return value
+    kept = []
+    for item in items:
+        if is_stub(item):
+            if len(REACHED) < 50:
+                REACHED.append(f"{stub_name(item)} (except clause)")
+        else:
+            kept.append(item)
+    return tuple(kept)
