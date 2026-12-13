@@ -29,6 +29,11 @@ PRIMITIVES = ("sorted", "prefixSorted", "prefixOutranksTail", "dominates")
 LEAN_GUARDS = {"sorted": "guardA", "prefixSorted": "prefixSorted",
                "prefixOutranksTail": "prefixOutranksTail", "dominates": "dominates"}
 Post = tuple[int, int]
+# The condition each shortcut is claimed to be exact for, and the library lemma
+# proving necessity (shortcut correct => condition). Sufficiency is the cert_*
+# theorem generated for the same condition.
+EXACT_CONDITIONS = {"top-k": (("prefixSorted", "prefixOutranksTail"), "guardB_necessary", ["guardB"]),
+                    "sort-prefix": (("dominates",), "dominates_necessary", [])}
 
 
 def sha256(path: Path) -> str:
@@ -104,7 +109,10 @@ def search(shortcut: str, max_n: int = 4):
         correct = reference(posts, k) == candidate(posts, k, shortcut)
         for combo in combos:
             row = findings[combo]
-            if row["status"] == "disproved" or not all(facts[p] for p in combo):
+            holds = all(facts[p] for p in combo)
+            if correct and not holds and "not_necessary_example" not in row:
+                row["not_necessary_example"] = {"posts": posts, "k": k}
+            if row["status"] == "disproved" or not holds:
                 continue
             row["satisfying_small_inputs"] += 1
             if not correct:
@@ -206,7 +214,21 @@ def proof_source(findings, shortcut):
                      "  (sort [⟨10,0⟩,⟨8,1⟩,⟨11,2⟩,⟨5,3⟩]).take 2 ≠\n"
                      "    ([⟨10,0⟩,⟨8,1⟩,⟨11,2⟩,⟨5,3⟩] : List Post).take 2 := by\n"
                      "  simp [prefixSorted, sortedCheck, sort, List.mergeSort, List.merge, before, Before]"]
-    all_names = list(names.values()) + ["A_implies_B", "topK_zero", "example_B_beyond_A", "example_prefix_only_fails"]
+    exact_combo, necessity, unfold = EXACT_CONDITIONS[shortcut]
+    exact_row = findings.get(exact_combo)
+    exact_names = []
+    if exact_row is not None and exact_combo in names and exact_row["status"] != "disproved" \
+            and "not_necessary_example" not in exact_row:
+        target = "xs.take k" if shortcut == "top-k" else "sort (xs.take k)"
+        necessary = (f"by simpa only [{', '.join(unfold)}] using {necessity} xs k h" if unfold
+                     else f"{necessity} xs k h")
+        declarations.append(f"/-- Exact boundary: the condition holds iff the shortcut equals the reference. -/\n"
+                            f"theorem exact_condition (xs : List Post) (k : Nat) :\n"
+                            f"    ({guard_expr(exact_combo)}) = true ↔ (sort xs).take k = {target} :=\n"
+                            f"  ⟨{names[exact_combo]} xs k, fun h => {necessary}⟩")
+        exact_row["exact_theorem"] = "TruthQuotient.exact_condition"
+        exact_names = ["exact_condition"]
+    all_names = list(names.values()) + exact_names + ["A_implies_B", "topK_zero", "example_B_beyond_A", "example_prefix_only_fails"]
     source += "\nnamespace TruthQuotient\n\n" + "\n\n".join(declarations) + "\nend TruthQuotient\n\n"
     source += "\n".join(f"#print axioms TruthQuotient.{name}" for name in all_names) + "\n"
     return source, names, all_names
@@ -363,8 +385,10 @@ def write_readable_report(report, output):
     policy_D = "prefixSorted_and_dominates" if shortcut == "top-k" else "dominates"
     for label,name in [("A","sorted"),("B","prefixSorted_and_prefixOutranksTail"),("D",policy_D)]:
         covered = coverage[name]
+        row = report['conditions'][name]
+        exactness = f"; exactness={row['exactness']}" if "exactness" in row else ""
         readable.append(f"{label} ({name}): {covered['satisfying_cases']}/{covered['total_cases']} satisfy the condition; "
-                        f"condition status={report['conditions'][name]['status']}")
+                        f"condition status={row['status']}{exactness}")
     readable += ["",f"Native timing: {measurement['status']}",
                  "Speedup >1 means faster; includes the guard and fallback on unaccepted cases."]
     for n,values in measurement.get("by_input_length",{}).items():
@@ -401,6 +425,12 @@ def certify(args):
             row["theorem"] = "TruthQuotient." + names[combo]
         if row["status"] == "survived_bounded_search":
             row["status"] = "proven" if audit["status"] == "checked" else "unknown"
+            if "exact_theorem" in row:
+                row["exactness"] = "proven_exact" if row["status"] == "proven" else "unknown"
+            elif "not_necessary_example" in row:
+                row["exactness"] = "not_exact"
+            else:
+                row["exactness"] = "sufficient_only_not_shown_exact"
             if row["status"] == "unknown":
                 row["reason"] = audit.get("reason", "Checker did not accept exact theorem")
         elif row["status"] == "disproved":
