@@ -25,12 +25,16 @@ Printed output still counts when the old version printed and then raised on purp
 usage message before `sys.exit(2)`). The test is
 `test_printed_output_before_the_same_crash_is_not_a_counterexample`. None of the published
 counterexamples (standard-library validation, hunt, trial) goes through this rule. Other changes made
-since those runs do change what the search tries (a fixed set of edge-case inputs; a search that no
-longer depends on constants Hypothesis collects from the checker's own files), so all three were re-run
-at `1d26361` on the same functions, pairs and refactors. Planted changes caught went from 222 to 224 of
-318, the hunt changed 4 of its 340 verdicts and the trial none, and there is still no false positive:
-no counterexample on a behavior-preserving rewrite or on a function compared with itself, and no tier-A
-one on a hunt pair that preserves behavior ([guide](../../../docs/CLAIM_CHECK.md#validation)).
+since those runs do change what the search tries or how a result is confirmed, so all three were re-run
+on the same functions, pairs and refactors after each round of changes; the
+[guide](../../../docs/CLAIM_CHECK.md#validation) gives what moved the last time. At `1d26361`, planted
+changes caught went from 222 to 224 of 318, but the new search was not why. The fixed edge cases and the
+search that no longer depends on constants Hypothesis collects from the checker's own files gained two
+and lost one; the rule for an error raised while a result is read took one away; and the other two had
+been found before, in `_has_surrogates`, but counted only once the repro script stopped crashing on the
+lone surrogate in its input (`6c32756`). There was still no false positive: no counterexample on a
+behavior-preserving rewrite or on a function compared with itself, and no tier-A one on a hunt pair
+that preserves behavior.
 
 ## The documented rule was narrower than the engine's
 

@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 5. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 6. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -44,6 +44,18 @@ is in [`dev_notes.md`](dev_notes.md)):*
   selection rules [`run_aidev.py`](run_aidev.py) applies; the definition of a checkable function adds
   the two conditions the engine checks.*
 
+*Revision 6, after the standard-library and hunt runs on revision 5's engine (no pull request run):*
+- *A new version that runs past the time limit no longer ends the search. The input is kept aside, the
+  later phases still look for another difference, and the hang is reported (tier B) only if none is
+  found. Before, the first such input ended the search, and a plain difference on another input was
+  never looked for.*
+- *Every call under test runs at the checker's recursion limit (4000). While Hypothesis generates
+  inputs it lowers the limit to its own entry depth plus 2000, so a difference in recursion depth found
+  in phases 3, 6 and 7 did not repeat on fresh copies.*
+- *The seed of the generated inputs is now a constant in the checker. Before, Hypothesis derived it
+  from the source text of the checker's own search function, so an edit to that function changed
+  every input tried. The constant is the value it derived, so the inputs tried are unchanged.*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -86,7 +98,7 @@ left. A pull request has 15 minutes from the start of its fetch; a function not 
 recorded as unknown ("PR time budget spent").
 
 Per function, the search runs these phases in order and stops at the first difference that repeats
-on fresh copies of both versions:
+on fresh copies of both versions (a hang is the exception; see below):
 1. the literal inputs found at call sites in the repository;
 2. a boundary sweep, for functions (not methods) whose parameters are all plain values: each in turn
    takes special values (empty and padded strings, signed zeros, the integers the code mentions and
@@ -105,7 +117,11 @@ on fresh copies of both versions:
    3 seconds that shrinks it; last, a difference set aside earlier because its run looked at a
    stand-in for missing code.
 
-Each call has 1 second. The generated inputs depend only on the function (its hints, defaults, call
+A new version that runs past the time limit, on an input the old version handled in a tenth of it,
+does not stop the search: the first such input is kept aside and reported only if phases 1 to 6 find
+no other difference, before the weaker differences of phase 7.
+
+Each call has 1 second and the checker's recursion limit (4000 frames). The generated inputs depend only on the function (its hints, defaults, call
 sites and constants): the search uses a fixed seed, and Hypothesis's own collection of constants from
 other loaded modules is turned off. How far down this sequence the time budget reaches depends on the
 machine.

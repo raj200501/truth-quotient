@@ -115,7 +115,9 @@ flowchart LR
    input carry the edge-case caveat (tier B): NaN and the infinities, floats beyond 2\*\*53 or
    subnormal, integers beyond 64 bits, lone surrogates, private-use, unassigned and control characters,
    and a few more listed in the [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference
-   on a perfect square ±1 or a zero-width space is tier A. The search uses a fixed seed, so a change
+   on a perfect square ±1 or a zero-width space is tier A. A new version that runs past the time
+   limit does not end the search: the input is kept aside, and the hang is reported (tier B) only if no
+   other difference turns up. Every call runs at the same recursion limit. The search uses a fixed seed, so a change
    gets the same sequence of inputs on every run; how far down it the time budget reaches depends on
    the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
