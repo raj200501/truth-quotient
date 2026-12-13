@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 7. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 8. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -74,6 +74,31 @@ is in [`dev_notes.md`](dev_notes.md)):*
   crashing the process; the repro script does the same where the machine allows it.*
 - *Phases 1 and 2 stop after 10 inputs that run past the time limit (as many as fit in the budget's
   10 seconds).*
+
+*Revision 8, after a review of revision 7's engine (no pull request run):*
+- *The time limit cannot be caught. The interruption repeats every 0.05 s until the call ends, every
+  `except` clause of the code under test passes it on, and a call that kept running after its time was
+  up has no result. Revision 7 interrupted once, so code with a catch-all (a retry loop, `except
+  BaseException`, `contextlib.suppress`) could swallow it, keep the job busy, or return a result after its
+  time. Limits nest: a module loaded during a call has its own limit and pauses the call's, where revision 7
+  switched the call's limit off when the load ended. The interruption is never raised where the
+  interpreter would skip the running frame's `finally` clauses and context-manager exits, as CPython 3.13
+  does at the back edge of a `while` loop.*
+- *A hang counts only against an old version that finished on the same history. A repeated call or a
+  stable check whose earlier call did not finish is set aside. The search stops looking for another
+  difference after four different inputs hang (revision 7 counted one input as often as it ran), and an
+  input already known to hang is not run again. A difference kept for later is confirmed after the
+  earlier calls it was found after, and a hang that the old version's cold start hides is confirmed after
+  an earlier call. An unconfirmed hang's reason says what the fresh copies did.*
+- *Every call, in a thread or a consequence probe too, starts at the same stack depth (160 frames) with the
+  same headroom below it (3,992 frames), so code that sets its own recursion limit reaches the same depth
+  from every caller. Revision 7 measured the headroom from wherever the checker made the call, which
+  differed between threads, probes and plain calls.*
+- *Line monitoring (which changed lines ran) is on in every copy of both versions, the control's and the
+  repro script's included: a monitoring callback changes how deep recursion goes, so a copy without it
+  could disagree on a difference in depth. The repro script runs at the same C recursion depth as the
+  search (its code comes in on standard input), a returned generator is closed within the call's limit,
+  and a repro run confirms a counterexample only with the same class and tier.*
 
 ## Question
 

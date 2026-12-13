@@ -14,6 +14,7 @@ import copy
 import dataclasses
 import datetime
 import decimal
+import dis
 import enum
 import fractions
 import functools
@@ -228,6 +229,7 @@ class World:
         self.builtins = dict(builtins.__dict__)
         self.builtins["__import__"] = self._import
         self.builtins["__cc_exc__"] = exception_types
+        self.builtins["__cc_pass__"] = pass_interruption
         self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
         # Each version runs in its own context, with its own decimal context: a
         # module-level `getcontext().prec = 50` in one version must not change
@@ -369,6 +371,7 @@ class World:
         else:
             setattr(self._root, leaf, module)
         self._execute(name, module, info)
+        watch_module(module)
         return module
 
     def filename(self, path):
@@ -548,13 +551,20 @@ importlib.util.find_spec = _find_spec
 
 
 class ExceptClauses(ast.NodeTransformer):
-    """`except X:` becomes `except __cc_exc__(X):` (see stubs.exception_types)."""
+    """`except X:` becomes `except __cc_exc__(X):` (see stubs.exception_types), and every clause starts
+    with `__cc_pass__()`, which lets an interruption by the time limit through (see pass_interruption)."""
 
     def visit_ExceptHandler(self, node):
         self.generic_visit(node)
         if node.type is not None:
             wrapped = ast.Call(func=ast.Name(id="__cc_exc__", ctx=ast.Load()), args=[node.type], keywords=[])
             node.type = ast.copy_location(wrapped, node.type)
+        call = ast.Call(func=ast.Name(id="__cc_pass__", ctx=ast.Load()), args=[], keywords=[])
+        check = ast.Expr(value=call)
+        for part in (check, call, call.func):   # on the `except` line, which runs whenever the clause is tried
+            part.lineno = part.end_lineno = node.lineno
+            part.col_offset, part.end_col_offset = node.col_offset, node.col_offset + 6
+        node.body.insert(0, check)
         return node
 
 
@@ -565,23 +575,190 @@ def describe(error):
     return f"{type(error).__name__}: {text}"
 
 
+REPEAT = 0.05   # seconds between interruptions once a time limit has passed
+_LIMITS = []    # the time limits in force, innermost last: only the innermost one's clock runs
+_PREVIOUS = [signal.SIG_DFL]   # the SIGALRM handler there was before the outermost limit began
+_PENDING = []   # the limit whose interruption was put off to the next instruction (see _alarm)
+_BUSY = [False]
+INTERRUPT_TOOL = 3   # the sys.monitoring tool that raises an interruption put off to the next instruction
+
+
+def _alarm(signum, frame):
+    """The time limit in force has passed: interrupt the code running (see timeout)."""
+    if not _LIMITS or _BUSY[0]:
+        return
+    limit = _LIMITS[-1]
+    if time.monotonic() < limit.deadline - 0.001:
+        return   # left over from a limit that has just ended, or from an enclosing one, now paused
+    _BUSY[0] = True   # an alarm while this one is handled is ignored; the next one comes REPEAT later
+    try:
+        if frame is not None and not _running(limit, frame):
+            _drop_stale(frame)
+            return
+        limit.fired = True
+        if frame is not None and frame.f_code in _QUIET:
+            return   # a limit is starting or ending; timeout.__exit__ raises if this one passed
+        if frame is not None and _PENDING[-1:] != [limit] and _unprotected(frame) and _put_off(frame, limit):
+            return
+    finally:
+        _BUSY[0] = False
+    raise CallTimeout(f"no result within {limit.seconds}s")
+
+
+def _running(limit, frame):
+    """Whether the frame whose block set `limit` is still running.  A limit whose block was left without
+    ending it (an exit that the interpreter skipped) must not interrupt whatever code runs next."""
+    while frame is not None:
+        if frame is limit.frame:
+            return True
+        frame = frame.f_back
+    return False
+
+
+def _drop_stale(frame):
+    """Drop the limits whose blocks were left without ending them (see _running), and let the innermost
+    one still in force run on, or put back the handler there was before the outermost one."""
+    running = set()
+    while frame is not None:
+        running.add(id(frame))
+        frame = frame.f_back
+    _LIMITS[:] = [limit for limit in _LIMITS if id(limit.frame) in running]
+    del _PENDING[:]
+    if _LIMITS:
+        limit = _LIMITS[-1]
+        if limit.deadline == math.inf:   # it was paused by one of the limits just dropped
+            limit.deadline = time.monotonic() + limit.left
+        signal.setitimer(signal.ITIMER_REAL, max(limit.deadline - time.monotonic(), 1e-6), REPEAT)
+    else:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, _PREVIOUS[0])
+
+
+_BACK_EDGES = {}   # code object -> offsets of its loops' back edges that its exception table leaves out
+
+
+def _unprotected(frame):
+    """Whether an exception raised now would leave `frame` without running its own handlers.  CPython 3.13
+    checks for signals at the back edge of a `while <condition>:` loop, before jumping, and that jump
+    is an instruction the code's exception table leaves out: an interruption raised there skips the
+    frame's `finally` clauses and context-manager exits (a lock never released, a limit never ended)."""
+    code = frame.f_code
+    edges = _BACK_EDGES.get(code)
+    if edges is None:
+        try:
+            entries = dis.Bytecode(code).exception_entries
+
+            def covered(offset):
+                return any(entry.start <= offset < entry.end for entry in entries)
+
+            edges = frozenset(instruction.offset for instruction in dis.get_instructions(code)
+                              if instruction.opname.startswith("JUMP_BACKWARD") and not covered(instruction.offset)
+                              and covered(instruction.argval))
+        except Exception:
+            edges = frozenset()
+        _BACK_EDGES[code] = edges
+    return frame.f_lasti in edges
+
+
+def _put_off(frame, limit):
+    """Raise the interruption at the frame's next instruction (the loop's first, which its handlers
+    cover) instead of at the back edge; False if this Python cannot."""
+    monitoring = getattr(sys, "monitoring", None)
+    if monitoring is None:
+        return False
+    try:
+        if monitoring.get_tool(INTERRUPT_TOOL) != "claimcheck interrupt":
+            if monitoring.get_tool(INTERRUPT_TOOL) is not None:
+                monitoring.free_tool_id(INTERRUPT_TOOL)
+            monitoring.use_tool_id(INTERRUPT_TOOL, "claimcheck interrupt")
+        monitoring.register_callback(INTERRUPT_TOOL, monitoring.events.INSTRUCTION, _next_instruction)
+        _PENDING[:] = [limit]
+        monitoring.set_local_events(INTERRUPT_TOOL, frame.f_code, monitoring.events.INSTRUCTION)
+    except Exception:
+        del _PENDING[:]
+        return False
+    return True
+
+
+def _next_instruction(code, offset):
+    """The instruction after an interruption that was put off (see _put_off): raise it here, if the limit
+    is still the one in force.  Events belong to the code, not to a thread: another thread running the
+    same code goes on undisturbed, and the main thread raises at its next instruction."""
+    if threading.get_ident() != threading.main_thread().ident:
+        return None
+    sys.monitoring.set_local_events(INTERRUPT_TOOL, code, 0)
+    if _PENDING:
+        limit = _PENDING.pop()
+        if _LIMITS and _LIMITS[-1] is limit:
+            raise CallTimeout(f"no result within {limit.seconds}s")
+
+
 class timeout:
-    """Raise CallTimeout in the main thread after `seconds` of wall time."""
+    """Raise CallTimeout in the main thread once `seconds` of wall time have passed in the block, and again
+    every REPEAT seconds until it ends: code that catches the interruption (a retry loop with a catch-all)
+    is interrupted again.  If the block ends some other way after its time passed (something caught every
+    interruption and returned, or raised something else instead), it raises CallTimeout at its end: what
+    the code did after its time was up is not a result.  An inner limit pauses the enclosing one, whose
+    time left runs on when the inner block ends: loading a module during a call (each statement has its
+    own limit) does not count against the call, and the call's limit still holds afterwards.  An
+    interruption is never raised where the interpreter would skip the running frame's own handlers (see
+    _unprotected), and a limit whose block was left without ending it never interrupts anything again
+    (see _running)."""
 
     def __init__(self, seconds):
         self.seconds = seconds
+        self.fired = False
+        self.deadline = math.inf
+        self.left = 0.0
+        self.frame = None
 
     def __enter__(self):
-        self.previous = signal.signal(signal.SIGALRM, self._fire)
-        signal.setitimer(signal.ITIMER_REAL, self.seconds)
+        left = signal.setitimer(signal.ITIMER_REAL, 0)[0]
+        if _LIMITS:   # pause the enclosing limit
+            _LIMITS[-1].left, _LIMITS[-1].deadline = left, math.inf
+        else:
+            _PREVIOUS[0] = signal.signal(signal.SIGALRM, _alarm)
+        self.frame = sys._getframe(1)
+        self.fired = False
+        self.deadline = time.monotonic() + self.seconds
+        _LIMITS.append(self)
+        signal.setitimer(signal.ITIMER_REAL, self.seconds, REPEAT)
+        return self
 
-    def _fire(self, signum, frame):
-        raise CallTimeout(f"no result within {self.seconds}s")
-
-    def __exit__(self, *exc):
+    def __exit__(self, kind, error, traceback):
         signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, self.previous)
+        for index in range(len(_LIMITS) - 1, -1, -1):   # this limit, and any left above it by blocks never ended
+            if _LIMITS[index] is self:
+                del _LIMITS[index:]
+                break
+        del _PENDING[:]
+        self.frame = None
+        if _LIMITS:   # the enclosing limit runs on with the time it had left
+            outer = _LIMITS[-1]
+            outer.deadline = time.monotonic() + outer.left
+            signal.setitimer(signal.ITIMER_REAL, max(outer.left, 1e-6), REPEAT)
+        else:
+            signal.signal(signal.SIGALRM, _PREVIOUS[0])
+        if self.fired and not isinstance(error, CallTimeout):
+            raise CallTimeout(f"no result within {self.seconds}s (the interruption was caught)")
         return False
+
+
+_QUIET = (timeout.__enter__.__code__, timeout.__exit__.__code__)
+
+
+def pass_interruption():
+    """The first statement of every `except` clause of the code under test (see ExceptClauses): an
+    interruption by the time limit goes on through, whatever the clause catches, so that code with a
+    catch-all neither swallows it nor keeps working after its time is up."""
+    error = sys.exc_info()[1]
+    if isinstance(error, CallTimeout):
+        raise error
+    if isinstance(error, _GROUPS) and error.subgroup(CallTimeout) is not None:   # an `except*` clause
+        raise error
+
+
+_GROUPS = getattr(builtins, "BaseExceptionGroup", ())   # Python 3.11 and later
 
 
 # -- canonical forms of results ---------------------------------------------------
@@ -958,6 +1135,7 @@ class Canon:
         self.seeds = list(seeds)
         self.top_cm = False
         self.read_errors = []     # exceptions iterators raised while this form read them, in order
+        self.opened = []          # generators this form read (see close_generators)
 
     def __call__(self, value, path):
         return self.form(value, 0, path)
@@ -1106,6 +1284,8 @@ class Canon:
         if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__")):
             if not self.consume:
                 return ("iterator", ("unread",))
+            if isinstance(value, types.GeneratorType):
+                self.opened.append(value)
             items = []
             try:
                 for item in value:
@@ -1145,10 +1325,13 @@ def module_snapshot(module):
 READ_ERROR = [None]
 
 
-def canon_call(result, args, kwargs, instance, again=None, ctor=None, module=None, before=None):
+def canon_call(result, args, kwargs, instance, again=None, ctor=None, module=None, before=None, opened=None):
     """(value, state) forms of one call: its result, then what the call left behind: the
-    arguments, the instance (and the arguments it was built from) and the module's data."""
+    arguments, the instance (and the arguments it was built from) and the module's data.
+    opened, a list, gets the generators the result's form read."""
     canon_ = Canon(seeds=seeds_of(list(args) + list(kwargs.values())))
+    if opened is not None:
+        canon_.opened = opened
     value = canon_(result, ("result",))
     # The error a returned iterator raised while it was read is the last one the reading met (an inner
     # iterator's error comes before it), kept so that _call can tell whether a raise statement raised it.
@@ -1678,15 +1861,12 @@ def shorten(form, limit=400):
 # Python frames a call under test may use below the call.  The recursion limit is a limit on the depth of
 # the whole stack, and the checker calls code from different depths: from a sweep, from inside a Hypothesis
 # test (about 20 frames deeper, where Hypothesis also lowers the limit), from a confirmation run, from the
-# repro script.  So each call sets the limit to its own depth plus this many frames, and a recursion depth
-# a version reaches in one place it reaches in all: the depth a call from the sweeps reached under the
-# checker's limit of 4000.
+# repro script.  So every call starts at the same depth, CALL_DEPTH (see at_call_depth), with the limit
+# this many frames below it: a recursion depth a version reaches in one place it reaches in all (the depth
+# a call from the sweeps reached under the checker's limit of 4000).  Threads the code under test starts
+# begin at depth 0 under the same limit, also the same everywhere.
 CALL_HEADROOM = 3992
-# Frames a monitoring callback may push at the deepest point of a call: the search's line coverage calls a
-# Python function on a line's first run, which can be the base case at the bottom of a recursion.  While it
-# is on, calls get this many frames more, so that a recursion the search sees fail fails without it too
-# (in the confirmation runs and the repro script).
-MONITOR_FRAMES = [0]
+CALL_DEPTH = 160   # deeper than the checker's own stack at any call (a Hypothesis test is about 60 frames)
 
 
 def stack_depth():
@@ -1698,20 +1878,122 @@ def stack_depth():
     return depth
 
 
+def at_call_depth(function, *args):
+    """function(*args), started CALL_DEPTH frames deep, with the recursion limit CALL_HEADROOM frames
+    below that, wherever it is called from (see CALL_HEADROOM).  Calls under test and the probes that
+    change their results run this way.  Each starts with the line events of the code under test enabled
+    again (see enable_monitoring), as every run does."""
+    depth = stack_depth()
+    if depth < CALL_DEPTH:
+        return _pad(CALL_DEPTH - depth, function, args)
+    return _at_depth(function, args)
+
+
+def _pad(frames, function, args):
+    if frames > 1:
+        return _pad(frames - 1, function, args)
+    return _at_depth(function, args)
+
+
+def _at_depth(function, args):
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(stack_depth() + CALL_HEADROOM)
+    if MONITOR[0]:
+        sys.monitoring.restart_events()
+    try:
+        return function(*args)
+    finally:
+        sys.setrecursionlimit(limit)
+
+
+# Line events on the code under test: the search's line coverage (which changed lines an input ran).  The
+# callback is a Python function, so it takes a frame where it runs, which can be the deepest point of a
+# call (the base case of a recursion, run for the first time there): every run therefore monitors the same
+# way, whether its line coverage is wanted or not (the long-lived copies, the control, the fresh copies of
+# the confirmation runs and the probes, the repro script), so that a recursion that fails in one fails in
+# all.  Every copy's code is watched once its module has loaded (see watch_module), and every call starts
+# with the events of all of it enabled again (see at_call_depth).
+MONITOR_TOOL = 4
+MONITOR = [False]
+LINES = set()   # (file name, line) of the code under test that ran with monitoring on, since last cleared
+
+
+def _line(code, line):
+    LINES.add((code.co_filename, line))
+    return sys.monitoring.DISABLE
+
+
+def enable_monitoring():
+    """Turn on line events for the code under test, for every copy made from now on; False if this Python
+    has no sys.monitoring (before 3.12)."""
+    monitoring = getattr(sys, "monitoring", None)
+    if monitoring is None:
+        return False
+    try:
+        monitoring.use_tool_id(MONITOR_TOOL, "claimcheck")
+    except ValueError:
+        monitoring.free_tool_id(MONITOR_TOOL)
+        monitoring.use_tool_id(MONITOR_TOOL, "claimcheck")
+    monitoring.register_callback(MONITOR_TOOL, monitoring.events.LINE, _line)
+    MONITOR[0] = True
+    return True
+
+
+def watch_module(module):
+    """Line events on the code of a module of the code under test that has just loaded (see MONITOR).  It
+    can run during a call (a module imported inside a function), so it runs no code of the module's own
+    (a proxy's __class__, a __getattr__) and leaves no trace in what the call touched or reached."""
+    if not MONITOR[0]:
+        return
+    marks = len(TOUCHED), len(REACHED)
+    seen = set()
+    try:
+        for value in list(vars(module).values()):
+            for code in codes(value, seen):
+                if _WORLD_FILE.match(code.co_filename):
+                    sys.monitoring.set_local_events(MONITOR_TOOL, code, sys.monitoring.events.LINE)
+    except Exception:
+        pass
+    del TOUCHED[marks[0]:], REACHED[marks[1]:]
+
+
+def codes(value, seen, depth=0):
+    """The code objects of a function, a class's members or a property, nested functions included.  Types
+    are looked at with issubclass on type(value), not isinstance, which can run an object's own code."""
+    if depth > 3 or id(value) in seen:
+        return
+    seen.add(id(value))
+    kind = type(value)
+    if issubclass(kind, Stub) or (issubclass(kind, type) and issubclass(value, StubBase)):
+        return
+    if issubclass(kind, (staticmethod, classmethod)):
+        value = value.__func__
+        kind = type(value)
+    if issubclass(kind, property):
+        for part in (value.fget, value.fset, value.fdel):
+            if part is not None:
+                yield from codes(part, seen, depth + 1)
+        return
+    if not issubclass(kind, type):
+        wrapped = inspect.getattr_static(value, "__wrapped__", None)
+        if wrapped is not None:
+            yield from codes(wrapped, seen, depth + 1)
+    if issubclass(kind, types.FunctionType):
+        stack = [value.__code__]
+        while stack:
+            code = stack.pop()
+            yield code
+            stack.extend(c for c in code.co_consts if isinstance(c, types.CodeType))
+    elif issubclass(kind, type):
+        for member in list(vars(value).values()):
+            yield from codes(member, seen, depth + 1)
+
+
 def call(world, target, call_input, seconds, reuse=None):
     """Run the function under test in one version on one input.  reuse=(instance, constructor
     arguments) calls a method on an instance from an earlier call instead of a new one.  The call
-    has CALL_HEADROOM frames of recursion below it, wherever it is made from."""
-    return world.enter(_call, world, target, call_input, seconds, reuse)
-
-
-def _call(world, target, call_input, seconds, reuse=None):
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(stack_depth() + CALL_HEADROOM + MONITOR_FRAMES[0])
-    try:
-        return _run_call(world, target, call_input, seconds, reuse)
-    finally:
-        sys.setrecursionlimit(limit)
+    starts at the same depth wherever it is made from (see at_call_depth)."""
+    return world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
 
 
 class _Invalid(Exception):
@@ -1788,17 +2070,21 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         return f2(*a2, **k2), a2, k2, i2
 
     began = time.monotonic()
+    opened = []
     try:
-        with timeout(seconds), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        # The time limit innermost: it has ended (and raised, if it passed) before the output is restored.
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), timeout(seconds):
             began = time.monotonic()
             result = function(*args, **kwargs)
             if inspect.iscoroutine(result):
                 result.close()
                 return Outcome("invalid", error="coroutine (async functions are not run)")
             READ_ERROR[0] = None
-            value, state = canon_call(result, args, kwargs, instance, again=again, ctor=ctor, module=module, before=before)
+            value, state = canon_call(result, args, kwargs, instance, again=again, ctor=ctor, module=module, before=before,
+                                      opened=opened)
             read_error, READ_ERROR[0] = READ_ERROR[0], None
             elapsed = time.monotonic() - began   # reading a returned iterator included: that is where a generator works
+            close_generators(opened)
         if TOUCHED:
             return Outcome("unavailable", touched=list(TOUCHED))
         outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
@@ -1835,6 +2121,21 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
     outcome.keep = (args, kwargs, instance, result, ctor)
     return outcome
+
+
+def close_generators(generators):
+    """Close the generators a result's form read, within the call's time limit: one left suspended (its
+    reading stopped at 1000 items) runs its `finally` blocks when it is released, after the call, where
+    no limit would stop it.  What closing raises, touches, reaches or is refused is not part of the call."""
+    marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
+    for generator in generators:
+        try:
+            generator.close()
+        except (CallTimeout, KeyboardInterrupt):
+            raise
+        except BaseException:
+            pass
+    del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
 
 
 def _raised(world, error, began):

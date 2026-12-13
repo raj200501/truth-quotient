@@ -2,6 +2,7 @@
 import ast
 import json
 import os
+import signal
 import subprocess
 import sys
 import textwrap
@@ -1238,7 +1239,7 @@ def test_the_edge_sweep_skips_a_parameter_that_times_out_and_has_a_time_limit():
 
     search.run_one = run_one
     search.budget = {"seconds": 10}
-    search.hang_inputs = 0
+    search.hang_keys = set()
     assert search.edge_sweep() is None
     plain = child.PLAIN["int"]
     assert [args for args in tried if args[1] == plain and args[0] != plain] == [[2 ** 63, plain]], tried
@@ -2637,7 +2638,7 @@ def test_a_fixed_phase_stops_after_inputs_that_run_past_the_time_limit():
     search = child.Search.__new__(child.Search)
     search.job = {"params": [{"name": "n", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False}],
                   "explicit": [{"args": [str(n)]} for n in range(1, 5)]}
-    search.counts, search.fallback, search.timeout, search.hang_inputs, tried = {"examples": 0}, None, 1.0, 0, []
+    search.counts, search.fallback, search.timeout, search.hang_keys, tried = {"examples": 0}, None, 1.0, set(), []
 
     def run_one(call_input):   # every input runs into the time limit in both versions
         tried.append(call_input["args"])
@@ -2650,7 +2651,7 @@ def test_a_fixed_phase_stops_after_inputs_that_run_past_the_time_limit():
     tried.clear()
     assert search.explicit() is None and len(tried) == 3, tried
     tried.clear()
-    search.hang_inputs = child.Search.HANG_STOP   # the new version has hung enough: no phase runs another input
+    search.hang_keys = set(range(child.Search.HANG_STOP))   # the new version has hung on enough inputs: no phase runs another
     assert search.sweep() is None and search.explicit() is None and search.edge_sweep() is None and not tried
     assert search.hypothesis() == (None, None)
 
@@ -2874,3 +2875,474 @@ def test_added_and_deleted_python_files_are_listed_not_skipped_in_silence(tmp_pa
     run("add", "-A")
     run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "two")
     assert sorted(cli.changed_python_files(repo, "HEAD~1", "HEAD")) == ["api.py", "pkg/strings.py", "utils.py"]
+
+
+# -- round 8: the time limit cannot be caught, and every call has the same stack -------------------------
+
+def same_change(source, name):
+    """A change record for a top-level function of a module whose two versions are the same source."""
+    node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name)
+    return {"qualname": name, "new_qualname": name, "status": "modified", "old": node, "new": node,
+            "changed_old": [node.lineno], "changed_new": [node.lineno]}
+
+
+def world_for(source, name, tag, version="new"):
+    """A copy of one version of a one-file module (the same source for both), and its target."""
+    from tq.claimcheck import runtime
+    source = textwrap.dedent(source)
+    job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": source}), "m.py", same_change(source, name),
+                              {"seconds": 2})
+    return runtime.World(job[version], tag), job["target_" + version]
+
+
+def run_in(source, name, args, seconds=0.3, tag="r8"):
+    from tq.claimcheck import runtime
+    world, target = world_for(source, name, tag)
+    return runtime.call(world, target, {"args": list(args), "kwargs": {}, "self": None}, seconds)
+
+
+def test_an_inner_time_limit_pauses_the_enclosing_one_and_hands_it_back():
+    # A module loaded during a call has a limit per statement.  Its end used to switch the call's own
+    # limit off (one timer per process), so the rest of the call ran without one.
+    import time
+    from tq.claimcheck import runtime
+    handler = signal.getsignal(signal.SIGALRM)
+    began = time.monotonic()
+    with pytest.raises(runtime.CallTimeout):
+        with runtime.timeout(0.3):
+            with runtime.timeout(5.0):
+                time.sleep(0.4)        # the inner block may take longer than the outer one has: the outer waits
+            while time.monotonic() - began < 5:
+                pass
+    elapsed = time.monotonic() - began
+    assert 0.6 < elapsed < 2.0, elapsed
+    assert no_limit_left(runtime, handler)
+
+
+def no_limit_left(runtime, handler):
+    """No time limit is left in force, no timer is armed, and the handler from before is back."""
+    return not runtime._LIMITS and signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0) \
+        and signal.getsignal(signal.SIGALRM) is handler
+
+
+def test_an_interruption_is_never_raised_where_the_frame_would_skip_its_own_handlers():
+    # CPython 3.13 checks for signals at the back edge of a `while <condition>:` loop, before jumping, and
+    # the code's exception table leaves that jump out: an interruption raised there skipped the frame's
+    # finally clauses and context-manager exits.  A loop with no call in it has no other place where a
+    # signal is handled, so there every interruption landed on the back edge.  The limit's own exit was
+    # skipped too when the loop was in the block itself: the limit stayed in force and interrupted
+    # whatever ran next.
+    import time
+    from tq.claimcheck import runtime
+    handler = signal.getsignal(signal.SIGALRM)
+    cleaned = []
+
+    def loop_in_a_function_called_in_the_block():
+        i = 0
+        try:
+            while i < 10 ** 12:
+                i += 1
+        finally:
+            cleaned.append(i)
+
+    def loop_in_the_block_itself():
+        i = 0
+        with runtime.timeout(0.2):
+            while i < 10 ** 12:
+                i += 1
+
+    for _ in range(3):
+        began = time.monotonic()
+        with pytest.raises(runtime.CallTimeout):
+            with runtime.timeout(0.2):
+                loop_in_a_function_called_in_the_block()
+        assert cleaned and time.monotonic() - began < 2.0 and no_limit_left(runtime, handler)
+        cleaned.clear()
+        with pytest.raises(runtime.CallTimeout):
+            loop_in_the_block_itself()
+        assert no_limit_left(runtime, handler)
+
+
+def test_a_limit_whose_block_was_left_without_ending_it_interrupts_nothing_else():
+    import time
+    from tq.claimcheck import runtime
+
+    handler = signal.getsignal(signal.SIGALRM)
+
+    def leave():   # as if the interpreter had skipped the block's exit
+        runtime.timeout(0.05).__enter__()
+
+    leave()
+    time.sleep(0.3)   # its alarm is handled here, in code that has nothing to do with it
+    assert no_limit_left(runtime, handler)
+
+
+def test_a_block_whose_time_passed_raises_even_if_the_interruption_was_caught():
+    import time
+    from tq.claimcheck import runtime
+    began = time.monotonic()
+    with pytest.raises(runtime.CallTimeout):
+        with runtime.timeout(0.2):
+            try:
+                while time.monotonic() - began < 5:
+                    pass
+            except BaseException:
+                pass                   # code that catches everything, and then returns as if it had finished
+    assert time.monotonic() - began < 2.0
+
+
+@pytest.mark.parametrize("body", [
+    # a catch-all around an inner function that never ends (the reviewer's checksum)
+    """
+    def f(data: str) -> int:
+        def add_all():
+            total, i = 0, 0
+            while i < len(data):
+                total += ord(data[i])
+            return total
+        try:
+            return add_all()
+        except:
+            return -1
+    """,
+    # a retry loop with a catch-all and no limit on attempts
+    """
+    def f(data: str) -> int:
+        while True:
+            try:
+                return int(data)
+            except BaseException:
+                pass
+    """,
+    # a catch-all from the standard library, which the checker does not rewrite
+    """
+    import contextlib
+    def f(data: str) -> int:
+        with contextlib.suppress(BaseException):
+            while data:
+                pass
+        return -1
+    """,
+    # an except* clause
+    """
+    def f(data: str) -> int:
+        value = 0
+        try:
+            while data:
+                pass
+        except* BaseException:
+            value = -1
+        return value
+    """,
+])
+def test_code_under_test_cannot_swallow_the_time_limit(body):
+    import time
+    began = time.monotonic()
+    outcome = run_in(body, "f", ["x"])
+    assert outcome.kind == "timeout", outcome.summary()
+    assert time.monotonic() - began < 3.0
+
+
+def test_a_returned_generator_is_closed_within_the_time_limit():
+    # The reviewer's generator whose cleanup never ends: it used to be closed when the result was released,
+    # after the call and outside any limit, and the check never finished.
+    import gc
+    import time
+    source = """
+    def numbers(n: int):
+        def gen():
+            try:
+                for i in range(2000):
+                    yield i
+            finally:
+                while True:
+                    pass
+        return gen()
+    """
+    began = time.monotonic()
+    outcome = run_in(source, "numbers", [1])
+    outcome.keep = None
+    del outcome
+    gc.collect()
+    assert time.monotonic() - began < 3.0
+
+
+def test_a_repeated_call_whose_first_call_did_not_finish_is_no_evidence():
+    # The reviewer's cache: in a fresh copy the new version's first call hangs with a guard flag set, so the
+    # second call sees the flag.  That second call used to be compared, a tier-A "difference" no caller sees.
+    from tq.claimcheck import child, runtime
+    old = """
+    _cache = {}
+    _busy = [False]
+
+    def lookup(n: int) -> int:
+        if _busy[0]:
+            return -1
+        _busy[0] = True
+        if not _cache:
+            _cache[0] = 0
+        _cache[n] = n * 2
+        _busy[0] = False
+        return _cache[n]
+    """
+    new = old.replace("            _cache[0] = 0\n", "            while n % 2 == 0:\n                pass\n            _cache[0] = 0\n")
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c["qualname"] == "lookup")
+    job, _ = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change, {"seconds": 2})
+    worlds = runtime.World(job["old"], "a1o"), runtime.World(job["new"], "a1n"), runtime.World(job["old"], "a1c")
+    targets = {"old": job["target_old"], "new": job["target_new"]}
+    _, _, tier, kind = child.judge(*worlds, targets, {"args": [2], "kwargs": {}, "self": None}, 0.3, repeat=True)
+    assert (tier, kind) == ("excluded", "an earlier call did not finish"), (tier, kind)
+
+
+def test_threads_and_probes_have_the_same_recursion_headroom_from_every_depth():
+    # Every call starts CALL_DEPTH frames deep, with a fixed limit: a thread the code starts, and a probe that
+    # changes a result (a list subclass whose append recurses), reach the same depth wherever the call is made
+    # from, a Hypothesis test (which lowers the limit) included.
+    from hypothesis.internal.conjecture.junkdrawer import ensure_free_stackframes
+    from tq.claimcheck import child
+    source = """
+    import threading
+
+    def down(k):
+        try:
+            return down(k + 1)
+        except RecursionError:
+            return k
+
+    class Deep(list):
+        def append(self, item):
+            self.reached = down(0)
+
+    def in_thread(n: int) -> int:
+        out = []
+        worker = threading.Thread(target=lambda: out.append(down(0)))
+        worker.start()
+        worker.join()
+        return out[0]
+
+    def bag(n: int):
+        return Deep()
+    """
+    world, target = world_for(source, "in_thread", "r8t")
+    bag_world, bag = world_for(source, "bag", "r8b")   # each target gets its own slice of the module
+
+    def from_depth(depth, what):
+        if depth:
+            return from_depth(depth - 1, what)
+        return what()
+
+    thread = lambda: runtime_call(world, target)
+    first = from_depth(0, thread)
+    with ensure_free_stackframes():
+        lowered = from_depth(25, thread)
+    assert first == lowered == from_depth(60, thread) and first > 3900, (first, lowered)
+
+    def probe():
+        value = runtime_call(bag_world, bag, keep=True)
+        assert child.apply_operation(bag_world, value, "append", 5.0) is None
+        return value.reached
+    first = from_depth(0, probe)
+    with ensure_free_stackframes():
+        lowered = from_depth(25, probe)
+    assert first == lowered == from_depth(60, probe) and first > 3900, (first, lowered)
+
+
+def runtime_call(world, target, keep=False):
+    from tq.claimcheck import runtime
+    outcome = runtime.call(world, target, {"args": [0], "kwargs": {}, "self": None}, 5.0)
+    assert outcome.kind == "return", outcome.summary()
+    return outcome.keep[3] if keep else outcome.value[1]
+
+
+def test_code_that_sets_its_own_recursion_limit_reaches_the_same_depth_from_every_caller():
+    from tq.claimcheck import runtime
+    source = """
+    import sys
+
+    def down(k):
+        try:
+            return down(k + 1)
+        except RecursionError:
+            return k
+
+    def capped(n: int) -> int:
+        sys.setrecursionlimit(1000)
+        return down(0)
+    """
+    world, target = world_for(source, "capped", "r8s")
+
+    def from_depth(depth):
+        if depth:
+            return from_depth(depth - 1)
+        return runtime_call(world, target)
+    limit = sys.getrecursionlimit()
+    assert from_depth(0) == from_depth(60) > 500
+    assert sys.getrecursionlimit() == limit
+
+
+def test_every_copy_is_monitored_the_same_way():
+    # Line coverage calls a Python function the first time a line runs, which can be at the deepest point of a
+    # recursion (an `except RecursionError` clause): it takes a frame there.  Every copy (long-lived, control,
+    # fresh) and the repro script are monitored the same way, each call afresh, so they reach the same depth.
+    script = textwrap.dedent("""
+        import json, sys, textwrap
+        from tq.claimcheck import engine, functions, runtime
+        from tq.claimcheck.slicer import DictTree
+        source = textwrap.dedent('''
+        def down(k):
+            try:
+                return down(k + 1)
+            except RecursionError:
+                return k
+
+        def reach(n: int) -> int:
+            return down(n)
+        ''')
+        changed = source.replace("return down(n)", "return down(n + 0)")
+        change = next(c for c in functions.changes(source, changed) if c["qualname"] == "reach")
+        job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": changed}), "m.py", change, {"seconds": 2})
+        call = lambda world: runtime.call(world, job["target_old"], {"args": [0], "kwargs": {}, "self": None}, 5.0).value[1]
+        before = call(runtime.World(job["old"], "plain"))
+        assert runtime.enable_monitoring()
+        long_lived = runtime.World(job["old"], "old")
+        call(long_lived)
+        seen = [call(long_lived), call(runtime.World(job["old"], "ctl")), call(runtime.World(job["old"], "ox1"))]
+        code = long_lived.modules["m"].down.__code__
+        watched = sys.monitoring.get_local_events(runtime.MONITOR_TOOL, code) == sys.monitoring.events.LINE
+        print(json.dumps([before, seen, watched]))
+    """)
+    if sys.version_info < (3, 12):
+        pytest.skip("sys.monitoring is Python 3.12 and later")
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    before, seen, watched = json.loads(out.stdout.strip().splitlines()[-1])
+    assert watched and len(set(seen)) == 1 and seen[0] > 3900, (before, seen, out.stderr[-2000:])
+
+
+def test_two_inputs_that_hang_do_not_stop_the_search_for_a_plain_difference():
+    # The reviewer's bump: the new version hangs on 0 and 1 only.  Each repeat of a hanging input (the search
+    # meets 0 and 1 again and again) used to count toward the limit of four hangs, and the plain difference
+    # (n + 1 for large n) was never looked for: a tier-B hang came back instead of tier A.
+    old = """
+    def bump(n: int) -> int:
+        return n
+    """
+    new = """
+    def bump(n: int) -> int:
+        while 0 <= n <= 1:
+            pass
+        if n.bit_length() > 9:
+            return n + 1
+        return n
+    """
+    result = check_quick(old, new, "bump")
+    assert result["status"] == "counterexample" and not result["counterexample"]["hang"], (result.get("reason"),
+                                                                                          result.get("counterexample"))
+
+
+def test_a_hang_the_old_versions_cold_start_hides_is_confirmed_after_an_earlier_call():
+    # The reviewer's score: both versions take 0.4 s on their first call (a table loads); the new one loops
+    # for ever on 7.  On fresh copies the old version's cold start is more than a tenth of the limit, so the
+    # hang does not count alone; after an earlier call (the table warm) it does.  The reason used to say the
+    # new version did not hang every time, when it was the old one that was slow.
+    old = """
+    import time
+
+    _table = []
+
+    def score(n: int) -> int:
+        if not _table:
+            time.sleep(0.4)
+            _table.extend(range(100))
+        return _table[n % len(_table)]
+    """
+    new = old.replace("        return _table[n % len(_table)]", "        while n == 7:\n            pass\n        return _table[n % len(_table)]")
+    result = check_quick(old, new, "score", call_timeout=1.0)
+    counterexample = result.get("counterexample") or {}
+    assert result["status"] == "counterexample" and counterexample.get("hang") and counterexample.get("before"), \
+        (result.get("reason"), counterexample)
+
+
+def test_the_reason_for_an_unconfirmed_hang_says_what_the_fresh_copies_did():
+    from types import SimpleNamespace
+    from tq.claimcheck import child
+    run = lambda old, new: (old, new, "excluded", "")
+    fast = SimpleNamespace(kind="return", elapsed=0.01, blocked=[], error=None)
+    slow = SimpleNamespace(kind="return", elapsed=0.4, blocked=[], error=None)
+    hung = SimpleNamespace(kind="timeout", elapsed=None, blocked=[], error=None, limit=1.0)
+    done = SimpleNamespace(kind="return", elapsed=0.01, blocked=[], error=None, limit=None)
+    assert "also took 0.40s" in child.hang_reason([run(slow, hung)] * 3)
+    assert "not every time" in child.hang_reason([run(fast, hung), run(fast, done), run(fast, hung)])
+    assert "none of the fresh copies" in child.hang_reason([run(fast, done)] * 3)
+
+
+def test_input_keys_do_not_depend_on_the_order_of_keyword_arguments():
+    from tq.claimcheck import child
+    a = {"args": [1], "kwargs": {"x": 1, "y": 2}, "self": None}
+    b = {"self": None, "kwargs": {"y": 2, "x": 1}, "args": [1]}
+    assert child.input_key(a) == child.input_key(b) != child.input_key(dict(a, args=[2]))
+
+
+def test_a_difference_kept_for_later_is_confirmed_with_the_history_it_was_found_after():
+    # The reviewer's registry: the difference needs an earlier call with the same key, and every run looks at
+    # a stand-in (numpy is not installed for the check), so it waits for the last phases.  Huge inputs run
+    # past the time limit meanwhile, which replaces the long-lived copies; that used to clear the history
+    # the earlier call is looked for in, and the verdict was "unknown".
+    old = """
+    import numpy as np
+
+
+    class _Registry:
+        names = {}
+
+
+    def register(n: int) -> int:
+        if isinstance(n, np.integer):
+            n = int(n)
+        while n > 2 ** 40:
+            n -= 1
+        key = n % 10
+        if key in _Registry.names:
+            return _Registry.names[key]
+        _Registry.names[key] = n
+        return n
+    """
+    new = old.replace("        if key in _Registry.names:\n            return _Registry.names[key]\n", "")
+    result = check_quick(old, new, "register", call_timeout=1.0)
+    counterexample = result.get("counterexample") or {}
+    assert result["status"] == "counterexample" and counterexample.get("before"), (result.get("reason"), counterexample)
+
+
+def test_a_repro_run_reaches_the_same_c_recursion_depth_as_the_check():
+    # The confirmation runs used to run the repro script through exec(), three levels of C recursion deeper
+    # than the check and than `python3 repro.py`: a difference at the C recursion limit (repr of a deeply
+    # nested list) did not repeat there, and the verdict was "unknown".
+    old = """
+    def _nest(d):
+        x = []
+        for _ in range(d):
+            x = [x]
+        return x
+
+    def reach(n: int) -> int:
+        lo, hi = 500, 40000
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            try:
+                repr(_nest(mid))
+                lo = mid
+            except RecursionError:
+                hi = mid - 1
+        return lo
+    """
+    new = """
+    def reach(n: int) -> int:
+        return -1
+    """
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c["qualname"] == "reach")
+    result = engine.check_change(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                                 budget={"max_examples": 10, "seconds": 2, "call_timeout": 5.0})
+    seen = [result["counterexample"]["old"]["value"]] + [r["old"]["value"] for r in result["repro"]["runs"]]
+    assert len(set(seen)) == 1 and result["repro"]["reproduced"], seen

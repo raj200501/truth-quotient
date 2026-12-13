@@ -117,11 +117,14 @@ flowchart LR
    and a few more listed in the [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference
    on a perfect square ±1 or a zero-width space is tier A. A new version that runs past the time
    limit does not end the search: up to three such inputs are kept aside and confirmed (tier B) only if
-   no other difference turns up, and after four the search stops looking. After a call that runs past
+   no other difference turns up, and after four different inputs the search stops looking. The limit
+   cannot be caught: the interruption repeats every 0.05 s, every `except` clause of the code passes it
+   on, and a call that kept running after its time was up has no result. After a call that runs past
    the time limit, the search goes on in fresh copies, since the interrupted call may have left its copy
-   half-changed. Every call has the same recursion headroom, wherever the checker makes it from, and a
-   stack deep recursion through C code cannot exhaust (the repro script asks for the same stack). The
-   search uses a fixed seed, so a change gets the same sequence of inputs on every run; how far down it
+   half-changed; a call that did not finish is never the earlier call of a difference. Every call, in a
+   thread or a probe too, starts at the same stack depth with the same recursion headroom, on a stack
+   deep recursion through C code cannot exhaust; the repro script asks for the same stack, starts at the
+   same depth and watches lines the same way. The search uses a fixed seed, so a change gets the same sequence of inputs on every run; how far down it
    the time budget reaches depends on the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
@@ -228,6 +231,10 @@ refactors that agents wrote for the trial); the study on real agent pull request
   that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.
+- **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause of the
+  code under test passes the interruption on, but code in installed packages and the standard library
+  is not rewritten: a loop that enters `contextlib.suppress(BaseException)` anew on every pass can
+  swallow every interruption, and the function is then unknown ("the sandbox process ran out of time").
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
   object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the

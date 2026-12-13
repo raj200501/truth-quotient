@@ -303,7 +303,7 @@ def evidence(params):
     return sources
 
 
-def not_reproduced(runs, expected):
+def not_reproduced(runs, expected, klass=None):
     """Why the confirmation runs did not confirm a counterexample, as specifically as they say."""
     if runs and all(r.get("ran") and r.get("tier") == "excluded" and r.get("class") == "sandbox" for r in runs):
         return ("the confirmation runs were set aside: in them the code tried something the sandbox refuses "
@@ -311,7 +311,8 @@ def not_reproduced(runs, expected):
     if not any(r.get("ran") for r in runs):
         return "the confirmation runs did not finish (" + "; ".join(sorted({str(r.get("reason")) for r in runs})) + ")"
     seen = sorted({f"{r.get('tier')}: {r.get('class')}" if r.get("class") else str(r.get("tier")) for r in runs if r.get("ran")})
-    return f"counterexample did not reproduce in a fresh process (expected {expected}; the fresh runs saw {'; '.join(seen)[:200]})"
+    wanted = f"{expected}: {klass}" if klass else expected
+    return f"counterexample did not reproduce in a fresh process (expected {wanted[:200]}; the fresh runs saw {'; '.join(seen)[:200]})"
 
 
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
@@ -340,15 +341,17 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
         runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed, path=job.get("sys_path", ()))
                 for seed in (0, 1)]
         expected = result["counterexample"].get("difference", "strong")
+        klass = result["counterexample"].get("class")
         result["repro"] = {
             "script": script,
             "sha256": repro.digest(script),
             "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old")} for r in runs],
-            "reproduced": all(r.get("ran") and r.get("tier") == expected for r in runs),
+            # The same kind of difference, not only the same tier: a hang must not come back as a value.
+            "reproduced": all(r.get("ran") and r.get("tier") == expected and r.get("class") == klass for r in runs),
         }
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
-            result["reason"] = not_reproduced(runs, expected)
+            result["reason"] = not_reproduced(runs, expected, klass)
     if result.get("status") == "counterexample":
         tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
                                      (result.get("repro") or {}).get("runs", ()),

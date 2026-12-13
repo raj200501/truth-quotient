@@ -143,34 +143,37 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
         return {"status": "unknown", "reason": f"the sandbox process exited ({code}) without a result"}
 
 
-REPRO_BOOT = """
-import sys
-hooked = []
+# Run ahead of a repro script, as one program read from standard input (`python -`): the script then runs at
+# the same depth of the interpreter's C stack as `python3 repro.py` and the search itself, where running it
+# through exec() would cost three levels of C recursion (a nested-repr counterexample at the limit would not
+# repeat).  Its names start with _cc_ so the script cannot meet them.
+REPRO_PRELUDE = """import sys as _cc_sys
+_cc_hooked = []
 
-def audit(event, args):
+
+def _cc_audit(event, args):
     # The checker's own audit hook, from the copy of the checker the script carries, once the script
     # has loaded it: the script loads it before anything else (the installed packages it imports, the
     # two versions of the code).  It records what it refuses where the script's runs see it, so a run
     # that tried to write a file or open a socket is set aside.
-    if not hooked:
-        found = getattr(sys.modules.get("claimcheck_repro.child"), "audit", None)
+    if not _cc_hooked:
+        found = getattr(_cc_sys.modules.get("claimcheck_repro.child"), "audit", None)
         if found is None:
             return
-        hooked.append(found)
-    hooked[0](event, args)
+        _cc_hooked.append(found)
+    _cc_hooked[0](event, args)
+
 
 if SANDBOXED:
-    sys.addaudithook(audit)
-source = sys.stdin.read()
-exec(compile(source, "repro.py", "exec"), {"__name__": "__main__"})
+    _cc_sys.addaudithook(_cc_audit)
 """
 
 
 def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=()):
     """Run a repro script, as the checker confirms a counterexample; return its CLAIMCHECK-RESULT line as
     data.  Sandboxed runs get the operating-system layers and the checker's audit hook, as the search did."""
-    boot = REPRO_BOOT.replace("SANDBOXED", "True" if drop else "False")
-    out, code = run(["-c", boot], script.encode(), seconds, memory_mb, hash_seed, drop, path)
+    prelude = REPRO_PRELUDE.replace("SANDBOXED", "True" if drop else "False")
+    out, code = run(["-"], (prelude + script).encode(), seconds, memory_mb, hash_seed, drop, path)
     if out is None:
         return {"ran": False, "reason": "timed out"}
     for line in reversed(out.decode("utf-8", "replace").splitlines()):

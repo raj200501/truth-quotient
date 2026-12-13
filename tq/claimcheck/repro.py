@@ -109,6 +109,8 @@ def main():
         return 2
     import contextlib, io
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
+    if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
+        cc.runtime.enable_monitoring()
     for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             imported = cc.runtime._import_first(name)
@@ -190,7 +192,8 @@ def script(job, result, claim=""):
         input=json.dumps(counterexample["input"]),
         before=json.dumps(counterexample.get("before")),
         expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
-                             "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load"))}),
+                             "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load")),
+                             "monitored": bool(result.get("monitored"))}),
         # Exactly the packages the check ran for real, so the script makes the same choices the check made
         # (a package the sandbox would not let import stays a stand-in here, even where it would import).
         packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),
