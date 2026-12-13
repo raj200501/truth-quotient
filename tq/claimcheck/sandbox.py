@@ -140,6 +140,11 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
         if blocked:
             return {"status": "unknown", "reason": f"the sandbox runs the code as the `nobody` user, which cannot read {blocked}:"
                                                    " install the package, or make the checkout world-readable"}
+        if code == -signal.SIGXCPU:   # its processor-time limit (see _limits): the code went on past every time limit
+            return {"status": "unknown", "reason": "the sandbox process ran out of time (the code under test kept running "
+                                                   "after the checker's time limits)"}
+        if code == -signal.SIGKILL:
+            return {"status": "unknown", "reason": "the sandbox process was killed (out of processor time or memory)"}
         return {"status": "unknown", "reason": f"the sandbox process exited ({code}) without a result"}
 
 
@@ -181,4 +186,6 @@ def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=
             data = json.loads(line[len("CLAIMCHECK-RESULT "):])
             data["ran"] = True
             return data
+    if code == -signal.SIGXCPU:
+        return {"ran": False, "reason": "timed out"}
     return {"ran": False, "reason": f"no result line (exit {code})"}

@@ -348,6 +348,15 @@ def finished_given_time(counterexample, runs):
     return first
 
 
+def depth_dependent_by_script(job, result, claim, sandboxed, seen):
+    """For a counterexample only the repro script's runs saw finish (see finished_given_time), the check the
+    search makes on its own (child.Search.depth_dependent): whether the script's run changes when its calls
+    have DEPTH_SHIFT frames less recursion headroom.  A run that does not finish counts as a change."""
+    script = repro.script(job, result, claim, headroom_shift=repro.DEPTH_SHIFT)
+    run = sandbox.run_script(script, seconds=60, hash_seed=0, drop=sandboxed, path=job.get("sys_path", ()))
+    return not run.get("ran") or any(run.get(k) != seen.get(k) for k in ("tier", "class", "old", "new"))
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
     started = time.monotonic()
@@ -382,6 +391,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
                                    "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
                                            "given 10 seconds it finished"})
             result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
+            if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
+                counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0])
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))

@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 9. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 10. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -124,6 +124,29 @@ is in [`dev_notes.md`](dev_notes.md)):*
   as unreadable, and module data of more than 10,000 items is compared by type and size. A hang that the
   confirmation runs (10 seconds a call) see finish with another difference is reported as that
   difference, with a note. The repro script exits without waiting for threads the code left running.*
+
+*Revision 10, after a review of revision 9's engine (no pull request run):*
+- *The two versions try `except` clauses alike. Revision 9 named a clause's type through a call only in a
+  copy that had made a stand-in, so an optional import moved into a function left one version a frame
+  short at the deepest point of a recursion: a tier-A counterexample. Once any copy makes a stand-in,
+  every copy does so. The depth check (40 frames less headroom) now compares what the calls printed and
+  left behind and how they exited, not only their results, and it also runs for a hang that the
+  confirmation runs saw finish with another difference.*
+- *The line monitor tells each copy's code apart. Code objects that differ only in their file name are
+  equal, so the lines of a function the change left alone counted for whichever copy ran it first, and a
+  change to a constant or a decorator was reported as not exercised.*
+- *A recursion limit the code sets holds at once, also for the rest of its module's loading, and one
+  below the depth the code has reached is refused, as Python refuses it, instead of being kept.*
+- *A getter that ran out of time on one input is tried again on the next. An object's stored attributes
+  are read before its getters run, and in name order, not the order they were set in (which decided
+  which of two attributes holding one object showed it, and which a reference). Where a getter ran out
+  of time in one version only, no difference is reported from that input or after it as an earlier call.
+  Reading what a call left behind that takes longer than the call limit leaves that state out of the
+  comparison, not the call: a version that raised and one that returned still differ. Module data of
+  more than 10,000 items is compared by type and by how many items it holds in all, nested ones included
+  (counted up to 200,000), whatever order its parts were added in.*
+- *An `__exit__` written as a lambda passes the time limit on, and a check the operating system stopped
+  for processor time says that it ran out of time.*
 
 ## Question
 

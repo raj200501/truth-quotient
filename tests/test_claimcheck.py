@@ -3085,6 +3085,19 @@ def test_a_block_whose_time_passed_raises_even_if_the_interruption_was_caught():
                 if not done:
                     continue
     """,
+    # an __exit__ written as a lambda that swallows every error, around a retry loop (round-10 reviewer)
+    """
+    class quiet:
+        def __enter__(self):
+            return self
+        __exit__ = lambda self, kind, error, tb: True
+
+    def f(data: str) -> int:
+        while True:
+            with quiet():
+                while data:
+                    pass
+    """,
 ])
 def test_code_under_test_cannot_swallow_the_time_limit(body):
     import time
@@ -3913,3 +3926,344 @@ def test_a_repro_script_ends_even_if_the_code_leaves_a_thread_that_never_finishe
     """
     result = quick(old, new, "total")
     assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+# -- round-10 review: depth, line coverage, recursion limits, state reading ---------------------------
+
+def test_a_stand_in_one_version_makes_at_load_does_not_cost_it_a_frame_the_other_keeps():
+    # An optional import moved from the top of the module into the only branch that uses it: the old copy
+    # makes a stand-in when it loads, the new one does not.  `except` clauses name their types through a
+    # call once a stand-in exists; that used to be so only in the copy that made it, a frame the other
+    # version did not spend at the deepest point of the recursion (a tier-A counterexample).
+    old = """
+    import zz_fastcodec_missing
+
+    def _walk(k):
+        try:
+            return _walk(k + 1)
+        except KeyError:
+            return None
+
+    def f(n: int) -> bool:
+        if n < 0:
+            return zz_fastcodec_missing.encode(n)
+        try:
+            _walk(n)
+        except RecursionError as e:
+            return e.__context__ is None
+        return False
+    """
+    new = old.replace("    import zz_fastcodec_missing\n", "").replace(
+        "            return zz_fastcodec_missing.encode(n)",
+        "            import zz_fastcodec_missing\n            return zz_fastcodec_missing.encode(n)")
+    assert new.count("import zz_fastcodec_missing") == 1 and new != old
+    result = quick(old, new, "f", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_depth_check_looks_at_what_the_call_printed():
+    # A local import costs the checker's frames at every level (World._import), and here the depth reached
+    # shows only in what the function prints.  The depth check used to compare results alone: tier A.
+    old = """
+    import json
+
+    def _probe(k):
+        try:
+            return _probe(k + 1)
+        except RecursionError:
+            return k
+
+    def report(n: int) -> int:
+        print(json.dumps({"depth": _probe(0)}))
+        return n
+    """
+    new = """
+    def _probe(k):
+        import json
+        try:
+            return _probe(k + 1)
+        except RecursionError:
+            return k
+
+    def report(n: int) -> int:
+        import json
+        print(json.dumps({"depth": _probe(0)}))
+        return n
+    """
+    result = quick(old, new, "report", max_examples=20)
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["depth_dependent"], result
+
+
+@pytest.mark.parametrize("old, new, name", [
+    # a function the change left alone that reads a constant the change rewrote (same value)
+    ("LIMIT = 100\n\ndef below(x: int) -> bool:\n    return x < LIMIT\n",
+     "LIMIT = 10 * 10\n\ndef below(x: int) -> bool:\n    return x < LIMIT\n", "below"),
+    # only a decorator's argument changed
+    ("import functools\n\n@functools.lru_cache(maxsize=32)\ndef tri(n: int) -> int:\n    return n * (n + 1) // 2\n",
+     "import functools\n\n@functools.lru_cache(maxsize=1024)\ndef tri(n: int) -> int:\n    return n * (n + 1) // 2\n", "tri"),
+])
+def test_lines_of_code_both_versions_share_count_for_each_version(old, new, name):
+    # Code objects that differ only in their file name are equal: the line monitor's cache kept the two
+    # versions' copies of the same function as one key, and the new version's lines never counted ("the
+    # change was not exercised").
+    result = quick(old, new, name)
+    assert result["status"] == "no_difference", result
+
+
+def test_each_copy_has_code_of_its_own():
+    from tq.claimcheck import runtime
+    source = 'def f(x):\n    "doc"\n    return [y for y in (x,)] and (lambda: None)\n'
+    a, b = compile(source, "<o>/m.py", "exec"), compile(source, "<n>/m.py", "exec")
+    assert a == b                                         # what the monitor's cache used to see
+    own_a, own_b = runtime.own_code(a, "<o>/m.py"), runtime.own_code(b, "<n>/m.py")
+    assert own_a != own_b
+    namespace = {}
+    exec(own_a, namespace)
+    assert namespace["f"].__doc__ == "doc" and namespace["f"](1)() is None   # nothing else changes
+    assert eval(runtime.own_code(compile("lambda: 0", "<o>/m.py", "eval"), "<o>/m.py")).__doc__ is None
+
+
+def test_a_recursion_limit_python_refuses_is_not_kept():
+    # The limit used to be kept before it was set; a refused one then became the headroom of later calls,
+    # too small for the checker's own frames ("checker error").
+    old = """
+    import sys
+
+    def set_depth(n: int) -> bool:
+        try:
+            sys.setrecursionlimit(n)
+        except (ValueError, RecursionError):
+            return False
+        return True
+    """
+    new = """
+    import sys
+
+    def set_depth(n: int) -> bool:
+        try:
+            sys.setrecursionlimit(n)
+            return True
+        except (ValueError, RecursionError):
+            return False
+    """
+    result = quick(old, new, "set_depth", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_recursion_limit_set_while_a_module_loads_holds_for_the_rest_of_its_loading():
+    old = """
+    import sys
+
+    sys.setrecursionlimit(10000)
+
+    def _chain(n):
+        return () if n == 0 else (_chain(n - 1),)
+
+    class _Table:
+        chain = _chain(5000)   # 5000 deep, built when the module loads
+
+    def depth_of(x: int) -> int:
+        node, d = _Table.chain, 0
+        while node and d < min(x, sys.maxsize):
+            node, d = node[0], d + 1
+        return d
+    """
+    new = old.replace("node, d = node[0], d + 1", "d += 1\n            node = node[0]")
+    assert new != old
+    result = quick(old, new, "depth_of", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_large_object_has_the_same_size_whatever_order_its_attributes_were_set_in():
+    # The count used to stop where it crossed the threshold, so it depended on the order of the attributes.
+    old = """
+    class Box:
+        pass
+
+    BOX = Box()
+
+    def load(n: int) -> int:
+        BOX.big = list(range(9000))
+        BOX.mid = list(range(5000))
+        BOX.small = [n] * 100
+        return n
+    """
+    new = """
+    class Box:
+        pass
+
+    BOX = Box()
+
+    def load(n: int) -> int:
+        BOX.small = [n] * 100
+        BOX.mid = list(range(5000))
+        BOX.big = list(range(9000))
+        return n
+    """
+    assert quick(old, new, "load", max_examples=20)["status"] == "no_difference"
+
+
+def test_a_large_table_counts_the_items_of_the_lists_it_holds():
+    # A dict of two big lists was sized by its number of keys: a dropped append went unseen.
+    old = """
+    BUCKETS = {"even": list(range(0, 12000, 2)), "odd": list(range(1, 12000, 2))}
+
+    def add(n: int) -> None:
+        BUCKETS["even" if n % 2 == 0 else "odd"].append(n)
+    """
+    new = """
+    BUCKETS = {"even": list(range(0, 12000, 2)), "odd": list(range(1, 12000, 2))}
+
+    def add(n: int) -> None:
+        bucket = BUCKETS["even" if n % 2 == 0 else "odd"]
+        bucket = bucket + [n]
+    """
+    result = quick(old, new, "add", max_examples=20)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result
+
+
+def test_the_size_of_a_large_value_is_its_whole_count_in_any_order():
+    from tq.claimcheck import runtime
+    Box = type("Box", (), {"__module__": "_cc_t_.m"})
+    a, b = Box(), Box()
+    a.big, a.small = list(range(9000)), [[1, 2]] * 3
+    b.small, b.big = [[1, 2]] * 3, list(range(9000))
+    assert runtime.items_over(a, 5000) == runtime.items_over(b, 5000) == 2 + 9000 + 3 + 2
+    shared = list(range(6000))
+    assert runtime.items_over({"x": shared, "y": shared}, 5000) == 2 + 6000   # one list, met twice, counts once
+    cycle = [list(range(6000))]
+    cycle.append(cycle)
+    assert runtime.items_over(cycle, 5000) == 2 + 6000
+    assert runtime.items_over(list(range(100)), 5000) is None
+    assert runtime.items_over([list(range(1000)) for _ in range(300)], 5000, cap=50_000) == "more than 50000"
+
+
+def test_a_cache_a_slow_getter_fills_is_not_a_difference():
+    # The old getter runs out of time while the checker reads the result; the new one finishes and fills the
+    # object's cache.  The cache was read after the getter ran: a tier-A counterexample.
+    old = """
+    class Stats:
+        def __init__(self, n):
+            self.n = n
+            self.cache = {}
+
+        @property
+        def total(self):
+            if "total" not in self.cache:
+                self.cache["total"] = _sum_below(10 ** 9) + self.n
+            return self.cache["total"]
+
+    def _sum_below(m):
+        t = 0
+        for i in range(m):
+            t += i
+        return t
+
+    def make(n: int) -> Stats:
+        return Stats(n)
+    """
+    new = old.replace("""        t = 0
+        for i in range(m):
+            t += i
+        return t""", """        return m * (m - 1) // 2 if m > 0 else 0""").replace("""        return Stats(n)""", """        stats = Stats(n)
+        return stats""")
+    assert new.count("stats = Stats(n)") == 1
+    result = quick(old, new, "make", max_examples=5, seconds=2, call_timeout=0.3)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_getter_slow_on_one_input_is_read_again_on_the_next():
+    # A getter that ran out of time once used to be left out for the rest of the search: the direct
+    # difference (value 10 against 100) went unseen, and a misleading "second call differs" was reported.
+    old = """
+    import time
+
+    class Reading:
+        def __init__(self, raw, unit):
+            self._raw = raw
+            self._unit = unit
+
+        @property
+        def value(self):
+            if self._raw == 0:
+                time.sleep(2)   # no sample yet
+            return self._raw * self._unit
+
+    def reading(raw: int) -> Reading:
+        return Reading(raw, 10)
+    """
+    result = quick(old, old.replace("Reading(raw, 10)", "Reading(raw, 100)"), "reading", max_examples=20)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert not result["counterexample"]["repeat"] and "second call" not in result["counterexample"]["call"], result
+
+
+def test_a_slow_read_of_what_a_call_left_does_not_hide_that_one_version_raised():
+    # Reading the new version's long list took longer than the call limit, and the input was set aside as
+    # if the call had not run: the old version's ValueError on the same input was lost.
+    old = """
+    def pad(out: list, n: int) -> None:
+        if n > 100_000:
+            raise ValueError("n too large")
+        out.extend([(0, 0)] * n)
+    """
+    new = """
+    def pad(out: list, n: int) -> None:
+        out.extend([(0, 0)] * min(n, 400_000))
+    """
+    result = quick(old, new, "pad", max_examples=20, seconds=4, call_timeout=0.2)
+    assert result["status"] == "counterexample", result
+    assert "rejected" in result["counterexample"]["class"], result
+
+
+def test_a_hang_that_finishes_given_more_time_still_gets_the_depth_check():
+    # The search saw the new version run past its limit; the confirmation runs (10 seconds a call) saw it
+    # finish with a value that depends on the depth reached.  It was reported without the depth check.
+    old = """
+    def _down(k):
+        try:
+            return _down(k + 1)
+        except RecursionError:
+            return k
+
+    def reach(n: int) -> int:
+        return _down(0) + n
+    """
+    new = """
+    import time
+
+    def _down(k):
+        try:
+            return _next(k + 1)
+        except RecursionError:
+            return k
+
+    def _next(k):
+        time.sleep(0.0003)
+        return _down(k)
+
+    def reach(n: int) -> int:
+        return _down(0) + n
+    """
+    result = quick(old, new, "_down", max_examples=5, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"].get("slow") and result["counterexample"]["depth_dependent"], result
+
+
+def test_attributes_that_share_one_object_set_in_another_order_are_not_a_difference():
+    # Attributes were read in the order they were set, so the attribute met first held the shared list and
+    # the other a reference to it: setting them the other way round looked like a change in sharing.
+    old = """
+    class Pair:
+        def __init__(self, items):
+            self.first = items
+            self.second = items
+
+    def pair(n: int) -> Pair:
+        return Pair([n])
+    """
+    new = old.replace("""            self.first = items
+            self.second = items""", """            self.second = items
+            self.first = items""")
+    assert new != old
+    assert quick(old, new, "Pair.__init__", max_examples=20)["status"] == "no_difference"

@@ -215,6 +215,12 @@ OMIT = Omitted()
 ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
 
 
+# Non-empty once any copy has made a stand-in (see World._stand_in): from then on the `except` clauses of
+# every copy look for stand-ins (see ExceptClauses), so that all copies, of both versions, try them alike.
+# A list: telling whether it is empty runs no Python code.
+STUBS_MADE = []
+
+
 class World:
     def __init__(self, data, tag, real_packages=()):
         self.data = data
@@ -235,7 +241,7 @@ class World:
         self.builtins["__cc_exc__"] = exception_types
         self.builtins["__cc_pass__"] = pass_interruption
         self.builtins["__cc_fired__"] = _FIRED
-        self.builtins["__cc_stubs__"] = False   # True once this copy has made a stand-in (see ExceptClauses)
+        self.builtins["__cc_stubs__"] = STUBS_MADE
         self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
         # Each version runs in its own context, with its own decimal context: a
         # module-level `getcontext().prec = 50` in one version must not change
@@ -303,8 +309,12 @@ class World:
         return stub
 
     def _stand_in(self, name):
-        """A stand-in made by this copy: from now on its `except` clauses look for stand-ins (see ExceptClauses)."""
-        self.builtins["__cc_stubs__"] = True
+        """A stand-in made by this copy: from now on the `except` clauses of every copy look for stand-ins (see
+        ExceptClauses and STUBS_MADE).  All copies, not only this one: trying a clause then calls a Python function,
+        which takes a frame, and a version that makes a stand-in where the other does not (an optional import
+        moved into a function) must not run out of recursion headroom one frame sooner for it."""
+        if not STUBS_MADE:
+            STUBS_MADE.append(True)
         return Stub(name)
 
     def is_real(self, top):
@@ -411,8 +421,13 @@ class World:
 
     def _run_statement(self, name, info, statement, namespace, flags):
         def run(node):
-            code = compile(ast.Module(body=[node], type_ignores=[]), self.filename(info["path"]), "exec", flags=flags, dont_inherit=True)
-            exec(code, namespace)
+            filename = self.filename(info["path"])
+            code = own_code(compile(ast.Module(body=[node], type_ignores=[]), filename, "exec", flags=flags, dont_inherit=True),
+                            filename)
+            if CALL_BASE:   # a module the code imports during a call: it loads within the call's headroom
+                exec(code, namespace)
+            else:
+                at_load_depth(exec, code, namespace)
 
         blocks = len(SANDBOX_BLOCKS)
         try:
@@ -494,6 +509,16 @@ class World:
         if isinstance(value, bytearray):
             return bytearray(value)
         return value
+
+
+def own_code(code, mark):
+    """`code`, and every code object in it, with one more constant, (mark,), which nothing loads.  Code objects
+    that differ only in their file name are equal, and so is the same function in two copies (or in both
+    versions, where the change left it alone); the line monitor's cache would keep them as one key, and the
+    lines one copy ran would count as the other's (see _Lines).  A tuple, so that it can never be taken for a
+    docstring."""
+    consts = tuple(own_code(c, mark) if isinstance(c, types.CodeType) else c for c in code.co_consts)
+    return code.replace(co_consts=consts + ((mark,),))
 
 
 def genuine_failure(error):
@@ -593,11 +618,29 @@ class ExceptClauses(ast.NodeTransformer):
 
     def visit_FunctionDef(self, node):
         self.generic_visit(node)
-        if node.name in ("__exit__", "__aexit__"):
+        if node.name in self.EXITS:
             node.body = _Exits(self._check, loops=False).body(node.body)
         return node
 
     visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Assign(self, node):
+        """`__exit__ = lambda self, *exc: True` (in a class body, or set on a class): the lambda checks before it
+        returns, as an `__exit__` method does."""
+        self.generic_visit(node)
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if isinstance(node.value, ast.Lambda) and any(
+                isinstance(t, ast.Name) and t.id in self.EXITS or isinstance(t, ast.Attribute) and t.attr in self.EXITS
+                for t in targets):
+            body = node.value.body
+            check = ast.IfExp(test=ast.Name(id="__cc_fired__", ctx=ast.Load()),
+                              body=ast.Call(func=ast.Name(id="__cc_pass__", ctx=ast.Load()), args=[], keywords=[]),
+                              orelse=body)
+            node.value.body = self._at(check, body)
+        return node
+
+    visit_AnnAssign = visit_Assign
+    EXITS = ("__exit__", "__aexit__")
 
     @staticmethod
     def _check(at):
@@ -1011,7 +1054,8 @@ def mask_slow(a, b):
 
 
 class Large:
-    """A module-level collection too big to copy on every call: its type and size stand for it."""
+    """A module-level collection too big to copy on every call: its type and size (how many items it holds
+    in all, see items_over) stand for it."""
 
     def __init__(self, label, size):
         self.label = label
@@ -1019,7 +1063,7 @@ class Large:
 
 
 READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
-_SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time once: not read again
+_SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
 SLOW_FORM = ("unreadable", "timed out")
 SLOW_READS = [0]       # getters found too slow (or known to be), so far
 
@@ -1060,11 +1104,12 @@ METHOD_LIKE = (types.FunctionType, types.BuiltinFunctionType, types.MethodType, 
 
 
 def object_state(value):
-    """What a caller reads from an object: the attributes it stores (its __dict__ and slots)
-    and, for classes of the code under test, the public class-level data and properties it
-    shows through the instance.  An attribute turned into a property, a class-level default
-    moved into __init__, or a plain class turned into a dataclass therefore reads the same."""
-    state = {}
+    """(stored, getters): what a caller reads from an object.  stored: the attributes it stores (its __dict__
+    and slots) and, for classes of the code under test, the public class-level data it shows through the
+    instance; getters: the names of the properties it shows, read afterwards (see Canon.attributes).  An
+    attribute turned into a property, a class-level default moved into __init__, or a plain class turned
+    into a dataclass therefore reads the same."""
+    state, getters = {}, []
     try:
         state.update(vars(value))
     except TypeError:
@@ -1083,15 +1128,15 @@ def object_state(value):
         if not under_test(cls):
             continue
         for name, member in list(vars(cls).items()):
-            if name.startswith("_") or name in state:
+            if name.startswith("_") or name in state or name in getters:   # (a subclass's member hides its bases')
                 continue
             if isinstance(member, (property, functools.cached_property)):
-                state[name] = read_attribute(value, name)
+                getters.append(name)
             elif isinstance(member, METHOD_LIKE) or callable(member) or hasattr(type(member), "__get__"):
                 continue
             else:
                 state[name] = member
-    return state
+    return state, getters
 
 
 # -- returned functions: compared by what they do when called ----------------------
@@ -1312,17 +1357,28 @@ _CONTAINERS = ((list, list.__iter__, list.__len__), (tuple, tuple.__iter__, tupl
                                                                    collections.deque.__len__))
 
 
-def items_over(value, budget):
-    """The value's own size (its length, or its attributes for an object of the code under test) if it holds
-    more than `budget` items in all, counted through nested lists, tuples, dicts, sets, deques and objects
-    of the code under test, without running any of the program's own code; else None."""
-    stack, count = [value], 0
+LARGE_CAP = 20 * MODULE_ITEMS   # items counted at most for the size of a value too big to copy (see items_over)
+_SCALARS = frozenset({int, float, complex, str, bytes, bool, type(None)})
+
+
+def items_over(value, budget, cap=LARGE_CAP):
+    """How many items the value holds in all, if more than `budget`; else None.  Items are counted through
+    nested lists, tuples, dicts (their values), sets, deques, bytearrays (64 bytes as one item) and objects
+    of the code under test (their attributes), without running any of the program's own code; a container
+    met twice (shared, or in a cycle) counts once.  The count goes on to the end, so that it does not depend
+    on the order things were put in (an object's attributes, a dict's keys), up to `cap` items: past that
+    the size is "more than" the cap."""
+    stack, count, seen = [value], 0, set()
     while stack:
         item = stack.pop()
         kind = type(item)
+        if kind in _SCALARS or id(item) in seen:
+            continue
         if kind is bytearray:
+            seen.add(id(item))
             count += len(item) // 64
         elif under_test(kind) and not isinstance(item, type):
+            seen.add(id(item))
             try:
                 attributes = object.__getattribute__(item, "__dict__")
             except Exception:
@@ -1333,16 +1389,14 @@ def items_over(value, budget):
         else:
             for base, iterate, length in _CONTAINERS:
                 if isinstance(item, base):
+                    seen.add(id(item))
                     count += length(item)
-                    if count <= budget:
+                    if not set(map(type, iterate(item))) <= _SCALARS:   # (in C: a flat table costs no Python loop)
                         stack.extend(iterate(item))
                     break
-        if count > budget:
-            try:
-                return len(value) if isinstance(value, (list, tuple, dict, set, frozenset, collections.deque, bytearray)) else count
-            except Exception:
-                return count
-    return None
+        if count > cap:
+            return f"more than {cap}"
+    return count if count > budget else None
 
 
 class Canon:
@@ -1445,8 +1499,14 @@ class Canon:
         return hasattr(value, "__dict__") or dataclasses.is_dataclass(value)
 
     def attributes(self, value, depth, path):
-        return tuple(sorted(((k, self.form(v, depth + 1, path + (("a", k),))) for k, v in object_state(value).items()),
-                            key=lambda kv: kv[0]))
+        """The object's attributes: the stored ones first, then its properties, each in name order.  A getter can
+        change what the object stores (a cache it fills), and one that runs out of time stops partway (see
+        read_attribute), so what the object stores is read before any getter runs; and in name order, not in
+        the order the attributes were set, which two versions may do differently."""
+        stored, getters = object_state(value)
+        forms = [(k, self.form(v, depth + 1, path + (("a", k),))) for k, v in sorted(stored.items(), key=lambda kv: str(kv[0]))]
+        forms += [(k, self.form(read_attribute(value, k), depth + 1, path + (("a", k),))) for k in sorted(getters)]
+        return tuple(sorted(forms, key=lambda kv: kv[0]))
 
     def context_manager(self, value, depth, path):
         """What a with-statement does with it: the value the block gets (a snapshot taken inside
@@ -1984,7 +2044,7 @@ class Outcome:
         self.read_raised_by = None     # for a returned iterator that raised while it was read: as raised_by, for that error
         self.elapsed = None            # seconds the call took, for a return or a raise
         self.limit = None              # for a timeout during the call: the time limit it ran past
-        self.slow_read = False         # a getter ran out of time while the checker read the result or state
+        self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
 
     def summary(self):
         out = {"kind": self.kind}
@@ -2169,6 +2229,7 @@ def pad_threads():
 
 
 HEADROOM_SHIFT = [0]   # frames less headroom for the calls made meanwhile (see child.Search.depth_dependent)
+DEPTH_SHIFT = 40       # the frames less a depth check gives (repro.DEPTH_SHIFT is the same)
 CALL_BASE = []         # the depth each call in progress starts at, innermost last
 _set_recursion_limit = sys.setrecursionlimit   # the checker's own (see guard_signals)
 _get_recursion_limit = sys.getrecursionlimit
@@ -2189,18 +2250,36 @@ def _at_depth(function, args):
         _set_recursion_limit(limit)
 
 
+def at_load_depth(function, *args):
+    """function(*args) for a statement of a module that loads outside any call: with the copy's own recursion
+    limit (one the code set, or CALL_HEADROOM) as its headroom from here, so that a limit a module sets holds
+    for the rest of its loading, as in a program (see _code_set_recursion_limit)."""
+    limit = _get_recursion_limit()
+    depth = stack_depth()
+    own = ACTIVE[-1].recursion_limit if ACTIVE else None
+    _set_recursion_limit(depth + (own or CALL_HEADROOM))
+    CALL_BASE.append(depth)
+    try:
+        return function(*args)
+    finally:
+        CALL_BASE.pop()
+        _set_recursion_limit(limit)
+
+
 def _code_set_recursion_limit(limit):
     """sys.setrecursionlimit as the code under test gets it (see guard_signals): the copy keeps the limit
-    for its later calls, as a program keeps the one its module set when it was imported, and a call has it
-    as its headroom (it starts CALL_DEPTH frames deep, where a program starts near the top of the stack)."""
+    for its later calls, as a program keeps the one its module set when it was imported, and a call (or a
+    module loading) has it as its headroom from where it starts (a call starts CALL_DEPTH frames deep, where
+    a program starts near the top of the stack).  A limit below the depth the code has reached is refused
+    (RecursionError), as sys.setrecursionlimit refuses it, and then nothing changes."""
     if not ACTIVE:   # the checker's own code, or Hypothesis
         return _set_recursion_limit(limit)
     limit = operator.index(limit)
     if limit < 1:
         raise ValueError("recursion limit must be greater or equal than 1")
-    ACTIVE[-1].recursion_limit = limit
     if CALL_BASE:
         _set_recursion_limit(CALL_BASE[-1] + max(limit - HEADROOM_SHIFT[0], 1))
+    ACTIVE[-1].recursion_limit = limit
 
 
 def _code_get_recursion_limit():
@@ -2385,8 +2464,9 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
+    _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
     READ_SECONDS[0] = seconds
-    slow_reads = SLOW_READS[0]
+    slow_reads = SLOW_READS[0]   # (counted again after each reading, to tell where a getter ran out of time)
     instance = None
     try:
         with timeout(seconds):
@@ -2406,6 +2486,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             before = module_snapshot(module)
     except (Exception, CallTimeout, StubTouched):
         before = None
+    slow_before = SLOW_READS[0]
     del REACHED[:]
     result = None
     out, err = io.StringIO(), io.StringIO()
@@ -2428,6 +2509,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             reading, value = canon_value(result, args, kwargs, opened)
             read_error, READ_ERROR[0] = READ_ERROR[0], None
             elapsed = time.monotonic() - began   # reading a returned iterator included: that is where a generator works
+        slow_value = SLOW_READS[0]
         # What the call left behind (its arguments, its instance, the module's data) is read on a clock of its
         # own, which is not the call's: a big table, or a getter that waits, is not a slow call.
         reading_left = timeout(seconds)
@@ -2437,8 +2519,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         except CallTimeout:
             if not reading_left.fired:
                 raise
-            close_generators_quietly(opened)
-            return Outcome("invalid", error=f"reading what the call left behind took longer than {seconds:g}s")
+            # The call returned; only what it left behind is not known, so that is left out of the comparison
+            # (see child.compare), as a getter that ran out of time is: the result still counts.
+            state = SLOW_FORM
+            SLOW_READS[0] += 1
+        slow_state = SLOW_READS[0]
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), timeout(seconds):
             value, state = canon_finish(reading, value, state, again)   # the result's own behaviour: the call's
             close_generators(opened)
@@ -2446,7 +2531,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             return Outcome("unavailable", touched=list(TOUCHED))
         outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
         outcome.elapsed = elapsed
-        outcome.slow_read = SLOW_READS[0] > slow_reads
+        # "value": while the result was read (or its returned functions probed); "state": while what the call left
+        # behind was, before the call or after it.
+        outcome.slow_read = "+".join(where for where, slow in (
+            ("value", slow_value > slow_before or SLOW_READS[0] > slow_state),
+            ("state", slow_before > slow_reads or slow_state > slow_value)) if slow)
         if read_error is not None and isinstance(value, tuple) and value[:1] == ("iterator",):
             outcome.read_raised_by = raise_site(world, read_error)
     except StubTouched:

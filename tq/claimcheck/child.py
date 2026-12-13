@@ -20,7 +20,7 @@ import unicodedata
 
 from . import runtime
 from .runtime import (ALL_PRIVATE, PROBE, Construct, EnumPick, OMIT, OneShot, Outcome, World, call, canon, canon_call, close, deref,
-                      mask_slow,
+                      SLOW_FORM, mask_slow,
                       describe, missing_change, object_state, path_text, private_names, py_equal, same_items, short, strip_private,
                       type_change, type_name, unordered, widen)
 from .stubs import StubTouched
@@ -392,6 +392,13 @@ def hang_reason(runs):
     return "the new version ran past the time limit on every fresh copy, but the runs did not agree"
 
 
+def depth_view(outcome):
+    """What a caller can see of an outcome (its result or error, what it left behind, what it printed, how
+    it exits), to tell whether it changes with less recursion headroom (see Search.depth_dependent)."""
+    return (outcome.kind, repr(outcome.value), outcome.error, outcome.message, repr(outcome.state), tuple(outcome.output or ()),
+            outcome.exit_code, outcome.exit_status, outcome.after)
+
+
 def timed_out(record):
     """Whether either version's call in a search record ran past the time limit (or out of memory) just
     now: not an input already known to hang, which was not run again (see Search.run_one)."""
@@ -406,6 +413,9 @@ def input_key(call_input):
             repr(call_input.get("self")))
 
 
+SLOW_ONE_SIDE = "a getter ran out of time in one version only"
+
+
 def compare(old, new):
     """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded."""
     if ran_past_limit(old, new):
@@ -418,7 +428,10 @@ def compare(old, new):
         old_value, new_value, old_state, new_state = old.value, new.value, old.state, new.state
         if old.slow_read or new.slow_read:   # a getter that ran out of time in either is no difference
             old_value, new_value = mask_slow(old_value, new_value)
-            old_state, new_state = mask_slow(old_state, new_state)
+            if "state" in old.slow_read + new.slow_read:   # what a call left behind, read only in part: not compared
+                old_state = new_state = SLOW_FORM
+            else:
+                old_state, new_state = mask_slow(old_state, new_state)
         grades = []
         if old_value != new_value:
             grades.append(grade("value", old_value, new_value))
@@ -430,6 +443,10 @@ def compare(old, new):
             grades.append(printed)
         if not grades:
             return "same", None
+        if ("value" in old.slow_read) != ("value" in new.slow_read):
+            # A getter ran out of time while one version's result was read, and not the other's: the one that
+            # finished may have changed what was read after it (a cache it filled), which the other did not.
+            return "excluded", SLOW_ONE_SIDE
         for level in ("strong", "subtle", "minor"):
             for g in grades:
                 if g[0] == level:
@@ -953,6 +970,10 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             earlier.keep = None
             if earlier.kind not in ("return", "raise"):
                 return earlier, earlier, "excluded", "an earlier call did not finish"
+            firsts.append(earlier)
+        if len({first.slow_read for first in firsts}) > 1:   # a getter stopped partway in some copies only
+            return earlier, earlier, "excluded", "an earlier call's result could not be read in time in every copy"
+        firsts = []
     if repeat:
         old_first = call(old_world, targets["old"], make(old_world), seconds)
         firsts.append(old_first)
@@ -977,6 +998,11 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
                 outcome.keep = None
             old.keep = new.keep = None
             return old, new, "excluded", "an earlier call did not finish"
+        if firsts[0].slow_read != firsts[1].slow_read:   # a getter stopped partway reading one first result only
+            for outcome in firsts:
+                outcome.keep = None
+            old.keep = new.keep = None
+            return old, new, "excluded", "an earlier call's result could not be read in time in every copy"
     else:
         old = call(old_world, targets["old"], make(old_world), seconds)
         new = call(new_world, targets["new"], make(new_world), seconds)
@@ -1737,7 +1763,7 @@ class Search:
                                        reached=sorted(set(old.reached + new.reached))[:5])), True, notes
         return candidate, False, notes
 
-    DEPTH_SHIFT = 40   # frames less headroom, to see whether an outcome depends on how deep the stack lets code go
+    DEPTH_SHIFT = runtime.DEPTH_SHIFT   # frames less headroom, to see whether an outcome depends on how deep the stack lets code go
 
     def depth_dependent(self, call_input, repeat, record, before=None):
         """Whether either version's outcome changes on fresh copies when the call has DEPTH_SHIFT frames less
@@ -1753,8 +1779,7 @@ class Search:
                                    repeat=repeat, new_instance=bool(record.get("new_instance")), before=before)
         finally:
             runtime.HEADROOM_SHIFT[0] = 0
-        seen = lambda o: (o.kind, repr(o.value), o.error)
-        return seen(old) != seen(record["old"]) or seen(new) != seen(record["new"])
+        return depth_view(old) != depth_view(record["old"]) or depth_view(new) != depth_view(record["new"])
 
     MAX_EARLIER = 24
 
@@ -1989,6 +2014,7 @@ class Search:
         result["subtle"] = self.subtle
         result["coverage"] = self.coverage.report() if hasattr(self, "coverage") else {}
         result["monitored"] = runtime.MONITOR[0]   # the repro script monitors its runs the same way
+        result["stand_ins"] = bool(runtime.STUBS_MADE)   # and tries `except` clauses the same way (see ExceptClauses)
         result["seconds"] = round(time.monotonic() - started, 3)
         return result
 

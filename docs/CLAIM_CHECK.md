@@ -10,7 +10,7 @@ It answers with one of three things for each changed function:
 | Answer | Meaning |
 |---|---|
 | **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
-| **No difference on N inputs** | The two versions agreed on all N inputs compared, and the inputs ran the changed lines (coverage is reported). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself) are not in N; the report counts them and says why. Not a proof. |
+| **No difference on N inputs** | The two versions agreed on all N inputs compared, and the inputs ran the changed lines (coverage is reported). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
@@ -104,37 +104,44 @@ flowchart LR
    whose old result does not repeat is set aside as nondeterministic, never reported. The control
    replays every input the old copy ran before it is consulted, so code that keeps state (a registry,
    a counter) is compared with a control that has the same history, not set aside.
-5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values
-   next to the code's constants), ordinary generated inputs (Hypothesis), repeated calls (the same
-   instance with a public attribute changed in between, a new instance, the first result mutated by
-   the caller), then edge cases: a fixed list first, for functions (not methods) whose parameters are
-   plain values or lists of them (each parameter in turn takes NaN, the infinities, the largest and
-   smallest float, integers beyond 64 bits, a lone surrogate or a NUL character; a list of floats also
-   takes `[inf, -inf]`), then generated ones (huge integers, lone surrogates, control characters,
-   perfect squares ±1, floats far from zero, `bool` where an `int` is expected). Only some kinds of
-   input carry the edge-case caveat (tier B): NaN and the infinities, floats beyond 2\*\*53 or
-   subnormal, integers beyond 64 bits, lone surrogates, private-use, unassigned and control characters,
-   and a few more listed in the [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference
-   on a perfect square ±1 or a zero-width space is tier A. A new version that runs past the time
-   limit does not end the search: up to three such inputs are kept aside and confirmed (tier B) only if
-   no other difference turns up, and after four different inputs the search stops looking. The code
-   under test cannot hold on to the limit: the interruption repeats every 0.05 s; every `except` clause,
-   every `finally` block that leaves by `return`, `break` or `continue`, and every `__exit__` method that
-   returns passes it on; and a call that kept running after its time was up has no result. Nor can the
-   code take the alarm signal or the real-time timer the limit uses: an input on which it tries is set
-   aside, like one on which the sandbox refused a file write. Reading what a call left behind has a time
-   limit of its own: a property getter that takes longer than the call limit is left out for both
-   versions, and module data of more than 10,000 items is compared by type and size. After a call that
-   runs past the time limit, the search goes on in fresh copies, since the interrupted call may have
-   left its copy half-changed; a call that did not finish is never the earlier call of a difference.
-   Every call, in a probe or a thread the code starts too, starts at the same stack depth with the same
-   recursion headroom (a thread within a frame or two, on a 32 MB stack), on a stack deep recursion
-   through C code cannot exhaust. A recursion limit the code sets, when its module loads or during a
-   call, is the headroom of its later calls. The checker's own instrumentation takes no frame: the line
-   monitor is a C function, and the checks at the start of `except` clauses call nothing until a limit
-   has passed. A counterexample is run once more with 40 frames less headroom, and carries a caveat
-   (tier B) if a result changes. The repro script asks for the same stack, starts at the same depth and
-   watches lines the same way. The search uses a fixed seed, so a change gets the same sequence of
+5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values next
+   to the code's constants), ordinary generated inputs (Hypothesis), repeated calls (the same instance
+   with a public attribute changed in between, a new instance, the first result mutated by the caller),
+   then edge cases: a fixed list first, for functions (not methods) whose parameters are plain values or
+   lists of them (each parameter in turn takes NaN, the infinities, the largest and smallest float,
+   integers beyond 64 bits, a lone surrogate or a NUL character; a list of floats also takes `[inf,
+   -inf]`), then generated ones (huge integers, lone surrogates, control characters, perfect squares ±1,
+   floats far from zero, `bool` where an `int` is expected). Only some kinds of input carry the edge-case
+   caveat (tier B): NaN and the infinities, floats beyond 2\*\*53 or subnormal, integers beyond 64 bits,
+   lone surrogates, private-use, unassigned and control characters, and a few more listed in the
+   [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference on a perfect square ±1 or a
+   zero-width space is tier A. A new version that runs past the time limit does not end the search: up to
+   three such inputs are kept aside and confirmed (tier B) only if no other difference turns up, and after
+   four different inputs the search stops looking. The code under test cannot hold on to the limit: the
+   interruption repeats every 0.05 s; every `except` clause, every `finally` block that leaves by
+   `return`, `break` or `continue`, and every `__exit__` method (or lambda) that returns passes it on; and
+   a call that kept running after its time was up has no result. Nor can the code take the alarm signal or
+   the real-time timer the limit uses: an input on which it tries is set aside, like one on which the
+   sandbox refused a file write. Reading what a call left behind has a time limit of its own; if it runs
+   out, that state is left out of the comparison, not the call (a version that raised and one that
+   returned still differ). A property getter that takes longer than the call limit on an input is left out
+   for both versions on that input. An object's stored attributes are read before its getters run, so a
+   cache a getter fills does not count, and where a getter ran out of time in one version only, no
+   difference is reported from that input. Module data of more than 10,000 items is compared by type and
+   by how many items it holds in all, nested ones included (counted up to 200,000), whatever order they
+   were put in. After a call that runs past the time limit, the search goes on in fresh copies, since the
+   interrupted call may have left its copy half-changed; a call that did not finish is never the earlier
+   call of a difference. Every call, in a probe or a thread the code starts too, starts at the same stack
+   depth with the same recursion headroom (a thread within a frame or two, on a 32 MB stack), on a stack
+   deep recursion through C code cannot exhaust. A recursion limit the code sets, when its module loads or
+   during a call, holds at once and is the headroom of its later calls; one below the depth the code has
+   reached is refused, as Python refuses it. The checker's own instrumentation takes no frame: the line
+   monitor is a C function (which tells each copy's code apart, even a function the change left alone),
+   and the checks at the start of `except` clauses call nothing until a limit has passed. A counterexample
+   is run once more with 40 frames less headroom, and carries a caveat (tier B) if what either version
+   returned, raised, printed or left behind changes (for one that only the confirmation runs saw finish,
+   the repro script is run that way). The repro script asks for the same stack, starts at the same depth
+   and watches lines the same way. The search uses a fixed seed, so a change gets the same sequence of
    inputs on every run; how far down it the time budget reaches depends on the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
@@ -251,7 +258,8 @@ refactors that agents wrote for the trial); the study on real agent pull request
 - **Results that depend on how deep the stack goes.** Code that recurses until the interpreter stops it
   reaches a depth that depends on where it is called from. Every call starts at the same depth with the
   same headroom, but some frames are not the checker's to remove: a local `import` costs frames at every
-  level, and in a copy with stand-ins an `except` clause names its type through a call. A counterexample
+  level, and once any copy has made a stand-in, every copy's `except` clauses name their types
+  through a call (all copies alike, so the two versions keep the same headroom). A counterexample
   whose result changes when the call has 40 frames less room is reported at tier B with that caveat.
 - **Interpreter settings are shared, except the recursion limit.** A module-level
   `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Other
