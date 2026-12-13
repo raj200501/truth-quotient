@@ -3034,6 +3034,57 @@ def test_a_block_whose_time_passed_raises_even_if_the_interruption_was_caught():
             value = -1
         return value
     """,
+    # an __exit__ that turns every error into one the caller retries on (the reviewer's attempt())
+    """
+    class Retry(Exception):
+        pass
+
+    class attempt:
+        def __enter__(self):
+            return self
+        def __exit__(self, kind, error, tb):
+            if kind is not None and not issubclass(kind, Retry):
+                raise Retry("attempt failed") from error
+            return False
+
+    def f(data: str) -> int:
+        while True:
+            try:
+                with attempt():
+                    while data:
+                        pass
+                    return 0
+            except Retry:
+                continue
+    """,
+    # an __exit__ that swallows every error, around a retry loop
+    """
+    class quiet:
+        def __enter__(self):
+            return self
+        def __exit__(self, kind, error, tb):
+            return True
+
+    def f(data: str) -> int:
+        while True:
+            with quiet():
+                while data:
+                    pass
+    """,
+    # a finally block that goes round the loop again when the work did not finish
+    """
+    def f(data: str) -> int:
+        while True:
+            done = False
+            try:
+                while data:
+                    pass
+                done = True
+                return 0
+            finally:
+                if not done:
+                    continue
+    """,
 ])
 def test_code_under_test_cannot_swallow_the_time_limit(body):
     import time
@@ -3218,6 +3269,7 @@ def test_every_copy_is_monitored_the_same_way():
                          cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     before, seen, watched = json.loads(out.stdout.strip().splitlines()[-1])
     assert watched and len(set(seen)) == 1 and seen[0] > 3900, (before, seen, out.stderr[-2000:])
+    assert before == seen[0], (before, seen)   # the monitor's callback and the except checks take no frame
 
 
 def test_two_inputs_that_hang_do_not_stop_the_search_for_a_plain_difference():
@@ -3346,3 +3398,518 @@ def test_a_repro_run_reaches_the_same_c_recursion_depth_as_the_check():
                                  budget={"max_examples": 10, "seconds": 2, "call_timeout": 5.0})
     seen = [result["counterexample"]["old"]["value"]] + [r["old"]["value"] for r in result["repro"]["runs"]]
     assert len(set(seen)) == 1 and result["repro"]["reproduced"], seen
+
+
+# -- review round 9 ------------------------------------------------------------------------------------------
+
+def quick(old, new, name, extra=None, **budget):
+    """check() with a small budget, for cases that a few inputs settle."""
+    budget = {"max_examples": 30, "seconds": 3, "call_timeout": 1.0, **budget}
+    shared = {path: textwrap.dedent(text) for path, text in (extra or {}).items()}
+    results = engine.check_file(DictTree({"m.py": textwrap.dedent(old), **shared}),
+                                DictTree({"m.py": textwrap.dedent(new), **shared}), "m.py", budget=budget)
+    return {r.get("qualname"): r for r in results}[name]
+
+
+@pytest.mark.parametrize("old, new", [
+    # a dead call removed: in the old version the warm-up call runs the base case at a shallow depth, in the
+    # new one that line first runs at the deepest point, where a monitor callback had no frame left
+    ("""
+    def _probe(k, deepest):
+        deepest[0] = k
+        return _probe(k + 1, deepest)
+
+    def _count(k, stop):
+        if k >= stop:
+            return k
+        return _count(k + 1, stop)
+
+    def reach(n: int) -> int:
+        deepest = [0]
+        try:
+            _probe(0, deepest)
+        except RecursionError:
+            pass
+        _count(0, 0)
+        try:
+            return _count(0, deepest[0])
+        except RecursionError:
+            return -1
+    """, """
+    def _probe(k, deepest):
+        deepest[0] = k
+        return _probe(k + 1, deepest)
+
+    def _count(k, stop):
+        if k >= stop:
+            return k
+        return _count(k + 1, stop)
+
+    def reach(n: int) -> int:
+        deepest = [0]
+        try:
+            _probe(0, deepest)
+        except RecursionError:
+            pass
+        try:
+            return _count(0, deepest[0])
+        except RecursionError:
+            return -1
+    """),
+    # the catch moved from the deepest frame to the top: an except clause at the deepest frame used to start
+    # with a call
+    ("""
+    def _down(k):
+        try:
+            return _down(k + 1)
+        except:
+            return k
+
+    def reach(n: int) -> int:
+        return _down(n)
+    """, """
+    def _dive(k, deepest):
+        deepest[0] = k
+        return _dive(k + 1, deepest)
+
+    def reach(n: int) -> int:
+        deepest = [n]
+        try:
+            return _dive(n, deepest)
+        except:
+            return deepest[0]
+    """),
+])
+def test_the_checkers_instrumentation_takes_no_frame_from_the_code(old, new):
+    result = quick(old, new, "reach")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_result_that_depends_on_how_deep_the_stack_goes_has_a_caveat():
+    # An import inside a recursive function costs frames at every level (the import machinery); moved to the
+    # top of the module, it does not.  Code that recurses until the limit stops it sees that difference, and
+    # so would a caller whose stack is deeper or shallower: tier B, with the reason.
+    old = """
+    def reach(n: int) -> int:
+        deepest = [n]
+
+        def dive(k):
+            import math
+            deepest[0] = k
+            return dive(k + 1)
+
+        try:
+            dive(n)
+        except RecursionError:
+            pass
+        return deepest[0]
+    """
+    new = """
+    import math
+
+    def reach(n: int) -> int:
+        deepest = [n]
+
+        def dive(k):
+            deepest[0] = k
+            return dive(k + 1)
+
+        try:
+            dive(n)
+        except RecursionError:
+            pass
+        return deepest[0]
+    """
+    result = quick(old, new, "reach")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["depth_dependent"], result
+    assert any("how deep the stack" in caveat for caveat in result["caveats"]), result["caveats"]
+
+
+def test_a_recursion_limit_the_module_sets_when_it_loads_holds_for_its_calls():
+    # The reviewer's chain: sys.setrecursionlimit(100000) moved from the function to the top of its module.
+    # The module-level call names nothing the function reads, and used to be sliced away; and each call ran
+    # with the checker's own limit.
+    old = """
+    import sys
+
+    def chain_length(n: int) -> int:
+        sys.setrecursionlimit(100000)
+
+        def walk(k):
+            return 0 if k <= 0 else 1 + walk(k - 1)
+
+        if n > 50000:
+            raise ValueError("too long")
+        return walk(n)
+    """
+    new = """
+    import sys
+
+    sys.setrecursionlimit(100000)
+
+    def chain_length(n: int) -> int:
+        def walk(k):
+            return 0 if k <= 0 else 1 + walk(k - 1)
+
+        if n > 50000:
+            raise ValueError("too long")
+        return walk(n)
+    """
+    result = quick(old, new, "chain_length")
+    assert result["status"] == "no_difference", result
+    rows = {r["qualname"]: r for r in functions.changes(textwrap.dedent(old), textwrap.dedent(new))}
+    assert rows["sys.setrecursionlimit"]["status"] == "uncovered", rows   # other definitions were not run with it
+    job, _ = engine.build_job(DictTree({"m.py": textwrap.dedent(old)}), DictTree({"m.py": textwrap.dedent(new)}), "m.py",
+                              rows["chain_length"], {"seconds": 2})
+    assert "sys.setrecursionlimit(100000)" in job["new"]["modules"]["m"]["source"]
+
+
+def test_code_that_saves_the_recursion_limit_and_restores_it_leaves_the_same_headroom():
+    old = """
+    import sys
+
+    def depth_after(n: int) -> int:
+        saved = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(saved, 20000))
+        try:
+            def walk(k):
+                return 0 if k <= 0 else 1 + walk(k - 1)
+            walk(min(abs(n), 15000))
+        finally:
+            sys.setrecursionlimit(saved)
+
+        def probe(k):
+            try:
+                return probe(k + 1)
+            except RecursionError:
+                return k
+        return probe(0)
+    """
+    new = """
+    def depth_after(n: int) -> int:
+        def probe(k):
+            try:
+                return probe(k + 1)
+            except RecursionError:
+                return k
+        return probe(0)
+    """
+    result = quick(old, new, "depth_after")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_module_level_change_of_the_recursion_limit_alone_is_not_passed_over():
+    old = """
+    import sys
+
+    sys.setrecursionlimit(100000)
+
+    def chain_length(n: int) -> int:
+        return n
+    """
+    new = """
+    def chain_length(n: int) -> int:
+        return n
+    """
+    rows = functions.changes(textwrap.dedent(old), textwrap.dedent(new))
+    assert [(r["qualname"], r["status"]) for r in rows] == [("sys.setrecursionlimit", "uncovered")], rows
+
+
+def test_a_thread_the_code_starts_has_the_calls_recursion_headroom():
+    script = textwrap.dedent("""
+        import json, sys, textwrap, threading
+        from tq.claimcheck import engine, functions, runtime
+        from tq.claimcheck.slicer import DictTree
+        source = textwrap.dedent('''
+        import threading
+
+        def down(k):
+            try:
+                return down(k + 1)
+            except RecursionError:
+                return k
+
+        def in_main(n: int) -> int:
+            return down(0)
+
+        def in_thread(n: int) -> int:
+            out = []
+            worker = threading.Thread(target=lambda: out.append(down(0)))
+            worker.start()
+            worker.join()
+            return out[0]
+        ''')
+        sys.setrecursionlimit(4000)
+        threading.stack_size(32 << 20)
+        runtime.pad_threads()
+        out = []
+        for name in ("in_main", "in_thread"):
+            changed = source.replace("def " + name + "(n: int)", "def " + name + "(n: int, *, _x=0)")
+            change = next(c for c in functions.changes(source, changed) if c["qualname"] == name)
+            job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": changed}), "m.py", change, {"seconds": 2})
+            outcome = runtime.call(runtime.World(job["old"], "t" + name[3]), job["target_old"],
+                                   {"args": [0], "kwargs": {}, "self": None}, 5.0)
+            out.append(outcome.value[1])
+        print(json.dumps(out))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    in_main, in_thread = json.loads(out.stdout.strip().splitlines()[-1])
+    assert in_main > 3900 and abs(in_main - in_thread) <= 2, (in_main, in_thread, out.stderr[-2000:])
+
+
+def test_the_code_under_test_cannot_take_the_alarm_signal_from_the_time_limits():
+    script = textwrap.dedent("""
+        import json, signal, sys, textwrap, time
+        from tq.claimcheck import engine, functions, runtime
+        from tq.claimcheck.slicer import DictTree
+        runtime.guard_signals()
+        source = textwrap.dedent('''
+        import signal
+
+        def arm(n: int) -> int:
+            signal.signal(signal.SIGALRM, lambda *a: None)
+            return n
+        ''')
+        changed = source.replace("return n", "return n + 0")
+        change = next(c for c in functions.changes(source, changed) if c["qualname"] == "arm")
+        job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": changed}), "m.py", change, {"seconds": 2})
+        outcome = runtime.call(runtime.World(job["old"], "al"), job["target_old"], {"args": [1], "kwargs": {}, "self": None}, 2.0)
+        refused = list(runtime.SANDBOX_BLOCKS)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 1.0)
+            timer = "allowed"
+        except PermissionError:
+            timer = "refused"
+        other = signal.signal(signal.SIGUSR1, signal.SIG_DFL) is not None   # other signals are the code's own
+        began = time.monotonic()
+        try:
+            with runtime.timeout(0.2):
+                while time.monotonic() - began < 5:
+                    pass
+            stopped = False
+        except runtime.CallTimeout:
+            stopped = time.monotonic() - began < 2
+        print(json.dumps([outcome.kind, outcome.error, refused, timer, other, stopped]))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    kind, error, refused, timer, other, stopped = json.loads(out.stdout.strip().splitlines()[-1])
+    assert kind == "raise" and "PermissionError" in error and refused == ["signal.signal(SIGALRM)"], (kind, error, refused)
+    assert timer == "refused" and other and stopped, (timer, other, stopped, out.stderr[-2000:])
+
+
+def test_an_input_the_sandbox_refused_is_named_in_the_reason():
+    limits = """
+    import signal
+    from contextlib import contextmanager
+
+    @contextmanager
+    def time_limit(seconds):
+        def handler(signum, frame):
+            raise TimeoutError
+        previous = signal.signal(signal.SIGALRM, handler)
+        signal.alarm(seconds)
+        try:
+            yield
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+    """
+    old = """
+    from limits import time_limit
+
+    def compute(n: int) -> int:
+        with time_limit(5):
+            return abs(n)
+    """
+    new = """
+    from limits import time_limit
+
+    def compute(n: int) -> int:
+        with time_limit(5):
+            return abs(n) + 0
+    """
+    result = quick(old, new, "compute", extra={"limits.py": limits})
+    assert result["status"] == "unknown" and "the sandbox refused" in result["reason"], result
+
+
+def test_a_blocking_or_recursive_property_the_code_never_reads_is_not_a_difference():
+    blocking = """
+    import threading
+
+    class Settings:
+        factor = 3
+
+        def __init__(self):
+            self._loaded = threading.Event()
+
+        @property
+        def values(self):
+            self._loaded.wait()        # until someone loads them: the checker's read of the state must not wait
+            return {}
+
+    SETTINGS = Settings()
+
+    def scale(x: int) -> int:
+        return x * SETTINGS.factor
+    """
+    recursive = """
+    class Settings:
+        factor = 3
+
+        @property
+        def label(self):
+            return self.label          # raises RecursionError when read
+
+    SETTINGS = Settings()
+
+    def scale(x: int) -> int:
+        return x * SETTINGS.factor
+    """
+    old = """
+    FACTOR = 3
+
+    def scale(x: int) -> int:
+        return x * FACTOR
+    """
+    for new in (blocking, recursive):
+        result = quick(old, new, "scale")
+        assert result["status"] == "no_difference", result
+
+
+def test_a_large_module_table_is_compared_by_type_and_size_within_the_time_limit():
+    old = """
+    def cell(r: int, c: int) -> int:
+        r, c = int(r), int(c)
+        return (r % 500) * (c % 4000) % 7
+    """
+    new = """
+    _GRID = [[(r * c) % 7 for c in range(4000)] for r in range(500)]
+
+    def cell(r: int, c: int) -> int:
+        r, c = int(r), int(c)
+        return _GRID[r % 500][c % 4000]
+    """
+    result = quick(old, new, "cell", call_timeout=0.5)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_lines_of_a_cached_property_count_as_reached():
+    old = """
+    import functools
+
+    class Basket:
+        def __init__(self, prices: list):
+            self.prices = prices
+
+        @functools.cached_property
+        def total(self):
+            return sum(self.prices)
+    """
+    new = old.replace("return sum(self.prices)", "prices = self.prices\n            return sum(prices)")
+    result = quick(old, new, "Basket.total")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_value_difference_behind_a_slow_first_call_is_confirmed_with_a_note():
+    # The new version builds its table on the first call, which takes longer than the search's limit: the
+    # search sees a hang, the repro script (10 seconds a call) sees the plain difference (+ 1) behind it.
+    build = """
+    def _build():
+        table, acc = [], 0
+        for i in range(6_000_000):
+            acc = (acc * 31 + i) % 1009
+            if i % 6000 == 0:
+                table.append(acc)
+        return table
+    """
+    old = build + """
+    TABLE = _build()
+
+    def lookup(n: int) -> int:
+        return TABLE[n % len(TABLE)]
+    """
+    new = build + """
+    _TABLE = None
+
+    def lookup(n: int) -> int:
+        global _TABLE
+        if _TABLE is None:
+            _TABLE = _build()
+        return _TABLE[n % len(_TABLE)] + 1
+    """
+    result = quick(old, new, "lookup", call_timeout=0.3, max_examples=40)
+    ce = result.get("counterexample") or {}
+    assert result["status"] == "counterexample" and ce.get("class") == "value" and not ce.get("hang"), result
+    assert "finished" in ce.get("slow", ""), ce
+
+
+def test_the_hang_caveat_names_the_search_time_limit():
+    tier, caveats, _ = engine.grade({"class": "new raises", "hang": True, "old": {}, "new": {}}, "declared", call_seconds=0.5)
+    assert tier == "B" and any("0.5 seconds per call" in caveat for caveat in caveats), caveats
+
+
+def test_reading_module_data_after_a_call_is_not_part_of_its_time():
+    from tq.claimcheck import runtime
+    source = """
+    _TABLE = [[(r * c) % 7 for c in range(400)] for r in range(500)]
+
+    def first(n: int) -> int:
+        return _TABLE[0][0]
+    """
+    world, target = world_for(source, "first", "r9t")
+    outcome = runtime.call(world, target, {"args": [1], "kwargs": {}, "self": None}, 1.0)
+    assert outcome.kind == "return" and outcome.elapsed < 0.05, (outcome.summary(), outcome.elapsed)
+
+
+def test_recursion_through_c_code_in_a_thread_the_code_starts_does_not_crash_the_checker():
+    old = """
+    import threading
+
+    class Key:
+        def __init__(self, k):
+            self.k = k
+
+        def __lt__(self, other):
+            sorted([Key(self.k + 1), Key(self.k + 1)])
+            return False
+
+    def deepest_sort(n: int) -> str:
+        out = []
+
+        def work():
+            try:
+                sorted([Key(0), Key(0)])
+                out.append("done")
+            except RecursionError:
+                out.append("too deep")
+
+        worker = threading.Thread(target=work)
+        worker.start()
+        worker.join()
+        return out[0]
+    """
+    result = quick(old, old.replace("worker", "thread"), "deepest_sort", max_examples=20, call_timeout=2.0)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_repro_script_ends_even_if_the_code_leaves_a_thread_that_never_finishes():
+    # The repro script's result used to be lost: the interpreter waited at exit for the new version's
+    # worker (not a daemon), so the confirmation run never ended.
+    old = """
+    def total(n: int) -> int:
+        return n
+    """
+    new = """
+    import threading
+
+    _never = threading.Event()
+
+    def total(n: int) -> int:
+        threading.Thread(target=_never.wait).start()
+        return n + 1
+    """
+    result = quick(old, new, "total")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result

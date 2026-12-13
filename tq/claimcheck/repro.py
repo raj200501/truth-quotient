@@ -85,7 +85,7 @@ def build_input(runtime, world, target, source=None):
 def main():
     sys.setrecursionlimit(4000)   # the checker's own limit; each call under test sets its own, as in the check
     import threading
-    threading.stack_size(8 << 20)   # threads the code under test starts get the stack they had in the check
+    threading.stack_size(32 << 20)   # threads the code under test starts get the stack they had in the check
     try:   # the stack the check had (child.raise_stack: 64 MB), so deep recursion through C code raises RecursionError
         import resource
         soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
@@ -109,6 +109,8 @@ def main():
         return 2
     import contextlib, io
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
+    cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
+    cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
     if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
         cc.runtime.enable_monitoring()
     for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
@@ -164,7 +166,11 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    status = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    import os
+    os._exit(status)   # not sys.exit, which waits for threads: one the code left running (deadlocked) would keep the script alive
 '''
 
 

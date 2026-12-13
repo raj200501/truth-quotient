@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 8. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 9. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -100,6 +100,31 @@ is in [`dev_notes.md`](dev_notes.md)):*
   search (its code comes in on standard input), a returned generator is closed within the call's limit,
   and a repro run confirms a counterexample only with the same class and tier.*
 
+*Revision 9, after a review of revision 8's engine (no pull request run):*
+- *The checker's instrumentation takes no frame from the code under test. Revision 8's line monitor
+  called a Python function the first time a line ran, and every `except` clause started with a call, so
+  at the deepest point of a recursion the checker's own frame could change a result: a dead call
+  removed, or a catch moved from the deepest frame to the top, came back as a tier-A counterexample. The
+  monitor is now a C function, the check at the start of an `except` clause calls nothing until a limit
+  has passed, and an `except` clause names its type through a call only in copies that have stand-ins.
+  A counterexample is run once more with 40 frames less headroom; if a result changes, it carries a
+  caveat (tier B) that it depends on how deep the stack lets the code go, which a local `import` can
+  still change.*
+- *A thread the code starts has the call's headroom, within a frame or two, on a 32 MB stack. A recursion
+  limit the code sets, when its module loads or during a call, is the headroom of its copy's later calls,
+  and a module-level `sys.setrecursionlimit` is part of the slice; a change to it is listed as not checked
+  for the file's other definitions.*
+- *The time limit holds against more code: a `finally` block that leaves by `return`, `break` or
+  `continue`, and an `__exit__` method that returns, pass it on as `except` clauses do, and a block that
+  ends after its deadline raises even if its interruption was caught. The code under test cannot set the
+  alarm signal's handler, block or raise it, or set the real-time timer: such an input is set aside like a
+  sandbox refusal, and an unknown names the first refusal.*
+- *Reading what a call left behind has its own time limit, apart from the call's: a property getter that
+  takes longer than the call limit is left out for both versions, one that raises `RecursionError` reads
+  as unreadable, and module data of more than 10,000 items is compared by type and size. A hang that the
+  confirmation runs (10 seconds a call) see finish with another difference is reported as that
+  difference, with a note. The repro script exits without waiting for threads the code left running.*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -169,7 +194,7 @@ run looked at a stand-in comes after those). After four inputs that hang, the se
 After any call that runs past the time limit, the search goes on in fresh copies of both versions.
 
 Each call has 1 second and the same recursion headroom (3992 frames below the call, wherever the
-checker makes it from). The generated inputs depend only on the function (its hints, defaults, call
+checker makes it from, a thread the code starts included; a recursion limit the code sets replaces it). The generated inputs depend only on the function (its hints, defaults, call
 sites and constants): the search uses a fixed seed, and Hypothesis's own collection of constants from
 other loaded modules is turned off. How far down this sequence the time budget reaches depends on the
 machine.

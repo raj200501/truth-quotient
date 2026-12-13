@@ -117,23 +117,35 @@ flowchart LR
    and a few more listed in the [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference
    on a perfect square ±1 or a zero-width space is tier A. A new version that runs past the time
    limit does not end the search: up to three such inputs are kept aside and confirmed (tier B) only if
-   no other difference turns up, and after four different inputs the search stops looking. The limit
-   cannot be caught: the interruption repeats every 0.05 s, every `except` clause of the code passes it
-   on, and a call that kept running after its time was up has no result. After a call that runs past
-   the time limit, the search goes on in fresh copies, since the interrupted call may have left its copy
-   half-changed; a call that did not finish is never the earlier call of a difference. Every call, in a
-   thread or a probe too, starts at the same stack depth with the same recursion headroom, on a stack
-   deep recursion through C code cannot exhaust; the repro script asks for the same stack, starts at the
-   same depth and watches lines the same way. The search uses a fixed seed, so a change gets the same sequence of inputs on every run; how far down it
-   the time budget reaches depends on the machine.
+   no other difference turns up, and after four different inputs the search stops looking. The code
+   under test cannot hold on to the limit: the interruption repeats every 0.05 s; every `except` clause,
+   every `finally` block that leaves by `return`, `break` or `continue`, and every `__exit__` method that
+   returns passes it on; and a call that kept running after its time was up has no result. Nor can the
+   code take the alarm signal or the real-time timer the limit uses: an input on which it tries is set
+   aside, like one on which the sandbox refused a file write. Reading what a call left behind has a time
+   limit of its own: a property getter that takes longer than the call limit is left out for both
+   versions, and module data of more than 10,000 items is compared by type and size. After a call that
+   runs past the time limit, the search goes on in fresh copies, since the interrupted call may have
+   left its copy half-changed; a call that did not finish is never the earlier call of a difference.
+   Every call, in a probe or a thread the code starts too, starts at the same stack depth with the same
+   recursion headroom (a thread within a frame or two, on a 32 MB stack), on a stack deep recursion
+   through C code cannot exhaust. A recursion limit the code sets, when its module loads or during a
+   call, is the headroom of its later calls. The checker's own instrumentation takes no frame: the line
+   monitor is a C function, and the checks at the start of `except` clauses call nothing until a limit
+   has passed. A counterexample is run once more with 40 frames less headroom, and carries a caveat
+   (tier B) if a result changes. The repro script asks for the same stack, starts at the same depth and
+   watches lines the same way. The search uses a fixed seed, so a change gets the same sequence of
+   inputs on every run; how far down it the time budget reaches depends on the machine.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to
    the arguments, the instance and module-level data; printed output and the status a `sys.exit` would
    exit the process with; returned functions (called on derived inputs); returned context managers
    (entered and left, normally and with an exception raised inside); and which objects are shared. A
-   new version that runs past the 1-second call limit on an input the old version answered in a tenth
-   of that is reported at tier B, if the confirmation runs (10 seconds per call) see it too. Differences
+   new version that runs past the call limit (1 second unless set) on an input the old version answered
+   in a tenth of that is reported at tier B, if the confirmation runs (10 seconds per call) see it too;
+   if they see it finish with another difference instead (a first call that builds a table, say), that
+   difference is reported, with a note that the new version needed longer than the search's limit. Differences
    callers rarely depend on are graded down: floating-point rounding (a relative difference up to 1e-9
    or an absolute one up to 1e-12, or no more than four times the old version's own change when its
    inputs move a few ulps), a new exception that subclasses the old one, dict order, private
@@ -231,10 +243,21 @@ refactors that agents wrote for the trial); the study on real agent pull request
   that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.
-- **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause of the
-  code under test passes the interruption on, but code in installed packages and the standard library
-  is not rewritten: a loop that enters `contextlib.suppress(BaseException)` anew on every pass can
-  swallow every interruption, and the function is then unknown ("the sandbox process ran out of time").
+- **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
+  `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
+  installed packages and the standard library is not rewritten: a loop that enters
+  `contextlib.suppress(BaseException)` anew on every pass can swallow every interruption, and the
+  function is then unknown ("the sandbox process ran out of time").
+- **Results that depend on how deep the stack goes.** Code that recurses until the interpreter stops it
+  reaches a depth that depends on where it is called from. Every call starts at the same depth with the
+  same headroom, but some frames are not the checker's to remove: a local `import` costs frames at every
+  level, and in a copy with stand-ins an `except` clause names its type through a call. A counterexample
+  whose result changes when the call has 40 frames less room is reported at tier B with that caveat.
+- **Interpreter settings are shared, except the recursion limit.** A module-level
+  `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Other
+  settings a version changes when its module loads (a warnings filter, the locale) are shared by both
+  versions in one process, like installed packages' settings. A changed module-level recursion limit is
+  listed as not checked for the file's other definitions.
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
   object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the

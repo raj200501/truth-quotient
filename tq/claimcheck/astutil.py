@@ -117,6 +117,43 @@ def mutated_roots(statement):
     return out
 
 
+# Interpreter settings each copy of the code keeps its own of (see runtime._code_set_recursion_limit).  A
+# module-level call that changes one changes how all of the program's code runs, whether or not that code
+# names the module the setting belongs to, so it is part of the slice of every module that is loaded.
+PROCESS_SETTINGS = {"sys": {"setrecursionlimit"}}
+
+
+def setting_statements(statements):
+    """Indexes of top-level statements (outside definitions) that call one of PROCESS_SETTINGS, through a
+    module-level `import sys` (as any name) or `from sys import setrecursionlimit` (as any name)."""
+    modules, functions = {}, set()
+    for statement in statements:
+        if isinstance(statement, ast.Import):
+            for alias in statement.names:
+                if alias.name in PROCESS_SETTINGS:
+                    modules[alias.asname or alias.name] = alias.name
+        elif isinstance(statement, ast.ImportFrom) and not statement.level and statement.module in PROCESS_SETTINGS:
+            for alias in statement.names:
+                if alias.name in PROCESS_SETTINGS[statement.module]:
+                    functions.add(alias.asname or alias.name)
+    if not modules and not functions:
+        return []
+
+    def calls(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            return False
+        if isinstance(node, ast.Call):
+            function = node.func
+            if (isinstance(function, ast.Attribute) and isinstance(function.value, ast.Name)
+                    and function.attr in PROCESS_SETTINGS.get(modules.get(function.value.id), ())):
+                return True
+            if isinstance(function, ast.Name) and function.id in functions:
+                return True
+        return any(calls(child) for child in ast.iter_child_nodes(node))
+
+    return [i for i, statement in enumerate(statements) if calls(statement)]
+
+
 def optional_import_lines(tree):
     """Line numbers of imports guarded by `try: ... except ImportError:`.
 

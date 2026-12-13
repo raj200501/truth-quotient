@@ -20,6 +20,7 @@ import unicodedata
 
 from . import runtime
 from .runtime import (ALL_PRIVATE, PROBE, Construct, EnumPick, OMIT, OneShot, Outcome, World, call, canon, canon_call, close, deref,
+                      mask_slow,
                       describe, missing_change, object_state, path_text, private_names, py_equal, same_items, short, strip_private,
                       type_change, type_name, unordered, widen)
 from .stubs import StubTouched
@@ -414,10 +415,14 @@ def compare(old, new):
     if old.blocked or new.blocked:
         return "excluded", "sandbox"
     if old.kind == "return" and new.kind == "return":
+        old_value, new_value, old_state, new_state = old.value, new.value, old.state, new.state
+        if old.slow_read or new.slow_read:   # a getter that ran out of time in either is no difference
+            old_value, new_value = mask_slow(old_value, new_value)
+            old_state, new_state = mask_slow(old_state, new_state)
         grades = []
-        if old.value != new.value:
-            grades.append(grade("value", old.value, new.value))
-        state_old, state_new = module_effects(old.state, new.state)
+        if old_value != new_value:
+            grades.append(grade("value", old_value, new_value))
+        state_old, state_new = module_effects(old_state, new_state)
         if state_old != state_new:
             grades.append(grade(state_part(state_old, state_new), state_old, state_new))
         printed = output_grade(old, new)
@@ -1330,6 +1335,7 @@ class Search:
         self.timeout = float(self.budget.get("call_timeout", 1.0))
         self.counts = {"examples": 0, "same": 0, "strong": 0, "subtle": 0, "weak": 0, "minor": 0, "excluded": 0, "old_returned": 0}
         self.excluded = {}
+        self.refused_example = ""   # the first thing the sandbox refused in an input set aside for it
         self.weak = []
         self.minor = []
         self.subtle = []
@@ -1511,6 +1517,8 @@ class Search:
         self.counts[tier] += 1
         if tier == "excluded":
             self.excluded[kind] = self.excluded.get(kind, 0) + 1
+            if kind == "sandbox" and not self.refused_example:
+                self.refused_example = (old.blocked or new.blocked or [""])[0]
         if old.kind == "return":
             self.counts["old_returned"] += 1
         record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": hits,
@@ -1729,6 +1737,25 @@ class Search:
                                        reached=sorted(set(old.reached + new.reached))[:5])), True, notes
         return candidate, False, notes
 
+    DEPTH_SHIFT = 40   # frames less headroom, to see whether an outcome depends on how deep the stack lets code go
+
+    def depth_dependent(self, call_input, repeat, record, before=None):
+        """Whether either version's outcome changes on fresh copies when the call has DEPTH_SHIFT frames less
+        recursion headroom: it then depends on how deep the stack lets the code go (code that recurses until
+        RecursionError and reports how far it got), which the checker's own frames can change too."""
+        if "timeout" in (record["old"].kind, record["new"].kind):
+            return False
+        real = self.job.get("real_packages", [])
+        runtime.HEADROOM_SHIFT[0] = self.DEPTH_SHIFT
+        try:
+            old, new, _, _ = judge(World(self.job["old"], "od", real), World(self.job["new"], "nd", real),
+                                   World(self.job["old"], "cd", real), self.targets, call_input, self.timeout, fresh=self.fresh,
+                                   repeat=repeat, new_instance=bool(record.get("new_instance")), before=before)
+        finally:
+            runtime.HEADROOM_SHIFT[0] = 0
+        seen = lambda o: (o.kind, repr(o.value), o.error)
+        return seen(old) != seen(record["old"]) or seen(new) != seen(record["new"])
+
     MAX_EARLIER = 24
 
     def after_earlier(self, call_input, accept=("strong",), history=None):
@@ -1890,6 +1917,7 @@ class Search:
                 call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
             old_summary, new_summary = self.outcomes(record)
             hang = ran_past_limit(record["old"], record["new"])
+            deep = stable and not hang and self.depth_dependent(call_input, repeat, record, before)
             result["counterexample"] = {
                 "call": call_text,
                 "class": record["class"],
@@ -1901,6 +1929,7 @@ class Search:
                 "new": new_summary,
                 "stable": stable,
                 "phase": phase,
+                "depth_dependent": deep,
                 "reached_missing_code": record["reached"],
                 "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
                 "refused_while_loading": self.refused_while_loading(),
@@ -1928,6 +1957,8 @@ class Search:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
             result["reason"] = f"no input ran to completion in both versions ({reasons or 'no inputs'})"
+            if self.refused_example:
+                result["reason"] += f"; the sandbox refused {self.refused_example}"
             refused = [f"{tag} version, {r['module']} line {r['line']}: {r['refused'][0]}"
                        for tag, world in (("old", self.old), ("new", self.new)) for r in world.refused]
             if refused:
@@ -1971,7 +2002,7 @@ SEARCH_SEED = int("ac0dc20a31ec71ff0b53887498bba39f60f0e561fbf782fd372f1df21e132
                   "d6b676c9797c02a5e76c82b4c2bf8fbe", 16)
 RECURSION_LIMIT = 4000   # the checker's own; each call under test sets its own (see runtime.CALL_HEADROOM)
 STACK_BYTES = 64 << 20   # the main thread's stack (see raise_stack); the repro script asks for the same
-THREAD_STACK = 8 << 20   # bytes, for threads the code under test starts
+THREAD_STACK = 32 << 20   # bytes, for threads the code under test starts: room for the call's recursion headroom through C code
 
 
 def raise_stack():
@@ -2020,6 +2051,8 @@ def main():
     sys.setrecursionlimit(RECURSION_LIMIT)
     threading.stack_size(THREAD_STACK)
     raise_stack()   # before the audit hook, which refuses resource.setrlimit to the code under test
+    runtime.guard_signals()   # the time limits keep SIGALRM and the real-time timer to themselves
+    runtime.pad_threads()   # a thread the code starts has the call's recursion headroom
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
     # Hypothesis is imported before the audit hook is installed, and after stdout is redirected:

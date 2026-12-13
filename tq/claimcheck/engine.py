@@ -185,7 +185,7 @@ def mark_sorted(params, names):
     return params
 
 
-def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=()):
+def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0):
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
     caveats = []
     kind = str(counterexample.get("class", ""))
@@ -215,9 +215,12 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError") \
             and new.get("raised_by") != "raise statement":
         caveats.append("the new version hit the recursion limit")
+    if counterexample.get("depth_dependent"):
+        caveats.append("the result depends on how deep the stack lets the code recurse (it changed when the call had 40 "
+                       "frames less room): the checker's own frames, as well as the code's, can make such a difference")
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
-        caveats.append("the new version ran past the time limit (1 second per call in the search, 10 in the confirmation "
-                       "runs): it hangs, or is far slower, on this input")
+        caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
+                       "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
     if counterexample.get("refused_while_loading"):
         caveats.append("the sandbox refused something while loading one version's code (" + counterexample["refused_while_loading"][0]
                        + "), so that version may not be in the state it would be in outside the sandbox")
@@ -315,6 +318,36 @@ def not_reproduced(runs, expected, klass=None):
     return f"counterexample did not reproduce in a fresh process (expected {wanted[:200]}; the fresh runs saw {'; '.join(seen)[:200]})"
 
 
+def confirm_by_script(job, result, claim, sandboxed):
+    """(repro record, runs): the counterexample's repro script, run twice in fresh processes (hash seeds 0 and 1)."""
+    script = repro.script(job, result, claim)
+    runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed, path=job.get("sys_path", ()))
+            for seed in (0, 1)]
+    expected = result["counterexample"].get("difference", "strong")
+    klass = result["counterexample"].get("class")
+    record = {
+        "script": script,
+        "sha256": repro.digest(script),
+        "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old", "new")} for r in runs],
+        # The same kind of difference, not only the same tier: a hang must not come back as a value.
+        "reproduced": all(r.get("ran") and r.get("tier") == expected and r.get("class") == klass for r in runs),
+    }
+    return record, runs
+
+
+def finished_given_time(counterexample, runs):
+    """What both script runs saw, if the search saw the new version run past its time limit and the script's
+    runs, given 10 seconds a call, saw it finish with the same strong difference of another kind; else None."""
+    if not counterexample.get("hang") or len(runs) < 2 or not all(r.get("ran") and r.get("tier") == "strong" for r in runs):
+        return None
+    first = runs[0]
+    if first.get("class") == counterexample.get("class") or (first.get("new") or {}).get("kind") == "timeout":
+        return None
+    if any((r.get("class"), r.get("old"), r.get("new")) != (first.get("class"), first.get("old"), first.get("new")) for r in runs):
+        return None
+    return first
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
     started = time.monotonic()
@@ -337,25 +370,26 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
                        "old_statements": sum(m["statements"] for m in job["old"]["modules"].values()),
                        "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
     if result.get("status") == "counterexample" and confirm:
-        script = repro.script(job, result, claim)
-        runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed, path=job.get("sys_path", ()))
-                for seed in (0, 1)]
-        expected = result["counterexample"].get("difference", "strong")
-        klass = result["counterexample"].get("class")
-        result["repro"] = {
-            "script": script,
-            "sha256": repro.digest(script),
-            "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old")} for r in runs],
-            # The same kind of difference, not only the same tier: a hang must not come back as a value.
-            "reproduced": all(r.get("ran") and r.get("tier") == expected and r.get("class") == klass for r in runs),
-        }
+        result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
+        counterexample = result["counterexample"]
+        finished = finished_given_time(counterexample, runs)
+        if finished is not None:
+            # The search's limit cut a call short that, given the confirmation runs' 10 seconds, finished, and
+            # differs: a slow first call (a table built on first use), not a hang.  The difference is the one
+            # the script shows, and the script is made again for it, and run again.
+            limit = job["budget"].get("call_timeout", 1.0)
+            counterexample.update({"class": finished["class"], "hang": False, "old": finished["old"], "new": finished["new"],
+                                   "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
+                                           "given 10 seconds it finished"})
+            result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
-            result["reason"] = not_reproduced(runs, expected, klass)
+            result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
     if result.get("status") == "counterexample":
         tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
                                      (result.get("repro") or {}).get("runs", ()),
-                                     [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])])
+                                     [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
+                                     job["budget"].get("call_timeout", 1.0))
         result["tier"] = tier
         result["caveats"] = caveats
         result["counterexample"]["provenance"] = label

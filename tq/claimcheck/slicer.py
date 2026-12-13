@@ -270,6 +270,7 @@ class Module:
         self.statements = self.tree.body
         self.binds = [astutil.binds(s) for s in self.statements]
         self.mutates = [astutil.mutated_roots(s) for s in self.statements]
+        self.settings = astutil.setting_statements(self.statements)
         self.registers = registering_functions(self.statements)
         # name -> top-level module it was imported from, for absolute imports at module level
         self.import_origin = {}
@@ -414,6 +415,12 @@ class Slicer:
                     if roots & bound or any(module.import_origin.get(r) in used_stdlib for r in roots):
                         selected.add(i)
                         changed = True
+                # Interpreter settings (sys.setrecursionlimit(...)): the module is loaded, so they apply.
+                if selected:
+                    for i in module.settings:
+                        if i not in selected:
+                            selected.add(i)
+                            changed = True
                 # Registration by decorator (@register("upper") def _upper, @registry.add class X): the
                 # decorated definition fills a table the selected code reads, so it is part of the slice.
                 objects = set().union(*(module.binds[i] for i in selected

@@ -109,6 +109,8 @@ def report(results, claim, out=None):
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
                 print(f"  caveat: {caveat}", file=out)
+            if ce.get("slow"):
+                print(f"  note: {ce['slow']}", file=out)
             if r.get("repro_path"):
                 print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
         elif status == "no_difference":
@@ -169,6 +171,8 @@ def difference_rows(rows):
     for r in rows:
         ce = r["counterexample"]
         evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
+        if ce.get("slow"):
+            evidence += f" (note: {ce['slow']})"
         lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
                      f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
     return lines

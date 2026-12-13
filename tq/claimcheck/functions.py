@@ -410,6 +410,13 @@ def uncovered(old_tree, new_tree, rows, module_altered, skipped_affected):
             continue
         out.append({"qualname": name, "status": "uncovered",
                     "reason": "module-level name changed and no function in this file reads it (other files may); not checked"})
+    settings = [[astutil.normalized_dump(tree.body[i]) for i in astutil.setting_statements(tree.body)]
+                for tree in (old_tree, new_tree)]
+    if settings[0] != settings[1]:
+        names = sorted({f"{module}.{name}" for module, names in astutil.PROCESS_SETTINGS.items() for name in names})
+        out.append({"qualname": ", ".join(names), "status": "uncovered",
+                    "reason": "a module-level interpreter setting changed; it changes how all of the program's code "
+                              "runs, and only the definitions reported for this file were run with it"})
     if skipped_affected:
         out.append({"qualname": ", ".join(skipped_affected[:5]) + (" ..." if len(skipped_affected) > 5 else ""),
                     "status": "uncovered", "skipped": len(skipped_affected),
