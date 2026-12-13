@@ -59,15 +59,18 @@ def _limits(cpu_seconds, memory_mb, drop):
 TZ = "XST+3:30"   # local time 3h30 behind UTC, no daylight saving: code that mixes local time and UTC shows it
 
 
-def environment(hash_seed):
-    return {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": TZ,
-            "PYTHONHASHSEED": str(hash_seed), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
-            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+def environment(hash_seed, path=()):
+    env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": TZ,
+           "PYTHONHASHSEED": str(hash_seed), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
+           "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+    if path:   # directories a repro script also searches for installed packages (see repro.py)
+        env["CLAIMCHECK_PATH"] = os.pathsep.join(path)
+    return env
 
 
-def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True):
+def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=()):
     process = subprocess.Popen([sys.executable, "-s", "-P", "-B", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, cwd="/", env=environment(hash_seed),
+                               stderr=subprocess.DEVNULL, cwd="/", env=environment(hash_seed, path),
                                preexec_fn=_limits(int(seconds) + 5, memory_mb, drop))
     try:
         out, _ = process.communicate(stdin, timeout=seconds + 10)
@@ -140,10 +143,10 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
         return {"status": "unknown", "reason": f"the sandbox process exited ({code}) without a result"}
 
 
-def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True):
+def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=()):
     """Run a repro script; return its CLAIMCHECK-RESULT line as data."""
     boot = "import sys; source = sys.stdin.read(); exec(compile(source, 'repro.py', 'exec'), {'__name__': '__main__'})"
-    out, code = run(["-c", boot], script.encode(), seconds, memory_mb, hash_seed, drop)
+    out, code = run(["-c", boot], script.encode(), seconds, memory_mb, hash_seed, drop, path)
     if out is None:
         return {"ran": False, "reason": "timed out"}
     for line in reversed(out.decode("utf-8", "replace").splitlines()):

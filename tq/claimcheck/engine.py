@@ -1,13 +1,52 @@
 """Check a code change: for each changed function, look for an input on which the versions differ."""
 import ast
 import json
+import os
+import sys
 import time
 
 from . import functions, infer, repro, sandbox
-from .slicer import Slicer
+from .slicer import Resolver, Slicer
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
-REAL_PACKAGES = ()
+REAL_PACKAGES = ()        # every package outside the standard library is a stand-in
+INSTALLED = "installed"   # real_packages=INSTALLED: import installed packages for real (runtime.World.is_real)
+
+
+def repo_top_names(tree, origin):
+    """The top-level names the repository's own modules are imported by, from every root the import
+    resolver uses.  In installed mode these are never imported for real, so that a copy of the project
+    installed in site-packages cannot stand in for the version under test."""
+    resolver = Resolver(tree, origin)
+    names = set()
+    for path in resolver.file_set:
+        if not path.endswith(".py"):
+            continue
+        for root in resolver.roots:
+            if root and not path.startswith(root + "/"):
+                continue
+            first = (path[len(root) + 1:] if root else path).split("/")[0]
+            names.add(first[:-3] if first.endswith(".py") else first)
+    names.discard("")
+    return names
+
+
+def import_paths(exclude=()):
+    """Directories on this process's import path that the sandboxed run should search too.  It starts
+    with a clean environment and without the user's site directory, so packages found through
+    PYTHONPATH or a user install would otherwise be missing there.  The current directory and anything
+    under `exclude` (the repository being checked) are left out: the repository's modules must come
+    from the version under test, never from disk."""
+    skip = [os.path.realpath(p) for p in (*exclude, os.getcwd())]
+    out = []
+    for entry in sys.path:
+        if not entry:
+            continue
+        real = os.path.realpath(entry)
+        if not os.path.isdir(real) or any(real == s or real.startswith(s + os.sep) for s in skip):
+            continue
+        out.append(real)
+    return list(dict.fromkeys(out))
 
 
 def decorator_names(node):
@@ -164,7 +203,7 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     return ("A" if not caveats else "B"), caveats, provenance_label
 
 
-def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES):
+def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES, extra_paths=()):
     """The sandbox job for one changed function, or (None, reason) when it cannot be run."""
     old_q = change["qualname"]
     new_q = change.get("new_qualname") or old_q
@@ -220,9 +259,13 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])},
         "signature_lines": {"old": once_lines(o), "new": once_lines(n)},
         "budget": dict(DEFAULT_BUDGET, **(budget or {})),
-        "real_packages": list(real_packages),
+        "real_packages": [] if real_packages == INSTALLED else list(real_packages),
         "hash_seed": 0,
     }
+    if real_packages == INSTALLED:
+        job["packages"] = INSTALLED
+        job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, path))
+        job["sys_path"] = list(extra_paths)
     return job, None
 
 
@@ -240,14 +283,14 @@ def evidence(params):
 
 
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
-                 confirm=True, real_packages=REAL_PACKAGES):
+                 confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
     started = time.monotonic()
     base = {"path": path, "qualname": change["qualname"], "new_qualname": change.get("new_qualname"),
             "change": change["status"], "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])}}
     if change.get("via"):
         base["via"] = change["via"]
     try:
-        job, reason = build_job(old_tree, new_tree, path, change, budget, sources, real_packages)
+        job, reason = build_job(old_tree, new_tree, path, change, budget, sources, real_packages, extra_paths)
     except RecursionError:
         job, reason = None, "slicing recursion limit"
     if job is None:
@@ -262,7 +305,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
                        "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
     if result.get("status") == "counterexample" and confirm:
         script = repro.script(job, result, claim)
-        runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed) for seed in (0, 1)]
+        runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed, path=job.get("sys_path", ()))
+                for seed in (0, 1)]
         expected = result["counterexample"].get("difference", "strong")
         result["repro"] = {
             "script": script,
@@ -284,7 +328,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     return result
 
 
-def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sandboxed=True, real_packages=REAL_PACKAGES):
+def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sandboxed=True, real_packages=REAL_PACKAGES,
+               extra_paths=()):
     """Results for every changed definition in one file."""
     old_source, new_source = old_tree.read(path), new_tree.read(path)
     if old_source is None or new_source is None:
@@ -297,7 +342,7 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
             continue
         if change["status"] in ("modified", "renamed", "affected"):
             out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
-                                    sandboxed, real_packages=real_packages))
+                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths))
         else:
             out.append({"path": path, "qualname": change.get("qualname"), "change": change["status"], "status": "not_compared",
                         "reason": change.get("reason") or change["status"]})

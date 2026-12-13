@@ -1112,6 +1112,166 @@ def test_printed_output_exit_status_and_exception_classes_are_compared():
     assert result["status"] == "counterexample" and "no longer a ValueError" in result["counterexample"]["class"], result
 
 
+def test_printed_output_before_the_same_crash_is_not_a_counterexample():
+    # Found on a real agent pull request: both versions crash on a setting the checker cannot
+    # provide, after printing a different model path.  Neither version handled the input, so the
+    # printed text is not something the old version promised.
+    crash_old = """
+    SETTINGS = None
+
+    def load_model() -> None:
+        path = "/models/swap_128.onnx"
+        print(f"Loading model from: {path}")
+        SETTINGS.configure(path)
+    """
+    crash_new = crash_old.replace("swap_128.onnx", "swap_128_fp16.onnx")
+    result = check(crash_old, crash_new, "load_model")
+    assert result["status"] != "counterexample", result
+    assert result["counts"]["weak"] >= 1 and result["counts"]["strong"] == 0, result
+
+    # The same printed difference before an error the old version raises on purpose still counts,
+    # and so does one before sys.exit.
+    deliberate_old = """
+    def require_name(name: str) -> str:
+        print(f"checking {name!r}")
+        if not name.isidentifier():
+            raise ValueError("not a name")
+        return name
+    """
+    deliberate_new = deliberate_old.replace('print(f"checking {name!r}")', 'print(f"Checking {name!r}")')
+    result = check(deliberate_old, deliberate_new, "require_name")
+    assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
+
+    usage_old = """
+    import sys
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            print("usage: tool FILE")
+            sys.exit(2)
+        return len(argv)
+    """
+    usage_new = usage_old.replace("usage: tool FILE", "usage: tool [FILE]")
+    result = check(usage_old, usage_new, "main")
+    assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
+
+
+@pytest.fixture
+def site_dir():
+    """A directory of installed packages that the sandboxed run (user nobody) can read."""
+    import shutil
+    import tempfile
+    path = tempfile.mkdtemp(prefix="claimcheck-site-")
+
+    def add(name, source):
+        os.makedirs(os.path.join(path, name), exist_ok=True)
+        with open(os.path.join(path, name, "__init__.py"), "w") as handle:
+            handle.write(textwrap.dedent(source))
+        for root, dirs, files in os.walk(path):
+            os.chmod(root, 0o755)
+            for f in files:
+                os.chmod(os.path.join(root, f), 0o644)
+        return path
+    yield add
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def test_installed_packages_run_for_real_and_reach_what_stand_ins_cannot(site_dir):
+    path = site_dir("fancylib", "def scale(x):\n    return 3 * x + 1\n")
+    old = "import fancylib\n\ndef total(xs: list[int]) -> int:\n    return fancylib.scale(sum(xs))\n"
+    new = "import fancylib\n\ndef total(xs: list[int]) -> int:\n    return sum(fancylib.scale(x) for x in xs)\n"
+    stand_ins = check(old, new, "total")
+    assert stand_ins["status"] == "unknown" and "unavailable" in stand_ins["reason"], stand_ins
+    real = check(old, new, "total", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert real["status"] == "counterexample" and real["tier"] == "A", real
+    assert real["packages"]["used"] == ["fancylib"] and real["repro"]["reproduced"], real
+    assert "installed package(s) the check imported for real: fancylib" in real["repro"]["script"]
+
+
+def test_a_package_that_cannot_import_in_the_sandbox_gets_a_stand_in(site_dir):
+    # It writes a cache file when imported, which the sandbox refuses: the run goes on with a
+    # stand-in, and an optional import sees the package as missing, as it would be.
+    path = site_dir("cachelib", "open('/tmp/cachelib.cache', 'w').write('x')\n\ndef get(k):\n    return k\n")
+    old = """
+    try:
+        import cachelib
+    except ImportError:
+        cachelib = None
+
+    def lookup(key: str) -> str:
+        if cachelib is None:
+            return key.lower()
+        return cachelib.get(key)
+    """
+    new = old.replace("return key.lower()", "return key.casefold()")
+    result = check(old, new, "lookup", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample", result
+    assert "cachelib" in result["packages"]["failed"] and result["packages"]["used"] == [], result
+    assert "PermissionError" in result["packages"]["failed"]["cachelib"], result
+
+
+def test_the_projects_own_modules_never_come_from_an_installed_copy(site_dir):
+    # A copy of the project installed in site-packages must not stand in for the version under test,
+    # even for a module the slice could not see (named at run time).
+    path = site_dir("plugins", "def act():\n    return 'installed copy'\n")
+    files = {"plugins/__init__.py": "", "plugins/up.py": "def act():\n    return 'repository'\n"}
+    old = "import importlib\n\ndef run(name: str) -> str:\n    return importlib.import_module('plugins.' + name).act()\n"
+    new = old.replace("return importlib", "module = importlib").replace(".act()\n", "\n    return module.act()\n")
+    result = check(old, new, "run", path="app.py", extra=files, real_packages=engine.INSTALLED, extra_paths=[path])
+    assert "plugins" not in result["packages"]["used"], result
+
+
+def test_a_slow_first_import_has_its_own_time_limit(tmp_path, monkeypatch):
+    # Importing a package for the first time can take seconds; that time is not the function's,
+    # so the call's timer is paused.  An import that never finishes still ends, as a stand-in.
+    from tq.claimcheck import runtime
+    for name, body in (("slowlib", "import time\ntime.sleep(0.6)\nVALUE = 7\n"), ("stucklib", "import time\ntime.sleep(20)\n")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "__init__.py").write_text(body)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(runtime, "IMPORT_SECONDS", 1.2)
+    monkeypatch.setattr(runtime, "PACKAGE_USED", set())
+    monkeypatch.setattr(runtime, "PACKAGE_FAILED", {})
+    world = runtime.World({"modules": {}}, "imports")
+    try:
+        with runtime.timeout(0.3):
+            assert world.import_real("slowlib").VALUE == 7
+        with runtime.timeout(0.3):
+            assert world.import_real("stucklib") is None
+        assert runtime.PACKAGE_USED == {"slowlib"} and "longer than 1s" in runtime.PACKAGE_FAILED["stucklib"]
+        assert "stucklib" not in sys.modules
+    finally:
+        for name in ("slowlib", "stucklib", world.prefix):
+            sys.modules.pop(name, None)
+
+
+def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
+    # sum(xs) / len(xs) and statistics.fmean differ only when values cancel or overflow together;
+    # the fixed edge sweep tries those lists every time, whatever the random search draws.
+    from tq.claimcheck.child import edge_sweep_inputs
+    params = [{"name": "xs", "kind": "pos_or_kw", "spec": {"t": "list", "of": {"t": "float"}}}]
+    tried = [repr(i["args"]) for i in edge_sweep_inputs(params)]
+    assert "[[inf, -inf]]" in tried and "[[1.7976931348623157e+308, 1.7976931348623157e+308]]" in tried, tried
+    assert edge_sweep_inputs([{"name": "f", "kind": "pos_or_kw", "spec": {"t": "callable"}}]) == []
+    old = "def mean(xs: list[float]) -> float:\n    return sum(xs) / len(xs)\n"
+    new = "import statistics\n\n\ndef mean(xs: list[float]) -> float:\n    return statistics.fmean(xs)\n"
+    result = check(old, new, "mean")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["phase"] == "edge inputs", result["counterexample"]
+
+
+def test_the_search_does_not_draw_on_the_checkers_own_source(monkeypatch):
+    # Hypothesis mixes in literal constants from every module outside site-packages; here that would be
+    # the checker itself, so an edit to the checker (or installing it) would change the inputs tried.
+    providers = pytest.importorskip("hypothesis.internal.conjecture.providers")
+    if not hasattr(providers, "_get_local_constants"):
+        pytest.skip("this Hypothesis does not collect local constants")
+    from tq.claimcheck import child
+    monkeypatch.setattr(providers, "_get_local_constants", providers._get_local_constants)
+    child.no_local_constants()
+    assert len(providers._get_local_constants()) == 0
+
+
 def test_local_time_and_utc_differ_in_the_checkers_time_zone():
     old = 'import datetime\n\ndef stamp(ts: float) -> str:\n    return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")\n'
     new = old.replace("fromtimestamp(ts)", "fromtimestamp(ts, tz=datetime.timezone.utc)")

@@ -1,4 +1,5 @@
-"""Standalone repro scripts: one file, standard library only, that shows a counterexample.
+"""Standalone repro scripts: one file that shows a counterexample, standard library only unless the
+check imported installed packages for real (the script then names them).
 
 The script carries the two slices (old and new code), the input, and the
 checker's own loader.  Running it re-executes both versions on the input and
@@ -21,10 +22,11 @@ Old version:   {old}
 New version:   {new}
 
 Run:  python3 {filename}
-Needs Python 3.10 or later and nothing else.  The two versions of the code are
-the dependency slices below; packages the checker did not have are stand-ins
-that refuse to be used, so the run cannot depend on them.
-Exit status 1 means the two versions behave differently on this input.
+{needs}
+The two versions of the code are the dependency slices below; every package
+the check did not run for real is a stand-in that refuses to be used, so the
+run cannot depend on it.
+Exit status 1 means the two versions behave differently on this input (2: a package it needs is missing).
 """
 import json
 import sys
@@ -38,6 +40,7 @@ TARGET_NEW = json.loads({target_new!r})
 INPUT = json.loads({input!r})
 BEFORE = json.loads({before!r})   # an earlier call made first in every copy, or null
 EXPECTED = json.loads({expected!r})
+PACKAGES = json.loads({packages!r})   # the installed packages the check imported for real; every other one is a stand-in
 
 
 def checker():
@@ -82,20 +85,27 @@ def build_input(runtime, world, target, source=None):
 def main():
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)
-    import os, time
+    import importlib.util, os, time
     os.environ["TZ"] = "XST+3:30"   # the checker's time zone (3h30 behind UTC), so local-time differences show
     if hasattr(time, "tzset"):
         time.tzset()
+    for entry in os.environ.get("CLAIMCHECK_PATH", "").split(os.pathsep):   # where those packages are, if not on the path
+        if entry and entry not in sys.path:
+            sys.path.append(entry)
+    missing = [name for name in PACKAGES if importlib.util.find_spec(name) is None]
+    if missing:
+        print("this script needs the installed package(s) " + ", ".join(missing) + ", which this Python cannot find")
+        return 2
     cc = checker()
-    old_world = cc.runtime.World(OLD, "old")
-    new_world = cc.runtime.World(NEW, "new")
-    control = cc.runtime.World(OLD, "ctl")   # the old version again, to show it repeats itself
+    old_world = cc.runtime.World(OLD, "old", PACKAGES)
+    new_world = cc.runtime.World(NEW, "new", PACKAGES)
+    control = cc.runtime.World(OLD, "ctl", PACKAGES)   # the old version again, to show it repeats itself
     targets = {{"old": TARGET_OLD, "new": TARGET_NEW}}
     copies = []
 
     def fresh(version):   # further copies, for the probes that change a result to see what follows
         copies.append(version)
-        return cc.runtime.World(OLD if version == "old" else NEW, version[0] + "x" + str(len(copies)))
+        return cc.runtime.World(OLD if version == "old" else NEW, version[0] + "x" + str(len(copies)), PACKAGES)
 
     if EXPECTED.get("load"):   # the counterexample is the new version failing when its module is loaded
         failures = {{}}
@@ -146,6 +156,7 @@ def checker_sources():
 def script(job, result, claim=""):
     counterexample = result["counterexample"]
     entry = job["target_old"]
+    used = (result.get("packages") or {}).get("used", [])
     body = TEMPLATE.format(
         claim=(claim or "behavior unchanged").replace('"""', "'''")[:300],
         path=entry["path"], qualname=entry["qualname"],
@@ -153,6 +164,7 @@ def script(job, result, claim=""):
         old=json.dumps(counterexample["old"], default=repr)[:300].replace('"""', "'''"),
         new=json.dumps(counterexample["new"], default=repr)[:300].replace('"""', "'''"),
         filename="repro.py",
+        needs=needs_line(used),
         checker=json.dumps(checker_sources()),
         old_world=json.dumps(job["old"]),
         new_world=json.dumps(job["new"]),
@@ -162,8 +174,19 @@ def script(job, result, claim=""):
         before=json.dumps(counterexample.get("before")),
         expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
                              "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load"))}),
+        # Exactly the packages the check ran for real, so the script makes the same choices the check made
+        # (a package the sandbox would not let import stays a stand-in here, even where it would import).
+        packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),
     )
     return body
+
+
+def needs_line(used):
+    """The header line that says what the script needs to run."""
+    if not used:
+        return "Needs Python 3.10 or later and nothing else."
+    return ("Needs Python 3.10 or later and the installed package(s) the check imported for real: "
+            + ", ".join(used) + ".")
 
 
 def digest(text):

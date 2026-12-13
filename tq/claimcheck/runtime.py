@@ -39,6 +39,57 @@ from .stubs import REACHED, Stub, StubBase, StubTouched, TOUCHED, exception_type
 FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
 SANDBOX_BLOCKS = []
 
+# Installed packages.  By default every package outside the standard library is a stand-in.  With
+# packages "installed", one this interpreter can find is imported for real, once per process, and the
+# versions in that process share it as they share the standard library.  One that cannot be imported
+# inside the sandbox (it writes a cache, opens a socket, needs more memory) gets a stand-in instead.
+# The repository's own top-level names are never imported for real: its modules always come from the
+# version under test, never from a copy installed in site-packages.
+PACKAGES = {"installed": False, "repo": frozenset()}
+PACKAGE_USED = set()      # top-level names imported for real
+PACKAGE_FAILED = {}       # top-level name -> why importing it for real failed
+_PACKAGE_FOUND = {}       # top-level name -> whether this interpreter can find it
+IMPORT_SECONDS = 60.0     # the first import of a package has its own time limit, outside the call's
+
+
+class _ImportTimeout(BaseException):
+    pass
+
+
+def _first_import(top):
+    """Import the package `top` for the first time.  The call's own timer is paused meanwhile (a
+    package that takes seconds to import is not a slow function), and the import has its own limit."""
+    if threading.current_thread() is not threading.main_thread():
+        builtins.__import__(top, None, None, (), 0)
+        return
+
+    def fire(signum, frame):
+        raise _ImportTimeout(f"importing it took longer than {IMPORT_SECONDS:.0f}s")
+
+    paused = signal.setitimer(signal.ITIMER_REAL, 0)
+    handler = signal.signal(signal.SIGALRM, fire)
+    signal.setitimer(signal.ITIMER_REAL, IMPORT_SECONDS)
+    try:
+        builtins.__import__(top, None, None, (), 0)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, handler)
+        if paused[0] > 0:
+            signal.setitimer(signal.ITIMER_REAL, *paused)
+
+
+def configure_packages(settings):
+    """Apply a job's package settings: {"packages": "installed", "repo_tops": [...], "sys_path": [...]}."""
+    PACKAGES["installed"] = settings.get("packages") == "installed"
+    PACKAGES["repo"] = frozenset(settings.get("repo_tops") or ())
+    for entry in settings.get("sys_path") or ():
+        if entry and entry not in sys.path:
+            sys.path.append(entry)
+
+
+def package_report():
+    return {"used": sorted(PACKAGE_USED), "failed": dict(sorted(PACKAGE_FAILED.items()))}
+
 
 class CallTimeout(BaseException):
     pass
@@ -175,14 +226,54 @@ class World:
                 return module
             return self.load(absolute.split(".")[0])
         top = absolute.split(".")[0]
-        if top in sys.stdlib_module_names or top in self.real_packages:
+        if top in sys.stdlib_module_names:
             return builtins.__import__(absolute, None, None, fromlist, 0)
+        if self.is_real(top):
+            module = self.import_real(absolute, fromlist)
+            if module is not None:
+                return module
         frame = sys._getframe(1)
         if caller in self.optional and frame.f_lineno in self.optional[caller]:
             raise ModuleNotFoundError(f"No module named {absolute!r} (not available to the checker)")
         self.stubbed.append(absolute)
         stub = Stub(absolute if fromlist else top)
         return stub
+
+    def is_real(self, top):
+        """Whether the package `top` is imported for real rather than given a stand-in."""
+        if top in self.real_packages:
+            return True
+        if not PACKAGES["installed"] or top in PACKAGES["repo"] or top in PACKAGE_FAILED:
+            return False
+        found = _PACKAGE_FOUND.get(top)
+        if found is None:
+            try:
+                found = _real_find_spec(top) is not None
+            except (ImportError, ValueError, AttributeError):
+                found = False
+            _PACKAGE_FOUND[top] = found
+        return found
+
+    def import_real(self, absolute, fromlist=()):
+        """Import an installed package for real, or None when it cannot be imported in the sandbox
+        (it then gets a stand-in).  Once the package itself has imported, errors importing a part of
+        it are the code's own behaviour and are raised as usual."""
+        top = absolute.split(".")[0]
+        if top not in sys.modules and top not in self.real_packages:
+            blocks = len(SANDBOX_BLOCKS)
+            try:
+                _first_import(top)
+            except (Exception, _ImportTimeout) as error:
+                PACKAGE_FAILED[top] = f"{type(error).__name__}: {error}"[:200]
+                for name in [n for n in sys.modules if n == top or n.startswith(top + ".")]:
+                    del sys.modules[name]
+                return None
+            finally:
+                # The import was the checker's doing, not the code's: what the sandbox refused during it
+                # (a cache file the package then did without) says nothing about the code under test.
+                del SANDBOX_BLOCKS[blocks:]
+        PACKAGE_USED.add(top)
+        return builtins.__import__(absolute, None, None, fromlist, 0)
 
     def is_repo(self, name):
         if name in self.data["modules"]:
@@ -353,7 +444,9 @@ def _import_module(name, package=None):
         world._import(absolute, None, None, ("__name__",), 0)
         return world.load(absolute)
     top = absolute.split(".")[0]
-    if top in sys.stdlib_module_names or top in world.real_packages:
+    if top in sys.stdlib_module_names:
+        return _real_import_module(absolute)
+    if world.is_real(top) and world.import_real(top) is not None:
         return _real_import_module(absolute)
     raise ModuleNotFoundError(f"No module named {absolute!r} (not available to the checker)", name=absolute)
 
@@ -366,7 +459,10 @@ def _find_spec(name, package=None):
     if world.is_repo(absolute):
         return importlib.machinery.ModuleSpec(absolute, None)
     top = absolute.split(".")[0]
-    if top in sys.stdlib_module_names or top in world.real_packages:
+    if top in sys.stdlib_module_names:
+        return _real_find_spec(absolute)
+    # A package that cannot be imported in the sandbox is absent here too, as it is to `import`.
+    if world.is_real(top) and world.import_real(top) is not None:
         return _real_find_spec(absolute)
     return None
 

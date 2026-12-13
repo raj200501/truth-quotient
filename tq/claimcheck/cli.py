@@ -92,6 +92,9 @@ def report(results, claim, out=None):
         elif status == "not_compared" and r.get("change") == "uncovered":
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
             print(f"  {r.get('reason')}", file=out)
+    packages = packages_text(results)
+    if packages:
+        print(f"\n{packages.replace('`', '')}", file=out)
 
 
 def code(text):
@@ -142,13 +145,14 @@ def markdown_report(results, claim, repro_link=None, fail_on="A"):
     unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") == "uncovered"]
     claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
     lines = []
-    reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts (standard library only; exit status 1 when the "
-                  f"versions differ): {repro_link}" if repro_link else "Each has a standalone repro script (standard library only)."))
+    needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
+    reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
+                  f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
     if differ:
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
         lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
-                     "on inputs the old version handled without error.")
+                     "on inputs the old version handled.")
         lines.append("")
         lines += difference_rows(differ)
         lines.append("")
@@ -181,11 +185,36 @@ def markdown_report(results, claim, repro_link=None, fail_on="A"):
     if unknown:
         lines.append("")
         lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+    packages = packages_text(results)
+    if packages:
+        lines.append("")
+        lines.append(f"<sub>{packages}</sub>")
     lines.append("")
     lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox "
-                 "without network or file writes. A difference is reported only if the old version returned normally and the "
-                 "result repeats in fresh processes.</sub>")
+                 "without network or file writes. A difference counts only on an input the old version handled (it returned, or "
+                 "rejected the input with an error it raises on purpose) and only if it repeats in fresh processes.</sub>")
     return "\n".join(lines) + "\n"
+
+
+def packages_used(results):
+    return sorted({name for r in results for name in (r.get("packages") or {}).get("used", [])})
+
+
+def packages_text(results):
+    """Which installed packages ran for real and which got stand-ins (installed mode only)."""
+    if not any("packages" in r for r in results):
+        return ""
+    used = packages_used(results)
+    failed = sorted({name for r in results for name in (r.get("packages") or {}).get("failed", {})})
+    stubbed = sorted({name.split(".")[0] for r in results for side in (r.get("load") or {}).values()
+                      for name in (side or {}).get("stubbed", [])} - set(used))
+    parts = []
+    if used:
+        parts.append("Installed packages run for real: " + ", ".join(code(n) for n in used) + ".")
+    if stubbed:
+        parts.append("Stand-ins, so inputs that needed them were set aside: " + ", ".join(
+            code(n) + (" (could not be imported in the sandbox)" if n in failed else " (not installed)") for n in stubbed) + ".")
+    return " ".join(parts)
 
 
 def main(argv=None):
@@ -208,6 +237,9 @@ def main(argv=None):
     parser.add_argument("--repro-link", default=None, help="where the repro scripts can be downloaded (for --markdown)")
     parser.add_argument("--repro-dir", default="claimcheck-repro")
     parser.add_argument("--no-sandbox", action="store_true", help="run without the OS sandbox (trusted code only)")
+    parser.add_argument("--packages", choices=("installed", "stand-ins"), default="installed",
+                        help="installed (default): import installed packages for real, inside the sandbox; stand-ins: "
+                             "replace every package outside the standard library with a stand-in")
     parser.add_argument("--fail-on", choices=("A", "B"), default="A",
                         help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
     args = parser.parse_args(argv)
@@ -253,9 +285,11 @@ def main(argv=None):
     for path in paths:
         sources += [old_tree.read(path) or "", new_tree.read(path) or ""]
     results = []
+    real = engine.INSTALLED if args.packages == "installed" else ()
+    extra = engine.import_paths(exclude=[d for d in (cleanup, None if args.pr else repo) if d]) if real else ()
     for path in paths:
         results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,
-                                     sandboxed=not args.no_sandbox)
+                                     sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra)
     for r in results:
         repro = r.get("repro")
         if repro and r.get("status") == "counterexample":

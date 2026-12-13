@@ -395,7 +395,12 @@ def compare(old, new):
                               f"(except {short(lost[0])} no longer catches it)")
         printed = output_grade(old, new)
         if printed:
-            return printed
+            if deliberate(old) or old.error == "builtins.SystemExit":
+                return printed
+            # Both versions crashed the same way on an input the code did not expect (an
+            # AttributeError on a missing setting, say); what each printed on the way is not
+            # something the old version promised.
+            return "weak", f"{printed[1]} before the same {short(old.error)} in both versions"
         return "same", None
     if old.error in (new.mro or ()):
         return "minor", f"new raises a subclass of the old exception ({short(old.error)} -> {short(new.error)})"
@@ -1212,6 +1217,67 @@ def sweep_inputs(params, seeds, limit=160):
     return unique[:limit]
 
 
+EDGE_VALUES = {
+    "float": [float("nan"), float("inf"), float("-inf"), 1.7976931348623157e308, 5e-324],
+    "int": [2 ** 63, -(2 ** 63) - 1, 10 ** 30],
+    "str": ["\ud800", "\x00", "a\x00b"],
+}
+EDGE_ITEMS = {   # whole lists: values that cancel or overflow together, not only one at a time
+    "float": [[float("nan")], [float("inf")], [float("-inf")], [float("inf"), float("-inf")],
+              [1.7976931348623157e308, 1.7976931348623157e308], [5e-324, 5e-324]],
+    "int": [[2 ** 63], [2 ** 63, 2 ** 63], [-(2 ** 63) - 1]],
+    "str": [["\ud800"], ["\x00"]],
+}
+
+
+def items_type(spec):
+    """'float', 'int' or 'str' for a plain list (or variadic tuple) of one of those, else None."""
+    t = spec.get("t")
+    if (t == "list" and not spec.get("abc") and not spec.get("sorted")) or (t == "tuple" and spec.get("variadic")):
+        kind = plain_type(spec.get("of", {}))
+        return kind if kind in EDGE_ITEMS else None
+    return None
+
+
+def edge_sweep_inputs(params, limit=60):
+    """Fixed edge cases tried at the start of the edge phase, for functions whose parameters are all
+    simple values or lists of them: each parameter in turn takes NaN, the infinities, the largest and
+    the smallest float, integers beyond 64 bits or a lone surrogate, and a list of floats also takes
+    values that cancel or overflow together ([inf, -inf], [max, max]).  Those are where numeric
+    rewrites (sum to math.fsum or statistics.fmean, say) differ, and a random search reaches them
+    only by luck.  A difference found this way carries the edge-case caveat (tier B) as usual."""
+    kinds = []
+    for p in params:
+        spec = p.get("spec", {})
+        kind, items = plain_type(spec), items_type(spec)
+        if p.get("kind") in ("var_pos", "var_kw") or (kind is None and items is None):
+            return []
+        kinds.append((kind, items, spec.get("t")))
+    if not kinds or not any(k in EDGE_VALUES or i for k, i, _ in kinds):
+        return []
+    positional = [p.get("kind") == "pos" or (p.get("kind", "pos_or_kw") == "pos_or_kw" and not p.get("default")) for p in params]
+
+    def plain(kind, items, t):
+        if kind:
+            return PLAIN[kind]
+        return (PLAIN[items],) if t == "tuple" else [PLAIN[items]]
+
+    def build(values):
+        args = [v for v, pos in zip(values, positional) if pos]
+        kwargs = {p["name"]: v for p, v, pos in zip(params, values, positional) if not pos}
+        return {"args": args, "kwargs": kwargs, "self": None}
+
+    base = [plain(*k) if pos else OMIT for k, pos in zip(kinds, positional)]
+    out = []
+    for i, (kind, items, t) in enumerate(kinds):
+        values = EDGE_VALUES.get(kind, []) if kind else [tuple(v) if t == "tuple" else list(v) for v in EDGE_ITEMS[items]]
+        for value in values:
+            row = list(base)
+            row[i] = value
+            out.append(build(row))
+    return out[:limit]
+
+
 class Search:
     def __init__(self, job):
         self.job = job
@@ -1403,6 +1469,20 @@ class Search:
                     self.fallback = (call_input, record)
         return None
 
+    def edge_sweep(self):
+        """The fixed edge cases (see edge_sweep_inputs); the first strong difference, if any."""
+        if self.job.get("self"):
+            return None
+        for call_input in edge_sweep_inputs(self.job["params"]):
+            record = self.run_one(call_input)
+            self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
+            if record["tier"] == "strong":
+                if not record["reached"]:
+                    return call_input, record
+                if self.fallback is None:
+                    self.fallback = (call_input, record)
+        return None
+
     def hypothesis(self, edge=False, subtle=False):
         """Search for a strong difference.  Ordinary inputs first; edge cases (NaN, lone
         surrogates, control characters, huge integers) only in the second, smaller phase.
@@ -1535,6 +1615,8 @@ class Search:
         problems = self.setup()
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
+        if runtime.PACKAGES["installed"]:
+            result["packages"] = runtime.package_report()
         load = self.load_difference()
         if load is not None:
             result["counterexample"] = load
@@ -1563,6 +1645,9 @@ class Search:
             return found
 
         def edge():
+            found = self.edge_sweep()
+            if found is not None:
+                return found
             found, note = self.hypothesis(edge=True)
             notes.append(note)
             return found
@@ -1665,8 +1750,26 @@ class Search:
         return result
 
 
+def no_local_constants():
+    """Keep the search a function of the job alone.  Hypothesis (6.131 and later) also draws literal
+    constants it finds in the source of every module loaded in the process that is outside
+    site-packages and the standard library.  Here those are the checker's own modules when it runs
+    from a checkout, so the inputs tried would change with any edit to the checker, and differ between
+    a checkout and an installed copy.  The code under test's own constants reach the search through
+    the job's seeds."""
+    try:
+        from hypothesis.internal.conjecture import providers
+    except ImportError:
+        return
+    if callable(getattr(providers, "_get_local_constants", None)) and hasattr(providers, "Constants"):
+        empty = providers.Constants()
+        providers._get_local_constants = lambda: empty
+
+
 def main():
     job = json.loads(sys.stdin.read())
+    runtime.configure_packages(job)
+    no_local_constants()
     results = os.fdopen(os.dup(1), "w")
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)

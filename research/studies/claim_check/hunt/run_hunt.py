@@ -28,13 +28,14 @@ from tq.claimcheck import engine  # noqa: E402
 from tq.claimcheck.slicer import DictTree  # noqa: E402
 
 
-def run(pair, budget):
+def run(pair, budget, real_packages=engine.REAL_PACKAGES):
     path = pair.get("path", "m.py")
     extra = pair.get("extra") or {}
     old = {path: textwrap.dedent(pair["old"]), **extra}
     new = {path: textwrap.dedent(pair["new"]), **extra}
     out = []
-    for r in engine.check_file(DictTree(old), DictTree(new), path, budget=budget):
+    for r in engine.check_file(DictTree(old), DictTree(new), path, budget=budget, real_packages=real_packages,
+                               extra_paths=engine.import_paths() if real_packages == engine.INSTALLED else ()):
         if pair.get("function") and r.get("qualname") != pair["function"]:
             continue
         ce = r.get("counterexample") or {}
@@ -61,14 +62,17 @@ def main():
     parser.add_argument("--json", default=None)
     parser.add_argument("--examples", type=int, default=150)
     parser.add_argument("--seconds", type=float, default=5.0)
+    parser.add_argument("--packages", choices=("stand-ins", "installed"), default="stand-ins",
+                        help="stand-ins (the published run) or installed: import the packages installed here for real")
     args = parser.parse_args()
+    real = engine.INSTALLED if args.packages == "installed" else engine.REAL_PACKAGES
     pairs = json.load(open(args.pairs))
     budget = {"max_examples": args.examples, "seconds": args.seconds, "call_timeout": 1.0}
     report, agree = [], 0
     for pair in pairs:
         started = time.monotonic()
         try:
-            verdicts = run(pair, budget)
+            verdicts = run(pair, budget, real)
         except Exception as error:  # the harness or the checker crashed
             verdicts = [{"status": "harness-error", "reason": f"{type(error).__name__}: {error}"}]
         ok = judge(pair, verdicts)
