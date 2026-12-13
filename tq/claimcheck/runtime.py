@@ -260,7 +260,10 @@ class World:
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
-            self.unraisablehook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
+            hook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
+            if isinstance(hook, _Filter):   # the checker's, after a limit passed (see _filter_unraisable)
+                hook = _FILTER[-1][1] if _FILTER and _FILTER[-1][0] is hook else hook.behind
+            self.unraisablehook = hook
             _set_unraisablehook(outer)
             ACTIVE.pop()
             self._active = False
@@ -394,6 +397,7 @@ class World:
         return module
 
     def filename(self, path):
+        _COPY_PATHS.add(path)
         return f"<{self.tag}>/{path}"
 
     def lines(self, filename):
@@ -769,6 +773,46 @@ def _set_unraisablehook(hook):
         del sys.unraisablehook
 
 
+class _Filter:
+    """The hook the checker puts in front of the one in force once a limit's time has passed (see
+    _filter_unraisable): it drops the interruption and hands anything else on."""
+    __slots__ = ("behind",)
+
+    def __init__(self, behind):
+        self.behind = behind
+
+    def __call__(self, unraisable):
+        if isinstance(unraisable.exc_value, CallTimeout):
+            return
+        self.behind(unraisable)
+
+
+_FILTER = []   # (the _Filter in place, the hook it stands in front of), while a limit whose time has passed is in force
+
+
+def _filter_unraisable():
+    """Once a limit's time has passed, its interruption can come where Python cannot raise it (a __del__ method,
+    a weakref or garbage-collector callback), and Python hands it to the hook in force, which may be one the
+    code installed (a module hook that prints what it gets).  Until no such limit is left, a filter in front of
+    that hook drops the interruption and hands anything else on to it.  Not before: code that installs, reads
+    back or chains a hook (when its module loads, under a limit that has not passed) sees what a real run shows."""
+    current = getattr(sys, "unraisablehook", _NO_HOOK)
+    if isinstance(current, _Filter):
+        return
+    _FILTER[:] = [(_Filter(current if current is not _NO_HOOK else _unraisable), current)]
+    sys.unraisablehook = _FILTER[0][0]
+
+
+def _unfilter_unraisable():
+    """Put back the hook _filter_unraisable stood in front of, once no limit whose time has passed is left (a
+    hook the code installed meanwhile stays)."""
+    if not _FILTER or _FIRED:
+        return
+    installed, current = _FILTER.pop()
+    if getattr(sys, "unraisablehook", None) is installed:
+        _set_unraisablehook(current)
+
+
 def quiet_unraisable():
     """Make _unraisable the process's unraisable-exception hook, once, before any code under test loads, and
     let it stand in for the default hook (as sys.__unraisablehook__ too): code that installs a hook of its
@@ -794,6 +838,7 @@ def _alarm(signum, frame):
         limit.fired = True
         if limit not in _FIRED:
             _FIRED.append(limit)
+        _filter_unraisable()
         if frame is not None and frame.f_code in _QUIET:
             return   # a limit is starting or ending; timeout.__exit__ raises if this one passed
         if frame is not None and _PENDING[-1:] != [limit] and _unprotected(frame) and _put_off(frame, limit):
@@ -822,6 +867,7 @@ def _drop_stale(frame):
         frame = frame.f_back
     _LIMITS[:] = [limit for limit in _LIMITS if id(limit.frame) in running]
     _FIRED[:] = [limit for limit in _FIRED if limit in _LIMITS]
+    _unfilter_unraisable()
     del _PENDING[:]
     if _LIMITS:
         limit = _LIMITS[-1]
@@ -934,6 +980,7 @@ class timeout:
                 del _LIMITS[index:]
                 break
         _FIRED[:] = [limit for limit in _FIRED if limit in _LIMITS]
+        _unfilter_unraisable()
         del _PENDING[:]
         self.frame = None
         if _LIMITS:   # the enclosing limit runs on with the time it had left
@@ -947,7 +994,9 @@ class timeout:
         return False
 
 
-_QUIET = (timeout.__enter__.__code__, timeout.__exit__.__code__)
+# Code during which an interruption waits for the next repeat: a limit starting or ending, the hook switching.
+_QUIET = (timeout.__enter__.__code__, timeout.__exit__.__code__, _unfilter_unraisable.__code__,
+          _set_unraisablehook.__code__, _Filter.__call__.__code__, _unraisable.__code__)
 
 
 def _refuse_alarm(what):
@@ -1034,6 +1083,7 @@ _GROUPS = getattr(builtins, "BaseExceptionGroup", ())   # Python 3.11 and later
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _WORLD_FILE = re.compile(r"<[a-z0-9]+>/")
 _COPY_FILE = re.compile(r"<(?:old|new|ctl|nload|[onc](?:\d+|d|x\d+))>/")   # the tags World copies are made with
+_COPY_PATHS = set()   # the paths copies have named their files with (see World.filename and clean)
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
           uuid.UUID, pathlib.PurePath, range, slice)
@@ -1050,10 +1100,23 @@ class Probe:
 PROBE = Probe()
 
 
+def _copy_file(match):
+    """A copy's tag, left out where a file a copy named follows it (see clean); kept anywhere else."""
+    text, end = match.string, match.end()
+    for path in _COPY_PATHS:
+        after = end + len(path)
+        if text.startswith(path, end) and (after == len(text) or not (text[after].isalnum() or text[after] in "._-/")):
+            return ""
+    return match.group(0)
+
+
 def clean(text):
     # A traceback the code prints names its file under its copy's tag (<old>/m.py, <n0>/m.py): as m.py, the
-    # same in every copy, as a real run names one file.
-    text = _PREFIX.sub("", _ADDRESS.sub("", _COPY_FILE.sub("", text)))
+    # same in every copy, as a real run names one file.  Only a tag before the path of a file a copy loaded is
+    # left out: other text that looks like one is the program's own (a path such as <new>/job-0).
+    if "<" in text and _COPY_PATHS:
+        text = _COPY_FILE.sub(_copy_file, text)
+    text = _PREFIX.sub("", _ADDRESS.sub("", text))
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
@@ -1136,14 +1199,21 @@ class Large:
 
 READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
 _SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
+# (class, name) of the getters left out while the module's data was read during this call (one that ran out of
+# time, or a kept one not due to be tried): the class's other module objects are not read again in the call's
+# readings of the module's data (before and after it), which bounds what a class of slow module objects costs,
+# but the call's result, arguments and instance are read as ever, so that a fresh copy, which tries a kept getter
+# at its first calls, reads them as a long-lived one does.  Leaving a part out only ever hides a difference.
+_SLOW_MODULE_GETTERS = set()
 # The getters of module-level objects that ran out of time, by (id, name): [object, the call count of its copy,
 # the call at which it is tried again, the gap before the next try, the tries in a row it was still slow].  A
 # module object's slow getter would otherwise cost a time limit before and after every call.  It is tried
 # again, given KEPT_SECONDS, at each of the next KEPT_TRIES calls, then at gaps that double (the 6th, 10th,
 # 18th... call after it was kept), so one that stays slow costs a few tries, not one per call; between tries it
-# is left out on that object only.  Once it finishes in that time (a cache it waited for has been filled) it is
-# read as any getter is.  The count is its copy's own: the two versions run the same calls, so they try it at
-# the same calls.  The objects are kept, so that their ids stay theirs.
+# is left out, and so is the getter on the class's other module objects for the rest of the call's readings of
+# the module's data (_SLOW_MODULE_GETTERS), never on the call's result.  Once it finishes in that time (a cache
+# it waited for has been filled) it is read as any getter is.  The count is its copy's own: the two versions run
+# the same calls, so they try it at the same calls.  The objects are kept, so that their ids stay theirs.
 _SLOW_KEPT = {}
 KEPT_SECONDS = 0.05
 KEPT_TRIES = 4
@@ -1158,11 +1228,13 @@ def read_attribute(value, name):
     limit included (a getter that calls itself is the getter's fault, not the call's), or that it ran out
     of time (a getter that waits for something), which is never a difference (see mask_slow)."""
     key = (type(value), name)
-    if key in _SLOW_GETTERS:
+    if key in _SLOW_GETTERS or (READING_MODULE[0] and key in _SLOW_MODULE_GETTERS):
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     kept = _SLOW_KEPT.get((id(value), name))
-    if kept is not None and kept[1][0] < kept[2]:   # not due to be tried: as at its last try, on this object only
+    if kept is not None and kept[1][0] < kept[2]:   # not due to be tried: as at its last try
+        if READING_MODULE[0]:
+            _SLOW_MODULE_GETTERS.add(key)
         SLOW_READS[0] += 1
         return Unreadable("timed out")
     mark = len(TOUCHED)
@@ -1174,7 +1246,7 @@ def read_attribute(value, name):
         if not limit.fired:
             raise
         del TOUCHED[mark:]
-        _SLOW_GETTERS.add(key)
+        (_SLOW_MODULE_GETTERS if READING_MODULE[0] else _SLOW_GETTERS).add(key)
         if kept is not None:   # still slow: tried at the next call, or, after KEPT_TRIES tries, after twice the gap
             kept[4] += 1
             if kept[4] >= KEPT_TRIES:
@@ -2727,6 +2799,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
     _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
+    _SLOW_MODULE_GETTERS.clear()
     READ_SECONDS[0] = seconds
     world.calls[0] += 1
     CALLS[0] = world.calls

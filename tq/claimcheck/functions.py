@@ -412,8 +412,11 @@ def uncovered(old_tree, new_tree, rows, module_altered, skipped_affected):
                     "reason": "module-level name changed and no function in this file reads it (other files may); not checked"})
     settings = [[astutil.normalized_dump(tree.body[i]) for i in astutil.setting_statements(tree.body)]
                 for tree in (old_tree, new_tree)]
-    if settings[0] != settings[1]:
-        names = sorted({f"{module}.{name}" for module, names in astutil.PROCESS_SETTINGS.items() for name in names})
+    if settings[0] != settings[1]:   # named by the settings the changed statements name (all of them if none)
+        changed = (set(settings[0]) ^ set(settings[1])) or set(settings[0] + settings[1])
+        every = {f"{module}.{name}": name for table in (astutil.PROCESS_SETTINGS, astutil.PROCESS_HOOKS)
+                 for module, names in table.items() for name in names}
+        names = sorted(full for full, name in every.items() if any(name in dump for dump in changed)) or sorted(every)
         out.append({"qualname": ", ".join(names), "status": "uncovered",
                     "reason": "a module-level interpreter setting changed; it changes how all of the program's code "
                               "runs, and only the definitions reported for this file were run with it"})

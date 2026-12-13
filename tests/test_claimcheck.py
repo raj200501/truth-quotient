@@ -4756,10 +4756,12 @@ def _slow_getter_reads(monkeypatch, slow_at, calls_run=40):
     monkeypatch.setattr(runtime, "READING_MODULE", [True])
     monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
     monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "_SLOW_MODULE_GETTERS", set())
     read = []
     for n in range(1, calls_run + 1):
         calls[0] = n
         runtime._SLOW_GETTERS.clear()   # as at the start of every call
+        runtime._SLOW_MODULE_GETTERS.clear()
         read.append(runtime.read_attribute(remote, "flags"))
         again = runtime.read_attribute(remote, "flags")   # read again in the same call: not run again while slow
         assert isinstance(again, runtime.Unreadable) == isinstance(read[-1], runtime.Unreadable)
@@ -4791,9 +4793,13 @@ def test_a_module_getter_slow_at_doubling_moments_is_read_at_every_other_call(mo
         assert (value == 1) == (n not in slow), (n, value)
 
 
-def test_a_getter_not_due_to_be_tried_is_left_out_on_its_object_only(monkeypatch):
-    # Between tries a kept getter was left out on every object of its class for the rest of the call, the
-    # call's own result among them, so a difference in the result went unseen (round 12 read it).
+def test_a_slow_module_getter_is_left_out_on_module_objects_only(monkeypatch):
+    # A module object's getter that ran out of time was left out on every object of its class for the rest of
+    # the call, the call's own result among them: a fresh copy, whose first calls run it out of time, missed a
+    # difference in the result that the long-lived copies saw, so the difference never confirmed (round 14).
+    # Left out on its own object only, a class of many slow module objects cost a time limit each, before and
+    # after every call, and a search ran out of time (round 14).  It is left out on the class's module objects
+    # while the module's data is read, and never on the call's result.
     import time
     from tq.claimcheck import runtime
 
@@ -4807,27 +4813,39 @@ def test_a_getter_not_due_to_be_tried_is_left_out_on_its_object_only(monkeypatch
                 time.sleep(0.4)
             return "kWh"
 
-    last, result, calls = Reading(True), Reading(False), [1]
+    last, other, result, calls = Reading(True), Reading(True), Reading(False), [1]
     monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
     monkeypatch.setattr(runtime, "CALLS", [calls])
     monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
     monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "_SLOW_MODULE_GETTERS", set())
     monkeypatch.setattr(runtime, "READING_MODULE", [True])
-    assert isinstance(runtime.read_attribute(last, "label"), runtime.Unreadable)   # kept at call 1
-    entry = runtime._SLOW_KEPT[(id(last), "label")]
-    entry[2] = 5   # not due before call 5
-    calls[0] = 2
-    runtime._SLOW_GETTERS.clear()
-    assert isinstance(runtime.read_attribute(last, "label"), runtime.Unreadable)
-    runtime.READING_MODULE[0] = False
-    assert runtime.read_attribute(result, "label") == "kWh"   # another object of the class: read
+    for call in (1, 2):
+        calls[0] = call
+        runtime._SLOW_GETTERS.clear()   # as at the start of every call
+        runtime._SLOW_MODULE_GETTERS.clear()
+        runtime.READING_MODULE[0] = True
+        assert isinstance(runtime.read_attribute(last, "label"), runtime.Unreadable)   # ran out of time, then not due
+        started = time.monotonic()
+        assert isinstance(runtime.read_attribute(other, "label"), runtime.Unreadable)   # not run: no second limit
+        assert time.monotonic() - started < 0.05
+        runtime.READING_MODULE[0] = False
+        assert runtime.read_attribute(result, "label") == "kWh"   # the call's result: read
+        entry = runtime._SLOW_KEPT[(id(last), "label")]
+        entry[2] = 5   # not due before call 5
 
 
-def test_the_copies_file_tags_are_left_out_of_printed_text():
+def test_the_copies_file_tags_are_left_out_of_printed_text(monkeypatch):
     from tq.claimcheck import runtime
+    monkeypatch.setattr(runtime, "_COPY_PATHS", set())
+    runtime.World({"modules": {}}, "o0").filename("pkg/m.py")   # a file the copies load
     for tag in ("old", "new", "ctl", "o0", "n2", "c1", "od", "nd", "cd", "ox3", "nx12", "nload"):
         assert runtime.clean(f'  File "<{tag}>/pkg/m.py", line 3, in f') == '  File "pkg/m.py", line 3, in f'
     assert runtime.clean("<b>/bold and <abc>/x") == "<b>/bold and <abc>/x"
+    # The program's own text that looks like a tag is kept: every tag-shaped prefix was left out, so a dry-run
+    # planner's "mv <old>/job-0 <new>/job-0" and its swapped version printed the same (round 14).
+    for text in ("mv <old>/job-0 <new>/job-0", "<new>/pkg/m.pyc", "<old>/pkg/m.py.bak", "<n0>/pkg/m.py2", "<ctl>/pkg"):
+        assert runtime.clean(text) == text, text
 
 
 def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch):
@@ -5038,6 +5056,184 @@ def scale(n: int) -> int:
     new = old.replace("n * 2 if QUIET", "n * 3 if QUIET")
     result = quick(old, new, "scale", max_examples=30, seconds=3)
     assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_hook_the_module_installs_is_found_whatever_name_it_is_set_through():
+    from tq.claimcheck import astutil
+    tree = ast.parse(textwrap.dedent("""
+    import sys
+    import sys as system
+
+    def report(unraisable):
+        sys.unraisablehook = report   # inside a definition: not a module-level statement
+
+    sys.unraisablehook = report
+    if True:
+        system.unraisablehook = report
+    setattr(sys, "unraisablehook", report)
+    print(sys.unraisablehook)
+    sys.unraisablehook(None)
+    """))
+    assert astutil.setting_statements(tree.body) == [3, 4, 5]
+
+
+def test_a_hook_the_module_installs_is_part_of_both_versions_whatever_the_function_uses():
+    # A module that installs a hook printing errors in destructors on stdout, and a cleanup that replaces
+    # sys.stdout.write with print, the function's only use of sys: the hook statement was in the old version's
+    # slice only, so the new version's report went to stderr and the printed outputs differed (a tier-A
+    # difference on a refactor that changes nothing, round 14).
+    old = _HOOK_COMMON.replace("broken", "n").replace("if self.n:", "if self.n < 0:") + '''
+
+def _report(unraisable):
+    print(f"warning: {unraisable.exc_type.__name__}: {unraisable.exc_value}")
+
+
+sys.unraisablehook = _report
+
+
+def renew(n: int) -> int:
+    lease = Lease(n)
+    del lease
+    sys.stdout.write(f"renewed {n}\\n")
+    return n + 1
+'''
+    new = old.replace('sys.stdout.write(f"renewed {n}\\n")', 'print(f"renewed {n}")')
+    assert new != old and "if self.n < 0:" in old
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_checkers_interruption_never_reaches_a_hook_the_code_installed(monkeypatch):
+    # A getter's time limit ran out inside a __del__, where Python cannot raise the interruption, and Python
+    # handed it to the module's own hook, which printed a warning no real run prints (a tier-A difference on a
+    # refactor that moved a slow release out of __del__, round 14).  While a limit has fired, a filter stands in
+    # front of the code's hook and drops the interruption; once none is pending the code's hook is back.
+    import time
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [lambda unraisable: None])
+    runtime.quiet_unraisable()
+    copy, seen = runtime.World({"modules": {}}, "o0"), []
+    report = lambda unraisable: seen.append(unraisable.exc_type)   # does not hand anything on
+    copy.enter(lambda: setattr(sys, "unraisablehook", report))
+
+    class Lease:
+        def __del__(self):
+            time.sleep(0.4)   # the limit passes here
+
+    def interrupted():
+        with pytest.raises(runtime.CallTimeout):
+            with runtime.timeout(0.1):
+                Lease()   # deleted at once: its __del__ is interrupted
+                time.sleep(1.0)   # and the interruption comes again here
+        return sys.unraisablehook
+
+    assert copy.enter(interrupted) is report
+    assert seen == []
+    assert sys.unraisablehook is runtime._unraisable   # outside the copy: the checker's own
+
+    class Raises:
+        def __del__(self):
+            raise ValueError("raised in __del__")
+
+    def release():
+        Raises()   # deleted at once, in the copy
+
+    copy.enter(release)   # anything else reaches the code's hook
+    assert seen == [ValueError]
+
+
+def test_text_of_the_programs_own_that_looks_like_a_copys_file_tag_is_kept():
+    # A dry-run planner whose placeholder roots are "<old>" and "<new>", and a refactor that swaps source and
+    # destination: every tag-shaped prefix was left out of values and printed text, so the returned paths and
+    # the printed plans looked the same in both versions (a missed difference, round 14).
+    old = '''
+    from pathlib import PurePosixPath
+
+
+    def plan_move(n: int) -> PurePosixPath:
+        name = f"job-{n}"
+        src = PurePosixPath("<old>") / name
+        dst = PurePosixPath("<new>") / name
+        print(f"mv {src} {dst}")
+        return dst
+    '''
+    new = '''
+    from pathlib import PurePosixPath
+
+
+    def plan_move(n: int) -> PurePosixPath:
+        name = f"job-{n}"
+        src, dst = (PurePosixPath(root) / name for root in ("<new>", "<old>"))
+        print(f"mv {src} {dst}")
+        return dst
+    '''
+    result = quick(old, new, "plan_move", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_slow_module_object_does_not_hide_a_difference_in_the_result():
+    # A module-level object of the result's class whose getter waits: a fresh copy's first calls ran it out of
+    # time and left the getter out on the result too, so a difference in the result's unit never confirmed on
+    # fresh copies, and the search ended with a tier-B difference on 2**63 (round 14).
+    old = '''
+    import sys
+    import time
+
+
+    class Reading:
+        def __init__(self, raw, waiting=False):
+            self.raw = raw
+            self.waiting = waiting
+
+        @property
+        def unit(self):
+            if self.waiting:
+                time.sleep(1.0)   # the meter has not answered yet
+            return "kWh"
+
+
+    LAST = Reading(None, waiting=True)
+
+
+    def reading(raw: int) -> Reading:
+        if LAST is None:
+            return None
+        if raw > 100:
+            raw = 100
+        return Reading(raw)
+    '''
+    new = old.replace('return "kWh"', 'return "Wh"').replace("if raw > 100:", "if 101 < raw <= sys.maxsize:")
+    result = quick(old, new, "reading", max_examples=30, seconds=4, call_timeout=0.3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_fixed_phase_goes_on_after_a_difference_fresh_copies_do_not_repeat():
+    # The boundary sweep stopped at its first difference.  When fresh copies did not repeat it (it needs the
+    # state two earlier calls leave behind), the rest of the sweep was never run, and no later phase tried the
+    # input that differs on its own (100): "unknown" in place of a tier-A difference (round 14).
+    old = '''
+    _seen = []
+
+
+    def tally(n: int) -> int:
+        _seen.append(n)
+        return n
+    '''
+    new = '''
+    _seen = []
+
+
+    def tally(n: int) -> int:
+        _seen.append(n)
+        if len(_seen) >= 3 and n < 5:   # only after two earlier calls
+            return n + 1
+        return n + 1 if n == 100 else n
+    '''
+    result = quick(old, new, "tally", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["call"] == "tally(100)", result["counterexample"]
 
 
 def test_a_difference_that_did_not_repeat_does_not_stop_the_search():

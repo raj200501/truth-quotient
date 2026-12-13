@@ -1609,7 +1609,18 @@ class Search:
         old, new = self.outcomes(record)
         return {"call": call_src(name, call_input, self.old, self.access()), "class": record["class"], "old": old, "new": new}
 
+    # The fixed phases (call-site inputs, the boundary sweep, the repeated calls, the fixed edge inputs) give their
+    # strong differences one at a time.  When fresh copies do not repeat one (a difference that needs the state the
+    # long-lived copies had built up, or an outcome the time limit cut short on one copy), run goes on with the
+    # same phase from the next input, at most FIXED_RETRIES more times and while the search has used less than the
+    # budget's seconds: an input later in the list may differ in a way fresh copies do repeat.
+    FIXED_RETRIES = 2
+
     def explicit(self):
+        """The call-site inputs; the first strong difference, if any (see explicit_candidates)."""
+        return next(self.explicit_candidates(), None)
+
+    def explicit_candidates(self):
         slow = 0
         for spec in self.job.get("explicit", []):
             if self.hung_enough() or slow >= self.slow_limit():
@@ -1622,16 +1633,19 @@ class Search:
             slow += timed_out(record)
             if record["tier"] == "strong":
                 if not record["reached"]:
-                    return call_input, record
-                if self.fallback is None:
+                    yield call_input, record
+                elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
-        return None
 
     def sweep(self):
-        """The fixed boundary inputs (see sweep_inputs); the first strong difference, if any.  It stops early
-        after slow_limit inputs that ran past the time limit, or once the new version has hung enough."""
+        """The fixed boundary inputs; the first strong difference, if any (see sweep_candidates)."""
+        return next(self.sweep_candidates(), None)
+
+    def sweep_candidates(self):
+        """The fixed boundary inputs (see sweep_inputs): each strong difference in turn.  It stops early after
+        slow_limit inputs that ran past the time limit, or once the new version has hung enough."""
         if self.job.get("self"):
-            return None
+            return
         slow = 0
         for call_input in sweep_inputs(self.job["params"], self.job.get("seeds", {})):
             if self.hung_enough() or slow >= self.slow_limit():
@@ -1641,22 +1655,27 @@ class Search:
             self.counts["sweep_examples"] = self.counts.get("sweep_examples", 0) + 1
             if record["tier"] == "strong":
                 if not record["reached"]:
-                    return call_input, record
-                if self.fallback is None:
+                    yield call_input, record
+                elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
-        return None
 
     def edge_sweep(self):
-        """The fixed edge cases (see edge_sweep_inputs); the first strong difference, if any.  A
-        parameter whose edge value runs into the time limit (2**63 as a loop bound, say) is not swept
-        further, and the sweep stops after the budget's seconds, so it cannot crowd out the rest."""
+        """The fixed edge cases; the first strong difference, if any (see edge_candidates)."""
+        return next(self.edge_candidates(), None)
+
+    def edge_candidates(self):
+        """The fixed edge cases (see edge_sweep_inputs): each strong difference in turn.  A parameter whose
+        edge value runs into the time limit (2**63 as a loop bound, say) is not swept further, and the sweep
+        stops after the budget's seconds of its own running (not counting the confirmation of what it gave),
+        so it cannot crowd out the rest."""
         if self.job.get("self"):
-            return None
-        start, limit, slow = time.monotonic(), float(self.budget.get("seconds", 10)), set()
+            return
+        limit, slow = float(self.budget.get("seconds", 10)), set()
+        spent, mark = 0.0, time.monotonic()
         for index, call_input in edge_sweep_inputs(self.job["params"], with_index=True):
             if index in slow:
                 continue
-            if time.monotonic() - start > limit or self.hung_enough():
+            if spent + (time.monotonic() - mark) > limit or self.hung_enough():
                 break
             record = self.run_one(call_input)
             self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
@@ -1664,10 +1683,11 @@ class Search:
                 slow.add(index)
             if record["tier"] == "strong":
                 if not record["reached"]:
-                    return call_input, record
-                if self.fallback is None:
+                    spent += time.monotonic() - mark
+                    yield call_input, record
+                    mark = time.monotonic()
+                elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
-        return None
 
     def hypothesis(self, edge=False, subtle=False):
         """Search for a strong difference.  Ordinary inputs first; edge cases (NaN, lone
@@ -1845,15 +1865,19 @@ class Search:
         return None, min(tried, self.MAX_EARLIER)
 
     def repeated_calls(self):
+        """The repeated calls; the first strong difference, if any (see repeated_candidates)."""
+        return next(self.repeated_candidates(), None)
+
+    def repeated_candidates(self):
         """Call each version twice on a few inputs that returned, changing the first result
         in between: a cache or a mutable default argument that hands every caller the
-        same object makes the second call differ."""
+        same object makes the second call differ.  Each strong difference in turn."""
         chosen = sorted(self.repeatable, key=lambda item: (-item[0], item[1]))[:4]
         variants = (False, True) if self.job.get("self") else (False,)
         for _, _, call_input in chosen:
             for new_instance in variants:
                 if self.hung_enough():
-                    return None
+                    return
                 old_world, new_world, control = self.fresh("old"), self.fresh("new"), self.fresh("old")
                 old, new, tier, kind = judge(old_world, new_world, control, self.targets, call_input, self.timeout,
                                              repeat=True, new_instance=new_instance)
@@ -1866,8 +1890,7 @@ class Search:
                     if ran_past_limit(old, new):   # the second call hung: kept aside, as in run_one
                         self.keep_hang(call_input, record, True)
                         continue
-                    return call_input, record
-        return None
+                    yield call_input, record
 
     def run(self):
         started = time.monotonic()
@@ -1911,37 +1934,50 @@ class Search:
         def hangs(last):   # last: every kept hang not yet tried, those that looked at a stand-in included
             return [h for h in self.hangs if h[5] not in settled and (last or not h[1]["reached"])]
 
+        def fixed(candidates):   # a fixed phase: each call goes on from the input after the one it last gave
+            return lambda: next(candidates, None)
+
         # Hangs the earlier phases kept aside (see keep_hang) come after every phase that looks for a plain
         # difference, and before the weaker ones: a difference only in type, order or sharing, or one that
         # looked at a stand-in; a hang that looked at a stand-in comes last.  Each is confirmed the way it
-        # was found, in turn (twice=None marks a list of kept hangs).
-        phases = [("explicit", self.explicit, False), ("boundary sweep", self.sweep, False), ("ordinary inputs", ordinary, False),
-                  ("repeated call", self.repeated_calls, True), ("edge inputs (fixed)", self.edge_sweep, False),
-                  ("edge inputs", edge, False),
-                  ("ran past the time limit", lambda: hangs(last=False), None),
-                  ("ordinary inputs (== holds)", subtle_pass, False),
-                  ("ordinary inputs (looked at missing code)", lambda: self.fallback, False),
-                  ("ran past the time limit (looked at missing code)", lambda: hangs(last=True), None)]
+        # was found, in turn (twice=None marks a list of kept hangs).  The last field is how many more times
+        # the phase goes on after a difference fresh copies did not repeat (see FIXED_RETRIES).
+        retries = self.FIXED_RETRIES
+        phases = [("explicit", fixed(self.explicit_candidates()), False, retries),
+                  ("boundary sweep", fixed(self.sweep_candidates()), False, retries),
+                  ("ordinary inputs", ordinary, False, 0),
+                  ("repeated call", fixed(self.repeated_candidates()), True, retries),
+                  ("edge inputs (fixed)", fixed(self.edge_candidates()), False, retries),
+                  ("edge inputs", edge, False, 0),
+                  ("ran past the time limit", lambda: hangs(last=False), None, 0),
+                  ("ordinary inputs (== holds)", subtle_pass, False, 0),
+                  ("ordinary inputs (looked at missing code)", lambda: self.fallback, False, 0),
+                  ("ran past the time limit (looked at missing code)", lambda: hangs(last=True), None, 0)]
         unconfirmed_notes = {}
-        for name, search, twice in phases:
+        seconds = float(self.budget.get("seconds", 10))
+        for name, search, twice, more in phases:
             self.phase = name
-            found = search()
-            if not found:
-                continue
-            if twice is None:
-                settled.update(h[5] for h in found)
-                entries = [((h[0], h[1]), h[2], h[3], h[4]) for h in found]
-            else:
-                entries = [(found, name, twice, None)]
-            for candidate, where, again, history in entries:
-                if history is None:
-                    history = candidate[1].get("earlier")
-                candidate, ok, settle_notes = self.settle(candidate, again, history)
-                if ok:
-                    hit, phase, repeat, stable = candidate, where, again, True
+            while True:
+                found = search()
+                if not found:
                     break
-                if unconfirmed is None:
-                    unconfirmed, unconfirmed_notes = (candidate, where, again), settle_notes
+                if twice is None:
+                    settled.update(h[5] for h in found)
+                    entries = [((h[0], h[1]), h[2], h[3], h[4]) for h in found]
+                else:
+                    entries = [(found, name, twice, None)]
+                for candidate, where, again, history in entries:
+                    if history is None:
+                        history = candidate[1].get("earlier")
+                    candidate, ok, settle_notes = self.settle(candidate, again, history)
+                    if ok:
+                        hit, phase, repeat, stable = candidate, where, again, True
+                        break
+                    if unconfirmed is None:
+                        unconfirmed, unconfirmed_notes = (candidate, where, again), settle_notes
+                if stable or more <= 0 or time.monotonic() - started > seconds:
+                    break
+                more -= 1
             if stable:
                 break
         if hit is None and unconfirmed is not None:

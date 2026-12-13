@@ -124,7 +124,7 @@ flowchart LR
    `return`, `break` or `continue`, and every `__exit__` method (or lambda) that returns passes it on; and
    a call that kept running after its time was up has no result. An interruption that comes where Python
    cannot raise it (a `__del__` method, a garbage-collector callback) is dropped without printing anything,
-   and comes again 0.05 s later. Nor can the code take the alarm signal or the real-time timer the limit
+   and without reaching a hook the code installed for such exceptions, and comes again 0.05 s later. Nor can the code take the alarm signal or the real-time timer the limit
    uses: an input on which it tries is set aside, like one on which the sandbox refused a file write.
    Reading what a call left behind has a time limit of its own; if it runs out, that state is left out of
    the comparison, not the call (a version that raised and one that returned still differ). A property
@@ -132,8 +132,11 @@ flowchart LR
    and only it: the rest of what the call returned and left behind is still compared (a getter of a
    module-level object that has run out of time is tried again, with 0.05 s, at each of the next four calls,
    then at the 6th, 10th, 18th, 34th... call after, and is read as any getter is once it finishes in that
-   time; between tries it is left out on that object only; each copy counts its own calls, so where it ran
-   out of time at the same call in both versions, both try it at the same calls). An
+   time; between tries, and for the rest of a call in which it ran out of time, it is left out on the
+   class's other module-level objects too, which bounds what many slow ones cost, but never on what a call
+   returned or was given, so fresh copies, which run it out of time at their first calls, compare a
+   result as the long-lived ones do; each copy counts its own calls, so where it ran out of time at the
+   same call in both versions, both try it at the same calls). An
    object's stored attributes are read before its getters run, so a cache a getter fills does not count.
    Where a getter ran out of time in one version only, no difference is reported from that input, but one
    in the result where that happened only while what a call left behind was read (each result had been read
@@ -179,7 +182,9 @@ flowchart LR
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
-   report shows what the fresh copies did. A difference that shows only after earlier calls (a cache
+   report shows what the fresh copies did. When fresh copies do not repeat a difference that one of the
+   fixed lists gave (call-site inputs, the boundary sweep, the repeated calls, the fixed edge cases), that
+   list goes on from its next input, up to twice more while the search is within its time budget. A difference that shows only after earlier calls (a cache
    moved from the instance to the class, a dropped `global` update, a registry that keeps the first
    handler for a name instead of the last) is searched for as one earlier call followed by the call
    that differs, trying earlier inputs that share argument values with the current one first, and is
@@ -284,12 +289,13 @@ refactors that agents wrote for the trial); the study on real agent pull request
 - **Interpreter settings are shared, except the recursion limit and `sys.unraisablehook`.** A module-level
   `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Each copy
   also has its own `sys.unraisablehook` (the hook that reports an exception raised in a `__del__` method),
-  starting as Python's default. A module-level statement that installs one is part of the slice only if the
-  function uses `sys`, as a statement that changes a module's state is part of it only if the function uses
-  that module; where it is left out, such exceptions are printed on standard error, as Python's default
-  hook prints them. Other settings a version changes when its module loads (a warnings filter, the locale)
-  are shared by both versions in one process, like installed packages' settings. A changed module-level
-  recursion limit is listed as not checked for the file's other definitions.
+  starting as Python's default. A module-level statement that installs one (`sys.unraisablehook = report`,
+  also inside an `if` or through `setattr`) is part of the slice whenever its module is loaded, like a
+  module-level `sys.setrecursionlimit`, whether or not the function uses `sys`; one installed by a function
+  the module calls as it loads is not seen, and such exceptions are then printed on standard error, as
+  Python's default hook prints them. Other settings a version changes when its module loads (a warnings
+  filter, the locale) are shared by both versions in one process, like installed packages' settings. A
+  changed module-level recursion limit or hook is listed as not checked for the file's other definitions.
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
   object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the

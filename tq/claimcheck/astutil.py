@@ -121,16 +121,20 @@ def mutated_roots(statement):
 # module-level call that changes one changes how all of the program's code runs, whether or not that code
 # names the module the setting belongs to, so it is part of the slice of every module that is loaded.
 PROCESS_SETTINGS = {"sys": {"setrecursionlimit"}}
+# Attributes whose value is a setting of the whole process: a module that sets one when it loads sets it for all
+# the program's code, whatever the function under test uses, so the statement is part of every slice of its module.
+PROCESS_HOOKS = {"sys": {"unraisablehook"}}
 
 
 def setting_statements(statements):
     """Indexes of top-level statements (outside definitions) that call one of PROCESS_SETTINGS, through a
-    module-level `import sys` (as any name) or `from sys import setrecursionlimit` (as any name)."""
+    module-level `import sys` (as any name) or `from sys import setrecursionlimit` (as any name), or that set
+    one of PROCESS_HOOKS through such an import (`sys.unraisablehook = report`, or the same with setattr)."""
     modules, functions = {}, set()
     for statement in statements:
         if isinstance(statement, ast.Import):
             for alias in statement.names:
-                if alias.name in PROCESS_SETTINGS:
+                if alias.name in PROCESS_SETTINGS or alias.name in PROCESS_HOOKS:
                     modules[alias.asname or alias.name] = alias.name
         elif isinstance(statement, ast.ImportFrom) and not statement.level and statement.module in PROCESS_SETTINGS:
             for alias in statement.names:
@@ -138,6 +142,10 @@ def setting_statements(statements):
                     functions.add(alias.asname or alias.name)
     if not modules and not functions:
         return []
+
+    def hook(target):   # sys.unraisablehook, through a module-level import of sys
+        return (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+                and target.attr in PROCESS_HOOKS.get(modules.get(target.value.id), ()))
 
     def calls(node):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
@@ -148,6 +156,14 @@ def setting_statements(statements):
                     and function.attr in PROCESS_SETTINGS.get(modules.get(function.value.id), ())):
                 return True
             if isinstance(function, ast.Name) and function.id in functions:
+                return True
+            if (isinstance(function, ast.Name) and function.id == "setattr" and len(node.args) == 3
+                    and isinstance(node.args[0], ast.Name) and isinstance(node.args[1], ast.Constant)
+                    and node.args[1].value in PROCESS_HOOKS.get(modules.get(node.args[0].id), ())):
+                return True
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(hook(t) for t in targets):
                 return True
         return any(calls(child) for child in ast.iter_child_nodes(node))
 

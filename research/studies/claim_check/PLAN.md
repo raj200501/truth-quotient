@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 15. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 16. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -237,6 +237,36 @@ is in [`dev_notes.md`](dev_notes.md)):*
   phase spent up to half the examples walking that plateau. Edge inputs keep the aim: there the walk's
   growing steps reach numbers far from where they were drawn (a perfect square past 2\*\*53, where a float
   square root is off by one), which that phase is for.*
+
+*Revision 16, after an adversarial review of revision 15's engine (no pull request run):*
+- *A module-level statement that installs `sys.unraisablehook` (also inside an `if`, or through `setattr`)
+  is part of the slice whenever its module is loaded, like a module-level `sys.setrecursionlimit`. It was
+  part of it only if the function used `sys`: a cleanup that replaced `sys.stdout.write` with `print`, the
+  function's only use of `sys`, left the hook in the old version's slice only, and the new version's
+  report went to standard error (a false tier-A counterexample).*
+- *Once a time limit has passed, a filter stands in front of the code's own hook and drops the limit's
+  interruption until no limit is pending. The interruption could come in a `__del__` method that a getter
+  ran, and Python handed it to the module's hook, which printed a warning no real run prints (a false
+  tier-A counterexample).*
+- *Printed text leaves out a copy's tag only before the path of a file a copy loaded. Every tag-shaped
+  prefix was left out, so paths such as `<old>/job-0` and `<new>/job-0`, swapped by the new version, looked
+  the same in values and printed text (a missed difference).*
+- *A module-level object's getter that runs out of time, or that is not due to be tried, is left out on
+  its class's other module-level objects for the rest of the call's readings of the module's data, never
+  on what the call returned or was given. When it ran out of time it was left out on every object of its
+  class for the rest of the call, the result among them, but between tries on that object only (revision
+  14): the long-lived copies saw a difference in the result's getter that fresh copies, which run it out
+  of time at their first calls, did not, so the difference never confirmed and the boundary sweep stopped
+  there (a reviewer's case ended "unknown", another at tier B on 2\*\*63, where an ordinary input shows a
+  difference at tier A). Left out on its own object only, a module holding many slow objects of one class
+  cost a full time limit for each of them, and a search ran out of time.*
+- *A fixed list of inputs (call-site inputs, the boundary sweep, the repeated calls, the fixed edge cases)
+  whose difference fresh copies do not repeat goes on from its next input, up to twice more while the
+  search is within its time budget. It stopped at its first difference, so an input later in the list
+  that differs on its own was never tried.*
+- *Not changed: a getter that ran out of time in one version only still sets its input aside when a
+  difference remains, so a reviewer's case that made a getter slower in one version gets "no difference".
+  Counting such an input would let a slow getter's interruption pass as a difference.*
 
 ## Question
 
