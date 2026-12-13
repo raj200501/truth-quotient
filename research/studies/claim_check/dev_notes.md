@@ -1,0 +1,70 @@
+# Engineering notes from the dev pull requests
+
+The 8 pull requests in [`data/dev_ids.txt`](data/dev_ids.txt) are for debugging the engine only. They
+are kept out of every sample and appear in no reported number ([PLAN.md](PLAN.md)). On 13 Dec 2026,
+the engine as of commit `159026d`, which replaced every package outside the standard library with a
+stand-in, was run on them once. A scratch driver fetched each pull request and checked its modified
+Python files. The raw output stays outside the repository, because it embeds the projects' code.
+
+This note gives what the run showed and what changed because of it. It reports no rates.
+
+## A false counterexample from printed output
+
+In one pull request, both versions of a function crashed with the same `AttributeError` on every
+input: a module-level object that the function expects to be set up first was `None`. Before crashing,
+each version printed a log line naming a model file, and the two names differed. The checker reported
+this as a tier-A counterexample ("printed output differs").
+
+The pull request's description states the change of model file, so the planned adjudication would
+have rejected it. The rule was still wrong. When both versions crash the same accidental way, the old
+version did not handle the input, so what it printed before crashing is not a promise. Such a
+difference is now graded weak, which is counted but never reported (`child.compare`).
+
+Printed output still counts when the old version printed and then raised on purpose, or exited (a
+usage message before `sys.exit(2)`). The test is
+`test_printed_output_before_the_same_crash_is_not_a_counterexample`. None of the published
+counterexamples (standard-library validation, hunt, trial) goes through this rule, so their verdicts
+are unchanged.
+
+## The documented rule was narrower than the engine's
+
+The guide, the comment and the plan said that a difference counts only on an input where the old
+version returned normally. The engine also counts inputs that the old version rejected with an error
+it raises on purpose: a `raise` statement, a `ValueError` or `OSError`, or an exception class of the
+code or of a library. "The new version accepts what the old one rejected" is a change of behavior, so
+the engine's rule is the one we want. The guide, the comment's footer and the plan (revision 3) now
+state it.
+
+## Stand-ins limited reach the most
+
+Many of the functions that could not be checked used a package that was a stand-in: an ORM, a GUI
+toolkit, or a project class built on one of them. Every package was a stand-in at the time, even an
+installed one. Three changes followed:
+
+- **The checker imports installed packages for real,** inside the sandbox. This is the default in the
+  CLI and in the Action (`--packages stand-ins` restores the old behavior, and the validation runs
+  use it). A package that cannot be imported inside the sandbox gets a stand-in. Examples are one that
+  writes a cache file or opens a socket when imported. So does one whose first import takes longer
+  than its own time limit, which is separate from the call's. The project's own modules always come
+  from the version under test, never from an installed copy.
+- **The repro script imports exactly the packages the check ran for real.** Without this, a package
+  that the sandbox had refused could import in the repro, and the difference vanished. A test caught
+  this.
+- **The GitHub Action installs the project's dependencies** before the check (`install: auto`). The
+  install runs outside the sandbox, so it uses a copy of the merge base's files: a pull request cannot
+  change what is installed. The plan now installs each repository's declared dependencies the same
+  way.
+
+## Other reasons a function could not be checked
+
+- **The sandbox refused something.** Functions that write files or start subprocesses, such as test
+  fixtures and task runners, were refused and reported as unknown. This is by design, and the funnel
+  reports it.
+- **A constructor the checker could not build.** One example was a constructor inherited from a class
+  outside the slice.
+
+## The dev draw predates frame rules version 2
+
+Most of the eight were drawn under frame rules version 1 and are not in the version-2 frame. One of
+them modifies only a test file, so it gave nothing to check, as version 2 intends.
+[`frame_aidev.py`](frame_aidev.py) keeps all eight out of every sample by id.

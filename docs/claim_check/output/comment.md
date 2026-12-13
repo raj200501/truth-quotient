@@ -1,6 +1,6 @@
 ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
 
-4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled without error.
+4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled.
 
 | Function | Call | Before | After | Evidence |
 |---|---|---|---|---|
@@ -21,4 +21,4 @@ Each row reproduced in fresh processes. Repro scripts (standard library only; ex
 
 No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 
-<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference is reported only if the old version returned normally and the result repeats in fresh processes.</sub>
+<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference counts only on an input the old version handled (it returned, or rejected the input with an error it raises on purpose) and only if it repeats in fresh processes.</sub>

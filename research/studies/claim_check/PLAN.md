@@ -1,9 +1,20 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 2 (frame rules version 2, evidence tiers, kill criteria). Not frozen.
-It becomes `PREREG.md`, unchanged except where the pilot forces a change (each change listed), in a
-commit made before any main-sample pull request is run. No pull request from the pilot or main
-sample has been run at the time of writing.*
+*Draft of 13 Dec 2026, revision 3. Not frozen. It becomes `PREREG.md`, unchanged except where the
+pilot forces a change (each change listed), in a commit made before any main-sample pull request is
+run. No pull request from the pilot or main sample has been run at the time of writing.*
+
+*Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
+run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
+is in [`dev_notes.md`](dev_notes.md)):*
+- *The counterexample definition now states the rule the engine applies: the old version handled the
+  input (it returned, or rejected the input with an error it raises on purpose). Revision 2 said
+  "returns normally", which was narrower than the engine.*
+- *Printed output that differs before the same accidental crash in both versions no longer counts.*
+- *Dependencies: each repository's declared dependencies are installed before its pull request is
+  checked, and the checker imports installed packages for real (Procedure). Revision 2 replaced
+  every package with a stand-in.*
+- *The list of differences that do not count as tier A follows the engine's grading (Outcomes).*
 
 ## Question
 
@@ -11,7 +22,7 @@ AI coding agents label many of their own pull requests "refactor", "cleanup", "s
 "optimize", and many say so outright: "no functional changes", "behavior is unchanged". Each of those
 statements is a claim that the code still does what it did. Where the claim can be checked by running
 the old and the new version of each changed function side by side, how often is it contradicted on
-an input the old version handled without error?
+an input the old version handled?
 
 ## Data
 
@@ -44,9 +55,17 @@ functions that read a module-level name the change altered ("affected"); at most
 pull request (modified and renamed first, then affected, picked by a fixed hash). Per function: up to
 300 ordinary inputs and 10 seconds, then up to 100 edge-case inputs; 1 second per call.
 
+**Dependencies.** Before a pull request is checked, the dependencies its repository declares at the
+merge base are installed into a fresh virtual environment by the rule the GitHub Action uses
+(`install: auto`: a requirements file, else the dependencies in `pyproject.toml`, else `pip install .`),
+from a copy of the merge base's files, with a 15-minute limit. Whether the install succeeded is
+recorded per pull request.
+
 Each version runs in its own sandboxed process (no network, no file writes, unprivileged user, CPU
-and memory limits). Packages the checker does not have are stand-ins: any input whose run needs
-their behaviour is excluded, never guessed. An input is excluded as **nondeterministic** when the old
+and memory limits). Installed packages are imported for real inside the sandbox. Packages that are
+not installed, or cannot be imported inside the sandbox, are stand-ins: any input whose run needs
+their behaviour is excluded, never guessed. Which packages ran for real and which were stand-ins is
+recorded per function. An input is excluded as **nondeterministic** when the old
 version, re-run in a fresh copy of itself with every earlier run's objects still alive, does not
 repeat its first result (this removes results that depend on time, randomness, id() or memory
 layout). A counterexample is shrunk, re-run on three fresh copies of both versions, and re-run as a
@@ -58,11 +77,17 @@ reproduce every time count.
 - **Checkable function:** at least one input ran to completion in both versions, and at least one
   input ran a changed line (or, for an affected function, a line that reads the altered name).
 - **Checkable pull request:** at least one checkable function.
-- **Mechanical counterexample (function):** a reproduced input on which the old version returns
-  normally and the new version returns a different value, leaves its arguments or object in a
-  different state, or raises. Not counted (reported separately as minor): floating-point rounding
-  (relative 1e-9), dictionary order, differences only in private attributes (names starting with an
-  underscore), and a different mapping type whose items are equal.
+- **Mechanical counterexample (function):** a reproduced input that the old version handled, on
+  which the new version returns a different value, raises a different exception or none, prints
+  different output or exits with a different status, or leaves its arguments, object or module state
+  different. *Handled:* the old version returned normally, or rejected the input with an error it
+  raises on purpose (a `raise` statement, a `ValueError` or `OSError`, or an exception class defined
+  by the code or a library). Printed output that differs before the same accidental crash in both
+  versions does not count. Not counted at all (reported separately as minor): floating-point rounding
+  (relative 1e-9, or no larger than the old version's own change when its float inputs move a few
+  steps) and private attributes (names starting with an underscore) that one version adds.
+  Differences Python's `==` does not see (dictionary order, the type of an equal value, which objects
+  are shared, the sign of a zero) count only at tier B, with that caveat.
 - **Evidence tier of a counterexample.** *A:* none of the caveats below. *B:* reproduced, with at least
   one caveat: the input is an edge case (NaN or infinity, lone surrogate, control character, integer
   beyond 64 bits); a run looked at a stand-in for missing code; the input's types were guessed (no
@@ -84,7 +109,8 @@ reproduce every time count.
 5. Coverage: the share of changed lines that inputs ran, for functions with no difference.
 6. **The funnel, always shown:** pull requests in the sample, fetched, with a modified function,
    checkable, with a counterexample (tier A, tier B), adjudicated; and the reasons functions were not
-   checkable (stand-in needed, signature changed, constructor not buildable, async, no changed line ran).
+   checkable (stand-in needed, signature changed, constructor not buildable, async, no changed line ran),
+   split by whether the repository's dependencies installed.
 
 ## Blind adjudication
 
@@ -122,5 +148,6 @@ output. A 20% random subset is also checked by a person before publication, and 
 - The checker's own test suite (`tests/test_claimcheck.py`), including the adversarial cases found by
   the red-team pass on synthetic code.
 - Known limits stated with the results: functions are checked one at a time, on inputs the checker
-  generates; a difference that needs a particular sequence of calls, files, network or a package the
-  checker does not have is out of reach; "no difference on N inputs" is not a proof.
+  generates; a difference that needs a particular sequence of calls, files, network or a package that
+  could not be installed or imported in the sandbox is out of reach; "no difference on N inputs" is
+  not a proof.

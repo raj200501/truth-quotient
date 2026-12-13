@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input on which the old version returned normally and the new version returns something else, raises, prints something else, or leaves its arguments, object or module in a different state. Reproduced in fresh processes. Tier B carries a caveat (an edge-case input, a guessed input type, a stand-in for missing code). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises something else, prints something else, or leaves its arguments, object or module in a different state. *Handled* means the old version returned, or rejected the input with an error it raises on purpose: a `raise` statement, a `ValueError`, an `OSError`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat (an edge-case input, a guessed input type, a stand-in for missing code). |
 | **No difference on N inputs** | The two versions agreed on every input tried, and the inputs ran the changed lines (coverage is reported). Not a proof. |
 | **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence. |
 
@@ -25,7 +25,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 
 > ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
 >
-> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled without error.
+> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled.
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
@@ -45,6 +45,8 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 > </details>
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
+>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference counts only on an input the old version handled (it returned, or rejected the input with an error it raises on purpose) and only if it repeats in fresh processes.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -57,7 +59,8 @@ no difference, with the changed lines it ran.
 
 The repro script for the time-zone row is committed, as an example of what the comment links to:
 `python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py` prints both results and exits 1. It carries the
-two dependency slices and the checker's loader, and needs nothing but Python 3.10 or later.
+two dependency slices and the checker's loader, and needs nothing but Python 3.10 or later (a script for
+code that used installed packages names them, and imports exactly those).
 
 ## How it works
 
@@ -85,9 +88,11 @@ flowchart LR
    property getters, setters and deleters are included. A change nothing checkable depends on is
    listed as not checked.
 2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
-   constants, classes, and the repository modules it imports. Packages that are not installed become
-   stand-ins that refuse to be used, so a run never depends on a guess about them; inputs that need
-   them are excluded.
+   constants, classes, and the repository modules it imports. Installed packages are imported for real
+   (the GitHub Action first installs the dependencies the project declares). A package that is not
+   installed, or cannot be imported inside the sandbox, becomes a stand-in that refuses to be used, so
+   a run never depends on a guess about it; inputs that need it are set aside. The project's own
+   modules always come from the version under test, never from an installed copy.
 3. **Build inputs.** From type hints, defaults, call sites in the repository, how the code uses each
    parameter, and constants in the code. Parameters that are compared with each other get correlated
    values (equal, one apart, re-cased).
@@ -109,8 +114,8 @@ flowchart LR
    rounding no larger than the old version's own change when its inputs move a few ulps, dict order,
    private attributes, a moved class, an equal mapping of another type.
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
-   both versions, and written out as a standalone script (standard library only) that a fresh process
-   runs with a different hash seed. Only differences that reproduce every time are reported, and the
+   both versions, and written out as a standalone script (standard library only, plus any installed
+   package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
    report shows what the fresh copies did. A difference that shows only after earlier calls (a cache
    moved from the instance to the class, a dropped `global` update, a registry that keeps the first
    handler for a name instead of the last) is searched for as one earlier call followed by the call
@@ -126,7 +131,15 @@ namespace (no network), sets no_new_privs, and runs under limits on CPU time, me
 file can be written), open files and processes. Inside, an audit hook refuses file writes, sockets,
 fork, exec, subprocesses and ctypes; threads are allowed. The audit hook alone is not a security
 boundary; the operating-system layers are. Without root the user and network layers are skipped and
-the result says which layers were in force. Use it on code you would already run in CI.
+the result says which layers were in force. Installed packages are imported inside the same sandbox;
+one that needs something the sandbox refuses when it is imported (writing a cache file, opening a
+socket) gets a stand-in, and a package's first import has its own time limit, apart from the call's.
+Use it on code you would already run in CI.
+
+The GitHub Action installs the project's dependencies before the check, and that install runs outside
+the sandbox, as any CI install does. So it works on a copy of the merge base's files: it installs what
+the repository already declared, with the build scripts it already had, never what the pull request
+changes. It gets no token.
 
 ## Validation
 
@@ -157,8 +170,8 @@ refactors that agents wrote for the trial); the study on real agent pull request
   confirms it. The 2 were the removed-`else:` defect, since fixed. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 93 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
-  once wrong, and 10 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
+- **Tests:** 100 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+  once wrong, and 13 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13.
 
 ## Limits
@@ -173,7 +186,11 @@ refactors that agents wrote for the trial); the study on real agent pull request
   content of a `queue.SimpleQueue`, which cannot be read without consuming it.
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared.
-- **Packages that are not installed** are stand-ins; a function that needs one to run is unknown.
+- **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
+  function that needs one to run is unknown. The GitHub Action installs what the merge base declares, so
+  a package that only the pull request adds is a stand-in. Installed packages are shared by the two
+  versions within one process, as the standard library is: a version that changes a package's settings
+  changes them for the other too.
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
   object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the
@@ -204,7 +221,11 @@ On a pull request whose title or description claims unchanged behavior, the acti
 ([`action.yml`](../action.yml), [`tq/claimcheck/action.py`](../tq/claimcheck/action.py)) compares the pull
 request's merge base with its head, writes the report to the job summary, keeps one comment on the pull
 request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
-(`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). It refuses to run under
+(`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). Before the check it
+installs the dependencies the merge base declares (`install: auto`: a requirements file, else the
+dependencies in `pyproject.toml`, else `pip install .`), so that code using them runs for real;
+`install: none` skips this, and any other value is a command to run instead, in a copy of the merge
+base's files. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs as
 `nobody` without network; the token goes only to the step that comments, which runs none of the pull
@@ -224,6 +245,8 @@ python -m tq claim-check --base "$BASE" --head "$HEAD" --claim "$TITLE" --claim-
     --require-claim --markdown comment.md --json results.json --repro-dir repro/
 ```
 
+Packages installed in the Python that runs the checker are imported for real; `--packages stand-ins`
+replaces every package outside the standard library with a stand-in, as the validation runs below do.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed
@@ -253,8 +276,8 @@ on 13 Dec 2026:
 - **Equivl** compares two snippets on generated inputs in the browser.
 
 What Claim Check adds, as far as those pages show:
-- **No dependencies or tests needed.** It slices each changed Python function out of the repository,
-  with stand-ins for packages that are not installed.
+- **No tests needed.** It slices each changed Python function out of the repository and runs it with
+  the packages that are installed, with stand-ins for the rest.
 - **More of what a caller sees.** Beyond return values it compares whether `except` clauses still catch,
   printed output, instance and module state, state that leaks between calls, and returned functions and
   context managers.

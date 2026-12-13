@@ -15,7 +15,7 @@ DIFFERS   shop/client.py::default_headers  (second call: value (the first result
   repro: docs/claim_check/output/repro/shop_client__default_headers.py  (reproduced in a fresh process: True)
 
 SAME ON 400 INPUTS  shop/inventory.py::total_quantity
-  the old version returned normally on 80 of them; changed lines reached: old 4/4, new 1/1
+  the old version returned normally on 67 of them; changed lines reached: old 4/4, new 1/1
   inputs typed from: hint. Not a proof.
 
 DIFFERS   shop/stats.py::mean  (new raises; evidence tier B)

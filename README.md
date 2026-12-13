@@ -43,8 +43,9 @@ python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior 
 
 In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0`
 ([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
-behavior, it keeps one comment up to date, uploads the repro scripts and fails the check on a tier-A counterexample.
-The code under test never shares a step with the token. The action is tested on simulated pull-request events,
+behavior, it installs the dependencies the merge base declares, keeps one comment up to date, uploads the repro
+scripts and fails the check on a tier-A counterexample. The code under test runs in the sandbox with those packages and
+never shares a step with the token. The action is tested on simulated pull-request events,
 not yet on GitHub's own runners. How it works, its sandbox and its limits: [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md). Others run checks of this kind on pull
 requests (Graphify's hosted check, doppeldiff for JavaScript, RealDiff on existing tests); what Claim Check adds and
 lacks is in [the guide](docs/CLAIM_CHECK.md#prior-art-and-similar-tools).
@@ -298,7 +299,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 230 passed, 8 skipped in a fresh clone on 13 Dec 2026; the 8 need Lean
+python -m pytest -q                          # 240 passed, 8 skipped in a fresh clone on 13 Dec 2026; the 8 need Lean
                                              # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 

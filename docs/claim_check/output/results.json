@@ -14,6 +14,10 @@
      "stubbed": []
     }
    },
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counterexample": {
     "call": "chunk([-1], 1)",
     "class": "value",
@@ -71,7 +75,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.598,
+   "seconds": 0.482,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -94,7 +98,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "19a4ac66c6fed8238fd54a19578f0ab41c9260866f93f3c8a4c3b1c70dee4ed1",
+    "sha256": "bdc1041c32f14b7c9926a464fb4d2a28856b59bb7828db62210427f0760ce171",
     "runs": [
      {
       "ran": true,
@@ -135,6 +139,10 @@
      "stripped_decorators": [],
      "stubbed": []
     }
+   },
+   "packages": {
+    "used": [],
+    "failed": {}
    },
    "counterexample": {
     "call": "result = default_headers(); result[<probe>] = <probe>; default_headers()  # the second call differs",
@@ -184,7 +192,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.514,
+   "seconds": 0.369,
    "path": "shop/client.py",
    "qualname": "default_headers",
    "new_qualname": "default_headers",
@@ -203,7 +211,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "051e448922378ca1a845646818750aee8a5c16543b51d7f097b3196e54e03131",
+    "sha256": "a8d716aafc95623a954fafd14c308bf17d155e667392f4c2528795eff95e25ec",
     "runs": [
      {
       "ran": true,
@@ -245,6 +253,10 @@
      "stubbed": []
     }
    },
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "status": "no_difference",
    "counts": {
     "examples": 400,
@@ -254,7 +266,7 @@
     "weak": 0,
     "minor": 0,
     "excluded": 0,
-    "old_returned": 80,
+    "old_returned": 67,
     "repeat_examples": 4,
     "edge_examples": 100
    },
@@ -274,7 +286,7 @@
      "unreached": []
     }
    },
-   "seconds": 2.813,
+   "seconds": 2.671,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -313,6 +325,10 @@
      "stubbed": []
     }
    },
+   "packages": {
+    "used": [],
+    "failed": {}
+   },
    "counterexample": {
     "call": "mean([float('inf'), float('-inf')])",
     "class": "new raises",
@@ -345,16 +361,16 @@
    },
    "status": "counterexample",
    "counts": {
-    "examples": 396,
-    "same": 351,
-    "strong": 9,
+    "examples": 304,
+    "same": 279,
+    "strong": 1,
     "subtle": 0,
-    "weak": 33,
-    "minor": 3,
+    "weak": 24,
+    "minor": 0,
     "excluded": 0,
-    "old_returned": 363,
+    "old_returned": 280,
     "repeat_examples": 4,
-    "edge_examples": 96
+    "edge_examples": 4
    },
    "excluded": {},
    "weak": [
@@ -401,44 +417,7 @@
      }
     }
    ],
-   "minor": [
-    {
-     "call": "mean([138, 0, 1e-09, 0, 0, 0.1])",
-     "class": "value: floating-point rounding",
-     "old": {
-      "kind": "return",
-      "value": "23.01666666683333"
-     },
-     "new": {
-      "kind": "return",
-      "value": "23.016666666833334"
-     }
-    },
-    {
-     "call": "mean([0.0, -0.1379923510570733, 0.5, -310, 0.5, 0.1])",
-     "class": "value: floating-point rounding",
-     "old": {
-      "kind": "return",
-      "value": "-51.50633205850951"
-     },
-     "new": {
-      "kind": "return",
-      "value": "-51.506332058509514"
-     }
-    },
-    {
-     "call": "mean([0.0, -0.1379923510570733, 0.5, -310, 0.5, 0.1])",
-     "class": "value: floating-point rounding",
-     "old": {
-      "kind": "return",
-      "value": "-51.50633205850951"
-     },
-     "new": {
-      "kind": "return",
-      "value": "-51.506332058509514"
-     }
-    }
-   ],
+   "minor": [],
    "subtle": [],
    "coverage": {
     "<old>/shop/stats.py": {
@@ -452,7 +431,7 @@
      "unreached": []
     }
    },
-   "seconds": 1.119,
+   "seconds": 0.744,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -475,7 +454,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "76178c2d07ee1a697ebe74a7cb26676099eee38447779a2234508064b8412e69",
+    "sha256": "4b42570e410d2c4f9deeae4c133c479896ce5075779681c0525e345101d34e39",
     "runs": [
      {
       "ran": true,
@@ -518,6 +497,10 @@
      "stripped_decorators": [],
      "stubbed": []
     }
+   },
+   "packages": {
+    "used": [],
+    "failed": {}
    },
    "counterexample": {
     "call": "slugify('\u00df')",
@@ -574,7 +557,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.377,
+   "seconds": 0.362,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -597,7 +580,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "e8dc4cc970899eea862474e621e78e5f0c2c7879724a790a60cac192d2f0ac24",
+    "sha256": "8a9e893c69a1da3f3610d50d9dca577194eeeff5ccf1fb83711259a64e5e1e06",
     "runs": [
      {
       "ran": true,
@@ -638,6 +621,10 @@
      "stripped_decorators": [],
      "stubbed": []
     }
+   },
+   "packages": {
+    "used": [],
+    "failed": {}
    },
    "counterexample": {
     "call": "to_utc_iso(0.0)",
@@ -694,7 +681,7 @@
      "unreached": []
     }
    },
-   "seconds": 0.382,
+   "seconds": 0.371,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -717,7 +704,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "abcc5ee220b8c7e3f53e6bfe3e8404d0e9275c870ff888f873e4e55753767922",
+    "sha256": "242f1a622db5ff399510ec50a5d3f3a9312c62dd4f3e833bb6189a00ff3116c7",
     "runs": [
      {
       "ran": true,
