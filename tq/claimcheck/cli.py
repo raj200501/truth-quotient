@@ -109,31 +109,62 @@ def outcome_cell(outcome):
     return outcome.get("kind", "?")
 
 
-def markdown_report(results, claim, repro_link=None):
-    """A pull request comment: what was contradicted, with inputs, and what was not checked."""
+def failing(r, fail_on="A"):
+    """Whether a result contradicts the claim outright: a counterexample of a tier that fails the check
+    (tier A by default; tier B carries a caveat such as an edge-case input or a difference == does not see)."""
+    return r.get("status") == "counterexample" and r.get("tier", "B") in (("A",) if fail_on == "A" else ("A", "B"))
+
+
+def difference_rows(rows):
+    lines = ["| Function | Call | Before | After | Evidence |", "|---|---|---|---|---|"]
+    for r in rows:
+        ce = r["counterexample"]
+        evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
+        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
+                     f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
+    return lines
+
+
+def markdown_report(results, claim, repro_link=None, fail_on="A"):
+    """A pull request comment: what was contradicted, with inputs, and what was not checked.  Differences
+    that carry a caveat (tier B, unless fail_on is "B") are listed apart, folded, so that they do not
+    read as the headline."""
     checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
-    differ = [r for r in checked if r["status"] == "counterexample"]
+    differ = [r for r in checked if failing(r, fail_on)]
+    caveated = [r for r in checked if r["status"] == "counterexample" and not failing(r, fail_on)]
     same = [r for r in checked if r["status"] == "no_difference"]
     unknown = [r for r in checked if r["status"] == "unknown"]
     unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") == "uncovered"]
     claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
     lines = []
+    reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts (standard library only; exit status 1 when the "
+                  f"versions differ): {repro_link}" if repro_link else "Each has a standalone repro script (standard library only)."))
     if differ:
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
         lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
                      "on inputs the old version handled without error.")
         lines.append("")
-        lines.append("| Function | Call | Before | After | Evidence |")
-        lines.append("|---|---|---|---|---|")
-        for r in differ:
-            ce = r["counterexample"]
-            evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
-            lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
-                         f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
+        lines += difference_rows(differ)
         lines.append("")
-        lines.append("Each row reproduced in fresh processes. " + (f"Repro scripts (standard library only; exit status 1 when the "
-                     f"versions differ): {repro_link}" if repro_link else "Each has a standalone repro script (standard library only)."))
+        lines.append(reproduced)
+        if caveated:
+            lines.append("")
+            lines.append(f"<details><summary>{len(caveated)} more function(s) differ only with a caveat (an edge-case input, a "
+                         "difference <code>==</code> does not see, or a stand-in for missing code)</summary>")
+            lines.append("")
+            lines += difference_rows(caveated)
+            lines.append("")
+            lines.append("</details>")
+    elif caveated:
+        lines.append(f"### Claim Check: differences with a caveat for \"{claim_text}\"")
+        lines.append("")
+        lines.append(f"No changed function differs on an ordinary input in a way <code>==</code> sees; {len(caveated)} of "
+                     f"{len(checked)} differ with a caveat. Whether that matters is for the reviewer to judge.")
+        lines.append("")
+        lines += difference_rows(caveated)
+        lines.append("")
+        lines.append(reproduced)
     elif same:
         lines.append(f"### Claim Check: no difference found for \"{claim_text}\"")
     else:
@@ -172,6 +203,8 @@ def main(argv=None):
     parser.add_argument("--repro-link", default=None, help="where the repro scripts can be downloaded (for --markdown)")
     parser.add_argument("--repro-dir", default="claimcheck-repro")
     parser.add_argument("--no-sandbox", action="store_true", help="run without the OS sandbox (trusted code only)")
+    parser.add_argument("--fail-on", choices=("A", "B"), default="A",
+                        help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
     args = parser.parse_args(argv)
     budget = {"max_examples": args.examples, "seconds": args.seconds}
     if args.require_claim:
@@ -229,7 +262,7 @@ def main(argv=None):
     report(results, claim)
     if args.markdown:
         with open(args.markdown, "w") as handle:
-            handle.write(markdown_report(results, claim, args.repro_link))
+            handle.write(markdown_report(results, claim, args.repro_link, args.fail_on))
     if args.json:
         slim = []
         for r in results:
@@ -242,7 +275,7 @@ def main(argv=None):
     if cleanup:
         import shutil
         shutil.rmtree(cleanup, ignore_errors=True)
-    return 1 if any(r.get("status") == "counterexample" for r in results) else 0
+    return 1 if any(failing(r, args.fail_on) for r in results) else 0
 
 
 if __name__ == "__main__":

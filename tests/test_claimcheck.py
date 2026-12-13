@@ -1645,3 +1645,24 @@ def test_state_both_versions_keep_the_same_way_is_not_a_difference():
     '''
     result = check(old, new, "bump")
     assert result["status"] == "no_difference", result
+
+
+def test_differences_with_a_caveat_are_folded_and_do_not_fail_by_default():
+    from tq.claimcheck import cli
+
+    def row(name, tier, caveats=()):
+        return {"path": "m.py", "qualname": name, "status": "counterexample", "tier": tier, "caveats": list(caveats),
+                "counterexample": {"call": f"{name}(1)", "old": {"kind": "return", "value": "1"},
+                                   "new": {"kind": "return", "value": "1.0"}}}
+
+    strong = row("chunk", "A")
+    caveated = row("mean", "B", ["the results are equal under ==; only the type differs (int -> float)"])
+    text = cli.markdown_report([strong, caveated], "refactor: tidy")
+    head, _, folded = text.partition("<details>")
+    assert "is contradicted" in head and "1 of 2 changed function(s)" in head and "`m.py::chunk`" in head, text
+    assert "`m.py::mean`" not in head and "`m.py::mean`" in folded and "only the type differs" in folded, text
+    only_b = cli.markdown_report([caveated], "refactor: tidy")
+    assert "is contradicted" not in only_b and "differences with a caveat" in only_b, only_b
+    strict = cli.markdown_report([caveated], "refactor: tidy", fail_on="B")
+    assert "is contradicted" in strict and "<details>" not in strict, strict
+    assert cli.failing(strong) and not cli.failing(caveated) and cli.failing(caveated, "B")
