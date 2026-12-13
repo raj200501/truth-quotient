@@ -1155,6 +1155,98 @@ def test_printed_output_before_the_same_crash_is_not_a_counterexample():
     result = check(usage_old, usage_new, "main")
     assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
 
+    # A handler that reports the error and raises it again (bare `raise` or `raise e`) raises on
+    # purpose too, although the traceback still points at the line that failed first.
+    for again in ("raise", "raise error"):
+        reraise_old = f"""
+        def get_port(cfg: dict) -> int:
+            try:
+                return cfg["port"]
+            except KeyError as error:
+                print("config error: 'port' is required")
+                {again}
+        """
+        reraise_new = reraise_old.replace("config error: 'port' is required", "missing port")
+        result = check(reraise_old, reraise_new, "get_port")
+        assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], (again, result)
+
+
+def test_a_lone_surrogate_in_a_message_does_not_break_the_report():
+    # The edge sweep passes '\ud800' to every str parameter; an error message that echoes it must
+    # still print on a UTF-8 terminal and in the pull request comment.
+    import io
+    from tq.claimcheck import cli, runtime
+    assert runtime.clean("cannot encode \ud800") == "cannot encode \\ud800"
+    old = ('def to_bytes(s: str) -> bytes:\n    try:\n        return s.encode("utf-8")\n'
+           '    except UnicodeEncodeError:\n        raise ValueError(f"cannot encode {s}") from None\n')
+    new = 'def to_bytes(s: str) -> bytes:\n    return s.encode("utf-8", errors="replace")\n'
+    result = check(old, new, "to_bytes")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["old"]["message"].encode("utf-8"), result["counterexample"]
+    out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict")
+    cli.report([result], "refactor: no behavior change", out=out)
+    out.flush()
+    cli.markdown_report([result], "refactor: no behavior change", None, "A").encode("utf-8")
+
+
+def test_the_note_under_no_difference_says_what_differed():
+    # Both versions print, then fail the same accidental way: not a counterexample, and the note
+    # names the printed output instead of showing two identical errors.
+    import io
+    from tq.claimcheck import cli
+    old = """
+    def lookup(table: dict[str, int], key: str) -> int:
+        if key not in table:
+            print(f"warning: {key} missing")
+        return table[key]
+    """
+    new = old.replace('print(f"warning: {key} missing")', 'print(f"missing key {key}")')
+    result = check(old, new, "lookup")
+    assert result["status"] == "no_difference" and result["weak"], result
+    out = io.StringIO()
+    cli.report([result], "", out=out)
+    assert "printed output differs" in out.getvalue(), out.getvalue()
+
+
+def test_sweeps_pass_required_keyword_only_arguments():
+    from tq.claimcheck.child import edge_sweep_inputs, sweep_inputs
+    params = [{"name": "xs", "kind": "pos_or_kw", "spec": {"t": "list", "of": {"t": "float"}}, "default": False},
+              {"name": "weights", "kind": "kw", "spec": {"t": "list", "of": {"t": "float"}}, "default": False},
+              {"name": "strict", "kind": "kw", "spec": {"t": "bool"}, "default": True}]
+    rows = edge_sweep_inputs(params)
+    assert rows and all("weights" in row["kwargs"] for row in rows), rows
+    assert any(row["args"] == [[float("inf"), float("-inf")]] for row in rows), rows
+    simple = [{"name": "x", "kind": "pos_or_kw", "spec": {"t": "float"}, "default": False},
+              {"name": "scale", "kind": "kw", "spec": {"t": "float"}, "default": False}]
+    rows = sweep_inputs(simple, {})
+    assert rows and all("scale" in row["kwargs"] for row in rows), rows
+
+
+def test_the_edge_sweep_skips_a_parameter_that_times_out_and_has_a_time_limit():
+    from types import SimpleNamespace
+    from tq.claimcheck import child
+    search = child.Search.__new__(child.Search)
+    search.job = {"params": [{"name": "n", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False},
+                             {"name": "m", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False}]}
+    search.counts, search.fallback, tried = {"examples": 0}, None, []
+
+    def run_one(call_input):   # 2**63 as n runs into the time limit (a loop bound, say)
+        tried.append(call_input["args"])
+        slow = call_input["args"][0] == 2 ** 63
+        return {"tier": "excluded" if slow else "same", "old": SimpleNamespace(kind="timeout" if slow else "return"),
+                "new": SimpleNamespace(kind="return"), "reached": []}
+
+    search.run_one = run_one
+    search.budget = {"seconds": 10}
+    assert search.edge_sweep() is None
+    plain = child.PLAIN["int"]
+    assert [args for args in tried if args[1] == plain and args[0] != plain] == [[2 ** 63, plain]], tried
+    assert len([args for args in tried if args[0] == plain]) == len(child.EDGE_VALUES["int"]), tried
+    tried.clear()
+    search.budget = {"seconds": 0.0}
+    search.edge_sweep()
+    assert len(tried) <= 1, tried
+
 
 @pytest.fixture
 def site_dir():
@@ -1257,7 +1349,7 @@ def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
     new = "import statistics\n\n\ndef mean(xs: list[float]) -> float:\n    return statistics.fmean(xs)\n"
     result = check(old, new, "mean")
     assert result["status"] == "counterexample" and result["tier"] == "B", result
-    assert result["counterexample"]["phase"] == "edge inputs", result["counterexample"]
+    assert result["counterexample"]["phase"].startswith("edge inputs"), result["counterexample"]
 
 
 def test_an_infinity_is_not_equal_to_a_large_finite_float():
@@ -1432,7 +1524,7 @@ def test_rounding_amplified_by_an_ill_conditioned_function_is_not_a_difference()
     assert result["status"] in ("no_difference", "counterexample"), result
     if result["status"] == "counterexample":
         assert result["tier"] == "B" and any("edge-case input" in c for c in result["caveats"]), result
-        assert result["counterexample"]["phase"] == "edge inputs", result
+        assert result["counterexample"]["phase"].startswith("edge inputs"), result
 
     two_pass = """
     def variance(xs: list[float]) -> float:

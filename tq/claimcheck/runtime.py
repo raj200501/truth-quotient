@@ -529,7 +529,10 @@ PROBE = Probe()
 
 
 def clean(text):
-    return _PREFIX.sub("", _ADDRESS.sub("", text))
+    text = _PREFIX.sub("", _ADDRESS.sub("", text))
+    # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
+    # so a report that printed it would fail: keep it as the escape repr() shows.
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def class_label(cls):
@@ -1694,18 +1697,29 @@ def _call(world, target, call_input, seconds, reuse=None):
 
 
 def raise_site(world, error):
-    """'raise statement' when the innermost frame is a raise statement in the code under test."""
+    """'raise statement' when the code under test raised the error on purpose: the innermost frame
+    is a raise statement, or a frame of the code under test caught the error and raised it again.
+    A bare `raise` (or `raise e`) in a handler leaves the original line in the traceback, but the
+    frame itself stopped on the raise statement."""
+    entries = []
     tb = error.__traceback__
-    last = None
     while tb is not None:
-        last = tb
+        entries.append(tb)
         tb = tb.tb_next
-    if last is None or not _WORLD_FILE.match(last.tb_frame.f_code.co_filename):
-        return None
-    lines = world.lines(last.tb_frame.f_code.co_filename)
-    number = last.tb_lineno
-    if lines and 0 < number <= len(lines) and lines[number - 1].lstrip().startswith("raise"):
-        return "raise statement"
+    for index, entry in enumerate(entries):
+        filename = entry.tb_frame.f_code.co_filename
+        if not _WORLD_FILE.match(filename):
+            continue
+        lines = world.lines(filename)
+        if not lines:
+            continue
+
+        def is_raise(number):
+            return isinstance(number, int) and 0 < number <= len(lines) and lines[number - 1].lstrip().startswith("raise")
+
+        stopped = entry.tb_frame.f_lineno
+        if (index == len(entries) - 1 and is_raise(entry.tb_lineno)) or (stopped != entry.tb_lineno and is_raise(stopped)):
+            return "raise statement"
     return None
 
 

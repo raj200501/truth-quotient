@@ -18,7 +18,8 @@ this as a tier-A counterexample ("printed output differs").
 The pull request's description states the change of model file, so the planned adjudication would
 have rejected it. The rule was still wrong. When both versions crash the same accidental way, the old
 version did not handle the input, so what it printed before crashing is not a promise. Such a
-difference is now graded weak, which is counted but never reported (`child.compare`).
+difference is now graded weak (`child.compare`): never a counterexample, though the command line
+mentions the first one as a note under a "no difference" result.
 
 Printed output still counts when the old version printed and then raised on purpose, or exited (a
 usage message before `sys.exit(2)`). The test is

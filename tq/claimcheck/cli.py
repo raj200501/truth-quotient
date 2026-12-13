@@ -83,7 +83,8 @@ def report(results, claim, out=None):
             print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
             if r.get("weak"):
                 w = r["weak"][0]
-                print(f"  note: on an input the old version rejected, they differ: {w['call']} (old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
+                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
+                      f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
             print(f"  {r.get('reason')}", file=out)
@@ -243,6 +244,11 @@ def main(argv=None):
     parser.add_argument("--fail-on", choices=("A", "B"), default="A",
                         help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):   # a character the terminal cannot show is escaped, not fatal
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     budget = {"max_examples": args.examples, "seconds": args.seconds}
     if args.require_claim:
         from .claims import claims_unchanged
@@ -296,11 +302,11 @@ def main(argv=None):
             os.makedirs(args.repro_dir, exist_ok=True)
             name = f"{r['path'].replace('/', '_').removesuffix('.py')}__{r['qualname'].replace('.', '_')}.py"
             r["repro_path"] = os.path.join(args.repro_dir, name)
-            with open(r["repro_path"], "w") as handle:
+            with open(r["repro_path"], "w", encoding="utf-8", errors="backslashreplace") as handle:
                 handle.write(repro["script"])
-    report(results, claim)
+    # The files first, so that a failure while printing cannot cost them.
     if args.markdown:
-        with open(args.markdown, "w") as handle:
+        with open(args.markdown, "w", encoding="utf-8", errors="backslashreplace") as handle:
             handle.write(markdown_report(results, claim, args.repro_link, args.fail_on))
     if args.json:
         slim = []
@@ -309,8 +315,9 @@ def main(argv=None):
             if r.get("repro"):
                 r["repro"] = {k: v for k, v in r["repro"].items() if k != "script"}
             slim.append(r)
-        with open(args.json, "w") as handle:
+        with open(args.json, "w", encoding="utf-8") as handle:
             json.dump({"claim": claim, "results": slim}, handle, indent=1, default=repr)
+    report(results, claim)
     if cleanup:
         import shutil
         shutil.rmtree(cleanup, ignore_errors=True)

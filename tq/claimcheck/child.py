@@ -1184,7 +1184,8 @@ def sweep_inputs(params, seeds, limit=160):
         kwargs = {p["name"]: v for p, v, pos in zip(params, values, positional) if not pos}
         return {"args": args, "kwargs": kwargs, "self": None}
 
-    base = [PLAIN[k] if pos else OMIT for k, pos in zip(kinds, positional)]
+    needed = [pos or (p.get("kind") == "kw" and not p.get("default")) for p, pos in zip(params, positional)]
+    base = [PLAIN[k] if need else OMIT for k, need in zip(kinds, needed)]   # required keyword-only ones too
     out = []
     ints = sorted({n for v in seeds.get("ints", []) for n in (v - 1, v, v + 1) if isinstance(n, int) and abs(n) < 10 ** 9})[:12]
     for i, kind in enumerate(kinds):
@@ -1239,7 +1240,7 @@ def items_type(spec):
     return None
 
 
-def edge_sweep_inputs(params, limit=60):
+def edge_sweep_inputs(params, limit=60, with_index=False):
     """Fixed edge cases tried at the start of the edge phase, for functions whose parameters are all
     simple values or lists of them: each parameter in turn takes NaN, the infinities, the largest and
     the smallest float, integers beyond 64 bits or a lone surrogate, and a list of floats also takes
@@ -1267,14 +1268,15 @@ def edge_sweep_inputs(params, limit=60):
         kwargs = {p["name"]: v for p, v, pos in zip(params, values, positional) if not pos}
         return {"args": args, "kwargs": kwargs, "self": None}
 
-    base = [plain(*k) if pos else OMIT for k, pos in zip(kinds, positional)]
+    needed = [pos or (p.get("kind") == "kw" and not p.get("default")) for p, pos in zip(params, positional)]
+    base = [plain(*k) if need else OMIT for k, need in zip(kinds, needed)]   # required keyword-only ones too
     out = []
     for i, (kind, items, t) in enumerate(kinds):
         values = EDGE_VALUES.get(kind, []) if kind else [tuple(v) if t == "tuple" else list(v) for v in EDGE_ITEMS[items]]
         for value in values:
             row = list(base)
             row[i] = value
-            out.append(build(row))
+            out.append((i, build(row)) if with_index else build(row))
     return out[:limit]
 
 
@@ -1470,12 +1472,21 @@ class Search:
         return None
 
     def edge_sweep(self):
-        """The fixed edge cases (see edge_sweep_inputs); the first strong difference, if any."""
+        """The fixed edge cases (see edge_sweep_inputs); the first strong difference, if any.  A
+        parameter whose edge value runs into the time limit (2**63 as a loop bound, say) is not swept
+        further, and the sweep stops after the budget's seconds, so it cannot crowd out the rest."""
         if self.job.get("self"):
             return None
-        for call_input in edge_sweep_inputs(self.job["params"]):
+        start, limit, slow = time.monotonic(), float(self.budget.get("seconds", 10)), set()
+        for index, call_input in edge_sweep_inputs(self.job["params"], with_index=True):
+            if index in slow:
+                continue
+            if time.monotonic() - start > limit:
+                break
             record = self.run_one(call_input)
             self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
+            if "timeout" in (record["old"].kind, record["new"].kind):
+                slow.add(index)
             if record["tier"] == "strong":
                 if not record["reached"]:
                     return call_input, record
@@ -1645,15 +1656,13 @@ class Search:
             return found
 
         def edge():
-            found = self.edge_sweep()
-            if found is not None:
-                return found
             found, note = self.hypothesis(edge=True)
             notes.append(note)
             return found
 
         phases = [("explicit", self.explicit, False), ("boundary sweep", self.sweep, False), ("ordinary inputs", ordinary, False),
-                  ("repeated call", self.repeated_calls, True), ("edge inputs", edge, False),
+                  ("repeated call", self.repeated_calls, True), ("edge inputs (fixed)", self.edge_sweep, False),
+                  ("edge inputs", edge, False),
                   ("ordinary inputs (== holds)", subtle_pass, False),
                   ("ordinary inputs (looked at missing code)", lambda: self.fallback, False)]
         for name, search, twice in phases:
@@ -1759,7 +1768,7 @@ def no_local_constants():
     the job's seeds."""
     try:
         from hypothesis.internal.conjecture import providers
-    except ImportError:
+    except Exception:   # a private module: absent or changed in another Hypothesis version
         return
     if callable(getattr(providers, "_get_local_constants", None)) and hasattr(providers, "Constants"):
         empty = providers.Constants()
@@ -1769,7 +1778,6 @@ def no_local_constants():
 def main():
     job = json.loads(sys.stdin.read())
     runtime.configure_packages(job)
-    no_local_constants()
     results = os.fdopen(os.dup(1), "w")
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
@@ -1779,7 +1787,10 @@ def main():
     sys.setrecursionlimit(4000)
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
-    import hypothesis  # noqa: F401  (imported before the audit hook is installed)
+    # Hypothesis is imported before the audit hook is installed, and after stdout is redirected:
+    # a plugin that prints when it is imported must not reach the results pipe.
+    import hypothesis  # noqa: F401
+    no_local_constants()
     from . import strategies  # noqa: F401
     if job.get("sandbox", True):
         sys.addaudithook(audit)

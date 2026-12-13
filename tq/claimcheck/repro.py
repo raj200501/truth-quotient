@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EMBEDDED = ("stubs", "astutil", "runtime", "child")
 
 TEMPLATE = '''#!/usr/bin/env python3
-"""Claim Check counterexample (Mainprise).
+r"""Claim Check counterexample (Mainprise).
 
 Claim checked: {claim}
 Function:      {path} :: {qualname}
