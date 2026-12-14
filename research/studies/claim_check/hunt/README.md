@@ -50,7 +50,7 @@ corrections below (`corrected_label` in `results.json`):
   caveat that says why:
   - 19: the results are equal under `==` and differ only in type, sign of zero, dict order or mapping type;
   - 28: the input is an edge case (NaN or infinity, the largest float, a subnormal float, an integer beyond 64 bits,
-    a `bool` where an `int` is expected, an iterator, a list out of the order `bisect` assumes);
+    a `bool` where an `int` is expected, a list out of the order `bisect` assumes);
   - 8: the old version's own order comes from iterating a set;
   - 1: more than one of these, or a stand-in for missing code.
 

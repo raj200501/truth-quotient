@@ -6,7 +6,8 @@
 
 The strict extractor refuses a whole module if anything in it runs at import time: an `import`, a
 constant, a class, an `if`. In the `optimize_in_the_wild` scan (22 repositories, 191,468 top-level
-functions; on branch `claude/happy-clarke-6oc6iy`), that rule caused about 95% of the refusals. Loops
+functions; run on a development branch that is not part of this release), that rule caused about 95% of the
+refusals. Loops
 and recursion were refused outright. The track worked on hand-made examples but could not be pointed
 at real repositories.
 

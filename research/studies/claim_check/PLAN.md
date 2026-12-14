@@ -361,8 +361,8 @@ on fresh copies of both versions (a hang is the exception; see below):
 2. a boundary sweep, for functions (not methods) whose parameters are all plain values: each in turn
    takes special values (empty and padded strings, signed zeros, the integers the code mentions and
    their neighbours), and pairs of parameters of one type are made equal or one apart; up to 160
-   inputs, with no time limit of its own (like phase 1, it stops after 10 inputs that run past the
-   time limit);
+   inputs, in at most 10 seconds of its own running (not counting the time spent confirming a
+   difference it gave); like phase 1, it also stops after 10 inputs that run past the time limit;
 3. up to 300 generated ordinary inputs, in 10 seconds;
 4. a repeated call: each version is called twice in one copy, with the first result changed in between
    (a cache or a mutable default that hands one object to every caller shows up the second time);

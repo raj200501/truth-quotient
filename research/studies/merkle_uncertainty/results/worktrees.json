@@ -10,9 +10,9 @@
   "worktrees": [
     {
       "git": {
-        "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz",
+        "worktree": "<checkout>",
         "HEAD": "f7d27610456fa09b7eac5fa30f76f723e8998ec8",
-        "branch": "refs/heads/codex/rare-event-assurance"
+        "branch": "refs/heads/<working branch>"
       },
       "agent_attribution": "unknown; branch names do not establish authorship",
       "merge_base": "f7d27610456fa09b7eac5fa30f76f723e8998ec8",

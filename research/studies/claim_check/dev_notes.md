@@ -36,7 +36,8 @@ lone surrogate in its input (`6c32756`). At `346bb87`, after the later rounds of
 stayed at 224: a changed constant in `glob.iglob` gained a counterexample and one in
 `email.quoprimime._max_append` lost one. Neither run had a false positive: no counterexample on a
 behavior-preserving rewrite or on a function compared with itself, and no tier-A one on a hunt pair
-that preserves behavior.
+that preserves behavior. The study on real agent pull requests is planned and has not been run
+([README.md](README.md)).
 
 ## The documented rule was narrower than the engine's
 

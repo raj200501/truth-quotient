@@ -91,7 +91,8 @@ AI coding agents label pull requests "refactor" and write "no behavior change". 
 CI, runs the old and the new version of each changed Python function side by side in a sandbox. It answers with one
 of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
 - a reproduced counterexample;
-- "no difference on N inputs", only if the inputs ran the changed lines;
+- "no difference on N inputs", only if the inputs ran at least one changed line of each version (the report gives
+  how many);
 - "not checked", with the reason.
 
 - **Evidence, on trusted code only.** On 80 standard-library functions it caught 224 of 318 planted changes (70.4%), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
@@ -112,7 +113,6 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   languages. doppeldiff (JavaScript) and RealDiff (existing tests) are open source. Ours covers Python only. What we
   can show that their pages do not:
   - published false-positive measurements;
-  - an A/A control on every reported difference;
   - coverage-gated agreement;
   - one-file repro scripts;
   - claim-level data, if the study runs: how often agents' own claims are false.
@@ -125,7 +125,7 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
 
 ## The product and its demo
 
-**Wedge A, the entry.** The measurement product sits beside any approver, holds no write scope and never approves,
+**Wedge A, the first paid product.** The measurement product sits beside any approver, holds no write scope and never approves,
 blocks or merges. It runs self-hosted inside the buyer's perimeter under the buyer's own read-only token and keeps no
 code or comment text.
 - Day 1: an approval ledger from review metadata: each approval and the account that cast it. Spotting an agent that

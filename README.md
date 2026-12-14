@@ -22,8 +22,8 @@ It finds a difference in five of the six rewrites, four outright and one only on
 
 The sixth, a loop turned into `sum()`, is reported as no difference on 400 inputs, with the changed lines those inputs
 ran. "No difference" is evidence, not a proof; anything the checker cannot run is listed as not checked, with the
-reason. Every row comes with a one-file script that shows it. Run one yourself (Python 3.10+, standard library only;
-it exits 1 because the versions differ):
+reason. Every row comes with a one-file script that shows it. Run one yourself (Python 3.10+ on Linux or macOS,
+standard library only; it exits 1 because the versions differ):
 
 ```sh
 python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
@@ -41,8 +41,8 @@ pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth
 python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior change"
 ```
 
-In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0`
-([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
+In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0` and
+`persist-credentials: false` ([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
 behavior, it installs the dependencies the base branch declares, keeps one comment up to date, uploads the repro
 scripts and fails the check on a tier-A counterexample. The code under test runs in the sandbox with those packages and
 never shares a step with the token. The action is tested on simulated pull-request events,
@@ -52,9 +52,10 @@ lacks is in [the guide](docs/CLAIM_CHECK.md#prior-art-and-similar-tools).
 
 **Why it leads to Mainprise.** The check alone is not a moat. What it opens is a record, kept per pull request, of
 whether agents' own claims hold. Teams that let agents merge with no human review then need the number Mainprise
-sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches the
-changes it can run. The rest (no difference found, not checked) is where the lane's risk lives, and that is what the
-holdout measures. Each contradicted claim is also a task with a mechanical check (two versions, an input, a script
+sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches many
+of the changes it can run, not all (78.6% of the planted standard-library changes whose changed line ran). What it
+misses or cannot check (no difference found, not checked) is where the lane's risk lives, and that is what the holdout
+measures. Each contradicted claim is also a task with a mechanical check (two versions, an input, a script
 that exits 1). We think that could become training and evaluation data for coding agents. That is a hypothesis, and
 nothing is built.
 
@@ -204,7 +205,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | Guide, demo, GitHub Actions workflow | [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md), [`docs/claim_check/`](docs/claim_check/) |
 | Validation (standard library, adversarial hunt), the refactor trial, and the planned study on AIDev agent PRs | [`research/studies/claim_check/`](research/studies/claim_check/README.md) |
 
-### (a) Evidence about agent work: the measurement wedge
+### (a) Evidence about agent work: the measurement product
 
 | Study | Data | Code and results |
 |---|---|---|

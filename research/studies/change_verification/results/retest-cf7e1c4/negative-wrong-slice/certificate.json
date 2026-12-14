@@ -1,7 +1,7 @@
 {
   "schema": "tq-source-change-v1",
   "status": "unknown",
-  "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/fixture-repository",
+  "worktree": "<checkout>/data/cache/verify-change/retest-cf7e1c4/fixture-repository",
   "base_commit": "6983494f2d9d15640ea1897731d290af6ceaa50f",
   "baseline_root": "bfb4063e1aa8e6f50991e142abeadb4bd10f4f2d0a187875ce7dd31856135574",
   "candidate_root": "16eb36013476e7c310c29e8851f1ab9bbe13e747ddc9f9fccf3387578f2213a8",
@@ -18,7 +18,7 @@
     "lean/SourceRuntime.lean.inc": "55c737b4f33f4977d5d954bd6a3a16afbf04fa1a75b154531db006127909ee4a"
   },
   "artifact_hashes": {
-    "report.json": "45372dbfad1a2f5d145342ed875e69bd36543ccd9c237a867dcc189e4e69f94c",
+    "report.json": "d2a6a8383f392ad5c5dd10177bfd73fe518945894454e018766a6b8bb5128240",
     "workload.json": "672cfdb037f144e4d7f1b347e71749d435119135be4be709849f8d2a427bdb69"
   },
   "trust_assumptions": [

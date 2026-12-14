@@ -215,8 +215,8 @@ def script(job, result, claim="", headroom_shift=0):
 def needs_line(used):
     """The header line that says what the script needs to run."""
     if not used:
-        return "Needs Python 3.10 or later and nothing else."
-    return ("Needs Python 3.10 or later and the installed package(s) the check imported for real: "
+        return "Needs Python 3.10 or later on Linux or macOS and nothing else."
+    return ("Needs Python 3.10 or later on Linux or macOS and the installed package(s) the check imported for real: "
             + ", ".join(used) + ".")
 
 

@@ -8,7 +8,7 @@ Old version:   {"kind": "return", "value": "'1970-01-01T00:00:00'"}
 New version:   {"kind": "return", "value": "'1969-12-31T20:30:00'"}
 
 Run:  python3 repro.py
-Needs Python 3.10 or later and nothing else.
+Needs Python 3.10 or later on Linux or macOS and nothing else.
 The two versions of the code are the dependency slices below; every package
 the check did not run for real is a stand-in that refuses to be used, so the
 run cannot depend on it.

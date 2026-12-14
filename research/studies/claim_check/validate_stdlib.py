@@ -356,8 +356,8 @@ def main():
     commit = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     dirty = bool(subprocess.run(["git", "-C", HERE, "status", "--porcelain", "--", "../../../tq/claimcheck"],
                                 capture_output=True, text=True).stdout.strip())
-    report = {"date": "2026-12-13", "engine_commit": commit, "engine_dirty": dirty, "python": sys.version.split()[0],
-              "budget": budget, "seed": args.seed, "sample": os.path.basename(args.sample) if args.sample else None,
+    report = {"date": time.strftime("%Y-%m-%d", time.gmtime()), "engine_commit": commit, "engine_dirty": dirty,
+              "python": sys.version.split()[0], "budget": budget, "seed": args.seed, "sample": os.path.basename(args.sample) if args.sample else None,
               "functions": [f"{p}::{n}" for p, n in chosen], "probes": probed, "results": results,
               "seconds": round(time.monotonic() - started, 1)}
     with open(args.out, "w") as handle:

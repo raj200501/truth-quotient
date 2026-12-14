@@ -6,7 +6,8 @@
   python -m tq claim-check --pr https://github.com/OWNER/REPO/pull/123 --commits 2
 
 The code under test runs in a sandboxed subprocess (see tq/claimcheck/sandbox.py).
-Exit status: 1 if any changed function has a reproduced counterexample, else 0.
+Exit status: 1 if a changed function has a reproduced tier-A counterexample (with --fail-on B, also one
+with a caveat), 2 if the arguments are invalid or the --pr pull request could not be fetched, else 0.
 """
 import argparse
 import json

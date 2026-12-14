@@ -1,7 +1,7 @@
 {
   "schema": "tq-source-change-v1",
   "status": "conditional",
-  "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/tuple-repository",
+  "worktree": "<checkout>/data/cache/verify-change/retest-cf7e1c4/tuple-repository",
   "base_commit": "c7d71dd62258223ca02c9b897eb69a34874139fe",
   "baseline_root": "6a4c5397911f6a653addda72bfcc5ba017e7630319fbb81d4c7b6051a80239c8",
   "candidate_root": "1a31a3d70d1d00406512d9f07a459452736bc4f6d513f5965ab61e22f1929744",
@@ -18,7 +18,7 @@
     "lean/SourceRuntime.lean.inc": "55c737b4f33f4977d5d954bd6a3a16afbf04fa1a75b154531db006127909ee4a"
   },
   "artifact_hashes": {
-    "report.json": "d6bbcd4beb33fdc256f5deec55e66e6a14eb53fe579b7f680172e68989f5f33b",
+    "report.json": "dc83dab96c48ec5270e4cc423ff1e77c9fdf6806be948913aba106aaee2ad31a",
     "workload.json": "672cfdb037f144e4d7f1b347e71749d435119135be4be709849f8d2a427bdb69",
     "e95c729b1bda-top_posts/SourceRuntime.lean": "08168dc5e9136318f25ec962c7699610c72d34c731031b2f2a7a51bd118dcb67",
     "e95c729b1bda-top_posts/measurements.json": "1578c717f8f4b8b78e4713ca9c61dc8788fee2cdc687d95031ac20c5b2eaf825",
