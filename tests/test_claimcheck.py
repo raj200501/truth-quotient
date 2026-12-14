@@ -4101,7 +4101,14 @@ def test_a_stand_in_one_version_makes_at_load_does_not_cost_it_a_frame_the_other
         "            import zz_fastcodec_missing\n            return zz_fastcodec_missing.encode(n)")
     assert new.count("import zz_fastcodec_missing") == 1 and new != old
     result = quick(old, new, "f", max_examples=20)
-    assert result["status"] == "no_difference", result
+    # The inputs compared all recurse to the limit, and they agree: no counterexample from a frame difference.
+    counts = result["counts"]
+    assert counts["same"] > 0 and counts["strong"] == counts["weak"] == counts["subtle"] == counts["minor"] == 0, result
+    # Only inputs below zero run the moved import, and they call the stand-in and are set aside, so the new
+    # version's changed line ran in no input that was compared: the change was not exercised (plan revision 18).
+    assert result["status"] == "unknown", result
+    assert "only inputs set aside did (m.py, new version)" in result["reason"], result
+    assert result["coverage"]["<cc:new>/m.py"]["reached_only_by_inputs_set_aside"] == 1, result
 
 
 def test_the_depth_check_looks_at_what_the_call_printed():

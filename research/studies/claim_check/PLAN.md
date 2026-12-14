@@ -319,7 +319,10 @@ is in [`dev_notes.md`](dev_notes.md)):*
   Revision 17 also counted lines that inputs set aside had run (both versions past the time limit, a
   stand-in, the sandbox's refusal), so a change reached only by inputs that hung in both versions came out
   as "no difference on N inputs" with its changed line shown as run, though none of the N had run it.
-  Such a change is now "unknown", and the reason says that only inputs set aside reached it.*
+  Such a change is now "unknown", and the reason says that only inputs set aside reached it. That includes
+  an optional import moved into the only branch that calls it, when the module is missing: the inputs that
+  reach the branch call the stand-in and are set aside, so a test that expected "no difference" there now
+  expects "unknown".*
 - *The command line exits 2 when it cannot read what it was given (a `--repo` that is not a repository, a
   `--base` or `--head` git cannot find, a malformed `--pr` URL, an unreadable `--claim-body-file`) and on an
   internal error. A revision git could not read used to check nothing and exit 0; the others ended in a
