@@ -297,7 +297,8 @@ is in [`dev_notes.md`](dev_notes.md)):*
   traceback or the repr of a frame. An edit above a line moves it: four of the standard library's
   behavior-preserving rewrites (in `glob.py`, whose calls warn that a bool is used as a file
   descriptor) came out as tier-B differences in what they printed, `glob.py:197` against `glob.py:195`,
-  in the first validation run of this revision. The published engine compared those numbers too, but set
+  in the first validation run of this revision, and so did two of the refactor trial's agent refactors of
+  `glob._glob0`, whose verdicts had been "no difference". The published engine compared those numbers too, but set
   those inputs aside as nondeterministic (the old version's control run disagreed with it), so the
   rewrites came out with no difference.*
 - *Every ordinary generated input is aimed at running the changed lines again, as before revision 15, which
