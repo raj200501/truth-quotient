@@ -192,7 +192,7 @@ def script(job, result, claim="", headroom_shift=0):
         call=counterexample["call"][:500].replace('"""', "'''"),
         old=json.dumps(counterexample["old"], default=repr)[:300].replace('"""', "'''"),
         new=json.dumps(counterexample["new"], default=repr)[:300].replace('"""', "'''"),
-        filename="repro.py",
+        filename=file_name(result.get("path") or entry["path"], result.get("qualname") or entry["qualname"]),
         needs=needs_line(used),
         checker=json.dumps(checker_sources()),
         old_world=json.dumps(job["old"]),
@@ -210,6 +210,12 @@ def script(job, result, claim="", headroom_shift=0):
         packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),
     )
     return body
+
+
+def file_name(path, qualname):
+    """The name a repro script is saved under (the CLI's --repro-dir, the Action's artifact), which its
+    own header gives in its Run line: shop/timeutil.py :: to_utc_iso -> shop_timeutil__to_utc_iso.py."""
+    return f"{path.replace('/', '_').removesuffix('.py')}__{qualname.replace('.', '_')}.py"
 
 
 def needs_line(used):

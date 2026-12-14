@@ -91,8 +91,8 @@ AI coding agents label pull requests "refactor" and write "no behavior change". 
 CI, runs the old and the new version of each changed Python function side by side in a sandbox. It answers with one
 of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
 - a reproduced counterexample;
-- "no difference on N inputs", only if the inputs ran at least one changed line of each version (the report gives
-  how many);
+- "no difference on N inputs", only if those inputs ran at least one changed line of each version that has one
+  (the report gives how many);
 - "not checked", with the reason.
 
 - **Evidence, on trusted code only.** On 80 standard-library functions it caught 224 of 318 planted changes (70.4%), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That

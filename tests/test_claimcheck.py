@@ -266,7 +266,8 @@ def test_repro_script_runs_standalone(tmp_path):
     result = check(
         "def clamp(x: int, lo: int, hi: int) -> int:\n    return max(lo, min(x, hi))\n",
         "def clamp(x: int, lo: int, hi: int) -> int:\n    return min(hi, max(x, lo))\n", "clamp")
-    script = tmp_path / "repro.py"
+    assert "Run:  python3 m__clamp.py" in result["repro"]["script"]   # the name the CLI saves it under
+    script = tmp_path / "m__clamp.py"
     script.write_text(result["repro"]["script"])
     run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60)
     assert run.returncode == 1, run.stdout + run.stderr
@@ -2279,6 +2280,27 @@ def test_a_change_behind_a_decorator_that_drops_the_function_stays_unknown():
     assert "no input ran any changed line" in result["reason"], result
 
 
+def test_a_changed_line_that_only_inputs_set_aside_ran_does_not_count_as_exercised():
+    # Every input that reaches the changed line runs past the time limit in both versions and is set
+    # aside, so none of the inputs compared ran it.  That is not "no difference on N inputs" with the
+    # changed line shown as run: the change was not exercised by a comparison.
+    old = """
+    def f(x: int):
+        if x > 1000:
+            while True:
+                x = x + 1
+        return x
+    """
+    new = old.replace("x = x + 1", "x = x + 2")
+    result = check_quick(old, new, "f")
+    assert result["status"] == "unknown", result
+    assert "no compared input ran any changed line" in result["reason"], result
+    assert "only inputs set aside did" in result["reason"], result
+    assert result["excluded"], result
+    for counts in result["coverage"].values():
+        assert counts["reached"] == 0 and counts["reached_only_by_inputs_set_aside"] >= 1, result["coverage"]
+
+
 def test_a_crash_the_old_version_had_is_not_a_promise_even_when_deferred_or_recursive():
     # An old version that recurses without end, or crashes at the call where the new one crashes only
     # while its result is read, did not handle the input: the new version owes it nothing.
@@ -2955,6 +2977,47 @@ def test_added_and_deleted_python_files_are_listed_not_skipped_in_silence(tmp_pa
     run("add", "-A")
     run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "two")
     assert sorted(cli.changed_python_files(repo, "HEAD~1", "HEAD")) == ["api.py", "pkg/strings.py", "utils.py"]
+
+
+def test_the_cli_exits_2_for_what_it_cannot_read_and_for_an_internal_error(tmp_path, monkeypatch, capsys):
+    # git diff fails quietly on a revision it cannot read: that used to check nothing and exit 0, a pass.
+    # A malformed pull request URL or an unreadable description used to end in a traceback and exit 1,
+    # the status of a reproduced counterexample.
+    from tq.claimcheck import cli
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, check=True)
+    run("init", "-q")
+    (repo / "m.py").write_text("def f(x: int) -> int:\n    return x\n")
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one")
+    (tmp_path / "plain").mkdir()
+    for argv in (["--repo", str(tmp_path / "plain")],                       # not a git repository
+                 ["--repo", str(repo)],                                     # a first commit has no parent
+                 ["--repo", str(repo), "--base", "no-such-revision"],
+                 ["--repo", str(repo), "--base", "HEAD", "--head", "no-such-revision"],
+                 ["--pr", "https://example.com/not-a-pull-request"],
+                 ["--repo", str(repo), "--base", "HEAD", "--require-claim", "--claim", "refactor",
+                  "--claim-body-file", str(tmp_path / "missing.md")]):
+        with pytest.raises(SystemExit) as stop:
+            cli.main(argv + ["--no-sandbox"])
+        assert stop.value.code == 2, argv
+    (repo / "m.py").write_text("def f(x: int) -> int:\n    return x + 0\n")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "two")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a defect in the checker")
+
+    monkeypatch.setattr(cli.engine, "check_file", broken)
+    capsys.readouterr()
+    assert cli.main(["--repo", str(repo), "--no-sandbox"]) == 2
+    assert "internal error" in capsys.readouterr().err
+
+
+def test_repro_file_name_is_the_name_the_cli_saves_the_script_under():
+    from tq.claimcheck.repro import file_name
+    assert file_name("shop/timeutil.py", "to_utc_iso") == "shop_timeutil__to_utc_iso.py"
+    assert file_name("pkg/mod.py", "Pricer.price") == "pkg_mod__Pricer_price.py"
 
 
 # -- round 8: the time limit cannot be caught, and every call has the same stack -------------------------

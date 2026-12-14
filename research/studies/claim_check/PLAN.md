@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 17. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft of 13 Dec 2026, revision 18. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -314,6 +314,17 @@ is in [`dev_notes.md`](dev_notes.md)):*
   and `1`, and the code's own whole floats as ints, where a float is hinted. The other
   (`email.quoprimime._max_append`) has no type hints, and the search order no longer reaches its line.*
 
+*Revision 18, after an adversarial check of the release (no pull request run):*
+- *Only inputs that were compared count toward the changed-line gate and the coverage the report gives.
+  Revision 17 also counted lines that inputs set aside had run (both versions past the time limit, a
+  stand-in, the sandbox's refusal), so a change reached only by inputs that hung in both versions came out
+  as "no difference on N inputs" with its changed line shown as run, though none of the N had run it.
+  Such a change is now "unknown", and the reason says that only inputs set aside reached it.*
+- *The command line exits 2 when it cannot read what it was given (a `--repo` that is not a repository, a
+  `--base` or `--head` git cannot find, a malformed `--pr` URL, an unreadable `--claim-body-file`) and on an
+  internal error. A revision git could not read used to check nothing and exit 0; the others ended in a
+  traceback with status 1, the status of a reproduced counterexample.*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -411,7 +422,7 @@ and audit hook, and 10 seconds per call); only counterexamples that reproduce ev
 ## Outcomes
 
 - **Checkable function:** at least one input ran to completion in both versions, the old version
-  returned normally on at least one input, and inputs ran a changed line of each version that has one
+  returned normally on at least one input, and compared inputs ran a changed line of each version that has one
   (for an affected function, a line that reads the altered name).
 - **Checkable pull request:** at least one checkable function.
 - **Mechanical counterexample (function):** a reproduced input that the old version handled, on

@@ -7,7 +7,8 @@
 
 The code under test runs in a sandboxed subprocess (see tq/claimcheck/sandbox.py).
 Exit status: 1 if a changed function has a reproduced tier-A counterexample (with --fail-on B, also one
-with a caveat), 2 if the arguments are invalid or the --pr pull request could not be fetched, else 0.
+with a caveat); 2 if the check could not run: an invalid argument, a --pr URL, --claim-body-file, --repo,
+--base or --head that cannot be read, a pull request that could not be fetched, or an internal error; else 0.
 """
 import argparse
 import json
@@ -17,6 +18,7 @@ import sys
 import tempfile
 
 from . import engine, sandbox
+from .repro import file_name as repro_file_name
 from .slicer import DirTree, GitTree, OverlayTree
 
 
@@ -337,6 +339,16 @@ def package_mode(setting, sandboxed=True, layers=None):
 
 
 def main(argv=None):
+    try:
+        return run(argv)
+    except Exception:   # an internal error must not exit 1, the status of a reproduced counterexample
+        import traceback
+        traceback.print_exc()
+        print("Claim Check could not finish: internal error (above).", file=sys.stderr)
+        return 2
+
+
+def run(argv=None):
     parser = argparse.ArgumentParser(prog="tq claim-check", description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", default=".")
     parser.add_argument("--base", default=None, help="old revision (default HEAD~1, or HEAD with --worktree)")
@@ -377,7 +389,13 @@ def main(argv=None):
         print(note, file=sys.stderr)
     if args.require_claim:
         from .claims import claims_unchanged
-        body = open(args.claim_body_file, encoding="utf-8", errors="replace").read() if args.claim_body_file else ""
+        body = ""
+        if args.claim_body_file:
+            try:
+                with open(args.claim_body_file, encoding="utf-8", errors="replace") as handle:
+                    body = handle.read()
+            except OSError as error:
+                parser.error(f"cannot read --claim-body-file: {error}")
         included, tier, why = claims_unchanged(args.claim, body)
         if not included:
             print(f"Claim Check: no claim of unchanged behavior ({why}); nothing to check.")
@@ -388,7 +406,10 @@ def main(argv=None):
     cleanup = None
     if args.pr:
         from .prsource import PullRequest, parse_pr
-        owner, repo, number = parse_pr(args.pr)
+        try:
+            owner, repo, number = parse_pr(args.pr)
+        except ValueError as error:
+            parser.error(str(error))
         cleanup = tempfile.mkdtemp(prefix="claimcheck-")
         pr = PullRequest(owner, repo, number, cleanup, commits=args.commits).fetch()
         if pr.error:
@@ -399,6 +420,14 @@ def main(argv=None):
         claim = args.claim
     else:
         repo = os.path.abspath(args.repo)
+        # git diff fails quietly on a revision it cannot read, which would check nothing and pass: refuse first.
+        if git(repo, "rev-parse", "--git-dir").returncode != 0:
+            parser.error(f"--repo {args.repo}: not a git repository")
+        default_base = "HEAD" if args.worktree else f"{args.head}~1"
+        for rev in [args.base or default_base] + ([] if args.worktree else [args.head]):
+            if git(repo, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}").returncode != 0:
+                hint = " (a first commit has no parent: give --base)" if rev == default_base and not args.base else ""
+                parser.error(f"no commit {rev!r} in {args.repo}{hint}")
         if args.worktree:
             base = args.base or "HEAD"
             old_tree = GitTree(repo, base)
@@ -425,7 +454,7 @@ def main(argv=None):
         repro = r.get("repro")
         if repro and r.get("status") == "counterexample":
             os.makedirs(args.repro_dir, exist_ok=True)
-            name = f"{r['path'].replace('/', '_').removesuffix('.py')}__{r['qualname'].replace('.', '_')}.py"
+            name = repro_file_name(r["path"], r["qualname"])
             r["repro_path"] = os.path.join(args.repro_dir, name)
             with open(r["repro_path"], "w", encoding="utf-8", errors="backslashreplace") as handle:
                 handle.write(repro["script"])

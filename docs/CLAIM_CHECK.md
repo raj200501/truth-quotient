@@ -10,7 +10,7 @@ It answers with one of three things for each changed function:
 | Answer | Meaning |
 |---|---|
 | **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
-| **No difference on N inputs** | The two versions agreed on all N inputs compared, and the inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
+| **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
@@ -196,8 +196,8 @@ flowchart LR
    handler for a name instead of the last) is searched for as one earlier call followed by the call
    that differs, trying earlier inputs that share argument values with the current one first, and is
    replayed and confirmed the same way: `Pricer(1).price(1); Pricer(0).price(1)  # the second call
-   differs`. A "no difference" answer counts only if the inputs ran at least one changed line of each
-   version that has one; the report gives how many ran.
+   differs`. A "no difference" answer counts only if the inputs compared ran at least one changed line of
+   each version that has one; the report gives how many ran.
 
 ## Safety
 
@@ -376,7 +376,9 @@ Action), and are stand-ins otherwise. `--packages installed` imports them anyway
 without the sandbox.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
-reproduced; `--fail-on B` counts those with a caveat too. In the comment, tier-B differences are listed
+reproduced; `--fail-on B` counts those with a caveat too. Exit status 2 means the check could not run: an
+argument it cannot read (a `--repo`, `--base`, `--head`, `--pr` URL or `--claim-body-file`), a pull request it
+could not fetch, or an internal error. In the comment, tier-B differences are listed
 apart and folded, so that a dict-order or `-0.0` difference does not read as the headline.
 
 ## Prior art and similar tools
@@ -408,8 +410,8 @@ What Claim Check adds, as far as those pages show:
 - **More of what a caller sees.** Beyond return values it compares whether `except` clauses still catch,
   printed output, instance and module state, state that leaks between calls, and returned functions and
   context managers.
-- **Coverage-gated agreement.** "No difference" counts only if the inputs ran at least one changed line of each
-  version, and the report gives how many ran.
+- **Coverage-gated agreement.** "No difference" counts only if the inputs compared ran at least one changed line
+  of each version that has one, and the report gives how many ran.
 - **A one-file repro script** for every counterexample.
 - **Published false-positive measurements** (above).
 - **It checks the pull request's claim** (`--require-claim`), and runs it in a study of how often agents'

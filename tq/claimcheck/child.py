@@ -1151,6 +1151,7 @@ class Coverage:
         self.tracked = tracked            # filename -> set of changed lines
         self.free = free or {}            # filename -> lines that run once, not per call (signature, decorators)
         self.ever = {f: set() for f in tracked}
+        self.aside = {f: set() for f in tracked}   # changed lines run by inputs that were set aside
         # filename -> lines that have code of their own, from compiling the whole file (None: unknown)
         self.runnable = {f: lines_with_code(text, f) for f, text in (sources or {}).items()}
         self.enabled = bool(tracked) and runtime.enable_monitoring()
@@ -1159,21 +1160,32 @@ class Coverage:
         runtime.LINES.clear()
 
     def stop(self):
+        """End one input: how many line events fell on changed lines, and which changed lines it ran
+        (filename -> set).  Nothing counts as run until keep() is given them."""
         hits = 0
-        ran = set()
+        ran = {}
         for filename, line in runtime.LINES:
             if filename not in self.tracked:
                 continue
-            ran.add(filename)
+            lines = ran.setdefault(filename, set())
             if line in self.tracked[filename]:
                 hits += 1
-                self.ever[filename].add(line)
-        for filename in ran:
+                lines.add(line)
+        for filename, lines in ran.items():
             free = self.free.get(filename)
             if free:
-                self.ever[filename] |= free & self.tracked[filename]
+                lines |= free & self.tracked[filename]
         runtime.LINES.clear()
-        return hits
+        return hits, ran
+
+    def keep(self, ran, compared=True):
+        """Count an input's changed lines as run.  Only a compared input's count: "no difference on N
+        inputs" must rest on lines those N inputs ran, not on lines that only inputs set aside reached
+        (both versions past the time limit, a stand-in, the sandbox's refusal).  Those are kept apart, to
+        say why a change counts as not exercised."""
+        into = self.ever if compared else self.aside
+        for filename, lines in ran.items():
+            into[filename] |= lines
 
     def countable(self, filename):
         """Changed lines that can run at all: lines with code of their own, and definition lines that run once.
@@ -1198,6 +1210,9 @@ class Coverage:
             countable = self.countable(f)
             out[f] = {"changed": len(countable), "reached": len(self.ever[f] & countable),
                       "unreached": sorted(countable - self.ever[f])[:50]}
+            aside_only = len((self.aside[f] - self.ever[f]) & countable)
+            if aside_only:
+                out[f]["reached_only_by_inputs_set_aside"] = aside_only
             if len(countable) < len(lines):
                 out[f]["without_code"] = len(lines) - len(countable)
         return out
@@ -1581,11 +1596,12 @@ class Search:
                                      fresh=self.probe_factory(), sync=self.sync_control)
         if not self.synced:   # the control did not run this input: it owes it
             self.backlog.append(call_input)
-        hits = self.coverage.stop()
+        hits, ran = self.coverage.stop()
         hang = tier == "strong" and ran_past_limit(old, new)
         if hang:   # kept aside (see keep_hang); counted as set aside meanwhile
             tier, kind = "excluded", f"{old.kind}/{new.kind}"
         self.counts[tier] += 1
+        self.coverage.keep(ran, compared=tier != "excluded")
         if tier == "excluded":
             self.excluded[kind] = self.excluded.get(kind, 0) + 1
             if kind == "sandbox" and not self.refused_example:
@@ -2092,7 +2108,12 @@ class Search:
             unreached = self.coverage.unreached_versions() if self.coverage.enabled else []
             if unreached:
                 result["status"] = "unknown"
-                result["reason"] = f"no input ran any changed line ({unreached_text(unreached)}); the change was not exercised"
+                aside = [f for f in unreached if self.coverage.aside[f] & self.coverage.countable(f)]
+                if aside:
+                    result["reason"] = (f"no compared input ran any changed line ({unreached_text(unreached)}); only inputs "
+                                        f"set aside did ({unreached_text(aside)}), so the change was not exercised")
+                else:
+                    result["reason"] = f"no input ran any changed line ({unreached_text(unreached)}); the change was not exercised"
             else:
                 result["status"] = "no_difference"
                 if not self.coverage.enabled:
