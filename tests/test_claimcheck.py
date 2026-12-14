@@ -5393,6 +5393,53 @@ def test_a_fixed_list_goes_on_only_within_the_budget_of_its_own_running():
     assert result["status"] == "counterexample" and result["tier"] == "A", result
 
 
+def test_every_call_site_input_is_tried_however_long_the_earlier_ones_took():
+    # The sixth of the module's own calls is the only input on which the new version differs; five before it
+    # have readings whose label getter runs out of time.  A clock on the call-site list, like the one on the
+    # boundary sweep, stopped it before the sixth: "no difference" (round 15's first fix).
+    old = '''
+    import time
+
+
+    class Reading:
+        _unit = "kWh"
+
+        def __init__(self, value):
+            self.value = value
+
+        @property
+        def label(self):
+            if abs(self.value) >= 10_000_000:
+                time.sleep(5)   # a huge reading takes long to format
+            return f"{self.value} {Reading._unit}"
+
+
+    LAST = Reading(0)
+
+
+    def take(value: int) -> Reading:
+        LAST.value = value
+        return Reading(value)
+
+
+    def _examples():
+        take(50_000_000)
+        take(60_000_000)
+        take(3)
+        take(70_000_000)
+        take(4)
+        take(4_746_764)
+        take(6)
+    '''
+    new = old.replace('''        LAST.value = value
+        return Reading(value)''', '''        LAST.value = value
+        Reading._unit = "MWh" if (value ^ 5921370) == 1193046 else "kWh"
+        return Reading(value)''')
+    assert (4_746_764 ^ 5921370) == 1193046 and "MWh" in new
+    result = quick(old, new, "take", max_examples=30, seconds=3, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["counterexample"]["call"] == "take(4746764)", result
+
+
 def test_a_difference_that_did_not_repeat_does_not_stop_the_search():
     # A candidate that did not repeat on fresh copies rebound the search's list of notes to a dict, and the next
     # generated-input phase crashed ("checker error: 'dict' object has no attribute 'append'").

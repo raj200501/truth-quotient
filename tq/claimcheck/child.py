@@ -1253,8 +1253,8 @@ def plain_type(spec):
 
 
 class PhaseClock:
-    """The running time of a fixed phase (call-site inputs, the boundary sweep, the fixed edge inputs): what it
-    spent on its own inputs, without the time it waited while a difference it gave was confirmed."""
+    """The running time of a fixed list of inputs (the boundary sweep, the fixed edge inputs): what it spent on
+    its own inputs, without the time it waited while a difference it gave was confirmed."""
 
     def __init__(self, limit):
         self.limit, self.spent, self.mark = limit, 0.0, time.monotonic()
@@ -1631,8 +1631,8 @@ class Search:
     # strong differences one at a time.  When fresh copies do not repeat one (a difference that needs the state the
     # long-lived copies had built up, or an outcome the time limit cut short on one copy), run goes on with the
     # same phase from the next input, at most FIXED_RETRIES more times and while the search has used less than the
-    # budget's seconds: an input later in the list may differ in a way fresh copies do repeat.  Each list also
-    # stops after the budget's seconds of its own running (see PhaseClock).
+    # budget's seconds: an input later in the list may differ in a way fresh copies do repeat.  The boundary
+    # sweep and the fixed edge inputs also stop after the budget's seconds of their own running (see PhaseClock).
     FIXED_RETRIES = 2
 
     def explicit(self):
@@ -1640,10 +1640,12 @@ class Search:
         return next(self.explicit_candidates(), None)
 
     def explicit_candidates(self):
-        """The call-site inputs: each strong difference in turn.  It stops as the boundary sweep does."""
-        slow, clock = 0, PhaseClock(float(self.budget.get("seconds", 10)))
+        """The call-site inputs (at most 20, see infer.call_sites): each strong difference in turn.  It stops
+        early after slow_limit inputs that ran past the time limit, or once the new version has hung enough;
+        not on a clock, since each input is one the code itself passes."""
+        slow = 0
         for spec in self.job.get("explicit", []):
-            if clock.over() or self.hung_enough() or slow >= self.slow_limit():
+            if self.hung_enough() or slow >= self.slow_limit():
                 break
             try:
                 call_input = literal_input(spec)
@@ -1653,9 +1655,7 @@ class Search:
             slow += timed_out(record)
             if record["tier"] == "strong":
                 if not record["reached"]:
-                    clock.pause()
                     yield call_input, record
-                    clock.resume()
                 elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
 

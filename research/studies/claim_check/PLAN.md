@@ -288,9 +288,11 @@ is in [`dev_notes.md`](dev_notes.md)):*
   version only (a false tier-A counterexample). Revision 16 had stopped leaving that getter out on the
   result, so that a slow module-level object would not hide a difference there; such a difference now
   comes at tier B.*
-- *Each fixed list (call-site inputs, the boundary sweep, the fixed edge cases) stops after the budget's
-  seconds of its own running. A boundary sweep that went on after a difference fresh copies did not repeat
-  ran the rest of its 160 inputs on code that took 0.4 s per call, and the sandbox process ran out of time.*
+- *The boundary sweep, like the fixed edge cases, stops after the budget's seconds of its own running. A
+  sweep that went on after a difference fresh copies did not repeat ran the rest of its 160 inputs on code
+  that took 0.4 s per call, and the sandbox process ran out of time. The call-site inputs (at most 20, each
+  one the code itself passes) have no such bound: with one, an earlier reviewer's case lost its only
+  differing input, the sixth call site, behind five whose getters each ran out of time.*
 
 ## Question
 

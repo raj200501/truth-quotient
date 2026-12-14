@@ -187,8 +187,8 @@ flowchart LR
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
    report shows what the fresh copies did. When fresh copies do not repeat a difference that one of the
    fixed lists gave (call-site inputs, the boundary sweep, the repeated calls, the fixed edge cases), that
-   list goes on from its next input, up to twice more while the search is within its time budget; each of
-   the call-site, boundary and fixed edge lists stops after the budget's seconds of its own running. A difference that shows only after earlier calls (a cache
+   list goes on from its next input, up to twice more while the search is within its time budget; the
+   boundary and fixed edge lists each stop after the budget's seconds of their own running. A difference that shows only after earlier calls (a cache
    moved from the instance to the class, a dropped `global` update, a registry that keeps the first
    handler for a name instead of the last) is searched for as one earlier call followed by the call
    that differs, trying earlier inputs that share argument values with the current one first, and is
@@ -255,7 +255,7 @@ refactors that agents wrote for the trial); the study on real agent pull request
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 238 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 239 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
