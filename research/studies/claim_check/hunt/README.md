@@ -33,7 +33,7 @@ between instances, a dropped `except` base class, a time-zone switch, a cache mo
 python research/studies/claim_check/hunt/run_hunt.py research/studies/claim_check/hunt/pairs/values.json --json out.json
 ```
 
-## Result (engine `346bb87`, Python 3.13, 14 Dec 2026)
+## Result (engine `cc2bd51`, Python 3.13, 14 Dec 2026)
 
 [`results.json`](results.json) has every verdict (348 changed functions in 340 pairs; one pair name,
 `tuple-to-namedtuple`, appears in two files). Against the labels as written, 327 of 340 pairs agree. With the eleven
@@ -59,9 +59,9 @@ corrections below (`corrected_label` in `results.json`):
   `--fail-on B` is given.
 - **Unknown on 3 behavior-preserving pairs:** a difference that came from set order or randomness and did not repeat
   in fresh processes, so it was not reported.
-- **Time:** median 0.53 s per pair, 90th percentile 1.5 s, slowest 18.7 s; 5.0 minutes for all 340 on one core.
+- **Time:** median 0.6 s per pair, 90th percentile 1.6 s, slowest 19.1 s; 5.3 minutes for all 340 on one core.
 - **Repeatable.** A second run at the same commit gave the same verdict on all 340 pairs.
-- **What changed since the run at `1d26361`:** 8 of the 340 pairs.
+- **What changed since the run at `1d26361`:** 8 of the 340 pairs, all by the run at `346bb87`; none changed at `cc2bd51`.
   - Five rewrites gained a tier-B flag, each for a real difference on an input the search did not reach before:
     `S27-assoc` (`rate(5e-324, 1.0, 5e-324)` is `1.0` as `a * b / c` and `inf` as `a * (b / c)`), `M4-midpoint` (on
     two copies of the largest float, `(a + b) / 2` overflows to `inf` and `a / 2 + b / 2` does not) and

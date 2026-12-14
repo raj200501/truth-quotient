@@ -43,7 +43,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -90,7 +90,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -137,7 +137,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -192,7 +192,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.78
+  "seconds": 0.81
  },
  {
   "file": "pairs/values.json",
@@ -239,7 +239,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -294,7 +294,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.71
  },
  {
   "file": "pairs/values.json",
@@ -341,7 +341,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -388,7 +388,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.55
  },
  {
   "file": "pairs/values.json",
@@ -435,7 +435,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.41
+  "seconds": 1.49
  },
  {
   "file": "pairs/values.json",
@@ -482,7 +482,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.45
+  "seconds": 1.58
  },
  {
   "file": "pairs/values.json",
@@ -529,7 +529,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.52
  },
  {
   "file": "pairs/values.json",
@@ -576,7 +576,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.42
+  "seconds": 1.49
  },
  {
   "file": "pairs/values.json",
@@ -623,7 +623,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.45
+  "seconds": 1.42
  },
  {
   "file": "pairs/values.json",
@@ -669,7 +669,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.42
+  "seconds": 1.47
  },
  {
   "file": "pairs/values.json",
@@ -715,7 +715,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.54
+  "seconds": 1.48
  },
  {
   "file": "pairs/values.json",
@@ -762,7 +762,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -817,7 +817,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.88
+  "seconds": 0.78
  },
  {
   "file": "pairs/values.json",
@@ -864,7 +864,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -910,7 +910,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.35
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -956,7 +956,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -1003,7 +1003,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -1058,7 +1058,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.66
  },
  {
   "file": "pairs/values.json",
@@ -1166,7 +1166,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48,
+  "seconds": 0.52,
   "corrected_label": "differ"
  },
  {
@@ -1214,7 +1214,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -1269,7 +1269,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.66
  },
  {
   "file": "pairs/values.json",
@@ -1324,7 +1324,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -1375,7 +1375,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43,
+  "seconds": 0.48,
   "corrected_label": "differ"
  },
  {
@@ -1423,7 +1423,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -1470,7 +1470,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -1517,7 +1517,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -1572,7 +1572,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.75
  },
  {
   "file": "pairs/values.json",
@@ -1623,7 +1623,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -1674,7 +1674,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -1725,7 +1725,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.53
  },
  {
   "file": "pairs/values.json",
@@ -1781,7 +1781,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -1832,7 +1832,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -1879,7 +1879,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42,
+  "seconds": 0.46,
   "corrected_label": "same"
  },
  {
@@ -1982,7 +1982,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -2033,7 +2033,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -2084,7 +2084,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -2139,7 +2139,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.73
  },
  {
   "file": "pairs/values.json",
@@ -2194,7 +2194,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.77
+  "seconds": 0.87
  },
  {
   "file": "pairs/values.json",
@@ -2250,7 +2250,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -2301,7 +2301,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.51
  },
  {
   "file": "pairs/values.json",
@@ -2351,7 +2351,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -2401,7 +2401,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.54
  },
  {
   "file": "pairs/values.json",
@@ -2452,7 +2452,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -2504,7 +2504,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.49
  },
  {
   "file": "pairs/values.json",
@@ -2556,7 +2556,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -2607,7 +2607,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -2658,7 +2658,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -2708,7 +2708,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.58
  },
  {
   "file": "pairs/values.json",
@@ -2763,7 +2763,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -2814,7 +2814,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -2866,7 +2866,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -2917,7 +2917,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -2968,7 +2968,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.73
  },
  {
   "file": "pairs/values.json",
@@ -3021,7 +3021,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -3072,7 +3072,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -3123,7 +3123,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -3178,7 +3178,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.75
  },
  {
   "file": "pairs/values.json",
@@ -3229,7 +3229,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -3276,7 +3276,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -3323,7 +3323,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -3379,7 +3379,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.64
  },
  {
   "file": "pairs/values.json",
@@ -3434,7 +3434,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.76
  },
  {
   "file": "pairs/values.json",
@@ -3489,7 +3489,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.71
+  "seconds": 0.82
  },
  {
   "file": "pairs/values.json",
@@ -3536,7 +3536,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -3583,7 +3583,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.51
  },
  {
   "file": "pairs/values.json",
@@ -3629,7 +3629,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -3675,7 +3675,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.55
  },
  {
   "file": "pairs/values.json",
@@ -3730,7 +3730,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.72
  },
  {
   "file": "pairs/values.json",
@@ -3785,7 +3785,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -3840,7 +3840,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.7
  },
  {
   "file": "pairs/values.json",
@@ -3887,7 +3887,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -3942,7 +3942,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -3996,7 +3996,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.72
  },
  {
   "file": "pairs/values.json",
@@ -4051,7 +4051,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.76
  },
  {
   "file": "pairs/values.json",
@@ -4106,7 +4106,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.7
  },
  {
   "file": "pairs/values.json",
@@ -4160,7 +4160,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.94
+  "seconds": 1.01
  },
  {
   "file": "pairs/values.json",
@@ -4212,7 +4212,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -4263,7 +4263,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.49
  },
  {
   "file": "pairs/values.json",
@@ -4314,7 +4314,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -4365,7 +4365,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.55
  },
  {
   "file": "pairs/values.json",
@@ -4420,7 +4420,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.65
  },
  {
   "file": "pairs/values.json",
@@ -4467,7 +4467,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.48
+  "seconds": 1.43
  },
  {
   "file": "pairs/values.json",
@@ -4514,7 +4514,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -4561,7 +4561,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -4607,7 +4607,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.49
  },
  {
   "file": "pairs/values.json",
@@ -4653,7 +4653,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.55
  },
  {
   "file": "pairs/values.json",
@@ -4708,7 +4708,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.7
  },
  {
   "file": "pairs/values.json",
@@ -4763,7 +4763,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.75
  },
  {
   "file": "pairs/values.json",
@@ -4818,7 +4818,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.71
+  "seconds": 0.81
  },
  {
   "file": "pairs/values.json",
@@ -4869,7 +4869,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -4923,7 +4923,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.72
  },
  {
   "file": "pairs/values.json",
@@ -4978,7 +4978,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.77
  },
  {
   "file": "pairs/values.json",
@@ -5003,7 +5003,7 @@
     },
     "new": {
      "kind": "return",
-     "value": "(1+0j)"
+     "value": "(1-0j)"
     },
     "counts": {
      "examples": 239,
@@ -5033,7 +5033,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.82
  },
  {
   "file": "pairs/values.json",
@@ -5088,7 +5088,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.78
  },
  {
   "file": "pairs/values.json",
@@ -5143,7 +5143,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -5198,7 +5198,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.65
  },
  {
   "file": "pairs/values.json",
@@ -5254,7 +5254,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.7
  },
  {
   "file": "pairs/values.json",
@@ -5301,7 +5301,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -5352,7 +5352,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53,
+  "seconds": 0.62,
   "corrected_label": "differ"
  },
  {
@@ -5408,7 +5408,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.83
+  "seconds": 0.95
  },
  {
   "file": "pairs/values.json",
@@ -5458,7 +5458,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -5508,7 +5508,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -5558,7 +5558,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.49
  },
  {
   "file": "pairs/values.json",
@@ -5604,7 +5604,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.54
  },
  {
   "file": "pairs/values.json",
@@ -5651,7 +5651,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -5702,7 +5702,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -5749,7 +5749,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.47
  },
  {
   "file": "pairs/values.json",
@@ -5803,7 +5803,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.71
  },
  {
   "file": "pairs/values.json",
@@ -5856,7 +5856,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42,
+  "seconds": 0.46,
   "corrected_label": "differ"
  },
  {
@@ -5912,7 +5912,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -5967,7 +5967,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -6014,7 +6014,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -6065,7 +6065,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -6118,7 +6118,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -6173,7 +6173,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.03
+  "seconds": 1.01
  },
  {
   "file": "pairs/values.json",
@@ -6228,7 +6228,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.82
+  "seconds": 0.96
  },
  {
   "file": "pairs/values.json",
@@ -6275,7 +6275,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -6325,7 +6325,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -6372,7 +6372,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -6427,7 +6427,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -6482,7 +6482,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -6528,7 +6528,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.53
  },
  {
   "file": "pairs/values.json",
@@ -6574,7 +6574,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -6625,7 +6625,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.71,
+  "seconds": 0.78,
   "corrected_label": "differ"
  },
  {
@@ -6680,7 +6680,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.72
  },
  {
   "file": "pairs/values.json",
@@ -6730,7 +6730,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -6783,7 +6783,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.74
+  "seconds": 0.79
  },
  {
   "file": "pairs/values.json",
@@ -6838,7 +6838,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.74
+  "seconds": 0.85
  },
  {
   "file": "pairs/values.json",
@@ -6936,7 +6936,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -6957,7 +6957,7 @@
     "call": "as_complex(-0.0)",
     "old": {
      "kind": "return",
-     "value": "0j"
+     "value": "(-0+0j)"
     },
     "new": {
      "kind": "return",
@@ -6991,7 +6991,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.82
  },
  {
   "file": "pairs/values.json",
@@ -7012,7 +7012,7 @@
     "call": "conj(1.0, 0)",
     "old": {
      "kind": "return",
-     "value": "(1+0j)"
+     "value": "(1-0j)"
     },
     "new": {
      "kind": "return",
@@ -7046,7 +7046,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.72
+  "seconds": 0.85
  },
  {
   "file": "pairs/values.json",
@@ -7099,7 +7099,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.37,
+  "seconds": 0.48,
   "corrected_label": "differ"
  },
  {
@@ -7151,7 +7151,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.47
  },
  {
   "file": "pairs/values.json",
@@ -7198,7 +7198,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -7244,7 +7244,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.46
  },
  {
   "file": "pairs/collections.json",
@@ -7290,7 +7290,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.75
+  "seconds": 1.53
  },
  {
   "file": "pairs/collections.json",
@@ -7336,7 +7336,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.5
+  "seconds": 1.58
  },
  {
   "file": "pairs/collections.json",
@@ -7441,7 +7441,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.7
  },
  {
   "file": "pairs/collections.json",
@@ -7491,7 +7491,7 @@
     "reproduced": false
    }
   ],
-  "seconds": 0.72
+  "seconds": 0.74
  },
  {
   "file": "pairs/collections.json",
@@ -7545,7 +7545,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.32
+  "seconds": 2.14
  },
  {
   "file": "pairs/collections.json",
@@ -7599,7 +7599,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.96
+  "seconds": 2.32
  },
  {
   "file": "pairs/collections.json",
@@ -7645,7 +7645,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.45
+  "seconds": 1.59
  },
  {
   "file": "pairs/collections.json",
@@ -7691,7 +7691,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.53
  },
  {
   "file": "pairs/collections.json",
@@ -7737,7 +7737,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.54
  },
  {
   "file": "pairs/collections.json",
@@ -7783,7 +7783,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.61
  },
  {
   "file": "pairs/collections.json",
@@ -7829,7 +7829,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.5
+  "seconds": 1.52
  },
  {
   "file": "pairs/collections.json",
@@ -7879,7 +7879,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.73
  },
  {
   "file": "pairs/collections.json",
@@ -7931,7 +7931,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.63
  },
  {
   "file": "pairs/collections.json",
@@ -7981,7 +7981,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.59
  },
  {
   "file": "pairs/collections.json",
@@ -8034,7 +8034,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.47
  },
  {
   "file": "pairs/collections.json",
@@ -8086,7 +8086,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.62
  },
  {
   "file": "pairs/collections.json",
@@ -8139,7 +8139,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -8188,7 +8188,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.49
  },
  {
   "file": "pairs/collections.json",
@@ -8238,7 +8238,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.61
  },
  {
   "file": "pairs/collections.json",
@@ -8292,7 +8292,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.01
+  "seconds": 1.97
  },
  {
   "file": "pairs/collections.json",
@@ -8344,7 +8344,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.56
  },
  {
   "file": "pairs/collections.json",
@@ -8394,7 +8394,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.63
  },
  {
   "file": "pairs/collections.json",
@@ -8446,7 +8446,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.53
  },
  {
   "file": "pairs/collections.json",
@@ -8500,7 +8500,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.33
+  "seconds": 2.18
  },
  {
   "file": "pairs/collections.json",
@@ -8552,7 +8552,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.62
  },
  {
   "file": "pairs/collections.json",
@@ -8604,7 +8604,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.74
  },
  {
   "file": "pairs/collections.json",
@@ -8616,30 +8616,30 @@
     "status": "unknown",
     "change": "modified",
     "qualname": "names",
-    "reason": "counterexample did not reproduce in a fresh process (expected strong: after an earlier call: value: same items, different order; the fresh runs saw excluded: nondeterministic)",
+    "reason": "a difference was found but did not repeat on fresh copies, alone or after one earlier call (of 24 tried) (it may depend on chance or on a longer history)",
     "tier": null,
     "caveats": null,
-    "class": "after an earlier call: value: same items, different order",
-    "call": "names([Item('a\\x00b'), Item('\\x1f')]); names([Item('\\x00'), Item('')])  # the second call differs",
+    "class": "value: same items, different order",
+    "call": "names([Item('220093745159593280'), Item('8118.1694505775595'), Item('37'), Item('\u00bbaU')])",
     "old": {
      "kind": "return",
-     "value": "['', '\\x00']"
+     "value": "['8118.1694505775595', '\u00bbaU', '37', '220093745159593280']"
     },
     "new": {
      "kind": "return",
-     "value": "['\\x00', '']"
+     "value": "['220093745159593280', '8118.1694505775595', '37', '\u00bbaU']"
     },
     "counts": {
-     "examples": 151,
-     "same": 90,
-     "strong": 17,
+     "examples": 153,
+     "same": 67,
+     "strong": 19,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 44,
-     "old_returned": 151,
+     "excluded": 67,
+     "old_returned": 153,
      "repeat_examples": 4,
-     "edge_examples": 75
+     "edge_examples": 111
     },
     "coverage": {
      "<cc:old>/m.py": {
@@ -8653,10 +8653,10 @@
       "unreached": []
      }
     },
-    "reproduced": false
+    "reproduced": null
    }
   ],
-  "seconds": 1.97
+  "seconds": 1.78
  },
  {
   "file": "pairs/collections.json",
@@ -8710,7 +8710,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.84
+  "seconds": 1.82
  },
  {
   "file": "pairs/collections.json",
@@ -8762,7 +8762,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.93
+  "seconds": 1.0
  },
  {
   "file": "pairs/collections.json",
@@ -8818,7 +8818,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.97
+  "seconds": 1.78
  },
  {
   "file": "pairs/collections.json",
@@ -8870,7 +8870,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -8924,7 +8924,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -8978,7 +8978,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -9030,7 +9030,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.91
+  "seconds": 0.96
  },
  {
   "file": "pairs/collections.json",
@@ -9080,7 +9080,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.67
  },
  {
   "file": "pairs/collections.json",
@@ -9131,7 +9131,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -9184,7 +9184,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.47
  },
  {
   "file": "pairs/collections.json",
@@ -9236,7 +9236,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -9286,7 +9286,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.62
  },
  {
   "file": "pairs/collections.json",
@@ -9336,7 +9336,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.49
  },
  {
   "file": "pairs/collections.json",
@@ -9390,7 +9390,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.71
+  "seconds": 0.81
  },
  {
   "file": "pairs/collections.json",
@@ -9442,7 +9442,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -9494,7 +9494,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.62
  },
  {
   "file": "pairs/collections.json",
@@ -9546,7 +9546,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.67
  },
  {
   "file": "pairs/collections.json",
@@ -9597,7 +9597,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.66
  },
  {
   "file": "pairs/collections.json",
@@ -9648,7 +9648,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.59
  },
  {
   "file": "pairs/collections.json",
@@ -9698,7 +9698,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.67
  },
  {
   "file": "pairs/collections.json",
@@ -9806,7 +9806,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.84
+  "seconds": 1.96
  },
  {
   "file": "pairs/collections.json",
@@ -9852,7 +9852,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.54
  },
  {
   "file": "pairs/collections.json",
@@ -9898,7 +9898,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.78
+  "seconds": 1.73
  },
  {
   "file": "pairs/collections.json",
@@ -9944,7 +9944,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.64
+  "seconds": 1.73
  },
  {
   "file": "pairs/collections.json",
@@ -9990,7 +9990,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.57
  },
  {
   "file": "pairs/collections.json",
@@ -10036,7 +10036,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.37
+  "seconds": 1.54
  },
  {
   "file": "pairs/collections.json",
@@ -10082,7 +10082,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.43
+  "seconds": 1.51
  },
  {
   "file": "pairs/collections.json",
@@ -10128,7 +10128,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.46
  },
  {
   "file": "pairs/collections.json",
@@ -10174,7 +10174,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.49
+  "seconds": 1.59
  },
  {
   "file": "pairs/collections.json",
@@ -10220,7 +10220,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.5
+  "seconds": 1.61
  },
  {
   "file": "pairs/collections.json",
@@ -10274,7 +10274,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.8
  },
  {
   "file": "pairs/collections.json",
@@ -10326,7 +10326,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.15
+  "seconds": 1.25
  },
  {
   "file": "pairs/collections.json",
@@ -10376,7 +10376,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -10426,7 +10426,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.56
  },
  {
   "file": "pairs/collections.json",
@@ -10476,7 +10476,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -10526,7 +10526,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.76
+  "seconds": 0.84
  },
  {
   "file": "pairs/collections.json",
@@ -10576,7 +10576,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.62
  },
  {
   "file": "pairs/collections.json",
@@ -10632,7 +10632,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.17
+  "seconds": 2.38
  },
  {
   "file": "pairs/collections.json",
@@ -10685,7 +10685,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.47
  },
  {
   "file": "pairs/collections.json",
@@ -10735,7 +10735,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.52
  },
  {
   "file": "pairs/collections.json",
@@ -10787,7 +10787,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -10838,7 +10838,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -10888,7 +10888,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.75
  },
  {
   "file": "pairs/collections.json",
@@ -10938,7 +10938,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.63
  },
  {
   "file": "pairs/collections.json",
@@ -10992,7 +10992,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.92
+  "seconds": 0.95
  },
  {
   "file": "pairs/collections.json",
@@ -11038,7 +11038,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.4
+  "seconds": 1.48
  },
  {
   "file": "pairs/collections.json",
@@ -11084,7 +11084,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -11136,7 +11136,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.06
+  "seconds": 1.18
  },
  {
   "file": "pairs/collections.json",
@@ -11186,7 +11186,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.56
  },
  {
   "file": "pairs/collections.json",
@@ -11236,7 +11236,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.8
  },
  {
   "file": "pairs/collections.json",
@@ -11288,7 +11288,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.89
+  "seconds": 0.96
  },
  {
   "file": "pairs/collections.json",
@@ -11341,7 +11341,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.79
+  "seconds": 0.88
  },
  {
   "file": "pairs/collections.json",
@@ -11387,7 +11387,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.38
+  "seconds": 1.5
  },
  {
   "file": "pairs/collections.json",
@@ -11433,7 +11433,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.42
+  "seconds": 1.5
  },
  {
   "file": "pairs/collections.json",
@@ -11479,7 +11479,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -11527,7 +11527,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.43
  },
  {
   "file": "pairs/collections.json",
@@ -11573,7 +11573,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.45
  },
  {
   "file": "pairs/collections.json",
@@ -11625,7 +11625,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.6
  },
  {
   "file": "pairs/collections.json",
@@ -11677,7 +11677,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11724,7 +11724,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11770,7 +11770,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11816,7 +11816,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 3.07
+  "seconds": 3.12
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11870,7 +11870,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.22
+  "seconds": 1.32
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11916,7 +11916,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 8.37
+  "seconds": 8.27
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11962,7 +11962,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12009,7 +12009,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12056,7 +12056,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12102,7 +12102,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12144,7 +12144,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 18.73
+  "seconds": 19.11
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12190,7 +12190,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.53
+  "seconds": 1.64
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12236,7 +12236,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 15.58
+  "seconds": 15.88
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12283,7 +12283,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.41
+  "seconds": 1.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12334,7 +12334,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12423,7 +12423,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.87
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12474,7 +12474,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12524,7 +12524,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12574,7 +12574,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12640,7 +12640,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12690,7 +12690,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.79
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12740,7 +12740,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.93
+  "seconds": 2.24
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12790,7 +12790,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12840,7 +12840,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.61
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12891,7 +12891,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12956,7 +12956,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13006,7 +13006,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.64
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13061,7 +13061,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.57
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13108,7 +13108,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13154,7 +13154,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13201,7 +13201,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.2
+  "seconds": 0.27
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13248,7 +13248,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.53
+  "seconds": 1.6
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13294,7 +13294,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13340,7 +13340,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13386,7 +13386,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13433,7 +13433,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13479,7 +13479,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.99
+  "seconds": 0.98
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13525,7 +13525,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.96
+  "seconds": 1.07
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13571,7 +13571,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.85
+  "seconds": 0.97
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13622,7 +13622,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65,
+  "seconds": 0.73,
   "corrected_label": "differ"
  },
  {
@@ -13669,7 +13669,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.98
+  "seconds": 3.04
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13716,7 +13716,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.57
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13763,7 +13763,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13810,7 +13810,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.52
+  "seconds": 1.64
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13857,7 +13857,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.2
+  "seconds": 0.26
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13908,7 +13908,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13959,7 +13959,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14010,7 +14010,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.71
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14095,7 +14095,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.8
+  "seconds": 2.02
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14187,7 +14187,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.89
+  "seconds": 2.11
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14228,7 +14228,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.32
+  "seconds": 0.37
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14270,7 +14270,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14319,7 +14319,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14375,7 +14375,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14425,7 +14425,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14491,7 +14491,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.61
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14543,7 +14543,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14593,7 +14593,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14689,7 +14689,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.9
+  "seconds": 1.05
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14744,7 +14744,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14796,7 +14796,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.2
+  "seconds": 1.06
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14861,7 +14861,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.61
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14911,7 +14911,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.59
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14963,7 +14963,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15010,7 +15010,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15057,7 +15057,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.41
+  "seconds": 1.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15155,7 +15155,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15206,7 +15206,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15261,7 +15261,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.91
+  "seconds": 0.9
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15315,7 +15315,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.89
+  "seconds": 1.92
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15370,7 +15370,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54,
+  "seconds": 0.59,
   "corrected_label": "differ"
  },
  {
@@ -15417,7 +15417,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15463,7 +15463,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.99
+  "seconds": 3.09
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15516,7 +15516,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15566,7 +15566,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.63
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15657,7 +15657,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.83
+  "seconds": 0.97
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15707,7 +15707,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.79
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15758,7 +15758,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15804,7 +15804,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.39,
+  "seconds": 1.68,
   "corrected_label": "same"
  },
  {
@@ -15852,7 +15852,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.64
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15898,7 +15898,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.65
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15944,7 +15944,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.68
+  "seconds": 1.52
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16005,7 +16005,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.7
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16051,7 +16051,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.18
+  "seconds": 0.25
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16101,7 +16101,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.56
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16156,7 +16156,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.2
+  "seconds": 2.04
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16208,7 +16208,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.75
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16316,7 +16316,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.63
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16362,7 +16362,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.61
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16414,7 +16414,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16468,7 +16468,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.59
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16514,7 +16514,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.17
+  "seconds": 0.24
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16565,7 +16565,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16615,7 +16615,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.61
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16660,7 +16660,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.52
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16713,7 +16713,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16763,7 +16763,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16818,7 +16818,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16864,7 +16864,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16911,7 +16911,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.29
+  "seconds": 1.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16958,7 +16958,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.18
+  "seconds": 0.25
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17005,7 +17005,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.59
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17047,7 +17047,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 10.96
+  "seconds": 11.04
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17093,7 +17093,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.0
+  "seconds": 1.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17134,7 +17134,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.74
+  "seconds": 1.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17227,7 +17227,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.83
+  "seconds": 1.49
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17273,6 +17273,6 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.47
  }
 ]

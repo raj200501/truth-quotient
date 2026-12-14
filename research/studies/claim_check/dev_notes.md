@@ -34,7 +34,9 @@ and lost one; the rule for an error raised while a result is read took one away;
 been found before, in `_has_surrogates`, but counted only once the repro script stopped crashing on the
 lone surrogate in its input (`6c32756`). At `346bb87`, after the later rounds of fixes, the count
 stayed at 224: a changed constant in `glob.iglob` gained a counterexample and one in
-`email.quoprimime._max_append` lost one. Neither run had a false positive: no counterexample on a
+`email.quoprimime._max_append` lost one. At `cc2bd51`, where only inputs that were compared count as running a
+changed line, it stayed at 224 again, and 8 planted changes and 1 rewrite went from "no difference" to "unknown".
+None of these runs had a false positive: no counterexample on a
 behavior-preserving rewrite or on a function compared with itself, and no tier-A one on a hunt pair
 that preserves behavior. The study on real agent pull requests is planned and has not been run
 ([README.md](README.md)).
