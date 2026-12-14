@@ -95,7 +95,7 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   (the report gives how many);
 - "not checked", with the reason.
 
-- **Evidence, on trusted code only.** On 80 standard-library functions it caught 224 of 318 planted changes (70.4%), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
+- **Evidence, on trusted code only.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
   study is planned, with kill criteria fixed in advance. If fewer than 8 adjudicated counterexamples turn up in merged
   pull requests that state the claim outright, or if review bots had already flagged half of them, Claim Check is
   presented as a feature of the holdout, not a product of its own (KC3 in

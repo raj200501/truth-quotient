@@ -36,6 +36,12 @@ lone surrogate in its input (`6c32756`). At `346bb87`, after the later rounds of
 stayed at 224: a changed constant in `glob.iglob` gained a counterexample and one in
 `email.quoprimime._max_append` lost one. At `cc2bd51`, where only inputs that were compared count as running a
 changed line, it stayed at 224 again, and 8 planted changes and 1 rewrite went from "no difference" to "unknown".
+At `c68e2e7` it rose to 242, all 18 new ones at tier B: deleted statements that removed a binding the new version
+still reads, where the checker now leaves the name undefined, as plain Python does, instead of giving it a stand-in.
+Two earlier versions of that rule (`0e9475b`, `e770d0b`) graded such counterexamples tier A; an adversarial review
+of each found code outside a module that can still set the name (a package initializer, a loop of `setattr`
+calls, a decorator that writes its caller's globals), so the counterexample now carries a caveat instead
+([PLAN.md](PLAN.md), revision 19).
 None of these runs had a false positive: no counterexample on a
 behavior-preserving rewrite or on a function compared with itself, and no tier-A one on a hunt pair
 that preserves behavior. The study on real agent pull requests is planned and has not been run

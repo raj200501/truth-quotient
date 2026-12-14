@@ -33,7 +33,7 @@ between instances, a dropped `except` base class, a time-zone switch, a cache mo
 python research/studies/claim_check/hunt/run_hunt.py research/studies/claim_check/hunt/pairs/values.json --json out.json
 ```
 
-## Result (engine `cc2bd51`, Python 3.13, 14 Dec 2026)
+## Result (engine `c68e2e7`, Python 3.13, 14 Dec 2026)
 
 [`results.json`](results.json) has every verdict (348 changed functions in 340 pairs; one pair name,
 `tuple-to-namedtuple`, appears in two files). Against the labels as written, 327 of 340 pairs agree. With the eleven
@@ -42,26 +42,27 @@ corrections below (`corrected_label` in `results.json`):
 | Pairs | Tier-A counterexample | Tier-B counterexample (with a caveat) | No difference | Unknown |
 |---|---|---|---|---|
 | 164 whose versions differ | 140 | 22 | 2 (missed) | 0 |
-| 176 whose versions behave the same | **0** | 56 | 117 | 3 |
+| 176 whose versions behave the same | **0** | 57 | 117 | 2 |
 
 - **No tier-A counterexample on a pair that preserves behavior.** Every counterexample reproduced in a fresh process.
 - **162 of 164 real differences found** (99%), 140 of them at tier A.
-- **Tier B is where the checker hedges.** It fired on 56 of the 176 behavior-preserving pairs (32%), each time with the
+- **Tier B is where the checker hedges.** It fired on 57 of the 176 behavior-preserving pairs (32%), each time with the
   caveat that says why:
   - 19: the results are equal under `==` and differ only in type, sign of zero, dict order or mapping type;
   - 28: the input is an edge case (NaN or infinity, the largest float, a subnormal float, an integer beyond 64 bits,
     a `bool` where an `int` is expected, a list out of the order `bisect` assumes);
-  - 8: the old version's own order comes from iterating a set;
+  - 9: the old version's own order comes from iterating a set;
   - 1: more than one of these, or a stand-in for missing code.
 
   The hunt was written to provoke exactly these. Because tier B is this common on rewrites that are fine, the pull
   request comment folds tier B away from the headline, and only tier A sets a failing exit status unless
   `--fail-on B` is given.
-- **Unknown on 3 behavior-preserving pairs:** a difference that came from set order or randomness and did not repeat
+- **Unknown on 2 behavior-preserving pairs:** a difference that came from set order or randomness and did not repeat
   in fresh processes, so it was not reported.
-- **Time:** median 0.6 s per pair, 90th percentile 1.6 s, slowest 19.1 s; 5.3 minutes for all 340 on one core.
+- **Time:** median 0.6 s per pair, 90th percentile 1.6 s, slowest 19.8 s; 5.4 minutes for all 340 on one core.
 - **Repeatable.** A second run at the same commit gave the same verdict on all 340 pairs.
-- **What changed since the run at `1d26361`:** 8 of the 340 pairs, all by the run at `346bb87`; none changed at `cc2bd51`.
+- **What changed since the run at `1d26361`:** 9 of the 340 pairs: 8 by the run at `346bb87`, none at `cc2bd51`, and 1
+  at `c68e2e7`.
   - Five rewrites gained a tier-B flag, each for a real difference on an input the search did not reach before:
     `S27-assoc` (`rate(5e-324, 1.0, 5e-324)` is `1.0` as `a * b / c` and `inf` as `a * (b / c)`), `M4-midpoint` (on
     two copies of the largest float, `(a + b) / 2` overflows to `inf` and `a / 2 + b / 2` does not) and
@@ -77,6 +78,9 @@ corrections below (`corrected_label` in `results.json`):
   - `fp_recursion_helper_frame` (a helper function adds a frame at each level of a recursion) went from unknown to no
     difference: every call now starts at the same depth with the same recursion headroom, so `depth_sum(997)`, which
     ran out of stack in the new version only when called from deep inside the search, returns in both.
+  - `set-of-objects-order` went from unknown to tier B, with the set-order caveat. The old version lists names in the
+    iteration order of a set of objects, which follows their memory addresses; at `c68e2e7` the difference repeated in
+    fresh processes, where at earlier commits it did not. The label stands: a caller cannot rely on a set's order.
 - **With installed packages.** Run with `--packages installed` (the packages installed here imported for real),
   one verdict changes: `fp_exc_stub_mixin` loses its tier-B flag, which came from a stand-in for
   `requests.RequestException`. The published run uses stand-ins.

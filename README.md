@@ -29,9 +29,9 @@ standard library only; it exits 1 because the versions differ):
 python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
 ```
 
-**How far to trust it** (trusted code only; all three re-run at engine commit `cc2bd51`; [details](docs/CLAIM_CHECK.md#validation)):
-- **Planted changes in 80 standard-library functions:** it caught 224 of 318 (70.4%), and 84.8% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites or on 160 functions compared with themselves.
-- **340 old/new pairs written to fool it** (11 wrong labels corrected; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
+**How far to trust it** (trusted code only; all three re-run at engine commit `c68e2e7`; [details](docs/CLAIM_CHECK.md#validation)):
+- **Planted changes in 80 standard-library functions** (drawn at random, then screened to functions it can run): it caught 242 of 318 (76.1%), 178 of them at tier A, and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
+- **340 old/new pairs written to fool it** (11 wrong labels corrected; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 57 of those got a tier-B flag with its caveat, which the comment folds away.
 - **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers, between them, approved all 108, that one included. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
 - **Not yet measured on real agent pull requests.** That study is planned, with its kill criteria fixed in advance
   ([plan](research/studies/claim_check/README.md)), and has not been run.
@@ -53,7 +53,7 @@ lacks is in [the guide](docs/CLAIM_CHECK.md#prior-art-and-similar-tools).
 **Why it leads to Mainprise.** The check alone is not a moat. What it opens is a record, kept per pull request, of
 whether agents' own claims hold. Teams that let agents merge with no human review then need the number Mainprise
 sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches many
-of the changes it can exercise, not all (84.8% of the planted standard-library changes whose changed line ran in an
+of the changes it can exercise, not all (86.1% of the planted standard-library changes whose changed line ran in an
 input it compared). What it misses or cannot check (no difference found, not checked) is where the lane's risk lives, and that is what the holdout
 measures. Each contradicted claim is also a task with a mechanical check (two versions, an input, a script
 that exits 1). We think that could become training and evaluation data for coding agents. That is a hypothesis, and
@@ -300,7 +300,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 395 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
+python -m pytest -q                          # 440 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
                                              # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 

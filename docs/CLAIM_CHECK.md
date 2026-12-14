@@ -232,7 +232,7 @@ refactors that agents wrote for the trial); the study on real agent pull request
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
-  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `cc2bd51` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a` and `346bb87` before it. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 224 (70.4%), 178 of them at tier A, and for 224 of the 264 whose changed line ran in an input it compared (84.8%). In 21 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, as the runs before `cc2bd51` counted them, they make the share 224 of 285 (78.6%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 174 (54.7%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves. Against `346bb87`, the only verdicts that moved are the ones the stricter count was meant to move: 8 planted changes and 1 rewrite whose changed line only inputs set aside had run went from "no difference" to "unknown", and 13 planted changes already "unknown" no longer count as having run their changed line. A second run at the same commit gave the same verdict, with the same counterexample input, on all 925 cases.
+  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `c68e2e7` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a`, `346bb87` and `cc2bd51` before it. The sample is screened: 160 functions drawn at random were each compared with itself, and the first 80 on which the checker found no difference and the original returned on at least a fifth of the inputs were kept, so these are functions it can run. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 242 (76.1%), 178 of them at tier A, and for 242 of the 281 whose changed line ran in an input it compared (86.1%). In 4 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, they make the share 242 of 285 (84.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 191 (60.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves (127 no difference, 33 unknown). Against `cc2bd51`, the 18 planted changes that moved are deleted statements whose removed binding the new version still reads: the checker now leaves that name undefined, as plain Python does, where it used to give it a stand-in (see Limits), and found a tier-B counterexample for each, 17 of them "unknown" before and 1 "no difference". Tier A stayed at 178; without input inference, 17 more were caught for the same reason; no rewrite or function compared with itself changed. A second run at the same commit gave the same verdict, with the same counterexample input, on all 925 cases.
 - **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
   340 synthetic old/new pairs written to fool the checker; earlier misses on them became fixes to the engine, so this
   is not a held-out test. Some are rewrites a careful reviewer would call
@@ -241,10 +241,10 @@ refactors that agents wrote for the trial); the study on real agent pull request
   property, a shared class-level list, a dropped `except` base class, a time-zone switch). The labels as written
   agree with the checker on 327 of 340. Reading the code showed 11 of the 13 disagreements to be wrong labels (the
   "equivalent" rewrite really does differ, for example on an empty list, when `lo > hi`, or past 2\*\*53, where two
-  orders of the same arithmetic round differently). After correcting them (engine `cc2bd51`):
+  orders of the same arithmetic round differently). After correcting them (engine `c68e2e7`):
   - it found 162 of the 164 real differences, 140 at tier A;
   - it gave no tier-A counterexample on any of the 176 behavior-preserving pairs;
-  - 56 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
+  - 57 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
 
   Run with installed packages imported for real instead of stand-ins, one verdict changes: a tier-B flag that
   came from a stand-in goes away. A second run at the same commit gave the same verdict on every pair.
@@ -256,11 +256,11 @@ refactors that agents wrote for the trial); the study on real agent pull request
   and benchmark their code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted 1 (0.9%,
   95% CI 0.2–5.1%), found no difference in 105 and could not check 2. The 1 passes `'big'` to `int.to_bytes`
   explicitly, which differs only for an argument whose `to_bytes` takes no byte order; a plain-Python re-run
-  confirms it. The 2 were the removed-`else:` defect, since fixed; with the engine at `cc2bd51` they are "no
+  confirms it. The 2 were the removed-`else:` defect, since fixed; with the engine at `c68e2e7` they are "no
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 247 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 292 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
