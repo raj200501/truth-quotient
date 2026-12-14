@@ -1,5 +1,5 @@
 {
- "engine_commit": "c68e2e74af09347ca876f9d09afafedfadd9cd3b",
+ "engine_commit": "901d8c8ffcd59247bc567a8bb769d9dbadc93ef5",
  "engine_dirty": false,
  "python": "3.13.18",
  "budget": {
@@ -7,7 +7,7 @@
   "seconds": 5.0,
   "call_timeout": 1.0
  },
- "seconds": 61.1,
+ "seconds": 58.0,
  "rows": [
   {
    "id": "T00-r",
@@ -55,7 +55,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.57
+    "seconds": 0.55
    }
   },
   {
@@ -99,7 +99,7 @@
      }
     },
     "line_ran": false,
-    "seconds": 0.53
+    "seconds": 0.52
    }
   },
   {
@@ -146,7 +146,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.59
    }
   },
   {
@@ -193,7 +193,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.79
+    "seconds": 1.81
    }
   },
   {
@@ -268,7 +268,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.16
+    "seconds": 2.21
    }
   },
   {
@@ -336,7 +336,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.44
+    "seconds": 2.14
    }
   },
   {
@@ -390,7 +390,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.07
+    "seconds": 1.9
    }
   },
   {
@@ -440,7 +440,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.09
+    "seconds": 1.88
    }
   },
   {
@@ -490,7 +490,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.68
    }
   },
   {
@@ -537,7 +537,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.82
+    "seconds": 1.66
    }
   },
   {
@@ -593,7 +593,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.93
+    "seconds": 2.76
    }
   },
   {
@@ -651,7 +651,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.92
+    "seconds": 2.76
    }
   },
   {
@@ -699,7 +699,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.5
    }
   },
   {
@@ -747,7 +747,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.4
    }
   },
   {
@@ -794,7 +794,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.54
    }
   },
   {
@@ -841,7 +841,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.66
+    "seconds": 1.52
    }
   },
   {
@@ -889,7 +889,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.69
+    "seconds": 1.57
    }
   },
   {
@@ -937,7 +937,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.7
+    "seconds": 1.59
    }
   },
   {
@@ -985,7 +985,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.6
+    "seconds": 1.53
    }
   },
   {
@@ -1028,7 +1028,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.48
    }
   },
   {
@@ -1076,7 +1076,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.15
+    "seconds": 2.12
    }
   },
   {
@@ -1124,7 +1124,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.14
+    "seconds": 2.09
    }
   },
   {
@@ -1174,7 +1174,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.66
+    "seconds": 0.61
    }
   },
   {
@@ -1224,7 +1224,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.63
+    "seconds": 0.62
    }
   },
   {
@@ -1277,7 +1277,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.93
+    "seconds": 1.86
    }
   },
   {
@@ -1324,7 +1324,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.56
    }
   },
   {
@@ -1371,7 +1371,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.75
+    "seconds": 1.62
    }
   },
   {
@@ -1418,7 +1418,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.91
+    "seconds": 2.73
    }
   },
   {
@@ -1465,7 +1465,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.97
+    "seconds": 2.77
    }
   },
   {
@@ -1512,7 +1512,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.67
+    "seconds": 1.52
    }
   },
   {
@@ -1561,7 +1561,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.56
    }
   },
   {
@@ -1608,7 +1608,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.85
+    "seconds": 1.83
    }
   },
   {
@@ -1655,7 +1655,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.85
+    "seconds": 1.83
    }
   },
   {
@@ -1702,7 +1702,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.94
+    "seconds": 1.98
    }
   },
   {
@@ -1749,7 +1749,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.89
+    "seconds": 1.87
    }
   },
   {
@@ -1799,7 +1799,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.73
    }
   },
   {
@@ -1851,7 +1851,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.98
+    "seconds": 1.81
    }
   },
   {
@@ -1898,7 +1898,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.53
    }
   },
   {
@@ -1945,7 +1945,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.53
    }
   },
   {
@@ -1992,7 +1992,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.49
    }
   },
   {
@@ -2039,7 +2039,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.58
+    "seconds": 1.51
    }
   },
   {
@@ -2091,7 +2091,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.63
+    "seconds": 0.57
    }
   },
   {
@@ -2143,7 +2143,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.67
    }
   },
   {
@@ -2190,7 +2190,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.79
+    "seconds": 1.77
    }
   },
   {
@@ -2238,7 +2238,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.67
    }
   },
   {
@@ -2286,7 +2286,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.71
+    "seconds": 1.62
    }
   },
   {
@@ -2334,7 +2334,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.53
    }
   },
   {
@@ -2377,7 +2377,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.6
+    "seconds": 1.53
    }
   },
   {
@@ -2425,7 +2425,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.56
    }
   },
   {
@@ -2473,7 +2473,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.56
    }
   },
   {
@@ -2521,7 +2521,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.58
+    "seconds": 1.6
    }
   },
   {
@@ -2573,7 +2573,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.56
+    "seconds": 1.47
    }
   },
   {
@@ -2620,7 +2620,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.73
+    "seconds": 1.58
    }
   },
   {
@@ -2670,7 +2670,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.77
+    "seconds": 1.64
    }
   },
   {
@@ -2718,7 +2718,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.63
+    "seconds": 0.57
    }
   },
   {
@@ -2766,7 +2766,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.63
+    "seconds": 0.59
    }
   },
   {
@@ -2823,7 +2823,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.66
    }
   },
   {
@@ -2880,7 +2880,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.8
+    "seconds": 1.69
    }
   },
   {
@@ -2927,7 +2927,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.65
+    "seconds": 1.59
    }
   },
   {
@@ -2999,7 +2999,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.73
    }
   },
   {
@@ -3047,7 +3047,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.91
+    "seconds": 1.82
    }
   },
   {
@@ -3105,7 +3105,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.77
+    "seconds": 1.64
    }
   },
   {
@@ -3152,7 +3152,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.6
    }
   },
   {
@@ -3199,7 +3199,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.65
+    "seconds": 1.53
    }
   },
   {
@@ -3243,7 +3243,7 @@
      }
     },
     "line_ran": false,
-    "seconds": 0.54
+    "seconds": 0.5
    }
   },
   {
@@ -3292,7 +3292,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.53
+    "seconds": 0.55
    }
   },
   {
@@ -3339,7 +3339,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.79
+    "seconds": 1.7
    }
   },
   {
@@ -3386,7 +3386,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.82
+    "seconds": 1.77
    }
   },
   {
@@ -3438,7 +3438,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.72
+    "seconds": 1.71
    }
   },
   {
@@ -3488,7 +3488,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.66
+    "seconds": 1.65
    }
   },
   {
@@ -3536,7 +3536,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.54
+    "seconds": 0.59
    }
   },
   {
@@ -3584,7 +3584,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.51
+    "seconds": 0.52
    }
   },
   {
@@ -3640,7 +3640,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.88
+    "seconds": 1.8
    }
   },
   {
@@ -3697,7 +3697,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.85
+    "seconds": 1.87
    }
   },
   {
@@ -3746,7 +3746,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.54
+    "seconds": 0.55
    }
   },
   {
@@ -3843,7 +3843,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.8
+    "seconds": 1.75
    }
   },
   {
@@ -3893,7 +3893,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.73
+    "seconds": 1.74
    }
   },
   {
@@ -3960,7 +3960,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.64
    }
   },
   {
@@ -4007,7 +4007,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.59
    }
   },
   {
@@ -4054,7 +4054,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.83
+    "seconds": 1.7
    }
   },
   {
@@ -4101,7 +4101,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.78
+    "seconds": 1.74
    }
   },
   {
@@ -4148,7 +4148,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.08
+    "seconds": 1.95
    }
   },
   {
@@ -4195,7 +4195,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.07
+    "seconds": 1.97
    }
   },
   {
@@ -4242,7 +4242,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.07
+    "seconds": 2.03
    }
   },
   {
@@ -4340,7 +4340,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.72
+    "seconds": 1.69
    }
   },
   {
@@ -4392,7 +4392,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.74
    }
   },
   {
@@ -4450,7 +4450,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.67
+    "seconds": 1.47
    }
   },
   {
@@ -4509,7 +4509,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.76
+    "seconds": 1.59
    }
   },
   {
@@ -4556,7 +4556,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.82
+    "seconds": 1.77
    }
   },
   {
@@ -4606,7 +4606,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.85
+    "seconds": 1.65
    }
   },
   {
@@ -4653,7 +4653,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.74
+    "seconds": 1.65
    }
   },
   {
@@ -4700,7 +4700,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.71
    }
   },
   {
@@ -4752,7 +4752,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.84
+    "seconds": 1.77
    }
   },
   {
@@ -4819,7 +4819,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.66
+    "seconds": 1.58
    }
   },
   {
@@ -4866,7 +4866,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.65
+    "seconds": 1.5
    }
   },
   {
@@ -4914,7 +4914,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.61
+    "seconds": 0.55
    }
   },
   {
@@ -4962,7 +4962,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.63
+    "seconds": 0.54
    }
   },
   {
@@ -5012,7 +5012,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.46
    }
   },
   {
@@ -5056,7 +5056,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.41
    }
   },
   {
@@ -5127,7 +5127,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 3.22
+    "seconds": 3.0
    }
   },
   {
@@ -5178,7 +5178,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 3.26
+    "seconds": 3.01
    }
   },
   {
@@ -5228,7 +5228,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.68
+    "seconds": 1.51
    }
   },
   {
@@ -5277,7 +5277,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.71
+    "seconds": 1.56
    }
   },
   {
@@ -5325,7 +5325,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.69
+    "seconds": 1.49
    }
   },
   {
@@ -5374,7 +5374,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.48
    }
   },
   {
@@ -5422,7 +5422,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.75
+    "seconds": 0.66
    }
   },
   {
@@ -5470,7 +5470,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.74
+    "seconds": 0.65
    }
   }
  ]
