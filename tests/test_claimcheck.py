@@ -4142,6 +4142,24 @@ def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_pyt
         assert result["counterexample"]["new"]["error"] == "builtins.NameError", result
 
 
+def test_the_removed_binding_caveat_names_every_removed_name_up_to_six():
+    # A deleted unpacking removes five names at once (as a planted change in urllib.parse.urldefrag did): the
+    # caveat named the first three in sorted order, "a, n, p", while the NameError was for "s".
+    old = """
+    def join(url: str) -> str:
+        s, n, p, a, q = url.partition("/") + ("", "")
+        return s + n + p + a + q
+    """
+    result = quick(old, old.replace('        s, n, p, a, q = url.partition("/") + ("", "")\n', "        pass\n"), "join")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any(c.startswith("the change removed the binding of a, n, p, q, s, which the new version still reads; "
+                            "the checker leaves them undefined, so reading one raises NameError") for c in result["caveats"]), result
+    many = engine.grade({"class": "exception: NameError"}, "typed", removed=list("abcdefgh"))[1][0]
+    assert many.startswith("the change removed the binding of a, b, c, d, e, f and 2 more, which"), many
+    one = engine.grade({"class": "exception: NameError"}, "typed", removed=["i"])[1][0]
+    assert "binding of i, which the new version still reads; the checker leaves it undefined, so reading it raises" in one, one
+
+
 @pytest.mark.parametrize("init, new_core", [
     # a setter the checker cannot read the name from: setattr with a computed name, in the package initializer
     ("from . import core\n_DEFAULTS = {'HOOK': str}\nfor _k, _v in _DEFAULTS.items():\n    setattr(core, _k, _v)\n",

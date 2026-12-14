@@ -189,9 +189,11 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
     caveats = []
     if removed:   # names left undefined in the new version (see mark_undefined)
-        caveats.append(f"the change removed the binding of {', '.join(removed[:3])}, which the new version still reads; "
-                       "the checker leaves it undefined, so reading it raises NameError, as in plain Python unless code "
-                       "outside the module sets it (a package initializer, a module the checker does not load)")
+        names = ", ".join(removed[:6]) + (f" and {len(removed) - 6} more" if len(removed) > 6 else "")
+        it, reading = ("it", "reading it") if len(removed) == 1 else ("them", "reading one")
+        caveats.append(f"the change removed the binding of {names}, which the new version still reads; the checker "
+                       f"leaves {it} undefined, so {reading} raises NameError, as in plain Python unless code outside "
+                       f"the module sets {it} (a package initializer, a module the checker does not load)")
     kind = str(counterexample.get("class", ""))
     old, new = counterexample.get("old", {}), counterexample.get("new", {})
     if counterexample.get("difference") == "subtle":

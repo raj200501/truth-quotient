@@ -332,13 +332,13 @@ is in [`dev_notes.md`](dev_notes.md)):*
 - *A name the new version reads after the change removed its binding is left undefined instead of getting a
   stand-in, so reading it in a function raises NameError, as in plain Python: an assignment or import the
   code still reads. "Removed" means three things. The old version binds the name at the top of its module
-  (assigned or imported there, or in a function that declares it global), or in the same function or one
-  enclosing it (assigned, imported or taken from an enclosing function; a renamed function counts as the
-  same), and does not read it from the module anywhere else. Nothing in the new version's module can bind
+  (assigned or imported there, or in a function that declares it global), or, where it reads the name from
+  the module nowhere else, in the same function or one enclosing it (assigned, imported or taken from an
+  enclosing function; a renamed function counts as the same). Nothing in the new version's module can bind
   it as far as its syntax shows: not the compiler's symbol table, not a submodule of the same name in a
   package, and not a star import, `globals()`, `vars()`, `locals()`, `exec()`, `eval()`, `sys.modules`
-  under any name, frame or function globals, `enum.global_enum` or `Enum._convert_` (a module with any of
-  these keeps every stand-in). And no module the checker loads writes the name as an attribute. Every
+  under any name, frame or function globals, `enum.global_enum`, `Enum._convert_` or
+  `import_module(__name__)` (a module with any of these keeps every stand-in). And no module the checker loads writes the name as an attribute. Every
   other unbound name keeps its stand-in: one neither version binds (a misspelling, or a name set from
   outside the module, which the checker cannot tell apart), module dunders, names gettext can install
   among the builtins, and every name of the old version. A counterexample for a function whose new
@@ -347,11 +347,14 @@ is in [`dev_notes.md`](dev_notes.md)):*
   `setattr` with a computed name, a decorator that writes the caller's globals), and the difference then
   shows as a NameError, or as the fallback of code that catches one. Revision 18's validation found 21
   planted changes of this kind (all deleted assignments) reported "unknown", 8 of them "no difference"
-  before revision 18. Two adversarial reviews before release shaped the rule. Its first form (any name
+  before revision 18. Under this rule 17 of them, and 1 that was "no difference", give tier-B
+  counterexamples; the other 4 stay unknown, since their modules (gettext, locale, posixpath) use `exec`,
+  frame globals, `globals()` or a star import, which keep every stand-in. Two adversarial reviews before release shaped the rule. Its first form (any name
   nothing in the module binds, in either version) gave tier-A NameErrors on code that runs in plain
   Python; the narrowed form still did for names set from outside in forms no static reading caught;
-  hence tier B. A module-level statement that reads a removed name makes the function unknown (the
-  checker treats a failure while loading as its own).*
+  hence tier B. A module-level statement that reads a removed name fails while its module loads; the
+  checker treats that failure as its own, so what the statement binds becomes a stand-in and the inputs
+  that need it are set aside (the function is unknown if every input does).*
 
 ## Question
 
@@ -502,7 +505,9 @@ and audit hook, and 10 seconds per call); only counterexamples that reproduce ev
   were guessed (no type hint, default or telling use); a new version that hit the interpreter's
   recursion limit; a new version that ran past the time limit; something the sandbox refused while one
   version's modules were loaded and not the other's (that version may not be in the state it would be
-  in outside the sandbox); a new version that reads a name whose binding the change removed (revision 19).
+  in outside the sandbox); a new version that reads a name whose binding the change removed (revision 19);
+  a result that changes when the call has 40 frames less recursion headroom (revision 9); a difference
+  found in copies where the checker cut a property getter short (revision 17).
 - **Primary outcome (pull request):** at least one changed function has a tier-A counterexample.
 - **Adjudicated outcome:** after blind review (below), the input fits the function's evident purpose,
   and the change is neither stated in the pull request nor needed by its stated purpose.
