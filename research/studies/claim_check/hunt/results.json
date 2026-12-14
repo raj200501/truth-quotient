@@ -29,12 +29,12 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -43,7 +43,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -63,25 +63,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 215,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
-     "sweep_examples": 10,
+     "old_returned": 217,
+     "sweep_examples": 12,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -90,7 +90,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -110,25 +110,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 216,
-     "same": 216,
+     "examples": 218,
+     "same": 218,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 216,
-     "sweep_examples": 11,
+     "old_returned": 218,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -137,7 +137,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -165,25 +165,25 @@
      "value": "0.0"
     },
     "counts": {
-     "examples": 266,
+     "examples": 268,
      "same": 230,
      "strong": 0,
-     "subtle": 36,
+     "subtle": 38,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 266,
-     "sweep_examples": 10,
+     "old_returned": 268,
+     "sweep_examples": 12,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -192,7 +192,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.79
+  "seconds": 0.78
  },
  {
   "file": "pairs/values.json",
@@ -212,25 +212,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 213,
-     "same": 213,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 213,
-     "sweep_examples": 8,
+     "old_returned": 215,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -239,7 +239,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -280,12 +280,12 @@
      "edge_examples": 25
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -294,7 +294,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -327,12 +327,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -341,7 +341,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -374,12 +374,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -388,7 +388,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -421,12 +421,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -435,7 +435,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.41
  },
  {
   "file": "pairs/values.json",
@@ -455,25 +455,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 282,
-     "same": 282,
+     "examples": 285,
+     "same": 285,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 282,
+     "old_returned": 285,
      "sweep_examples": 76,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -482,7 +482,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.45
  },
  {
   "file": "pairs/values.json",
@@ -515,12 +515,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -529,7 +529,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.47
+  "seconds": 1.51
  },
  {
   "file": "pairs/values.json",
@@ -562,12 +562,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -576,7 +576,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.42
  },
  {
   "file": "pairs/values.json",
@@ -609,12 +609,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -623,7 +623,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.41
+  "seconds": 1.45
  },
  {
   "file": "pairs/values.json",
@@ -655,12 +655,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -669,7 +669,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.42
  },
  {
   "file": "pairs/values.json",
@@ -701,12 +701,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -715,7 +715,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.54
  },
  {
   "file": "pairs/values.json",
@@ -735,25 +735,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 213,
-     "same": 213,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 199,
-     "sweep_examples": 8,
+     "old_returned": 201,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -762,7 +762,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -790,25 +790,25 @@
      "value": "-0.0"
     },
     "counts": {
-     "examples": 241,
-     "same": 231,
+     "examples": 257,
+     "same": 247,
      "strong": 0,
      "subtle": 10,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 176,
+     "old_returned": 197,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -817,7 +817,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.88
  },
  {
   "file": "pairs/values.json",
@@ -837,25 +837,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 216,
-     "same": 156,
+     "examples": 218,
+     "same": 158,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 60,
      "excluded": 0,
-     "old_returned": 121,
-     "sweep_examples": 11,
+     "old_returned": 122,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -864,7 +864,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -896,12 +896,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -910,7 +910,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.36
+  "seconds": 0.35
  },
  {
   "file": "pairs/values.json",
@@ -942,12 +942,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -956,7 +956,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -976,25 +976,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 236,
+     "same": 236,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 200,
-     "sweep_examples": 17,
+     "old_returned": 207,
+     "sweep_examples": 21,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1003,7 +1003,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.5
  },
  {
   "file": "pairs/values.json",
@@ -1031,25 +1031,25 @@
      "value": "(1+0j)"
     },
     "counts": {
-     "examples": 169,
-     "same": 25,
+     "examples": 173,
+     "same": 29,
      "strong": 1,
      "subtle": 1,
-     "weak": 13,
-     "minor": 129,
+     "weak": 11,
+     "minor": 131,
      "excluded": 0,
-     "old_returned": 156,
-     "sweep_examples": 17,
+     "old_returned": 162,
+     "sweep_examples": 21,
      "repeat_examples": 4,
      "edge_examples": 2
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1058,7 +1058,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -1099,12 +1099,12 @@
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1113,7 +1113,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.75
  },
  {
   "file": "pairs/values.json",
@@ -1150,12 +1150,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 2,
       "unreached": [
@@ -1166,7 +1166,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46,
+  "seconds": 0.48,
   "corrected_label": "differ"
  },
  {
@@ -1187,25 +1187,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 210,
+     "examples": 217,
+     "same": 212,
      "strong": 0,
      "subtle": 0,
      "weak": 5,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 210,
-     "sweep_examples": 10,
+     "old_returned": 212,
+     "sweep_examples": 12,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1214,7 +1214,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -1242,25 +1242,25 @@
      "value": "1.7976931348623157e+308"
     },
     "counts": {
-     "examples": 171,
-     "same": 158,
+     "examples": 175,
+     "same": 161,
      "strong": 1,
      "subtle": 0,
      "weak": 0,
-     "minor": 12,
+     "minor": 13,
      "excluded": 0,
-     "old_returned": 171,
-     "sweep_examples": 17,
+     "old_returned": 175,
+     "sweep_examples": 21,
      "repeat_examples": 4,
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1278,45 +1278,53 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "rate",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "edge-case input (subnormal float)"
+    ],
+    "class": "value",
+    "call": "rate(5e-324, 1.0, 5e-324)",
+    "old": {
+     "kind": "return",
+     "value": "1.0"
+    },
+    "new": {
+     "kind": "return",
+     "value": "inf"
+    },
     "counts": {
-     "examples": 243,
-     "same": 234,
-     "strong": 0,
+     "examples": 209,
+     "same": 204,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
-     "minor": 9,
+     "minor": 4,
      "excluded": 0,
-     "old_returned": 185,
-     "sweep_examples": 28,
+     "old_returned": 145,
+     "sweep_examples": 34,
      "repeat_examples": 4,
-     "edge_examples": 65
+     "edge_examples": 25
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -1342,23 +1350,23 @@
      "value": "-1.0"
     },
     "counts": {
-     "examples": 23,
-     "same": 18,
+     "examples": 27,
+     "same": 21,
      "strong": 1,
-     "subtle": 4,
+     "subtle": 5,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 23,
-     "sweep_examples": 23
+     "old_returned": 27,
+     "sweep_examples": 27
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
@@ -1367,7 +1375,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42,
+  "seconds": 0.43,
   "corrected_label": "differ"
  },
  {
@@ -1388,25 +1396,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 214,
-     "same": 212,
+     "examples": 216,
+     "same": 214,
      "strong": 0,
      "subtle": 0,
      "weak": 2,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 209,
-     "sweep_examples": 9,
+     "old_returned": 211,
+     "sweep_examples": 11,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1415,7 +1423,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -1448,12 +1456,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1462,7 +1470,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -1482,25 +1490,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 213,
-     "same": 213,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 213,
-     "sweep_examples": 8,
+     "old_returned": 215,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1509,7 +1517,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.36
  },
  {
   "file": "pairs/values.json",
@@ -1550,12 +1558,12 @@
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1601,12 +1609,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1615,7 +1623,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -1652,12 +1660,12 @@
      "sweep_examples": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1666,7 +1674,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -1703,12 +1711,12 @@
      "sweep_examples": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1717,7 +1725,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -1746,25 +1754,25 @@
      "message": "cannot convert float NaN to integer"
     },
     "counts": {
-     "examples": 164,
+     "examples": 166,
      "same": 129,
      "strong": 1,
-     "subtle": 34,
+     "subtle": 36,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 164,
-     "sweep_examples": 13,
+     "old_returned": 166,
+     "sweep_examples": 15,
      "repeat_examples": 4,
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1773,7 +1781,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -1789,7 +1797,7 @@
     "tier": "A",
     "caveats": [],
     "class": "value",
-    "call": "buckets(1, -2)",
+    "call": "buckets(-1, 2)",
     "old": {
      "kind": "return",
      "value": "-1"
@@ -1799,23 +1807,23 @@
      "value": "0"
     },
     "counts": {
-     "examples": 94,
-     "same": 82,
-     "strong": 12,
+     "examples": 51,
+     "same": 40,
+     "strong": 11,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 80,
+     "old_returned": 41,
      "sweep_examples": 14
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1824,7 +1832,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.48
  },
  {
   "file": "pairs/values.json",
@@ -1857,12 +1865,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1871,7 +1879,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38,
+  "seconds": 0.42,
   "corrected_label": "same"
  },
  {
@@ -1909,12 +1917,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1923,7 +1931,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.49
  },
  {
   "file": "pairs/values.json",
@@ -1960,12 +1968,12 @@
      "sweep_examples": 17
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -1974,7 +1982,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -2011,12 +2019,12 @@
      "sweep_examples": 21
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2025,7 +2033,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -2062,12 +2070,12 @@
      "sweep_examples": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2076,7 +2084,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.43
  },
  {
   "file": "pairs/values.json",
@@ -2104,25 +2112,25 @@
      "value": "0.0"
     },
     "counts": {
-     "examples": 216,
+     "examples": 218,
      "same": 153,
      "strong": 0,
-     "subtle": 63,
+     "subtle": 65,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 216,
-     "sweep_examples": 8,
+     "old_returned": 218,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2131,7 +2139,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.67
  },
  {
   "file": "pairs/values.json",
@@ -2159,25 +2167,25 @@
      "value": "-0.0"
     },
     "counts": {
-     "examples": 363,
-     "same": 362,
+     "examples": 365,
+     "same": 364,
      "strong": 0,
      "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 363,
-     "sweep_examples": 8,
+     "old_returned": 365,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2186,7 +2194,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.78
+  "seconds": 0.77
  },
  {
   "file": "pairs/values.json",
@@ -2215,25 +2223,25 @@
      "value": "nan"
     },
     "counts": {
-     "examples": 159,
-     "same": 29,
+     "examples": 161,
+     "same": 31,
      "strong": 1,
      "subtle": 129,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 158,
-     "sweep_examples": 8,
+     "old_returned": 160,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2242,7 +2250,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -2268,23 +2276,23 @@
      "value": "9.0"
     },
     "counts": {
-     "examples": 13,
+     "examples": 15,
      "same": 2,
      "strong": 1,
-     "subtle": 10,
+     "subtle": 12,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 11,
-     "sweep_examples": 13
+     "old_returned": 13,
+     "sweep_examples": 15
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2329,12 +2337,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2379,12 +2387,12 @@
      "old_returned": 32
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2393,7 +2401,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -2430,12 +2438,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2444,7 +2452,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.53
  },
  {
   "file": "pairs/values.json",
@@ -2480,14 +2488,14 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 3,
       "unreached": [
        5
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2534,12 +2542,12 @@
      "old_returned": 0
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2548,7 +2556,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -2585,12 +2593,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2599,7 +2607,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -2636,12 +2644,12 @@
      "sweep_examples": 11
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2650,7 +2658,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -2686,12 +2694,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2700,7 +2708,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.53
  },
  {
   "file": "pairs/values.json",
@@ -2741,12 +2749,12 @@
      "edge_examples": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2771,33 +2779,33 @@
     "tier": "A",
     "caveats": [],
     "class": "value",
-    "call": "near(999999999.0, 1000000000.0)",
+    "call": "near(1.1505034633096026e-287, -1.1505034633096026e-287)",
     "old": {
-     "kind": "return",
-     "value": "True"
-    },
-    "new": {
      "kind": "return",
      "value": "False"
     },
+    "new": {
+     "kind": "return",
+     "value": "True"
+    },
     "counts": {
-     "examples": 241,
-     "same": 182,
-     "strong": 59,
+     "examples": 137,
+     "same": 129,
+     "strong": 8,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 241,
-     "sweep_examples": 17
+     "old_returned": 137,
+     "sweep_examples": 21
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2806,7 +2814,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -2844,12 +2852,12 @@
      "sweep_examples": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2858,7 +2866,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -2895,12 +2903,12 @@
      "sweep_examples": 2
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2909,7 +2917,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -2922,12 +2930,10 @@
     "change": "modified",
     "qualname": "pages",
     "reason": null,
-    "tier": "B",
-    "caveats": [
-     "edge-case input (integer beyond 64 bits)"
-    ],
+    "tier": "A",
+    "caveats": [],
     "class": "value",
-    "call": "pages(9223372036854775808, 9223372036854775807)",
+    "call": "pages(-9007199254740993, -9007199254740992)",
     "old": {
      "kind": "return",
      "value": "1"
@@ -2937,25 +2943,23 @@
      "value": "2"
     },
     "counts": {
-     "examples": 197,
-     "same": 189,
-     "strong": 6,
-     "subtle": 2,
+     "examples": 213,
+     "same": 125,
+     "strong": 88,
+     "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 153,
-     "sweep_examples": 14,
-     "repeat_examples": 4,
-     "edge_examples": 33
+     "old_returned": 199,
+     "sweep_examples": 14
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2964,7 +2968,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.66
  },
  {
   "file": "pairs/values.json",
@@ -3003,12 +3007,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3017,7 +3021,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -3054,12 +3058,12 @@
      "sweep_examples": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3068,7 +3072,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -3105,12 +3109,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3119,7 +3123,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -3160,12 +3164,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3174,7 +3178,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.73
+  "seconds": 0.69
  },
  {
   "file": "pairs/values.json",
@@ -3211,12 +3215,12 @@
      "sweep_examples": 18
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3225,7 +3229,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -3245,25 +3249,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 233,
-     "same": 91,
+     "examples": 242,
+     "same": 183,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 142,
+     "minor": 59,
      "excluded": 0,
-     "old_returned": 233,
-     "sweep_examples": 23,
+     "old_returned": 242,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3272,7 +3276,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -3292,25 +3296,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 233,
-     "same": 91,
+     "examples": 242,
+     "same": 183,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 142,
+     "minor": 59,
      "excluded": 0,
-     "old_returned": 233,
-     "sweep_examples": 23,
+     "old_returned": 242,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3319,7 +3323,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -3348,25 +3352,25 @@
      "value": "(nan+nanj)"
     },
     "counts": {
-     "examples": 174,
+     "examples": 178,
      "same": 167,
      "strong": 1,
-     "subtle": 6,
+     "subtle": 10,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 173,
-     "sweep_examples": 17,
+     "old_returned": 177,
+     "sweep_examples": 21,
      "repeat_examples": 4,
      "edge_examples": 7
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3375,7 +3379,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -3403,25 +3407,25 @@
      "value": "{'b': 0.1, 'a': 0.010000000000000002}"
     },
     "counts": {
-     "examples": 236,
+     "examples": 245,
      "same": 0,
      "strong": 0,
-     "subtle": 236,
+     "subtle": 245,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 236,
-     "sweep_examples": 23,
+     "old_returned": 245,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3430,7 +3434,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -3458,25 +3462,25 @@
      "value": "{'b': 10.0, 'a': 1.0}"
     },
     "counts": {
-     "examples": 236,
+     "examples": 245,
      "same": 0,
      "strong": 0,
-     "subtle": 236,
+     "subtle": 245,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 236,
-     "sweep_examples": 23,
+     "old_returned": 245,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3485,7 +3489,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.71
  },
  {
   "file": "pairs/values.json",
@@ -3505,25 +3509,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 233,
-     "same": 115,
+     "examples": 242,
+     "same": 204,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 118,
+     "minor": 38,
      "excluded": 0,
-     "old_returned": 233,
-     "sweep_examples": 23,
+     "old_returned": 242,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3532,7 +3536,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -3552,25 +3556,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 233,
+     "examples": 242,
      "same": 0,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
-     "minor": 233,
+     "minor": 242,
      "excluded": 0,
-     "old_returned": 233,
-     "sweep_examples": 23,
+     "old_returned": 242,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3611,12 +3615,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -3625,7 +3629,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.51
  },
  {
   "file": "pairs/values.json",
@@ -3657,12 +3661,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3671,7 +3675,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -3680,45 +3684,53 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "midpoint",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "edge-case input (float beyond 2**53)"
+    ],
+    "class": "value",
+    "call": "midpoint(1.7976931348623157e+308, 1.7976931348623157e+308)",
+    "old": {
+     "kind": "return",
+     "value": "inf"
+    },
+    "new": {
+     "kind": "return",
+     "value": "1.7976931348623157e+308"
+    },
     "counts": {
-     "examples": 231,
-     "same": 231,
-     "strong": 0,
+     "examples": 189,
+     "same": 188,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 231,
-     "sweep_examples": 21,
+     "old_returned": 189,
+     "sweep_examples": 25,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 14
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -3759,12 +3771,12 @@
      "edge_examples": 18
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3773,7 +3785,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.56
  },
  {
   "file": "pairs/values.json",
@@ -3782,45 +3794,53 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "percent",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "edge-case input (float beyond 2**53)"
+    ],
+    "class": "value",
+    "call": "percent(1.7976931348623157e+308, 1.7976931348623157e+308)",
+    "old": {
+     "kind": "return",
+     "value": "100.0"
+    },
+    "new": {
+     "kind": "return",
+     "value": "inf"
+    },
     "counts": {
-     "examples": 233,
-     "same": 214,
-     "strong": 0,
+     "examples": 191,
+     "same": 160,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
-     "minor": 19,
+     "minor": 30,
      "excluded": 0,
-     "old_returned": 188,
-     "sweep_examples": 23,
+     "old_returned": 161,
+     "sweep_examples": 27,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 14
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -3840,25 +3860,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 229,
-     "same": 229,
+     "examples": 238,
+     "same": 238,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 229,
-     "sweep_examples": 19,
+     "old_returned": 238,
+     "sweep_examples": 23,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3867,7 +3887,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -3895,25 +3915,25 @@
      "value": "nan"
     },
     "counts": {
-     "examples": 159,
-     "same": 141,
+     "examples": 161,
+     "same": 143,
      "strong": 1,
      "subtle": 17,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 159,
-     "sweep_examples": 8,
+     "old_returned": 161,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3922,7 +3942,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -3962,12 +3982,12 @@
      "edge_examples": 2
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3976,7 +3996,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -4017,12 +4037,12 @@
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4031,7 +4051,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.62
  },
  {
   "file": "pairs/values.json",
@@ -4072,12 +4092,12 @@
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4086,7 +4106,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.59
  },
  {
   "file": "pairs/values.json",
@@ -4126,12 +4146,12 @@
      "edge_examples": 62
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4140,7 +4160,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.9
+  "seconds": 0.94
  },
  {
   "file": "pairs/values.json",
@@ -4178,12 +4198,12 @@
      "sweep_examples": 9
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4192,7 +4212,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -4229,12 +4249,12 @@
      "sweep_examples": 54
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4243,7 +4263,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -4280,12 +4300,12 @@
      "sweep_examples": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4294,7 +4314,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.44
  },
  {
   "file": "pairs/values.json",
@@ -4320,23 +4340,23 @@
      "value": "0.5"
     },
     "counts": {
-     "examples": 64,
+     "examples": 66,
      "same": 26,
-     "strong": 11,
-     "subtle": 10,
-     "weak": 17,
+     "strong": 12,
+     "subtle": 9,
+     "weak": 19,
      "minor": 0,
      "excluded": 0,
      "old_returned": 47,
-     "sweep_examples": 17
+     "sweep_examples": 21
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4345,7 +4365,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.52
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -4373,25 +4393,25 @@
      "value": "1.0"
     },
     "counts": {
-     "examples": 160,
-     "same": 18,
+     "examples": 162,
+     "same": 19,
      "strong": 1,
-     "subtle": 141,
+     "subtle": 142,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 160,
-     "sweep_examples": 9,
+     "old_returned": 162,
+     "sweep_examples": 11,
      "repeat_examples": 4,
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4400,7 +4420,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -4433,12 +4453,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4447,7 +4467,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.4
+  "seconds": 1.48
  },
  {
   "file": "pairs/values.json",
@@ -4467,25 +4487,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 215,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
-     "sweep_examples": 10,
+     "old_returned": 217,
+     "sweep_examples": 12,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4514,25 +4534,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 213,
-     "same": 213,
+     "examples": 215,
+     "same": 215,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 199,
-     "sweep_examples": 8,
+     "old_returned": 201,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4573,12 +4593,12 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4587,7 +4607,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.42
  },
  {
   "file": "pairs/values.json",
@@ -4619,12 +4639,12 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4633,7 +4653,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.46
  },
  {
   "file": "pairs/values.json",
@@ -4674,12 +4694,12 @@
      "edge_examples": 18
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -4688,7 +4708,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.58
  },
  {
   "file": "pairs/values.json",
@@ -4716,25 +4736,25 @@
      "value": "0"
     },
     "counts": {
-     "examples": 246,
+     "examples": 248,
      "same": 227,
      "strong": 0,
-     "subtle": 19,
+     "subtle": 21,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 246,
-     "sweep_examples": 8,
+     "old_returned": 248,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4743,7 +4763,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.65
  },
  {
   "file": "pairs/values.json",
@@ -4771,25 +4791,25 @@
      "value": "0"
     },
     "counts": {
-     "examples": 297,
+     "examples": 299,
      "same": 292,
      "strong": 0,
-     "subtle": 5,
+     "subtle": 7,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 297,
-     "sweep_examples": 8,
+     "old_returned": 299,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4798,7 +4818,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.71
  },
  {
   "file": "pairs/values.json",
@@ -4824,23 +4844,23 @@
      "value": "'0'"
     },
     "counts": {
-     "examples": 41,
-     "same": 37,
-     "strong": 4,
+     "examples": 9,
+     "same": 8,
+     "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 41,
-     "sweep_examples": 8
+     "old_returned": 9,
+     "sweep_examples": 9
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4849,7 +4869,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
@@ -4889,12 +4909,12 @@
      "edge_examples": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4903,7 +4923,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.66
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -4931,25 +4951,25 @@
      "value": "0"
     },
     "counts": {
-     "examples": 265,
+     "examples": 267,
      "same": 229,
      "strong": 0,
-     "subtle": 36,
+     "subtle": 38,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 265,
-     "sweep_examples": 9,
+     "old_returned": 267,
+     "sweep_examples": 11,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -4958,7 +4978,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.65
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -4986,25 +5006,25 @@
      "value": "(1+0j)"
     },
     "counts": {
-     "examples": 237,
-     "same": 210,
+     "examples": 239,
+     "same": 215,
      "strong": 0,
-     "subtle": 27,
+     "subtle": 24,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 217,
+     "old_returned": 230,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -5041,25 +5061,25 @@
      "value": "(1.0, 0.0)"
     },
     "counts": {
-     "examples": 237,
-     "same": 210,
+     "examples": 239,
+     "same": 215,
      "strong": 0,
-     "subtle": 27,
+     "subtle": 24,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 217,
+     "old_returned": 230,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -5068,7 +5088,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.68
  },
  {
   "file": "pairs/values.json",
@@ -5096,25 +5116,25 @@
      "value": "100"
     },
     "counts": {
-     "examples": 162,
-     "same": 154,
+     "examples": 164,
+     "same": 156,
      "strong": 1,
      "subtle": 7,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 162,
-     "sweep_examples": 11,
+     "old_returned": 164,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5123,7 +5143,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.56
  },
  {
   "file": "pairs/values.json",
@@ -5151,25 +5171,25 @@
      "value": "nan"
     },
     "counts": {
-     "examples": 159,
-     "same": 141,
+     "examples": 161,
+     "same": 143,
      "strong": 1,
      "subtle": 17,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 159,
-     "sweep_examples": 8,
+     "old_returned": 161,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5178,7 +5198,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.63
  },
  {
   "file": "pairs/values.json",
@@ -5207,25 +5227,25 @@
      "message": "(34, 'Numerical result out of range')"
     },
     "counts": {
-     "examples": 164,
-     "same": 163,
+     "examples": 166,
+     "same": 165,
      "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 164,
-     "sweep_examples": 10,
+     "old_returned": 166,
+     "sweep_examples": 12,
      "repeat_examples": 4,
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5234,7 +5254,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -5254,25 +5274,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 227,
-     "same": 179,
+     "examples": 236,
+     "same": 196,
      "strong": 0,
      "subtle": 0,
-     "weak": 13,
-     "minor": 35,
+     "weak": 19,
+     "minor": 21,
      "excluded": 0,
-     "old_returned": 177,
-     "sweep_examples": 17,
+     "old_returned": 179,
+     "sweep_examples": 21,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5281,7 +5301,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -5318,12 +5338,12 @@
      "old_returned": 83
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -5332,7 +5352,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56,
+  "seconds": 0.53,
   "corrected_label": "differ"
  },
  {
@@ -5342,45 +5362,53 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "cost",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "the results are equal under ==; only the sign of a zero differs (0.0 -> -0.0)"
+    ],
+    "class": "value: only the sign of a zero differs (0.0 -> -0.0) (== holds)",
+    "call": "cost(-9.633642573354239e-129, -969, 0)",
+    "old": {
+     "kind": "return",
+     "value": "0.0"
+    },
+    "new": {
+     "kind": "return",
+     "value": "-0.0"
+    },
     "counts": {
-     "examples": 243,
-     "same": 239,
+     "examples": 406,
+     "same": 387,
      "strong": 0,
-     "subtle": 0,
+     "subtle": 11,
      "weak": 0,
-     "minor": 4,
+     "minor": 8,
      "excluded": 0,
-     "old_returned": 243,
-     "sweep_examples": 28,
+     "old_returned": 406,
+     "sweep_examples": 34,
      "repeat_examples": 4,
-     "edge_examples": 65
+     "edge_examples": 80
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.83
  },
  {
   "file": "pairs/values.json",
@@ -5416,12 +5444,12 @@
      "old_returned": 19
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5430,7 +5458,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.51
  },
  {
   "file": "pairs/values.json",
@@ -5466,12 +5494,12 @@
      "old_returned": 17
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5480,7 +5508,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.53
  },
  {
   "file": "pairs/values.json",
@@ -5516,12 +5544,12 @@
      "old_returned": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5530,7 +5558,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -5562,12 +5590,12 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5576,7 +5604,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -5609,12 +5637,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5623,7 +5651,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.38
  },
  {
   "file": "pairs/values.json",
@@ -5660,12 +5688,12 @@
      "sweep_examples": 6
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5674,7 +5702,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -5707,12 +5735,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5721,7 +5749,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.4
+  "seconds": 1.46
  },
  {
   "file": "pairs/values.json",
@@ -5761,12 +5789,12 @@
      "edge_examples": 26
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5775,7 +5803,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -5814,12 +5842,12 @@
      "sweep_examples": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5828,7 +5856,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41,
+  "seconds": 0.42,
   "corrected_label": "differ"
  },
  {
@@ -5870,12 +5898,12 @@
      "edge_examples": 25
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5884,7 +5912,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.56
  },
  {
   "file": "pairs/values.json",
@@ -5925,12 +5953,12 @@
      "edge_examples": 25
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5939,7 +5967,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.57
  },
  {
   "file": "pairs/values.json",
@@ -5959,25 +5987,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 215,
+     "examples": 217,
+     "same": 217,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
-     "sweep_examples": 10,
+     "old_returned": 217,
+     "sweep_examples": 12,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -5986,7 +6014,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -6023,12 +6051,12 @@
      "sweep_examples": 16
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6037,7 +6065,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -6076,12 +6104,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6090,7 +6118,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/values.json",
@@ -6131,12 +6159,12 @@
      "edge_examples": 83
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6145,7 +6173,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.89
+  "seconds": 1.03
  },
  {
   "file": "pairs/values.json",
@@ -6186,12 +6214,12 @@
      "edge_examples": 83
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6200,7 +6228,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.75
+  "seconds": 0.82
  },
  {
   "file": "pairs/values.json",
@@ -6220,25 +6248,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 217,
-     "same": 217,
+     "examples": 219,
+     "same": 219,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 217,
-     "sweep_examples": 12,
+     "old_returned": 219,
+     "sweep_examples": 14,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6247,7 +6275,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.36
  },
  {
   "file": "pairs/values.json",
@@ -6283,12 +6311,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6317,25 +6345,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 216,
-     "same": 216,
+     "examples": 218,
+     "same": 218,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 216,
-     "sweep_examples": 11,
+     "old_returned": 218,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6344,7 +6372,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -6372,25 +6400,25 @@
      "value": "3.1375664143845866e+306"
     },
     "counts": {
-     "examples": 165,
-     "same": 134,
+     "examples": 167,
+     "same": 136,
      "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 30,
      "excluded": 0,
-     "old_returned": 165,
-     "sweep_examples": 11,
+     "old_returned": 167,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6399,7 +6427,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.64
  },
  {
   "file": "pairs/values.json",
@@ -6427,25 +6455,25 @@
      "value": "(0.37127941669980136-0.9285211870146288j)"
     },
     "counts": {
-     "examples": 165,
-     "same": 134,
+     "examples": 167,
+     "same": 136,
      "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 30,
      "excluded": 0,
-     "old_returned": 165,
-     "sweep_examples": 11,
+     "old_returned": 167,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6454,7 +6482,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.54
  },
  {
   "file": "pairs/values.json",
@@ -6486,12 +6514,12 @@
      "edge_examples": 61
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -6500,7 +6528,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.45
  },
  {
   "file": "pairs/values.json",
@@ -6532,12 +6560,12 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6546,54 +6574,59 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.4
  },
  {
   "file": "pairs/values.json",
   "pair": "PCT1-percent-string",
   "expect": "same",
-  "agrees_with_label": true,
+  "agrees_with_label": false,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "share",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "A",
+    "caveats": [],
+    "class": "value",
+    "call": "share(4503599627370469, 99)",
+    "old": {
+     "kind": "return",
+     "value": "'4549090532697444.0%'"
+    },
+    "new": {
+     "kind": "return",
+     "value": "'4549090532697443.0%'"
+    },
     "counts": {
-     "examples": 227,
-     "same": 227,
-     "strong": 0,
+     "examples": 286,
+     "same": 257,
+     "strong": 29,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 212,
-     "sweep_examples": 21,
-     "repeat_examples": 4,
-     "edge_examples": 56
+     "old_returned": 265,
+     "sweep_examples": 21
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.37
+  "seconds": 0.71,
+  "corrected_label": "differ"
  },
  {
   "file": "pairs/values.json",
@@ -6633,12 +6666,12 @@
      "edge_examples": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6647,7 +6680,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.61
  },
  {
   "file": "pairs/values.json",
@@ -6683,12 +6716,12 @@
      "old_returned": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -6697,7 +6730,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.6
  },
  {
   "file": "pairs/values.json",
@@ -6736,12 +6769,12 @@
      "edge_examples": 131
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6750,7 +6783,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.74
  },
  {
   "file": "pairs/values.json",
@@ -6778,25 +6811,25 @@
      "value": "0.0"
     },
     "counts": {
-     "examples": 363,
-     "same": 362,
+     "examples": 365,
+     "same": 364,
      "strong": 0,
      "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 216,
-     "sweep_examples": 8,
+     "old_returned": 218,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6805,7 +6838,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.76
+  "seconds": 0.74
  },
  {
   "file": "pairs/values.json",
@@ -6838,12 +6871,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6852,7 +6885,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.47
  },
  {
   "file": "pairs/values.json",
@@ -6889,12 +6922,12 @@
      "sweep_examples": 17
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6903,7 +6936,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.37
  },
  {
   "file": "pairs/values.json",
@@ -6931,25 +6964,25 @@
      "value": "0j"
     },
     "counts": {
-     "examples": 363,
-     "same": 362,
+     "examples": 365,
+     "same": 364,
      "strong": 0,
      "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 363,
-     "sweep_examples": 8,
+     "old_returned": 365,
+     "sweep_examples": 10,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -6958,7 +6991,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.83
+  "seconds": 0.73
  },
  {
   "file": "pairs/values.json",
@@ -6967,45 +7000,53 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "no_difference",
+    "status": "counterexample",
     "change": "modified",
     "qualname": "conj",
     "reason": null,
-    "tier": null,
-    "caveats": null,
-    "class": null,
-    "call": null,
-    "old": null,
-    "new": null,
+    "tier": "B",
+    "caveats": [
+     "the results are equal under ==; only the sign of a zero differs (-0.0 -> 0.0)"
+    ],
+    "class": "value: only the sign of a zero differs (-0.0 -> 0.0) (== holds)",
+    "call": "conj(1.0, 0)",
+    "old": {
+     "kind": "return",
+     "value": "(1+0j)"
+    },
+    "new": {
+     "kind": "return",
+     "value": "(1+0j)"
+    },
     "counts": {
-     "examples": 227,
-     "same": 227,
+     "examples": 386,
+     "same": 385,
      "strong": 0,
-     "subtle": 0,
+     "subtle": 1,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 227,
-     "sweep_examples": 17,
+     "old_returned": 386,
+     "sweep_examples": 21,
      "repeat_examples": 4,
-     "edge_examples": 60
+     "edge_examples": 65
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
-    "reproduced": null
+    "reproduced": true
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.72
  },
  {
   "file": "pairs/values.json",
@@ -7025,7 +7066,8 @@
     "old": {
      "kind": "raise",
      "error": "builtins.ValueError",
-     "message": "out of range"
+     "message": "out of range",
+     "raised_by": "raise statement"
     },
     "new": {
      "kind": "return",
@@ -7043,12 +7085,12 @@
      "sweep_examples": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7057,7 +7099,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44,
+  "seconds": 0.37,
   "corrected_label": "differ"
  },
  {
@@ -7095,12 +7137,12 @@
      "sweep_examples": 2
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7109,7 +7151,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -7142,12 +7184,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7156,7 +7198,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.39
  },
  {
   "file": "pairs/values.json",
@@ -7193,7 +7235,7 @@
      "sweep_examples": 9
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -7202,7 +7244,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.43
  },
  {
   "file": "pairs/collections.json",
@@ -7234,12 +7276,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 7,
       "reached": 7,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7248,7 +7290,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.49
+  "seconds": 1.75
  },
  {
   "file": "pairs/collections.json",
@@ -7280,12 +7322,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -7294,7 +7336,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.5
  },
  {
   "file": "pairs/collections.json",
@@ -7332,12 +7374,12 @@
      "old_returned": 0
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7385,12 +7427,12 @@
      "old_returned": 134
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7399,7 +7441,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.69
+  "seconds": 0.63
  },
  {
   "file": "pairs/collections.json",
@@ -7411,7 +7453,7 @@
     "status": "unknown",
     "change": "modified",
     "qualname": "merge_tags",
-    "reason": "counterexample did not reproduce in a fresh process",
+    "reason": "counterexample did not reproduce in a fresh process (expected strong: value: same items, different order; the fresh runs saw same; strong: value: same items, different order)",
     "tier": null,
     "caveats": null,
     "class": "value: same items, different order",
@@ -7435,12 +7477,12 @@
      "old_returned": 91
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7489,12 +7531,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 8,
       "reached": 8,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -7503,7 +7545,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.12
+  "seconds": 2.32
  },
  {
   "file": "pairs/collections.json",
@@ -7543,12 +7585,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 8,
       "reached": 8,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -7557,7 +7599,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.12
+  "seconds": 1.96
  },
  {
   "file": "pairs/collections.json",
@@ -7589,12 +7631,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -7603,7 +7645,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.45
  },
  {
   "file": "pairs/collections.json",
@@ -7635,12 +7677,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7649,7 +7691,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -7681,12 +7723,12 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7727,12 +7769,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7741,7 +7783,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.52
  },
  {
   "file": "pairs/collections.json",
@@ -7773,12 +7815,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7787,7 +7829,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.38
+  "seconds": 1.5
  },
  {
   "file": "pairs/collections.json",
@@ -7823,12 +7865,12 @@
      "old_returned": 32
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7873,12 +7915,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 5,
       "reached": 4,
       "unreached": [
@@ -7889,7 +7931,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.52
  },
  {
   "file": "pairs/collections.json",
@@ -7925,12 +7967,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7939,7 +7981,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.51
  },
  {
   "file": "pairs/collections.json",
@@ -7978,12 +8020,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -7992,7 +8034,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -8030,12 +8072,12 @@
      "old_returned": 24
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8044,7 +8086,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.64
+  "seconds": 0.59
  },
  {
   "file": "pairs/collections.json",
@@ -8083,12 +8125,12 @@
      "sweep_examples": 9
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8097,7 +8139,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -8137,7 +8179,7 @@
      "old_returned": 3
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -8146,7 +8188,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -8182,12 +8224,12 @@
      "old_returned": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8196,7 +8238,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -8236,12 +8278,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8250,7 +8292,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.89
+  "seconds": 2.01
  },
  {
   "file": "pairs/collections.json",
@@ -8288,12 +8330,12 @@
      "old_returned": 0
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8302,7 +8344,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.51
  },
  {
   "file": "pairs/collections.json",
@@ -8338,12 +8380,12 @@
      "old_returned": 37
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -8352,7 +8394,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -8390,12 +8432,12 @@
      "old_returned": 31
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8444,12 +8486,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -8458,7 +8500,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.09
+  "seconds": 2.33
  },
  {
   "file": "pairs/collections.json",
@@ -8496,12 +8538,12 @@
      "old_returned": 18
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8510,7 +8552,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -8548,12 +8590,12 @@
      "old_returned": 94
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
@@ -8562,7 +8604,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.65
  },
  {
   "file": "pairs/collections.json",
@@ -8574,38 +8616,38 @@
     "status": "unknown",
     "change": "modified",
     "qualname": "names",
-    "reason": "counterexample did not reproduce in a fresh process",
+    "reason": "counterexample did not reproduce in a fresh process (expected strong: after an earlier call: value: same items, different order; the fresh runs saw excluded: nondeterministic)",
     "tier": null,
     "caveats": null,
     "class": "after an earlier call: value: same items, different order",
-    "call": "names([Item('\\x00'), Item('5')]); names([Item('\\x00'), Item('5')])  # the second call differs",
+    "call": "names([Item('a\\x00b'), Item('\\x1f')]); names([Item('\\x00'), Item('')])  # the second call differs",
     "old": {
      "kind": "return",
-     "value": "['5', '\\x00']"
+     "value": "['', '\\x00']"
     },
     "new": {
      "kind": "return",
-     "value": "['\\x00', '5']"
+     "value": "['\\x00', '']"
     },
     "counts": {
-     "examples": 155,
-     "same": 82,
-     "strong": 23,
+     "examples": 151,
+     "same": 90,
+     "strong": 17,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 50,
-     "old_returned": 155,
+     "excluded": 44,
+     "old_returned": 151,
      "repeat_examples": 4,
-     "edge_examples": 118
+     "edge_examples": 75
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8614,7 +8656,7 @@
     "reproduced": false
    }
   ],
-  "seconds": 1.79
+  "seconds": 1.97
  },
  {
   "file": "pairs/collections.json",
@@ -8654,12 +8696,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8668,7 +8710,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.77
+  "seconds": 1.84
  },
  {
   "file": "pairs/collections.json",
@@ -8706,12 +8748,12 @@
      "old_returned": 203
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8720,7 +8762,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.95
+  "seconds": 0.93
  },
  {
   "file": "pairs/collections.json",
@@ -8762,12 +8804,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8776,7 +8818,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.69
+  "seconds": 1.97
  },
  {
   "file": "pairs/collections.json",
@@ -8814,12 +8856,12 @@
      "old_returned": 66
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -8828,7 +8870,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.52
  },
  {
   "file": "pairs/collections.json",
@@ -8868,12 +8910,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8882,7 +8924,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.52
  },
  {
   "file": "pairs/collections.json",
@@ -8922,12 +8964,12 @@
      "old_returned": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -8936,7 +8978,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -8974,12 +9016,12 @@
      "repeat_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -8988,7 +9030,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.89
+  "seconds": 0.91
  },
  {
   "file": "pairs/collections.json",
@@ -9024,12 +9066,12 @@
      "old_returned": 20
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9038,7 +9080,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.75
+  "seconds": 0.63
  },
  {
   "file": "pairs/collections.json",
@@ -9075,12 +9117,12 @@
      "old_returned": 8
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -9089,7 +9131,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.39
  },
  {
   "file": "pairs/collections.json",
@@ -9128,12 +9170,12 @@
      "old_returned": 13
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9142,7 +9184,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -9162,7 +9204,8 @@
     "old": {
      "kind": "raise",
      "error": "builtins.ValueError",
-     "message": "negative"
+     "message": "negative",
+     "raised_by": "raise statement"
     },
     "new": {
      "kind": "return",
@@ -9179,12 +9222,12 @@
      "old_returned": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9193,7 +9236,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.43
  },
  {
   "file": "pairs/collections.json",
@@ -9229,12 +9272,12 @@
      "old_returned": 63
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -9243,7 +9286,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.55
+  "seconds": 0.54
  },
  {
   "file": "pairs/collections.json",
@@ -9279,12 +9322,12 @@
      "old_returned": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9293,7 +9336,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -9333,12 +9376,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9347,7 +9390,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.7
+  "seconds": 0.71
  },
  {
   "file": "pairs/collections.json",
@@ -9385,12 +9428,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9399,7 +9442,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -9437,12 +9480,12 @@
      "old_returned": 31
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9451,7 +9494,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -9489,12 +9532,12 @@
      "old_returned": 34
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9503,7 +9546,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.58
  },
  {
   "file": "pairs/collections.json",
@@ -9540,12 +9583,12 @@
      "old_returned": 23
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9554,7 +9597,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.56
  },
  {
   "file": "pairs/collections.json",
@@ -9591,12 +9634,12 @@
      "old_returned": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9605,7 +9648,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.5
  },
  {
   "file": "pairs/collections.json",
@@ -9641,12 +9684,12 @@
      "old_returned": 45
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9695,12 +9738,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9709,7 +9752,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.85
+  "seconds": 1.94
  },
  {
   "file": "pairs/collections.json",
@@ -9749,12 +9792,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9763,7 +9806,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.8
+  "seconds": 1.84
  },
  {
   "file": "pairs/collections.json",
@@ -9795,12 +9838,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9809,7 +9852,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -9841,12 +9884,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -9855,7 +9898,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.63
+  "seconds": 1.78
  },
  {
   "file": "pairs/collections.json",
@@ -9887,12 +9930,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9901,7 +9944,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.86
+  "seconds": 1.64
  },
  {
   "file": "pairs/collections.json",
@@ -9933,12 +9976,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9947,7 +9990,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.6
+  "seconds": 1.51
  },
  {
   "file": "pairs/collections.json",
@@ -9979,12 +10022,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -9993,7 +10036,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.37
  },
  {
   "file": "pairs/collections.json",
@@ -10025,12 +10068,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10039,7 +10082,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.47
+  "seconds": 1.43
  },
  {
   "file": "pairs/collections.json",
@@ -10071,12 +10114,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10085,7 +10128,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -10117,12 +10160,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -10131,7 +10174,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.42
+  "seconds": 1.49
  },
  {
   "file": "pairs/collections.json",
@@ -10163,12 +10206,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -10177,7 +10220,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.53
+  "seconds": 1.5
  },
  {
   "file": "pairs/collections.json",
@@ -10217,12 +10260,12 @@
      "edge_examples": 42
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10231,7 +10274,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.69
  },
  {
   "file": "pairs/collections.json",
@@ -10269,12 +10312,12 @@
      "old_returned": 277
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10283,7 +10326,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.14
+  "seconds": 1.15
  },
  {
   "file": "pairs/collections.json",
@@ -10319,12 +10362,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10333,7 +10376,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.4
  },
  {
   "file": "pairs/collections.json",
@@ -10369,12 +10412,12 @@
      "old_returned": 35
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10383,7 +10426,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.47
  },
  {
   "file": "pairs/collections.json",
@@ -10419,12 +10462,12 @@
      "old_returned": 7
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10433,7 +10476,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.54
+  "seconds": 0.51
  },
  {
   "file": "pairs/collections.json",
@@ -10469,12 +10512,12 @@
      "old_returned": 83
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10483,7 +10526,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.75
+  "seconds": 0.76
  },
  {
   "file": "pairs/collections.json",
@@ -10519,12 +10562,12 @@
      "old_returned": 26
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10533,7 +10576,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.55
  },
  {
   "file": "pairs/collections.json",
@@ -10575,12 +10618,12 @@
      "edge_examples": 181
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10589,7 +10632,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.25
+  "seconds": 2.17
  },
  {
   "file": "pairs/collections.json",
@@ -10628,12 +10671,12 @@
      "sweep_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10642,7 +10685,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.38
  },
  {
   "file": "pairs/collections.json",
@@ -10678,12 +10721,12 @@
      "old_returned": 16
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10692,7 +10735,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -10730,12 +10773,12 @@
      "old_returned": 24
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10744,7 +10787,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.47
  },
  {
   "file": "pairs/collections.json",
@@ -10781,12 +10824,12 @@
      "sweep_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10831,12 +10874,12 @@
      "old_returned": 58
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10845,7 +10888,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.64
  },
  {
   "file": "pairs/collections.json",
@@ -10881,12 +10924,12 @@
      "old_returned": 21
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10895,7 +10938,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.57
  },
  {
   "file": "pairs/collections.json",
@@ -10935,12 +10978,12 @@
      "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10949,7 +10992,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.89
+  "seconds": 0.92
  },
  {
   "file": "pairs/collections.json",
@@ -10981,12 +11024,12 @@
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -10995,7 +11038,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.46
+  "seconds": 1.4
  },
  {
   "file": "pairs/collections.json",
@@ -11027,12 +11070,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11041,7 +11084,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.41
  },
  {
   "file": "pairs/collections.json",
@@ -11079,12 +11122,12 @@
      "old_returned": 390
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11093,7 +11136,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.05
+  "seconds": 1.06
  },
  {
   "file": "pairs/collections.json",
@@ -11129,12 +11172,12 @@
      "old_returned": 33
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11143,7 +11186,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.48
  },
  {
   "file": "pairs/collections.json",
@@ -11179,12 +11222,12 @@
      "old_returned": 63
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11193,7 +11236,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.76
+  "seconds": 0.73
  },
  {
   "file": "pairs/collections.json",
@@ -11231,12 +11274,12 @@
      "old_returned": 221
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11245,7 +11288,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.9
+  "seconds": 0.89
  },
  {
   "file": "pairs/collections.json",
@@ -11284,12 +11327,12 @@
      "old_returned": 123
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11298,7 +11341,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.81
+  "seconds": 0.79
  },
  {
   "file": "pairs/collections.json",
@@ -11330,12 +11373,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11344,7 +11387,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.44
+  "seconds": 1.38
  },
  {
   "file": "pairs/collections.json",
@@ -11376,12 +11419,12 @@
      "edge_examples": 54
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11390,7 +11433,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.52
+  "seconds": 1.42
  },
  {
   "file": "pairs/collections.json",
@@ -11422,12 +11465,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11475,7 +11518,7 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11484,7 +11527,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -11516,12 +11559,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11530,7 +11573,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.42
  },
  {
   "file": "pairs/collections.json",
@@ -11568,12 +11611,12 @@
      "old_returned": 30
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11582,7 +11625,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.57
  },
  {
   "file": "pairs/collections.json",
@@ -11620,12 +11663,12 @@
      "old_returned": 30
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11634,7 +11677,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11654,25 +11697,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 220,
-     "same": 220,
+     "examples": 223,
+     "same": 223,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 220,
+     "old_returned": 223,
      "sweep_examples": 14,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11681,7 +11724,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11713,12 +11756,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11727,7 +11770,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11759,12 +11802,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11773,7 +11816,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.94
+  "seconds": 3.07
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11801,24 +11844,24 @@
      "value": "'9223372036854775808xFalse=0'"
     },
     "counts": {
-     "examples": 160,
+     "examples": 159,
      "same": 0,
      "strong": 5,
      "subtle": 0,
      "weak": 0,
-     "minor": 155,
+     "minor": 154,
      "excluded": 0,
-     "old_returned": 160,
+     "old_returned": 159,
      "repeat_examples": 8,
-     "edge_examples": 10
+     "edge_examples": 9
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11827,7 +11870,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.04
+  "seconds": 1.22
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11859,12 +11902,12 @@
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -11873,7 +11916,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 8.19
+  "seconds": 8.37
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11905,12 +11948,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11919,7 +11962,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -11952,12 +11995,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -11999,12 +12042,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12013,7 +12056,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.49
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12045,12 +12088,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12059,7 +12102,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12079,20 +12122,20 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 82,
-     "same": 77,
+     "examples": 102,
+     "same": 97,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 5,
-     "old_returned": 50,
+     "old_returned": 59,
      "sweep_examples": 7,
      "repeat_examples": 4,
      "edge_examples": 2
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -12101,7 +12144,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 17.04
+  "seconds": 18.73
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12133,12 +12176,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12147,7 +12190,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.51
+  "seconds": 1.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12179,12 +12222,12 @@
      "edge_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12193,7 +12236,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 15.43
+  "seconds": 15.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12226,12 +12269,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -12240,7 +12283,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.38
+  "seconds": 1.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12277,12 +12320,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12291,7 +12334,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12323,12 +12366,12 @@
      "edge_examples": 42
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -12366,12 +12409,12 @@
      "sweep_examples": 8
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12380,7 +12423,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.76
+  "seconds": 0.7
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12417,12 +12460,12 @@
      "sweep_examples": 2
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12467,12 +12510,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12481,7 +12524,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12507,35 +12550,31 @@
      "value": "1"
     },
     "counts": {
-     "examples": 14,
-     "same": 5,
+     "examples": 13,
+     "same": 4,
      "strong": 9,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 14
+     "old_returned": 13
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
-      "reached": 0,
-      "unreached": [
-       10
-      ]
+      "reached": 1,
+      "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
-      "reached": 0,
-      "unreached": [
-       10
-      ]
+      "reached": 1,
+      "unreached": []
      }
     },
     "reproduced": true
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12572,12 +12611,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -12601,7 +12640,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12617,7 +12656,7 @@
     "tier": "A",
     "caveats": [],
     "class": "value",
-    "call": "Point(1, 1).__eq__(Point(1, 0))",
+    "call": "Point(0, 1).__eq__(Point(0, 0))",
     "old": {
      "kind": "return",
      "value": "False"
@@ -12627,22 +12666,22 @@
      "value": "True"
     },
     "counts": {
-     "examples": 67,
+     "examples": 75,
      "same": 64,
-     "strong": 3,
+     "strong": 11,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 67
+     "old_returned": 75
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12651,7 +12690,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.68
+  "seconds": 0.7
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12687,12 +12726,12 @@
      "old_returned": 9
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -12701,7 +12740,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.05
+  "seconds": 1.93
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12737,12 +12776,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12751,7 +12790,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12787,12 +12826,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12801,7 +12840,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.52
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12838,12 +12877,12 @@
      "sweep_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12852,7 +12891,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.4
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12888,12 +12927,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -12917,7 +12956,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -12953,12 +12992,12 @@
      "old_returned": 7
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -12967,7 +13006,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13008,12 +13047,12 @@
      "edge_examples": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13022,7 +13061,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13055,12 +13094,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -13069,7 +13108,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.4
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13101,12 +13140,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13148,12 +13187,12 @@
      "edge_examples": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -13162,7 +13201,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.24
+  "seconds": 0.2
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13195,12 +13234,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13209,7 +13248,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.48
+  "seconds": 1.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13241,12 +13280,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13255,7 +13294,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13287,12 +13326,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13333,12 +13372,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13347,7 +13386,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13380,12 +13419,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13394,7 +13433,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13426,12 +13465,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13440,7 +13479,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.88
+  "seconds": 0.99
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13472,12 +13511,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13486,7 +13525,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.89
+  "seconds": 0.96
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13518,12 +13557,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13532,7 +13571,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.86
+  "seconds": 0.85
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13548,14 +13587,14 @@
     "tier": "A",
     "caveats": [],
     "class": "second call on the same instance: value (after add 1 to self.h)",
-    "call": "obj = Rect(11, -11); obj.describe(); obj.h += 1; obj.describe()  # the second call differs",
+    "call": "obj = Rect(11, 12); obj.describe(); obj.h += 1; obj.describe()  # the second call differs",
     "old": {
      "kind": "return",
-     "value": "'11x-10=-110'"
+     "value": "'11x13=143'"
     },
     "new": {
      "kind": "return",
-     "value": "'11x-10=-121'"
+     "value": "'11x13=132'"
     },
     "counts": {
      "examples": 150,
@@ -13569,12 +13608,12 @@
      "repeat_examples": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13583,7 +13622,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61,
+  "seconds": 0.65,
   "corrected_label": "differ"
  },
  {
@@ -13616,12 +13655,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13630,7 +13669,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 2.83
+  "seconds": 2.98
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13663,12 +13702,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -13677,7 +13716,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.51
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13710,12 +13749,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -13724,7 +13763,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13757,12 +13796,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13771,7 +13810,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.54
+  "seconds": 1.52
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13804,12 +13843,12 @@
      "edge_examples": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13818,7 +13857,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.23
+  "seconds": 0.2
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13855,12 +13894,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13869,7 +13908,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13906,12 +13945,12 @@
      "sweep_examples": 2
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13920,7 +13959,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13946,23 +13985,23 @@
      "value": "'lower'"
     },
     "counts": {
-     "examples": 184,
-     "same": 180,
-     "strong": 4,
+     "examples": 127,
+     "same": 122,
+     "strong": 5,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 40,
+     "old_returned": 24,
      "sweep_examples": 76
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -13971,7 +14010,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.67
+  "seconds": 0.63
  },
  {
   "file": "pairs/objects_environment.json",
@@ -13995,7 +14034,8 @@
     "new": {
      "kind": "raise",
      "error": "builtins.ValueError",
-     "message": "negative opening balance"
+     "message": "negative opening balance",
+     "raised_by": "raise statement"
     },
     "counts": {
      "examples": 29,
@@ -14009,7 +14049,7 @@
      "sweep_examples": 29
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -14041,12 +14081,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14055,7 +14095,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.95
+  "seconds": 1.8
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14067,7 +14107,7 @@
     "status": "unknown",
     "change": "modified",
     "qualname": "clamp",
-    "reason": "no input ran any changed line (<new>/m.py, <old>/m.py); the change was not exercised",
+    "reason": "no input ran any changed line (m.py, old and new versions); the change was not exercised",
     "tier": null,
     "caveats": null,
     "class": null,
@@ -14087,14 +14127,14 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 0,
       "unreached": [
        7
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 0,
       "unreached": [
@@ -14133,12 +14173,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14147,7 +14187,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.0
+  "seconds": 1.89
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14179,7 +14219,7 @@
      "edge_examples": 42
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14188,7 +14228,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.33
+  "seconds": 0.32
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14221,7 +14261,7 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14230,7 +14270,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.38
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14268,7 +14308,7 @@
      "old_returned": 0
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 0,
       "unreached": [
@@ -14279,7 +14319,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.41
+  "seconds": 0.39
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14317,14 +14357,14 @@
      "old_returned": 0
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 0,
       "unreached": [
        9
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 0,
       "unreached": [
@@ -14335,7 +14375,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.39
+  "seconds": 0.42
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14371,12 +14411,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14422,12 +14462,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14489,12 +14529,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14503,7 +14543,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14539,12 +14579,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14553,7 +14593,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14590,7 +14630,7 @@
      "repeat_examples": 5
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14599,7 +14639,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.6
+  "seconds": 0.66
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14635,12 +14675,12 @@
      "old_returned": 26
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -14649,7 +14689,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.95
+  "seconds": 0.9
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14673,7 +14713,8 @@
     "new": {
      "kind": "raise",
      "error": "builtins.ValueError",
-     "message": "qty must be positive"
+     "message": "qty must be positive",
+     "raised_by": "raise statement"
     },
     "counts": {
      "examples": 28,
@@ -14687,14 +14728,14 @@
      "sweep_examples": 28
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        10
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -14703,7 +14744,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14741,12 +14782,12 @@
      "old_returned": 46
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14755,7 +14796,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.07
+  "seconds": 1.2
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14791,12 +14832,12 @@
      "old_returned": 12
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14820,7 +14861,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.57
+  "seconds": 0.54
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14856,12 +14897,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14870,7 +14911,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.55
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14908,12 +14949,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14922,7 +14963,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -14942,25 +14983,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 221,
-     "same": 221,
+     "examples": 224,
+     "same": 224,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 221,
+     "old_returned": 224,
      "sweep_examples": 15,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -14969,7 +15010,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.38
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15002,12 +15043,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -15016,7 +15057,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.45
+  "seconds": 1.41
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15048,12 +15089,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15062,7 +15103,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15100,12 +15141,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15114,7 +15155,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.47
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15151,12 +15192,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15165,7 +15206,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.4
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15206,12 +15247,12 @@
      "edge_examples": 83
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -15220,7 +15261,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.9
+  "seconds": 0.91
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15260,12 +15301,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -15274,7 +15315,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 1.92
+  "seconds": 1.89
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15310,14 +15351,14 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        4
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 5,
       "reached": 3,
       "unreached": [
@@ -15362,12 +15403,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15376,7 +15417,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.44
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15408,12 +15449,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -15422,7 +15463,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 3.01
+  "seconds": 2.99
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15461,12 +15502,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15511,12 +15552,12 @@
      "old_returned": 8
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15525,7 +15566,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.58
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15561,12 +15602,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15602,12 +15643,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15616,7 +15657,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.9
+  "seconds": 0.83
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15642,22 +15683,22 @@
      "value": "True"
     },
     "counts": {
-     "examples": 29,
-     "same": 24,
-     "strong": 5,
+     "examples": 93,
+     "same": 84,
+     "strong": 9,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 29
+     "old_returned": 93
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15666,7 +15707,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.69
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15703,12 +15744,12 @@
      "sweep_examples": 4
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15717,7 +15758,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.39
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15749,12 +15790,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15763,7 +15804,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.43,
+  "seconds": 1.39,
   "corrected_label": "same"
  },
  {
@@ -15797,12 +15838,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -15811,7 +15852,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.53
+  "seconds": 1.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15843,12 +15884,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -15857,7 +15898,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.62
+  "seconds": 0.64
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15889,12 +15930,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15903,7 +15944,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.65
+  "seconds": 1.68
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15931,6 +15972,7 @@
      "kind": "raise",
      "error": "PortError",
      "message": "9223372036854775808",
+     "raised_by": "raise statement",
      "reached": [
       "requests.RequestException (except clause)"
      ]
@@ -15949,12 +15991,12 @@
      "edge_examples": 6
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -15963,7 +16005,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.63
+  "seconds": 0.66
  },
  {
   "file": "pairs/objects_environment.json",
@@ -15995,12 +16037,12 @@
      "edge_examples": 6
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16009,7 +16051,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.24
+  "seconds": 0.18
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16041,14 +16083,14 @@
      "edge_examples": 61
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        9
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
@@ -16059,7 +16101,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.53
+  "seconds": 0.51
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16089,9 +16131,9 @@
     },
     "counts": {
      "examples": 203,
-     "same": 81,
+     "same": 84,
      "strong": 0,
-     "subtle": 122,
+     "subtle": 119,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
@@ -16100,12 +16142,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16114,7 +16156,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 2.06
+  "seconds": 2.2
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16157,7 +16199,7 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16166,7 +16208,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.71
+  "seconds": 0.69
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16202,13 +16244,13 @@
      "old_returned": 5
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -16217,7 +16259,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.5
+  "seconds": 0.48
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16237,7 +16279,8 @@
     "old": {
      "kind": "raise",
      "error": "builtins.ValueError",
-     "message": "size must be positive"
+     "message": "size must be positive",
+     "raised_by": "raise statement"
     },
     "new": {
      "kind": "return",
@@ -16254,14 +16297,14 @@
      "old_returned": 0
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 0,
       "unreached": [
        5
       ]
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 0,
       "unreached": [
@@ -16273,7 +16316,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.59
+  "seconds": 0.55
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16309,7 +16352,7 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": [],
@@ -16319,7 +16362,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.61
+  "seconds": 0.56
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16357,12 +16400,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16371,7 +16414,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.46
+  "seconds": 0.43
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16386,7 +16429,7 @@
     "reason": null,
     "tier": "A",
     "caveats": [],
-    "class": "exit status differs: sys.exit(2) -> sys.exit(1)",
+    "class": "exit status differs: 2 -> 1",
     "call": "main([])",
     "old": {
      "kind": "raise",
@@ -16411,12 +16454,12 @@
      "old_returned": 0
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16425,7 +16468,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.58
+  "seconds": 0.52
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16457,12 +16500,12 @@
      "edge_examples": 6
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16471,7 +16514,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.23
+  "seconds": 0.17
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16508,12 +16551,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16522,7 +16565,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.38
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16558,12 +16601,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16572,7 +16615,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.56
+  "seconds": 0.53
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16608,7 +16651,7 @@
      "old_returned": 16
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16617,7 +16660,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.43
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16629,7 +16672,7 @@
     "status": "unknown",
     "change": "modified",
     "qualname": "sample_ids",
-    "reason": "a difference was found but did not repeat on fresh copies, alone or after one earlier call (it may depend on chance or on a longer history)",
+    "reason": "a difference was found but did not repeat on fresh copies, alone or after one earlier call (of 1 tried) (it may depend on chance or on a longer history)",
     "tier": null,
     "caveats": null,
     "class": "value",
@@ -16643,25 +16686,25 @@
      "value": "[57]"
     },
     "counts": {
-     "examples": 205,
-     "same": 80,
+     "examples": 216,
+     "same": 81,
      "strong": 1,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 124,
-     "old_returned": 205,
-     "sweep_examples": 2,
+     "excluded": 134,
+     "old_returned": 216,
+     "sweep_examples": 13,
      "repeat_examples": 4,
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
@@ -16670,7 +16713,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.45
+  "seconds": 0.5
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16706,12 +16749,12 @@
      "old_returned": 3
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16720,7 +16763,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.44
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16740,12 +16783,14 @@
     "old": {
      "kind": "raise",
      "error": "ConfigError",
-     "message": "unknown level ''"
+     "message": "unknown level ''",
+     "raised_by": "raise statement"
     },
     "new": {
      "kind": "raise",
      "error": "ConfigError",
-     "message": "unknown level ''"
+     "message": "unknown level ''",
+     "raised_by": "raise statement"
     },
     "counts": {
      "examples": 1,
@@ -16759,12 +16804,12 @@
      "sweep_examples": 1
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -16773,7 +16818,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.4
+  "seconds": 0.46
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16810,7 +16855,7 @@
      "repeat_examples": 1
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16819,7 +16864,7 @@
     "reproduced": true
    }
   ],
-  "seconds": 0.42
+  "seconds": 0.45
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16852,12 +16897,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16866,7 +16911,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.26
+  "seconds": 1.29
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16898,13 +16943,13 @@
      "edge_examples": 6
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16913,7 +16958,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.22
+  "seconds": 0.18
  },
  {
   "file": "pairs/objects_environment.json",
@@ -16922,43 +16967,36 @@
   "agrees_with_label": true,
   "verdicts": [
    {
-    "status": "unknown",
+    "status": "no_difference",
     "change": "modified",
     "qualname": "depth_sum",
-    "reason": "a difference was found but did not repeat on fresh copies, alone or after one earlier call (it may depend on chance or on a longer history)",
+    "reason": null,
     "tier": null,
     "caveats": null,
-    "class": "new raises",
-    "call": "depth_sum(997)",
-    "old": {
-     "kind": "return",
-     "value": "497503"
-    },
-    "new": {
-     "kind": "raise",
-     "error": "builtins.RecursionError",
-     "message": "maximum recursion depth exceeded"
-    },
+    "class": null,
+    "call": null,
+    "old": null,
+    "new": null,
     "counts": {
-     "examples": 211,
-     "same": 190,
-     "strong": 21,
+     "examples": 209,
+     "same": 209,
+     "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 188,
+     "old_returned": 173,
      "sweep_examples": 6,
      "repeat_examples": 4,
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -16967,7 +17005,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.47
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17000,7 +17038,7 @@
      "edge_examples": 13
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -17009,7 +17047,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 10.73
+  "seconds": 10.96
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17041,12 +17079,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -17055,7 +17093,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.41
+  "seconds": 2.0
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17087,7 +17125,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -17096,7 +17134,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.56
+  "seconds": 1.74
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17128,12 +17166,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -17142,7 +17180,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.54
+  "seconds": 1.55
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17175,12 +17213,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -17189,7 +17227,7 @@
     "reproduced": null
    }
   ],
-  "seconds": 1.4
+  "seconds": 1.83
  },
  {
   "file": "pairs/objects_environment.json",
@@ -17221,12 +17259,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/m.py": {
+     "<cc:old>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/m.py": {
+     "<cc:new>/m.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -17235,6 +17273,6 @@
     "reproduced": null
    }
   ],
-  "seconds": 0.48
+  "seconds": 0.41
  }
 ]

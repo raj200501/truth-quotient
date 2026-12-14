@@ -230,21 +230,21 @@ refactors that agents wrote for the trial); the study on real agent pull request
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
-  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `1d26361` from a clean checkout, on the same functions and planted changes as the run at `364209a` before it. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 224 (70.4%), 177 of them at tier A, and for 224 of the 286 whose changed line ran on some input (78.3%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 172 (54.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 7 unknown) or on 160 functions compared with themselves. Against `364209a`, 7 verdicts on planted changes moved: the fixed edge cases and the new search gave 4 a tier-B counterexample, took one away and turned a tier-A one into tier B, and 1 tier-A is no longer counted, because the only difference found was the same accidental `TypeError`, raised at the call by one version and while its result was read by the other. A second run at the same commit gave the same verdict on all 925 cases; in 5 of them the time budget stopped the search at a different input.
+  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `346bb87` from a clean checkout, on the same functions and planted changes as the runs at `1d26361` and `364209a` before it. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 224 (70.4%), 178 of them at tier A, and for 224 of the 285 whose changed line ran on some input (78.6%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 174 (54.7%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 7 unknown) or on 160 functions compared with themselves. Against `1d26361`, 2 verdicts on planted changes moved and the total stayed at 224: one of `glob.iglob`'s changed constants gained a tier-A counterexample (`iglob('**')`), and one of `email.quoprimime._max_append`'s lost its tier-B one (the function has no type hints, and no input ran the changed line). At `1d26361`, a second run gave the same verdict on all 925 cases; in 5 of them the time budget stopped the search at a different input (the second run at `346bb87` is under way).
 - **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
   340 synthetic old/new pairs written to fool the checker. Some are rewrites a careful reviewer would call
   behavior-preserving but that trip naive comparison (a loop to `sum()`, a class moved, `functools.wraps` added, a
   context manager rewritten as a class). The others are real differences that are easy to miss (a stale cached
   property, a shared class-level list, a dropped `except` base class, a time-zone switch). The labels as written
-  agree with the checker on 328 of 340. Reading the code showed 10 of the 12 disagreements to be wrong labels (the
-  "equivalent" rewrite really does differ, for example on an empty list or when `lo > hi`). After correcting them
-  (engine `1d26361`):
-  - it found 161 of the 163 real differences, 138 at tier A;
-  - it gave no tier-A counterexample on any of the 177 behavior-preserving pairs;
-  - 51 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
+  agree with the checker on 327 of 340. Reading the code showed 11 of the 13 disagreements to be wrong labels (the
+  "equivalent" rewrite really does differ, for example on an empty list, when `lo > hi`, or past 2\*\*53, where two
+  orders of the same arithmetic round differently). After correcting them (engine `346bb87`):
+  - it found 162 of the 164 real differences, 140 at tier A;
+  - it gave no tier-A counterexample on any of the 176 behavior-preserving pairs;
+  - 56 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
 
   Run with installed packages imported for real instead of stand-ins, one verdict changes: a tier-B flag that
-  came from a stand-in goes away. A second run at the same commit gave the same verdict on every pair.
+  came from a stand-in goes away. At `1d26361`, a second run gave the same verdict on every pair.
 
   The 2 misses are under Limits.
 - **Refactor trial** ([`research/studies/claim_check/refactor_trial/`](../research/studies/claim_check/refactor_trial/README.md),
@@ -253,7 +253,7 @@ refactors that agents wrote for the trial); the study on real agent pull request
   and benchmark their code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted 1 (0.9%,
   95% CI 0.2–5.1%), found no difference in 105 and could not check 2. The 1 passes `'big'` to `int.to_bytes`
   explicitly, which differs only for an argument whose `to_bytes` takes no byte order; a plain-Python re-run
-  confirms it. The 2 were the removed-`else:` defect, since fixed; with the current engine (`1d26361`) they are "no
+  confirms it. The 2 were the removed-`else:` defect, since fixed; with the engine at `346bb87` they are "no
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).

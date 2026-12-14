@@ -1,5 +1,5 @@
 {
- "engine_commit": "1d26361dfe8bc2d967b6e1ffb355269551075f84",
+ "engine_commit": "346bb87fd45a9bc30ad9f45cf3d61a717aae9877",
  "engine_dirty": false,
  "python": "3.13.18",
  "budget": {
@@ -7,7 +7,7 @@
   "seconds": 5.0,
   "call_timeout": 1.0
  },
- "seconds": 52.6,
+ "seconds": 52.2,
  "rows": [
   {
    "id": "T00-r",
@@ -29,33 +29,33 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 228,
+     "examples": 231,
+     "same": 231,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 231,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/calendar.py": {
+     "<cc:old>/calendar.py": {
       "changed": 3,
       "reached": 3,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/calendar.py": {
+     "<cc:new>/calendar.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.41
+    "seconds": 0.44
    }
   },
   {
@@ -78,20 +78,20 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 228,
+     "examples": 231,
+     "same": 231,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 231,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/calendar.py": {
+     "<cc:old>/calendar.py": {
       "changed": 0,
       "reached": 0,
       "unreached": [],
@@ -134,19 +134,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/posixpath.py": {
+     "<cc:old>/posixpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/posixpath.py": {
+     "<cc:new>/posixpath.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.58
+    "seconds": 1.59
    }
   },
   {
@@ -181,19 +181,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/posixpath.py": {
+     "<cc:old>/posixpath.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/posixpath.py": {
+     "<cc:new>/posixpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.62
    }
   },
   {
@@ -228,7 +228,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/locale.py": {
+     "<cc:old>/locale.py": {
       "changed": 15,
       "reached": 2,
       "unreached": [
@@ -248,7 +248,7 @@
       ],
       "without_code": 2
      },
-     "<new>/locale.py": {
+     "<cc:new>/locale.py": {
       "changed": 12,
       "reached": 1,
       "unreached": [
@@ -268,7 +268,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.86
+    "seconds": 2.04
    }
   },
   {
@@ -303,7 +303,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/locale.py": {
+     "<cc:old>/locale.py": {
       "changed": 19,
       "reached": 8,
       "unreached": [
@@ -321,7 +321,7 @@
       ],
       "without_code": 2
      },
-     "<new>/locale.py": {
+     "<cc:new>/locale.py": {
       "changed": 13,
       "reached": 6,
       "unreached": [
@@ -336,7 +336,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.8
+    "seconds": 1.86
    }
   },
   {
@@ -371,7 +371,7 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 21,
       "reached": 18,
       "unreached": [
@@ -381,7 +381,7 @@
       ],
       "without_code": 2
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 15,
       "reached": 14,
       "unreached": [
@@ -390,7 +390,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.67
+    "seconds": 1.84
    }
   },
   {
@@ -425,12 +425,12 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 12,
       "reached": 11,
       "unreached": [
@@ -440,7 +440,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.65
+    "seconds": 1.84
    }
   },
   {
@@ -475,12 +475,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 4,
       "reached": 3,
       "unreached": [
@@ -490,7 +490,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.57
    }
   },
   {
@@ -525,19 +525,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.55
    }
   },
   {
@@ -560,20 +560,20 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 300,
-     "same": 300,
+     "examples": 303,
+     "same": 303,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 251,
+     "old_returned": 254,
      "sweep_examples": 91,
      "repeat_examples": 4,
-     "edge_examples": 59
+     "edge_examples": 62
     },
     "coverage": {
-     "<old>/email/quoprimime.py": {
+     "<cc:old>/email/quoprimime.py": {
       "changed": 12,
       "reached": 9,
       "unreached": [
@@ -582,7 +582,7 @@
        217
       ]
      },
-     "<new>/email/quoprimime.py": {
+     "<cc:new>/email/quoprimime.py": {
       "changed": 12,
       "reached": 9,
       "unreached": [
@@ -616,20 +616,20 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 300,
-     "same": 300,
+     "examples": 303,
+     "same": 303,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 251,
+     "old_returned": 254,
      "sweep_examples": 91,
      "repeat_examples": 4,
-     "edge_examples": 59
+     "edge_examples": 62
     },
     "coverage": {
-     "<old>/email/quoprimime.py": {
+     "<cc:old>/email/quoprimime.py": {
       "changed": 18,
       "reached": 14,
       "unreached": [
@@ -640,7 +640,7 @@
       ],
       "without_code": 2
      },
-     "<new>/email/quoprimime.py": {
+     "<cc:new>/email/quoprimime.py": {
       "changed": 16,
       "reached": 13,
       "unreached": [
@@ -651,7 +651,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.59
+    "seconds": 2.45
    }
   },
   {
@@ -687,19 +687,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/email/quoprimime.py": {
+     "<cc:old>/email/quoprimime.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/email/quoprimime.py": {
+     "<cc:new>/email/quoprimime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.32
    }
   },
   {
@@ -735,19 +735,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/email/quoprimime.py": {
+     "<cc:old>/email/quoprimime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/email/quoprimime.py": {
+     "<cc:new>/email/quoprimime.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.4
+    "seconds": 1.3
    }
   },
   {
@@ -782,19 +782,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.35
    }
   },
   {
@@ -829,19 +829,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.37
    }
   },
   {
@@ -877,19 +877,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.43
+    "seconds": 1.41
    }
   },
   {
@@ -925,19 +925,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.39
+    "seconds": 1.37
    }
   },
   {
@@ -973,19 +973,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.43
+    "seconds": 1.35
    }
   },
   {
@@ -1021,14 +1021,14 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.4
    }
   },
   {
@@ -1051,32 +1051,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 282,
-     "same": 282,
+     "examples": 285,
+     "same": 285,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 282,
+     "old_returned": 285,
      "sweep_examples": 76,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.81
+    "seconds": 2.01
    }
   },
   {
@@ -1099,32 +1099,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 282,
-     "same": 282,
+     "examples": 285,
+     "same": 285,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 282,
+     "old_returned": 285,
      "sweep_examples": 76,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 2.0
+    "seconds": 1.92
    }
   },
   {
@@ -1147,34 +1147,34 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 237,
-     "same": 237,
+     "examples": 240,
+     "same": 240,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 105,
+     "old_returned": 115,
      "sweep_examples": 31,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 4,
       "reached": 3,
       "unreached": [
        62
       ]
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.49
+    "seconds": 0.47
    }
   },
   {
@@ -1197,34 +1197,34 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 237,
-     "same": 237,
+     "examples": 240,
+     "same": 240,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 105,
+     "old_returned": 115,
      "sweep_examples": 31,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 3,
       "reached": 2,
       "unreached": [
        62
       ]
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.48
+    "seconds": 0.46
    }
   },
   {
@@ -1269,7 +1269,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<new>/pprint.py": {
+     "<cc:new>/pprint.py": {
       "changed": 2,
       "reached": 2,
       "unreached": [],
@@ -1277,7 +1277,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.78
+    "seconds": 1.61
    }
   },
   {
@@ -1312,19 +1312,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.51
+    "seconds": 1.41
    }
   },
   {
@@ -1359,19 +1359,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.4
    }
   },
   {
@@ -1406,19 +1406,19 @@
      "edge_examples": 61
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 2.27
+    "seconds": 2.37
    }
   },
   {
@@ -1453,19 +1453,19 @@
      "edge_examples": 61
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 2.23
+    "seconds": 2.43
    }
   },
   {
@@ -1495,24 +1495,24 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 61,
+     "old_returned": 52,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.41
+    "seconds": 1.38
    }
   },
   {
@@ -1542,20 +1542,22 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 102,
+     "old_returned": 105,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 5,
-      "reached": 5,
-      "unreached": []
+      "reached": 4,
+      "unreached": [
+       584
+      ]
      }
     },
     "line_ran": true,
@@ -1594,19 +1596,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.58
+    "seconds": 1.57
    }
   },
   {
@@ -1641,19 +1643,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.51
    }
   },
   {
@@ -1688,19 +1690,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/pprint.py": {
+     "<cc:old>/pprint.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/pprint.py": {
+     "<cc:new>/pprint.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.6
    }
   },
   {
@@ -1735,12 +1737,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/pprint.py": {
+     "<cc:old>/pprint.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/pprint.py": {
+     "<cc:new>/pprint.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -1777,12 +1779,12 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 143,
+     "old_returned": 140,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/locale.py": {
+     "<cc:old>/locale.py": {
       "changed": 11,
       "reached": 10,
       "unreached": [
@@ -1790,14 +1792,14 @@
       ],
       "without_code": 2
      },
-     "<new>/locale.py": {
+     "<cc:new>/locale.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.58
+    "seconds": 1.61
    }
   },
   {
@@ -1827,28 +1829,29 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 155,
+     "old_returned": 159,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/locale.py": {
+     "<cc:old>/locale.py": {
       "changed": 10,
       "reached": 9,
       "unreached": [
        366
       ]
      },
-     "<new>/locale.py": {
+     "<cc:new>/locale.py": {
       "changed": 17,
-      "reached": 16,
+      "reached": 15,
       "unreached": [
+       370,
        376
       ]
      }
     },
     "line_ran": true,
-    "seconds": 1.72
+    "seconds": 1.66
    }
   },
   {
@@ -1883,19 +1886,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.44
+    "seconds": 1.31
    }
   },
   {
@@ -1930,19 +1933,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.56
+    "seconds": 1.38
    }
   },
   {
@@ -1977,19 +1980,19 @@
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.46
+    "seconds": 1.35
    }
   },
   {
@@ -2024,19 +2027,19 @@
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.34
    }
   },
   {
@@ -2076,19 +2079,19 @@
      "old_returned": 4
     },
     "coverage": {
-     "<old>/ipaddress.py": {
+     "<cc:old>/ipaddress.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/ipaddress.py": {
+     "<cc:new>/ipaddress.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.54
+    "seconds": 0.47
    }
   },
   {
@@ -2133,14 +2136,14 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<new>/textwrap.py": {
+     "<cc:new>/textwrap.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.5
+    "seconds": 1.43
    }
   },
   {
@@ -2175,19 +2178,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/textwrap.py": {
+     "<cc:old>/textwrap.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/textwrap.py": {
+     "<cc:new>/textwrap.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.44
+    "seconds": 1.49
    }
   },
   {
@@ -2223,19 +2226,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/base64.py": {
+     "<cc:old>/base64.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/base64.py": {
+     "<cc:new>/base64.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.41
+    "seconds": 1.32
    }
   },
   {
@@ -2271,19 +2274,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/base64.py": {
+     "<cc:old>/base64.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/base64.py": {
+     "<cc:new>/base64.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.38
+    "seconds": 1.34
    }
   },
   {
@@ -2319,12 +2322,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
@@ -2367,7 +2370,7 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
@@ -2410,19 +2413,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.38
+    "seconds": 1.3
    }
   },
   {
@@ -2458,19 +2461,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.41
+    "seconds": 1.36
    }
   },
   {
@@ -2506,19 +2509,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/email/utils.py": {
+     "<cc:old>/email/utils.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/email/utils.py": {
+     "<cc:new>/email/utils.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.36
+    "seconds": 1.33
    }
   },
   {
@@ -2554,14 +2557,14 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/email/utils.py": {
+     "<cc:old>/email/utils.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        377
       ]
      },
-     "<new>/email/utils.py": {
+     "<cc:new>/email/utils.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
@@ -2570,7 +2573,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.33
+    "seconds": 1.31
    }
   },
   {
@@ -2605,19 +2608,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.48
    }
   },
   {
@@ -2652,12 +2655,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 6,
       "reached": 5,
       "unreached": [
@@ -2667,7 +2670,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.51
    }
   },
   {
@@ -2703,19 +2706,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.47
+    "seconds": 0.45
    }
   },
   {
@@ -2751,12 +2754,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -2798,7 +2801,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 10,
       "reached": 6,
       "unreached": [
@@ -2809,7 +2812,7 @@
       ],
       "without_code": 2
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 8,
       "reached": 5,
       "unreached": [
@@ -2820,7 +2823,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.51
+    "seconds": 1.49
    }
   },
   {
@@ -2855,7 +2858,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 9,
       "reached": 5,
       "unreached": [
@@ -2866,7 +2869,7 @@
       ],
       "without_code": 2
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 8,
       "reached": 5,
       "unreached": [
@@ -2877,7 +2880,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.43
+    "seconds": 1.46
    }
   },
   {
@@ -2912,19 +2915,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.44
+    "seconds": 1.45
    }
   },
   {
@@ -2970,14 +2973,14 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/tomllib/_parser.py": {
+     "<cc:old>/tomllib/_parser.py": {
       "changed": 3,
       "reached": 2,
       "unreached": [
        278
       ]
      },
-     "<new>/tomllib/_parser.py": {
+     "<cc:new>/tomllib/_parser.py": {
       "changed": 13,
       "reached": 2,
       "unreached": [
@@ -2996,7 +2999,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.65
+    "seconds": 1.62
    }
   },
   {
@@ -3032,19 +3035,19 @@
      "edge_examples": 56
     },
     "coverage": {
-     "<old>/tomllib/_parser.py": {
+     "<cc:old>/tomllib/_parser.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/tomllib/_parser.py": {
+     "<cc:new>/tomllib/_parser.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.65
+    "seconds": 1.64
    }
   },
   {
@@ -3078,23 +3081,23 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 193,
+     "same": 200,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 7,
-     "old_returned": 72,
+     "excluded": 0,
+     "old_returned": 76,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 3,
       "reached": 3,
       "unreached": [],
@@ -3102,7 +3105,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.56
    }
   },
   {
@@ -3137,19 +3140,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.47
+    "seconds": 1.46
    }
   },
   {
@@ -3184,19 +3187,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/functools.py": {
+     "<cc:old>/functools.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/functools.py": {
+     "<cc:new>/functools.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.43
+    "seconds": 1.37
    }
   },
   {
@@ -3219,20 +3222,20 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 228,
+     "examples": 231,
+     "same": 231,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 231,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/calendar.py": {
+     "<cc:old>/calendar.py": {
       "changed": 0,
       "reached": 0,
       "unreached": [],
@@ -3263,26 +3266,26 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 228,
-     "same": 228,
+     "examples": 231,
+     "same": 231,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 228,
+     "old_returned": 231,
      "sweep_examples": 22,
      "repeat_examples": 4,
-     "edge_examples": 56
+     "edge_examples": 59
     },
     "coverage": {
-     "<old>/calendar.py": {
+     "<cc:old>/calendar.py": {
       "changed": 3,
       "reached": 3,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/calendar.py": {
+     "<cc:new>/calendar.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
@@ -3324,19 +3327,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.46
    }
   },
   {
@@ -3371,19 +3374,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 7,
       "reached": 7,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 7,
       "reached": 7,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.49
+    "seconds": 1.46
    }
   },
   {
@@ -3419,14 +3422,14 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        515
       ]
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 3,
       "reached": 2,
       "unreached": [
@@ -3435,7 +3438,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.39
+    "seconds": 1.42
    }
   },
   {
@@ -3471,12 +3474,12 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 3,
       "reached": 2,
       "unreached": [
@@ -3485,7 +3488,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.43
+    "seconds": 1.4
    }
   },
   {
@@ -3508,32 +3511,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 243,
-     "same": 243,
+     "examples": 264,
+     "same": 264,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 243,
-     "sweep_examples": 28,
+     "old_returned": 264,
+     "sweep_examples": 34,
      "repeat_examples": 4,
-     "edge_examples": 65
+     "edge_examples": 80
     },
     "coverage": {
-     "<old>/colorsys.py": {
+     "<cc:old>/colorsys.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/colorsys.py": {
+     "<cc:new>/colorsys.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.38
+    "seconds": 0.42
    }
   },
   {
@@ -3556,32 +3559,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 243,
-     "same": 243,
+     "examples": 264,
+     "same": 264,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 243,
-     "sweep_examples": 28,
+     "old_returned": 264,
+     "sweep_examples": 34,
      "repeat_examples": 4,
-     "edge_examples": 65
+     "edge_examples": 80
     },
     "coverage": {
-     "<old>/colorsys.py": {
+     "<cc:old>/colorsys.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      },
-     "<new>/colorsys.py": {
+     "<cc:new>/colorsys.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.39
+    "seconds": 0.43
    }
   },
   {
@@ -3616,7 +3619,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 12,
       "reached": 8,
       "unreached": [
@@ -3627,7 +3630,7 @@
       ],
       "without_code": 5
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 8,
       "reached": 6,
       "unreached": [
@@ -3637,7 +3640,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.58
    }
   },
   {
@@ -3672,7 +3675,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 11,
       "reached": 7,
       "unreached": [
@@ -3683,7 +3686,7 @@
       ],
       "without_code": 5
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 7,
       "reached": 4,
       "unreached": [
@@ -3694,7 +3697,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.64
+    "seconds": 1.56
    }
   },
   {
@@ -3717,25 +3720,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 215,
+     "examples": 219,
+     "same": 219,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
-     "sweep_examples": 10,
+     "old_returned": 219,
+     "sweep_examples": 14,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 4,
       "reached": 4,
       "unreached": [],
@@ -3743,7 +3746,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.45
+    "seconds": 0.44
    }
   },
   {
@@ -3766,25 +3769,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 215,
-     "same": 215,
+     "examples": 219,
+     "same": 219,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 215,
-     "sweep_examples": 10,
+     "old_returned": 219,
+     "sweep_examples": 14,
      "repeat_examples": 4,
      "edge_examples": 55
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 4,
       "reached": 4,
       "unreached": [],
@@ -3792,7 +3795,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 0.43
+    "seconds": 0.41
    }
   },
   {
@@ -3827,20 +3830,20 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.43
    }
   },
   {
@@ -3875,7 +3878,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 3,
       "reached": 2,
       "unreached": [
@@ -3883,14 +3886,14 @@
       ],
       "without_code": 1
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.45
+    "seconds": 1.47
    }
   },
   {
@@ -3945,19 +3948,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/email/utils.py": {
+     "<cc:old>/email/utils.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      },
-     "<new>/email/utils.py": {
+     "<cc:new>/email/utils.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.42
    }
   },
   {
@@ -3992,19 +3995,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/email/utils.py": {
+     "<cc:old>/email/utils.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      },
-     "<new>/email/utils.py": {
+     "<cc:new>/email/utils.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.51
+    "seconds": 1.44
    }
   },
   {
@@ -4039,19 +4042,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.56
+    "seconds": 1.46
    }
   },
   {
@@ -4086,19 +4089,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/statistics.py": {
+     "<cc:old>/statistics.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/statistics.py": {
+     "<cc:new>/statistics.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.53
+    "seconds": 1.51
    }
   },
   {
@@ -4133,19 +4136,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/difflib.py": {
+     "<cc:old>/difflib.py": {
       "changed": 8,
       "reached": 8,
       "unreached": []
      },
-     "<new>/difflib.py": {
+     "<cc:new>/difflib.py": {
       "changed": 8,
       "reached": 8,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.73
+    "seconds": 1.75
    }
   },
   {
@@ -4180,19 +4183,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/difflib.py": {
+     "<cc:old>/difflib.py": {
       "changed": 10,
       "reached": 10,
       "unreached": []
      },
-     "<new>/difflib.py": {
+     "<cc:new>/difflib.py": {
       "changed": 9,
       "reached": 9,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.71
+    "seconds": 1.76
    }
   },
   {
@@ -4227,19 +4230,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/email/quoprimime.py": {
+     "<cc:old>/email/quoprimime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/email/quoprimime.py": {
+     "<cc:new>/email/quoprimime.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.92
+    "seconds": 1.89
    }
   },
   {
@@ -4274,7 +4277,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<new>/email/quoprimime.py": {
+     "<cc:new>/email/quoprimime.py": {
       "changed": 3,
       "reached": 1,
       "unreached": [
@@ -4285,7 +4288,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.88
+    "seconds": 1.82
    }
   },
   {
@@ -4319,19 +4322,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/copy.py": {
+     "<cc:old>/copy.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/copy.py": {
+     "<cc:new>/copy.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.63
+    "seconds": 1.56
    }
   },
   {
@@ -4365,19 +4368,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/copy.py": {
+     "<cc:old>/copy.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/copy.py": {
+     "<cc:new>/copy.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.61
+    "seconds": 1.58
    }
   },
   {
@@ -4423,19 +4426,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.41
    }
   },
   {
@@ -4471,7 +4474,7 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/base64.py": {
+     "<cc:old>/base64.py": {
       "changed": 19,
       "reached": 15,
       "unreached": [
@@ -4482,7 +4485,7 @@
       ],
       "without_code": 2
      },
-     "<new>/base64.py": {
+     "<cc:new>/base64.py": {
       "changed": 14,
       "reached": 10,
       "unreached": [
@@ -4494,7 +4497,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.57
    }
   },
   {
@@ -4530,7 +4533,7 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<new>/base64.py": {
+     "<cc:new>/base64.py": {
       "changed": 22,
       "reached": 20,
       "unreached": [
@@ -4541,7 +4544,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.6
+    "seconds": 1.64
    }
   },
   {
@@ -4576,12 +4579,12 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 7,
       "reached": 6,
       "unreached": [
@@ -4591,7 +4594,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.55
+    "seconds": 1.56
    }
   },
   {
@@ -4626,19 +4629,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/ntpath.py": {
+     "<cc:old>/ntpath.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/ntpath.py": {
+     "<cc:new>/ntpath.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.66
    }
   },
   {
@@ -4673,19 +4676,19 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/posixpath.py": {
+     "<cc:old>/posixpath.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      },
-     "<new>/posixpath.py": {
+     "<cc:new>/posixpath.py": {
       "changed": 4,
       "reached": 4,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.57
+    "seconds": 1.77
    }
   },
   {
@@ -4720,7 +4723,7 @@
      "edge_examples": 52
     },
     "coverage": {
-     "<old>/posixpath.py": {
+     "<cc:old>/posixpath.py": {
       "changed": 12,
       "reached": 10,
       "unreached": [
@@ -4728,7 +4731,7 @@
        552
       ]
      },
-     "<new>/posixpath.py": {
+     "<cc:new>/posixpath.py": {
       "changed": 8,
       "reached": 7,
       "unreached": [
@@ -4737,7 +4740,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.59
+    "seconds": 1.65
    }
   },
   {
@@ -4792,19 +4795,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 10,
       "reached": 10,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.44
+    "seconds": 1.51
    }
   },
   {
@@ -4839,19 +4842,19 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 7,
       "reached": 7,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 6,
       "reached": 6,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.46
+    "seconds": 1.47
    }
   },
   {
@@ -4874,32 +4877,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 222,
-     "same": 222,
+     "examples": 224,
+     "same": 224,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 222,
-     "sweep_examples": 14,
+     "old_returned": 224,
+     "sweep_examples": 16,
      "repeat_examples": 4,
      "edge_examples": 58
     },
     "coverage": {
-     "<old>/difflib.py": {
+     "<cc:old>/difflib.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/difflib.py": {
+     "<cc:new>/difflib.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.47
+    "seconds": 0.46
    }
   },
   {
@@ -4922,32 +4925,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 222,
-     "same": 222,
+     "examples": 224,
+     "same": 224,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 222,
-     "sweep_examples": 14,
+     "old_returned": 224,
+     "sweep_examples": 16,
      "repeat_examples": 4,
      "edge_examples": 58
     },
     "coverage": {
-     "<old>/difflib.py": {
+     "<cc:old>/difflib.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/difflib.py": {
+     "<cc:new>/difflib.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.45
+    "seconds": 0.44
    }
   },
   {
@@ -4982,7 +4985,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 4,
       "reached": 3,
       "unreached": [
@@ -4990,14 +4993,14 @@
       ],
       "without_code": 1
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.39
+    "seconds": 1.57
    }
   },
   {
@@ -5032,7 +5035,7 @@
      "edge_examples": 50
     },
     "coverage": {
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
@@ -5041,7 +5044,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 1.41
+    "seconds": 1.37
    }
   },
   {
@@ -5091,19 +5094,19 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 195,
+     "old_returned": 199,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/gettext.py": {
+     "<cc:old>/gettext.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        615
       ]
      },
-     "<new>/gettext.py": {
+     "<cc:new>/gettext.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
@@ -5112,7 +5115,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.66
+    "seconds": 3.05
    }
   },
   {
@@ -5142,19 +5145,19 @@
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 195,
+     "old_returned": 199,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/gettext.py": {
+     "<cc:old>/gettext.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
        615
       ]
      },
-     "<new>/gettext.py": {
+     "<cc:new>/gettext.py": {
       "changed": 2,
       "reached": 1,
       "unreached": [
@@ -5163,7 +5166,7 @@
      }
     },
     "line_ran": true,
-    "seconds": 2.7
+    "seconds": 2.88
    }
   },
   {
@@ -5187,18 +5190,18 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 194,
+     "same": 200,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 6,
-     "old_returned": 80,
+     "excluded": 0,
+     "old_returned": 81,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 5,
       "reached": 3,
       "unreached": [
@@ -5206,14 +5209,14 @@
        149
       ]
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.54
+    "seconds": 1.63
    }
   },
   {
@@ -5237,24 +5240,24 @@
     "new": null,
     "counts": {
      "examples": 200,
-     "same": 197,
+     "same": 200,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
-     "excluded": 3,
-     "old_returned": 90,
+     "excluded": 0,
+     "old_returned": 105,
      "repeat_examples": 4,
      "edge_examples": 50
     },
     "coverage": {
-     "<old>/glob.py": {
+     "<cc:old>/glob.py": {
       "changed": 2,
       "reached": 2,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/glob.py": {
+     "<cc:new>/glob.py": {
       "changed": 5,
       "reached": 5,
       "unreached": [],
@@ -5298,19 +5301,19 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 1,
       "reached": 1,
       "unreached": []
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 5,
       "reached": 5,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.5
    }
   },
   {
@@ -5346,20 +5349,20 @@
      "edge_examples": 53
     },
     "coverage": {
-     "<old>/urllib/parse.py": {
+     "<cc:old>/urllib/parse.py": {
       "changed": 4,
       "reached": 4,
       "unreached": [],
       "without_code": 1
      },
-     "<new>/urllib/parse.py": {
+     "<cc:new>/urllib/parse.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 1.48
+    "seconds": 1.42
    }
   },
   {
@@ -5382,25 +5385,25 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 321,
-     "same": 321,
+     "examples": 351,
+     "same": 351,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 90,
+     "old_returned": 120,
      "sweep_examples": 106,
      "repeat_examples": 4,
-     "edge_examples": 65
+     "edge_examples": 95
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 2,
       "reached": 2,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 3,
       "reached": 3,
       "unreached": []
@@ -5430,32 +5433,32 @@
     "old": null,
     "new": null,
     "counts": {
-     "examples": 321,
-     "same": 321,
+     "examples": 351,
+     "same": 351,
      "strong": 0,
      "subtle": 0,
      "weak": 0,
      "minor": 0,
      "excluded": 0,
-     "old_returned": 58,
+     "old_returned": 61,
      "sweep_examples": 106,
      "repeat_examples": 4,
-     "edge_examples": 65
+     "edge_examples": 95
     },
     "coverage": {
-     "<old>/_pydatetime.py": {
+     "<cc:old>/_pydatetime.py": {
       "changed": 12,
       "reached": 12,
       "unreached": []
      },
-     "<new>/_pydatetime.py": {
+     "<cc:new>/_pydatetime.py": {
       "changed": 8,
       "reached": 8,
       "unreached": []
      }
     },
     "line_ran": true,
-    "seconds": 0.53
+    "seconds": 0.55
    }
   }
  ]

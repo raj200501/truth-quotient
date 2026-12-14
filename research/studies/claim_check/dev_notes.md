@@ -32,7 +32,9 @@ changes caught went from 222 to 224 of 318, but the new search was not why. The 
 search that no longer depends on constants Hypothesis collects from the checker's own files gained two
 and lost one; the rule for an error raised while a result is read took one away; and the other two had
 been found before, in `_has_surrogates`, but counted only once the repro script stopped crashing on the
-lone surrogate in its input (`6c32756`). There was still no false positive: no counterexample on a
+lone surrogate in its input (`6c32756`). At `346bb87`, after the later rounds of fixes, the count
+stayed at 224: a changed constant in `glob.iglob` gained a counterexample and one in
+`email.quoprimime._max_append` lost one. Neither run had a false positive: no counterexample on a
 behavior-preserving rewrite or on a function compared with itself, and no tier-A one on a hunt pair
 that preserves behavior.
 
