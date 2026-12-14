@@ -2425,6 +2425,14 @@ class Outcome:
         return out
 
 
+def _signed_part(form):
+    """A part of a complex number as a float, for printing.  _number, written for comparing, reads a negative
+    zero as 0.0 and so would print (1-0j) as (1+0j), the same text as a result that differs from it only there."""
+    if isinstance(form, tuple) and len(form) == 2 and form[0] == "float":
+        return -0.0 if form[1] == "-0.0" else float(form[1])
+    return None
+
+
 def pretty(form, depth=0):
     """Python-like text for a canonical form, for people to read."""
     if not isinstance(form, tuple) or not form or depth > 8:
@@ -2437,8 +2445,8 @@ def pretty(form, depth=0):
     if head == "float":
         return form[1] if isinstance(form[1], str) else repr(form[1])
     if head == "complex" and len(form) == 3:
-        number = _number(form)
-        return repr(complex(number)) if number is not None else f"complex({pretty(form[1])}, {pretty(form[2])})"
+        parts = [_signed_part(x) for x in form[1:]]
+        return repr(complex(*parts)) if None not in parts else f"complex({pretty(form[1])}, {pretty(form[2])})"
     if head == "list":
         return "[" + items(form[1]) + "]"
     if head == "tuple":

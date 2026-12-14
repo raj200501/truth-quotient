@@ -520,6 +520,19 @@ def test_grades_follow_python_equality_then_observable_extras():
     assert g({"a": 1}.keys(), {"a": 1, "b": 2}.keys())[0] == "strong"
 
 
+def test_a_complex_result_is_printed_with_the_sign_of_its_zeros():
+    # complex(1.0, 0).conjugate() is (1-0j) and complex(1.0, -0) is (1+0j): the report says they differ only in the
+    # sign of a zero, so it has to print them differently.
+    from tq.claimcheck.child import grade
+    from tq.claimcheck.runtime import canon, pretty
+
+    for value in (complex(1.0, -0.0), complex(-0.0, 1.0), complex(float("nan"), -0.0), complex(float("inf"), -1.5), 1j):
+        assert pretty(canon(value)) == repr(value)
+    assert pretty(canon([complex(0.0, -0.0)])) == "[-0j]"
+    old, new = canon(complex(1.0, 0).conjugate()), canon(complex(1.0, -0))
+    assert "sign of a zero" in grade("value", old, new)[1] and (pretty(old), pretty(new)) == ("(1-0j)", "(1+0j)")
+
+
 def test_shared_rows_are_a_difference_shown_by_changing_one_row():
     old = """
     def make_grid(width: int, height: int) -> list[list[int]]:
