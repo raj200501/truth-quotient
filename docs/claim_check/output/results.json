@@ -30,6 +30,7 @@
     "call": "chunk([-1], 1)",
     "class": "value",
     "difference": "strong",
+    "hang": false,
     "repeat": false,
     "new_instance": false,
     "old": {
@@ -42,7 +43,9 @@
     },
     "stable": true,
     "phase": "ordinary inputs",
+    "depth_dependent": false,
     "reached_missing_code": [],
+    "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
@@ -78,18 +81,19 @@
    "minor": [],
    "subtle": [],
    "coverage": {
-    "<old>/shop/batching.py": {
+    "<cc:old>/shop/batching.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     },
-    "<new>/shop/batching.py": {
+    "<cc:new>/shop/batching.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     }
    },
-   "seconds": 0.52,
+   "monitored": true,
+   "seconds": 0.454,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -112,7 +116,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "4667b25af73feed04b6a136baa73c9e87b5787aa2b99b6e86f9380b160fa1da7",
+    "sha256": "d97a3094fbd6087bf01f3cd0f2664cf66f2fef9cd5cbb96be39c2b91bdeeb824",
     "runs": [
      {
       "ran": true,
@@ -122,6 +126,10 @@
       "old": {
        "kind": "return",
        "value": "[[-1]]"
+      },
+      "new": {
+       "kind": "return",
+       "value": "[(-1,)]"
       }
      },
      {
@@ -132,6 +140,10 @@
       "old": {
        "kind": "return",
        "value": "[[-1]]"
+      },
+      "new": {
+       "kind": "return",
+       "value": "[(-1,)]"
       }
      }
     ],
@@ -158,6 +170,7 @@
     "call": "result = default_headers(); result[<probe>] = <probe>; default_headers()  # the second call differs",
     "class": "second call: value (the first result was changed with result[<probe>] = <probe>)",
     "difference": "strong",
+    "hang": false,
     "repeat": true,
     "new_instance": false,
     "old": {
@@ -170,7 +183,9 @@
     },
     "stable": true,
     "phase": "repeated call",
+    "depth_dependent": false,
     "reached_missing_code": [],
+    "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
@@ -202,12 +217,13 @@
    "minor": [],
    "subtle": [],
    "coverage": {
-    "<new>/shop/client.py": {
+    "<cc:new>/shop/client.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     }
    },
+   "monitored": true,
    "seconds": 0.393,
    "path": "shop/client.py",
    "qualname": "default_headers",
@@ -227,7 +243,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "561aebe8895f65a800ea57d04bc917993630487464f4ff6ef6552104ead83bd4",
+    "sha256": "03e4cc836d7e0e13e19815e1f2066aa2feeb0ceadf55e78b8b485b5b5bc3292c",
     "runs": [
      {
       "ran": true,
@@ -237,6 +253,10 @@
       "old": {
        "kind": "return",
        "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}"
+      },
+      "new": {
+       "kind": "return",
+       "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}"
       }
      },
      {
@@ -247,6 +267,10 @@
       "old": {
        "kind": "return",
        "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}"
+      },
+      "new": {
+       "kind": "return",
+       "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}"
       }
      }
     ],
@@ -291,18 +315,19 @@
    "minor": [],
    "subtle": [],
    "coverage": {
-    "<old>/shop/inventory.py": {
+    "<cc:old>/shop/inventory.py": {
      "changed": 4,
      "reached": 4,
      "unreached": []
     },
-    "<new>/shop/inventory.py": {
+    "<cc:new>/shop/inventory.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     }
    },
-   "seconds": 2.96,
+   "monitored": true,
+   "seconds": 2.891,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -345,6 +370,7 @@
     "call": "mean([float('inf'), float('-inf')])",
     "class": "new raises",
     "difference": "strong",
+    "hang": false,
     "repeat": false,
     "new_instance": false,
     "old": {
@@ -358,7 +384,9 @@
     },
     "stable": true,
     "phase": "edge inputs (fixed)",
+    "depth_dependent": false,
     "reached_missing_code": [],
+    "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [
@@ -438,18 +466,19 @@
    "minor": [],
    "subtle": [],
    "coverage": {
-    "<old>/shop/stats.py": {
+    "<cc:old>/shop/stats.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     },
-    "<new>/shop/stats.py": {
+    "<cc:new>/shop/stats.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     }
    },
-   "seconds": 0.856,
+   "monitored": true,
+   "seconds": 0.884,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -472,7 +501,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "54fd10c169026430a6239877bd40d0abe93239f919e943a665f7856a98966e26",
+    "sha256": "028baa74e1edb1605948846b5c9ac197af0a8e401593da53be11fb24e1602156",
     "runs": [
      {
       "ran": true,
@@ -482,6 +511,11 @@
       "old": {
        "kind": "return",
        "value": "nan"
+      },
+      "new": {
+       "kind": "raise",
+       "error": "builtins.ValueError",
+       "message": "-inf + inf in fsum"
       }
      },
      {
@@ -492,6 +526,11 @@
       "old": {
        "kind": "return",
        "value": "nan"
+      },
+      "new": {
+       "kind": "raise",
+       "error": "builtins.ValueError",
+       "message": "-inf + inf in fsum"
       }
      }
     ],
@@ -520,6 +559,7 @@
     "call": "slugify('\u00df')",
     "class": "value",
     "difference": "strong",
+    "hang": false,
     "repeat": false,
     "new_instance": false,
     "old": {
@@ -532,7 +572,9 @@
     },
     "stable": true,
     "phase": "boundary sweep",
+    "depth_dependent": false,
     "reached_missing_code": [],
+    "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
@@ -566,18 +608,19 @@
    "minor": [],
    "subtle": [],
    "coverage": {
-    "<old>/shop/text.py": {
+    "<cc:old>/shop/text.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     },
-    "<new>/shop/text.py": {
+    "<cc:new>/shop/text.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     }
    },
-   "seconds": 0.387,
+   "monitored": true,
+   "seconds": 0.397,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -600,7 +643,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "720f795930dbc57dd0a658aefcd7aa41405a7788ad1987511be202a9f4943819",
+    "sha256": "a3b83d56d7895761d1417d462cbc58590df2ce5ec971b94ce7a65a6e04ff4f99",
     "runs": [
      {
       "ran": true,
@@ -610,6 +653,10 @@
       "old": {
        "kind": "return",
        "value": "''"
+      },
+      "new": {
+       "kind": "return",
+       "value": "'\u00df'"
       }
      },
      {
@@ -620,6 +667,10 @@
       "old": {
        "kind": "return",
        "value": "''"
+      },
+      "new": {
+       "kind": "return",
+       "value": "'\u00df'"
       }
      }
     ],
@@ -646,6 +697,7 @@
     "call": "to_utc_iso(0.0)",
     "class": "value",
     "difference": "strong",
+    "hang": false,
     "repeat": false,
     "new_instance": false,
     "old": {
@@ -658,7 +710,9 @@
     },
     "stable": true,
     "phase": "boundary sweep",
+    "depth_dependent": false,
     "reached_missing_code": [],
+    "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
@@ -692,18 +746,19 @@
    "minor": [],
    "subtle": [],
    "coverage": {
-    "<old>/shop/timeutil.py": {
+    "<cc:old>/shop/timeutil.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     },
-    "<new>/shop/timeutil.py": {
+    "<cc:new>/shop/timeutil.py": {
      "changed": 1,
      "reached": 1,
      "unreached": []
     }
    },
-   "seconds": 0.386,
+   "monitored": true,
+   "seconds": 0.373,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -726,7 +781,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "6461c31dfcebf661d5205c9dfbc556944900e288f44632f5f740778d2b3413c9",
+    "sha256": "5dee60f168610470a80d3e9ef6f656da0cfe1cf2facc83c128f44a9b3728ed03",
     "runs": [
      {
       "ran": true,
@@ -736,6 +791,10 @@
       "old": {
        "kind": "return",
        "value": "'1970-01-01T00:00:00'"
+      },
+      "new": {
+       "kind": "return",
+       "value": "'1969-12-31T20:30:00'"
       }
      },
      {
@@ -746,6 +805,10 @@
       "old": {
        "kind": "return",
        "value": "'1970-01-01T00:00:00'"
+      },
+      "new": {
+       "kind": "return",
+       "value": "'1969-12-31T20:30:00'"
       }
      }
     ],

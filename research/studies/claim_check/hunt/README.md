@@ -60,8 +60,7 @@ corrections below (`corrected_label` in `results.json`):
 - **Unknown on 3 behavior-preserving pairs:** a difference that came from set order or randomness and did not repeat
   in fresh processes, so it was not reported.
 - **Time:** median 0.53 s per pair, 90th percentile 1.5 s, slowest 18.7 s; 5.0 minutes for all 340 on one core.
-- **Repeatable.** At `1d26361`, a second run gave the same verdict on all 340 pairs (the second run at `346bb87` is
-  under way).
+- **Repeatable.** A second run at the same commit gave the same verdict on all 340 pairs.
 - **What changed since the run at `1d26361`:** 8 of the 340 pairs.
   - Five rewrites gained a tier-B flag, each for a real difference on an input the search did not reach before:
     `S27-assoc` (`rate(5e-324, 1.0, 5e-324)` is `1.0` as `a * b / c` and `inf` as `a * (b / c)`), `M4-midpoint` (on

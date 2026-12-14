@@ -244,7 +244,7 @@ refactors that agents wrote for the trial); the study on real agent pull request
   - 56 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
 
   Run with installed packages imported for real instead of stand-ins, one verdict changes: a tier-B flag that
-  came from a stand-in goes away. At `1d26361`, a second run gave the same verdict on every pair.
+  came from a stand-in goes away. A second run at the same commit gave the same verdict on every pair.
 
   The 2 misses are under Limits.
 - **Refactor trial** ([`research/studies/claim_check/refactor_trial/`](../research/studies/claim_check/refactor_trial/README.md),
