@@ -1,7 +1,7 @@
 # Mainprise
 
 **AI coding agents label their pull requests "refactor" and write "no behavior change". Claim Check runs the old and
-the new version of every changed Python function side by side, in a sandbox, and hands the reviewer an input on which
+the new version of each changed Python function it can call side by side, in a sandbox, and hands the reviewer an input on which
 that claim is false, with a one-file script that reproduces it.**
 
 One agent-style pull request from the [demo](docs/claim_check/demo.py), "refactor: modernize helpers (no behavior
@@ -31,8 +31,8 @@ python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
 
 **How far to trust it** (trusted code only; all three re-run at engine commit `cc2bd51`; [details](docs/CLAIM_CHECK.md#validation)):
 - **Planted changes in 80 standard-library functions:** it caught 224 of 318 (70.4%), and 84.8% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites or on 160 functions compared with themselves.
-- **340 old/new pairs written to fool it** (11 wrong labels corrected): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
-- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers, between them, approved all 108, that one included. Careful agents on small functions almost always kept their word.
+- **340 old/new pairs written to fool it** (11 wrong labels corrected; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
+- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers, between them, approved all 108, that one included. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
 - **Not yet measured on real agent pull requests.** That study is planned, with its kill criteria fixed in advance
   ([plan](research/studies/claim_check/README.md)), and has not been run.
 

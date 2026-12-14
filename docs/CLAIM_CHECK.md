@@ -1,8 +1,8 @@
 # Claim Check
 
 **AI coding agents label their pull requests "refactor", "cleanup" or "perf" and write "no functional
-changes". Claim Check tests that claim: it runs the old and the new version of every changed Python
-function on the same generated inputs, in a sandbox, and shows you an input where they differ, with a
+changes". Claim Check tests that claim: it runs the old and the new version of each changed Python
+function it can call on the same generated inputs, in a sandbox, and shows you an input where they differ, with a
 standalone script that reproduces it.**
 
 It answers with one of three things for each changed function:
@@ -11,7 +11,7 @@ It answers with one of three things for each changed function:
 |---|---|
 | **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
-| **Unknown / not checked** | The checker could not run it, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run. Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
+| **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
 has a bug. Sometimes the new behavior is the better one; the claim that nothing changed is still false.
@@ -78,8 +78,8 @@ flowchart LR
     N --> X
     A --> X
     X -->|difference| F["Shrink, confirm on fresh copies,<br/>write a one-file repro script"]
-    X -->|"no difference,<br/>a changed line ran in each version"| ND["No difference on N inputs"]
-    X -->|"cannot run"| U["Unknown, with the reason"]
+    X -->|"no difference, and compared inputs<br/>ran a changed line of each version"| ND["No difference on N inputs"]
+    X -->|"cannot run, or compared inputs ran<br/>no changed line of a version"| U["Unknown, with the reason"]
     F --> T["Counterexample, tier A or B"]
 ```
 
@@ -234,7 +234,8 @@ refactors that agents wrote for the trial); the study on real agent pull request
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
   [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `cc2bd51` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a` and `346bb87` before it. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 224 (70.4%), 178 of them at tier A, and for 224 of the 264 whose changed line ran in an input it compared (84.8%). In 21 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, as the runs before `cc2bd51` counted them, they make the share 224 of 285 (78.6%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 174 (54.7%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves. Against `346bb87`, the only verdicts that moved are the ones the stricter count was meant to move: 8 planted changes and 1 rewrite whose changed line only inputs set aside had run went from "no difference" to "unknown", and 13 planted changes already "unknown" no longer count as having run their changed line. A second run at the same commit gave the same verdict, with the same counterexample input, on all 925 cases.
 - **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
-  340 synthetic old/new pairs written to fool the checker. Some are rewrites a careful reviewer would call
+  340 synthetic old/new pairs written to fool the checker; earlier misses on them became fixes to the engine, so this
+  is not a held-out test. Some are rewrites a careful reviewer would call
   behavior-preserving but that trip naive comparison (a loop to `sum()`, a class moved, `functools.wraps` added, a
   context manager rewritten as a class). The others are real differences that are easy to miss (a stale cached
   property, a shared class-level list, a dropped `except` base class, a time-zone switch). The labels as written
@@ -377,8 +378,10 @@ without the sandbox.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. Exit status 2 means the check could not run: an
-argument it cannot read (a `--repo`, `--base`, `--head`, `--pr` URL or `--claim-body-file`), a pull request it
-could not fetch, or an internal error. In the comment, tier-B differences are listed
+argument it cannot read (a `--repo`, `--base`, `--head` or `--pr` URL, or a `--claim-body-file` given with
+`--require-claim`), a pull request it could not fetch, or an internal error. Otherwise it exits 0, also when
+nothing could be checked (every function unknown or not checked), when only tier-B differences were found
+without `--fail-on B`, and, with `--require-claim`, when no claim of unchanged behavior is found. In the comment, tier-B differences are listed
 apart and folded, so that a dict-order or `-0.0` difference does not read as the headline.
 
 ## Prior art and similar tools

@@ -381,8 +381,11 @@ def summarize(report):
         print("   by operator:", {k: f"{a}/{b}" for k, (a, b) in sorted(by.items())})
         ran = [r for r in mutants if r.get("line_ran")]
         ran_caught = [r for r in ran if r["status"] == "counterexample" and r["reproduced"]]
-        print(f"   mutants whose changed line ran on some input: {len(ran)}, caught {len(ran_caught)}"
-              f" ({100 * len(ran_caught) / max(1, len(ran)):.1f}%); line never ran: {sum(r.get('line_ran') is False for r in mutants)}")
+        aside_only = sum(not r.get("line_ran") and any(c.get("reached_only_by_inputs_set_aside") for c in (r.get("coverage") or {}).values())
+                         for r in mutants)
+        print(f"   mutants whose changed line ran in a compared input: {len(ran)}, caught {len(ran_caught)}"
+              f" ({100 * len(ran_caught) / max(1, len(ran)):.1f}%); changed line ran in no compared input: "
+              f"{sum(r.get('line_ran') is False for r in mutants)} (only in inputs set aside: {aside_only})")
         if not ablate:
             tiers = {}
             for r in caught:

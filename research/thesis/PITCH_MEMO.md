@@ -95,15 +95,15 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   (the report gives how many);
 - "not checked", with the reason.
 
-- **Evidence, on trusted code only.** On 80 standard-library functions it caught 224 of 318 planted changes (70.4%), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
+- **Evidence, on trusted code only.** On 80 standard-library functions it caught 224 of 318 planted changes (70.4%), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
   study is planned, with kill criteria fixed in advance. If fewer than 8 adjudicated counterexamples turn up in merged
   pull requests that state the claim outright, or if review bots had already flagged half of them, Claim Check is
   presented as a feature of the holdout, not a product of its own (KC3 in
   [the study plan](../studies/claim_check/PLAN.md)).
 - **A first base rate, from a lab trial** (pre-registered; [trial](../studies/claim_check/refactor_trial/README.md)).
   Agents of one current frontier model refactored 60 small standard-library functions, told to keep behavior and
-  able to run their code. They broke the claim in 1 of 108 refactors (0.9%; 95% CI 0.2–5.1%), and only for an
-  argument outside what the docstring documents. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
+  able to run their code. Claim Check contradicted the claim in 1 of 108 refactors (0.9%; 95% CI
+  0.2–5.1%), on an argument outside what the docstring documents; it can miss differences, so more claims may be false. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
   requests look like this, the counterexamples KC3 asks for will be rare, and Claim Check becomes a feature of the
   holdout. Real pull requests are larger and less carefully instructed; the AIDev study decides, not this trial.
 - **Why it is the wedge.** A developer sees it on their own pull requests on day one, with no sales cycle and no code

@@ -69,8 +69,8 @@ corrections below (`corrected_label` in `results.json`):
     two parameters of one type now also take the same edge value together; `E4-reorder-product`
     (`cost(-9.633642573354239e-129, -969, 0)` is `0.0` one way and `-0.0` the other, on a generated input); and
     `Q6-complex-conj-idiom`, whose only difference, the sign of an imaginary zero, shows when the `int` `0` is passed
-    where `float` is hinted, an input the boundary sweep now tries rather than one left to chance draws (this run's
-    report printed both results as `(1+0j)`; the report now prints the old one as `(1-0j)`).
+    where `float` is hinted, an input the boundary sweep now tries rather than one left to chance draws (the run at
+    `346bb87` printed both results as `(1+0j)`; this run's report prints the old one as `(1-0j)`).
   - `D27-ceil-div-bigint` moved from tier B to tier A: `pages(-9007199254740993, -9007199254740992)` is `1` with
     `math.ceil(n / per)` and `2` with `-(-n // per)`, on integers within 64 bits, which is not an edge case.
   - `PCT1-percent-string` got a tier-A counterexample, and its label is wrong (below).

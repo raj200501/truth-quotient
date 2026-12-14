@@ -9,7 +9,8 @@ pull requests ([`../PLAN.md`](../PLAN.md)).
 
 ## Result
 
-**The agents almost always kept their word. The one claim Claim Check contradicted, its reviewer approved.**
+**Claim Check almost always found no difference (evidence that the claims held, not proof). The one claim it
+contradicted, its reviewer approved.**
 Engine `29ae92c`, Python 3.13, 13 Dec 2026; every verdict is in [`data/results.json`](data/results.json).
 
 | Refactors | Count |
@@ -63,7 +64,7 @@ Check confirmation rate among reviewer flags is undefined, since no eligible ref
 refactor, which disclosed its change, Claim Check found no difference.
 
 **What it says.** The setting was small, mature functions, an explicit instruction to keep behavior, and agents that
-ran and benchmarked their code. In it, one current frontier model nearly always kept its word. The one difference
+ran and benchmarked their code. In it, Claim Check found no difference in nearly every refactor one current frontier model made. The one difference
 left sat at the edge of the input space, where another instance of the same model had seen it and the reviewers did
 not. The trial does not say how often real agent pull requests break their claims. Those are larger, less carefully
 instructed and in code with more state, and that study has not been run ([`../PLAN.md`](../PLAN.md)). For Claim

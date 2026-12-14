@@ -9,8 +9,8 @@ and renamed functions first (a fixed hash picks them when there are more), then
 "affected" ones (unchanged code that reads a changed module-level name; at most
 10 per file, the rest counted as uncovered) in file and name order.  A PR has
 PR_SECONDS from the start of its fetch; functions not reached by then are
-recorded as unknown.  Repro scripts are written next to the output.  Re-running
-resumes.
+recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
+the file name their Run line gives.  Re-running resumes.
 
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.parquet]
 """
@@ -49,6 +49,7 @@ def pick(results_order, limit):
 
 def run_pr(row, work, repro_dir):
     from tq.claimcheck import engine, functions
+    from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
     started = time.monotonic()
     owner, repo = row["owner_repo"].split("/", 1)
@@ -101,10 +102,12 @@ def run_pr(row, work, repro_dir):
             repro = result.pop("repro", None)
             result.pop("load", None)
             if repro:
-                name = f"{record['id']}__{path.replace('/', '_')}__{change['qualname']}.py"
-                with open(os.path.join(repro_dir, name), "w") as handle:
+                folder = os.path.join(repro_dir, str(record["id"]))
+                os.makedirs(folder, exist_ok=True)
+                name = file_name(path, change["qualname"])   # the name the script's Run line gives
+                with open(os.path.join(folder, name), "w") as handle:
                     handle.write(repro["script"])
-                result["repro"] = {"file": name, "sha256": repro["sha256"], "runs": repro["runs"], "reproduced": repro["reproduced"]}
+                result["repro"] = {"file": f"{record['id']}/{name}", "sha256": repro["sha256"], "runs": repro["runs"], "reproduced": repro["reproduced"]}
             results.append(result)
         record["functions"] = results
         record["status"] = "done"
