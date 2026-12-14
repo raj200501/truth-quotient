@@ -306,31 +306,128 @@ def table_globals(table):
 
 
 DYNAMIC_BINDERS = {"globals", "vars", "locals", "exec", "eval"}
+# Attributes through which code can write into a module's namespace: sys.modules under any alias, frame and
+# function globals, and the enum helpers that put an enumeration's members among the module's globals.
+DYNAMIC_ATTRIBUTES = {"modules", "f_globals", "f_locals", "__globals__", "global_enum", "_convert_"}
+# Names gettext.install can put among the builtins at run time: "_" always, the others through names=...
+GETTEXT_BUILTINS = {"_", "gettext", "ngettext", "pgettext", "npgettext"}
 
 
-def defined_names(module):
-    """Names the module's own code can bind at module level, from the compiler's symbol table: assigned or
-    imported at the top, or assigned in a function or class that declares them global.  None when the module
-    can also bind names the table does not show: through a star import, globals(), vars(), locals(), exec(),
-    eval() or sys.modules."""
-    if module.table is None:
-        return None
+def binds_dynamically(module):
+    """Whether the module's own code can bind module-level names that its symbol table does not show: a star
+    import; globals(), vars(), locals(), exec() or eval(), called or only named, also through builtins; an
+    attribute named modules (sys.modules under any alias), f_globals, f_locals or __globals__, also through
+    getattr; enum.global_enum or Enum._convert_; an import of the module itself, or import_module(__name__).
+    Matching too much only keeps stand-ins."""
+    own = module.name
+    builtins_names = {"__builtins__"} | {alias.asname or alias.name for node in ast.walk(module.tree)
+                                         if isinstance(node, ast.Import) for alias in node.names if alias.name == "builtins"}
     for node in ast.walk(module.tree):
-        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
-            return None
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in DYNAMIC_BINDERS:
-            return None
-        if isinstance(node, ast.Attribute) and node.attr == "modules" and isinstance(node.value, ast.Name) and node.value.id == "sys":
-            return None
+        if isinstance(node, ast.ImportFrom):
+            names = {alias.name for alias in node.names}
+            base = absolute_module(own, module.is_package, node)
+            if ("*" in names or (base == "sys" and "modules" in names) or (base == "builtins" and names & DYNAMIC_BINDERS)
+                    or (base == "enum" and "global_enum" in names) or (base and any(f"{base}.{n}" == own for n in names))):
+                return True
+        elif isinstance(node, ast.Import):
+            if any(alias.name == own for alias in node.names):
+                return True
+        elif isinstance(node, ast.Name) and node.id in DYNAMIC_BINDERS | {"global_enum"}:
+            return True
+        elif isinstance(node, ast.Attribute) and (
+                (node.attr in DYNAMIC_ATTRIBUTES and not (isinstance(node.value, ast.Name) and node.value.id in ("self", "cls")))
+                or (node.attr in DYNAMIC_BINDERS and isinstance(node.value, ast.Name) and node.value.id in builtins_names)):
+            return True
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) >= 2
+              and isinstance(node.args[1], ast.Constant) and node.args[1].value in DYNAMIC_ATTRIBUTES | DYNAMIC_BINDERS):
+            return True
+        elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Name) and node.args[0].id == "__name__":
+            func = node.func
+            if (func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)) in ("import_module", "__import__"):
+                return True
+    return False
+
+
+def top_bindings(module):
+    """Names the module's own code visibly binds at module level, from the compiler's symbol table: assigned or
+    imported at the top, or assigned or imported in a function or class that declares them global."""
+    if module.table is None:
+        return set()
     names = {s.get_name() for s in module.table.get_symbols() if s.is_assigned() or s.is_imported()}
 
     def declared_global(table):
         for child in table.get_children():
-            names.update(s.get_name() for s in child.get_symbols() if s.is_declared_global() and s.is_assigned())
+            names.update(s.get_name() for s in child.get_symbols() if s.is_declared_global() and (s.is_assigned() or s.is_imported()))
             declared_global(child)
 
     declared_global(module.table)
     return names
+
+
+def defined_names(module):
+    """Names the module's own code can bind at module level: top_bindings, every name the module's table lists
+    as declared global (in any function, or the target of a walrus in a comprehension at the top), and in a
+    package, the submodules its imports load (importing pkg.sub sets sub in pkg's namespace).  None when the
+    module can also bind names the table does not show (binds_dynamically)."""
+    if module.table is None or binds_dynamically(module):
+        return None
+    names = top_bindings(module) | {s.get_name() for s in module.table.get_symbols() if s.is_declared_global()}
+    if module.is_package:
+        for node in ast.walk(module.tree):
+            loaded = []
+            if isinstance(node, ast.ImportFrom):
+                base = absolute_module(module.name, True, node) or ""
+                loaded = [base] + [f"{base}.{alias.name}" for alias in node.names]
+            elif isinstance(node, ast.Import):
+                loaded = [alias.name for alias in node.names]
+            for full in loaded:
+                if full.startswith(module.name + "."):
+                    names.add(full[len(module.name) + 1:].split(".")[0])
+    return names
+
+
+def attribute_stores(module):
+    """Attribute names the module's code sets on a module it imports (`core.DEBUG = False`,
+    `setattr(builtins, "N", f)`): code outside a module can bind the module's globals that way."""
+    imported = set()
+    for node in ast.walk(module.tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imported.update(alias.asname or alias.name.split(".")[0] for alias in node.names if alias.name != "*")
+
+    def root(node):
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = node.value
+        return node.id if isinstance(node, ast.Name) else None
+
+    out = set()
+    for node in ast.walk(module.tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store) and root(node.value) in imported:
+            out.add(node.attr)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "setattr"
+              and len(node.args) >= 2 and root(node.args[0]) in imported
+              and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
+            out.add(node.args[1].value)
+    return out
+
+
+def scope_names(table):
+    """Per scope below the module (a tuple of the enclosing function and class names): the names the scope
+    binds itself or takes from an enclosing function, and the names it reads from the module or the builtins.
+    Scope () holds every name read at module level."""
+    bound, read = {}, {(): {s.get_name() for s in table.get_symbols() if s.is_referenced()}}
+
+    def walk(t, path):
+        for child in t.get_children():
+            here = path + (child.get_name(),)
+            for s in child.get_symbols():
+                if s.is_local() or s.is_free():
+                    bound.setdefault(here, set()).add(s.get_name())
+                elif s.is_global() and s.is_referenced():
+                    read.setdefault(here, set()).add(s.get_name())
+            walk(child, here)
+
+    walk(table, ())
+    return bound, read
 
 
 def loads(node):
@@ -575,8 +672,10 @@ class Slicer:
             builtins_ = set(dir(__builtins__)) if not isinstance(__builtins__, dict) else set(__builtins__)
             unbound = sorted(r for r in reads - bound - builtins_ - {"__name__", "__file__", "__doc__", "__package__", "__spec__", "__loader__", "__path__", "__builtins__"})
             defined = defined_names(module)
-            # Unbound names that nothing in the module can bind (gettext installs "_" among the builtins at run time).
-            never_bound = [] if defined is None else [r for r in unbound if r not in defined and r != "_"]
+            # Unbound names that nothing in the module can bind; not a module dunder (the import system sets
+            # __cached__, annotations set __annotations__), nor a name gettext can install among the builtins.
+            never_bound = [] if defined is None else [r for r in unbound if r not in defined and r not in GETTEXT_BUILTINS
+                                                      and not (r.startswith("__") and r.endswith("__"))]
             modules[name] = {
                 "path": module.path,
                 "package": module.package,

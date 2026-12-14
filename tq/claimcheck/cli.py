@@ -153,6 +153,11 @@ def code(text):
     return f"{fence} {text} {fence}" if fence == "``" else f"`{text}`"
 
 
+# Errors whose message names what is missing: the message is the explanation.
+NAMING_ERRORS = {"builtins.NameError", "builtins.UnboundLocalError", "builtins.AttributeError", "builtins.ImportError",
+                 "builtins.ModuleNotFoundError"}
+
+
 def outcome_cell(outcome):
     if not outcome:
         return "?"
@@ -160,7 +165,8 @@ def outcome_cell(outcome):
     if outcome.get("kind") == "return":
         return code(outcome.get("value")) + after
     if outcome.get("kind") == "raise":
-        return f"raises {code(outcome.get('error'))}" + after
+        error, message = outcome.get("error"), outcome.get("message")
+        return f"raises {code(f'{error}: {message}' if message and error in NAMING_ERRORS else error)}" + after
     return outcome.get("kind", "?")
 
 

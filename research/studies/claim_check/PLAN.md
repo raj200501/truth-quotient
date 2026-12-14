@@ -329,16 +329,26 @@ is in [`dev_notes.md`](dev_notes.md)):*
   and exit 0; the others ended in a traceback with status 1, the status of a reproduced counterexample.*
 
 *Revision 19, after the check of revision 18's validation (no pull request run):*
-- *A name one version reads that nothing in its module can bind, where the other version does not read it
-  unbound, is left undefined instead of getting a stand-in, so reading it raises NameError, as in plain
-  Python. That is a change that removes the only binding of a name the code still reads (an assignment, a
-  local import) or brings in a name defined nowhere. "Nothing can bind it" is the compiler's symbol table:
-  the name is not assigned or imported at the top of the module and not assigned in a function or class
-  that declares it global. A module with a star import, or one that calls `globals()`, `vars()`,
-  `locals()`, `exec()` or `eval()` or touches `sys.modules`, keeps every stand-in, as does a name both
-  versions read unbound, and `_` (which gettext installs among the builtins). Revision 18's validation
-  found 21 planted changes of this kind (all deleted assignments) reported "unknown", 8 of them "no
-  difference" before revision 18.*
+- *A name the new version reads after the change removed its binding is left undefined instead of getting a
+  stand-in, so reading it in a function raises NameError, as in plain Python: an assignment or import the
+  code still reads. "Removed" means the old version binds the name at the top of its module (assigned or
+  imported there, or in a function that declares it global), or in the same function (assigned, imported or
+  taken from an enclosing function), and nothing in the new version's module can bind it: not by the
+  compiler's symbol table, not as a submodule of a package, and not through a star import, `globals()`,
+  `vars()`, `locals()`, `exec()`, `eval()`, `sys.modules` under any name, frame or function globals,
+  `enum.global_enum`, `Enum._convert_` or an import of the module itself (a module with any of these keeps
+  every stand-in). Nor may any module the checker loads set the name as an attribute of a module it imports
+  (`core.DEBUG = False` in a package initializer). Every other unbound name keeps its stand-in: one neither
+  version binds (a misspelling, or a name set from outside the module, which the checker cannot tell
+  apart), a local the old version also read from the module elsewhere, module dunders, names gettext can
+  install among the builtins, and every name of the old version. Revision 18's validation found 21 planted
+  changes of this kind (all deleted assignments) reported "unknown", 8 of them "no difference" before
+  revision 18. The first form of this rule (any name nothing in the module binds, in either version) was
+  narrowed before release after an adversarial review reproduced tier-A NameErrors in plain-Python-valid
+  code: names a package initializer, `gettext.install`, `enum.global_enum` or a host puts into a module, and
+  a binding the change only moved. A binding moved to code the checker does not load still reads as
+  removed; a module-level statement that reads a removed name makes the function unknown (the checker
+  treats a failure while loading as its own).*
 
 ## Question
 

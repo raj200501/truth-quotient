@@ -6,7 +6,7 @@ import sys
 import time
 
 from . import functions, infer, repro, sandbox
-from .slicer import Resolver, Slicer
+from .slicer import Resolver, Slicer, attribute_stores, scope_names, top_bindings
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
 REAL_PACKAGES = ()        # every package outside the standard library is a stand-in
@@ -231,21 +231,30 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     return ("A" if not caveats else "B"), caveats, provenance_label
 
 
-def mark_undefined(old_world, new_world):
-    """Names one version reads that nothing in its module can bind, where the other version does not read the
-    name unbound: the change removed the name's only binding (an assignment the code still reads, an import
-    still used) or brought in a name defined nowhere.  Plain Python raises NameError where such a name is
-    read, so the runner leaves it undefined instead of giving it a stand-in.  A name both versions read
-    unbound keeps its stand-in in both, and so does every name of a module that can bind names the symbol
-    table does not show (see slicer.defined_names)."""
-    for this, other in ((old_world, new_world), (new_world, old_world)):
-        for name, info in this["modules"].items():
-            peer = other["modules"].get(name)
-            if peer is None:
-                continue
-            undefined = sorted(set(info.get("never_bound", ())) - set(peer.get("unbound", ())))
-            if undefined:
-                info["undefined"] = undefined
+def mark_undefined(old_slicer, new_slicer, new_world):
+    """Names the new version reads after the change removed their binding: the old version binds the name at its
+    module's top level, or in the same function (an assignment or import the code still reads), and nothing in
+    the new version's module can bind it (slicer.defined_names), nor does any module the checker loads set it as
+    an attribute of an imported module (slicer.attribute_stores).  Where a function reads such a name, plain
+    Python raises NameError, so the runner leaves it undefined instead of giving it a stand-in.  Every other
+    unbound name keeps its stand-in: a name neither version binds (it may come from outside the module: a package
+    initializer, builtins installed at run time, a host that injects names), a local the old version also read
+    from the module somewhere, every name of the old version (a binding the change adds cannot be a removed one),
+    and every name of a module that is not in both slices or that can bind names its symbol table does not show."""
+    injected = set().union(*(attribute_stores(m) for m in new_slicer.modules.values()))
+    for name, info in new_world["modules"].items():
+        candidates = set(info.get("never_bound", ())) - injected
+        old, new = old_slicer.modules.get(name), new_slicer.modules.get(name)
+        if not candidates or old is None or new is None or old.table is None or new.table is None:
+            continue
+        old_top = top_bindings(old)
+        old_local, old_reads = scope_names(old.table)
+        old_read = set().union(*old_reads.values())
+        new_reads = scope_names(new.table)[1]
+        undefined = sorted(n for n in candidates if n in old_top or (n not in old_read and any(
+            n in names and n in old_local.get(scope, ()) for scope, names in new_reads.items())))
+        if undefined:
+            info["undefined"] = undefined
 
 
 def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES, extra_paths=()):
@@ -265,7 +274,7 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     new_slicer = Slicer(new_tree, path).slice(path, [new_q.split(".")[0]])
     old_world = old_slicer.world(old_q)
     new_world = new_slicer.world(new_q)
-    mark_undefined(old_world, new_world)
+    mark_undefined(old_slicer, new_slicer, new_world)
     module_name = old_world["entry"]["module"]
     context = infer.Context(module_name, old_slicer.modules[module_name].tree, old_slicer)
     is_method = "." in old_q

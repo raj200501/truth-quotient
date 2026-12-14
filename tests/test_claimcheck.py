@@ -13,7 +13,7 @@ if sys.version_info < (3, 12):
     pytest.skip("Claim Check needs Python 3.12 or later (it uses sys.monitoring)", allow_module_level=True)
 
 from tq.claimcheck import engine, functions, infer, sandbox
-from tq.claimcheck.slicer import DictTree, slice_function
+from tq.claimcheck.slicer import DictTree, Slicer, slice_function
 from tq.claimcheck.stubs import Stub, StubTouched
 
 pytest.importorskip("hypothesis")
@@ -4112,10 +4112,11 @@ def test_a_stand_in_one_version_makes_at_load_does_not_cost_it_a_frame_the_other
 
 
 def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_python():
-    # A deleted assignment, or a deleted local import, whose name the new version still reads.  Nothing in the
-    # module binds the name, so plain Python raises NameError there.  The checker used to give the name a
-    # stand-in, set aside every input that reached it and say "unknown" (8 such planted changes in the
-    # standard-library validation even came out "no difference", before only compared inputs counted).
+    # A deleted assignment, a deleted local import, a deleted module-level import ("unused", but still read):
+    # the old version binds the name, nothing in the new version's module does, so plain Python raises NameError
+    # there.  The checker used to give the name a stand-in, set aside every input that reached it and say
+    # "unknown" (8 such planted changes in the standard-library validation even came out "no difference",
+    # before only compared inputs counted).
     old = """
     def tail(p: str) -> str:
         i = p.rfind("/") + 1
@@ -4125,31 +4126,37 @@ def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_pyt
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert result["counterexample"]["new"] == {"kind": "raise", "error": "builtins.NameError",
                                                "message": "name 'i' is not defined"}, result
-    old = """
+    for old, gone in (("""
     def base(p: str) -> str:
         import posixpath
         return posixpath.basename(p)
-    """
-    result = quick(old, old.replace("        import posixpath\n", ""), "base")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
-    assert result["counterexample"]["new"]["error"] == "builtins.NameError", result
+    """, "        import posixpath\n"), ("""
+    import posixpath
+
+    def base(p: str) -> str:
+        return posixpath.basename(p)
+    """, "    import posixpath\n")):
+        result = quick(old, old.replace(gone, ""), "base")
+        assert result["status"] == "counterexample" and result["tier"] == "A", result
+        assert result["counterexample"]["new"]["error"] == "builtins.NameError", result
 
 
-def test_a_name_the_new_version_reads_and_nothing_defines_is_a_nameerror():
-    # A misspelt name: the old version never reads it, and nothing in the module binds it.
-    old = """
-    def total(xs: list[int]) -> int:
-        t = 0
-        for x in xs:
-            t += x
-        return t
-    """
-    result = quick(old, old.replace("        return t\n", "        return tt if xs else t\n"), "total")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
-    assert result["counterexample"]["new"]["message"] == "name 'tt' is not defined", result
+def test_a_name_the_new_version_reads_and_neither_version_binds_keeps_its_stand_in():
+    # The package initializer sets the name on the module (as gettext.install, enum.global_enum or a host that
+    # injects names can): nothing in the module's own code binds it, in either version, and in plain Python the
+    # name exists.  It keeps its stand-in: every input reaches it here, so every input is set aside.
+    files = {"shop/__init__.py": "from . import core\ncore.DEBUG = False\n",
+             "shop/core.py": "def log_line(msg: str) -> str:\n    return msg\n"}
+    new = dict(files, **{"shop/core.py": "def _prefix() -> str:\n    return '[debug] ' if DEBUG else ''\n\n\n"
+                                          "def log_line(msg: str) -> str:\n    return _prefix() + msg\n"})
+    results = engine.check_file(DictTree(files), DictTree(new), "shop/core.py",
+                                budget={"max_examples": 30, "seconds": 3, "call_timeout": 1.0})
+    result = {r.get("qualname"): r for r in results}["log_line"]
+    assert result["status"] == "unknown" and result["counts"]["excluded"] > 0, result
+    assert "NameError" not in json.dumps(result), result
 
 
-def test_a_name_the_module_may_bind_in_ways_the_symbol_table_does_not_show_keeps_its_stand_in():
+def test_a_name_the_module_can_bind_or_both_versions_read_keeps_its_stand_in():
     # A name both versions read unbound, a star import that may provide the name, a function that declares it
     # global: in each the name may exist when the code runs, so it keeps its stand-in, and the inputs that
     # reach it are set aside rather than counted as a NameError.
@@ -4170,6 +4177,61 @@ def test_a_name_the_module_may_bind_in_ways_the_symbol_table_does_not_show_keeps
         result = quick(old, old.replace('    i = p.rfind("/") + 1\n', "    pass\n"), "tail")
         assert result["status"] == "unknown" and result["counts"]["excluded"] > 0, (top, result)
         assert "NameError" not in json.dumps(result), (top, result)
+
+
+TAIL = 'def tail(p):\n    i = p.rfind("/") + 1\n    return p[i:]\n'
+TAIL_NO_I = TAIL.replace('    i = p.rfind("/") + 1\n', "    pass\n")
+
+
+@pytest.mark.parametrize("old, new, path, name, expected", [
+    # removed bindings the new version still reads: undefined
+    ({"m.py": TAIL}, {"m.py": TAIL_NO_I}, "m.py", "tail", ["i"]),
+    ({"m.py": "import posixpath\ndef base(p):\n    return posixpath.basename(p)\n"},
+     {"m.py": "def base(p):\n    return posixpath.basename(p)\n"}, "m.py", "base", ["posixpath"]),
+    ({"m.py": "def f():\n    i = 0\n    def g():\n        return i\n    return g()\n"},
+     {"m.py": "def f():\n    def g():\n        return i\n    return g()\n"}, "m.py", "f", ["i"]),
+    # neither version binds the name: a misspelling, or a name set from outside the module
+    ({"m.py": "def total(xs):\n    return sum(xs)\n"}, {"m.py": "def total(xs):\n    return tt if xs else 0\n"},
+     "m.py", "total", []),
+    # the binding moved where the module's symbol table does not show it
+    ({"shop/__init__.py": "", "shop/core.py": "DEBUG = False\ndef line(m):\n    return ('d ' if DEBUG else '') + m\n"},
+     {"shop/__init__.py": "from . import core\ncore.DEBUG = False\n",
+      "shop/core.py": "def line(m):\n    return ('d ' if DEBUG else '') + m\n"}, "shop/core.py", "line", []),
+    ({"m.py": "LOW = 1\nHIGH = 2\ndef is_high(v):\n    return v >= HIGH\n"},
+     {"m.py": "import enum\n@enum.global_enum\nclass Level(enum.IntEnum):\n    LOW = 1\n    HIGH = 2\n"
+              "def is_high(v):\n    return not v < HIGH\n"}, "m.py", "is_high", []),
+    ({"m.py": "NOT_FOUND = 404\ndef missing(s):\n    return s == NOT_FOUND\n"},
+     {"m.py": "import sys as _sys\nsetattr(_sys.modules[__name__], 'NOT_FOUND', 404)\ndef missing(s):\n    return NOT_FOUND == s\n"},
+     "m.py", "missing", []),
+    ({"m.py": "LIMIT = 10\ndef cap(x):\n    return min(x, LIMIT)\n"},
+     {"m.py": "import sys\ngetattr(sys, 'modules')[__name__].LIMIT = 10\ndef cap(x):\n    return min(LIMIT, x)\n"},
+     "m.py", "cap", []),
+    ({"m.py": "from gettext import ngettext\ndef label(n):\n    return ngettext('a', 'b', n)\n"},
+     {"m.py": "def label(n):\n    return ngettext('a', 'b', n)\n"}, "m.py", "label", []),
+    ({"fmt/__init__.py": "from . import text\nfrom .text import shout\ndef loud(s):\n    return shout(s)\n",
+      "fmt/text.py": "def shout(s):\n    return s.upper()\n"},
+     {"fmt/__init__.py": "from .text import shout\ndef loud(s):\n    return text.shout(s)\n",
+      "fmt/text.py": "def shout(s):\n    return s.upper()\n"}, "fmt/__init__.py", "loud", []),
+    # names the module binds in ways the old rule missed: global plus import, a comprehension's walrus, dunders
+    ({"m.py": "def _init():\n    global backend\n    import json as backend\n_init()\ndef dumps(o):\n    import json\n    return json.dumps(o)\n"},
+     {"m.py": "def _init():\n    global backend\n    import json as backend\n_init()\ndef dumps(o):\n    return backend.dumps(o)\n"},
+     "m.py", "dumps", []),
+    ({"m.py": "ROWS: list = [LAST := r for r in (1, 2)]\ndef plus(x):\n    return x + 2\n"},
+     {"m.py": "ROWS: list = [LAST := r for r in (1, 2)]\ndef plus(x):\n    return x + LAST\n"}, "m.py", "plus", []),
+    ({"m.py": "NAME: str = 'x'\ndef names():\n    return ['NAME']\n"},
+     {"m.py": "NAME: str = 'x'\ndef names():\n    return list(__annotations__)\n"}, "m.py", "names", []),
+    # a local the old version also read from the module elsewhere: the name may exist there
+    ({"m.py": "def g():\n    return x\ndef f():\n    x = 1\n    return x\n"},
+     {"m.py": "def g():\n    return x\ndef f():\n    return x\n"}, "m.py", "f", []),
+])
+def test_only_a_binding_the_change_removed_is_left_undefined(old, new, path, name, expected):
+    old_slicer = Slicer(DictTree(old), path).slice(path, [name])
+    new_slicer = Slicer(DictTree(new), path).slice(path, [name])
+    old_world, new_world = old_slicer.world(name), new_slicer.world(name)
+    engine.mark_undefined(old_slicer, new_slicer, new_world)
+    marked = sorted(n for info in new_world["modules"].values() for n in info.get("undefined", ()))
+    assert marked == expected, new_world["modules"]
+    assert not any(info.get("undefined") for info in old_world["modules"].values())
 
 
 def test_the_depth_check_looks_at_what_the_call_printed():

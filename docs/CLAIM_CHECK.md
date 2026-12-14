@@ -282,6 +282,15 @@ refactors that agents wrote for the trial); the study on real agent pull request
   that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.
+- **Names the code reads that nothing binds.** Such a name gets a stand-in, like a missing package,
+  unless the change removed its binding: the old version assigns or imports it, at the top of the module
+  or in the same function, and nothing in the new version's module can bind it (the checker also looks for
+  `globals()`, `sys.modules`, `enum.global_enum`, star imports and attribute writes from the modules it
+  loads). Then reading it in a function raises NameError, as in plain Python. A binding moved to code the
+  checker does not load (a module that sets the name from outside, a host that injects names) reads as
+  removed. A name neither version binds, such as a misspelling, keeps its stand-in, so the inputs that
+  reach it are set aside, and a misspelt name behind a branch that other inputs skip can come out
+  "no difference".
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters
