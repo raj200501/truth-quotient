@@ -316,26 +316,26 @@ GETTEXT_BUILTINS = {"_", "gettext", "ngettext", "pgettext", "npgettext"}
 def binds_dynamically(module):
     """Whether the module's own code can bind module-level names that its symbol table does not show: a star
     import; globals(), vars(), locals(), exec() or eval(), called or only named, also through builtins; an
-    attribute named modules (sys.modules under any alias), f_globals, f_locals or __globals__, also through
-    getattr; enum.global_enum or Enum._convert_; an import of the module itself, or import_module(__name__).
-    Matching too much only keeps stand-ins."""
+    attribute named modules (sys.modules under any alias; not one called as a method), f_globals, f_locals or
+    __globals__, also through getattr; enum.global_enum or Enum._convert_; import_module(__name__).  Attribute
+    writes, through an import of the module itself or any other object, are attribute_stores'.  Matching too
+    much only keeps stand-ins."""
     own = module.name
     builtins_names = {"__builtins__"} | {alias.asname or alias.name for node in ast.walk(module.tree)
                                          if isinstance(node, ast.Import) for alias in node.names if alias.name == "builtins"}
+    called = {id(node.func) for node in ast.walk(module.tree) if isinstance(node, ast.Call)}   # sys.modules is never called
     for node in ast.walk(module.tree):
         if isinstance(node, ast.ImportFrom):
             names = {alias.name for alias in node.names}
             base = absolute_module(own, module.is_package, node)
             if ("*" in names or (base == "sys" and "modules" in names) or (base == "builtins" and names & DYNAMIC_BINDERS)
-                    or (base == "enum" and "global_enum" in names) or (base and any(f"{base}.{n}" == own for n in names))):
-                return True
-        elif isinstance(node, ast.Import):
-            if any(alias.name == own for alias in node.names):
+                    or (base == "enum" and "global_enum" in names)):
                 return True
         elif isinstance(node, ast.Name) and node.id in DYNAMIC_BINDERS | {"global_enum"}:
             return True
         elif isinstance(node, ast.Attribute) and (
-                (node.attr in DYNAMIC_ATTRIBUTES and not (isinstance(node.value, ast.Name) and node.value.id in ("self", "cls")))
+                (node.attr in DYNAMIC_ATTRIBUTES and not (isinstance(node.value, ast.Name) and node.value.id in ("self", "cls"))
+                 and not (node.attr == "modules" and id(node) in called))
                 or (node.attr in DYNAMIC_BINDERS and isinstance(node.value, ast.Name) and node.value.id in builtins_names)):
             return True
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) >= 2
@@ -387,24 +387,20 @@ def defined_names(module):
 
 
 def attribute_stores(module):
-    """Attribute names the module's code sets on a module it imports (`core.DEBUG = False`,
-    `setattr(builtins, "N", f)`): code outside a module can bind the module's globals that way."""
-    imported = set()
-    for node in ast.walk(module.tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            imported.update(alias.asname or alias.name.split(".")[0] for alias in node.names if alias.name != "*")
-
+    """Attribute names the module's code sets on an object other than self or cls (`core.DEBUG = False`,
+    `_m.DEBUG = DEBUG`, `setattr(builtins, "N", f)`): code outside a module can bind the module's globals that
+    way.  Matching too much only keeps stand-ins."""
     def root(node):
-        while isinstance(node, (ast.Attribute, ast.Subscript)):
-            node = node.value
+        while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
+            node = node.func if isinstance(node, ast.Call) else node.value
         return node.id if isinstance(node, ast.Name) else None
 
     out = set()
     for node in ast.walk(module.tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store) and root(node.value) in imported:
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store) and root(node.value) not in ("self", "cls"):
             out.add(node.attr)
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "setattr"
-              and len(node.args) >= 2 and root(node.args[0]) in imported
+              and len(node.args) >= 2 and root(node.args[0]) not in ("self", "cls")
               and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
             out.add(node.args[1].value)
     return out

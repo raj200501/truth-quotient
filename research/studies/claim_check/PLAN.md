@@ -331,24 +331,27 @@ is in [`dev_notes.md`](dev_notes.md)):*
 *Revision 19, after the check of revision 18's validation (no pull request run):*
 - *A name the new version reads after the change removed its binding is left undefined instead of getting a
   stand-in, so reading it in a function raises NameError, as in plain Python: an assignment or import the
-  code still reads. "Removed" means the old version binds the name at the top of its module (assigned or
-  imported there, or in a function that declares it global), or in the same function (assigned, imported or
-  taken from an enclosing function), and nothing in the new version's module can bind it: not by the
-  compiler's symbol table, not as a submodule of a package, and not through a star import, `globals()`,
-  `vars()`, `locals()`, `exec()`, `eval()`, `sys.modules` under any name, frame or function globals,
-  `enum.global_enum`, `Enum._convert_` or an import of the module itself (a module with any of these keeps
-  every stand-in). Nor may any module the checker loads set the name as an attribute of a module it imports
-  (`core.DEBUG = False` in a package initializer). Every other unbound name keeps its stand-in: one neither
-  version binds (a misspelling, or a name set from outside the module, which the checker cannot tell
-  apart), a local the old version also read from the module elsewhere, module dunders, names gettext can
-  install among the builtins, and every name of the old version. Revision 18's validation found 21 planted
-  changes of this kind (all deleted assignments) reported "unknown", 8 of them "no difference" before
-  revision 18. The first form of this rule (any name nothing in the module binds, in either version) was
-  narrowed before release after an adversarial review reproduced tier-A NameErrors in plain-Python-valid
-  code: names a package initializer, `gettext.install`, `enum.global_enum` or a host puts into a module, and
-  a binding the change only moved. A binding moved to code the checker does not load still reads as
-  removed; a module-level statement that reads a removed name makes the function unknown (the checker
-  treats a failure while loading as its own).*
+  code still reads. "Removed" means three things. The old version binds the name at the top of its module
+  (assigned or imported there, or in a function that declares it global), or in the same function or one
+  enclosing it (assigned, imported or taken from an enclosing function; a renamed function counts as the
+  same), and does not read it from the module anywhere else. Nothing in the new version's module can bind
+  it as far as its syntax shows: not the compiler's symbol table, not a submodule of the same name in a
+  package, and not a star import, `globals()`, `vars()`, `locals()`, `exec()`, `eval()`, `sys.modules`
+  under any name, frame or function globals, `enum.global_enum` or `Enum._convert_` (a module with any of
+  these keeps every stand-in). And no module the checker loads writes the name as an attribute. Every
+  other unbound name keeps its stand-in: one neither version binds (a misspelling, or a name set from
+  outside the module, which the checker cannot tell apart), module dunders, names gettext can install
+  among the builtins, and every name of the old version. A counterexample for a function whose new
+  version has such a name is tier B, with a caveat that names it: code outside the module can still set
+  the name in ways no reading of the syntax shows (a setter module the package initializer imports,
+  `setattr` with a computed name, a decorator that writes the caller's globals), and the difference then
+  shows as a NameError, or as the fallback of code that catches one. Revision 18's validation found 21
+  planted changes of this kind (all deleted assignments) reported "unknown", 8 of them "no difference"
+  before revision 18. Two adversarial reviews before release shaped the rule. Its first form (any name
+  nothing in the module binds, in either version) gave tier-A NameErrors on code that runs in plain
+  Python; the narrowed form still did for names set from outside in forms no static reading caught;
+  hence tier B. A module-level statement that reads a removed name makes the function unknown (the
+  checker treats a failure while loading as its own).*
 
 ## Question
 
@@ -499,7 +502,7 @@ and audit hook, and 10 seconds per call); only counterexamples that reproduce ev
   were guessed (no type hint, default or telling use); a new version that hit the interpreter's
   recursion limit; a new version that ran past the time limit; something the sandbox refused while one
   version's modules were loaded and not the other's (that version may not be in the state it would be
-  in outside the sandbox).
+  in outside the sandbox); a new version that reads a name whose binding the change removed (revision 19).
 - **Primary outcome (pull request):** at least one changed function has a tier-A counterexample.
 - **Adjudicated outcome:** after blind review (below), the input fits the function's evident purpose,
   and the change is neither stated in the pull request nor needed by its stated purpose.

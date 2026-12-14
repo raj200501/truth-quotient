@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
@@ -284,13 +284,15 @@ refactors that agents wrote for the trial); the study on real agent pull request
   changes them for the other too.
 - **Names the code reads that nothing binds.** Such a name gets a stand-in, like a missing package,
   unless the change removed its binding: the old version assigns or imports it, at the top of the module
-  or in the same function, and nothing in the new version's module can bind it (the checker also looks for
-  `globals()`, `sys.modules`, `enum.global_enum`, star imports and attribute writes from the modules it
-  loads). Then reading it in a function raises NameError, as in plain Python. A binding moved to code the
-  checker does not load (a module that sets the name from outside, a host that injects names) reads as
-  removed. A name neither version binds, such as a misspelling, keeps its stand-in, so the inputs that
-  reach it are set aside, and a misspelt name behind a branch that other inputs skip can come out
-  "no difference".
+  or in the same function (or one enclosing it), and nothing in the new version's module can bind it as far
+  as the checker can see (it looks for `globals()`, `sys.modules`, `enum.global_enum`, star imports,
+  package submodules and attribute writes in the modules it loads). Then reading it in a function raises
+  NameError, as in plain Python, and a counterexample for that function is tier B, with a caveat that
+  names it: code outside the module can still set the name in ways the checker does not see (a setter
+  module the package initializer imports, `setattr` with a computed name, a decorator that writes the
+  caller's globals). A name neither version binds, such as a misspelling, keeps its stand-in, so the
+  inputs that reach it are set aside, and a misspelt name behind a branch that other inputs skip can come
+  out "no difference".
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters

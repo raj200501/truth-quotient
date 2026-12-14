@@ -4116,16 +4116,17 @@ def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_pyt
     # the old version binds the name, nothing in the new version's module does, so plain Python raises NameError
     # there.  The checker used to give the name a stand-in, set aside every input that reached it and say
     # "unknown" (8 such planted changes in the standard-library validation even came out "no difference",
-    # before only compared inputs counted).
+    # before only compared inputs counted).  Tier B: code outside the module could still set the name.
     old = """
     def tail(p: str) -> str:
         i = p.rfind("/") + 1
         return p[i:]
     """
     result = quick(old, old.replace('        i = p.rfind("/") + 1\n', "        pass\n"), "tail")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert result["counterexample"]["new"] == {"kind": "raise", "error": "builtins.NameError",
                                                "message": "name 'i' is not defined"}, result
+    assert any("removed the binding of i" in c for c in result["caveats"]), result
     for old, gone in (("""
     def base(p: str) -> str:
         import posixpath
@@ -4137,8 +4138,27 @@ def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_pyt
         return posixpath.basename(p)
     """, "    import posixpath\n")):
         result = quick(old, old.replace(gone, ""), "base")
-        assert result["status"] == "counterexample" and result["tier"] == "A", result
+        assert result["status"] == "counterexample" and result["tier"] == "B", result
         assert result["counterexample"]["new"]["error"] == "builtins.NameError", result
+
+
+@pytest.mark.parametrize("init, new_core", [
+    # a setter the checker cannot read the name from: setattr with a computed name, in the package initializer
+    ("from . import core\n_DEFAULTS = {'HOOK': str}\nfor _k, _v in _DEFAULTS.items():\n    setattr(core, _k, _v)\n",
+     "def render(x: int) -> str:\n    return HOOK(x)\n"),
+    # the same, where the new version catches the NameError the checker raises
+    ("from . import core\n_DEFAULTS = {'HOOK': str}\nfor _k, _v in _DEFAULTS.items():\n    setattr(core, _k, _v)\n",
+     "def render(x: int) -> str:\n    try:\n        return HOOK(x)\n    except NameError:\n        return '?'\n"),
+])
+def test_a_removed_binding_that_code_outside_the_module_may_restore_is_never_tier_a(init, new_core):
+    # In plain Python the initializer sets HOOK, so both versions return str(x); the checker cannot see that
+    # write, leaves HOOK undefined and finds a difference.  It must not be tier A.
+    old = {"pkg/__init__.py": init, "pkg/core.py": "HOOK = str\n\n\ndef render(x: int) -> str:\n    return HOOK(x)\n"}
+    results = engine.check_file(DictTree(old), DictTree(dict(old, **{"pkg/core.py": new_core})), "pkg/core.py",
+                                budget={"max_examples": 30, "seconds": 3, "call_timeout": 1.0})
+    result = {r.get("qualname"): r for r in results}["render"]
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("removed the binding of HOOK" in c for c in result["caveats"]), result
 
 
 def test_a_name_the_new_version_reads_and_neither_version_binds_keeps_its_stand_in():
@@ -4223,15 +4243,67 @@ TAIL_NO_I = TAIL.replace('    i = p.rfind("/") + 1\n', "    pass\n")
     # a local the old version also read from the module elsewhere: the name may exist there
     ({"m.py": "def g():\n    return x\ndef f():\n    x = 1\n    return x\n"},
      {"m.py": "def g():\n    return x\ndef f():\n    return x\n"}, "m.py", "f", []),
+    # set from outside by a loop in the package initializer, or a plugin loader: an attribute write
+    ({"pkg/__init__.py": "from . import core\nfor _m in (core,):\n    _m.DEBUG = False\n",
+      "pkg/core.py": "DEBUG = False\ndef f(x):\n    return -x if DEBUG else x\n"},
+     {"pkg/__init__.py": "from . import core\nfor _m in (core,):\n    _m.DEBUG = False\n",
+      "pkg/core.py": "def f(x):\n    return -x if DEBUG else x\n"}, "pkg/core.py", "f", []),
+    # a package submodule that something else imports: the import system binds it in the package
+    ({"pkg/__init__.py": "from . import formats\nfrom .api import Client\ndef describe(x):\n    return formats.label(x)\n",
+      "pkg/api.py": "from .formats import label\nclass Client:\n    pass\n", "pkg/formats.py": "def label(x):\n    return str(x)\n"},
+     {"pkg/__init__.py": "from .api import Client\ndef describe(x):\n    return formats.label(x)\n",
+      "pkg/api.py": "from .formats import label\nclass Client:\n    pass\n", "pkg/formats.py": "def label(x):\n    return str(x)\n"},
+     "pkg/__init__.py", "describe", []),
+    # a local removed while its read moved into a generator expression or a lambda
+    ({"m.py": "def f(xs):\n    k = 2\n    t = 0\n    for x in xs:\n        t += x * k\n    return t\n"},
+     {"m.py": "def f(xs):\n    return sum(x * k for x in xs)\n"}, "m.py", "f", ["k"]),
+    ({"m.py": "def f(xs):\n    k = 2\n    return [x * k for x in xs]\n"},
+     {"m.py": "def f(xs):\n    return list(map(lambda x: x * k, xs))\n"}, "m.py", "f", ["k"]),
+    # a method named modules is not sys.modules
+    ({"m.py": "def g(model):\n    return list(model.modules())\n" + TAIL},
+     {"m.py": "def g(model):\n    return list(model.modules())\n" + TAIL_NO_I}, "m.py", "tail", ["i"]),
 ])
 def test_only_a_binding_the_change_removed_is_left_undefined(old, new, path, name, expected):
     old_slicer = Slicer(DictTree(old), path).slice(path, [name])
     new_slicer = Slicer(DictTree(new), path).slice(path, [name])
-    old_world, new_world = old_slicer.world(name), new_slicer.world(name)
+    new_world = new_slicer.world(name)
     engine.mark_undefined(old_slicer, new_slicer, new_world)
     marked = sorted(n for info in new_world["modules"].values() for n in info.get("undefined", ()))
     assert marked == expected, new_world["modules"]
-    assert not any(info.get("undefined") for info in old_world["modules"].values())
+
+
+def test_a_binding_removed_from_a_renamed_function_is_left_undefined():
+    old_slicer = Slicer(DictTree({"m.py": TAIL}), "m.py").slice("m.py", ["tail"])
+    new_slicer = Slicer(DictTree({"m.py": "def tail_part(p):\n    return p[i:]\n"}), "m.py").slice("m.py", ["tail_part"])
+    new_world = new_slicer.world("tail_part")
+    engine.mark_undefined(old_slicer, new_slicer, new_world, {"tail_part": "tail"})
+    assert new_world["modules"]["m"].get("undefined") == ["i"]
+
+
+@pytest.mark.parametrize("source, dynamic", [
+    ("from x import *\n", True), ("def f():\n    return globals()\n", True), ("g = globals\n", True),
+    ("import builtins as b\nb.exec('x = 1')\n", True), ("from builtins import globals as g\n", True),
+    ("import sys as s\ns.modules[__name__].X = 1\n", True), ("from sys import modules\n", True),
+    ("import sys\ngetattr(sys, 'modules')\n", True), ("import sys\nsys._getframe().f_globals['X'] = 1\n", True),
+    ("def f(g):\n    g.__globals__['X'] = 1\n", True), ("import enum\n@enum.global_enum\nclass C(enum.IntEnum):\n    A = 1\n", True),
+    ("import enum\nC = enum.IntEnum._convert_('C', __name__, str.isupper)\n", True),
+    ("def _test():\n    import doctest, m\n    return doctest.testmod(m)\n", False),   # a self-import (writes: attribute_stores)
+    ("import importlib\nimportlib.import_module(__name__).X = 1\n", True),
+    ("def f(model):\n    return list(model.modules())\n", False), ("class C:\n    def f(self):\n        return self.modules\n", False),
+    ("import os\nX = os.environ.get('X')\n", False), ("def f(model):\n    model.eval()\n", False),
+    ("import ast\nX = ast.literal_eval('1')\n", False),
+])
+def test_what_counts_as_binding_module_names_the_symbol_table_does_not_show(source, dynamic):
+    from tq.claimcheck.slicer import Module, binds_dynamically
+    assert binds_dynamically(Module("m", "m.py", False, source)) is dynamic
+
+
+def test_the_pr_comment_shows_what_a_nameerror_names():
+    from tq.claimcheck.cli import outcome_cell
+    cell = outcome_cell({"kind": "raise", "error": "builtins.NameError", "message": "name 'a|b`' is not defined"})
+    # the message is the explanation; a "|" is escaped for the table, and a backtick widens the fence
+    assert cell == "raises `` builtins.NameError: name 'a\\|b`' is not defined ``", cell
+    assert outcome_cell({"kind": "raise", "error": "builtins.ValueError", "message": "secret detail"}) == "raises `builtins.ValueError`"
 
 
 def test_the_depth_check_looks_at_what_the_call_printed():

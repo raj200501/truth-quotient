@@ -185,9 +185,13 @@ def mark_sorted(params, names):
     return params
 
 
-def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0):
+def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=()):
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
     caveats = []
+    if removed:   # names left undefined in the new version (see mark_undefined)
+        caveats.append(f"the change removed the binding of {', '.join(removed[:3])}, which the new version still reads; "
+                       "the checker leaves it undefined, so reading it raises NameError, as in plain Python unless code "
+                       "outside the module sets it (a package initializer, a module the checker does not load)")
     kind = str(counterexample.get("class", ""))
     old, new = counterexample.get("old", {}), counterexample.get("new", {})
     if counterexample.get("difference") == "subtle":
@@ -231,19 +235,25 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     return ("A" if not caveats else "B"), caveats, provenance_label
 
 
-def mark_undefined(old_slicer, new_slicer, new_world):
+def mark_undefined(old_slicer, new_slicer, new_world, renamed=None):
     """Names the new version reads after the change removed their binding: the old version binds the name at its
-    module's top level, or in the same function (an assignment or import the code still reads), and nothing in
-    the new version's module can bind it (slicer.defined_names), nor does any module the checker loads set it as
-    an attribute of an imported module (slicer.attribute_stores).  Where a function reads such a name, plain
-    Python raises NameError, so the runner leaves it undefined instead of giving it a stand-in.  Every other
-    unbound name keeps its stand-in: a name neither version binds (it may come from outside the module: a package
-    initializer, builtins installed at run time, a host that injects names), a local the old version also read
-    from the module somewhere, every name of the old version (a binding the change adds cannot be a removed one),
-    and every name of a module that is not in both slices or that can bind names its symbol table does not show."""
+    module's top level, or in the same function or one enclosing it (an assignment or import the code still
+    reads; `renamed` maps a renamed top-level definition's new name to its old one), and nothing in the new
+    version's module can bind it (slicer.defined_names; in a package, no submodule has the name), nor does any
+    module the checker loads set it as an attribute (slicer.attribute_stores).  Where a function reads such a
+    name, plain Python raises NameError, so the runner leaves it undefined instead of giving it a stand-in, and a
+    counterexample found there is graded tier B (see grade): code outside the module can still set the name in
+    ways no reading of the slice shows (a setter module the package initializer imports, a loop of setattr calls,
+    a decorator that writes the caller's globals).  Every other unbound name keeps its stand-in: one neither
+    version binds (it may come from outside the module: a package initializer, builtins installed at run time, a
+    host that injects names), a local the old version also read from the module somewhere, every name of the old
+    version (a binding the change adds cannot be a removed one), and every name of a module that is not in both
+    slices or that can bind names its symbol table does not show."""
+    renamed = renamed or {}
     injected = set().union(*(attribute_stores(m) for m in new_slicer.modules.values()))
     for name, info in new_world["modules"].items():
-        candidates = set(info.get("never_bound", ())) - injected
+        candidates = {n for n in set(info.get("never_bound", ())) - injected
+                      if not (info.get("is_package") and new_slicer.resolver.find(f"{name}.{n}") is not None)}
         old, new = old_slicer.modules.get(name), new_slicer.modules.get(name)
         if not candidates or old is None or new is None or old.table is None or new.table is None:
             continue
@@ -251,8 +261,16 @@ def mark_undefined(old_slicer, new_slicer, new_world):
         old_local, old_reads = scope_names(old.table)
         old_read = set().union(*old_reads.values())
         new_reads = scope_names(new.table)[1]
-        undefined = sorted(n for n in candidates if n in old_top or (n not in old_read and any(
-            n in names and n in old_local.get(scope, ()) for scope, names in new_reads.items())))
+
+        def removed_locally(n):
+            for scope, names in new_reads.items():
+                if n in names and scope:
+                    scope = (renamed.get(scope[0], scope[0]),) + scope[1:]
+                    if any(n in old_local.get(scope[:k], ()) for k in range(len(scope), 0, -1)):
+                        return True
+            return False
+
+        undefined = sorted(n for n in candidates if n in old_top or (n not in old_read and removed_locally(n)))
         if undefined:
             info["undefined"] = undefined
 
@@ -274,7 +292,8 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     new_slicer = Slicer(new_tree, path).slice(path, [new_q.split(".")[0]])
     old_world = old_slicer.world(old_q)
     new_world = new_slicer.world(new_q)
-    mark_undefined(old_slicer, new_slicer, new_world)
+    mark_undefined(old_slicer, new_slicer, new_world,
+                   {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None)
     module_name = old_world["entry"]["module"]
     context = infer.Context(module_name, old_slicer.modules[module_name].tree, old_slicer)
     is_method = "." in old_q
@@ -431,7 +450,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
         tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
                                      (result.get("repro") or {}).get("runs", ()),
                                      [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
-                                     job["budget"].get("call_timeout", 1.0))
+                                     job["budget"].get("call_timeout", 1.0),
+                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}))
         result["tier"] = tier
         result["caveats"] = caveats
         result["counterexample"]["provenance"] = label
