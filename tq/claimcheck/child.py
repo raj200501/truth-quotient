@@ -1188,10 +1188,6 @@ class Coverage:
             return lines
         return lines & (runnable | self.free.get(filename, set()))
 
-    def all_reached(self):
-        """Whether every changed line that can run has run on some input (False without line events)."""
-        return self.enabled and all(self.countable(f) <= self.ever[f] for f in self.tracked)
-
     def unreached_versions(self):
         """Versions with changed lines that can run, of which no input ran a single one."""
         return [f for f in self.tracked if self.countable(f) and not self.ever[f] & self.countable(f)]
@@ -1273,8 +1269,8 @@ def sweep_inputs(params, seeds, limit=160):
     """Fixed inputs tried before the random search, for functions whose parameters are all
     simple values: each parameter in turn takes special values (empty and padded strings,
     non-decimal digits, letters whose case mapping changes length, signed zeros, the integers
-    the code mentions and their neighbours), and pairs of parameters of one type are made equal,
-    one apart, or upper- and lower-case forms of one string."""
+    the code mentions and their neighbours, ints where a float is hinted), and pairs of parameters
+    of one type are made equal, one apart, or upper- and lower-case forms of one string."""
     kinds = [plain_type(p.get("spec", {})) for p in params]
     if not params or any(k is None for k in kinds) or any(p.get("kind") in ("var_pos", "var_kw") for p in params):
         return []
@@ -1289,8 +1285,11 @@ def sweep_inputs(params, seeds, limit=160):
     base = [PLAIN[k] if need else OMIT for k, need in zip(kinds, needed)]   # required keyword-only ones too
     out = []
     ints = sorted({n for v in seeds.get("ints", []) for n in (v - 1, v, v + 1) if isinstance(n, int) and abs(n) < 10 ** 9})[:12]
+    # An int is a valid argument where a float is hinted, and code that passes it through unchanged (a clamp that
+    # returns its argument, min() with a float bound) returns an int: 0, 1 and the code's own whole floats as ints.
+    whole = [0, 1] + sorted({int(v) for v in seeds.get("floats", []) if isinstance(v, float) and v.is_integer() and abs(v) < 10 ** 9} - {0, 1})[:4]
     for i, kind in enumerate(kinds):
-        values = SWEEP.get(kind, []) + (ints if kind == "int" else []) + ([float(n) for n in ints[:6]] if kind == "float" else [])
+        values = SWEEP.get(kind, []) + (ints if kind == "int" else []) + ([float(n) for n in ints[:6]] + whole if kind == "float" else [])
         for value in values:
             row = list(base)
             row[i] = value
@@ -1345,9 +1344,11 @@ def edge_sweep_inputs(params, limit=60, with_index=False):
     """Fixed edge cases tried at the start of the edge phase, for functions whose parameters are all
     simple values or lists of them: each parameter in turn takes NaN, the infinities, the largest and
     the smallest float, integers beyond 64 bits or a lone surrogate, and a list of floats also takes
-    values that cancel or overflow together ([inf, -inf], [max, max]).  Those are where numeric
-    rewrites (sum to math.fsum or statistics.fmean, say) differ, and a random search reaches them
-    only by luck.  A difference found this way carries the edge-case caveat (tier B) as usual."""
+    values that cancel or overflow together ([inf, -inf], [max, max]); so do two parameters of one
+    type, which then take the same edge value (the product of two smallest floats is 0, where one of
+    them alone gives a small number).  Those are where numeric rewrites (sum to math.fsum or
+    statistics.fmean, say) differ, and a random search reaches them only by luck.  A difference found
+    this way carries the edge-case caveat (tier B) as usual."""
     kinds = []
     for p in params:
         spec = p.get("spec", {})
@@ -1378,7 +1379,24 @@ def edge_sweep_inputs(params, limit=60, with_index=False):
             row = list(base)
             row[i] = value
             out.append((i, build(row)) if with_index else build(row))
+    for i, (kind, _, _) in enumerate(kinds):   # after every single value, so a long signature cuts pairs first
+        for j in range(i + 1, len(kinds)):
+            if kind in EDGE_VALUES and kinds[j][0] == kind:
+                for value in EDGE_VALUES[kind]:
+                    row = list(base)
+                    row[i] = row[j] = value
+                    out.append((i, build(row)) if with_index else build(row))
     return out[:limit]
+
+
+def unreached_text(names):
+    """'<cc:old>/m.py' and '<cc:new>/m.py' as 'm.py, old and new versions', for a report."""
+    sides = {}
+    for name in names:
+        tag, _, path = str(name).partition(">/")
+        sides.setdefault(path or str(name), set()).add("old" if tag == "<cc:old" else "new")
+    return "; ".join(f"{path}, {' and '.join(s for s in ('old', 'new') if s in found)} version{'s' if len(found) > 1 else ''}"
+                     for path, found in sorted(sides.items()))
 
 
 class Search:
@@ -1740,12 +1758,13 @@ class Search:
         if subtle:   # a second, shorter pass that shrinks a subtle difference already seen
             seconds *= 0.3
 
-        # Ordinary inputs are aimed at running more of the changed lines only while some line that can run has
-        # run on no input: after that the score is the same on almost every input, and Hypothesis's targeting
-        # phase spent up to half the examples walking that plateau instead of drawing new inputs.  Edge inputs
-        # keep it: there the walk's growing steps take a number far from where it was drawn (a perfect square
-        # past 2**53, where a float square root is off by one), which is what that phase is for.
-        aim = [edge or (self.coverage.enabled and not self.coverage.all_reached())]
+        # Every input is aimed at running more of the changed lines, also once all of them have run and the score
+        # is the same on almost every input.  Hypothesis's targeting phase then walks that flat score ((0, 1),
+        # (0, 3), (0, 6) ...), and the walk reaches inputs fresh draws rarely give: an int 0 for a float parameter,
+        # a padded ' 0', a negative year.  With ordinary inputs aimed only while some line had not run (revision
+        # 15), one of the validation's planted changes and one hunt pair went unfound, and two planted changes
+        # were found only on edge cases.  In the edge phase the walk's growing steps take a number far from where
+        # it was drawn (a perfect square past 2**53, where a float square root is off by one).
 
         def prop(call_input):
             if time.monotonic() - start > seconds or self.hung_enough():
@@ -1753,9 +1772,7 @@ class Search:
             record = self.run_one(call_input)
             if edge:
                 self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
-            if aim[0]:
-                target(float(record["hits"]), label="changed lines reached")
-                aim[0] = edge or not self.coverage.all_reached()
+            target(float(record["hits"]), label="changed lines reached")
             if record["tier"] == "strong" or (subtle and record["tier"] == "subtle" and not record["reached"]):
                 if record["reached"] and not edge:
                     if self.fallback is None:
@@ -2075,7 +2092,7 @@ class Search:
             unreached = self.coverage.unreached_versions() if self.coverage.enabled else []
             if unreached:
                 result["status"] = "unknown"
-                result["reason"] = "no input ran any changed line (" + ", ".join(sorted(unreached)) + "); the change was not exercised"
+                result["reason"] = f"no input ran any changed line ({unreached_text(unreached)}); the change was not exercised"
             else:
                 result["status"] = "no_difference"
                 if not self.coverage.enabled:

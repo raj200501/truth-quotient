@@ -293,6 +293,25 @@ is in [`dev_notes.md`](dev_notes.md)):*
   that took 0.4 s per call, and the sandbox process ran out of time. The call-site inputs (at most 20, each
   one the code itself passes) have no such bound: with one, an earlier reviewer's case lost its only
   differing input, the sixth call site, behind five whose getters each ran out of time.*
+- *Printed text leaves out the line number after one of the code's files (`m.py:?`), as in a warning, a
+  traceback or the repr of a frame. An edit above a line moves it: four of the standard library's
+  behavior-preserving rewrites (in `glob.py`, whose calls warn that a bool is used as a file
+  descriptor) came out as tier-B differences in what they printed, `glob.py:197` against `glob.py:195`,
+  in the first validation run of this revision. The published engine compared those numbers too, but set
+  those inputs aside as nondeterministic (the old version's control run disagreed with it), so the
+  rewrites came out with no difference.*
+- *Every ordinary generated input is aimed at running the changed lines again, as before revision 15, which
+  had aimed them only while some changed line had not run. The first validation run of this revision
+  showed what that cost: Hypothesis's walk across the flat score had reached inputs fresh draws rarely
+  give, and without it one planted change (`locale._strip_padding(' 0', -1)`) and one hunt pair
+  (`clamp01(0)`, an int where a float is hinted) went unfound, and two planted changes (`calendar.weekday`,
+  `statistics.median`) were found only on edge cases, at tier B. Revision 15's other change, related
+  values for two parameters half the time instead of four times in five, stays: the reviewer's case it
+  fixed (`ratio(-1, 2)` at tier A) needs it. It cost two planted changes no input then ran; for one of
+  them (the underflow branch of `statistics._sqrtprod`) the fixed edge cases now give two parameters of
+  one type the same edge value together (`(5e-324, 5e-324)`), and the boundary sweep tries the ints `0`
+  and `1`, and the code's own whole floats as ints, where a float is hinted. The other
+  (`email.quoprimime._max_append`) has no type hints, and the search order no longer reaches its line.*
 
 ## Question
 

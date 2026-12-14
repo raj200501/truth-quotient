@@ -1092,6 +1092,13 @@ _GROUPS = getattr(builtins, "BaseExceptionGroup", ())   # Python 3.11 and later
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _WORLD_FILE = re.compile(r"<cc:[a-z0-9]+>/")   # the file names World copies give their code (see World.filename)
 _COPY_TAG = re.compile(r"<cc:[a-z0-9]+>/?")
+# A line number after a copy's file: <cc:old>/m.py:12 (a warning, a logged path), File "<cc:old>/m.py", line 12 (a
+# traceback), file '<cc:old>/m.py', line 12 (the repr of a frame or a code object).
+_COPY_LINE = re.compile(r"""(<cc:[a-z0-9]+>/[^\n"']*?\.py)(?::\d+|(["']), line \d+)""")
+
+
+def _no_line(match):
+    return match.group(1) + (f"{match.group(2)}, line ?" if match.group(2) else ":?")
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
           uuid.UUID, pathlib.PurePath, range, slice)
@@ -1112,9 +1119,11 @@ def clean(text):
     # A traceback the code prints names its file under its copy's tag (<cc:old>/m.py, <cc:n0>/m.py): as m.py,
     # the same in every copy, as a real run names one file; and so does a path the code builds from it (the
     # directory of inspect.getfile(...) joined with "rates.csv"), or the directory alone.  The tags are the
-    # checker's own, so other text is never taken for one: a path such as <new>/job-0 is the program's.
+    # checker's own, so other text is never taken for one: a path such as <new>/job-0 is the program's.  The line
+    # number after one of the code's files is left out too (m.py:?): an edit above a line moves it, so a rewrite
+    # that changes nothing else would print a warning at m.py:197 in one version and m.py:195 in the other.
     if "<cc:" in text:
-        text = _COPY_TAG.sub("", text)
+        text = _COPY_TAG.sub("", _COPY_LINE.sub(_no_line, text))
     text = _PREFIX.sub("", _ADDRESS.sub("", text))
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.

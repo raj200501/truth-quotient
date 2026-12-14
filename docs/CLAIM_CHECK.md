@@ -106,13 +106,14 @@ flowchart LR
    replays every input the old copy ran before it is consulted, so code that keeps state (a registry,
    a counter) is compared with a control that has the same history, not set aside.
 5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values next
-   to the code's constants), ordinary generated inputs (Hypothesis, aimed at running the changed lines
-   until each has run), repeated calls (the same instance
+   to the code's constants, the ints `0` and `1` where a float is hinted), ordinary generated inputs
+   (Hypothesis, aimed at running the changed lines, which also walks it to inputs fresh draws rarely
+   give), repeated calls (the same instance
    with a public attribute changed in between, a new instance, the first result mutated by the caller),
    then edge cases: a fixed list first, for functions (not methods) whose parameters are plain values or
    lists of them (each parameter in turn takes NaN, the infinities, the largest and smallest float,
    integers beyond 64 bits, a lone surrogate or a NUL character; a list of floats also takes `[inf,
-   -inf]`), then generated ones (huge integers, lone surrogates, control characters, perfect squares ±1,
+   -inf]`, and two parameters of one type also take the same such value together), then generated ones (huge integers, lone surrogates, control characters, perfect squares ±1,
    floats far from zero, `bool` where an `int` is expected). Only some kinds of input carry the edge-case
    caveat (tier B): NaN and the infinities, floats beyond 2\*\*53 or subnormal, integers beyond 64 bits,
    lone surrogates, private-use, unassigned and control characters, and a few more listed in the
@@ -170,8 +171,9 @@ flowchart LR
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to
-   the arguments, the instance and module-level data; printed output and the status a `sys.exit` would
-   exit the process with; returned functions (called on derived inputs); returned context managers
+   the arguments, the instance and module-level data; printed output (with the line numbers of the code's
+   own files left out, as in `m.py:?: UserWarning`: an edit above a line moves it) and the status a
+   `sys.exit` would exit the process with; returned functions (called on derived inputs); returned context managers
    (entered and left, normally and with an exception raised inside); and which objects are shared. A
    new version that runs past the call limit (1 second unless set) on an input the old version answered
    in a tenth of that is reported at tier B, if the confirmation runs (10 seconds per call) see it too;
@@ -296,6 +298,10 @@ refactors that agents wrote for the trial); the study on real agent pull request
   getter: it may be real (a module-level object of the result's class that waits, and a result that
   differs) or the interruption's (a lock the getter took and did not release), and the checker does not
   tell the two apart.
+- **Line numbers the code prints on its own.** The line number after one of the code's files in a warning,
+  a traceback or a logged path is left out of the comparison, but one printed without the file's path (a
+  log format with `%(filename)s:%(lineno)d`, or the code's own `f_lineno`) still counts, so a rewrite
+  that moves that line is reported as printing something else (tier B).
 - **Interpreter settings are shared, except the recursion limit and `sys.unraisablehook`.** A module-level
   `sys.setrecursionlimit` is part of the slice and holds for the module's calls in its own copy. Each copy
   also has its own `sys.unraisablehook` (the hook that reports an exception raised in a `__del__` method),

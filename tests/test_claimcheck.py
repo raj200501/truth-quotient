@@ -861,6 +861,58 @@ def test_arithmetic_between_parameters_is_tried_on_independent_values():
     assert result["counterexample"]["input_notes"] == [], result
 
 
+def test_an_int_where_a_float_is_hinted_is_tried():
+    # Dropping a float() cast changes the result's type where an int passes through (min and max return the
+    # argument itself): clamp01(0) gave 0 where it gave 0.0.  The search reached the int 0 only on a walk of
+    # Hypothesis's that revision 15 stopped (the hunt pair R2 was then missed); the boundary sweep now tries
+    # 0, 1 and the code's own whole floats as ints.
+    from tq.claimcheck import child
+    floats = [{"name": "x", "kind": "pos_or_kw", "spec": {"t": "float"}}]
+    swept = [i["args"][0] for i in child.sweep_inputs(floats, {"floats": [0.0, 1.0, 100.0]})]
+    assert [v for v in swept if type(v) is int] == [0, 1, 100], swept
+    old = """
+    def clamp01(x: float) -> float:
+        return float(min(max(x, 0.0), 1.0))
+    """
+    new = """
+    def clamp01(x: float) -> float:
+        return min(max(x, 0.0), 1.0)
+    """
+    result = check(old, new, "clamp01")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "value: only the type differs (float -> int) (== holds)", result
+
+
+def test_two_parameters_of_one_type_take_an_edge_value_together():
+    # The product of two of the smallest floats is 0, where one of them alone gives a small number: a planted
+    # change in the underflow branch of statistics._sqrtprod differed only there.  Pairs derived from one drawn
+    # value had reached it; with those drawn half as often (revision 15) the change was not exercised.
+    from tq.claimcheck import child
+    two = [{"name": n, "kind": "pos_or_kw", "spec": {"t": "float"}} for n in ("x", "y")]
+    pairs = [i["args"] for i in child.edge_sweep_inputs(two)]
+    assert [5e-324, 5e-324] in pairs and [1.7976931348623157e308, 1.7976931348623157e308] in pairs, pairs
+    assert pairs.index([5e-324, 5e-324]) > pairs.index([1.0, 5e-324])   # single values come first
+    old = """
+    def share(x: float, y: float) -> float:
+        product = x * y
+        if not product:
+            return 0.0
+        return x / product
+    """
+    new = """
+    def share(x: float, y: float) -> float:
+        return x / (x * y) if x and y else 0.0
+    """
+    result = check(old, new, "share")
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "new raises", result
+
+
+def test_a_change_no_input_ran_is_named_by_file_and_version():
+    from tq.claimcheck import child
+    assert child.unreached_text(["<cc:new>/stats.py", "<cc:old>/stats.py"]) == "stats.py, old and new versions"
+    assert child.unreached_text(["<cc:new>/pkg/m.py"]) == "pkg/m.py, new version"
+
+
 def test_rejecting_bad_input_is_part_of_the_contract_but_a_crash_is_not():
     old = """
     def parse_count(s: str) -> int:
@@ -4839,7 +4891,11 @@ def test_the_copies_file_tags_are_left_out_of_printed_text():
     from tq.claimcheck import runtime
     for tag in ("old", "new", "ctl", "o0", "n2", "c1", "od", "nd", "cd", "ox3", "nx12", "nload"):
         filename = runtime.World({"modules": {}}, tag).filename("pkg/m.py")
-        assert runtime.clean(f'  File "{filename}", line 3, in f') == '  File "pkg/m.py", line 3, in f'
+        # The line number after one of the code's files is left out as well: an edit above the line moves it.
+        assert runtime.clean(f'  File "{filename}", line 3, in f') == '  File "pkg/m.py", line ?, in f'
+        assert runtime.clean(f"{filename}:197: RuntimeWarning: bool is used") == "pkg/m.py:?: RuntimeWarning: bool is used"
+        assert runtime.clean(f"<frame, file '{filename}', line 12, code g>") == "<frame, file 'pkg/m.py', line ?, code g>"
+        assert runtime.clean(f"<cc:{tag}>/parcels.csv:12") == "parcels.csv:12"   # not one of the code's files
         # A path the code builds from its file name (the inspect idiom): the directory, a file next to it.
         assert runtime.clean(f"{filename.rsplit('/', 1)[0]}/rates.csv") == "pkg/rates.csv"
         assert runtime.clean(f"<cc:{tag}>/parcels.csv") == "parcels.csv"
@@ -4849,6 +4905,34 @@ def test_the_copies_file_tags_are_left_out_of_printed_text():
     # planner's "mv <old>/job-0 <new>/job-0" and its swapped version printed the same (round 14).
     for text in ("mv <old>/job-0 <new>/job-0", "<new>/pkg/m.pyc", "<old>/pkg/m.py.bak", "<n0>/pkg/m.py2", "<ctl>/pkg"):
         assert runtime.clean(text) == text, text
+
+
+def test_a_line_a_rewrite_moved_is_no_difference_in_what_the_code_prints():
+    # A rewrite that changes nothing but where a line is printed a warning at m.py:6 in one version and m.py:7 in
+    # the other: four of the standard library's behavior-preserving rewrites (glob.py) came out tier B on that
+    # alone (round 16).  The code's own line numbers are left out of what a call printed; the message still counts.
+    old = """
+    import warnings
+
+    def scaled(x: int) -> int:
+        if x < 0:
+            warnings.warn("negative input")
+        return x * 2
+    """
+    new = """
+    import warnings
+
+    def scaled(x: int) -> int:
+        doubled = x * 2
+        if x < 0:
+            warnings.warn("negative input")
+        return doubled
+    """
+    assert check(old, new, "scaled")["status"] == "no_difference"
+    result = check(old, new.replace("negative input", "negative value"), "scaled")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "error output differs (warnings or log messages on stderr)", result
+    assert result["counterexample"]["new"]["stderr"].startswith("m.py:?: UserWarning: negative value"), result
 
 
 def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch):
