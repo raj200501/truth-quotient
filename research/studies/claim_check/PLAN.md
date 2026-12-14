@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft of 13 Dec 2026, revision 18. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft begun 13 Dec 2026; revision 19 of 14 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -324,9 +324,21 @@ is in [`dev_notes.md`](dev_notes.md)):*
   reach the branch call the stand-in and are set aside, so a test that expected "no difference" there now
   expects "unknown".*
 - *The command line exits 2 when it cannot read what it was given (a `--repo` that is not a repository, a
-  `--base` or `--head` git cannot find, a malformed `--pr` URL, an unreadable `--claim-body-file`) and on an
-  internal error. A revision git could not read used to check nothing and exit 0; the others ended in a
-  traceback with status 1, the status of a reproduced counterexample.*
+  `--base` or `--head` git cannot find, a malformed `--pr` URL, an unreadable `--claim-body-file` given
+  with `--require-claim`) and on an internal error. A revision git could not read used to check nothing
+  and exit 0; the others ended in a traceback with status 1, the status of a reproduced counterexample.*
+
+*Revision 19, after the check of revision 18's validation (no pull request run):*
+- *A name one version reads that nothing in its module can bind, where the other version does not read it
+  unbound, is left undefined instead of getting a stand-in, so reading it raises NameError, as in plain
+  Python. That is a change that removes the only binding of a name the code still reads (an assignment, a
+  local import) or brings in a name defined nowhere. "Nothing can bind it" is the compiler's symbol table:
+  the name is not assigned or imported at the top of the module and not assigned in a function or class
+  that declares it global. A module with a star import, or one that calls `globals()`, `vars()`,
+  `locals()`, `exec()` or `eval()` or touches `sys.modules`, keeps every stand-in, as does a name both
+  versions read unbound, and `_` (which gettext installs among the builtins). Revision 18's validation
+  found 21 planted changes of this kind (all deleted assignments) reported "unknown", 8 of them "no
+  difference" before revision 18.*
 
 ## Question
 
@@ -492,10 +504,12 @@ and audit hook, and 10 seconds per call); only counterexamples that reproduce ev
    otherwise), merged versus not merged, claim type (refactor, perf). Descriptive, with intervals.
 4. Function level: counterexamples per checkable function; the classes of difference (new value, new
    exception, changed mutation, same items in a different order); tier-B counts by caveat.
-5. Coverage: the share of changed lines that inputs ran, for functions with no difference.
+5. Coverage: the share of changed lines that compared inputs ran (lines that only inputs set aside ran do
+   not count), for functions with no difference.
 6. **The funnel, always shown:** pull requests in the sample, fetched, with a modified function,
    checkable, with a counterexample (tier A, tier B), adjudicated; and the reasons functions were not
-   checkable (stand-in needed, signature changed, constructor not buildable, async, no changed line ran,
+   checkable (stand-in needed, signature changed, constructor not buildable, async, no compared input ran a
+   changed line (split by whether inputs set aside ran one),
    the old version raised on every input),
    split by whether the repository's dependencies installed.
 
@@ -511,8 +525,8 @@ output. A 20% random subset is also checked by a person before publication, and 
 ## Kill criteria and decisions fixed in advance
 
 - **KC1 reach (pilot).** If fewer than 40% of pilot pull requests reach a verdict (a counterexample,
-  or no difference with at least 200 completed inputs and at least 60% of changed lines run in both
-  versions), the study publishes the funnel as a measurement of the engine's reach and stops; no rate
+  or no difference with at least 200 completed inputs and at least 60% of changed lines run by compared
+  inputs in both versions), the study publishes the funnel as a measurement of the engine's reach and stops; no rate
   of contradicted claims is published.
 - **KC2 precision.** If fewer than 70% of tier-A counterexamples are confirmed by adjudication, or if
   maintainers reject 3 of the first 8 counterexamples reported to them, no rate is published until
@@ -529,7 +543,8 @@ output. A 20% random subset is also checked by a person before publication, and 
 ## Engine validation (reported alongside)
 
 - [`validate_stdlib.py`](validate_stdlib.py), on standard-library functions: recall on planted
-  single-point changes (split by whether the changed line ran), false positives on
+  single-point changes (split by whether a compared input ran the changed line, with those that ran it
+  only in inputs set aside counted apart), false positives on
   behavior-preserving rewrites, identity probes (a function against itself; must be zero), and an
   ablation without input inference. Run on the frozen engine; the commit is recorded with the results.
 - The checker's own test suite (`tests/test_claimcheck.py`), including the adversarial cases found by

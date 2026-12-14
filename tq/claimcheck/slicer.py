@@ -305,6 +305,34 @@ def table_globals(table):
     return out
 
 
+DYNAMIC_BINDERS = {"globals", "vars", "locals", "exec", "eval"}
+
+
+def defined_names(module):
+    """Names the module's own code can bind at module level, from the compiler's symbol table: assigned or
+    imported at the top, or assigned in a function or class that declares them global.  None when the module
+    can also bind names the table does not show: through a star import, globals(), vars(), locals(), exec(),
+    eval() or sys.modules."""
+    if module.table is None:
+        return None
+    for node in ast.walk(module.tree):
+        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
+            return None
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in DYNAMIC_BINDERS:
+            return None
+        if isinstance(node, ast.Attribute) and node.attr == "modules" and isinstance(node.value, ast.Name) and node.value.id == "sys":
+            return None
+    names = {s.get_name() for s in module.table.get_symbols() if s.is_assigned() or s.is_imported()}
+
+    def declared_global(table):
+        for child in table.get_children():
+            names.update(s.get_name() for s in child.get_symbols() if s.is_declared_global() and s.is_assigned())
+            declared_global(child)
+
+    declared_global(module.table)
+    return names
+
+
 def loads(node):
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
 
@@ -546,6 +574,9 @@ class Slicer:
                 reads |= self._reads(module, module.statements[i])
             builtins_ = set(dir(__builtins__)) if not isinstance(__builtins__, dict) else set(__builtins__)
             unbound = sorted(r for r in reads - bound - builtins_ - {"__name__", "__file__", "__doc__", "__package__", "__spec__", "__loader__", "__path__", "__builtins__"})
+            defined = defined_names(module)
+            # Unbound names that nothing in the module can bind (gettext installs "_" among the builtins at run time).
+            never_bound = [] if defined is None else [r for r in unbound if r not in defined and r != "_"]
             modules[name] = {
                 "path": module.path,
                 "package": module.package,
@@ -554,6 +585,7 @@ class Slicer:
                 "statements": len(selected),
                 "optional_imports": astutil.optional_import_lines(module.tree),
                 "unbound": unbound,
+                "never_bound": never_bound,
                 "future_annotations": any(isinstance(s, ast.ImportFrom) and s.module == "__future__" and any(a.name == "annotations" for a in s.names) for s in module.statements),
             }
         return {

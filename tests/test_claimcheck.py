@@ -4111,6 +4111,67 @@ def test_a_stand_in_one_version_makes_at_load_does_not_cost_it_a_frame_the_other
     assert result["coverage"]["<cc:new>/m.py"]["reached_only_by_inputs_set_aside"] == 1, result
 
 
+def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_python():
+    # A deleted assignment, or a deleted local import, whose name the new version still reads.  Nothing in the
+    # module binds the name, so plain Python raises NameError there.  The checker used to give the name a
+    # stand-in, set aside every input that reached it and say "unknown" (8 such planted changes in the
+    # standard-library validation even came out "no difference", before only compared inputs counted).
+    old = """
+    def tail(p: str) -> str:
+        i = p.rfind("/") + 1
+        return p[i:]
+    """
+    result = quick(old, old.replace('        i = p.rfind("/") + 1\n', "        pass\n"), "tail")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["new"] == {"kind": "raise", "error": "builtins.NameError",
+                                               "message": "name 'i' is not defined"}, result
+    old = """
+    def base(p: str) -> str:
+        import posixpath
+        return posixpath.basename(p)
+    """
+    result = quick(old, old.replace("        import posixpath\n", ""), "base")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["new"]["error"] == "builtins.NameError", result
+
+
+def test_a_name_the_new_version_reads_and_nothing_defines_is_a_nameerror():
+    # A misspelt name: the old version never reads it, and nothing in the module binds it.
+    old = """
+    def total(xs: list[int]) -> int:
+        t = 0
+        for x in xs:
+            t += x
+        return t
+    """
+    result = quick(old, old.replace("        return t\n", "        return tt if xs else t\n"), "total")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["new"]["message"] == "name 'tt' is not defined", result
+
+
+def test_a_name_the_module_may_bind_in_ways_the_symbol_table_does_not_show_keeps_its_stand_in():
+    # A name both versions read unbound, a star import that may provide the name, a function that declares it
+    # global: in each the name may exist when the code runs, so it keeps its stand-in, and the inputs that
+    # reach it are set aside rather than counted as a NameError.
+    old = """
+    def f(x: int) -> int:
+        if x > 3:
+            return HELPER(x)
+        return x + 1
+    """
+    result = quick(old, old.replace("        return x + 1\n", "        return 1 + x\n"), "f")
+    assert result["status"] == "no_difference" and result["counts"]["excluded"] > 0, result
+    for top in ("from zz_star_missing import *\n", "def setup():\n    global i\n    i = 0\n"):
+        old = top + textwrap.dedent("""
+        def tail(p: str) -> str:
+            i = p.rfind("/") + 1
+            return p[i:]
+        """)
+        result = quick(old, old.replace('    i = p.rfind("/") + 1\n', "    pass\n"), "tail")
+        assert result["status"] == "unknown" and result["counts"]["excluded"] > 0, (top, result)
+        assert "NameError" not in json.dumps(result), (top, result)
+
+
 def test_the_depth_check_looks_at_what_the_call_printed():
     # A local import costs the checker's frames at every level (World._import), and here the depth reached
     # shows only in what the function prints.  The depth check used to compare results alone: tier A.

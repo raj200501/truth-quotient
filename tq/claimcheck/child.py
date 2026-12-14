@@ -1201,7 +1201,8 @@ class Coverage:
         return lines & (runnable | self.free.get(filename, set()))
 
     def unreached_versions(self):
-        """Versions with changed lines that can run, of which no input ran a single one."""
+        """Versions with changed lines that can run, of which no compared input ran a single one (lines that only
+        inputs set aside ran are kept in self.aside and do not count)."""
         return [f for f in self.tracked if self.countable(f) and not self.ever[f] & self.countable(f)]
 
     def report(self):

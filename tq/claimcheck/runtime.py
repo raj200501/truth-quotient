@@ -425,8 +425,9 @@ class World:
         namespace = module.__dict__
         for statement in tree.body:
             self._run_statement(name, info, statement, namespace, flags)
+        undefined = set(info.get("undefined", ()))   # its only binding was removed: NameError, as in plain Python
         for unbound in info.get("unbound", []):
-            if unbound not in namespace and not hasattr(builtins, unbound):
+            if unbound not in namespace and unbound not in undefined and not hasattr(builtins, unbound):
                 namespace[unbound] = self._stand_in(f"{name}.{unbound} (not found)")
 
     def _run_statement(self, name, info, statement, namespace, flags):

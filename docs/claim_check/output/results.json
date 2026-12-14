@@ -93,7 +93,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.622,
+   "seconds": 0.533,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -116,7 +116,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "e897eed2b7479f0e686310caab4e8e79b4d447bab7629bc381e5644f11058f58",
+    "sha256": "b5d2d8de3de0e1113c342d9c3643fabc7f0c6e9db02887b8ecf60b412021cd49",
     "runs": [
      {
       "ran": true,
@@ -224,7 +224,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.517,
+   "seconds": 0.452,
    "path": "shop/client.py",
    "qualname": "default_headers",
    "new_qualname": "default_headers",
@@ -243,7 +243,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "e98d2c31eb2424f04f475ec2be7bc624d0912e2ace8878bc65cf6284f6803efd",
+    "sha256": "78afad5f69fe8029d8570ea9ddaed98c59d647f7cf17da4197abdab2288fef5c",
     "runs": [
      {
       "ran": true,
@@ -327,7 +327,7 @@
     }
    },
    "monitored": true,
-   "seconds": 3.487,
+   "seconds": 2.875,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -478,7 +478,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.992,
+   "seconds": 0.934,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -501,7 +501,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "b97a2d188d2406c8da18dd5f6d8d16ab7f85d9b163bf4733493631d46ea5eaa7",
+    "sha256": "741d9a88c9bc4898a2f8ef1bd835ad2f1355a0cdecf27b79885f71f7ec05df93",
     "runs": [
      {
       "ran": true,
@@ -620,7 +620,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.483,
+   "seconds": 0.425,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -643,7 +643,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "f30603ac577cc6685ab87beb7c7062a9bb109497fcceb8e19ed8ace3844e1087",
+    "sha256": "d8d0ed2f816437795ebdb6a4eafb196c0db53c34c2246982f5744b1bfdb3e413",
     "runs": [
      {
       "ran": true,
@@ -758,7 +758,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.458,
+   "seconds": 0.404,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -781,7 +781,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "68731409b928e34c0b2798658901cf622ca8e355e469b5cec7e69498be6913bb",
+    "sha256": "fb7fbff81ac3a95eb82a7c8eea2a93f0845f5d5221ab066aa716286f4ad7bed7",
     "runs": [
      {
       "ran": true,
