@@ -43,6 +43,58 @@ Run the [reproducible operation-optimality experiment](../research/studies/opera
 python research/studies/operation_optimality/run_demo.py
 ```
 
+#### Apply a checked rewrite to a worktree (`tq optimize`)
+
+`tq optimize` closes the loop: snapshot → checked rewrite → measured choice → new worktree. It takes one function in the current checkout (uncommitted state included) as its own reference. If the function lowers to `take(sort(posts), k)`, it builds one candidate per rule, checks each, measures each on the workload, and applies the fastest, **only if it beats the original**. Every rewrite keeps the original body as the fallback behind a generated guard.
+
+| Rule | Fast path | Why it is equal to the original | Guard cost | Optimality |
+|---|---|---|---|---|
+| `prefix` | `posts[:k]` | Lean: `optimized_guarded_equivalent` under condition B | O(n) in Python (domain check and condition B) | Lean-checked minimum `min(k, n)` in the operation-count model |
+| `heap` | `heapq.nsmallest(k, posts, key=...)` | The documented heapq contract; sliced extraction lowers it to the same IR and runs it on every small input | O(1) for `k`, then two C-level type scans | Not claimed: the Lean cost model has no heap operation |
+
+```python
+def top_posts(posts, k):
+    if _tq_top_posts_heap_guard(posts, k):        # int k with 0 <= k < n, n >= 512, plain-int scores and IDs
+        return heapq.nsmallest(k, posts, key=rank_key)
+    ranked = sorted(posts, key=rank_key)          # original body, unchanged
+    return ranked[:k]
+```
+
+```sh
+tq optimize --file feed/posts.py --function top_posts                     # dry run: checks, timings, optimize.patch
+tq optimize --file feed/posts.py --function top_posts --sliced --apply    # files with imports; commit in a new worktree
+tq optimize --file feed/posts.py --function top_posts --rule prefix --allow-slower --in-place
+```
+
+- **Options.**
+  - `--rule auto` (the default) checks both rules. `--rule prefix` or `--rule heap` checks only that one.
+  - The `prefix` rule needs Lean. The `heap` rule does not.
+  - `--sliced` uses sliced extraction ([SLICED_VERIFICATION.md](SLICED_VERIFICATION.md)), so modules with import-time code are accepted. Their import-time statements are reported as assumptions, located by line in the rewritten file.
+  - `--allow-slower` applies the fastest checked rewrite even if the original is faster.
+- **Why the heap guard checks types.** On NaN scores, `heapq.nsmallest` and `sorted(...)[:k]` disagree in 3,054 of 8,199 small cases. So the heap guard admits only lists whose scores and IDs are plain ints. A test confirms that a guard checking only `k` is rejected.
+- **Behaviour.** Outside each guard the original body runs. The rewrite therefore never raises where the original did not, and never returns anything different.
+- **Checks before anything is written.**
+  - The rewritten text must match its own template, recognised by AST:
+    - the guard helper equals the generated one for its rule;
+    - the fast branch lowers to the rule's expression;
+    - the remaining body lowers to the reference.
+  - Each guard must agree with its stated condition on 14,685 small inputs, 162 stress inputs (512–1,024 posts, heavy ties, sorted, reversed and shuffled orders) and every workload case.
+  - The rewritten function must match the original's values and exceptions on all of those inputs, and on 14 inputs outside the domain: NaN, floats, mixed ID types, and negative, float and `None` values of `k`.
+- **`--apply`.**
+  - Runs `git worktree add -b tq/optimize-<function>-<root>` next to the checkout (or at `--into` and `--branch`), at `HEAD`. An existing path or branch is reported, not overwritten.
+  - Copies any uncommitted changes into the new worktree and commits them as `tq: carry over uncommitted worktree state`. It checks that the new tree's Merkle root equals the observed one, so the parent commit is exactly the reference that was checked.
+  - Commits the single-file rewrite with `TQ-Rule`, `TQ-Baseline-Root`, `TQ-Candidate-Root` and `TQ-Proof-Artifacts-SHA256` trailers.
+  - The user's checkout is not touched.
+- **Fixed point.** A second pass over the applied tree must recognise the template and report `already_optimized`. Otherwise the run is `unknown`.
+- **Speed is measured, not assumed.**
+  - **Prefix rule: slower everywhere we measured.** Its guard scans the list in Python, which costs more than CPython's sort (0.22×–0.67×).
+  - **Heap rule: faster on unordered input with at least 512 posts.** We measured 3.16× on PostHog's top-extensions code with counter-like data, and 4.26× on a fixture of 2,000–100,000 random posts.
+  - **Heap rule: slower on input that is already sorted** (0.78× on database-ordered Reddit data). Sorting already-sorted data takes linear time.
+  - The choice is made per workload, so the workload should look like production data.
+- **Exit codes.** 0 for `checked` (dry run), `applied` or `already_optimized`. 2 for everything else: `no_rule`, `unknown`, and `checked_not_applied` (checked, but not faster).
+- **Not yet covered.** `verify-change` does not lower the guarded template, so running it on the applied commit reports `unknown` for that function. Extending the Lean IR with a guarded node would let it re-prove the applied commit independently. A Lean lower bound for heap selection (every correct top-k must read every key) is also open.
+- **On real code.** See [the exploratory study on 22 public repositories](../research/studies/optimize_in_the_wild/README.md). In strict mode the extractor accepted none of 191,468 top-level functions. With sliced mode and the heap rule, hand-adapted PostHog code got a 3.16× faster rewrite, committed inside the real repository.
+
 #### Verify actual code changes
 
 The connected pipeline reads real baseline and worktree source files. Merkle differences select changed and affected Python functions; a restricted AST reader follows local ranking helpers, lowers supported operations into Lean definitions, and generates proof obligations about those extracted definitions.

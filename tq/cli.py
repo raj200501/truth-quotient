@@ -12,6 +12,9 @@ def main(argv=None):
     if argv and argv[0] == "verify-change":
         from .verify_change import main as verify_change_main
         return verify_change_main(argv[1:])
+    if argv and argv[0] == "optimize":
+        from .optimize import main as optimize_main
+        return optimize_main(argv[1:])
     if argv and argv[0] == "claim-check":
         if sys.version_info < (3, 12):
             print("tq claim-check needs Python 3.12 or later: it uses sys.monitoring to see which changed lines "
@@ -20,7 +23,7 @@ def main(argv=None):
             return 2
         from .claimcheck.cli import main as claim_check_main
         return claim_check_main(argv[1:])
-    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq claim-check --help")
+    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq claim-check --help; tq optimize --help")
     ap.add_argument("adapter", choices=["sweagent"])
     ap.add_argument("files", nargs="+")
     ap.add_argument("--limit", type=int, default=0)
