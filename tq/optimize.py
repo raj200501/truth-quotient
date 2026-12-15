@@ -1,27 +1,40 @@
-"""Close the loop: snapshot -> proved minimum -> guarded rewrite -> new worktree.
+"""Close the loop: snapshot -> proved rewrite -> measured choice -> new worktree.
 
 `tq optimize` takes one function in the current worktree (dirty state included)
-as its own reference. When that function lowers to `take(sort(posts), k)`, the
-existing pipeline synthesizes the operation minimum and Lean checks equivalence
-under condition B and the minimum in the declared cost model
-(`optimality.certify_optimum`).
+as its own reference. When that function lowers to `take(sort(posts), k)`, it
+builds one candidate rewrite per rule, checks each one, measures each one on the
+workload, and applies the fastest, but only if it beats the original.
 
-The rewrite keeps the original body as the fallback and adds a generated guard:
+Every rewrite keeps the original body as the fallback behind a generated guard:
 
     def top_posts(posts, k):
-        if _tq_top_posts_guard(posts, k):
-            return posts[:k]
+        if _tq_top_posts_<rule>guard(posts, k):
+            return <fast expression>
         <original body, unchanged>
 
-The guard returns False for every input outside the certificate domain, so the
-rewritten function falls back to its original body there instead of raising.
-Lean's `optimized_guarded_equivalent` states `(if guardB then optimized else
-reference) = reference` in the extracted model. Recognizing this exact template
-(and nothing else) is a trusted step, like the rest of the AST lowering.
+Rules:
+
+- `prefix` (`_tq_<f>_guard`, fast path `posts[:k]`): the synthesized minimum.
+  Lean checks equivalence under condition B and the minimum operation count in
+  the declared cost model (`optimality.certify_optimum`). The guard scans the
+  whole list in Python; the in-the-wild study found it slower than CPython's
+  sort on every workload tried.
+- `heap` (`_tq_<f>_heap_guard`, fast path `heapq.nsmallest(k, posts, key=...)`):
+  equal to `sorted(posts, key=...)[:k]` by the documented heapq contract, which
+  sliced extraction lowers to the same IR (an assumption, also run on every
+  small input). The guard admits only plain-int scores and IDs, so rank keys are
+  totally ordered (NaN or mixed types make the two disagree), and lists with at
+  least HEAP_MIN_N posts and k < n. Its checks run in C, not per element in
+  Python. No optimality claim is made in the Lean cost model, which has no heap
+  operation.
+
+Outside each guard, the original body runs, so behavior there is the original's.
+Recognizing the exact templates (and nothing else) is a trusted step, like the
+rest of the AST lowering.
 
 With `--apply`, the rewrite lands in a new Git worktree on a new branch. Any
 uncommitted state is first carried over and committed there, so the branch's
-parent commit is exactly the reference the proof was about. The user's own
+parent commit is exactly the reference that was checked. The user's own
 checkout is never modified unless `--in-place` is given. A second pass over the
 applied tree must recognize the template and stop: the loop's fixed point.
 """
@@ -32,8 +45,10 @@ import __future__
 import ast
 import difflib
 import hashlib
+import importlib
 import json
 from pathlib import Path, PurePosixPath
+import random
 import re
 import shutil
 import subprocess
@@ -45,16 +60,22 @@ from .optimality import B, certify_optimum
 from .python_subset import PREFIX, REFERENCE, SourceView, Unsupported, ast_digest, extract
 from .verify_change import TRUST, find_lean, toolkit_hashes
 
-SCHEMA = "tq-optimize-v1"
+SCHEMA = "tq-optimize-v2"
+RULES = ("prefix", "heap")
+# Below this many posts heapq.nsmallest did not beat sorted()[:k] in our timings (crossover between 100
+# and 1,000 posts on CPython 3.13); the guard falls back to the original there. It changes speed only.
+HEAP_MIN_N = 512
 APPLY_TRUST = [
-    "Template recognition is trusted: the rewritten function is accepted only if its guard helper is byte-for-byte "
-    "(AST) the generated one, its fast branch lowers to the synthesized expression, and the remaining body lowers to "
-    "the proved reference",
-    "The generated guard is checked against the formal condition B on every small input and workload case, not proved "
-    "equal to the Lean guardB in Lean",
-    "Outside the certificate domain the guard returns False and the original body runs, so behavior there is the "
-    "original behavior; exceptions raised inside the original body are unchanged",
+    "Template recognition is trusted: the rewritten function is accepted only if its guard helper is (by AST) the "
+    "generated one, its fast branch lowers to the rule's expression, and the remaining body lowers to the reference",
+    "Each generated guard is checked against its stated condition on every small input, stress input and workload "
+    "case; the prefix guard is not proved equal to the Lean guardB in Lean",
+    "Outside each guard the original body runs, so behavior there is the original behavior; exceptions raised inside "
+    "the original body are unchanged",
 ]
+HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "
+              "totally ordered (Python documentation; the C implementation is not modeled). The guard admits only "
+              "lists of posts whose score and ID are plain ints, so every key is a pair of ints")
 
 
 def git(root, *args, check=True, input=None):
@@ -62,15 +83,35 @@ def git(root, *args, check=True, input=None):
                           check=check, input=input)
 
 
-def guard_name(function):
-    return f"_tq_{function}_guard"
+def guard_name(function, rule="prefix"):
+    return f"_tq_{function}_guard" if rule == "prefix" else f"_tq_{function}_{rule}_guard"
 
 
 CONDITION_NAMES = ", ".join(B)
 
 
-def guard_source(function, representation):
-    """One self-contained helper: certificate domain check, then condition B."""
+def _fields(representation):
+    return ("'score'", "'id'") if representation == "mapping" else ("0", "1")
+
+
+def guard_source(function, representation, rule="prefix"):
+    """One self-contained helper per rule. Do not edit: recognition compares it by AST."""
+    if rule == "heap":
+        score, uid = _fields(representation)
+        return f'''def {guard_name(function, rule)}(posts, k):
+    """Generated by `tq optimize`. True when heapq.nsmallest(k, posts, key=...) equals
+    sorted(posts, key=...)[:k] by its documented contract and is worth calling: k is an int
+    with 0 <= k < len(posts), len(posts) >= {HEAP_MIN_N}, and every score and ID is a plain int,
+    so the rank keys are totally ordered. Do not edit; the certificate binds it."""
+    if type(posts) is not list or type(k) is not int or k < 0 or k >= len(posts) or len(posts) < {HEAP_MIN_N}:
+        return False
+    from operator import itemgetter
+    try:
+        return (set(map(type, map(itemgetter({score}), posts))) <= {{int}}
+                and set(map(type, map(itemgetter({uid}), posts))) <= {{int}})
+    except Exception:
+        return False
+'''
     if representation == "mapping":
         shape = ("type(p) is dict and set(p) == {'score', 'id'} and type(p['score']) is int "
                  "and type(p['id']) is int and p['id'] >= 0")
@@ -97,10 +138,12 @@ def guard_source(function, representation):
 '''
 
 
-def fast_expression(expression, arguments):
-    if expression != PREFIX:
-        raise Unsupported("Only the synthesized fresh slice has a rewrite template")
-    return f"{arguments[0]}[:{arguments[1]}]"
+def expected_guard(rule, values, k):
+    """The condition each guard must compute, on in-domain (score, id) value pairs."""
+    if rule == "heap":
+        return 0 <= k < len(values) and len(values) >= HEAP_MIN_N
+    facts = backend.conditions(values, k)
+    return all(facts[name] for name in B)
 
 
 def _function_node(module, name):
@@ -116,26 +159,83 @@ def _docstring_count(node):
                and isinstance(body[0].value.value, str))
 
 
-def rewrite_module(text, function, arguments, representation, expression):
+def sort_key_source(function_node):
+    """The key expression of the single sorted(...) call in the reference body."""
+    calls = [n for n in ast.walk(function_node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+             and n.func.id == "sorted"]
+    if len(calls) != 1 or len(calls[0].keywords) != 1 or calls[0].keywords[0].arg != "key":
+        raise Unsupported("The heap rule needs exactly one sorted(values, key=...) call")
+    return ast.unparse(calls[0].keywords[0].value)
+
+
+def heapq_binding(module):
+    """Name under which the module imports the standard-library heapq, or None if it must be added."""
+    found = None
+    for node in module.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "heapq":
+                    found = alias.asname or "heapq"
+                elif (alias.asname or alias.name.split(".")[0]) == "heapq":
+                    raise Unsupported("The name heapq is bound to another module")
+        elif isinstance(node, (ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign, ast.AsyncFunctionDef)):
+            names = ([a.asname or a.name for a in node.names] if isinstance(node, ast.ImportFrom) else
+                     [t.id for t in node.targets if isinstance(t, ast.Name)] if isinstance(node, ast.Assign) else
+                     [node.name])
+            if "heapq" in names:
+                raise Unsupported("The name heapq is bound to something other than the standard-library module")
+    return found
+
+
+def fast_expression(rule, arguments, key=None, heapq_name="heapq"):
+    if rule == "prefix":
+        return f"{arguments[0]}[:{arguments[1]}]"
+    return f"{heapq_name}.nsmallest({arguments[1]}, {arguments[0]}, key={key})"
+
+
+def _import_insertion_line(module, lines):
+    """0-based line after the module docstring and any `from __future__` imports."""
+    after = 0
+    for node in module.body:
+        docstring = (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                     and isinstance(node.value.value, str) and node is module.body[0])
+        if docstring or (isinstance(node, ast.ImportFrom) and node.module == "__future__"):
+            after = node.end_lineno
+        else:
+            break
+    return after
+
+
+def rewrite_module(text, function, arguments, representation, rule="prefix"):
     """Splice the guarded fast path into the original text; everything else is kept byte for byte."""
     module = ast.parse(text)
-    if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == guard_name(function)
+    if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == guard_name(function, rule)
            for n in module.body):
-        raise Unsupported(f"{guard_name(function)} already exists")
+        raise Unsupported(f"{guard_name(function, rule)} already exists")
     node = _function_node(module, function)
+    if "heapq" in arguments and rule == "heap":
+        raise Unsupported("A parameter shadows heapq")
     lines = text.splitlines(keepends=True)
     first = node.body[_docstring_count(node)]
     indent = re.match(r"[ \t]*", lines[first.lineno - 1]).group(0)
     if first.col_offset != len(indent):
         raise Unsupported("Function body must start on its own line")
     newline = "\r\n" if lines[first.lineno - 1].endswith("\r\n") else "\n"
-    fast = [f"{indent}if {guard_name(function)}({arguments[0]}, {arguments[1]}):{newline}",
-            f"{indent}    return {fast_expression(expression, arguments)}{newline}"]
-    helper = guard_source(function, representation).replace("\n", newline)
+    key, heapq_name, add_import = None, "heapq", False
+    if rule == "heap":
+        key = sort_key_source(node)
+        bound = heapq_binding(module)
+        heapq_name, add_import = bound or "heapq", bound is None
+    fast = [f"{indent}if {guard_name(function, rule)}({arguments[0]}, {arguments[1]}):{newline}",
+            f"{indent}    return {fast_expression(rule, arguments, key, heapq_name)}{newline}"]
+    helper = guard_source(function, representation, rule).replace("\n", newline)
     start = node.lineno - 1 - len(node.decorator_list)
-    before = [newline, newline] if start and lines[start - 1].strip() else []
-    out = lines[:start] + before + [helper, newline, newline] + lines[start:first.lineno - 1] \
+    gap = [newline, newline] if start and lines[start - 1].strip() else []
+    out = lines[:start] + gap + [helper, newline, newline] + lines[start:first.lineno - 1] \
         + fast + lines[first.lineno - 1:]
+    if add_import:
+        at = _import_insertion_line(module, lines)
+        out = out[:at] + ([newline, f"import heapq{newline}"] if at else [f"import heapq{newline}", newline, newline]) + out[at:]
     return "".join(out)
 
 
@@ -143,7 +243,7 @@ def recognize(view, path, function):
     """Return the template's parts if the function is already a tq-guarded rewrite, else None.
 
     The function must be `if GUARD(a, k): return FAST` followed by a body that
-    lowers to REFERENCE, with GUARD's AST equal to the generated helper.
+    lowers to REFERENCE, with GUARD's AST equal to the generated helper for its rule.
     """
     try:
         return _recognize(view, path, function)
@@ -161,42 +261,43 @@ def _recognize(view, path, function):
     arguments = [a.arg for a in node.args.posonlyargs + node.args.args]
     call = test.test
     if (test.orelse or len(branch) != 1 or not isinstance(branch[0], ast.Return) or len(arguments) != 2
-            or not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name)
-            or call.func.id != guard_name(function) or call.keywords
+            or not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.keywords
             or [getattr(a, "id", None) for a in call.args] != arguments):
+        return None
+    rule = next((r for r in RULES if call.func.id == guard_name(function, r)), None)
+    if rule is None:
         return None
     # Lower the fallback body and the fast branch separately through the ordinary extractor.
     stripped = ast.parse(ast.unparse(module))
     target = _function_node(stripped, function)
     docstring = target.body[:_docstring_count(target)]
-    guard_helper = _function_node(stripped, guard_name(function))
-    stripped.body.remove(guard_helper)
+    stripped.body.remove(_function_node(stripped, guard_name(function, rule)))
     fallback_module = ast.Module(body=list(stripped.body), type_ignores=[])
     target.body = docstring + target.body[len(docstring) + 1:]
     fast_module = ast.parse(ast.unparse(fallback_module))
     _function_node(fast_module, function).body = docstring + [branch[0]]
+    # The heap rule's fast branch is lowered by its library contract, which only sliced mode models.
+    sliced = rule == "heap" or getattr(view, "sliced", False)
     parts = {}
     for label, candidate in [("fallback", fallback_module), ("fast", fast_module)]:
-        parts[label] = _extract_text(view, path, function, ast.unparse(ast.fix_missing_locations(candidate)) + "\n")
+        text = ast.unparse(ast.fix_missing_locations(candidate)) + "\n"
+        parts[label] = extract(_Overlay(view, path, text.encode(), sliced), path, function)
     representation = parts["fallback"].representation or parts["fast"].representation
-    if representation is None or ast_digest(_function_node(module, guard_name(function))) != ast_digest(
-            _function_node(ast.parse(guard_source(function, representation)), guard_name(function))):
+    if representation is None or ast_digest(_function_node(module, guard_name(function, rule))) != ast_digest(
+            _function_node(ast.parse(guard_source(function, representation, rule)), guard_name(function, rule))):
         return None
-    if parts["fallback"].expression != REFERENCE or parts["fast"].expression != PREFIX:
+    if parts["fallback"].expression != REFERENCE or parts["fast"].expression != (PREFIX if rule == "prefix"
+                                                                                 else REFERENCE):
         return None
-    return {"representation": representation, "fallback": parts["fallback"], "fast": parts["fast"],
-            "guard_ast_sha256": ast_digest(_function_node(module, guard_name(function)))}
-
-
-def _extract_text(view, path, function, text):
-    """Run the ordinary extractor on in-memory source, sharing the snapshot for helper imports."""
-    overlay = _Overlay(view, path, text.encode())
-    return extract(overlay, path, function)
+    return {"rule": rule, "representation": representation, "fallback": parts["fallback"], "fast": parts["fast"],
+            "guard_ast_sha256": ast_digest(_function_node(module, guard_name(function, rule))),
+            "assumptions": parts["fast"].assumptions + parts["fallback"].assumptions}
 
 
 class _Overlay(SourceView):
-    def __init__(self, base, path, raw):
-        super().__init__(base.root, base.snapshot, base.commit)
+    def __init__(self, base, path, raw, sliced=None):
+        super().__init__(base.root, base.snapshot, base.commit,
+                         sliced=getattr(base, "sliced", False) if sliced is None else sliced)
         self.raw, self.override = dict(base.raw), path
         self.raw[path] = raw
 
@@ -207,18 +308,30 @@ class _Overlay(SourceView):
         return super().read(name)
 
 
+def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
+    if level == 0 and name in {"heapq", "operator"}:
+        return importlib.import_module(name)
+    raise ImportError(f"Only heapq and operator are importable in the generated code, not {name}")
+
+
 def compile_rewritten(text, function, template):
     """Execute the rewritten function with its guard and the captured pure rank helpers only.
 
-    No import, initializer or other repository code runs; helpers come from the
-    extractor's isolated executable source for the fallback body.
+    No repository import, initializer or other repository code runs; helpers come
+    from the extractor's isolated executable source for the fallback body, and only
+    the standard-library heapq and operator modules can be imported.
     """
     module = ast.parse(text)
+    rule = template["rule"]
     captured = ast.parse(template["fallback"].executable_source)
     helpers = [n for n in captured.body if isinstance(n, ast.FunctionDef) and n.name != function]
-    kept = helpers + [_function_node(module, guard_name(function)), _function_node(module, function)]
-    namespace = {"__builtins__": {"sorted": sorted, "type": type, "list": list, "int": int, "dict": dict,
-                                  "tuple": tuple, "set": set, "len": len, "all": all, "min": min, "range": range}}
+    kept = helpers + [_function_node(module, guard_name(function, rule)), _function_node(module, function)]
+    builtins = {"sorted": sorted, "type": type, "list": list, "int": int, "dict": dict, "tuple": tuple, "set": set,
+                "len": len, "all": all, "min": min, "range": range, "map": map, "enumerate": enumerate,
+                "Exception": Exception, "__import__": _restricted_import}
+    namespace = {"__builtins__": builtins}
+    heapq_name = heapq_binding(module) or "heapq"
+    namespace[heapq_name] = importlib.import_module("heapq")
     exec(compile(ast.Module(body=kept, type_ignores=[]), "<tq-optimize>", "exec",
                  flags=__future__.annotations.compiler_flag, dont_inherit=True), namespace)
     return namespace
@@ -226,13 +339,31 @@ def compile_rewritten(text, function, template):
 
 def outside_domain_inputs(representation):
     post = (lambda s, i: {"score": s, "id": i}) if representation == "mapping" else (lambda s, i: (s, i))
+    nan = float("nan")
+    big = [post(s, i) for i, s in enumerate(range(HEAP_MIN_N + 8))]
     return [([post(2, 0), post(1, 1)], -1), ([post(2.5, 0), post(1, 1)], 1), ([post(1, 0), post(1, 0)], 1),
             (tuple([post(1, 0), post(2, 1)]), 1), ([post(1, 0), post(2, 1)], True), ([post(1, -1), post(2, 1)], 1),
-            ([post(True, 0), post(2, 1)], 2), ([], 0.0)]
+            ([post(True, 0), post(2, 1)], 2), ([], 0.0),
+            # Past the heap rule's size gate: NaN, floats, mixed ID types, negative and non-int k.
+            ([post(nan, 0), post(nan, 1)] + big[2:], 3), ([post(0.5, 0)] + big[1:], 3),
+            (big[:-1] + [post(7, "x")], 3), (big, -2), (big, 3.0), (big, None)]
 
 
-def differential_check(reference, rewritten, guard, representation, workload):
-    """Rewritten vs original on every small input, the workload, and inputs outside the domain."""
+def stress_inputs(seed=20261215):
+    """Lists past the heap size gate, with heavy score ties, in sorted, reversed and shuffled orders."""
+    rnd = random.Random(seed)
+    for n in (HEAP_MIN_N, HEAP_MIN_N + 1, 2 * HEAP_MIN_N):
+        for spread in (1, 3, n):
+            for order in ("shuffled", "sorted", "reversed"):
+                values = [(rnd.randint(-spread, spread), i) for i in rnd.sample(range(3 * n), n)]
+                if order != "shuffled":
+                    values.sort(key=backend.key, reverse=order == "reversed")
+                for k in (0, 1, 7, n - 1, n, n + 1):
+                    yield values, k
+
+
+def differential_check(reference, rewritten, guard, representation, workload, rule="prefix"):
+    """Rewritten vs original on small inputs, stress inputs, the workload, and inputs outside the domain."""
     adapt = (lambda v: [{"score": s, "id": i} for s, i in v]) if representation == "mapping" else list
     def outcome(function, posts, k):
         try:
@@ -240,22 +371,23 @@ def differential_check(reference, rewritten, guard, representation, workload):
             return ("value", value, value is posts)
         except Exception as exc:  # the comparison is of behavior, including exceptions
             return ("raised", type(exc).__name__, False)
-    counts = {"small_inputs": 0, "workload": 0, "outside_domain": 0, "fast_path_taken": 0}
+    counts = {"small_inputs": 0, "stress_inputs": 0, "workload": 0, "outside_domain": 0, "fast_path_taken": 0}
     cases = [("small_inputs", v, k) for v, k in backend.small_inputs(4)]
+    cases += [("stress_inputs", v, k) for v, k in stress_inputs()]
     cases += [("workload", [(p["score"], p["id"]) for p in c["posts"]], c["k"]) for c in workload["cases"]]
     for label, values, k in cases:
         posts = adapt(values)
         accepted = guard(posts, k)
-        facts = backend.conditions(values, k)
-        if accepted != all(facts[name] for name in B):
-            raise Unsupported(f"Generated guard disagrees with condition B on {values!r}, k={k}")
+        if accepted != expected_guard(rule, values, k):
+            raise Unsupported(f"Generated {rule} guard disagrees with its condition on {values[:6]!r}..., k={k}")
         if outcome(rewritten, posts, k) != outcome(reference, posts, k):
-            raise Unsupported(f"Rewritten function differs from the original on {values!r}, k={k}")
+            raise Unsupported(f"Rewritten function differs from the original on {values[:6]!r}..., k={k}")
         counts[label] += 1
         counts["fast_path_taken"] += accepted
     for posts, k in outside_domain_inputs(representation):
         if guard(posts, k) or outcome(rewritten, posts, k) != outcome(reference, posts, k):
-            raise Unsupported(f"Rewritten function differs from the original outside the domain on {posts!r}, k={k!r}")
+            raise Unsupported(f"Rewritten function differs from the original outside the domain on "
+                              f"{posts[:3]!r}..., k={k!r}")
         counts["outside_domain"] += 1
     return counts
 
@@ -270,7 +402,16 @@ def speed(reference, rewritten, workload, representation, rounds):
             totals[name] += min(measured["ns_per_call"][name])
     return {"workload_ns_reference": round(totals["reference"]), "workload_ns_rewritten": round(totals["rewritten"]),
             "speedup": totals["reference"] / totals["rewritten"] if totals["rewritten"] else None,
-            "role": "Wall-clock is separate evidence; the proof is about the operation-count model only"}
+            "role": "Wall-clock is separate evidence; no proof here is about wall-clock time"}
+
+
+def choose(candidates, allow_slower):
+    """The measured-fastest checked candidate; None unless it beats the original (or allow_slower)."""
+    checked = [c for c in candidates if c.get("status") == "checked"]
+    if not checked:
+        return None
+    best = max(checked, key=lambda c: c["speed"]["speedup"] or 0)
+    return best if allow_slower or (best["speed"]["speedup"] or 0) > 1 else None
 
 
 def carry_over(source_root, source_snapshot, head_snapshot, destination):
@@ -300,6 +441,87 @@ def commit(root, message, paths=None):
     return git(root, "rev-parse", "HEAD").stdout.strip()
 
 
+def line_map(old_text, new_text):
+    """Map each unchanged line of old_text to its 1-based line in new_text."""
+    matcher = difflib.SequenceMatcher(a=old_text.splitlines(), b=new_text.splitlines(), autojunk=False)
+    return {block.a + i + 1: block.b + i + 1 for block in matcher.get_matching_blocks() for i in range(block.size)}
+
+
+def located_assumptions(before, template, fast_line, path, old_text, new_text):
+    """Assumptions with lines in the real files.
+
+    Recognition lowers regenerated source, whose line numbers do not match the file,
+    so import-time assumptions come from extracting the original (identical outside
+    the rewritten function, apart from an added standard-library import, which sliced
+    mode trusts), moved to their lines in the rewritten file, and each library
+    contract is placed on the fast path's actual line. Lines refer to the rewritten file.
+    """
+    located, seen = [], set()
+    contracts = [dict(a, line=fast_line, path=path) for a in template["assumptions"] if a.get("kind") == "library_contract"]
+    moved = line_map(old_text, new_text)
+    shifted = [dict(a, line=moved.get(a.get("line"), a.get("line"))) if a.get("path") == path else a
+               for a in before.assumptions]
+    for item in [*contracts, *shifted]:
+        identity = (item.get("kind"), item.get("path"), item.get("line"), item.get("statement"), item.get("call"))
+        if identity not in seen:
+            seen.add(identity)
+            located.append(item)
+    return located
+
+
+def build_candidate(rule, args, view, path, before, original, workload, output, observed):
+    """Rewrite, recognize, and check one rule; measure it only if every check passed."""
+    candidate = {"rule": rule, "status": "unknown"}
+    try:
+        if rule == "prefix":
+            lean = find_lean(args.lean)
+            if not lean:
+                candidate["reason"] = "No Lean checker found (pass --lean or set PATH); the prefix rule needs a checked proof"
+                return candidate
+            if not before.cost_faithful:
+                candidate["reason"] = "Reference value IR omits executed work; no cost certificate"
+                return candidate
+            directory = output / "proof"
+            directory.mkdir(exist_ok=True)
+            optimum = certify_optimum(before, before, observed.root, directory, lean, workload,
+                                      before.representation, args.rounds)
+            candidate["optimality"] = optimum
+            if optimum["status"] != "proven_in_cost_model":
+                candidate["reason"] = optimum.get("reason", "Optimality proof was not checked")
+                return candidate
+            candidate["artifact_hashes"] = {p.relative_to(output).as_posix(): backend.sha256(p)
+                                            for p in directory.rglob("*") if p.is_file()}
+            candidate["claim"] = (f"equal to the original body under condition B ({CONDITION_NAMES}), minimum "
+                                  f"operation count min(k, n) in cost model {optimum['cost_model']['name']} (Lean)")
+        else:
+            candidate["optimality"] = {"status": "not_claimed",
+                                       "reason": "The Lean cost model has no heap operation; no lower bound is proved"}
+            candidate["claim"] = ("equal to the original body by the heapq.nsmallest contract (sliced lowering to the "
+                                  "same IR, checked on every small input) when scores and IDs are plain ints")
+        text = rewrite_module(original, args.function, before.arguments, before.representation, rule)
+        template = recognize(_Overlay(view, path, text.encode()), path, args.function)
+        if not template or template["rule"] != rule:
+            candidate["reason"] = "Rewritten source does not match its own template; refusing to apply"
+            return candidate
+        namespace = compile_rewritten(text, args.function, template)
+        candidate["validation"] = differential_check(before.function, namespace[args.function],
+                                                     namespace[guard_name(args.function, rule)],
+                                                     before.representation, workload, rule)
+        candidate["speed"] = speed(before.function, namespace[args.function], workload, before.representation,
+                                   args.rounds)
+        rewritten_node = _function_node(ast.parse(text), args.function)
+        guarded = rewritten_node.body[_docstring_count(rewritten_node)]
+        candidate["assumptions"] = located_assumptions(before, template, guarded.body[0].lineno, path,
+                                                       original, text)
+        candidate["rewrite"] = {"fast_path": ast.unparse(guarded.body[0].value),
+                                "guard": guard_name(args.function, rule), "guard_ast_sha256": template["guard_ast_sha256"],
+                                "rewritten_file_sha256": hashlib.sha256(text.encode()).hexdigest()}
+        candidate.update(status="checked", text=text)
+    except (Unsupported, SyntaxError) as exc:
+        candidate["reason"] = str(exc)
+    return candidate
+
+
 def optimize(args):
     root = Path(git(args.worktree or Path.cwd(), "rev-parse", "--show-toplevel").stdout.strip()).resolve()
     path = PurePosixPath(args.file).as_posix()
@@ -311,83 +533,68 @@ def optimize(args):
             raise ValueError("Output directory overlaps tracked inputs")
         exclusions += (relative,)
     observed = snapshot_worktree(root, exclusions)
-    view = SourceView(root, observed)
+    view = SourceView(root, observed, sliced=args.sliced)
     report = {"schema": SCHEMA, "status": "unknown", "worktree": str(root), "file": path, "function": args.function,
-              "observed_root": observed.root, "trust_assumptions": TRUST + APPLY_TRUST,
-              "whole_application_verified": False}
+              "mode": "sliced" if args.sliced else "strict", "observed_root": observed.root,
+              "trust_assumptions": TRUST + APPLY_TRUST, "whole_application_verified": False}
     output.mkdir(parents=True, exist_ok=True)
 
     def finish(code):
         (output / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-        print(json.dumps({k: report.get(k) for k in ["status", "reason", "speed", "applied", "fixed_point", "report"]
+        print(json.dumps({k: report.get(k) for k in ["status", "reason", "rule", "speed", "candidates_summary",
+                                                     "applied", "fixed_point", "report"]
                           if report.get(k) is not None}, indent=2, default=str))
         return code
 
     report["report"] = str(output / "report.json")
     # Unknown inputs elsewhere (symlink targets, submodules) do not block the run: the
-    # extractor refuses to read any of them, so they cannot be a dependency of the proof.
+    # extractor refuses to read any of them, so they cannot be a dependency of the checks.
     report["unknown_inputs_outside_dependencies"] = len(observed.unknown)
     if path in observed.unknown:
         report["reason"] = f"{path} is outside the known file scope: {observed.unknown[path]}"
         return finish(2)
     existing = recognize(view, path, args.function)
     if existing:
-        report.update(status="already_optimized", fixed_point=True,
-                      reason="Function is already the tq-guarded minimum; nothing to rewrite")
+        report.update(status="already_optimized", fixed_point=True, rule=existing["rule"],
+                      reason=f"Function is already a tq-guarded rewrite ({existing['rule']} rule); nothing to rewrite")
         return finish(0)
     try:
         before = extract(view, path, args.function)
     except Unsupported as exc:
-        report["reason"] = f"Outside the supported subset: {exc}"
+        report["reason"] = f"Outside the supported subset ({report['mode']} mode): {exc}"
         return finish(2)
     report["reference"] = before.manifest()
     if before.expression != REFERENCE:
-        report.update(status="no_rule", reason=f"No synthesis rule for {before.expression.display()}")
-        return finish(2)
-    lean = find_lean(args.lean)
-    if not lean:
-        report["reason"] = "No Lean checker found (pass --lean or set PATH); nothing is applied without a checked proof"
+        report.update(status="no_rule", reason=f"No rewrite rule for {before.expression.display()}")
         return finish(2)
     workload = backend.validate_workload(json.loads(args.workload.read_text()) if args.workload
                                          else backend.generated_workload())
-    directory = output / "proof"
-    directory.mkdir(exist_ok=True)
-    optimum = certify_optimum(before, before, observed.root, directory, lean, workload, before.representation,
-                              args.rounds)
-    report["optimality"] = optimum
-    if optimum["status"] != "proven_in_cost_model":
-        report["reason"] = optimum.get("reason", "Optimality proof was not checked")
-        return finish(2)
-    proposal = PREFIX
     original = view.read(path).decode()
-    rewritten_text = rewrite_module(original, args.function, before.arguments, before.representation, proposal)
-    rewritten_view = _Overlay(view, path, rewritten_text.encode())
-    template = recognize(rewritten_view, path, args.function)
-    if not template:
-        report["reason"] = "Rewritten source does not match its own template; refusing to apply"
+    rules = RULES if args.rule == "auto" else (args.rule,)
+    candidates = [build_candidate(rule, args, view, path, before, original, workload, output, observed)
+                  for rule in rules]
+    report["candidates"] = [{k: v for k, v in c.items() if k != "text"} for c in candidates]
+    report["candidates_summary"] = {c["rule"]: (f"checked, {c['speed']['speedup']:.2f}x" if c["status"] == "checked"
+                                                else f"{c['status']}: {c.get('reason')}") for c in candidates}
+    selected = choose(candidates, args.allow_slower)
+    if selected is None:
+        checked = [c for c in candidates if c["status"] == "checked"]
+        report.update(status="checked_not_applied" if checked else "unknown",
+                      reason=("No checked rewrite was faster than the original on this workload (--allow-slower "
+                              "overrides)") if checked else "No rule produced a checked rewrite")
         return finish(2)
-    namespace = compile_rewritten(rewritten_text, args.function, template)
-    try:
-        report["validation"] = differential_check(before.function, namespace[args.function],
-                                                  namespace[guard_name(args.function)], before.representation, workload)
-    except Unsupported as exc:
-        report["reason"] = f"Differential validation failed; refusing to apply: {exc}"
-        return finish(2)
-    report["speed"] = speed(before.function, namespace[args.function], workload, before.representation, args.rounds)
-    diff = "".join(difflib.unified_diff(original.splitlines(keepends=True), rewritten_text.splitlines(keepends=True),
+    text = selected["text"]
+    report.update(rule=selected["rule"], speed=selected["speed"], rewrite=selected["rewrite"],
+                  claim=selected["claim"], optimality=selected["optimality"],
+                  assumptions=selected["assumptions"], validation=selected["validation"])
+    if selected["rule"] == "heap":
+        report["trust_assumptions"] = report["trust_assumptions"] + [HEAP_TRUST]
+    diff = "".join(difflib.unified_diff(original.splitlines(keepends=True), text.splitlines(keepends=True),
                                         f"a/{path}", f"b/{path}"))
     (output / "optimize.patch").write_text(diff)
     report["patch"] = str(output / "optimize.patch")
-    report["rewrite"] = {"fast_path": fast_expression(proposal, before.arguments), "guard": guard_name(args.function),
-                         "guard_ast_sha256": template["guard_ast_sha256"],
-                         "rewritten_file_sha256": hashlib.sha256(rewritten_text.encode()).hexdigest()}
-    if args.require_speedup and not (report["speed"]["speedup"] or 0) > 1:
-        report.update(status="proved_not_applied",
-                      reason="--require-speedup: the guarded rewrite was not faster on this workload")
-        return finish(2)
-    report["status"] = "proved"
-    proof_hashes = {p.relative_to(output).as_posix(): backend.sha256(p) for p in directory.rglob("*") if p.is_file()}
-    report["artifact_hashes"] = proof_hashes
+    report["status"] = "checked"
+    report["artifact_hashes"] = selected.get("artifact_hashes", {})
     report["toolkit_hashes"] = {**toolkit_hashes(), "optimize.py": backend.sha256(Path(__file__))}
     if not (args.apply or args.in_place):
         return finish(0)
@@ -396,22 +603,26 @@ def optimize(args):
     if snapshot_worktree(root, exclusions).root != observed.root:
         report.update(status="unknown", reason="Worktree changed during analysis; nothing applied")
         return finish(2)
-    summary = (f"Proved for {path}:{args.function}: equal to the original body under condition B "
-               f"({', '.join(B)}), minimum operation count min(k, n) in cost model "
-               f"{optimum['cost_model']['name']}; original body is the fallback everywhere else.")
+    summary = (f"Checked for {path}:{args.function} ({selected['rule']} rule): {selected['claim']}; "
+               f"original body is the fallback everywhere else. Measured {selected['speed']['speedup']:.2f}x "
+               f"the original's speed on the workload.")
     if args.in_place:
-        (root / path).write_text(rewritten_text)
+        (root / path).write_text(text)
         applied_root = snapshot_worktree(root, exclusions)
         report["applied"] = {"mode": "in_place", "worktree": str(root), "root": applied_root.root,
                              "changes": compare(observed, applied_root)}
-        target_root, target_view = root, SourceView(root, applied_root)
+        target_root, target_view = root, SourceView(root, applied_root, sliced=args.sliced)
     else:
         head = git(root, "rev-parse", "HEAD").stdout.strip()
         tag = observed.root[:8]
         branch = args.branch or f"tq/optimize-{args.function}-{tag}"
         target_root = (args.into or root.parent / f"{root.name}-tq-{args.function}-{tag}").resolve()
         if target_root.exists():
-            raise ValueError(f"Worktree path already exists: {target_root}")
+            report.update(status="unknown", reason=f"Worktree path already exists: {target_root}; pass --into")
+            return finish(2)
+        if git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0:
+            report.update(status="unknown", reason=f"Branch {branch} already exists; pass --branch")
+            return finish(2)
         git(root, "worktree", "add", "-q", "-b", branch, str(target_root), head)
         carried = carry_over(root, observed, snapshot_commit(root, head, exclusions), target_root)
         baseline = snapshot_worktree(target_root, exclusions)
@@ -423,21 +634,21 @@ def optimize(args):
         if any(carried.values()):
             base_commit = commit(target_root, f"tq: carry over uncommitted worktree state\n\n"
                                               f"TQ-Observed-Root: {observed.root}\n")
-        (target_root / path).write_text(rewritten_text)
+        (target_root / path).write_text(text)
         applied_root = snapshot_worktree(target_root, exclusions)
         changes = compare(baseline, applied_root)
         if changes != {"added": [], "deleted": [], "modified": [path]}:
             report.update(status="unknown", reason=f"Unexpected changes in the new worktree: {changes}")
             return finish(2)
-        certificate_digest = hashlib.sha256(json.dumps(proof_hashes, sort_keys=True).encode()).hexdigest()
-        message = (f"tq optimize: guarded minimum for {args.function}\n\n{summary}\n\n"
-                   f"TQ-Baseline-Root: {observed.root}\nTQ-Candidate-Root: {applied_root.root}\n"
-                   f"TQ-Proof-Artifacts-SHA256: {certificate_digest}\n")
+        certificate_digest = hashlib.sha256(json.dumps(report["artifact_hashes"], sort_keys=True).encode()).hexdigest()
+        message = (f"tq optimize: {selected['rule']} rewrite for {args.function}\n\n{summary}\n\n"
+                   f"TQ-Rule: {selected['rule']}\nTQ-Baseline-Root: {observed.root}\n"
+                   f"TQ-Candidate-Root: {applied_root.root}\nTQ-Proof-Artifacts-SHA256: {certificate_digest}\n")
         applied_commit = commit(target_root, message, [path])
         report["applied"] = {"mode": "worktree", "worktree": str(target_root), "branch": branch,
                              "base_commit": base_commit, "commit": applied_commit,
                              "carried_over_uncommitted": carried, "root": applied_root.root}
-        target_view = SourceView(target_root, applied_root)
+        target_view = SourceView(target_root, applied_root, sliced=args.sliced)
     # Fixed point: the same pass over the applied tree must recognize its own output and stop.
     again = recognize(target_view, path, args.function)
     report["fixed_point"] = bool(again)
@@ -445,10 +656,12 @@ def optimize(args):
         report.update(status="unknown", reason="Applied source is not recognized on a second pass")
         return finish(2)
     report["status"] = "applied"
-    certificate = {key: report[key] for key in ["schema", "file", "function", "observed_root", "rewrite",
-                                                "artifact_hashes", "toolkit_hashes", "applied", "trust_assumptions"]}
-    certificate["optimality_scope"] = optimum["guard_scope"]
-    (output / "certificate.json").write_text(json.dumps(certificate, indent=2) + "\n")
+    certificate = {key: report[key] for key in ["schema", "file", "function", "mode", "rule", "observed_root",
+                                                "rewrite", "claim", "assumptions", "artifact_hashes", "toolkit_hashes",
+                                                "applied", "trust_assumptions"]}
+    if selected["rule"] == "prefix":
+        certificate["optimality_scope"] = selected["optimality"]["guard_scope"]
+    (output / "certificate.json").write_text(json.dumps(certificate, indent=2, default=str) + "\n")
     report["certificate"] = str(output / "certificate.json")
     return finish(0)
 
@@ -462,15 +675,19 @@ def main(argv=None):
     parser.add_argument("--workload", type=Path)
     parser.add_argument("--lean")
     parser.add_argument("--rounds", type=int, choices=range(1, 11), default=3)
+    parser.add_argument("--rule", choices=("auto", *RULES), default="auto",
+                        help="auto: check every rule and pick the measured-fastest (default)")
+    parser.add_argument("--sliced", action="store_true",
+                        help="Sliced extraction: accept modules with import-time code, listed as assumptions")
+    parser.add_argument("--allow-slower", action="store_true",
+                        help="Apply the fastest checked rewrite even if it is not faster than the original")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true",
-                      help="Commit the proved rewrite on a new branch in a new git worktree")
+                      help="Commit the checked rewrite on a new branch in a new git worktree")
     mode.add_argument("--in-place", action="store_true",
-                      help="Write the proved rewrite into this checkout, uncommitted")
+                      help="Write the checked rewrite into this checkout, uncommitted")
     parser.add_argument("--branch", help="Branch for --apply (default tq/optimize-<function>-<root>)")
     parser.add_argument("--into", type=Path, help="Path for the new worktree (default: sibling of the checkout)")
-    parser.add_argument("--require-speedup", action="store_true",
-                        help="Do not apply unless the guarded rewrite is faster on the workload")
     args = parser.parse_args(argv)
     try:
         return optimize(args)

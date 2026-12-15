@@ -68,6 +68,10 @@ def git(repo, *a):
     return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True).stdout
 
 
+# v1 (12 Dec): strict mode, prefix rule only. v2 (15 Dec): pass --sliced; every rule is checked and the
+# measured-fastest is applied only if it beats the original.
+SLICED = "--sliced" in sys.argv
+TAG = "v2" if SLICED else "v1"
 results = {}
 for name, case in CASES.items():
     repo = S/"repos"/name
@@ -77,19 +81,25 @@ for name, case in CASES.items():
     if git(repo, "diff", "--cached", "--name-only").strip():
         git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "tq experiment: adapted top-k")
     wl = S/"exp"/f"{name}-workload.json"; wl.write_text(json.dumps(workload(case["data"], case["k"])))
-    out = S/"exp"/f"{name}-out"; into = S/"exp"/f"{name}-applied"
+    out = S/"exp"/f"{name}-{TAG}-out"; into = S/"exp"/f"{name}-{TAG}-applied"
     proc = subprocess.run([sys.executable, "-m", "tq", "optimize", "--worktree", str(repo), "--file", case["file"],
                            "--function", case["function"], "--output", str(out), "--lean", LEAN, "--workload", str(wl),
-                           "--rounds", "3", "--apply", "--into", str(into)], cwd=TQ, capture_output=True, text=True)
+                           "--rounds", "3", "--apply", "--into", str(into), *(["--sliced"] if SLICED else []),
+                           "--branch", f"tq/optimize-{name}-{TAG}"],
+                          cwd=TQ, capture_output=True, text=True)
     report = json.loads((out/"report.json").read_text()) if (out/"report.json").exists() else {}
     again = subprocess.run([sys.executable, "-m", "tq", "optimize", "--worktree", str(into), "--file", case["file"],
-                            "--function", case["function"], "--output", str(out)+"-again", "--lean", LEAN],
+                            "--function", case["function"], "--output", str(out)+"-again", "--lean", LEAN,
+                            *(["--sliced"] if SLICED else [])],
                            cwd=TQ, capture_output=True, text=True) if into.exists() else None
     results[name] = {"exit": proc.returncode, "status": report.get("status"), "reason": report.get("reason"),
                      "stderr": proc.stderr[-300:], "proof": report.get("optimality", {}).get("proof", {}).get("status"),
                      "coverage": report.get("optimality", {}).get("coverage"), "validation": report.get("validation"),
                      "speed": report.get("speed"), "commit": report.get("applied", {}).get("commit"),
+                     "rule": report.get("rule"), "candidates": report.get("candidates_summary"),
+                     "assumptions": [(a.get("kind"), a.get("path"), a.get("line"), a.get("effect"))
+                                     for a in report.get("assumptions") or []],
                      "second_pass": json.loads(again.stdout)["status"] if again and again.stdout else None,
                      "files_in_repo": len(git(repo, "ls-files").splitlines())}
     print(name, json.dumps(results[name], indent=1), flush=True)
-(S/"exp"/"results.json").write_text(json.dumps(results, indent=1))
+(S/"exp"/f"results-{TAG}.json").write_text(json.dumps(results, indent=1))

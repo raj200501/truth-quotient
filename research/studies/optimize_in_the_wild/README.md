@@ -88,12 +88,41 @@ cloud container.
 - **What to change.** A rewrite rule needs either a guard that is cheap compared with the sort (for example, checked at
   the data source instead of on every call), or a cost model calibrated to the runtime.
 
+## 4. Second run, 15 Dec: sliced mode and the heap rule (`run_adapted.py --sliced`)
+
+**What changed in `tq optimize`.**
+- **Sliced extraction is available.** Main's `--sliced` mode (see `docs/SLICED_VERIFICATION.md`) lists import-time
+  code as assumptions instead of refusing the whole file.
+- **There is a second rule.** `heap` rewrites the call to `heapq.nsmallest`, behind a guard costing O(1) plus C-level
+  type scans.
+- **The tool chooses by measurement.** It checks every rule, measures each one on the workload, and applies the
+  fastest, only if that beats the original.
+
+Same three adapted cases, same workloads, same upstream commits (`results/adapted-v2.json`):
+
+| Case | Result | Prefix rule | Heap rule | Assumptions listed |
+|---|---|---|---|---|
+| Sentry `busiest_environments` | refused: `src/sentry/__init__.py:64` calls `__import__()`, which could rebind modeled names | n/a | n/a | n/a |
+| PostHog `top_extensions` (unordered `Counter.items()`) | **applied heap rule, 3.16× faster**; fixed point on the second pass | checked, 0.67× | checked, **3.16×** | 78: the heapq contract, 76 local imports in `posthog/models/__init__.py`, 1 in `posthog/__init__.py` |
+| Reddit `top_subreddits` (rows already in rank order) | checked, **not applied**: neither rule was faster | checked, 0.24× | checked, 0.78× | n/a |
+
+What the second run shows:
+- **The Sentry refusal is correct, and it is new.** Sliced mode checks the package initializers that run before the
+  module. Strict mode never read them, because the adapted module had no imports.
+- **Reddit is now accepted.** The first run refused it because its package `__init__.py` runs imports. It is now
+  checked, and it is correctly left alone, because sorting already-sorted rows takes linear time.
+- **The heap rule needs its type guard.** On NaN scores, `heapq.nsmallest` and `sorted(...)[:k]` disagree in 3,054 of
+  8,199 small cases.
+- **A bug this found (fixed).** A rerun on an unchanged repository crashed when its default branch name already
+  existed. It is now reported as `unknown`, with the reason.
+
 ## Reproduce
 
 ```sh
 git clone --depth 1 https://github.com/getsentry/sentry data/cache/optimize-in-the-wild/repos/sentry   # etc.
 python -I research/studies/optimize_in_the_wild/scan.py data/cache/optimize-in-the-wild/repos/sentry
-TQ_LEAN=$(command -v lean) python research/studies/optimize_in_the_wild/run_adapted.py
+TQ_LEAN=$(command -v lean) python research/studies/optimize_in_the_wild/run_adapted.py            # first run (strict, prefix rule)
+TQ_LEAN=$(command -v lean) python research/studies/optimize_in_the_wild/run_adapted.py --sliced   # second run
 ```
 `run_adapted.py` expects the sentry, posthog and reddit clones under `$TQ_SCRATCH/repos` (default
 `data/cache/optimize-in-the-wild`). It commits its adapted module into each clone and creates applied worktrees next to
