@@ -1,0 +1,38 @@
+Claim Check: claim of unchanged behavior found (tier A: explicit statement in the description).
+Claim Check - refactor: modernize helpers (no behavior change)
+6 changed function(s); 5 with a counterexample
+
+DIFFERS   shop/batching.py::chunk  (value; evidence tier A)
+  call:  chunk([-1], 1)
+  old:   returns [[-1]]
+  new:   returns [(-1,)]
+  repro: docs/claim_check/output/repro/shop_batching__chunk.py  (reproduced in a fresh process: True)
+
+DIFFERS   shop/client.py::default_headers  (second call: value (the first result was changed with result[<probe>] = <probe>); evidence tier A)
+  call:  result = default_headers(); result[<probe>] = <probe>; default_headers()  # the second call differs
+  old:   returns {'Accept': 'application/json', 'User-Agent': 'shop/2.3'}
+  new:   returns {'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}
+  repro: docs/claim_check/output/repro/shop_client__default_headers.py  (reproduced in a fresh process: True)
+
+SAME ON 400 INPUTS  shop/inventory.py::total_quantity
+  the old version returned normally on 67 of them; changed lines reached: old 4/4, new 1/1
+  inputs typed from: hint. Not a proof.
+
+DIFFERS   shop/stats.py::mean  (new raises; evidence tier B)
+  call:  mean([float('inf'), float('-inf')])
+  old:   returns nan
+  new:   raises builtins.ValueError: -inf + inf in fsum
+  caveat: edge-case input (nan or infinite float)
+  repro: docs/claim_check/output/repro/shop_stats__mean.py  (reproduced in a fresh process: True)
+
+DIFFERS   shop/text.py::slugify  (value; evidence tier A)
+  call:  slugify('ß')
+  old:   returns ''
+  new:   returns 'ß'
+  repro: docs/claim_check/output/repro/shop_text__slugify.py  (reproduced in a fresh process: True)
+
+DIFFERS   shop/timeutil.py::to_utc_iso  (value; evidence tier A)
+  call:  to_utc_iso(0.0)
+  old:   returns '1970-01-01T00:00:00'
+  new:   returns '1969-12-31T20:30:00'
+  repro: docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py  (reproduced in a fresh process: True)

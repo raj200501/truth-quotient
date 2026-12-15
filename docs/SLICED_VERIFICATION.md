@@ -1,0 +1,135 @@
+# Sliced verification: local unknowns, stated assumptions, proved loop idioms
+
+*Added 12 Dec 2026. Opt-in with `--sliced`; strict mode is unchanged and remains the default.*
+
+## The problem
+
+The strict extractor refuses a whole module if anything in it runs at import time: an `import`, a
+constant, a class, an `if`. In the `optimize_in_the_wild` scan (22 repositories, 191,468 top-level
+functions; run on a development branch that is not part of this release), that rule caused about 95% of the
+refusals. Loops
+and recursion were refused outright. The track worked on hand-made examples but could not be pointed
+at real repositories.
+
+## The fix: keep each unknown local
+
+This applies the rule Aeneas uses for Rust: prove the part you can model, and say exactly what the
+proof does not cover.
+
+1. **Dependency slicing.** Only the function and the names it reads are modeled. The modules it reads
+   from are scanned in every scope: its own module, its helpers' modules, and the package `__init__.py`
+   files that run first. The function stays unknown if any of those modules can do one of these:
+   - **Rebind a name the slice uses:** a second `def`, an assignment, `global`, `for`, `except ... as`
+     or `:=`.
+   - **Patch it through an attribute:** `ranking.rank_key = ...`, `rank_key.__code__ = ...` or
+     `builtins.sorted = ...`.
+   - **Reach namespaces dynamically:** `exec`, `eval`, `__import__`, `sys.modules` or `reload`. The
+     constructs `globals()`, `vars()` and `import *` count only in modules whose names the slice reads,
+     because they can rebind only their own module.
+2. **Located assumptions instead of a refusal.** Every other statement that runs at import time in
+   those modules is listed with its file, line and kind. Kinds include third-party import, decorator,
+   call, class and assignment.
+   - Standard-library imports are trusted like CPython itself.
+   - An import of a module that is itself in the slice is not an assumption: that module's code is
+     scanned, and its own import-time statements are listed.
+   - A report with any assumption is `conditional`, never `proven_in_extracted_model`.
+3. **Loop and recursion idioms, proved once.**
+   - Each shape below is modeled in [`tq/lean/LoopIdioms.lean`](../tq/lean/LoopIdioms.lean), either as
+     a state machine (a fold over an explicit state, with its invariant stated as a lemma) or as
+     structural recursion. Each model is proved equal to `List.take` for every list. Lean 4.19.0
+     checks all five with only the standard axioms (`propext`, `Quot.sound`).
+   - Matching Python source to a model is trusted, like the rest of the lowerer. Every lowering is also
+     run against the original function on 14,685 small inputs before it is accepted, and the original
+     loop is what runs in every later differential check.
+4. **Contracts for C code.** `heapq.nsmallest(k, xs, key=f)` is implemented in C. It is accepted as
+   `sorted(xs, key=f)[:k]` through its documented contract. The contract is listed as an assumption
+   and is also checked on small inputs.
+
+| Shape | Lean theorem |
+|---|---|
+| `acc = []; for x in xs: if len(acc) >= k: break; acc.append(x)` | `breakTake_eq_take` |
+| same, with `len(acc) == k` | `breakTakeEq_eq_take` |
+| `for i, x in enumerate(xs): if i >= k: break; acc.append(x)` | `enumBreakTake_eq_take` |
+| `for i, x in enumerate(xs): if i < k: acc.append(x)` | `enumFilterTake_eq_take` |
+| `def f(xs, k): if k <= 0 or not xs: return []; return [xs[0]] + f(xs[1:], k - 1)` (helper or the function itself) | `recTake_eq_take` |
+
+Recursion adds one assumption: CPython raises `RecursionError` beyond its recursion limit (1,000 by
+default), and the Lean model has no such limit.
+
+Near misses stay unknown, each with its reason:
+- appending before the check (returns one post when `k == 0`);
+- `len(acc) > k`;
+- recursion that does not decrement `k`;
+- a module-level `len` that replaces the builtin.
+
+A test also replaces the recognizer with one that wrongly accepts a near miss. The small-input check
+then rejects the lowering.
+
+## Usage
+
+```bash
+tq verify-change --base HEAD --worktree . --sliced --lean "$(command -v lean)"
+```
+
+The report adds the following fields:
+
+| Field | Contents |
+|---|---|
+| `mode` | strict or sliced |
+| `assumption_free` | whether any assumption was listed |
+| `assumptions` | one entry per assumption, for each function: `path`, `line`, `effect`, `statement`, `names` and `side` (`baseline`, `candidate` or `both`) |
+| `idiom_proof` | the Lean audit of `LoopIdioms.lean` |
+
+From Python, use `SourceView(root, snapshot, sliced=True)` and read `Extracted.assumptions`,
+`.idioms` and `.trusted_imports`. If module-level code changed between baseline and candidate, a
+function claim carries that change as an assumption. If no function claim exists, the change stays
+unknown.
+
+## What it changed on real code
+
+[`research/studies/sliced_extraction/`](../research/studies/sliced_extraction/README.md) covers 10 of
+the same 22 repositories at the same commits: 11,171 top-level functions.
+
+| | Functions | Share |
+|---|---:|---:|
+| Pass the strict module check | 247 | 2.2% |
+| Pass the sliced module check | 6,864 | 61.4% |
+| ... with no assumption at all | 70 | 0.6% |
+| Extract fully (strict / sliced) | 0 / 1 | |
+| Contain a loop | 1,159 | 10.4% |
+| Match one of the five proved idioms | 0 | 0% |
+
+## What it does not fix
+
+- **The proof language is still narrow.** It covers sort/take ranking over score/ID posts. Passing the
+  gate is necessary but not sufficient: 1 of the 6,864 functions that pass extracts, and that one is
+  an identity function.
+  - The next lever is the spec language: key functions other than `(-score, id)`, `reverse=True`, and
+    methods. Those are what blocked the 187 real `sorted(...)[:N]` sites in the in-the-wild study.
+  - The largest remaining refusal is decorated functions (2,706), because a decorator replaces the
+    function. Contracts for common decorators would be the next step there.
+- **Loops.** None of the 1,159 loops in the sample matches the five idioms. Following "measure
+  coverage before building", general invariant mining over loops stays a research side track until
+  the proof language covers more of what those loops compute.
+- **Optimality.** No claim for loops, recursion or heap selection. The cost model has no rule for
+  them, so `cost_faithful` is false and the optimality step reports unknown. A lower bound over all
+  programs with loops is an open problem. Three shapes of result are achievable:
+  - output lower bounds;
+  - information arguments in a fixed cost model;
+  - optimality within a bounded family, proved by exhaustive search.
+- **Python can evade any syntactic check,** for example through `ctypes`, `gc`, frame inspection or C
+  extensions. That is why sliced results are conditional, and why the runtime guard with fallback and
+  the differential checks stay on.
+- **Speed.** The in-the-wild study found that the guard cost more than the sort it skipped (0.22× and
+  0.69× the original speed). Slicing does not change that. Cheaper guards at the data source, or a
+  cost model calibrated to the runtime, come next.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| [`tq/python_subset.py`](../tq/python_subset.py) | Sliced mode: module facts, the slice check, idiom and contract hooks |
+| [`tq/loop_idioms.py`](../tq/loop_idioms.py) | Shape recognizers and the small-input falsifier |
+| [`tq/lean/LoopIdioms.lean`](../tq/lean/LoopIdioms.lean) | State-machine models and proofs |
+| [`tq/verify_change.py`](../tq/verify_change.py) | `--sliced`, assumption reporting, idiom audit |
+| [`tests/test_sliced.py`](../tests/test_sliced.py) | 35 tests; the Lean ones run when `TQ_LEAN` is set |

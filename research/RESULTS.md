@@ -841,7 +841,8 @@ repositories whose agent PRs rarely draw failure reports, because of the code or
 - Product leaderboards perform like a coin flip here, and agent self-reports are worse.
 - E6 and E6b test what happens when the lane runs live.
 
-### E6. Running the fast lane live: drift, random audits and the price of certification (`certified_autonomy.py`; audit `audits/E6_skeptic.md`)
+### E6. Running the fast lane live: drift, random audits and the price of a bound (audit `audits/E6_skeptic.md`)
+Code: `certified_autonomy.py`.
 E5 had every label in view. A live fast lane removes the labels it needs: PRs that skip review stop producing review
 feedback, so neither the deployment records nor the lane's own failure rate can be observed. E6 replays the stream in
 time order with a controller that sees only what it would see in production.
@@ -1241,7 +1242,7 @@ Implication:
 - Public data cannot show that vendors' reviewers are softer on their own agents. So the case for independent
   measurement rests on design (randomized holdouts that the approver does not choose), not on evidence of bias.
 
-### E10. A random lane per organisation, certified by the PRs that are still reviewed (exploratory; `randomized_lanes.py`; pre-registration `E10_PREREG.md`; independent check `audits/E10_verify.md`)
+### E10. A random lane per organisation, bounded by the PRs that are still reviewed (exploratory; `randomized_lanes.py`; pre-registration `E10_PREREG.md`; independent check `audits/E10_verify.md`)
 E8 found that inside an organisation the network's lane is no safer than a random one. E10 makes the lane random on
 purpose. Each eligible PR enters the lane with probability s_t. Assignment is random, so lane PRs fail at the same rate
 as the eligible PRs that are still reviewed. Those are the large majority, and their outcomes are observed. They act as

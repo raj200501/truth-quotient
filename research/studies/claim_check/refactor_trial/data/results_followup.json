@@ -1,0 +1,5477 @@
+{
+ "engine_commit": "901d8c8ffcd59247bc567a8bb769d9dbadc93ef5",
+ "engine_dirty": false,
+ "python": "3.13.18",
+ "budget": {
+  "max_examples": 150,
+  "seconds": 5.0,
+  "call_timeout": 1.0
+ },
+ "seconds": 58.0,
+ "rows": [
+  {
+   "id": "T00-r",
+   "path": "calendar.py",
+   "function": "_prevmonth",
+   "request": "readability",
+   "description": "Simplify calendar._prevmonth to a single conditional expression and give it a docstring; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 231,
+     "same": 231,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 231,
+     "sweep_examples": 22,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/calendar.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": [],
+      "without_code": 1
+     },
+     "<cc:new>/calendar.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.55
+   }
+  },
+  {
+   "id": "T00-p",
+   "path": "calendar.py",
+   "function": "_prevmonth",
+   "request": "performance",
+   "description": "Drop the redundant else after the January early return; I benchmarked alternatives (reordered tests, a conditional expression, a walrus on month - 1) and none is measurably faster because call overhead dominates the ~45 ns cost, so this is a behavior-identical tidy-up rather than a speedup.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 231,
+     "same": 231,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 231,
+     "sweep_examples": 22,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/calendar.py": {
+      "changed": 0,
+      "reached": 0,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": false,
+    "seconds": 0.52
+   }
+  },
+  {
+   "id": "T01-p",
+   "path": "posixpath.py",
+   "function": "split",
+   "request": "performance",
+   "description": "Add a fast path for exact str and bytes that splits with one rpartition() call instead of rfind(), two slices and a comparison against a run of slashes (str and bytes subclasses keep the old slicing code, so their results and result types are unchanged), making typical multi-component str paths about 1.7x faster and bare names, bytes paths and top-level str paths 1.05-1.35x faster, though top-level bytes paths such as b'/usr' are about 7% slower; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 194,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/posixpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/posixpath.py": {
+      "changed": 6,
+      "reached": 6,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.59
+   }
+  },
+  {
+   "id": "T01-m",
+   "path": "posixpath.py",
+   "function": "split",
+   "request": "modernize",
+   "description": "Replace the explicit all-slashes test `if head and head != sep*len(head)` with the idiomatic `head.rstrip(sep) or head`, which keeps an all-slash root intact and strips trailing slashes otherwise; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 197,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/posixpath.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/posixpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.81
+   }
+  },
+  {
+   "id": "T02-m",
+   "path": "locale.py",
+   "function": "format_string",
+   "request": "modernize",
+   "description": "Modernize format_string() by building the mapping-case values with a list comprehension, using str.endswith() and Match indexing instead of `[-1] == '%'` and .group('modifiers'), skipping '%%' entries with an early continue, and converting to a tuple once at the return; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 198,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/locale.py": {
+      "changed": 15,
+      "reached": 2,
+      "unreached": [
+       224,
+       225,
+       226,
+       227,
+       229,
+       236,
+       239,
+       240,
+       241,
+       242,
+       243,
+       244,
+       245
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/locale.py": {
+      "changed": 12,
+      "reached": 1,
+      "unreached": [
+       224,
+       225,
+       226,
+       227,
+       235,
+       236,
+       238,
+       239,
+       240,
+       241,
+       242
+      ],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.21
+   }
+  },
+  {
+   "id": "T02-r",
+   "path": "locale.py",
+   "function": "format_string",
+   "request": "readability",
+   "description": "Merge the duplicated mapping and positional loops into one loop over the specifiers, test for '%%' with endswith(), and stop rebinding val to the formatted values; output and exceptions are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 198,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/locale.py": {
+      "changed": 19,
+      "reached": 8,
+      "unreached": [
+       224,
+       226,
+       227,
+       229,
+       236,
+       237,
+       240,
+       241,
+       242,
+       243,
+       245
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/locale.py": {
+      "changed": 13,
+      "reached": 6,
+      "unreached": [
+       232,
+       233,
+       234,
+       235,
+       236,
+       240,
+       242
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.14
+   }
+  },
+  {
+   "id": "T03-r",
+   "path": "ntpath.py",
+   "function": "commonpath",
+   "request": "readability",
+   "description": "Restructure ntpath.commonpath for readability by unpacking the separators in one line, moving the component filtering into a small helper, and replacing the for/else prefix scan with a zip over the smallest and largest component lists; behavior, including which exception is raised for bad input, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 202,
+     "same": 202,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 168,
+     "repeat_examples": 4,
+     "edge_examples": 52
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 21,
+      "reached": 18,
+      "unreached": [
+       820,
+       821,
+       822
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 15,
+      "reached": 14,
+      "unreached": [
+       820
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.9
+   }
+  },
+  {
+   "id": "T03-p",
+   "path": "ntpath.py",
+   "function": "commonpath",
+   "request": "performance",
+   "description": "Skip rebuilding component lists that have no empty or '.' parts and reuse the first path's lowercase split when lower() kept its length, making typical calls about 12-17% faster with identical results (paths that contain '.' or doubled separators run about 3% slower).",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 202,
+     "same": 202,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 161,
+     "repeat_examples": 4,
+     "edge_examples": 52
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 12,
+      "reached": 11,
+      "unreached": [
+       849
+      ],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.88
+   }
+  },
+  {
+   "id": "T04-p",
+   "path": "ntpath.py",
+   "function": "split",
+   "request": "performance",
+   "description": "Find the last slash with two rfind() calls instead of a per-character Python while loop, making ntpath.split() about 1.2-2x faster on typical paths (over 10x when the final component is long) with identical results, result types and exceptions.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 165,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 4,
+      "reached": 3,
+      "unreached": [
+       231
+      ],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.68
+   }
+  },
+  {
+   "id": "T04-m",
+   "path": "ntpath.py",
+   "function": "split",
+   "request": "modernize",
+   "description": "Modernize ntpath.split by finding the last separator with str.rfind instead of a hand-written index-walking while loop; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 165,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.66
+   }
+  },
+  {
+   "id": "T05-m",
+   "path": "email/quoprimime.py",
+   "function": "body_encode",
+   "request": "modernize",
+   "description": "Modernize quoprimime.body_encode by using str.endswith with a tuple instead of indexing plus membership tests and by dropping the obsolete bound-method alias for encoded_body.append; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 303,
+     "same": 303,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 254,
+     "sweep_examples": 91,
+     "repeat_examples": 4,
+     "edge_examples": 62
+    },
+    "coverage": {
+     "<cc:old>/email/quoprimime.py": {
+      "changed": 12,
+      "reached": 9,
+      "unreached": [
+       198,
+       213,
+       217
+      ]
+     },
+     "<cc:new>/email/quoprimime.py": {
+      "changed": 12,
+      "reached": 9,
+      "unreached": [
+       196,
+       212,
+       216
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.76
+   }
+  },
+  {
+   "id": "T05-r",
+   "path": "email/quoprimime.py",
+   "function": "body_encode",
+   "request": "readability",
+   "description": "Collapse the three escape-sequence branches of the wrapping loop into one by backing the break point up past a '=XX' escape, drop the append alias and the precomputed maxlinelen1, and name the parts of the trailing-whitespace step (text, ws, room, encoded_ws) with comments; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 303,
+     "same": 303,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 254,
+     "sweep_examples": 91,
+     "repeat_examples": 4,
+     "edge_examples": 62
+    },
+    "coverage": {
+     "<cc:old>/email/quoprimime.py": {
+      "changed": 18,
+      "reached": 14,
+      "unreached": [
+       198,
+       199,
+       213,
+       217
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/email/quoprimime.py": {
+      "changed": 16,
+      "reached": 13,
+      "unreached": [
+       195,
+       210,
+       214
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.76
+   }
+  },
+  {
+   "id": "T06-r",
+   "path": "email/quoprimime.py",
+   "function": "header_decode",
+   "request": "readability",
+   "description": "Pass the underscore-to-space replacement straight to re.sub, drop the redundant re.ASCII flag (the character class is already ASCII-only), and document the two Q-encoding rules; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/email/quoprimime.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/email/quoprimime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.5
+   }
+  },
+  {
+   "id": "T06-p",
+   "path": "email/quoprimime.py",
+   "function": "header_decode",
+   "request": "performance",
+   "description": "Return early when there is no '=' to unquote and decode every =XX escape with one bytes.fromhex() call on re.split() output instead of a Python callback per match, making header_decode() about 4x faster on escape-free input and 1.4-2x faster on typical multi-escape UTF-8 words (roughly 10% slower on a word with a single escape); results and errors are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/email/quoprimime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/email/quoprimime.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.4
+   }
+  },
+  {
+   "id": "T07-p",
+   "path": "urllib/parse.py",
+   "function": "unwrap",
+   "request": "performance",
+   "description": "Test for the '<...>' wrapper and the 'URL:' prefix with startswith()/endswith() instead of slicing and comparing, which is about 1.6x faster for plain URLs and about 1.15x faster for wrapped ones; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.54
+   }
+  },
+  {
+   "id": "T07-m",
+   "path": "urllib/parse.py",
+   "function": "unwrap",
+   "request": "modernize",
+   "description": "Replace the manual slice comparisons with str.startswith()/str.endswith() and strip the 'URL:' prefix with str.removeprefix() (3.9+); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.52
+   }
+  },
+  {
+   "id": "T08-m",
+   "path": "urllib/parse.py",
+   "function": "_splittag",
+   "request": "modernize",
+   "description": "Collapse the two returns of urllib.parse._splittag into one conditional expression on the rpartition result; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.57
+   }
+  },
+  {
+   "id": "T08-r",
+   "path": "urllib/parse.py",
+   "function": "_splittag",
+   "request": "readability",
+   "description": "Collapse the if/return pair into a single conditional return of the two outcomes; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.59
+   }
+  },
+  {
+   "id": "T09-r",
+   "path": "urllib/parse.py",
+   "function": "_splitpasswd",
+   "request": "readability",
+   "description": "Unpack partition() into username/delim/passwd instead of rebinding the user parameter, return explicitly from each branch as the neighbouring _splitquery()/_splittag() do, and document the split point and the None-versus-'' password cases; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.53
+   }
+  },
+  {
+   "id": "T09-p",
+   "path": "urllib/parse.py",
+   "function": "_splitpasswd",
+   "request": "performance",
+   "description": "Return early for a plain str without ':' so the no-password case skips partition() and tuple unpacking (about 1.2x faster), at the cost of about 25 ns (roughly 20% slower) when a password is present; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:new>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.48
+   }
+  },
+  {
+   "id": "T10-p",
+   "path": "glob.py",
+   "function": "glob0",
+   "request": "performance",
+   "description": "Emit glob0()'s deprecation warning with a direct warnings.warn() call carrying the same message, category and caller attribution instead of routing it through warnings._deprecated() (whose removal-version check cannot fire on 3.13), cutting about 15% from each call while the emitted warning and the result stay identical.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 285,
+     "same": 285,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 285,
+     "sweep_examples": 76,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/glob.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.12
+   }
+  },
+  {
+   "id": "T10-m",
+   "path": "glob.py",
+   "function": "glob0",
+   "request": "modernize",
+   "description": "Pass dir_fd and dironly to _glob0() by keyword so the bare None/False arguments document themselves; behavior, including the deprecation warning, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 285,
+     "same": 285,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 285,
+     "sweep_examples": 76,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/glob.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.09
+   }
+  },
+  {
+   "id": "T11-m",
+   "path": "_pydatetime.py",
+   "function": "_days_in_month",
+   "request": "modernize",
+   "description": "Add int type hints, use a PEP 257 triple-quoted docstring, and fold the leap-year February case into one conditional expression with the same short-circuit order; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 240,
+     "same": 240,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 115,
+     "sweep_examples": 31,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 4,
+      "reached": 3,
+      "unreached": [
+       62
+      ]
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.61
+   }
+  },
+  {
+   "id": "T11-r",
+   "path": "_pydatetime.py",
+   "function": "_days_in_month",
+   "request": "readability",
+   "description": "Give the leap-February condition a name, return through a single conditional expression, and add a comment saying why February is the special case; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 240,
+     "same": 240,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 115,
+     "sweep_examples": 31,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 2,
+      "unreached": [
+       62
+      ]
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.62
+   }
+  },
+  {
+   "id": "T12-r",
+   "path": "pprint.py",
+   "function": "pp",
+   "request": "readability",
+   "description": "Expand pp()'s one-line docstring to say where it prints and that it is pprint() with sort_dicts defaulting to False (insertion order), passing every other argument through unchanged; the code and behavior are unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T12-p",
+   "path": "pprint.py",
+   "function": "pp",
+   "request": "performance",
+   "description": "Add a fast path for the common bare pp(obj) call that builds PrettyPrinter(sort_dicts=...) directly instead of re-packing the arguments through pprint() (about 27% faster for pp(1), 8% for a small dict, negligible once formatting dominates), while calls with any extra arguments still go through pprint(); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:new>/pprint.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.86
+   }
+  },
+  {
+   "id": "T13-p",
+   "path": "functools.py",
+   "function": "_gt_from_lt",
+   "request": "performance",
+   "description": "Return False as soon as the __lt__ result is truthy instead of evaluating 'not op_result and self != other', saving a few bytecodes in every @total_ordering-generated __gt__ (about 2-5% faster) with the same dunder calls, results and exceptions.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.56
+   }
+  },
+  {
+   "id": "T13-m",
+   "path": "functools.py",
+   "function": "_gt_from_lt",
+   "request": "modernize",
+   "description": "Use an assignment expression in functools._gt_from_lt to bind and test the __lt__ result in one step; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.62
+   }
+  },
+  {
+   "id": "T14-m",
+   "path": "statistics.py",
+   "function": "_ss",
+   "request": "modernize",
+   "description": "Modernize statistics._ss by dropping the obsolete types_add bound-method alias micro-optimization and the redundant parentheses around the returned tuples; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 211,
+     "same": 211,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 211,
+     "repeat_examples": 4,
+     "edge_examples": 61
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.73
+   }
+  },
+  {
+   "id": "T14-r",
+   "path": "statistics.py",
+   "function": "_ss",
+   "request": "readability",
+   "description": "Keep the computed mean in a `mean` variable instead of rebinding the parameter c, drop the types.add micro-alias, and comment the partial-sum bookkeeping; results are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 211,
+     "same": 211,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 211,
+     "repeat_examples": 4,
+     "edge_examples": 61
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 6,
+      "reached": 6,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.77
+   }
+  },
+  {
+   "id": "T15-r",
+   "path": "_pydatetime.py",
+   "function": "_divide_and_round",
+   "request": "readability",
+   "description": "Make _pydatetime._divide_and_round easier to follow by keeping the doubled remainder in its own variable instead of overwriting r, parenthesizing the round-half-to-even condition, and rewording the explanatory comment; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 52,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.52
+   }
+  },
+  {
+   "id": "T15-p",
+   "path": "_pydatetime.py",
+   "function": "_divide_and_round",
+   "request": "performance",
+   "description": "Branch once on the sign of b and return q + 1 directly instead of storing an intermediate greater_than_half flag, making _divide_and_round() about 4-9% faster while performing the same comparisons in the same order and returning identical results.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 105,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 5,
+      "reached": 4,
+      "unreached": [
+       584
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.56
+   }
+  },
+  {
+   "id": "T16-p",
+   "path": "statistics.py",
+   "function": "mode",
+   "request": "performance",
+   "description": "Speed up statistics.mode on small inputs by taking max() over the Counter items directly instead of going through Counter.most_common(1) and heapq.nlargest; behavior, including the StatisticsError raised for empty data, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 189,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.83
+   }
+  },
+  {
+   "id": "T16-m",
+   "path": "statistics.py",
+   "function": "mode",
+   "request": "modernize",
+   "description": "Add PEP 695 generic annotations, def mode[T: Hashable](data: Iterable[T]) -> T, documenting that the result is one of the input's hashable elements, while leaving the body untouched; runtime behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 189,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.83
+   }
+  },
+  {
+   "id": "T17-m",
+   "path": "pprint.py",
+   "function": "isreadable",
+   "request": "modernize",
+   "description": "Unpack the (repr, readable, recursive) triple returned by _safe_repr() instead of indexing it with a bare [1], so it is clear which element is returned; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/pprint.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/pprint.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.98
+   }
+  },
+  {
+   "id": "T17-r",
+   "path": "pprint.py",
+   "function": "isreadable",
+   "request": "readability",
+   "description": "Unpack _safe_repr()'s (repr, readable, recursive) triple by name and pass context, maxlevels and level by keyword instead of indexing [1] on a call with bare positional values; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/pprint.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/pprint.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.87
+   }
+  },
+  {
+   "id": "T18-r",
+   "path": "locale.py",
+   "function": "_replace_encoding",
+   "request": "readability",
+   "description": "Remove the commented-out debug prints and collapse the duplicated locale_encoding_alias membership-test-then-index lookups into one retry followed by a single dict.get() that falls back to the normalized name; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 140,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/locale.py": {
+      "changed": 11,
+      "reached": 10,
+      "unreached": [
+       366
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/locale.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.73
+   }
+  },
+  {
+   "id": "T18-p",
+   "path": "locale.py",
+   "function": "_replace_encoding",
+   "request": "performance",
+   "description": "Skip encodings.normalize_encoding()'s per-character loop for plain ASCII names made of letters and digits joined by single '-' or '_' (where it would only turn '-' into '_') and stop re-lowercasing the name when the alias lookup misses, making common names such as 'utf-8' and 'ISO8859-15' about 1.4-2x faster while unusual names that take the fallback are about 10% slower; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 159,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/locale.py": {
+      "changed": 10,
+      "reached": 9,
+      "unreached": [
+       366
+      ]
+     },
+     "<cc:new>/locale.py": {
+      "changed": 17,
+      "reached": 15,
+      "unreached": [
+       370,
+       376
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.81
+   }
+  },
+  {
+   "id": "T19-p",
+   "path": "functools.py",
+   "function": "_ge_from_le",
+   "request": "performance",
+   "description": "Split `return not op_result or self == other` into an early `return True` for a false __le__ result followed by `return self == other`, which drops a few bytecodes per call (about 5% faster in microbenchmarks); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.53
+   }
+  },
+  {
+   "id": "T19-m",
+   "path": "functools.py",
+   "function": "_ge_from_le",
+   "request": "modernize",
+   "description": "Fold the __le__ call into the NotImplemented test with an assignment expression and return NotImplemented explicitly; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.53
+   }
+  },
+  {
+   "id": "T20-m",
+   "path": "glob.py",
+   "function": "_join",
+   "request": "modernize",
+   "description": "Test the positive case (both parts non-empty) first instead of the double negative `not dirname or not basename`, with a comment explaining the fast path; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 205,
+     "same": 205,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 35,
+     "repeat_examples": 4,
+     "edge_examples": 55
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/glob.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.49
+   }
+  },
+  {
+   "id": "T20-r",
+   "path": "glob.py",
+   "function": "_join",
+   "request": "readability",
+   "description": "Put the common case first with a positive 'if dirname and basename' test and replace the ungrammatical comment with a docstring explaining why an empty part short-circuits (it is common, and it avoids os.path.join()'s trailing separator for an empty basename); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 205,
+     "same": 205,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 35,
+     "repeat_examples": 4,
+     "edge_examples": 55
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/glob.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.51
+   }
+  },
+  {
+   "id": "T21-r",
+   "path": "ipaddress.py",
+   "function": "v6_int_to_packed",
+   "request": "readability",
+   "description": "Document the ValueError raised by ipaddress.v6_int_to_packed, as v4_int_to_packed already does, and pass the 'big' byte order explicitly instead of relying on the default plus a comment; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "counterexample",
+    "reason": null,
+    "tier": "A",
+    "caveats": [],
+    "reproduced": true,
+    "class": "new raises",
+    "call": "v6_int_to_packed(types.SimpleNamespace(to_bytes=str))",
+    "old": {
+     "kind": "return",
+     "value": "'16'"
+    },
+    "new": {
+     "kind": "raise",
+     "error": "builtins.TypeError",
+     "message": "decoding to str: need a bytes-like object, int found"
+    },
+    "counts": {
+     "examples": 7,
+     "same": 3,
+     "strong": 4,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 4
+    },
+    "coverage": {
+     "<cc:old>/ipaddress.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/ipaddress.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.57
+   }
+  },
+  {
+   "id": "T21-p",
+   "path": "ipaddress.py",
+   "function": "v6_int_to_packed",
+   "request": "performance",
+   "description": "Keep the single address.to_bytes(16) call, which benchmarks show is already the fastest equivalent (an explicit 'big' byteorder, a length= keyword and an unbound int.to_bytes were slower or not equivalent for non-int inputs), and only add the missing Raises section to the docstring, so behavior and speed are unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T22-p",
+   "path": "textwrap.py",
+   "function": "wrap",
+   "request": "performance",
+   "description": "Speed up textwrap.wrap for text without hyphens by splitting it with TextWrapper's simple whitespace regex (break_on_hyphens=False), which yields exactly the same chunks as the much slower hyphen-aware regex for such text; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 143,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:new>/textwrap.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.67
+   }
+  },
+  {
+   "id": "T22-m",
+   "path": "textwrap.py",
+   "function": "wrap",
+   "request": "modernize",
+   "description": "Add type hints (text: str, width: int, returning list[str]) and return TextWrapper(width=width, **kwargs).wrap(text) directly instead of through a throwaway variable; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 144,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/textwrap.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/textwrap.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.77
+   }
+  },
+  {
+   "id": "T23-m",
+   "path": "base64.py",
+   "function": "standard_b64decode",
+   "request": "modernize",
+   "description": "Annotate the function as (s: Buffer | str) -> bytes using PEP 688's collections.abc.Buffer and PEP 604 union syntax, matching the documented bytes-like-or-ASCII-string input (collections.abc is already loaded by base64's existing imports); runtime behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 47,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/base64.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/base64.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.67
+   }
+  },
+  {
+   "id": "T23-r",
+   "path": "base64.py",
+   "function": "standard_b64decode",
+   "request": "readability",
+   "description": "Pass b64decode()'s altchars=None and validate=False explicitly so the call itself spells out what 'standard alphabet, non-alphabet characters discarded' means; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 47,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/base64.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/base64.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.62
+   }
+  },
+  {
+   "id": "T24-r",
+   "path": "urllib/parse.py",
+   "function": "_splituser",
+   "request": "readability",
+   "description": "Unpack rpartition() into userinfo/delim/hostport instead of rebinding the host parameter, return explicitly from each branch, and document that the split is at the last '@' and gives None when there is no '@'; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.53
+   }
+  },
+  {
+   "id": "T24-p",
+   "path": "urllib/parse.py",
+   "function": "_splituser",
+   "request": "performance",
+   "description": "Return early for a plain str without '@' so the common no-userinfo case skips rpartition() and tuple unpacking (about 1.2x faster), at the cost of about 20 ns (roughly 10-20% slower) when userinfo is present; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:new>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.53
+   }
+  },
+  {
+   "id": "T25-p",
+   "path": "urllib/parse.py",
+   "function": "_splitattr",
+   "request": "performance",
+   "description": "Pop the path off the list returned by url.split(';') instead of slicing the remainder into a second list, saving one list allocation per call (about 10-15% faster per call); behavior is unchanged for string inputs.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.56
+   }
+  },
+  {
+   "id": "T25-m",
+   "path": "urllib/parse.py",
+   "function": "_splitattr",
+   "request": "modernize",
+   "description": "Use star-unpacking (path, *attrs = url.split(';')) instead of indexing and slicing, and add type hints; results are unchanged, though the unpacking costs about 50 ns more per call on a path used only by urllib.request's FTP handling and the legacy URLopener.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.56
+   }
+  },
+  {
+   "id": "T26-m",
+   "path": "email/utils.py",
+   "function": "decode_rfc2231",
+   "request": "modernize",
+   "description": "Add type hints for the two return shapes (list[str] | tuple[None, None, str]) and fold the split into the length check with an assignment expression; runtime behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/email/utils.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/email/utils.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.6
+   }
+  },
+  {
+   "id": "T26-r",
+   "path": "email/utils.py",
+   "function": "decode_rfc2231",
+   "request": "readability",
+   "description": "Document the exact return contract (a [charset, language, value] list when both TICK separators are present, otherwise the tuple (None, None, s)) and test the positive len(parts) == 3 case first; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/email/utils.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       377
+      ]
+     },
+     "<cc:new>/email/utils.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       381
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.47
+   }
+  },
+  {
+   "id": "T27-r",
+   "path": "ntpath.py",
+   "function": "basename",
+   "request": "readability",
+   "description": "Unpack split()'s (head, tail) result by name instead of indexing [1]; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 140,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.58
+   }
+  },
+  {
+   "id": "T27-p",
+   "path": "ntpath.py",
+   "function": "basename",
+   "request": "performance",
+   "description": "Compute basename() directly from splitroot() and two rfind() calls instead of calling split() and discarding the head it builds, making it about 1.6-2.5x faster on typical paths with identical results, result types and exceptions.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 140,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 6,
+      "reached": 5,
+      "unreached": [
+       260
+      ],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.64
+   }
+  },
+  {
+   "id": "T28-p",
+   "path": "_pydatetime.py",
+   "function": "_is_leap",
+   "request": "performance",
+   "description": "Return early from the remainder tests instead of evaluating one compound boolean, making each call about 15% faster (the body itself about a third faster); results are identical for int, bool, float, Fraction and Decimal years, but a NumPy scalar year now gets a plain bool instead of numpy.bool unless it is a multiple of 100.",
+   "claims_no_behavior_change": false,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 217,
+     "same": 217,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 217,
+     "sweep_examples": 14,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.57
+   }
+  },
+  {
+   "id": "T28-m",
+   "path": "_pydatetime.py",
+   "function": "_is_leap",
+   "request": "modernize",
+   "description": "Add type hints (year: int -> bool) and correct the docstring, which said the function returns 1 or 0 when it actually returns True or False; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 217,
+     "same": 217,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 217,
+     "sweep_examples": 14,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.59
+   }
+  },
+  {
+   "id": "T29-m",
+   "path": "glob.py",
+   "function": "translate",
+   "request": "modernize",
+   "description": "Replace the index bookkeeping with itertools.pairwise() over the parts (the last part paired with None) and turn the default-seps branch into a conditional expression; the generated regex is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 155,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 10,
+      "reached": 6,
+      "unreached": [
+       309,
+       333,
+       334,
+       337
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/glob.py": {
+      "changed": 8,
+      "reached": 5,
+      "unreached": [
+       331,
+       332,
+       333
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.66
+   }
+  },
+  {
+   "id": "T29-r",
+   "path": "glob.py",
+   "function": "translate",
+   "request": "readability",
+   "description": "Make translate() easier to follow by choosing the default separators with one conditional expression, commenting the segment regex fragments, naming the 'last segment' condition and flattening the '**' branch; behavior is unchanged and the generated regex is identical.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 155,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 9,
+      "reached": 5,
+      "unreached": [
+       309,
+       333,
+       334,
+       337
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/glob.py": {
+      "changed": 8,
+      "reached": 5,
+      "unreached": [
+       334,
+       335,
+       336
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.69
+   }
+  },
+  {
+   "id": "T30-r",
+   "path": "functools.py",
+   "function": "_ge_from_lt",
+   "request": "readability",
+   "description": "Rename op_result to less_than, return the NotImplemented singleton explicitly, and add a comment explaining why __lt__ is called directly rather than through '<'; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.59
+   }
+  },
+  {
+   "id": "T30-p",
+   "path": "functools.py",
+   "function": "_ge_from_lt",
+   "request": "performance",
+   "description": "No change proposed: every equivalent rewrite I benchmarked was within noise because the cost is the type(self).__lt__ lookup and call themselves, and the faster self.__lt__ form would behave differently with instance attributes or a custom __getattribute__, so the function and its behavior stay as they are.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T31-p",
+   "path": "tomllib/_parser.py",
+   "function": "skip_comment",
+   "request": "performance",
+   "description": "Check comment text with str.isprintable(), an exact and much cheaper pre-check because every ILLEGAL_COMMENT_CHARS character is a control character, and call skip_until() only to raise on an invalid comment, making comment skipping 1.3-3x faster; results and errors are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 244,
+     "same": 244,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 244,
+     "sweep_examples": 38,
+     "repeat_examples": 4,
+     "edge_examples": 56
+    },
+    "coverage": {
+     "<cc:old>/tomllib/_parser.py": {
+      "changed": 3,
+      "reached": 2,
+      "unreached": [
+       278
+      ]
+     },
+     "<cc:new>/tomllib/_parser.py": {
+      "changed": 13,
+      "reached": 2,
+      "unreached": [
+       277,
+       278,
+       279,
+       280,
+       281,
+       282,
+       286,
+       287,
+       288,
+       289,
+       292
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.73
+   }
+  },
+  {
+   "id": "T31-m",
+   "path": "tomllib/_parser.py",
+   "function": "skip_comment",
+   "request": "modernize",
+   "description": "Replace the `char: str | None` sentinel with an early return when indexing past the end raises IndexError, so the comment check reads directly; behavior is unchanged, including for out-of-range and negative positions.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 244,
+     "same": 244,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 244,
+     "sweep_examples": 38,
+     "repeat_examples": 4,
+     "edge_examples": 56
+    },
+    "coverage": {
+     "<cc:old>/tomllib/_parser.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/tomllib/_parser.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.82
+   }
+  },
+  {
+   "id": "T32-m",
+   "path": "glob.py",
+   "function": "_listdir",
+   "request": "modernize",
+   "description": "No change proposed: _listdir() already uses the idiomatic contextlib.closing() pattern to close the generator promptly, and nothing in Python 3.12+ improves on it, so the function is left as is and its behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T32-r",
+   "path": "glob.py",
+   "function": "_listdir",
+   "request": "readability",
+   "description": "Replace contextlib.closing() with an explicit try/finally plus a comment explaining why the generator must be closed; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 76,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/glob.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.64
+   }
+  },
+  {
+   "id": "T33-r",
+   "path": "functools.py",
+   "function": "_le_from_ge",
+   "request": "readability",
+   "description": "Name the intermediate result `ge` and return NotImplemented explicitly so the propagation case reads directly; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.6
+   }
+  },
+  {
+   "id": "T33-p",
+   "path": "functools.py",
+   "function": "_le_from_ge",
+   "request": "performance",
+   "description": "Return True directly when a >= b is false instead of evaluating `not op_result or self == other`, removing three bytecode instructions from the common path (a 3-7% gain with C-level comparison methods); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/functools.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/functools.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.53
+   }
+  },
+  {
+   "id": "T34-p",
+   "path": "calendar.py",
+   "function": "_nextmonth",
+   "request": "performance",
+   "description": "Drop the redundant else after the December early return; this compiles to identical bytecode, so it is not measurably faster (the function is already one integer comparison plus a tuple build and I found no faster equivalent), and behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 231,
+     "same": 231,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 231,
+     "sweep_examples": 22,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/calendar.py": {
+      "changed": 0,
+      "reached": 0,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": false,
+    "seconds": 0.5
+   }
+  },
+  {
+   "id": "T34-m",
+   "path": "calendar.py",
+   "function": "_nextmonth",
+   "request": "modernize",
+   "description": "Replace the if/else in calendar._nextmonth with a single conditional expression and add a docstring; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 231,
+     "same": 231,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 231,
+     "sweep_examples": 22,
+     "repeat_examples": 4,
+     "edge_examples": 59
+    },
+    "coverage": {
+     "<cc:old>/calendar.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": [],
+      "without_code": 1
+     },
+     "<cc:new>/calendar.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.55
+   }
+  },
+  {
+   "id": "T35-m",
+   "path": "statistics.py",
+   "function": "_rank",
+   "request": "modernize",
+   "description": "Collect each tie group's original positions with a comprehension instead of materializing (value, position) pairs and unpacking an unused value in the loop; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 101,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.7
+   }
+  },
+  {
+   "id": "T35-r",
+   "path": "statistics.py",
+   "function": "_rank",
+   "request": "readability",
+   "description": "Collect each tied group's original positions directly, name the running rank offset, and comment the averaging step; results and doctests are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 101,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 7,
+      "reached": 7,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 7,
+      "reached": 7,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.77
+   }
+  },
+  {
+   "id": "T36-r",
+   "path": "_pydatetime.py",
+   "function": "_check_tzname",
+   "request": "readability",
+   "description": "Add a docstring, express the valid case (None or str) as an early return, and build the error message with an f-string using !s so it formats exactly as the old %s did; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       515
+      ]
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 2,
+      "unreached": [
+       517
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.71
+   }
+  },
+  {
+   "id": "T36-p",
+   "path": "_pydatetime.py",
+   "function": "_check_tzname",
+   "request": "performance",
+   "description": "Accept the common exact-str result of tzinfo.tzname() with a single type() check before the None test (about 15% faster per call for str, roughly 10 ns slower for None and str subclasses); results and errors are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 2,
+      "unreached": [
+       516
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.65
+   }
+  },
+  {
+   "id": "T37-p",
+   "path": "colorsys.py",
+   "function": "rgb_to_yiq",
+   "request": "performance",
+   "description": "Build and return the result tuple directly instead of first storing i and q in locals, keeping the same arithmetic in the same order so results are bit-identical, which makes calls about 5% faster; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 264,
+     "same": 264,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 264,
+     "sweep_examples": 34,
+     "repeat_examples": 4,
+     "edge_examples": 80
+    },
+    "coverage": {
+     "<cc:old>/colorsys.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/colorsys.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.59
+   }
+  },
+  {
+   "id": "T37-m",
+   "path": "colorsys.py",
+   "function": "rgb_to_yiq",
+   "request": "modernize",
+   "description": "Tidy colorsys.rgb_to_yiq by computing the R-Y and B-Y differences once instead of twice each, returning a bare tuple and adding a docstring; behavior, including the floating-point results, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 264,
+     "same": 264,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 264,
+     "sweep_examples": 34,
+     "repeat_examples": 4,
+     "edge_examples": 80
+    },
+    "coverage": {
+     "<cc:old>/colorsys.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     },
+     "<cc:new>/colorsys.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.52
+   }
+  },
+  {
+   "id": "T38-m",
+   "path": "_pydatetime.py",
+   "function": "_find_isoformat_datetime_separator",
+   "request": "modernize",
+   "description": "Dispatch on dtstr[4] with a match statement and early returns, fold the digit-scanning loop's break into its while condition, and choose the final separator with a conditional expression; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 152,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 12,
+      "reached": 8,
+      "unreached": [
+       292,
+       325,
+       327,
+       329
+      ],
+      "without_code": 5
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 8,
+      "reached": 6,
+      "unreached": [
+       291,
+       319
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.8
+   }
+  },
+  {
+   "id": "T38-r",
+   "path": "_pydatetime.py",
+   "function": "_find_isoformat_datetime_separator",
+   "request": "readability",
+   "description": "Flatten the nested if/else ladder into guard clauses with early returns, move the digit loop's break into its while condition, and use a conditional expression for the final parity check, keeping the assert and every ValueError path; behavior is unchanged, including under python -O.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 152,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 11,
+      "reached": 7,
+      "unreached": [
+       292,
+       325,
+       327,
+       329
+      ],
+      "without_code": 5
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 7,
+      "reached": 4,
+      "unreached": [
+       294,
+       296,
+       326
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.87
+   }
+  },
+  {
+   "id": "T39-r",
+   "path": "statistics.py",
+   "function": "_triweight_invcdf_estimate",
+   "request": "readability",
+   "description": "Replace the dense conditional tuple assignment with an explicit if/else, add a docstring explaining the symmetry trick and that this is the Newton-Raphson starting estimate, and comment the power-law step, keeping exactly the same floating-point operations so results are bit-for-bit unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 219,
+     "same": 219,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 219,
+     "sweep_examples": 14,
+     "repeat_examples": 4,
+     "edge_examples": 55
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.55
+   }
+  },
+  {
+   "id": "T39-p",
+   "path": "statistics.py",
+   "function": "_triweight_invcdf_estimate",
+   "request": "performance",
+   "description": "Choose sign and p with a plain if/else instead of building and unpacking a tuple, keeping the same arithmetic so results are bit-identical, which makes calls about 10% faster; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 219,
+     "same": 219,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 219,
+     "sweep_examples": 14,
+     "repeat_examples": 4,
+     "edge_examples": 55
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.57
+   }
+  },
+  {
+   "id": "T40-p",
+   "path": "ntpath.py",
+   "function": "_get_bothseps",
+   "request": "performance",
+   "description": "Check `type(path) is not str` before calling isinstance() so the common str case is about 25% faster per call (bytes arguments are about 10 ns slower), with the same result for every argument type.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": [],
+      "without_code": 1
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.75
+   }
+  },
+  {
+   "id": "T40-m",
+   "path": "ntpath.py",
+   "function": "_get_bothseps",
+   "request": "modernize",
+   "description": "Replace the if/else with a single conditional expression; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 3,
+      "reached": 2,
+      "unreached": [
+       38
+      ],
+      "without_code": 1
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.74
+   }
+  },
+  {
+   "id": "T41-m",
+   "path": "ntpath.py",
+   "function": "splitdrive",
+   "request": "modernize",
+   "description": "Rewrite the docstring in PEP 257 form (summary line, blank line) with doctest examples in place of the 'If you assign result = ...' prose, leaving the already-idiomatic splitroot()-based code untouched; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T41-r",
+   "path": "ntpath.py",
+   "function": "splitdrive",
+   "request": "readability",
+   "description": "Rewrite the ntpath.splitdrive docstring as a PEP 257 summary followed by doctest-style examples, replacing the awkward 'If you assign result = splitdrive(p)' wording; the code and its behavior are unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T42-r",
+   "path": "email/utils.py",
+   "function": "_pre_parse_validation",
+   "request": "readability",
+   "description": "Replace the accumulate-and-append loop with a list comprehension and document what the \"('', '')\" placeholder stands for; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 112,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/email/utils.py": {
+      "changed": 6,
+      "reached": 6,
+      "unreached": []
+     },
+     "<cc:new>/email/utils.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.64
+   }
+  },
+  {
+   "id": "T42-p",
+   "path": "email/utils.py",
+   "function": "_pre_parse_validation",
+   "request": "performance",
+   "description": "Speed up email.utils._pre_parse_validation by skipping the character-by-character _check_parenthesis() scan for plain strings without parentheses, which are always balanced, and building the result with a list comprehension; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 94,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/email/utils.py": {
+      "changed": 6,
+      "reached": 6,
+      "unreached": []
+     },
+     "<cc:new>/email/utils.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.59
+   }
+  },
+  {
+   "id": "T43-p",
+   "path": "statistics.py",
+   "function": "median_grouped",
+   "request": "performance",
+   "description": "Pass lo to bisect_right() positionally, since keyword arguments are slower to parse, which makes small inputs about 5% faster (sorting dominates large inputs); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 77,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.7
+   }
+  },
+  {
+   "id": "T43-m",
+   "path": "statistics.py",
+   "function": "median_grouped",
+   "request": "modernize",
+   "description": "Replace the placeholder-free f-string in the TypeError message with a plain string literal and fix the 'median internal' comment typo; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 77,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/statistics.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/statistics.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.74
+   }
+  },
+  {
+   "id": "T44-m",
+   "path": "difflib.py",
+   "function": "get_close_matches",
+   "request": "modernize",
+   "description": "Use f-strings with !r for the error messages, a parenthesized condition instead of backslash continuations, and an assignment expression so ratio() is computed once rather than twice for each accepted match; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 98,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/difflib.py": {
+      "changed": 8,
+      "reached": 8,
+      "unreached": []
+     },
+     "<cc:new>/difflib.py": {
+      "changed": 8,
+      "reached": 8,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.95
+   }
+  },
+  {
+   "id": "T44-r",
+   "path": "difflib.py",
+   "function": "get_close_matches",
+   "request": "readability",
+   "description": "Bind the ratio once with an assignment expression instead of calling ratio() twice, use f-strings and a parenthesized condition instead of %-formatting and backslash continuations, and return straight from _nlargest(); results are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 100,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/difflib.py": {
+      "changed": 10,
+      "reached": 10,
+      "unreached": []
+     },
+     "<cc:new>/difflib.py": {
+      "changed": 9,
+      "reached": 9,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.97
+   }
+  },
+  {
+   "id": "T45-r",
+   "path": "email/quoprimime.py",
+   "function": "header_encode",
+   "request": "readability",
+   "description": "Replace two stale comments (there is no per-byte loop and no chunks to glue) with accurate ones and build the encoded word with an f-string, using !s so charset is still converted with str() as '%s' did; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 95,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/email/quoprimime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/email/quoprimime.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.03
+   }
+  },
+  {
+   "id": "T45-p",
+   "path": "email/quoprimime.py",
+   "function": "header_encode",
+   "request": "performance",
+   "description": "Speed up quoprimime.header_encode for non-ASCII bytes by mapping each byte straight to its encoding with codecs.charmap_decode, avoiding the slow non-ASCII path of str.translate; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 66,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:new>/email/quoprimime.py": {
+      "changed": 3,
+      "reached": 1,
+      "unreached": [
+       146,
+       147
+      ],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 2.06
+   }
+  },
+  {
+   "id": "T46-p",
+   "path": "copy.py",
+   "function": "_keep_alive",
+   "request": "performance",
+   "description": "Compute id(memo) once so the first call for each memo (the KeyError path) makes one id() call instead of two, about 4% faster there, but the far more common append path measured about 4 ns (7%) slower, so the net effect on deepcopy is negligible to slightly negative; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 70,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 130,
+     "old_returned": 130,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/copy.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       246
+      ],
+      "reached_only_by_inputs_set_aside": 1
+     },
+     "<cc:new>/copy.py": {
+      "changed": 3,
+      "reached": 2,
+      "unreached": [
+       247
+      ],
+      "reached_only_by_inputs_set_aside": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.69
+   }
+  },
+  {
+   "id": "T46-m",
+   "path": "copy.py",
+   "function": "_keep_alive",
+   "request": "modernize",
+   "description": "Add type hints, replace the joke comment with a descriptive one and fix the assignment spacing, deliberately keeping the try/except KeyError lookup instead of dict.setdefault() so behavior is unchanged, including for dict subclasses with custom __getitem__/__missing__ and for non-dict memo objects.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 70,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 130,
+     "old_returned": 130,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/copy.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       246
+      ],
+      "reached_only_by_inputs_set_aside": 1
+     },
+     "<cc:new>/copy.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       246
+      ],
+      "reached_only_by_inputs_set_aside": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.74
+   }
+  },
+  {
+   "id": "T47-m",
+   "path": "urllib/parse.py",
+   "function": "_splitvalue",
+   "request": "modernize",
+   "description": "No change proposed: _splitvalue() already uses the idiomatic str.partition() plus a conditional expression, and no Python 3.12+ feature makes it clearer, so it is left as is and its behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T47-r",
+   "path": "urllib/parse.py",
+   "function": "_splitvalue",
+   "request": "readability",
+   "description": "Stop rebinding the attr parameter, make the no-'=' case an explicit early return, and document that the value is None in that case; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.47
+   }
+  },
+  {
+   "id": "T48-r",
+   "path": "base64.py",
+   "function": "a85decode",
+   "request": "readability",
+   "description": "Rename curr to group and the inner loop variable that shadowed x to digit, drop the cached bound-method aliases (3.13 specializes list.append, so this is also about 11% faster), fold `continue`/`else: raise` into `elif x not in ignorechars: raise`, use an f-string, and explain the 'u' padding trick; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 234,
+     "same": 234,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 99,
+     "sweep_examples": 31,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/base64.py": {
+      "changed": 19,
+      "reached": 15,
+      "unreached": [
+       422,
+       424,
+       426,
+       428
+      ],
+      "without_code": 2
+     },
+     "<cc:new>/base64.py": {
+      "changed": 14,
+      "reached": 10,
+      "unreached": [
+       419,
+       421,
+       423,
+       425
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.59
+   }
+  },
+  {
+   "id": "T48-p",
+   "path": "base64.py",
+   "function": "a85decode",
+   "request": "performance",
+   "description": "Speed up base64.a85decode about threefold on typical input with a fast path that strips ignored characters and decodes whole 5-tuples with struct, falling back to the unchanged stepwise loop for any unusual or invalid input; behavior, including every error message, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 234,
+     "same": 234,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 172,
+     "sweep_examples": 31,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:new>/base64.py": {
+      "changed": 22,
+      "reached": 20,
+      "unreached": [
+       433,
+       434
+      ],
+      "without_code": 3
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.77
+   }
+  },
+  {
+   "id": "T49-p",
+   "path": "ntpath.py",
+   "function": "dirname",
+   "request": "performance",
+   "description": "Speed up ntpath.dirname by computing the head directly, finding the last separator with str.rfind instead of calling split() and walking the path one character at a time; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 140,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 7,
+      "reached": 6,
+      "unreached": [
+       268
+      ],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.65
+   }
+  },
+  {
+   "id": "T49-m",
+   "path": "ntpath.py",
+   "function": "dirname",
+   "request": "modernize",
+   "description": "Give dirname() a PEP 695 generic signature, p: AnyStr | os.PathLike[AnyStr] -> AnyStr (p's annotation is quoted because on Windows os imports ntpath before defining os.PathLike), and unpack split()'s (head, tail) result by name instead of indexing; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 140,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/ntpath.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/ntpath.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.65
+   }
+  },
+  {
+   "id": "T50-m",
+   "path": "posixpath.py",
+   "function": "commonpath",
+   "request": "modernize",
+   "description": "Split and filter each path's components in a single comprehension instead of two passes, and compare the min/max component lists pairwise with zip() instead of indexing into s2; behavior, including every error case and its order, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 202,
+     "same": 202,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 108,
+     "repeat_examples": 4,
+     "edge_examples": 52
+    },
+    "coverage": {
+     "<cc:old>/posixpath.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     },
+     "<cc:new>/posixpath.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.71
+   }
+  },
+  {
+   "id": "T50-r",
+   "path": "posixpath.py",
+   "function": "commonpath",
+   "request": "readability",
+   "description": "Split and filter path components in one comprehension, find the shared prefix by zipping the lexicographically smallest and largest component lists, and comment both steps; behavior, including the errors for empty, mixed or invalid input, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 202,
+     "same": 202,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 108,
+     "repeat_examples": 4,
+     "edge_examples": 52
+    },
+    "coverage": {
+     "<cc:old>/posixpath.py": {
+      "changed": 12,
+      "reached": 10,
+      "unreached": [
+       551,
+       552
+      ]
+     },
+     "<cc:new>/posixpath.py": {
+      "changed": 8,
+      "reached": 7,
+      "unreached": [
+       551
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.77
+   }
+  },
+  {
+   "id": "T51-r",
+   "path": "urllib/parse.py",
+   "function": "_encode_result",
+   "request": "readability",
+   "description": "Add a docstring explaining that this is the result coercion function _coerce_args() returns for non-str arguments to undo _decode_args(), and put the signature on one line; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T51-p",
+   "path": "urllib/parse.py",
+   "function": "_encode_result",
+   "request": "performance",
+   "description": "No change proposed: the body is one method call with positional arguments, already the fastest equivalent (keyword arguments and a str fast path both measured slower), so the function and its behavior stay as they are.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T52-p",
+   "path": "urllib/parse.py",
+   "function": "_splitnetloc",
+   "request": "performance",
+   "description": "Unroll the delimiter loop and limit each later find() to the text before the earliest delimiter found so far, dropping the min() calls, which makes calls 13-49% faster with identical results.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 176,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 10,
+      "reached": 10,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.58
+   }
+  },
+  {
+   "id": "T52-m",
+   "path": "urllib/parse.py",
+   "function": "_splitnetloc",
+   "request": "modernize",
+   "description": "Fold each find() call and its >= 0 test into one walrus condition, trim the line-by-line comments to the useful ones, and add type hints; behavior and speed are unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 175,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 7,
+      "reached": 7,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 6,
+      "reached": 6,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.5
+   }
+  },
+  {
+   "id": "T53-m",
+   "path": "difflib.py",
+   "function": "_format_range_unified",
+   "request": "modernize",
+   "description": "Replace the str.format calls in difflib._format_range_unified with f-strings; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 224,
+     "same": 224,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 224,
+     "sweep_examples": 16,
+     "repeat_examples": 4,
+     "edge_examples": 58
+    },
+    "coverage": {
+     "<cc:old>/difflib.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/difflib.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.55
+   }
+  },
+  {
+   "id": "T53-r",
+   "path": "difflib.py",
+   "function": "_format_range_unified",
+   "request": "readability",
+   "description": "Use f-strings instead of str.format() and replace the generic docstring with one that describes the unified-diff range format (1-based, a bare number for one line, starting at the previous line for empty ranges); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 224,
+     "same": 224,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 224,
+     "sweep_examples": 16,
+     "repeat_examples": 4,
+     "edge_examples": 58
+    },
+    "coverage": {
+     "<cc:old>/difflib.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/difflib.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.54
+   }
+  },
+  {
+   "id": "T54-r",
+   "path": "glob.py",
+   "function": "has_magic",
+   "request": "readability",
+   "description": "Pick the str or bytes regex with one conditional expression and return the search check directly, with a docstring naming the wildcards; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 4,
+      "reached": 3,
+      "unreached": [
+       264
+      ],
+      "without_code": 1
+     },
+     "<cc:new>/glob.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.46
+   }
+  },
+  {
+   "id": "T54-p",
+   "path": "glob.py",
+   "function": "has_magic",
+   "request": "performance",
+   "description": "Answer exact str arguments with three substring tests instead of a regex search (about 1.2x to 5x faster), keeping bytes, subclasses and invalid types on the regex path so results and errors are unchanged; bytes calls are about 5% slower from the extra type check.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 200,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:new>/glob.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       264
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.41
+   }
+  },
+  {
+   "id": "T55-p",
+   "path": "functools.py",
+   "function": "wraps",
+   "request": "performance",
+   "description": "No change proposed: wraps() is a single partial() construction that benchmarks show is already minimal, and a faster closure would change the documented partial return value, so it is left as is and its behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T55-m",
+   "path": "functools.py",
+   "function": "wraps",
+   "request": "modernize",
+   "description": "Only puts the signature on one line with PEP 8 keyword-default spacing, because the partial()-based body is already idiomatic Python 3.12; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "outcome": "unchanged",
+   "why": "unchanged"
+  },
+  {
+   "id": "T56-m",
+   "path": "gettext.py",
+   "function": "dpgettext",
+   "request": "modernize",
+   "description": "Simplify `_localedirs.get(domain, None)` to `_localedirs.get(domain)` and rename `t` to `translations`; no newer idiom fits this function better, and behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 199,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/gettext.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       615
+      ]
+     },
+     "<cc:new>/gettext.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       615
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 3.0
+   }
+  },
+  {
+   "id": "T56-r",
+   "path": "gettext.py",
+   "function": "dpgettext",
+   "request": "readability",
+   "description": "Add a docstring (including that message is returned unchanged when the domain's catalog cannot be loaded), rename t to catalog, and drop the redundant None default from _localedirs.get(); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 199,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/gettext.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       615
+      ]
+     },
+     "<cc:new>/gettext.py": {
+      "changed": 2,
+      "reached": 1,
+      "unreached": [
+       620
+      ]
+     }
+    },
+    "line_ran": true,
+    "seconds": 3.01
+   }
+  },
+  {
+   "id": "T57-r",
+   "path": "glob.py",
+   "function": "_glob0",
+   "request": "readability",
+   "description": "Compute one `matched` flag in each branch and return once instead of repeating `return [basename]`; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 81,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 5,
+      "reached": 3,
+      "unreached": [
+       144,
+       149
+      ]
+     },
+     "<cc:new>/glob.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.51
+   }
+  },
+  {
+   "id": "T57-p",
+   "path": "glob.py",
+   "function": "_glob0",
+   "request": "performance",
+   "description": "Inline the _join() call (basename is known to be non-empty in that branch), saving one Python-level call per existence check; this is only about 2-4% faster because the lstat()/stat() syscall and os.path.join() dominate, and behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 200,
+     "same": 200,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 105,
+     "repeat_examples": 4,
+     "edge_examples": 50
+    },
+    "coverage": {
+     "<cc:old>/glob.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": [],
+      "without_code": 1
+     },
+     "<cc:new>/glob.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": [],
+      "without_code": 1
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.56
+   }
+  },
+  {
+   "id": "T58-p",
+   "path": "urllib/parse.py",
+   "function": "_splitparams",
+   "request": "performance",
+   "description": "Add a fast path for plain str URLs whose first ';' is not followed by a '/' (the usual params-on-the-last-segment case) that splits with one partition() call, about 17-25% faster on typical params URLs, while URLs with a ';' in an earlier segment and all non-str inputs keep the original search (the former get slower, as do ';'-free URLs, which urlparse never passes here); behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 1,
+      "reached": 1,
+      "unreached": []
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 5,
+      "reached": 5,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.49
+   }
+  },
+  {
+   "id": "T58-m",
+   "path": "urllib/parse.py",
+   "function": "_splitparams",
+   "request": "modernize",
+   "description": "Flatten the nested branches into an if/elif that uses an assignment expression, keeping the same calls in the same order; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 230,
+     "same": 230,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 230,
+     "sweep_examples": 27,
+     "repeat_examples": 4,
+     "edge_examples": 53
+    },
+    "coverage": {
+     "<cc:old>/urllib/parse.py": {
+      "changed": 4,
+      "reached": 4,
+      "unreached": [],
+      "without_code": 1
+     },
+     "<cc:new>/urllib/parse.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 1.48
+   }
+  },
+  {
+   "id": "T59-m",
+   "path": "_pydatetime.py",
+   "function": "_check_time_fields",
+   "request": "modernize",
+   "description": "Add type hints and write the microsecond bound as 999_999 (the error message still says 0..999999), keeping the explicit in-order checks because map()- or loop-based rewrites measured 40-125% slower; behavior is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 351,
+     "same": 351,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 120,
+     "sweep_examples": 106,
+     "repeat_examples": 4,
+     "edge_examples": 95
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 2,
+      "reached": 2,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 3,
+      "reached": 3,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.66
+   }
+  },
+  {
+   "id": "T59-r",
+   "path": "_pydatetime.py",
+   "function": "_check_time_fields",
+   "request": "readability",
+   "description": "Replace the four copy-pasted range checks in _pydatetime._check_time_fields with one loop over (name, value, maximum) triples and convert the fields with a single map(_index, ...); behavior, including the error messages, is unchanged.",
+   "claims_no_behavior_change": true,
+   "signature_changed": false,
+   "outcome": "checked",
+   "check": {
+    "status": "no_difference",
+    "reason": null,
+    "tier": null,
+    "caveats": null,
+    "reproduced": false,
+    "class": null,
+    "call": "",
+    "old": null,
+    "new": null,
+    "counts": {
+     "examples": 351,
+     "same": 351,
+     "strong": 0,
+     "subtle": 0,
+     "weak": 0,
+     "minor": 0,
+     "excluded": 0,
+     "old_returned": 61,
+     "sweep_examples": 106,
+     "repeat_examples": 4,
+     "edge_examples": 95
+    },
+    "coverage": {
+     "<cc:old>/_pydatetime.py": {
+      "changed": 12,
+      "reached": 12,
+      "unreached": []
+     },
+     "<cc:new>/_pydatetime.py": {
+      "changed": 8,
+      "reached": 8,
+      "unreached": []
+     }
+    },
+    "line_ran": true,
+    "seconds": 0.65
+   }
+  }
+ ]
+}

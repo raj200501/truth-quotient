@@ -1,0 +1,389 @@
+"""The GitHub Action step (tq/claimcheck/action.py): a pull request event in, outputs, summary and a comment out."""
+import http.server
+import json
+import os
+import subprocess
+import sys
+import threading
+
+import pytest
+
+if sys.version_info < (3, 12):
+    pytest.skip("Claim Check needs Python 3.12 or later (it uses sys.monitoring)", allow_module_level=True)
+
+from tq.claimcheck import action
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+OLD = """
+def first_word(text: str) -> str:
+    return text.split()[0]
+
+
+def shout(text: str) -> str:
+    return text.upper() + "!"
+"""
+CONTRADICTED = OLD.replace("text.split()[0]", 'text.split(" ")[0]')
+EQUIVALENT = OLD.replace('text.upper() + "!"', 'f"{text.upper()}!"')
+
+
+class Repo:
+    def __init__(self, path):
+        self.path = path
+        path.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "t@example.com")
+        self.git("config", "user.name", "t")
+
+    def git(self, *args):
+        done = subprocess.run(["git", "-C", str(self.path), *args], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    def commit(self, name, text, message):
+        (self.path / name).write_text(text)
+        self.git("add", name)
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+
+def run_check(tmp_path, monkeypatch, repo, base, head, title, body="", event_name="pull_request", **settings):
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"number": 7, "title": title, "body": body,
+                                                  "base": {"sha": base}, "head": {"sha": head}}}))
+    outputs, summary, temp = tmp_path / "outputs", tmp_path / "summary.md", tmp_path / "runner-temp"
+    temp.mkdir(exist_ok=True)
+    for name, value in {"GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": event_name, "GITHUB_OUTPUT": str(outputs),
+                        "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_WORKSPACE": str(repo.path), "RUNNER_TEMP": str(temp),
+                        "GITHUB_REPOSITORY": "octo/demo", "GITHUB_RUN_ID": "42", "PYTHONPATH": ROOT,
+                        "CC_EXAMPLES": "60", "CC_SECONDS": "4", **settings}.items():
+        monkeypatch.setenv(name, value)
+    assert action.main(["check"]) == 0
+    values = {}
+    for line in outputs.read_text().splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            values[key] = value          # later lines win, as on GitHub
+    return values, (summary.read_text() if summary.exists() else "")
+
+
+def test_a_contradicted_claim_fails_with_a_report_and_a_repro(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: tidy first_word (no behavior change)")
+    assert out["verdict"] == "contradicted" and out["exit-code"] == "1", out
+    assert "is contradicted" in summary and "first_word" in summary, summary
+    assert "claim-check-repro" in summary and "octo/demo/actions/runs/42" in summary, summary
+    scripts = os.listdir(out["repro-dir"])
+    assert len(scripts) == 1, scripts
+    rerun = subprocess.run(["python3", os.path.join(out["repro-dir"], scripts[0])], capture_output=True, text=True)
+    assert rerun.returncode == 1, rerun.stdout + rerun.stderr
+
+
+def test_an_equivalent_refactor_passes_and_says_no_difference(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", EQUIVALENT, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "Refactor shout", "Pure refactor, behavior unchanged.")
+    assert out["verdict"] == "no-difference" and out["exit-code"] == "0", out
+    assert "no difference found" in summary and "shout" in summary, summary
+
+
+def test_a_pull_request_that_claims_nothing_is_not_checked(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "change")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "Split on single spaces in first_word")
+    assert out["verdict"] == "skipped" and out["exit-code"] == "0" and out["report"] == "", out
+    assert "does not claim unchanged behavior" in summary
+    out, _ = run_check(tmp_path, monkeypatch, repo, base, head, "Split on single spaces in first_word", CC_CHECK="all")
+    assert out["verdict"] == "contradicted", out
+
+
+def test_report_only_mode_never_fails(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, _ = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_FAIL_ON="none")
+    assert out["verdict"] == "contradicted" and out["exit-code"] == "0", out
+
+
+def test_the_merge_base_is_compared_not_the_base_branch_tip(tmp_path, monkeypatch):
+    # main moved on after the branch was cut (shout changed there); only the pull request's own change counts.
+    repo = Repo(tmp_path / "repo")
+    repo.commit("words.py", OLD, "base")
+    repo.git("checkout", "-qb", "agent")
+    head = repo.commit("words.py", EQUIVALENT.replace("shout", "shout"), "refactor shout")
+    repo.git("checkout", "-q", "main")
+    repo.commit("other.py", "def g(x: int) -> int:\n    return x + 1\n", "main moves on")
+    tip = repo.commit("other.py", "def g(x: int) -> int:\n    return x + 2\n", "main changes g")
+    out, summary = run_check(tmp_path, monkeypatch, repo, tip, head, "refactor: shout (no behavior change)")
+    assert out["verdict"] == "no-difference", (out, summary)
+    assert "g(" not in summary and "`g`" not in summary, summary
+
+
+def test_pull_request_target_is_refused(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, _ = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", event_name="pull_request_target")
+    assert out["verdict"] == "error" and out["exit-code"] == "2", out
+
+
+class FakeGitHub(http.server.BaseHTTPRequestHandler):
+    comments = []
+    calls = []
+    status = 200
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, payload):
+        data = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self):
+        return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+
+    def do_GET(self):
+        FakeGitHub.calls.append(("GET", self.path, self.headers["Authorization"]))
+        if FakeGitHub.status != 200:
+            return self.reply(FakeGitHub.status, {"message": "Resource not accessible by integration"})
+        self.reply(200, FakeGitHub.comments)
+
+    def do_POST(self):
+        payload = self.body()
+        FakeGitHub.calls.append(("POST", self.path, payload["body"]))
+        made = {"id": 100 + len(FakeGitHub.comments), "body": payload["body"]}
+        FakeGitHub.comments.append(made)
+        self.reply(201, made)
+
+    def do_PATCH(self):
+        payload = self.body()
+        FakeGitHub.calls.append(("PATCH", self.path, payload["body"]))
+        self.reply(200, {"id": int(self.path.rsplit("/", 1)[1]), "body": payload["body"]})
+
+
+@pytest.fixture
+def github(monkeypatch, tmp_path):
+    FakeGitHub.comments, FakeGitHub.calls, FakeGitHub.status = [{"id": 1, "body": "LGTM"}], [], 200
+    server = http.server.HTTPServer(("127.0.0.1", 0), FakeGitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"number": 7}}))
+    report = tmp_path / "report.md"
+    report.write_text("### Claim Check: the claim \"refactor\" is contradicted\n")
+    for name, value in {"GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}", "GITHUB_REPOSITORY": "octo/demo",
+                        "GITHUB_EVENT_PATH": str(event), "GITHUB_TOKEN": "t0ken", "CC_REPORT": str(report),
+                        "CC_VERDICT": "contradicted"}.items():
+        monkeypatch.setenv(name, value)
+    yield FakeGitHub
+    server.shutdown()
+
+
+def test_the_comment_is_posted_once_then_updated_in_place(github):
+    assert action.main(["comment"]) == 0
+    assert github.calls[0][:2] == ("GET", "/repos/octo/demo/issues/7/comments?per_page=100&page=1")
+    assert github.calls[0][2] == "Bearer t0ken"
+    method, path, body = github.calls[1]
+    assert (method, path) == ("POST", "/repos/octo/demo/issues/7/comments") and body.startswith(action.MARKER), github.calls
+    assert action.main(["comment"]) == 0
+    method, path, body = github.calls[-1]
+    assert (method, path) == ("PATCH", "/repos/octo/demo/issues/comments/101") and "contradicted" in body, github.calls
+    assert sum(call[0] == "POST" for call in github.calls) == 1
+
+
+def test_a_read_only_token_does_not_fail_the_job(github, capsys):
+    github.status = 403
+    assert action.main(["comment"]) == 0
+    assert "could not comment (HTTP 403)" in capsys.readouterr().out
+
+
+def test_comments_only_on_differences_when_asked(github, monkeypatch):
+    monkeypatch.setenv("CC_COMMENT", "on-difference")
+    monkeypatch.setenv("CC_VERDICT", "no-difference")
+    assert action.main(["comment"]) == 0
+    assert github.calls == []
+
+
+def test_which_pull_requests_claim_unchanged_behavior():
+    from tq.claimcheck.claims import claims_unchanged
+    assert claims_unchanged("refactor: tidy first_word", "")[:2] == (True, "B")
+    assert claims_unchanged("Update the parser", "No functional changes.")[:2] == (True, "A")
+    assert claims_unchanged("Split on single spaces in first_word", "")[0] is False
+    assert claims_unchanged("Fix crash on empty input", "Behavior is otherwise unchanged.")[0] is False
+
+
+def test_auto_install_picks_requirements_then_pyproject_then_a_build(tmp_path):
+    def project(name, files):
+        root = tmp_path / name
+        root.mkdir()
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+        return str(root)
+
+    py = action.sys.executable
+    assert action.install_command("auto", project("req", {"requirements.txt": "attrs\n", "setup.py": ""})) == \
+        [py, "-m", "pip", "install", action.PIP_QUIET, "-r", "requirements.txt"]
+    listed = project("listed", {"pyproject.toml": '[project]\nname = "x"\ndependencies = ["attrs>=22", "idna"]\n'})
+    assert action.install_command("auto", listed) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs>=22", "idna"]
+    assert action.install_command("auto", project("empty", {"pyproject.toml": '[project]\nname = "x"\ndependencies = []\n'})) is None
+    assert action.install_command("auto", project("tools", {"pyproject.toml": "[tool.black]\nline-length = 100\n"})) is None
+    dynamic = project("dynamic", {"pyproject.toml": '[build-system]\nrequires = ["setuptools"]\n[project]\nname = "x"\n'
+                                                    'dynamic = ["dependencies"]\n'})
+    assert action.install_command("auto", dynamic) == [py, "-m", "pip", "install", action.PIP_QUIET, "."]
+    assert action.install_command("auto", project("legacy", {"setup.py": "from setuptools import setup\nsetup()\n"})) == \
+        [py, "-m", "pip", "install", action.PIP_QUIET, "."]
+    assert action.install_command("auto", project("bare", {"words.py": "x = 1\n"})) is None
+    assert action.install_command("none", listed) is None
+    assert action.install_command("pip install -e .[test]", listed) == ["bash", "-c", "pip install -e .[test]"]
+
+
+def test_the_install_runs_on_the_merge_base_files_and_a_failure_is_reported(tmp_path, monkeypatch):
+    # The install runs outside the sandbox, so it must not see the pull request's files: a pull request
+    # could otherwise change what is installed (its requirements, its setup.py) and run it unsandboxed.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    seen = tmp_path / "seen-by-install.py"
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=f"cp words.py '{seen}'")
+    assert seen.read_text() == OLD, "the install saw the pull request's files"
+    assert out["verdict"] == "contradicted" and "dependencies" not in summary, summary
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word",
+                             CC_INSTALL="echo 'no matching distribution' >&2; exit 3")
+    assert out["verdict"] == "contradicted", out
+    assert "failed with exit status 3 (no matching distribution)" in summary and "stand-ins" in summary, summary
+
+
+def test_auto_install_ignores_requirements_the_pull_request_adds(tmp_path, monkeypatch, capsys):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    repo.commit("requirements.txt", "claimcheck-no-such-package-anywhere\n", "add a requirement")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word")
+    assert "installing" not in capsys.readouterr().out and "dependencies" not in summary, summary
+    assert out["verdict"] == "contradicted", out
+
+
+def test_without_root_the_install_is_skipped_and_the_report_says_packages_are_stand_ins(tmp_path, monkeypatch):
+    # Without root the sandbox has no unprivileged user and no private network, so the check replaces
+    # installed packages with stand-ins (compiled code in a package is beyond the audit hook); installing
+    # the dependencies would only cost time.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    ran = tmp_path / "install-ran"
+    monkeypatch.setattr(action.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(action, "passwordless_sudo", lambda: False)
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=f"touch '{ran}'")
+    assert not ran.exists(), "the install ran without root"
+    assert out["verdict"] == "contradicted" and "installed packages were replaced by stand-ins" in summary, summary
+
+
+def test_the_install_uses_the_base_branch_tip_not_the_merge_base(tmp_path, monkeypatch):
+    # Whoever cuts the pull request's branch chooses its merge base: any commit in the base branch's
+    # history, such as an old one whose setup.py or requirements nobody would install today.
+    repo = Repo(tmp_path / "repo")
+    repo.commit("marker.txt", "old declaration\n", "an old commit")
+    fork_point = repo.commit("words.py", OLD, "base")
+    tip = repo.commit("marker.txt", "current declaration\n", "main moves on")
+    repo.git("checkout", "-q", "-b", "feature", fork_point)
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    seen = tmp_path / "seen-by-install.txt"
+    out, summary = run_check(tmp_path, monkeypatch, repo, tip, head, "refactor: first_word", CC_INSTALL=f"cp marker.txt '{seen}'")
+    assert seen.read_text() == "current declaration\n"
+    assert out["verdict"] == "contradicted", out
+
+
+def test_the_report_never_repeats_the_install_command_or_a_credential(tmp_path, monkeypatch):
+    # The report becomes a pull request comment, which the runner's secret masking does not cover.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    command = ("true https://__token__:s3cr3t@pkgs.example.com/simple; "
+               "echo 'ERROR: 403 from https://user:s3cr3t@pkgs.example.com/simple/foo/' >&2; exit 1")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL=command)
+    assert "s3cr3t" not in summary and "The `install` command failed with exit status 1" in summary, summary
+    assert "https://****@pkgs.example.com" in summary, summary
+
+
+def test_a_failed_install_is_explained_by_pips_error_not_its_upgrade_notice():
+    output = ("Collecting foo==9.9\nERROR: No matching distribution found for foo==9.9\n"
+              "[notice] A new release of pip is available: 24.0 -> 25.1\n[notice] To update, run: pip install --upgrade pip\n")
+    assert action.failure_line(output) == "ERROR: No matching distribution found for foo==9.9"
+    assert action.failure_line("building wheel\nsome other failure\n") == "some other failure"
+
+
+def test_the_base_copy_survives_links_outside_it_and_large_file_filters(tmp_path):
+    # A committed virtualenv's link to the system python must not cost the whole copy, and git-lfs set up
+    # system-wide must not download (or fail on) large files the install does not need.
+    repo = Repo(tmp_path / "repo")
+    (repo.path / "venv").mkdir()
+    os.symlink("/usr/bin/python3", repo.path / "venv" / "python")
+    (repo.path / ".gitattributes").write_text("*.bin filter=lfs\n")
+    (repo.path / "data.bin").write_text("version https://git-lfs.github.com/spec/v1\n")
+    repo.git("add", "venv/python", ".gitattributes", "data.bin")
+    sha = repo.commit("requirements.txt", "attrs\n", "base")
+    repo.git("config", "filter.lfs.smudge", "false")      # a smudge filter that always fails...
+    repo.git("config", "filter.lfs.required", "true")     # ...and must not
+    target, why = action.base_files(str(repo.path), sha)
+    try:
+        assert target is not None, why
+        assert open(os.path.join(target, "requirements.txt")).read() == "attrs\n"
+        assert open(os.path.join(target, "data.bin")).read().startswith("version https://git-lfs")
+        assert not os.path.lexists(os.path.join(target, "venv", "python"))
+    finally:
+        if target:
+            import shutil
+            shutil.rmtree(target, ignore_errors=True)
+
+
+def test_only_the_project_itself_gets_a_pretend_version(tmp_path, monkeypatch):
+    # setuptools-scm reads the generic variable for every distribution pip builds, so a dependency built
+    # from source would get version 0 and be discarded; the project-specific one touches only the project.
+    root = tmp_path / "legacy"
+    root.mkdir()
+    (root / "setup.py").write_text("from setuptools import setup\nsetup(name='My.Demo_pkg', use_scm_version=True)\n")
+    assert action.pretend_version(str(root)) == {"SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MY_DEMO_PKG": "0"}
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen.update(kwargs["env"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+    monkeypatch.delenv("SETUPTOOLS_SCM_PRETEND_VERSION", raising=False)
+    monkeypatch.setattr(action.subprocess, "run", fake_run)
+    assert action.install_dependencies("auto", str(root)) == ""
+    assert seen.get("SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MY_DEMO_PKG") == "0" and "SETUPTOOLS_SCM_PRETEND_VERSION" not in seen
+    assert seen.get("PIP_DISABLE_PIP_VERSION_CHECK") == "1"
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / "setup.cfg").write_text("[metadata]\nname = cfg-name\n")
+    assert action.project_name(str(tmp_path / "cfg")) == "cfg-name"
+    (tmp_path / "latin").mkdir()
+    (tmp_path / "latin" / "pyproject.toml").write_bytes(b'[project]\nname = "x"\nauthors = [{name = "M\xfcller"}]\n')
+    assert action.pyproject(str(tmp_path / "latin")) is None   # not UTF-8: no crash, no install from it
+
+
+def test_python_steps_start_outside_the_checkout(monkeypatch):
+    # `python -m` puts the current directory first on sys.path: in the checkout, a json.py the pull
+    # request adds would run in the check step (with sudo) and in the comment step (with the token).
+    text = open(os.path.join(ROOT, "action.yml"), encoding="utf-8").read()
+    runs = [line.strip() for line in text.splitlines() if line.strip().startswith("run:") and "python" in line]
+    assert len(runs) == 3 and all(line.startswith('run: cd "$RUNNER_TEMP" && python') for line in runs), runs
+    assert text.count('PYTHONSAFEPATH: "1"') == 3
+    monkeypatch.setenv("GITHUB_WORKSPACE", "/work/repo")
+    assert action.outside_workspace("/work/repo/src:/opt/lib:src:/work/repo-other") == "/opt/lib:/work/repo-other"
+
+
+def test_an_empty_install_setting_installs_nothing(tmp_path, monkeypatch, capsys):
+    repo = Repo(tmp_path / "repo")
+    repo.commit("requirements.txt", "claimcheck-no-such-package-anywhere\n", "requirements")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL="")
+    assert "installing" not in capsys.readouterr().out and "dependencies" not in summary, summary

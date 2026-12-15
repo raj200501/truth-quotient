@@ -1,0 +1,1017 @@
+{
+ "repos": [
+  {
+   "repo": "requests",
+   "commit": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+   "stats": {
+    "files": 37,
+    "functions": 146,
+    "with_loop": 25,
+    "self_recursive": 0,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 92,
+    "sliced_gate_pass_no_assumptions": 0
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     125
+    ],
+    [
+     "Module-level If is outside the pure subset",
+     10
+    ],
+    [
+     "Module-level Try is outside the pure subset",
+     5
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     3
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     3
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     42
+    ],
+    [
+     "A name the function reads is bound more than once",
+     6
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     6
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "try",
+     92
+    ],
+    [
+     "third-party-import",
+     90
+    ],
+    [
+     "local-import",
+     80
+    ],
+    [
+     "call",
+     65
+    ],
+    [
+     "decorator",
+     59
+    ],
+    [
+     "assignment",
+     48
+    ],
+    [
+     "if",
+     40
+    ],
+    [
+     "class",
+     16
+    ],
+    [
+     "for",
+     13
+    ],
+    [
+     "augassign",
+     13
+    ],
+    [
+     "default-argument",
+     3
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "flask",
+   "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+   "stats": {
+    "files": 83,
+    "functions": 519,
+    "with_loop": 18,
+    "self_recursive": 2,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 187,
+    "sliced_gate_pass_no_assumptions": 0,
+    "strict_gate_pass": 12
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     484
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     21
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     2
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Attribute write could patch a name the function reads",
+     170
+    ],
+    [
+     "Decorated function (the decorator replaces it)",
+     110
+    ],
+    [
+     "Dynamic namespace access (sys.modules)",
+     37
+    ],
+    [
+     "Dynamic namespace access (__import__())",
+     15
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "third-party-import",
+     182
+    ],
+    [
+     "decorator",
+     77
+    ],
+    [
+     "class",
+     42
+    ],
+    [
+     "assignment",
+     41
+    ],
+    [
+     "local-import",
+     30
+    ],
+    [
+     "if",
+     29
+    ],
+    [
+     "call",
+     5
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "httpx",
+   "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+   "stats": {
+    "files": 60,
+    "functions": 524,
+    "with_loop": 27,
+    "self_recursive": 0,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 451,
+    "sliced_gate_pass_no_assumptions": 0
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     524
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     50
+    ],
+    [
+     "Dynamic namespace access (sys.modules)",
+     12
+    ],
+    [
+     "A name the function reads is bound more than once",
+     7
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     4
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "local-import",
+     451
+    ],
+    [
+     "third-party-import",
+     391
+    ],
+    [
+     "decorator",
+     335
+    ],
+    [
+     "class",
+     77
+    ],
+    [
+     "assignment",
+     57
+    ],
+    [
+     "for",
+     56
+    ],
+    [
+     "try",
+     56
+    ],
+    [
+     "if",
+     45
+    ],
+    [
+     "default-argument",
+     22
+    ],
+    [
+     "call",
+     3
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "lektor",
+   "commit": "396c7e1fbc7d61b14900fd02d76f8d60f05a43bf",
+   "stats": {
+    "files": 110,
+    "functions": 930,
+    "with_loop": 95,
+    "self_recursive": 2,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 497,
+    "sliced_gate_pass_no_assumptions": 4,
+    "strict_gate_pass": 1
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     911
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     9
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     4
+    ],
+    [
+     "Module-level If is outside the pure subset",
+     3
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     2
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     409
+    ],
+    [
+     "Dynamic namespace access (sys.modules)",
+     12
+    ],
+    [
+     "A name the function reads is bound more than once",
+     7
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     3
+    ],
+    [
+     "Dynamic namespace access (reload())",
+     2
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "third-party-import",
+     463
+    ],
+    [
+     "local-import",
+     426
+    ],
+    [
+     "decorator",
+     406
+    ],
+    [
+     "class",
+     297
+    ],
+    [
+     "assignment",
+     228
+    ],
+    [
+     "default-argument",
+     61
+    ],
+    [
+     "try",
+     50
+    ],
+    [
+     "if",
+     22
+    ],
+    [
+     "call",
+     21
+    ],
+    [
+     "for",
+     6
+    ],
+    [
+     "delete",
+     2
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "rich",
+   "commit": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b",
+   "stats": {
+    "files": 212,
+    "functions": 835,
+    "with_loop": 67,
+    "self_recursive": 2,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 702,
+    "sliced_gate_pass_no_assumptions": 0,
+    "strict_gate_pass": 38
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     732
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     53
+    ],
+    [
+     "Module-level If is outside the pure subset",
+     7
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     3
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     1
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     86
+    ],
+    [
+     "Dynamic namespace access (eval())",
+     18
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     14
+    ],
+    [
+     "Dynamic namespace access (exec())",
+     8
+    ],
+    [
+     "A name the function reads is bound more than once",
+     7
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "local-import",
+     701
+    ],
+    [
+     "third-party-import",
+     508
+    ],
+    [
+     "decorator",
+     398
+    ],
+    [
+     "assignment",
+     181
+    ],
+    [
+     "class",
+     104
+    ],
+    [
+     "expr",
+     85
+    ],
+    [
+     "try",
+     84
+    ],
+    [
+     "call",
+     14
+    ],
+    [
+     "with",
+     7
+    ],
+    [
+     "default-argument",
+     7
+    ],
+    [
+     "if",
+     1
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "reddit",
+   "commit": "753b17407e9a9dca09558526805922de24133d53",
+   "stats": {
+    "unparseable_files": 62,
+    "files": 251,
+    "functions": 528,
+    "with_loop": 93,
+    "self_recursive": 3,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 414,
+    "sliced_gate_pass_no_assumptions": 19,
+    "strict_gate_pass": 14
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     380
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     85
+    ],
+    [
+     "Wildcard or rebound import",
+     22
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     17
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     10
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Attribute write could patch a name the function reads",
+     42
+    ],
+    [
+     "Decorated function (the decorator replaces it)",
+     24
+    ],
+    [
+     "Dynamic namespace access (from r2.models import *)",
+     15
+    ],
+    [
+     "Dynamic namespace access (from r2admin.models.admintools import *)",
+     11
+    ],
+    [
+     "A name the function reads is bound more than once",
+     7
+    ],
+    [
+     "Dynamic namespace access (from r2.lib.promote import *)",
+     5
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "third-party-import",
+     343
+    ],
+    [
+     "local-import",
+     323
+    ],
+    [
+     "class",
+     243
+    ],
+    [
+     "assignment",
+     227
+    ],
+    [
+     "default-argument",
+     61
+    ],
+    [
+     "decorator",
+     49
+    ],
+    [
+     "call",
+     48
+    ],
+    [
+     "if",
+     22
+    ],
+    [
+     "try",
+     21
+    ],
+    [
+     "for",
+     11
+    ],
+    [
+     "assert",
+     2
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "scrapy",
+   "commit": "d890731bd74d2da560df5d1e77e7004400fc1e82",
+   "stats": {
+    "files": 557,
+    "functions": 1114,
+    "with_loop": 115,
+    "self_recursive": 4,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 767,
+    "sliced_gate_pass_no_assumptions": 2,
+    "strict_gate_pass": 16,
+    "sliced_extracted": 1
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     1014
+    ],
+    [
+     "Module-level If is outside the pure subset",
+     37
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     27
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     13
+    ],
+    [
+     "Module-level Try is outside the pure subset",
+     2
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     216
+    ],
+    [
+     "Dynamic namespace access (sys.modules)",
+     48
+    ],
+    [
+     "A name the function reads is bound more than once",
+     23
+    ],
+    [
+     "Dynamic namespace access (eval())",
+     21
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     18
+    ],
+    [
+     "Dynamic namespace access (globals())",
+     15
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "assignment",
+     749
+    ],
+    [
+     "local-import",
+     726
+    ],
+    [
+     "third-party-import",
+     619
+    ],
+    [
+     "try",
+     471
+    ],
+    [
+     "class",
+     402
+    ],
+    [
+     "decorator",
+     358
+    ],
+    [
+     "call",
+     299
+    ],
+    [
+     "delete",
+     267
+    ],
+    [
+     "default-argument",
+     42
+    ],
+    [
+     "if",
+     37
+    ],
+    [
+     "with",
+     10
+    ],
+    [
+     "for",
+     6
+    ]
+   ],
+   "sliced_extracted": [
+    {
+     "where": "scrapy/spiders/crawl.py:43 _identity_process_request",
+     "ir": "posts",
+     "idioms": [],
+     "assumptions": 31
+    }
+   ]
+  },
+  {
+   "repo": "poetry",
+   "commit": "3e3f1827b91d1c9b11be8fe6a8bcdb59732d2bfe",
+   "stats": {
+    "files": 452,
+    "functions": 2038,
+    "with_loop": 152,
+    "self_recursive": 2,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 1205,
+    "sliced_gate_pass_no_assumptions": 13,
+    "strict_gate_pass": 9
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     1989
+    ],
+    [
+     "Module-level If is outside the pure subset",
+     38
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     1
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     1
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     822
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     5
+    ],
+    [
+     "A name the function reads is bound more than once",
+     2
+    ],
+    [
+     "Dynamic namespace access (from tests.console.commands.self.test_install import *)",
+     2
+    ],
+    [
+     "Dynamic namespace access (from tests.console.commands.test_install import *)",
+     2
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "third-party-import",
+     1173
+    ],
+    [
+     "decorator",
+     1055
+    ],
+    [
+     "local-import",
+     556
+    ],
+    [
+     "assignment",
+     389
+    ],
+    [
+     "class",
+     298
+    ],
+    [
+     "default-argument",
+     41
+    ],
+    [
+     "call",
+     38
+    ],
+    [
+     "if",
+     1
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "mitmproxy",
+   "commit": "ea511942c7c154cc50ea567546bc503ecac8684c",
+   "stats": {
+    "files": 584,
+    "functions": 1348,
+    "with_loop": 169,
+    "self_recursive": 10,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 1033,
+    "sliced_gate_pass_no_assumptions": 23,
+    "strict_gate_pass": 88
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     1223
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     24
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     10
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     2
+    ],
+    [
+     "Module-level Expr is outside the pure subset",
+     1
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Decorated function (the decorator replaces it)",
+     224
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     49
+    ],
+    [
+     "A name the function reads is bound more than once",
+     40
+    ],
+    [
+     "Dynamic namespace access (sys.modules)",
+     2
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "local-import",
+     910
+    ],
+    [
+     "third-party-import",
+     640
+    ],
+    [
+     "call",
+     580
+    ],
+    [
+     "assignment",
+     411
+    ],
+    [
+     "decorator",
+     359
+    ],
+    [
+     "class",
+     340
+    ],
+    [
+     "for",
+     50
+    ],
+    [
+     "default-argument",
+     40
+    ],
+    [
+     "if",
+     39
+    ],
+    [
+     "typealias",
+     14
+    ],
+    [
+     "with",
+     8
+    ],
+    [
+     "try",
+     3
+    ]
+   ],
+   "sliced_extracted": []
+  },
+  {
+   "repo": "pip",
+   "commit": "16e24adacc627af2b19354326d59210716d76c5c",
+   "stats": {
+    "files": 700,
+    "functions": 3189,
+    "with_loop": 398,
+    "self_recursive": 16,
+    "idiom_shaped": 0,
+    "sliced_gate_pass": 1516,
+    "sliced_gate_pass_no_assumptions": 9,
+    "strict_gate_pass": 69
+   },
+   "strict_refusals": [
+    [
+     "Module-level Import is outside the pure subset",
+     2779
+    ],
+    [
+     "Module-level Assign is outside the pure subset",
+     285
+    ],
+    [
+     "Module-level If is outside the pure subset",
+     23
+    ],
+    [
+     "Module-level ClassDef is outside the pure subset",
+     14
+    ],
+    [
+     "Decorators/default argument evaluation are outside the subset",
+     8
+    ]
+   ],
+   "sliced_refusals": [
+    [
+     "Dynamic namespace access (__import__())",
+     884
+    ],
+    [
+     "Decorated function (the decorator replaces it)",
+     723
+    ],
+    [
+     "Dynamic namespace access (sys.modules)",
+     37
+    ],
+    [
+     "Attribute write could patch a name the function reads",
+     16
+    ],
+    [
+     "A name the function reads is bound more than once",
+     11
+    ],
+    [
+     "Dynamic namespace access (from setuptools.build_meta import *)",
+     2
+    ]
+   ],
+   "assumption_kinds_among_sliced_passes": [
+    [
+     "third-party-import",
+     1429
+    ],
+    [
+     "decorator",
+     1061
+    ],
+    [
+     "local-import",
+     1033
+    ],
+    [
+     "assignment",
+     752
+    ],
+    [
+     "class",
+     652
+    ],
+    [
+     "call",
+     434
+    ],
+    [
+     "default-argument",
+     85
+    ],
+    [
+     "if",
+     37
+    ],
+    [
+     "try",
+     18
+    ],
+    [
+     "with",
+     4
+    ],
+    [
+     "assert",
+     4
+    ],
+    [
+     "for",
+     3
+    ]
+   ],
+   "sliced_extracted": []
+  }
+ ],
+ "totals": {
+  "files": 3046,
+  "functions": 11171,
+  "with_loop": 1159,
+  "self_recursive": 41,
+  "idiom_shaped": 0,
+  "sliced_gate_pass": 6864,
+  "sliced_gate_pass_no_assumptions": 70,
+  "strict_gate_pass": 247,
+  "unparseable_files": 62,
+  "sliced_extracted": 1
+ }
+}

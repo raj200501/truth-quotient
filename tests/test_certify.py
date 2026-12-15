@@ -143,3 +143,36 @@ def test_real_lean_checker_accepts_exact_safe_theorem(tmp_path):
 def test_workload_rejects_out_of_model_inputs(k,posts):
     with pytest.raises(ValueError):
         validate_workload({"cases":[{"k":k,"posts":posts}]})
+
+
+def test_exact_condition_is_emitted_only_where_bounded_search_finds_no_slack():
+    for shortcut, combo in [("top-k", ("prefixSorted", "prefixOutranksTail")), ("sort-prefix", ("dominates",))]:
+        found, _ = search(shortcut, 3)
+        source, _, all_names = proof_source(found, shortcut)
+        assert "not_necessary_example" not in found[combo]
+        assert found[combo]["exact_theorem"] == "TruthQuotient.exact_condition"
+        assert "exact_condition" in all_names and "theorem exact_condition" in source
+        # "sorted" is sufficient but strictly stronger: correct at k = 0 even when unsorted.
+        assert "not_necessary_example" in found[("sorted",)]
+        assert "exact_theorem" not in found[("sorted",)]
+
+
+def test_exact_condition_matches_correctness_on_the_small_domain():
+    for posts, k in small_inputs(3):
+        facts = conditions(posts, k)
+        B = facts["prefixSorted"] and facts["prefixOutranksTail"]
+        assert B == (reference(posts, k) == candidate(posts, k, "top-k"))
+        assert facts["dominates"] == (reference(posts, k) == candidate(posts, k, "sort-prefix"))
+
+
+@pytest.mark.skipif(not os.environ.get("TQ_LEAN"), reason="set TQ_LEAN to the pinned Lean 4.19.0 binary")
+def test_lean_checks_the_exact_condition_theorems(tmp_path):
+    lean = resolve_lean(os.environ["TQ_LEAN"])
+    for shortcut in ("top-k", "sort-prefix"):
+        found, _ = search(shortcut, 2)
+        source, _, all_names = proof_source(found, shortcut)
+        proof = tmp_path / f"{shortcut}.lean"
+        proof.write_text(source)
+        audit = check_proof(proof, lean, all_names)
+        assert audit["status"] == "checked", audit.get("reason")
+        assert "TruthQuotient.exact_condition" in audit["theorems"]

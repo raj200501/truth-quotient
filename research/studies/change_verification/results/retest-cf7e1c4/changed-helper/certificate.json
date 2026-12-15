@@ -1,7 +1,7 @@
 {
   "schema": "tq-source-change-v1",
   "status": "partial",
-  "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/fixture-repository",
+  "worktree": "<checkout>/data/cache/verify-change/retest-cf7e1c4/fixture-repository",
   "base_commit": "6983494f2d9d15640ea1897731d290af6ceaa50f",
   "baseline_root": "bfb4063e1aa8e6f50991e142abeadb4bd10f4f2d0a187875ce7dd31856135574",
   "candidate_root": "bb494efb93444d6e046c0b03b4bf71d0160364df64eb468f9149c7a10d1cd8ff",
@@ -18,7 +18,7 @@
     "lean/SourceRuntime.lean.inc": "55c737b4f33f4977d5d954bd6a3a16afbf04fa1a75b154531db006127909ee4a"
   },
   "artifact_hashes": {
-    "report.json": "d8dd1c3d89040d106cf487becead98175f1ffe2417eb4fd338743e9cf6c11221",
+    "report.json": "0bc44eb312c23b6e904c2c608f9c5fff6fc2e824bd27b183146f23e960fd4349",
     "workload.json": "672cfdb037f144e4d7f1b347e71749d435119135be4be709849f8d2a427bdb69",
     "07936c6b8953-top_posts/SourceRuntime.lean": "6063092517b8232c7a32ab683d40c4108ce587678a8cafbb659cd7b65d05135e",
     "07936c6b8953-top_posts/measurements.json": "a9a5e955c30d9ea433d1588a73a6a52f6da4bb18f48e4f0a67d36253350c07b8",

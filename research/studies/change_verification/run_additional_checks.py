@@ -3,7 +3,8 @@
 First run run_demo.py with a new --output directory, then pass that same
 --output here. The tuple fixture must not already exist. Historical results
 for cf7e1c4 are saved under results/retest-cf7e1c4; absolute paths in those
-records describe the original run and are not portable freshness checks.
+records describe the original run (its checkout folder is shown as <checkout>)
+and are not portable freshness checks.
 """
 import argparse
 from pathlib import Path

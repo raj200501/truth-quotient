@@ -10,6 +10,7 @@ import argparse
 import ast
 import __future__
 import copy
+import functools
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -21,6 +22,7 @@ import time
 
 from . import certify as backend
 from .merkle import compare, digest, list_worktrees, python_impact, snapshot_commit, snapshot_worktree
+from . import loop_idioms
 from .python_subset import (Expr, INPUT, PREFIX, REFERENCE, SORT_PREFIX, SourceView,
                             Unsupported, ast_digest, extract)
 from .optimality import certify_optimum
@@ -36,6 +38,11 @@ TRUST = [
     "Optimality is in the stated sort/take grammar and abstract operation model, assuming builtin slices/sorts return fresh lists; CPython cost correspondence is trusted, and the condition-check strategy is not proved optimal",
     "Hashes bind observed content; they do not authenticate a certificate producer or provide an atomic filesystem snapshot"]
 
+TRUST_SLICED = [
+    "Sliced mode models only each function's dependency slice. Every module the slice reads from is checked syntactically, in every scope, for rebinding of the names the slice uses, attribute writes that could patch them, and dynamic namespace access; standard-library imports are trusted like CPython, and evaluating annotations is assumed to have no side effects",
+    "Sliced mode lists every other statement that runs at import time in those modules as an assumption, with its file and line; that code is not modeled",
+    "Sliced mode matches loops and recursion by shape to state-machine models in lean/LoopIdioms.lean; the match is trusted, each model's equality with take is kernel-checked, and every lowering is also run against the original function on exhaustive small inputs. heapq.nsmallest is accepted through its documented contract, listed as an assumption"]
+
 
 def git(root, *args):
     return subprocess.run(["git","-C",str(root),*args],capture_output=True,check=True).stdout.decode().strip()
@@ -44,8 +51,8 @@ def git(root, *args):
 def toolkit_hashes():
     base = Path(__file__).parent
     return {name:backend.sha256(base/name) for name in
-            ["python_subset.py","verify_change.py","optimality.py","certify.py","merkle.py",
-             "lean/TopK.lean","lean/SourceExpr.lean.inc","lean/OperationCost.lean.inc","lean/SourceRuntime.lean.inc"]}
+            ["python_subset.py","verify_change.py","optimality.py","certify.py","merkle.py","loop_idioms.py",
+             "lean/TopK.lean","lean/LoopIdioms.lean","lean/SourceExpr.lean.inc","lean/OperationCost.lean.inc","lean/SourceRuntime.lean.inc"]}
 
 
 def find_lean(explicit=None):
@@ -141,8 +148,12 @@ def wrapper_source(before,after,representation,selected):
         module = ast.parse(source)
         definitions = [n for n in module.body if isinstance(n,ast.FunctionDef)]
         function = copy.deepcopy(definitions[-1])
+        original = function.name
         function.name = name
         function.body = [*copy.deepcopy(definitions[:-1]),*function.body]
+        if any(isinstance(n,ast.Name) and n.id == original for n in ast.walk(definitions[-1])):
+            # A self-recursive function calls itself by its source name.
+            function.body.insert(0,ast.parse(f"{original} = {name}").body[0])
         return ast.unparse(ast.fix_missing_locations(function))
     key_expr = "(-p['score'], p['id'])" if representation == "mapping" else "(-p[0], p[1])"
     if representation == "mapping":
@@ -295,12 +306,43 @@ def execute_and_measure(before,after,representation,selected,wrapper,workload,ro
             "scope":"Differential execution is validation of the trusted translator, not a proof of Python semantics"}
 
 
+def merge_assumptions(before, after):
+    """One entry per distinct assumption, marked with the side(s) it came from."""
+    merged = {}
+    for side,items in [("baseline",before.assumptions),("candidate",after.assumptions)]:
+        for item in items:
+            identity = json.dumps({k:v for k,v in item.items() if k != "names"},sort_keys=True)
+            entry = merged.setdefault(identity,{**item,"side":side})
+            if entry["side"] != side:
+                entry["side"] = "both"
+            if "names" in item:
+                entry["names"] = sorted(set(entry["names"]) | set(item["names"]))
+    return list(merged.values())
+
+
+@functools.lru_cache(maxsize=None)
+def check_idioms(output, lean):
+    """Kernel-check the loop/recursion idiom lemmas once per run, on a copy beside the report."""
+    directory = Path(output)/"loop-idioms"
+    directory.mkdir(parents=True,exist_ok=True)
+    copied = directory/loop_idioms.LEAN_FILE
+    copied.write_bytes(backend.LEAN_DIR.joinpath(loop_idioms.LEAN_FILE).read_bytes())
+    return backend.check_proof(copied,lean,sorted(loop_idioms.LEMMAS.values()))
+
+
 def verify_function(before_view,after_view,path,name,root,output,lean,workload,rounds):
     row = {"path":path,"function":name,"status":"unknown"}
     directory = output / (digest([path,name])[:12]+"-"+name)
     directory.mkdir(parents=True,exist_ok=True)
     try:
         before,after = extract(before_view,path,name),extract(after_view,path,name)
+        if before.mode == "sliced":
+            row.update(mode="sliced",assumptions=merge_assumptions(before,after))
+            if before.idioms or after.idioms:
+                audit = check_idioms(str(output),lean)
+                row["idiom_proof"] = audit
+                if audit["status"] != "checked":
+                    raise Unsupported("Lean did not check the loop/recursion idiom lemmas: "+audit.get("reason",""))
         if before.arguments != after.arguments:
             raise Unsupported("Changed parameter names/signature require a separate API contract")
         if before.representation and after.representation and before.representation != after.representation:
@@ -336,6 +378,9 @@ def verify_function(before_view,after_view,path,name,root,output,lean,workload,r
                    differential_checks=measurement["bounded_source_ir_comparisons"],
                    artifacts={p.name:backend.sha256(p) for p in directory.iterdir() if p.is_file()})
         row["optimality"] = certify_optimum(before,after,root,directory,lean,workload,representation,rounds)
+        if before.mode == "sliced" and (before.idioms or after.idioms or row.get("assumptions")) and \
+                row["optimality"].get("status") == "unknown" and not before.cost_faithful:
+            row["optimality"]["reason"] = "The cost model has no rule for loops, recursion, or heap selection"
         # Keep exact input bytes alongside the certificate, including helpers.
         for view,label,extracted in [(before_view,"baseline",before),(after_view,"candidate",after)]:
             for dependency in extracted.dependencies:
@@ -393,7 +438,8 @@ def verify(args):
     changes = compare(baseline,observed)
     changed = sorted(set().union(*map(set,changes.values())))
     impact = python_impact(root,observed,changed)
-    before_view,after_view = SourceView(root,baseline,commit),SourceView(root,observed)
+    sliced = bool(getattr(args,"sliced",False))
+    before_view,after_view = SourceView(root,baseline,commit,sliced=sliced),SourceView(root,observed,sliced=sliced)
     candidates = sorted(set(impact["possibly_affected_python_paths"]) | {p for p in changed if p.endswith(".py")})
     all_candidates = list(candidates)
     if args.file:
@@ -413,10 +459,13 @@ def verify(args):
         try:
             old = functions(before_view,path) if path in baseline.files else {}
             new = functions(after_view,path) if path in observed.files else {}
-            if (path in baseline.files and path in observed.files and
-                    initialization_digest(before_view,path)!=initialization_digest(after_view,path)):
-                rows.append({"path":path,"scope":"module_initialization","status":"unknown",
-                             "reason":"Changed imports or module-level behavior require a separate initialization contract"})
+            initialization_changed = (path in baseline.files and path in observed.files and
+                    initialization_digest(before_view,path)!=initialization_digest(after_view,path))
+            initialization_row = {"path":path,"scope":"module_initialization","status":"unknown",
+                                  "reason":"Changed imports or module-level behavior require a separate initialization contract"}
+            if initialization_changed and not sliced:
+                rows.append(initialization_row)
+            first_row = len(rows)
             if not old and not new:
                 rows.append({"path":path,"status":"unknown","reason":"Module/class change has no supported paired function contract"})
             for name in sorted(set(old)|set(new)):
@@ -430,6 +479,16 @@ def verify(args):
                     rows.append({"path":path,"function":name,"status":"unknown","reason":"Added or removed function has no paired equivalence contract"})
                     continue
                 rows.append(verify_function(before_view,after_view,path,name,observed.root,output,lean,workload,args.rounds))
+            if initialization_changed and sliced:
+                # A function claim can carry the changed initialization as a stated
+                # assumption; with no such claim the change stays unknown.
+                claimed = [row for row in rows[first_row:] if row.get("function") and row["status"] != "unknown"]
+                for row in claimed:
+                    row.setdefault("assumptions",[]).append({
+                        "kind":"changed_module_initialization","path":path,"side":"candidate",
+                        "assumes":"Module-level code changed between baseline and candidate; it is not modeled and is assumed not to rebind or patch the modeled names"})
+                if not claimed:
+                    rows.append(initialization_row)
         except (Unsupported,SyntaxError,ValueError) as exc:
             rows.append({"path":path,"status":"unknown","reason":str(exc)})
     repeated = snapshot_worktree(root,exclusions)
@@ -445,6 +504,9 @@ def verify(args):
     status = "partial" if known and unknown else ("conditional" if known else "unknown")
     if known and not unknown and all(row["status"]=="proven_in_extracted_model" for row in known):
         status = "proven_in_extracted_model"
+    assumptions = [{"function":f"{row['path']}:{row['function']}",**item} for row in known for item in row.get("assumptions",[])]
+    if status == "proven_in_extracted_model" and assumptions:
+        status = "conditional"   # proved in the model, assuming the listed unmodeled code
     optimum = [row for row in known if row.get("optimality",{}).get("status")=="proven_in_cost_model"]
     all_minimal = bool(known) and not unknown and all(
         row.get("optimality",{}).get("proposed_change_status")=="proven_in_cost_model" for row in known)
@@ -452,7 +514,8 @@ def verify(args):
               "baseline_root":baseline.root,"candidate_root":observed.root,"candidate_unknown":observed.unknown,
               "exclusions":exclusions,"worktree_registry":list_worktrees(root),"changes":changes,
               "python_import_impact":impact,"functions":rows,"toolkit_hashes":hashes,
-              "workload_sha256":backend.sha256(output/"workload.json"),"trust_assumptions":TRUST,
+              "workload_sha256":backend.sha256(output/"workload.json"),"trust_assumptions":TRUST+(TRUST_SLICED if sliced else []),
+              "mode":"sliced" if sliced else "strict","assumption_free":not assumptions,"assumptions":assumptions,
               "whole_application_verified":False,"all_selected_functions_have_model_proofs":bool(known) and not unknown,
               "all_selected_candidates_have_optimality_proofs":all_minimal,
               "optimality_summary":{"synthesized_minima":len(optimum),
@@ -472,8 +535,10 @@ def verify(args):
                  if p.is_file() and p.name not in {"certificate.json","report.txt"}}
     certificate = {key:report[key] for key in ["schema","status","worktree","base_commit","baseline_root",
                    "candidate_root","candidate_unknown","exclusions","toolkit_hashes"]}
-    certificate.update(artifact_hashes=artifacts,trust_assumptions=TRUST,
+    certificate.update(artifact_hashes=artifacts,trust_assumptions=report["trust_assumptions"],
                        all_selected_candidates_have_optimality_proofs=all_minimal)
+    if sliced:
+        certificate.update(mode="sliced",assumption_free=not assumptions,assumptions=assumptions)
     (output/"certificate.json").write_text(json.dumps(certificate,indent=2)+"\n")
     readable = [f"Source-change verification: {status}",f"Base: {commit}",f"Candidate Merkle root: {observed.root}",""]
     readable.append("Unguarded replacement: "+report["unguarded_replacement"])
@@ -481,6 +546,13 @@ def verify(args):
         readable.append(f"{row['path']}:{row.get('function','<module>')}: {row['status']}")
         if row.get("reason"):
             readable.append("  "+row["reason"])
+        for idiom in [*row.get("baseline",{}).get("idioms",[]),*row.get("candidate",{}).get("idioms",[])]:
+            readable.append(f"  Idiom {idiom['idiom']} at lines {idiom['lines'][0]}-{idiom['lines'][1]}: {idiom['lean_lemma']}")
+        if row.get("assumptions"):
+            readable.append("  Assumes (not modeled):")
+            for item in row["assumptions"]:
+                where = f"{item['path']}:{item['line']} " if "line" in item else ""
+                readable.append(f"    {where}{item.get('statement') or item['kind']} [{item['side']}]")
         if row.get("coverage"):
             readable.append(f"  Guard {row['selected_condition']}: {row['coverage']['accepted']}/{row['coverage']['total']} workload cases")
             readable.append("  Unconditional replacement: "+row["unconditional_equivalence"])
@@ -491,9 +563,10 @@ def verify(args):
             if optimality.get("coverage"):
                 readable.append(f"  Optimality under B: {optimality['coverage']['accepted']}/{optimality['coverage']['total']} workload cases; body cost = lower bound = min(k,n)")
             readable.append("  Guard strategy and wall-clock optimality: unknown")
-    readable += ["","Whole application verified: false","Trusted boundaries:",*TRUST]
+    readable += ["","Whole application verified: false","Trusted boundaries:",*report["trust_assumptions"]]
     (output/"report.txt").write_text("\n".join(readable)+"\n")
-    print(json.dumps({"status":status,"model_certified_functions":len(known),"unknown_functions":len(unknown),
+    print(json.dumps({"status":status,"mode":report["mode"],"assumptions":len(assumptions),
+                      "model_certified_functions":len(known),"unknown_functions":len(unknown),
                       "unguarded_replacement":report["unguarded_replacement"],
                       "optimality":report["optimality_summary"],
                       "whole_application_verified":False,"report":str(output/"report.json")},indent=2))
@@ -514,6 +587,9 @@ def main(argv=None):
     parser.add_argument("--lean")
     parser.add_argument("--rounds",type=int,choices=range(1,11),default=3)
     parser.add_argument("--check",type=Path,help="Check an existing certificate's freshness")
+    parser.add_argument("--sliced",action="store_true",
+                        help="Model only each function's dependency slice and lower Lean-proved loop/recursion idioms; "
+                             "unmodeled import-time code is listed as assumptions instead of making the function unknown")
     parser.add_argument("--require-optimality",action="store_true",
                         help="Exit 2 unless every selected supplied candidate has a checked conditional minimum-operation proof")
     args = parser.parse_args(argv)

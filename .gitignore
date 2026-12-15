@@ -15,3 +15,6 @@ __pycache__/
 .DS_Store
 build/
 dist/
+.hypothesis/
+docs/claim_check/output/repro/*
+!docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py

@@ -1,0 +1,484 @@
+"""Claim Check as a GitHub Action step (see action.yml at the repository root).
+
+  python -m tq.claimcheck.action check     # the check step: runs the pull request's code (sandboxed), holds no token
+  python -m tq.claimcheck.action comment   # the comment step: posts or updates one comment, runs no code
+
+The check step reads the pull request from $GITHUB_EVENT_PATH, decides whether its title or
+description claims unchanged behavior, and runs `tq claim-check` on the pull request's own commits
+(merge base to head).  It writes the report to the job summary and sets the step outputs `verdict`,
+`report`, `repro-dir` and `exit-code`; it exits 0 itself, so that the steps after it can upload the
+repro scripts and comment before the action's last step sets the status.
+
+Before the check, the step installs the project's dependencies (`install: auto`), so that code which
+uses them runs for real instead of against stand-ins; installed packages run inside the sandbox too.
+The install runs outside the sandbox, so it works on a copy of the base branch's files at its tip:
+the pull request's own files (its requirements, its setup.py) take no part in it.  Not the merge
+base: whoever cuts the branch chooses that, and could point it at any commit in the base branch's
+history.  Like any CI install, it runs the dependencies' own install code, as your CI already trusts
+them.  (On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
+a pull request can change any step, this one included; that is why GitHub gives runs for fork pull
+requests a read-only token and no secrets, and can hold them for a maintainer's approval.)
+
+Every Python process here starts outside the checkout (the action's steps change to $RUNNER_TEMP and
+set PYTHONSAFEPATH), so that a module the pull request adds at the repository root (json.py,
+tarfile.py, tq/) cannot stand in for one these processes import.
+
+The code under test runs in Claim Check's sandbox.  The sandbox's strongest layers (a separate user,
+`nobody`, and a network namespace with no way out) need root.  GitHub-hosted runners run jobs as an
+ordinary user with passwordless sudo, so by default (`sandbox: auto`) the check runs through sudo when
+it can.  The token used for commenting is never in the check step's environment.
+
+Only `pull_request` events are supported, never `pull_request_target`: that event runs with a
+write token and secrets in reach, and running a pull request's code there would hand both to it.
+"""
+import ast
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+MARKER = "<!-- mainprise-claim-check -->"
+COMMENT_LIMIT = 65000            # GitHub refuses comments longer than 65536 characters
+INSTALL_SECONDS = 900
+REQUIREMENTS = ("requirements.txt", "requirements/base.txt", "requirements/main.txt", "requirements/prod.txt")
+NO_INSTALL = ("", "none", "false", "no", "off")
+PIP_QUIET = "--disable-pip-version-check"   # else pip's upgrade notice can be the last line of a failed install
+
+
+def env(name, default=""):
+    value = os.environ.get(name)
+    return default if value is None or value == "" else value
+
+
+def set_output(name, value):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        if "\n" in value:
+            handle.write(f"{name}<<CLAIMCHECK_EOF\n{value}\nCLAIMCHECK_EOF\n")
+        else:
+            handle.write(f"{name}={value}\n")
+
+
+def add_summary(text):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(text.rstrip("\n") + "\n\n")
+
+
+def notice(kind, text):
+    print(f"::{kind}::{text}", flush=True)
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+
+
+def have_commit(repo, sha):
+    return git(repo, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
+
+
+def pull_request_commits(repo, base_sha, head_sha):
+    """(old, head, note): the merge base of the pull request and its head, fetching what a shallow
+    checkout lacks.  The merge base, not the base branch's tip, is the version the pull request
+    changes: comparing with the tip would count the base branch's newer commits as the pull request's."""
+    missing = [sha for sha in (base_sha, head_sha) if not have_commit(repo, sha)]
+    if missing:
+        git(repo, "fetch", "--no-tags", "--quiet", "--depth=1", "origin", *missing)
+    if not have_commit(repo, head_sha):
+        return None, None, f"the pull request's head commit {head_sha[:12]} could not be fetched"
+    found = git(repo, "merge-base", base_sha, head_sha)
+    if found.returncode != 0 and git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        git(repo, "fetch", "--no-tags", "--quiet", "--unshallow", "origin")
+        found = git(repo, "merge-base", base_sha, head_sha)
+    if found.returncode == 0 and found.stdout.strip():
+        return found.stdout.strip(), head_sha, ""
+    if have_commit(repo, base_sha):
+        return base_sha, head_sha, ("no merge base was found, so the comparison is with the base branch's tip; changes made "
+                                    "there since the pull request branched off count as the pull request's")
+    return None, None, f"the base commit {base_sha[:12]} could not be fetched"
+
+
+def passwordless_sudo():
+    if not shutil.which("sudo"):
+        return False
+    try:
+        return subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def isolation_plan(mode):
+    """("root" | "sudo" | "user", sentence for the report)."""
+    if os.geteuid() == 0:
+        return "root", ""
+    if mode in ("auto", "root") and passwordless_sudo():
+        return "sudo", ""
+    weaker = ("The runner gave no root access, so the code ran as the runner's own user and without a private network "
+              "namespace (the checker's audit hook still refused network access and file writes made from Python), and "
+              "installed packages were replaced by stand-ins (compiled code in a package is beyond the audit hook); it "
+              "still ran with resource limits, no file writes and no inherited environment.")
+    return "user", weaker
+
+
+def pyproject(root):
+    """The parsed pyproject.toml at the root, or None."""
+    path = os.path.join(root, "pyproject.toml")
+    if not os.path.isfile(path):
+        return None
+    import tomllib
+    try:
+        with open(path, "rb") as handle:
+            return tomllib.load(handle)
+    except (OSError, ValueError, RecursionError):   # TOMLDecodeError and UnicodeDecodeError are ValueErrors
+        return None
+
+
+def install_command(setting, root):
+    """The command that installs the project's dependencies before the check, or None.
+
+    auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
+    dependencies listed in pyproject.toml; else, for a project that declares a build (setup.py,
+    setup.cfg, or a pyproject.toml build system), `pip install .`.  Installing the project itself is
+    harmless: its own modules are always taken from the versions under test, never from site-packages.
+    Any other setting except "none" is a shell command."""
+    setting = (setting or "").strip()
+    if setting.lower() in NO_INSTALL:
+        return None
+    if setting.lower() != "auto":
+        return ["bash", "-c", setting]
+    for name in REQUIREMENTS:
+        if os.path.isfile(os.path.join(root, name)):
+            return [sys.executable, "-m", "pip", "install", PIP_QUIET, "-r", name]
+    data = pyproject(root) or {}
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    dependencies = project.get("dependencies")
+    if isinstance(dependencies, list) and "dependencies" not in (project.get("dynamic") or []):
+        dependencies = [d for d in dependencies if isinstance(d, str) and d.strip()]
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if dependencies else None
+    if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, "."]
+    return None
+
+
+def base_files(repo, commit):
+    """(a temporary copy of the files at `commit` without .git, ""), or (None, why git could not give one)."""
+    import tarfile
+    target = tempfile.mkdtemp(prefix="claim-check-base-")
+
+    def keep(member, path):
+        # A link that points outside the copy (a committed virtualenv's python -> /usr/bin/python3) is
+        # left out rather than failing the whole copy.
+        try:
+            return tarfile.data_filter(member, path)
+        except tarfile.FilterError:
+            return None
+
+    # No smudge filters: with git-lfs set up system-wide, `git archive` would download every large file
+    # (and fail without credentials). The install needs only the small files that declare dependencies.
+    command = ["git", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false",
+               "-C", repo, "archive", "--format=tar", commit]
+    with tempfile.TemporaryFile() as errors:
+        try:
+            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors,
+                                  env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}) as archive:
+                with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+                    tar.extractall(target, filter=keep)
+            if archive.returncode != 0:
+                errors.seek(0)
+                lines = [line for line in errors.read().decode("utf-8", "replace").splitlines() if line.strip()]
+                raise OSError(f"git archive exited with status {archive.returncode}" + (f": {lines[-1][:200]}" if lines else ""))
+        except (OSError, tarfile.TarError) as error:
+            shutil.rmtree(target, ignore_errors=True)
+            return None, scrub(str(error))
+    return target, ""
+
+
+def install_base_dependencies(setting, repo, commit):
+    """Install the dependencies that `commit` (the base branch's tip) declares, from a copy of its files.
+    The install runs outside the sandbox, so the pull request's own files take no part in it.  Returns a
+    note for the report when it did not work, else ""."""
+    setting = (setting or "").strip()
+    if setting.lower() in NO_INSTALL:
+        return ""
+    if setting.lower() == "auto":
+        declared = git(repo, "ls-tree", "--name-only", commit, "--", *REQUIREMENTS, "pyproject.toml", "setup.py", "setup.cfg")
+        if declared.returncode == 0 and not declared.stdout.strip():
+            return ""   # nothing declares dependencies: no copy needed
+    base, why = base_files(repo, commit)
+    if base is None:
+        return ("The base branch's files could not be copied" + (f" ({why})" if why else "") + ", so the project's "
+                "dependencies were not installed and packages that were not already installed were replaced by stand-ins.")
+    try:
+        return install_dependencies(setting, base)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def scrub(text):
+    """Text for the report with the credentials in any URL (https://user:token@host) hidden, as pip hides them."""
+    return re.sub(r"(?<=://)[^/\s@]+@", "****@", text)
+
+
+def failure_line(output):
+    """The line of a failed install's output that says why: the last pip error, else the last line that
+    is not one of pip's notices."""
+    lines = [line.strip() for line in output.splitlines() if line.strip() and not line.strip().startswith("[notice]")]
+    errors = [line for line in lines if line.startswith("ERROR:")]
+    return scrub((errors or lines or [""])[-1])[:200]
+
+
+def project_name(root):
+    """The project's distribution name: from pyproject.toml, setup.cfg, or a literal name= in setup.py."""
+    project = (pyproject(root) or {}).get("project")
+    if isinstance(project, dict) and isinstance(project.get("name"), str) and project["name"].strip():
+        return project["name"].strip()
+    import configparser
+    config = configparser.ConfigParser(interpolation=None)
+    try:
+        config.read(os.path.join(root, "setup.cfg"), encoding="utf-8")
+        name = config.get("metadata", "name", fallback="").strip()
+        if name:
+            return name
+    except (configparser.Error, OSError, ValueError):
+        pass
+    try:
+        with open(os.path.join(root, "setup.py"), encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        return None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str):
+                    return keyword.value.value
+    return None
+
+
+def pretend_version(root):
+    """The setuptools-scm variable that gives the project itself a version, for `pip install .` in a copy
+    without .git (setuptools-scm and hatch-vcs read the version from git, and the installed copy's version
+    does not matter: the project's own modules always come from the versions under test).  Only for the
+    project: the generic SETUPTOOLS_SCM_PRETEND_VERSION would give every dependency pip builds from
+    source version 0 too, and pip then discards it as inconsistent with its file name."""
+    name = project_name(root)
+    if not name:
+        return {}
+    return {"SETUPTOOLS_SCM_PRETEND_VERSION_FOR_" + re.sub(r"[-_.]+", "-", name).replace("-", "_").upper(): "0"}
+
+
+def outside_workspace(pythonpath):
+    """PYTHONPATH without entries inside the checkout (or relative to wherever a process starts): they
+    would put the pull request's files ahead of the standard library in processes outside the sandbox."""
+    workspace = os.path.realpath(env("GITHUB_WORKSPACE", os.getcwd()))
+    keep = [entry for entry in (pythonpath or "").split(os.pathsep)
+            if entry and os.path.isabs(entry) and not (os.path.realpath(entry) + os.sep).startswith(workspace + os.sep)]
+    return os.pathsep.join(keep)
+
+
+def install_dependencies(setting, root):
+    """Run the install command, if any, in `root`.  Returns a note for the report when it did not work, else ""."""
+    command = install_command(setting, root)
+    if command is None:
+        return ""
+    custom = command[0] == "bash"
+    # A command from the workflow can hold a secret (a private index URL with its token): the report, which
+    # becomes a pull request comment, names it only as the `install` command.
+    shown = scrub(" ".join(["pip", *[c for c in command[3:] if c != PIP_QUIET]])) if not custom else ""
+    what = "The `install` command" if custom else f"Installing the project's dependencies (`{shown}`)"
+    print(f"Claim Check: installing the project's dependencies: {shown or 'the install command'}", flush=True)
+    environment = {**os.environ, "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
+    pythonpath = outside_workspace(environment.pop("PYTHONPATH", ""))
+    if pythonpath:
+        environment["PYTHONPATH"] = pythonpath
+    if not custom and command[-1] == ".":
+        environment.update(pretend_version(root))
+    try:
+        done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=INSTALL_SECONDS, env=environment)
+    except subprocess.TimeoutExpired:
+        return (f"{what} took longer than {INSTALL_SECONDS // 60} minutes and was stopped, so packages that were not "
+                "installed were replaced by stand-ins.")
+    except OSError as error:
+        return f"{what} could not be run ({scrub(str(error))}), so packages that were not installed were replaced by stand-ins."
+    output = (done.stdout or "") + (done.stderr or "")
+    print(output[-4000:], flush=True)
+    if done.returncode != 0:
+        last = failure_line(output)
+        return (f"{what} failed with exit status {done.returncode}" + (f" ({last.replace('`', chr(39))})" if last else "")
+                + ", so packages that were not installed were replaced by stand-ins.")
+    return ""
+
+
+def verdict_of(results, fail_on):
+    from .cli import failing
+    if any(failing(r, fail_on if fail_on in ("A", "B") else "A") for r in results):
+        return "contradicted"
+    if any(r.get("status") == "counterexample" for r in results):
+        return "caveat"
+    if any(r.get("status") == "no_difference" for r in results):
+        return "no-difference"
+    return "nothing-checked"
+
+
+def check():
+    event_path = env("GITHUB_EVENT_PATH")
+    event = json.load(open(event_path, encoding="utf-8")) if event_path and os.path.exists(event_path) else {}
+    pr = event.get("pull_request")
+    set_output("report", "")
+    set_output("repro-dir", "")
+    set_output("exit-code", "0")
+    if not pr:
+        add_summary("Claim Check runs on `pull_request` events; this run has no pull request.")
+        set_output("verdict", "skipped")
+        return 0
+    if env("GITHUB_EVENT_NAME") == "pull_request_target":
+        notice("error", "Claim Check refuses to run on pull_request_target: it runs the pull request's code, and that event "
+                        "puts a write token and secrets within its reach. Use the pull_request event.")
+        set_output("verdict", "error")
+        set_output("exit-code", "2")
+        return 0
+    title, body = pr.get("title") or "", pr.get("body") or ""
+    fail_on = env("CC_FAIL_ON", "A")
+    if env("CC_CHECK", "claims") == "claims":
+        from .claims import claims_unchanged
+        included, tier, why = claims_unchanged(title, body)
+        if not included:
+            add_summary(f"Claim Check: this pull request does not claim unchanged behavior ({why}), so nothing was checked.")
+            set_output("verdict", "skipped")
+            return 0
+    repo = env("GITHUB_WORKSPACE", os.getcwd())
+    old, head, note = pull_request_commits(repo, pr["base"]["sha"], pr["head"]["sha"])
+    if old is None:
+        add_summary(f"Claim Check could not run: {note}. Check out the repository with `fetch-depth: 0`.")
+        notice("error", f"Claim Check could not run: {note}")
+        set_output("verdict", "error")
+        set_output("exit-code", "2")
+        return 0
+
+    how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
+    # Without root the check replaces installed packages with stand-ins (cli.package_mode): installing
+    # the project's dependencies would only cost time.
+    installed = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"]) if how != "user" else ""
+    out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    body_file, report, results_file, repro = (os.path.join(out, name) for name in ("pr-body.md", "report.md", "results.json", "repro"))
+    with open(body_file, "w", encoding="utf-8") as handle:
+        handle.write(body)
+    run_url = f"{env('GITHUB_SERVER_URL', 'https://github.com')}/{env('GITHUB_REPOSITORY')}/actions/runs/{env('GITHUB_RUN_ID')}"
+    args = ["--repo", repo, "--base", old, "--head", head, "--claim", title, "--claim-body-file", body_file,
+            "--markdown", report, "--json", results_file, "--repro-dir", repro,
+            "--repro-link", f"the `{env('CC_ARTIFACT', 'claim-check-repro')}` artifact of [this run]({run_url})",
+            "--examples", env("CC_EXAMPLES", "300"), "--seconds", env("CC_SECONDS", "10"),
+            "--fail-on", fail_on if fail_on in ("A", "B") else "A"]
+    for path in env("CC_PATHS").split():
+        args += ["--path", path]
+    command = [sys.executable, *(["-P"] if sys.version_info >= (3, 11) else []), "-m", "tq", "claim-check", *args]
+    pythonpath = outside_workspace(env("PYTHONPATH"))
+    child = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    if pythonpath:
+        child["PYTHONPATH"] = pythonpath
+    if how == "sudo":
+        # Root reads a checkout owned by the runner: git refuses that unless the directory is marked safe.
+        command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
+                   *([f"PYTHONPATH={pythonpath}"] if pythonpath else []), *command]
+    print(f"Claim Check: comparing {old[:12]} (merge base) with {head[:12]} (head); sandbox as {how}", flush=True)
+    done = subprocess.run(command, cwd=out, env=child)
+    if how == "sudo":
+        subprocess.run(["sudo", "-n", "chown", "-R", f"{os.getuid()}:{os.getgid()}", out], capture_output=True)
+    if not os.path.exists(results_file):
+        add_summary(f"Claim Check failed to finish (exit status {done.returncode}); the log of this step says why.")
+        set_output("verdict", "error")
+        set_output("exit-code", "2")
+        return 0
+    results = json.load(open(results_file, encoding="utf-8"))["results"]
+    verdict = verdict_of(results, fail_on)
+    text = open(report, encoding="utf-8").read() if os.path.exists(report) else ""
+    extra = [line for line in (note, installed, weaker) if line]
+    if extra:
+        text = text.rstrip("\n") + "\n\n" + "\n\n".join(f"<sub>{line}</sub>" for line in extra) + "\n"
+        with open(report, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    add_summary(text)
+    set_output("verdict", verdict)
+    set_output("report", report)
+    if os.path.isdir(repro) and os.listdir(repro):
+        set_output("repro-dir", repro)
+    failed = done.returncode != 0 and fail_on in ("A", "B")
+    set_output("exit-code", "1" if failed else "0")
+    print(f"Claim Check: {verdict}", flush=True)
+    return 0
+
+
+def api(method, url, token, payload=None):
+    data = json.dumps(payload).encode() if payload is not None else None
+    request = urllib.request.Request(url, data=data, method=method, headers={
+        "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "mainprise-claim-check"})
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        text = response.read().decode()
+        return json.loads(text) if text else None
+
+
+def comment():
+    report, token = env("CC_REPORT"), env("GITHUB_TOKEN")
+    mode = env("CC_COMMENT", "always")
+    if not report or not os.path.exists(report) or mode in ("never", "false"):
+        return 0
+    if mode == "on-difference" and env("CC_VERDICT") not in ("contradicted", "caveat"):
+        return 0
+    if not token:
+        notice("warning", "Claim Check has no token to comment with; the report is in the job summary.")
+        return 0
+    event = json.load(open(env("GITHUB_EVENT_PATH"), encoding="utf-8"))
+    number = event["pull_request"]["number"]
+    base = f"{env('GITHUB_API_URL', 'https://api.github.com')}/repos/{env('GITHUB_REPOSITORY')}"
+    text = open(report, encoding="utf-8").read()
+    if len(text) > COMMENT_LIMIT:
+        text = text[:COMMENT_LIMIT] + "\n\n(cut short: the full report is in the job summary)\n"
+    body = f"{MARKER}\n{text}"
+    try:
+        existing = None
+        page = 1
+        while existing is None:
+            batch = api("GET", f"{base}/issues/{number}/comments?per_page=100&page={page}", token) or []
+            existing = next((c for c in batch if (c.get("body") or "").startswith(MARKER)), None)
+            if len(batch) < 100:
+                break
+            page += 1
+        if existing:
+            api("PATCH", f"{base}/issues/comments/{existing['id']}", token, {"body": body})
+            print(f"Claim Check: updated comment {existing['id']}")
+        else:
+            made = api("POST", f"{base}/issues/{number}/comments", token, {"body": body})
+            print(f"Claim Check: posted comment {(made or {}).get('id')}")
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 404):
+            notice("warning", f"Claim Check could not comment (HTTP {error.code}): a pull request from a fork gets a read-only "
+                              "token, and the workflow needs `permissions: pull-requests: write`. The report is in the job summary.")
+            return 0
+        raise
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["check"]:
+        return check()
+    if argv[:1] == ["comment"]:
+        return comment()
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

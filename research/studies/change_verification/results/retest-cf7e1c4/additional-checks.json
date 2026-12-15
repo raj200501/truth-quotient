@@ -68,7 +68,7 @@
     "exit_code": 2,
     "expected_exit_code": 2,
     "passed": true,
-    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-side-effect/report.json\"\n}\n",
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"<checkout>/data/cache/verify-change/retest-cf7e1c4/negative-side-effect/report.json\"\n}\n",
     "stderr": ""
   },
   {
@@ -76,7 +76,7 @@
     "exit_code": 2,
     "expected_exit_code": 2,
     "passed": true,
-    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-loop/report.json\"\n}\n",
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"<checkout>/data/cache/verify-change/retest-cf7e1c4/negative-loop/report.json\"\n}\n",
     "stderr": ""
   },
   {
@@ -84,7 +84,7 @@
     "exit_code": 2,
     "expected_exit_code": 2,
     "passed": true,
-    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-reverse-order/report.json\"\n}\n",
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"<checkout>/data/cache/verify-change/retest-cf7e1c4/negative-reverse-order/report.json\"\n}\n",
     "stderr": ""
   },
   {
@@ -92,7 +92,7 @@
     "exit_code": 2,
     "expected_exit_code": 2,
     "passed": true,
-    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-wrong-slice/report.json\"\n}\n",
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 1,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"<checkout>/data/cache/verify-change/retest-cf7e1c4/negative-wrong-slice/report.json\"\n}\n",
     "stderr": ""
   },
   {
@@ -100,7 +100,7 @@
     "exit_code": 2,
     "expected_exit_code": 2,
     "passed": true,
-    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 2,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/negative-import-initialization/report.json\"\n}\n",
+    "stdout": "{\n  \"status\": \"unknown\",\n  \"model_certified_functions\": 0,\n  \"unknown_functions\": 2,\n  \"unguarded_replacement\": \"unknown\",\n  \"whole_application_verified\": false,\n  \"report\": \"<checkout>/data/cache/verify-change/retest-cf7e1c4/negative-import-initialization/report.json\"\n}\n",
     "stderr": ""
   },
   {
@@ -116,7 +116,7 @@
     "exit_code": 0,
     "expected_exit_code": 0,
     "passed": true,
-    "stdout": "{\n  \"status\": \"conditional\",\n  \"model_certified_functions\": 1,\n  \"unknown_functions\": 0,\n  \"unguarded_replacement\": \"disproved\",\n  \"whole_application_verified\": false,\n  \"report\": \"/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/retest-cf7e1c4/tuple-verified/report.json\"\n}\n",
+    "stdout": "{\n  \"status\": \"conditional\",\n  \"model_certified_functions\": 1,\n  \"unknown_functions\": 0,\n  \"unguarded_replacement\": \"disproved\",\n  \"whole_application_verified\": false,\n  \"report\": \"<checkout>/data/cache/verify-change/retest-cf7e1c4/tuple-verified/report.json\"\n}\n",
     "stderr": ""
   }
 ]

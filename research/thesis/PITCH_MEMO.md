@@ -83,9 +83,49 @@ known (Transluce, METR, JudgeBench, Wen et al.; notes 05 and 17), and the sampli
 as our searches found, which cannot prove absence: a ground-truthed census of completion claims across 52 systems (D1)
 and a capability-stratified test of an outcome-blind AI reviewer on natural coding-agent failures (D8).
 
+## The wedge: Claim Check (added 13 Dec 2026)
+
+*Added after the rest of this memo was written; it changes none of the memo's numbers.*
+
+AI coding agents label pull requests "refactor" and write "no behavior change". Claim Check, open source and free in
+CI, runs the old and the new version of each changed Python function side by side in a sandbox. It answers with one
+of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
+- a reproduced counterexample;
+- "no difference on N inputs", only if those inputs ran at least one changed line of each version that has one
+  (the report gives how many);
+- "not checked", with the reason.
+
+- **Evidence, on trusted code only.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
+  study is planned, with kill criteria fixed in advance. If fewer than 8 adjudicated counterexamples turn up in merged
+  pull requests that state the claim outright, or if review bots had already flagged half of them, Claim Check is
+  presented as a feature of the holdout, not a product of its own (KC3 in
+  [the study plan](../studies/claim_check/PLAN.md)).
+- **A first base rate, from a lab trial** (pre-registered; [trial](../studies/claim_check/refactor_trial/README.md)).
+  Agents of one current frontier model refactored 60 small standard-library functions, told to keep behavior and
+  able to run their code. Claim Check contradicted the claim in 1 of 108 refactors (0.9%; 95% CI
+  0.2–5.1%), on an argument outside what the docstring documents; it can miss differences, so more claims may be false. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
+  requests look like this, the counterexamples KC3 asks for will be rare, and Claim Check becomes a feature of the
+  holdout. Real pull requests are larger and less carefully instructed; the AIDev study decides, not this trial.
+- **Why it is the wedge.** A developer sees it on their own pull requests on day one, with no sales cycle and no code
+  leaving their CI. It starts a per-repository record of whether agents' claims hold. Where those claims go unread,
+  in AI-approval lanes, is what Mainprise measures.
+- **Not a moat by itself.** Graphify ships a hosted pull-request check of the same kind, with bounded proofs and more
+  languages. doppeldiff (JavaScript) and RealDiff (existing tests) are open source. Ours covers Python only. What we
+  can show that their pages do not:
+  - published false-positive measurements;
+  - coverage-gated agreement;
+  - one-file repro scripts;
+  - claim-level data, if the study runs: how often agents' own claims are false.
+
+  We found no measurement of that by running code (searches of 13 Dec 2026; searches cannot prove absence). Gong
+  et al. (MSR 2026) measured divergence between description and diff from text alone: 1.7% of 23,247 AIDev PRs.
+- **Data, a hypothesis.** Each contradicted claim in a public repository is a task with a mechanical check. That
+  could be training and evaluation data for coding agents; nothing is built. Customer code stays the customer's, as
+  below.
+
 ## The product and its demo
 
-**Wedge A, the entry.** The measurement product sits beside any approver, holds no write scope and never approves,
+**Wedge A, the first paid product.** The measurement product sits beside any approver, holds no write scope and never approves,
 blocks or merges. It runs self-hosted inside the buyer's perimeter under the buyer's own read-only token and keeps no
 code or comment text.
 - Day 1: an approval ledger from review metadata: each approval and the account that cast it. Spotting an agent that
@@ -140,6 +180,7 @@ our red team, not a real buyer's number, and it is the buyer's spend, not our re
 | Evals and judges | Arena, Braintrust, Patronus, LangChain | Grade by reading; none of 13 vendor pages publishes judge recall on production coding-agent failures. LangSmith can send a sampled share of traces to human review, but traces are not code approvals (note 17) |
 | Safety, assurance | AIUC, Goodfire | Synthetic scenarios and model internals, not a buyer's merged code |
 | AI review, gating | GitHub Copilot, Dash0, CodeRabbit, Qodo | Grade their own approvals. In one dataset, mostly from 2024–25, 208,145 of 248,641 AI-reviewed agent PRs were reviewed by the product that wrote them (note 15); our test found no evidence that this review is softer, and cannot see gaps under about 10 points (L-E9-7) |
+| Behavior-diff checks on PRs | Graphify, doppeldiff, RealDiff | Check one PR at a time for its author. Their pages (13 Dec 2026) give no false-positive rate and do not measure what a lane lets through |
 | Engineering analytics | Jellyfish, Swarmia, Faros, LinearB, DX | Measure AI-only review, reverts and incidents, mostly at company level; no randomized holdout. Adding one would be a feature for them (note 15) |
 | In-house designs | PagerDuty, Rootly, Rewind | Sampled checks of their own lanes, planned (PagerDuty), proposed (Rootly) or of bot comments (Rewind), run by the lane owner: a demand signal and a build-it-yourself risk (note 15) |
 | Experiments, agent routing (wedge B) | Faros Time Machine, Statsig, GitHub Agent HQ | AI-graded replay, production experiments, several agents per task (note 15 §3). Not randomized dispatch of coding-agent tasks graded by post-merge outcomes, by a party that sells no agent; GitHub sells Copilot |

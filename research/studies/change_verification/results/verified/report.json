@@ -1,7 +1,7 @@
 {
   "schema": "tq-source-change-v1",
   "status": "conditional",
-  "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/fixture-repository",
+  "worktree": "<checkout>/data/cache/verify-change/connected/fixture-repository",
   "base_commit": "e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9",
   "baseline_root": "bfb4063e1aa8e6f50991e142abeadb4bd10f4f2d0a187875ce7dd31856135574",
   "candidate_root": "929c7bf86d0a520aeba831cbad1faa34a1e11e24236cdfde7b6e83a01b905e90",
@@ -11,7 +11,7 @@
   ],
   "worktree_registry": [
     {
-      "worktree": "/Users/anirudhsunil/Downloads/truth-quotient-claude-confident-volta-7a68vz/data/cache/verify-change/connected/fixture-repository",
+      "worktree": "<checkout>/data/cache/verify-change/connected/fixture-repository",
       "HEAD": "e5ad539c0c4ef089b94d3d49bf86b7d6fb9ea4c9",
       "branch": "refs/heads/codex/verify-demo"
     }

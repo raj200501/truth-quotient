@@ -1,0 +1,5857 @@
+"""Claim Check: slices, stubs, inference, the sandbox, and end-to-end counterexamples."""
+import ast
+import json
+import os
+import signal
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+if sys.version_info < (3, 12):
+    pytest.skip("Claim Check needs Python 3.12 or later (it uses sys.monitoring)", allow_module_level=True)
+
+from tq.claimcheck import engine, functions, infer, sandbox
+from tq.claimcheck.slicer import DictTree, Slicer, slice_function
+from tq.claimcheck.stubs import Stub, StubTouched
+
+pytest.importorskip("hypothesis")
+
+BUDGET = {"max_examples": 150, "seconds": 5}
+
+
+def check(old, new, name, path="m.py", extra=None, **kwargs):
+    old_files = {path: textwrap.dedent(old), **(extra or {})}
+    new_files = {path: textwrap.dedent(new), **(extra or {})}
+    results = engine.check_file(DictTree(old_files), DictTree(new_files), path, budget=BUDGET, **kwargs)
+    by_name = {r.get("qualname"): r for r in results}
+    return by_name[name]
+
+
+# -- stubs -------------------------------------------------------------------------------
+
+def test_stub_refuses_use_but_allows_import_storage_and_subclassing():
+    np = Stub("numpy")
+    array = np.linalg.norm
+    with pytest.raises(StubTouched):
+        array([1, 2])
+    with pytest.raises(StubTouched):
+        np.pi * 2
+    assert not isinstance(3, np.ndarray)
+    table = {np.float64: "f"}
+    assert table[np.float64] == "f"
+
+    class Model(np.BaseModel):
+        def __init__(self):
+            self.x = 1
+
+    model = Model()
+    assert model.x == 1 and isinstance(model, np.BaseModel)
+    with pytest.raises(StubTouched):
+        model.save()
+
+
+# -- slices --------------------------------------------------------------------------------
+
+def test_slice_keeps_only_what_the_function_needs_across_modules():
+    files = {
+        "pkg/__init__.py": "import requests\nSIDE = requests.get('x')\n",
+        "pkg/util.py": "import re\nWORD = re.compile(r'\\w+')\nUNUSED = 5\ndef words(s):\n    return WORD.findall(s)\n",
+        "pkg/core.py": textwrap.dedent("""\
+            import numpy as np
+            from .util import words
+            try:
+                import simplejson as json
+            except ImportError:
+                import json
+            LIMIT = 10
+            CACHE = {}
+            CACHE['x'] = 1
+            print('side effect')
+            def api(text, k=LIMIT):
+                return json.dumps(words(text)[:k])
+            def unrelated():
+                return np.zeros(3), CACHE
+            """),
+    }
+    world = slice_function(DictTree(files), "pkg/core.py", "api")
+    core = world["modules"]["pkg.core"]["source"]
+    assert "def api" in core and "LIMIT = 10" in core and "import simplejson" in core
+    assert "numpy" not in core and "print(" not in core and "CACHE" not in core and "unrelated" not in core
+    assert world["modules"]["pkg.core"]["optional_imports"] == [4]
+    assert "def words" in world["modules"]["pkg.util"]["source"] and "UNUSED" not in world["modules"]["pkg.util"]["source"]
+    assert world["modules"]["pkg"]["source"].strip() == ""  # the package initializer is not run
+    # Line numbers are kept: `def api` is still on line 11.
+    assert core.splitlines()[10].startswith("def api")
+
+
+def test_slice_keeps_in_place_changes_of_selected_objects():
+    source = "TABLE = {}\nTABLE['a'] = 1\nOTHER = []\nOTHER.append(2)\ndef f(k):\n    return TABLE.get(k)\n"
+    world = slice_function(DictTree({"m.py": source}), "m.py", "f")
+    kept = world["modules"]["m"]["source"]
+    assert "TABLE['a'] = 1" in kept and "OTHER" not in kept
+
+
+# -- changed functions ---------------------------------------------------------------------
+
+def test_changes_ignore_docstrings_and_formatting_and_find_renames():
+    old = 'def f(x):\n    """Old doc."""\n    return x+1\n\ndef helper_old(a, b):\n    total = a + b\n    total = total * 2\n    return total\n'
+    new = 'def f(x):\n    """New doc."""\n    return (x + 1)\n\ndef helper_new(a, b):\n    total = a + b\n    total = total * 2\n    return total\n'
+    found = {c["qualname"]: c for c in functions.changes(old, new)}
+    assert found["f"]["status"] == "cosmetic"
+    assert found["helper_old"]["status"] == "renamed" and found["helper_old"]["new_qualname"] == "helper_new"
+
+
+def test_changed_lines_skip_docstrings():
+    old = 'def f(x):\n    """Old."""\n    return x + 1\n'
+    new = 'def f(x):\n    """New."""\n    return x + 2\n'
+    change = [c for c in functions.changes(old, new) if c["qualname"] == "f"][0]
+    assert change["changed_old"] == [3] and change["changed_new"] == [3]
+
+
+# -- input inference -----------------------------------------------------------------------
+
+def spec_of(source, name):
+    tree = ast.parse(textwrap.dedent(source))
+    function = tree.body[0]
+    context = infer.Context("m", tree)
+    return {p["name"]: p for p in infer.function_params(function, context)}[name]
+
+
+def test_hints_defaults_usage_and_names():
+    assert spec_of("def f(x: Optional[list[int]]): pass", "x")["spec"] == {"t": "union", "of": [{"t": "none"}, {"t": "list", "of": {"t": "int"}}]}
+    assert spec_of("def f(x: dict[str, float]): pass", "x")["spec"] == {"t": "dict", "k": {"t": "str"}, "v": {"t": "float"}}
+    assert spec_of("def f(mode: Literal['a', 'b']): pass", "mode")["spec"] == {"t": "literal", "values": ["a", "b"]}
+    assert spec_of("def f(x=3): pass", "x")["spec"] == {"t": "int"}
+    assert spec_of("def f(s):\n    return s.strip().lower()", "s")["source"] == "usage"
+    assert spec_of("def f(cfg):\n    return cfg['host'], cfg.get('port')", "cfg")["spec"]["keys"] == ["host", "port"]
+    assert spec_of("def f(items):\n    t = 0\n    for x in items:\n        t += x\n    return t", "items")["spec"] == {"t": "list", "of": {"t": "int"}}
+    assert spec_of("def f(count): pass", "count") == {"name": "count", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False, "source": "name"}
+
+
+def test_call_sites_give_literal_inputs():
+    sites = infer.call_sites(["slug('Hello World', sep='-')\nslug(name)\n"], "slug")
+    assert sites == [{"args": ["'Hello World'"], "kwargs": {"sep": "'-'"}}]
+
+
+# -- end to end ----------------------------------------------------------------------------
+
+def test_counterexample_is_found_shrunk_and_reproduced():
+    result = check(
+        """
+        def first_word(s):
+            return s.split()[0] if s.strip() else ""
+        """,
+        """
+        def first_word(s):
+            return s.split(" ")[0] if s.strip() else ""
+        """, "first_word")
+    assert result["status"] == "counterexample"
+    assert result["counterexample"]["old"]["kind"] == "return"
+    assert result["repro"]["reproduced"] is True
+    assert len(result["counterexample"]["call"]) < 30  # shrunk
+
+
+def test_equivalent_refactor_reports_no_difference_with_coverage():
+    result = check(
+        """
+        def split_tags(text, limit=5):
+            tags = [t.strip() for t in text.split(",") if t.strip()]
+            return tags[:limit]
+        """,
+        """
+        def split_tags(text, limit=5):
+            tags = [t.strip() for t in text.split(",")]
+            return [t for t in tags if t][:limit]
+        """, "split_tags")
+    assert result["status"] == "no_difference"
+    assert result["counts"]["old_returned"] > 100
+    reached = list(result["coverage"].values())
+    assert reached and all(c["reached"] == c["changed"] for c in reached)
+
+
+def test_boundary_change_in_a_method_through_the_constructor():
+    old = """
+    class Cart:
+        def __init__(self, prices: list[float]):
+            self.prices = prices
+        def count_expensive(self, threshold=10):
+            n = 0
+            for p in self.prices:
+                if p > threshold:
+                    n += 1
+            return n
+    """
+    new = old.replace("            n = 0\n            for p in self.prices:\n                if p > threshold:\n                    n += 1\n            return n",
+                      "            return len([p for p in self.prices if p >= threshold])")
+    result = check(old, new, "Cart.count_expensive")
+    assert result["status"] == "counterexample"
+    assert result["counterexample"]["call"].startswith("Cart(")
+
+
+def test_helper_change_is_seen_through_the_caller_and_seeds_come_from_helpers():
+    old = """
+    def discount(qty: int) -> float:
+        if qty >= 100:
+            return 0.15
+        return 0.0
+    def total(price: float, qty: int) -> float:
+        return price * qty * (1 - discount(qty))
+    """
+    new = old.replace("qty >= 100", "qty > 100")
+    result = check(old, new, "discount")
+    assert result["status"] == "counterexample" and "100" in result["counterexample"]["call"]
+
+
+def test_unavailable_package_makes_the_function_unknown_not_guessed():
+    result = check(
+        """
+        import stripe
+        def charge(customer: str, amount: int):
+            return stripe.Charge.create(customer=customer, amount=amount)
+        """,
+        """
+        import stripe
+        def charge(customer: str, amount: int):
+            params = {"customer": customer, "amount": amount}
+            return stripe.Charge.create(**params)
+        """, "charge")
+    assert result["status"] == "unknown" and "unavailable" in result["reason"]
+
+
+def test_signature_change_is_unknown():
+    result = check("def f(a, b):\n    return a + b\n", "def f(a, b, c):\n    return a + b + c\n", "f")
+    assert result["status"] == "unknown" and "signature" in result["reason"]
+
+
+def test_nondeterminism_is_not_reported_as_a_difference():
+    result = check(
+        """
+        import random
+        def pick(items: list[int]):
+            return random.random()
+        """,
+        """
+        import random
+        def pick(items: list[int]):
+            value = random.random()
+            return value
+        """, "pick")
+    assert result["status"] != "counterexample"
+
+
+def test_sandbox_blocks_writes_network_and_processes():
+    old = """
+    import os, socket, subprocess
+    def act(kind: str):
+        if kind == "write":
+            open("/tmp/claimcheck-should-not-exist", "w").write("x")
+        if kind == "net":
+            socket.create_connection(("example.com", 80))
+        if kind == "proc":
+            subprocess.run(["true"])
+        if kind == "system":
+            os.system("true")
+        return kind
+    """
+    new = old.replace("return kind", "return kind + ''")
+    result = check(old, new, "act")
+    assert result["status"] != "counterexample"
+    assert not os.path.exists("/tmp/claimcheck-should-not-exist")
+    assert result["excluded"].get("sandbox", 0) >= 1
+
+
+def test_repro_script_runs_standalone(tmp_path):
+    result = check(
+        "def clamp(x: int, lo: int, hi: int) -> int:\n    return max(lo, min(x, hi))\n",
+        "def clamp(x: int, lo: int, hi: int) -> int:\n    return min(hi, max(x, lo))\n", "clamp")
+    assert "Run:  python3 m__clamp.py" in result["repro"]["script"]   # the name the CLI saves it under
+    script = tmp_path / "m__clamp.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "the versions differ" in run.stdout
+    line = [l for l in run.stdout.splitlines() if l.startswith("CLAIMCHECK-RESULT ")][0]
+    assert json.loads(line.split(" ", 1)[1])["tier"] == "strong"
+
+
+def test_weak_differences_on_rejected_inputs_are_not_counterexamples():
+    result = check(
+        "def mean(xs: list[float]) -> float:\n    return sum(xs) / len(xs)\n",
+        "def mean(xs: list[float]) -> float:\n    if not xs:\n        return 0.0\n    return sum(xs) / len(xs)\n", "mean")
+    assert result["status"] == "no_difference"
+    assert result["counts"]["weak"] >= 1 and result["weak"][0]["class"] == "old raised, new returns"
+
+
+# -- hardening: control runs, stand-ins, global state, coverage, tiers ---------------------------
+
+def test_results_that_depend_on_object_identity_are_not_differences():
+    # memo-style code stores id(x): every run differs, so the control run of the old
+    # version does not repeat itself and the input is set aside
+    old = """
+        def remember(x, memo):
+            memo[id(x)] = x
+            return len(memo)
+    """
+    new = """
+        def remember(x, memo):
+            key = id(x)
+            memo[key] = x
+            return len(memo)
+    """
+    result = check(old, new, "remember")
+    assert result["status"] != "counterexample", result
+
+
+def test_except_clause_naming_a_missing_package_does_not_turn_errors_into_typeerrors():
+    old = """
+        import requests
+
+        def parse(text: str) -> int:
+            return int(text)
+    """
+    new = """
+        import requests
+
+        def parse(text: str) -> int:
+            try:
+                return int(text)
+            except requests.RequestException:
+                return -1
+    """
+    result = check(old, new, "parse")
+    assert result["status"] == "no_difference", result
+
+
+def test_typeerror_from_a_stand_in_is_unavailable_not_a_difference():
+    old = """
+        import re
+        import fancyregex
+        PATTERN = fancyregex.compile_pattern("a+")
+
+        def count(text: str) -> int:
+            return len(text)
+    """
+    new = """
+        import re
+        import fancyregex
+        PATTERN = fancyregex.compile_pattern("a+")
+
+        def count(text: str) -> int:
+            if text:
+                return len(re.findall(PATTERN, text)) * 0 + len(text)
+            return 0
+    """
+    result = check(old, new, "count")
+    assert result["status"] != "counterexample", result
+
+
+def test_unchanged_function_reading_a_changed_constant_is_checked():
+    old = """
+        RATE = 0.07
+
+        def tax(amount: int) -> float:
+            return amount * RATE
+    """
+    new = """
+        RATE = 0.08
+
+        def tax(amount: int) -> float:
+            return amount * RATE
+    """
+    result = check(old, new, "tax")
+    assert result["change"] == "affected" and result["via"] == ["RATE"], result
+    assert result["status"] == "counterexample", result
+
+
+def test_each_version_has_its_own_decimal_context():
+    old = """
+        from decimal import Decimal, getcontext
+
+        def third(x: int) -> str:
+            return str(Decimal(x) / Decimal(3))
+    """
+    new = """
+        from decimal import Decimal, getcontext
+        getcontext().prec = 5
+
+        def third(x: int) -> str:
+            return str(Decimal(x) / Decimal(3))
+    """
+    result = check(old, new, "third")
+    assert result["status"] == "counterexample", result
+
+
+def test_module_level_rounding_setting_is_part_of_the_slice():
+    old = """
+        from decimal import Decimal, ROUND_HALF_UP
+        from decimal import getcontext
+        getcontext().rounding = ROUND_HALF_UP
+
+        def cents(x: str) -> int:
+            return int(Decimal(x).quantize(Decimal(1)))
+    """
+    new = """
+        from decimal import Decimal, ROUND_HALF_UP
+        from decimal import getcontext
+        getcontext().rounding = ROUND_HALF_UP
+
+        def cents(x: str) -> int:
+            return int(Decimal(x).quantize(Decimal("1")))
+    """
+    result = check(old, new, "cents")
+    assert result["status"] in ("no_difference", "unknown"), result
+    world = slice_function(DictTree({"m.py": textwrap.dedent(old)}), "m.py", "cents")
+    assert "getcontext().rounding = ROUND_HALF_UP" in world["modules"]["m"]["source"]
+
+
+def test_no_difference_needs_a_changed_line_to_run():
+    old = """
+        def label(n: int) -> str:
+            if isinstance(n, complex):
+                return "complex"
+            return str(n)
+    """
+    new = """
+        def label(n: int) -> str:
+            if isinstance(n, complex):
+                return "imaginary"
+            return str(n)
+    """
+    result = check(old, new, "label")
+    assert result["status"] == "unknown" and "changed line" in result["reason"], result
+
+
+def test_difference_only_on_nan_is_found_with_edge_inputs_and_graded_b():
+    old = """
+        def relu(x: float) -> float:
+            return max(x, 0.0)
+    """
+    new = """
+        def relu(x: float) -> float:
+            return x if x > 0.0 else 0.0
+    """
+    result = check(old, new, "relu")
+    assert result["status"] == "counterexample", result
+    assert result["tier"] == "B" and any("edge-case input" in c for c in result["caveats"]), result
+
+
+def test_clear_difference_with_hints_is_tier_a():
+    old = """
+        def first_word(text: str) -> str:
+            return text.split()[0] if text.split() else ""
+    """
+    new = """
+        def first_word(text: str) -> str:
+            return text.split(" ")[0]
+    """
+    result = check(old, new, "first_word")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["provenance"] == "declared"
+
+
+def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_path):
+    from tq.claimcheck.prsource import pr_base
+
+    def git(*args, check=False):
+        done = subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True)
+        if check and done.returncode:
+            raise RuntimeError(done.stderr)
+        return done
+
+    git("init", "-q", "-b", "main", check=True)
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+
+    def commit(name, text, message):
+        (tmp_path / name).write_text(text)
+        git("add", name, check=True)
+        git("commit", "-qm", message, check=True)
+
+    commit("a.py", "a = 1\n", "M0")
+    git("checkout", "-qb", "pr", check=True)
+    commit("b.py", "b = 1\n", "A")
+    git("checkout", "-q", "main", check=True)
+    commit("c.py", "c = 1\n", "M1")
+    git("checkout", "-q", "pr", check=True)
+    git("merge", "-q", "--no-edit", "main", check=True)
+    commit("b.py", "b = 2\n", "B")
+    head = git("rev-parse", "pr", check=True).stdout.decode().strip()
+    base, rule = pr_base(git, head, 3)
+    assert base == git("rev-parse", "main", check=True).stdout.decode().strip()
+    changed = git("diff", "--name-only", base, head, check=True).stdout.decode().split()
+    assert changed == ["b.py"], changed
+
+
+@pytest.mark.skipif(os.getuid() != 0, reason="network namespaces need root")
+def test_sandbox_runs_without_network_and_without_new_privileges():
+    report = sandbox.isolation()
+    assert report["network"] == "isolated" and report["no_new_privs"] is True and report["uid"] == 65534, report
+
+
+# -- what counts as a difference: == first, then what else a caller can see --------------------
+
+def test_grades_follow_python_equality_then_observable_extras():
+    import collections
+    from typing import NamedTuple
+    from tq.claimcheck.child import grade
+    from tq.claimcheck.runtime import canon
+
+    class Bounds(NamedTuple):
+        lo: int
+        hi: int
+
+    def g(a, b):
+        return grade("value", canon(a), canon(b))
+
+    assert g({"a": 1, "b": 2}, {"b": 2, "a": 1})[0] == "subtle"                    # dict order: == holds
+    assert g(collections.OrderedDict(a=1, b=2), collections.OrderedDict(b=2, a=1))[0] == "strong"   # OrderedDict == checks order
+    assert "missing keys" in g(collections.Counter(a=1), {"a": 1})[1]               # c['x'] was 0, now KeyError
+    assert g(collections.Counter(a=1), {"a": 1})[0] == "strong"
+    assert g({"a": [1]}, collections.defaultdict(list, a=[1]))[0] == "strong"
+    assert g((0, 1), Bounds(0, 1))[0] == "minor"                                     # a NamedTuple is still a tuple
+    assert g({"a": 1}, collections.OrderedDict(a=1))[0] == "minor"
+    assert g(0, 0.0) == ("subtle", "value: only the type differs (int -> float) (== holds)")
+    assert g(0.0, -0.0)[0] == "subtle" and "sign of a zero" in g(0.0, -0.0)[1]
+    assert g({1}, frozenset({1}))[0] == "subtle"
+    assert g(1j, complex(6.1e-17, 1.0))[0] == "minor"                                 # rounding in a complex result
+    assert g({"mean": 0.1 + 0.2, "lo": 1.0}, {"lo": 1.0, "mean": 0.3})[0] == "subtle"   # order and rounding together
+    assert g([1, 2], [2, 1]) == ("strong", "value: same items, different order")
+    assert g({"a": 1}.keys(), {"a": 1, "b": 2}.keys())[0] == "strong"
+
+
+def test_a_complex_result_is_printed_with_the_sign_of_its_zeros():
+    # complex(1.0, 0).conjugate() is (1-0j) and complex(1.0, -0) is (1+0j): the report says they differ only in the
+    # sign of a zero, so it has to print them differently.
+    from tq.claimcheck.child import grade
+    from tq.claimcheck.runtime import canon, pretty
+
+    for value in (complex(1.0, -0.0), complex(-0.0, 1.0), complex(float("nan"), -0.0), complex(float("inf"), -1.5), 1j):
+        assert pretty(canon(value)) == repr(value)
+    assert pretty(canon([complex(0.0, -0.0)])) == "[-0j]"
+    old, new = canon(complex(1.0, 0).conjugate()), canon(complex(1.0, -0))
+    assert "sign of a zero" in grade("value", old, new)[1] and (pretty(old), pretty(new)) == ("(1-0j)", "(1+0j)")
+
+
+def test_shared_rows_are_a_difference_shown_by_changing_one_row():
+    old = """
+    def make_grid(width: int, height: int) -> list[list[int]]:
+        return [[0] * width for _ in range(height)]
+    """
+    new = """
+    def make_grid(width: int, height: int) -> list[list[int]]:
+        return [[0] * width] * height
+    """
+    result = check(old, new, "make_grid")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["class"].startswith("value: after result[0].append(<probe>)"), ce
+    assert ce["old"]["after_probe"] != ce["new"]["after_probe"]
+    assert result["repro"]["reproduced"]
+
+
+def test_returning_the_argument_itself_is_a_difference_but_a_defensive_copy_is_only_subtle():
+    shares = """
+    def unique(items: list[int]) -> list[int]:
+        if len(set(items)) == len(items):
+            return items
+        return list(dict.fromkeys(items))
+    """
+    copies = """
+    def unique(items: list[int]) -> list[int]:
+        return list(dict.fromkeys(items))
+    """
+    result = check(copies, shares, "unique")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "after result.append(<probe>)" in result["counterexample"]["class"]
+    reverse = check(shares, copies, "unique")
+    assert reverse["status"] == "counterexample" and reverse["tier"] == "B", reverse
+    assert reverse["counterexample"]["difference"] == "subtle"
+
+
+def test_read_only_result_type_is_shown_by_a_refused_change():
+    old = """
+    def frozen_view(d: dict[str, int]) -> dict[str, int]:
+        return dict(d)
+    """
+    new = """
+    import types
+    def frozen_view(d: dict[str, int]) -> dict[str, int]:
+        return types.MappingProxyType(dict(d))
+    """
+    result = check(old, new, "frozen_view")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "raises TypeError in the new version" in result["counterexample"]["class"]
+
+
+def test_cache_that_hands_out_one_list_is_found_by_a_second_call():
+    old = """
+    def parse_tags(s: str) -> list[str]:
+        return [t.strip() for t in s.split(",") if t.strip()]
+    """
+    new = """
+    _cache = {}
+    def parse_tags(s: str) -> list[str]:
+        if s not in _cache:
+            _cache[s] = [t.strip() for t in s.split(",") if t.strip()]
+        return _cache[s]
+    """
+    result = check(old, new, "parse_tags")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["phase"] == "repeated call" and ce["repeat"] and ce["class"].startswith("second call"), ce
+    assert result["repro"]["reproduced"]
+
+
+def test_mutable_default_argument_is_found_by_a_second_call():
+    old = """
+    def tags(name: str, acc: list | None = None) -> list[str]:
+        acc = [] if acc is None else acc
+        acc.append(name)
+        return acc
+    """
+    new = """
+    def tags(name: str, acc: list = []) -> list[str]:
+        acc.append(name)
+        return acc
+    """
+    result = check(old, new, "tags")
+    assert result["status"] == "counterexample", result
+    # Found either by the repeated-call probe or as a call that differs after an earlier one.
+    assert result["counterexample"]["class"].startswith(("second call", "after an earlier call")), result["counterexample"]
+    assert result["repro"]["reproduced"]
+
+
+def test_validation_moved_into_a_generator_is_a_deferred_error():
+    old = """
+    def doubled(xs: list[int]):
+        if any(x < 0 for x in xs):
+            raise ValueError("negative")
+        return (x * 2 for x in xs)
+    """
+    new = """
+    def doubled(xs: list[int]):
+        if any(x < 0 for x in xs):
+            raise ValueError("negative")
+        yield from (x * 2 for x in xs)
+    """
+    result = check(old, new, "doubled")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "deferred" in result["counterexample"]["class"]
+
+
+def test_iterable_parameter_gets_iterator_inputs():
+    old = """
+    from typing import Iterable
+    def stats(xs: Iterable[int]) -> tuple[int, int]:
+        n = total = 0
+        for x in xs:
+            n += 1
+            total += x
+        return n, total
+    """
+    new = """
+    from typing import Iterable
+    def stats(xs: Iterable[int]) -> tuple[int, int]:
+        return len(list(xs)), sum(xs)
+    """
+    result = check(old, new, "stats")
+    assert result["status"] == "counterexample", result
+    assert "iter(" in result["counterexample"]["call"]
+    assert result["tier"] == "B" and any("iterator argument" in c for c in result["caveats"]), result
+
+
+def test_list_lengths_come_from_the_constants_in_the_code():
+    old = """
+    BATCH = 8
+    def batches(items: list[int]) -> list[list[int]]:
+        return [items[i:i + BATCH] for i in range(0, len(items), BATCH)]
+    """
+    new = """
+    BATCH = 8
+    def batches(items: list[int]) -> list[list[int]]:
+        if len(items) <= BATCH:
+            return [items[:]] if items else []
+        full = len(items) // BATCH * BATCH
+        return [items[i:i + BATCH] for i in range(0, full, BATCH)]
+    """
+    result = check(old, new, "batches")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_order_of_a_set_is_not_tier_a():
+    old = """
+    def merge_ids(a: list[int], b: list[int]) -> list[int]:
+        return list(set(a) | set(b))
+    """
+    new = """
+    def merge_ids(a: list[int], b: list[int]) -> list[int]:
+        return list({*a, *b})
+    """
+    result = check(old, new, "merge_ids")
+    assert result["status"] != "counterexample" or result["tier"] == "B", result
+
+
+def test_dict_order_alone_is_reported_as_subtle_tier_b():
+    old = """
+    def summary(xs: list[float]) -> dict:
+        return {"lo": min(xs), "hi": max(xs)}
+    """
+    new = """
+    def summary(xs: list[float]) -> dict:
+        return {"hi": max(xs), "lo": min(xs)}
+    """
+    result = check(old, new, "summary")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["difference"] == "subtle"
+    assert "order of dict items" in result["counterexample"]["class"]
+
+
+def test_unicode_digits_tell_isdigit_from_isdecimal():
+    old = """
+    def all_digits(s: str) -> bool:
+        return s.isdigit()
+    """
+    new = """
+    def all_digits(s: str) -> bool:
+        return s.isdecimal()
+    """
+    result = check(old, new, "all_digits")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_overflow_only_at_huge_floats_is_an_edge_case():
+    old = """
+    import math
+    def dist(x: float, y: float) -> float:
+        return math.sqrt(x * x + y * y)
+    """
+    new = """
+    import math
+    def dist(x: float, y: float) -> float:
+        return math.hypot(x, y)
+    """
+    result = check(old, new, "dist")
+    assert result["status"] != "counterexample" or result["tier"] == "B", result
+
+
+def test_changed_constructor_is_checked_by_building_instances():
+    old = """
+    class Account:
+        def __init__(self, owner: str, balance: int = 0):
+            self.owner = owner
+            self.balance = balance
+    """
+    new = """
+    class Account:
+        def __init__(self, owner: str, balance: int = 0):
+            self.owner = owner.strip()
+            self.balance = balance
+    """
+    result = check(old, new, "Account.__init__")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_value_enum_and_namedtuple_results_are_compatible_with_their_base_values():
+    old = """
+    def color(i: int) -> str:
+        return "red" if i % 2 else "blue"
+    """
+    new = """
+    import enum
+    class Color(str, enum.Enum):
+        RED = "red"
+        BLUE = "blue"
+    def color(i: int) -> str:
+        return Color.RED if i % 2 else Color.BLUE
+    """
+    result = check(old, new, "color")
+    assert result["status"] == "no_difference", result
+
+
+def test_streams_memoryviews_and_deques_compare_by_content():
+    old = """
+    import io
+    def render(lines: list[str]) -> io.StringIO:
+        out = io.StringIO()
+        for line in lines:
+            out.write(line + "\\n")
+        return out
+    """
+    new = """
+    import io
+    def render(lines: list[str]) -> io.StringIO:
+        out = io.StringIO()
+        for line in lines:
+            out.write(line)
+        return out
+    """
+    result = check(old, new, "render")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    old = """
+    from collections import deque
+    def window(xs: list[int]) -> deque:
+        return deque(xs, maxlen=3)
+    """
+    new = """
+    from collections import deque
+    def window(xs: list[int]) -> deque:
+        return deque(xs[-2:], maxlen=3)
+    """
+    result = check(old, new, "window")
+    assert result["status"] == "counterexample", result
+
+
+def test_counter_parameter_hint_builds_counters():
+    old = """
+    from collections import Counter
+    def top(counts: Counter[str]) -> list[str]:
+        return [w for w, _ in counts.most_common(2)]
+    """
+    new = """
+    from collections import Counter
+    def top(counts: Counter[str]) -> list[str]:
+        return [w for w, _ in counts.most_common(1)]
+    """
+    result = check(old, new, "top")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_private_state_is_compared_when_an_object_has_nothing_else():
+    old = """
+    class Stack:
+        def __init__(self, items: list[int]):
+            self._items = list(items)
+        def push(self, x: int) -> None:
+            self._items.append(x)
+    """
+    new = """
+    class Stack:
+        def __init__(self, items: list[int]):
+            self._items = list(items)
+        def push(self, x: int) -> None:
+            self._items.insert(0, x)
+    """
+    result = check(old, new, "Stack.push")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_correlated_arguments_reach_comparisons_between_parameters():
+    old = """
+    def same_name(a: str, b: str) -> bool:
+        return a.lower() == b.lower()
+    """
+    new = """
+    def same_name(a: str, b: str) -> bool:
+        return a.casefold() == b.casefold()
+    """
+    result = check(old, new, "same_name")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    old = """
+    def in_range(lo: int, hi: int) -> bool:
+        return lo < hi
+    """
+    new = """
+    def in_range(lo: int, hi: int) -> bool:
+        return lo <= hi
+    """
+    result = check(old, new, "in_range")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_arithmetic_between_parameters_is_tried_on_independent_values():
+    # Four in five inputs of two ints were pairs derived from one value (equal, one apart, negated), and half
+    # of the rest went to aiming at changed lines every input already ran: floor division against truncation,
+    # which differ only where the signs differ and one value is not a multiple of the other, was found only
+    # on a 64-bit edge case, at tier B.
+    old = """
+    def ratio(a: int, b: int) -> int:
+        return a // b if b else 0
+    """
+    new = old.replace("a // b", "int(a / b)")
+    result = quick(old, new, "ratio", max_examples=40, seconds=4)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["input_notes"] == [], result
+
+
+def test_an_int_where_a_float_is_hinted_is_tried():
+    # Dropping a float() cast changes the result's type where an int passes through (min and max return the
+    # argument itself): clamp01(0) gave 0 where it gave 0.0.  The search reached the int 0 only on a walk of
+    # Hypothesis's that revision 15 stopped (the hunt pair R2 was then missed); the boundary sweep now tries
+    # 0, 1 and the code's own whole floats as ints.
+    from tq.claimcheck import child
+    floats = [{"name": "x", "kind": "pos_or_kw", "spec": {"t": "float"}}]
+    swept = [i["args"][0] for i in child.sweep_inputs(floats, {"floats": [0.0, 1.0, 100.0]})]
+    assert [v for v in swept if type(v) is int] == [0, 1, 100], swept
+    old = """
+    def clamp01(x: float) -> float:
+        return float(min(max(x, 0.0), 1.0))
+    """
+    new = """
+    def clamp01(x: float) -> float:
+        return min(max(x, 0.0), 1.0)
+    """
+    result = check(old, new, "clamp01")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "value: only the type differs (float -> int) (== holds)", result
+
+
+def test_two_parameters_of_one_type_take_an_edge_value_together():
+    # The product of two of the smallest floats is 0, where one of them alone gives a small number: a planted
+    # change in the underflow branch of statistics._sqrtprod differed only there.  Pairs derived from one drawn
+    # value had reached it; with those drawn half as often (revision 15) the change was not exercised.
+    from tq.claimcheck import child
+    two = [{"name": n, "kind": "pos_or_kw", "spec": {"t": "float"}} for n in ("x", "y")]
+    pairs = [i["args"] for i in child.edge_sweep_inputs(two)]
+    assert [5e-324, 5e-324] in pairs and [1.7976931348623157e308, 1.7976931348623157e308] in pairs, pairs
+    assert pairs.index([5e-324, 5e-324]) > pairs.index([1.0, 5e-324])   # single values come first
+    old = """
+    def share(x: float, y: float) -> float:
+        product = x * y
+        if not product:
+            return 0.0
+        return x / product
+    """
+    new = """
+    def share(x: float, y: float) -> float:
+        return x / (x * y) if x and y else 0.0
+    """
+    result = check(old, new, "share")
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "new raises", result
+
+
+def test_a_change_no_input_ran_is_named_by_file_and_version():
+    from tq.claimcheck import child
+    assert child.unreached_text(["<cc:new>/stats.py", "<cc:old>/stats.py"]) == "stats.py, old and new versions"
+    assert child.unreached_text(["<cc:new>/pkg/m.py"]) == "pkg/m.py, new version"
+
+
+def test_rejecting_bad_input_is_part_of_the_contract_but_a_crash_is_not():
+    old = """
+    def parse_count(s: str) -> int:
+        return int(s)
+    """
+    new = """
+    from decimal import Decimal
+    def parse_count(s: str) -> int:
+        return int(Decimal(s))
+    """
+    result = check(old, new, "parse_count")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "rejected with ValueError" in result["counterexample"]["class"] or "different exception" in result["counterexample"]["class"]
+    old = """
+    def check_age(age: int) -> int:
+        if age < 0:
+            raise RuntimeError("negative age")
+        return age
+    """
+    new = """
+    def check_age(age: int) -> int:
+        return max(age, 0)
+    """
+    result = check(old, new, "check_age")
+    assert result["status"] == "counterexample" and "rejected with RuntimeError" in result["counterexample"]["class"], result
+
+
+def test_huge_integer_results_do_not_break_the_checker():
+    old = """
+    def power(n: int) -> int:
+        return 7 ** (abs(n) % 9000 + 6000)
+    """
+    new = """
+    def power(n: int) -> int:
+        return pow(7, abs(n) % 9000 + 6000)
+    """
+    result = check(old, new, "power")
+    assert result["status"] == "no_difference", result
+
+
+# -- objects, returned functions, module loading, side effects (hunt round 2) -------------
+
+def test_moving_a_class_or_making_it_a_dataclass_or_a_property_is_not_a_difference():
+    moved_old = """
+    class P:
+        def __init__(self, x: int):
+            self.x = x
+
+    def make(x: int) -> P:
+        return P(x)
+    """
+    moved_new = """
+    from shapes import P
+
+    def make(x: int) -> P:
+        return P(x)
+    """
+    shapes = {"shapes.py": "class P:\n    def __init__(self, x: int):\n        self.x = x\n"}
+    result = check(moved_old, moved_new, "make", extra=shapes)
+    assert result["status"] == "no_difference", result
+
+    plain = """
+    class C:
+        def __init__(self, b: int, a: int):
+            self.b = b
+            self.a = a
+
+        def total(self) -> int:
+            return self.b + self.a
+    """
+    dataclass = """
+    from dataclasses import dataclass
+
+    @dataclass
+    class C:
+        b: int
+        a: int
+
+        def total(self) -> int:
+            return self.a + self.b
+    """
+    assert check(plain, dataclass, "C.total")["status"] == "no_difference"
+
+    attribute = """
+    class A:
+        retries = 0
+
+        def __init__(self, v: int):
+            self.v = v
+
+        def inc(self) -> int:
+            self.v = self.v + 1
+            return self.v
+    """
+    prop = """
+    class A:
+        def __init__(self, v: int):
+            self._v = v
+            self.retries = 0
+
+        @property
+        def v(self) -> int:
+            return self._v
+
+        @v.setter
+        def v(self, value: int) -> None:
+            self._v = value
+
+        def inc(self) -> int:
+            self.v += 1
+            return self.v
+    """
+    result = check(attribute, prop, "A.inc")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_dataclass_attribute_set_outside_the_fields_is_compared():
+    old = """
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class Article:
+        title: str
+        slug: str = field(init=False, default="")
+
+        def __post_init__(self):
+            self.slug = self.title.lower()
+            self.words = len(self.title.split())
+    """
+    new = old.replace("len(self.title.split())", "len(self.title.split(' '))")
+    result = check(old, new, "Article.__post_init__")
+    assert result["status"] == "counterexample", result
+
+
+def test_returned_functions_are_compared_by_calling_them():
+    renamed_old = """
+    def make_validator(limit: int):
+        def check(value):
+            return value <= limit
+        return check
+    """
+    renamed_new = """
+    def make_validator(limit: int):
+        return lambda value: value <= limit
+    """
+    result = check(renamed_old, renamed_new, "make_validator")
+    assert result["status"] == "no_difference", result
+
+    getter_old = "def key_for(i: int):\n    return lambda row: row[i]\n"
+    getter_new = "import operator\n\ndef key_for(i: int):\n    return operator.itemgetter(i)\n"
+    assert check(getter_old, getter_new, "key_for")["status"] == "no_difference"
+
+    body_old = "def make_scaler(factor: int):\n    return lambda x: x * factor\n"
+    body_new = "def make_scaler(factor: int):\n    return lambda x: x + factor\n"
+    result = check(body_old, body_new, "make_scaler")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_decorator_that_drops_keyword_arguments_changes_the_functions_it_decorates():
+    old = """
+    import functools
+
+    def logged(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            return fn(*args, **kwargs)
+        return wrapper
+
+    @logged
+    def scale(x: int, factor: int = 2) -> int:
+        return x * factor
+    """
+    new = old.replace("def wrapper(*args, **kwargs):\n            return fn(*args, **kwargs)",
+                      "def wrapper(*args):\n            return fn(*args)")
+    result = check(old, new, "scale")
+    assert result["change"] == "affected" and result["status"] == "counterexample", result
+
+
+def test_new_code_that_fails_when_its_module_is_loaded_is_a_counterexample():
+    old = """
+    import enum
+
+    class Status(enum.Enum):
+        ACTIVE = 1
+        ENABLED = 1
+        INACTIVE = 2
+
+    def is_on(code: int) -> bool:
+        return Status(code) is Status.ACTIVE
+    """
+    new = old.replace("    class Status(enum.Enum):", "    @enum.unique\n    class Status(enum.Enum):")
+    result = check(old, new, "is_on")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["phase"] == "loading" and "ValueError" in result["counterexample"]["class"], result
+    assert result["repro"]["reproduced"]
+
+    cache_old = "import functools\n\ndef slug(text: str) -> str:\n    return '-'.join(text.lower().split())\n"
+    cache_new = cache_old.replace("def slug", "@functools.cache()\ndef slug")
+    result = check(cache_old, cache_new, "slug")
+    assert result["status"] == "counterexample" and "TypeError" in result["counterexample"]["class"], result
+
+
+def test_a_method_cache_that_ignores_changes_to_the_instance_is_found():
+    old = """
+    class Cart:
+        def __init__(self, prices: list[int]):
+            self.prices = prices
+
+        def total(self) -> int:
+            return sum(self.prices)
+    """
+    new = """
+    import functools
+
+    class Cart:
+        def __init__(self, prices: list[int]):
+            self.prices = prices
+
+        @functools.lru_cache(maxsize=None)
+        def total(self) -> int:
+            return sum(self.prices)
+    """
+    result = check(old, new, "Cart.total")
+    assert result["status"] == "counterexample", result
+    assert "same instance" in result["counterexample"]["class"], result
+
+
+def test_changing_a_list_the_caller_passed_in_is_a_difference():
+    old = """
+    class Bag:
+        def __init__(self, items: list[int]):
+            self.items = items
+
+        def add(self, x: int) -> int:
+            self.items.append(x)
+            return len(self.items)
+    """
+    new = old.replace("self.items.append(x)", "self.items = self.items + [x]")
+    result = check(old, new, "Bag.add")
+    assert result["status"] == "counterexample", result
+
+
+def test_printed_output_exit_status_and_exception_classes_are_compared():
+    printed_old = 'def report(values: list[int]) -> None:\n    print(f"{len(values)} values, total {sum(values)}")\n'
+    printed_new = 'def report(values: list[int]) -> None:\n    print(f"{len(values)} values; total={sum(values)}")\n'
+    result = check(printed_old, printed_new, "report")
+    assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
+
+    exit_old = "import sys\n\ndef main(argv: list[str]) -> int:\n    if not argv:\n        sys.exit(2)\n    return len(argv[0])\n"
+    result = check(exit_old, exit_old.replace("sys.exit(2)", "sys.exit(1)"), "main")
+    assert result["status"] == "counterexample" and "exit status" in result["counterexample"]["class"], result
+
+    hierarchy_old = """
+    class ConfigError(ValueError):
+        pass
+
+    def parse_level(text: str) -> int:
+        levels = {"low": 1, "mid": 2, "high": 3}
+        if text not in levels:
+            raise ConfigError(f"unknown level {text!r}")
+        return levels[text]
+    """
+    hierarchy_new = hierarchy_old.replace("class ConfigError(ValueError):", "class ConfigError(Exception):")
+    result = check(hierarchy_old, hierarchy_new, "parse_level")
+    assert result["status"] == "counterexample" and "no longer a ValueError" in result["counterexample"]["class"], result
+
+
+def test_printed_output_before_the_same_crash_is_not_a_counterexample():
+    # Found on a real agent pull request: both versions crash on a setting the checker cannot
+    # provide, after printing a different model path.  Neither version handled the input, so the
+    # printed text is not something the old version promised.
+    crash_old = """
+    SETTINGS = None
+
+    def load_model() -> None:
+        path = "/models/swap_128.onnx"
+        print(f"Loading model from: {path}")
+        SETTINGS.configure(path)
+    """
+    crash_new = crash_old.replace("swap_128.onnx", "swap_128_fp16.onnx")
+    result = check(crash_old, crash_new, "load_model")
+    assert result["status"] != "counterexample", result
+    assert result["counts"]["weak"] >= 1 and result["counts"]["strong"] == 0, result
+
+    # The same printed difference before an error the old version raises on purpose still counts,
+    # and so does one before sys.exit.
+    deliberate_old = """
+    def require_name(name: str) -> str:
+        print(f"checking {name!r}")
+        if not name.isidentifier():
+            raise ValueError("not a name")
+        return name
+    """
+    deliberate_new = deliberate_old.replace('print(f"checking {name!r}")', 'print(f"Checking {name!r}")')
+    result = check(deliberate_old, deliberate_new, "require_name")
+    assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
+
+    usage_old = """
+    import sys
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            print("usage: tool FILE")
+            sys.exit(2)
+        return len(argv)
+    """
+    usage_new = usage_old.replace("usage: tool FILE", "usage: tool [FILE]")
+    result = check(usage_old, usage_new, "main")
+    assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], result
+
+    # A handler that reports the error and raises it again (bare `raise` or `raise e`) raises on
+    # purpose too, although the traceback still points at the line that failed first.
+    for again in ("raise", "raise error"):
+        reraise_old = f"""
+        def get_port(cfg: dict) -> int:
+            try:
+                return cfg["port"]
+            except KeyError as error:
+                print("config error: 'port' is required")
+                {again}
+        """
+        reraise_new = reraise_old.replace("config error: 'port' is required", "missing port")
+        result = check(reraise_old, reraise_new, "get_port")
+        assert result["status"] == "counterexample" and "printed" in result["counterexample"]["class"], (again, result)
+
+
+def test_a_lone_surrogate_in_a_message_does_not_break_the_report():
+    # The edge sweep passes '\ud800' to every str parameter; an error message that echoes it must
+    # still print on a UTF-8 terminal and in the pull request comment.
+    import io
+    from tq.claimcheck import cli, runtime
+    assert runtime.clean("cannot encode \ud800") == "cannot encode \\ud800"
+    old = ('def to_bytes(s: str) -> bytes:\n    try:\n        return s.encode("utf-8")\n'
+           '    except UnicodeEncodeError:\n        raise ValueError(f"cannot encode {s}") from None\n')
+    new = 'def to_bytes(s: str) -> bytes:\n    return s.encode("utf-8", errors="replace")\n'
+    result = check(old, new, "to_bytes")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["old"]["message"].encode("utf-8"), result["counterexample"]
+    out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict")
+    cli.report([result], "refactor: no behavior change", out=out)
+    out.flush()
+    cli.markdown_report([result], "refactor: no behavior change", None, "A").encode("utf-8")
+
+
+def test_the_note_under_no_difference_says_what_differed():
+    # Both versions print, then fail the same accidental way: not a counterexample, and the note
+    # names the printed output instead of showing two identical errors.
+    import io
+    from tq.claimcheck import cli
+    old = """
+    def lookup(table: dict[str, int], key: str) -> int:
+        if key not in table:
+            print(f"warning: {key} missing")
+        return table[key]
+    """
+    new = old.replace('print(f"warning: {key} missing")', 'print(f"missing key {key}")')
+    result = check(old, new, "lookup")
+    assert result["status"] == "no_difference" and result["weak"], result
+    out = io.StringIO()
+    cli.report([result], "", out=out)
+    assert "printed output differs" in out.getvalue(), out.getvalue()
+
+
+def test_sweeps_pass_required_keyword_only_arguments():
+    from tq.claimcheck.child import edge_sweep_inputs, sweep_inputs
+    params = [{"name": "xs", "kind": "pos_or_kw", "spec": {"t": "list", "of": {"t": "float"}}, "default": False},
+              {"name": "weights", "kind": "kw", "spec": {"t": "list", "of": {"t": "float"}}, "default": False},
+              {"name": "strict", "kind": "kw", "spec": {"t": "bool"}, "default": True}]
+    rows = edge_sweep_inputs(params)
+    assert rows and all("weights" in row["kwargs"] for row in rows), rows
+    assert any(row["args"] == [[float("inf"), float("-inf")]] for row in rows), rows
+    simple = [{"name": "x", "kind": "pos_or_kw", "spec": {"t": "float"}, "default": False},
+              {"name": "scale", "kind": "kw", "spec": {"t": "float"}, "default": False}]
+    rows = sweep_inputs(simple, {})
+    assert rows and all("scale" in row["kwargs"] for row in rows), rows
+
+
+def test_the_edge_sweep_skips_a_parameter_that_times_out_and_has_a_time_limit():
+    from types import SimpleNamespace
+    from tq.claimcheck import child
+    search = child.Search.__new__(child.Search)
+    search.job = {"params": [{"name": "n", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False},
+                             {"name": "m", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False}]}
+    search.counts, search.fallback, tried = {"examples": 0}, None, []
+
+    def run_one(call_input):   # 2**63 as n runs into the time limit (a loop bound, say)
+        tried.append(call_input["args"])
+        slow = call_input["args"][0] == 2 ** 63
+        return {"tier": "excluded" if slow else "same", "old": SimpleNamespace(kind="timeout" if slow else "return"),
+                "new": SimpleNamespace(kind="return"), "reached": []}
+
+    search.run_one = run_one
+    search.budget = {"seconds": 10}
+    search.hang_keys = set()
+    assert search.edge_sweep() is None
+    plain = child.PLAIN["int"]
+    assert [args for args in tried if args[1] == plain and args[0] != plain] == [[2 ** 63, plain]], tried
+    assert len([args for args in tried if args[0] == plain]) == len(child.EDGE_VALUES["int"]), tried
+    tried.clear()
+    search.budget = {"seconds": 0.0}
+    search.edge_sweep()
+    assert len(tried) <= 1, tried
+
+
+@pytest.fixture
+def site_dir():
+    """A directory of installed packages that the sandboxed run (user nobody) can read."""
+    import shutil
+    import tempfile
+    path = tempfile.mkdtemp(prefix="claimcheck-site-")
+
+    def add(name, source):
+        os.makedirs(os.path.join(path, name), exist_ok=True)
+        with open(os.path.join(path, name, "__init__.py"), "w") as handle:
+            handle.write(textwrap.dedent(source))
+        for root, dirs, files in os.walk(path):
+            os.chmod(root, 0o755)
+            for f in files:
+                os.chmod(os.path.join(root, f), 0o644)
+        return path
+    yield add
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def test_installed_packages_run_for_real_and_reach_what_stand_ins_cannot(site_dir):
+    path = site_dir("fancylib", "def scale(x):\n    return 3 * x + 1\n")
+    old = "import fancylib\n\ndef total(xs: list[int]) -> int:\n    return fancylib.scale(sum(xs))\n"
+    new = "import fancylib\n\ndef total(xs: list[int]) -> int:\n    return sum(fancylib.scale(x) for x in xs)\n"
+    stand_ins = check(old, new, "total")
+    assert stand_ins["status"] == "unknown" and "unavailable" in stand_ins["reason"], stand_ins
+    real = check(old, new, "total", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert real["status"] == "counterexample" and real["tier"] == "A", real
+    assert real["packages"]["used"] == ["fancylib"] and real["repro"]["reproduced"], real
+    assert "installed package(s) the check imported for real: fancylib" in real["repro"]["script"]
+
+
+def test_a_package_that_cannot_import_in_the_sandbox_gets_a_stand_in(site_dir):
+    # It writes a cache file when imported, which the sandbox refuses: the run goes on with a
+    # stand-in, and an optional import sees the package as missing, as it would be.
+    path = site_dir("cachelib", "open('/tmp/cachelib.cache', 'w').write('x')\n\ndef get(k):\n    return k\n")
+    old = """
+    try:
+        import cachelib
+    except ImportError:
+        cachelib = None
+
+    def lookup(key: str) -> str:
+        if cachelib is None:
+            return key.lower()
+        return cachelib.get(key)
+    """
+    new = old.replace("return key.lower()", "return key.casefold()")
+    result = check(old, new, "lookup", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample", result
+    assert "cachelib" in result["packages"]["failed"] and result["packages"]["used"] == [], result
+    assert "PermissionError" in result["packages"]["failed"]["cachelib"], result
+
+
+def test_the_projects_own_modules_never_come_from_an_installed_copy(site_dir):
+    # A copy of the project installed in site-packages must not stand in for the version under test,
+    # even for a module the slice could not see (named at run time).
+    path = site_dir("plugins", "def act():\n    return 'installed copy'\n")
+    files = {"plugins/__init__.py": "", "plugins/up.py": "def act():\n    return 'repository'\n"}
+    old = "import importlib\n\ndef run(name: str) -> str:\n    return importlib.import_module('plugins.' + name).act()\n"
+    new = old.replace("return importlib", "module = importlib").replace(".act()\n", "\n    return module.act()\n")
+    result = check(old, new, "run", path="app.py", extra=files, real_packages=engine.INSTALLED, extra_paths=[path])
+    assert "plugins" not in result["packages"]["used"], result
+
+
+def test_a_slow_first_import_has_its_own_time_limit(tmp_path, monkeypatch):
+    # Importing a package for the first time can take seconds; that time is not the function's,
+    # so the call's timer is paused.  An import that never finishes still ends, as a stand-in.
+    from tq.claimcheck import runtime
+    for name, body in (("slowlib", "import time\ntime.sleep(0.6)\nVALUE = 7\n"), ("stucklib", "import time\ntime.sleep(20)\n"),
+                       ("namedlib", "import time\ntime.sleep(0.6)\nVALUE = 8\n")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "__init__.py").write_text(body)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(runtime, "IMPORT_SECONDS", 1.2)
+    monkeypatch.setattr(runtime, "PACKAGE_USED", set())
+    monkeypatch.setattr(runtime, "PACKAGE_FAILED", {})
+    world = runtime.World({"modules": {}}, "imports")
+    try:
+        with runtime.timeout(0.3):
+            assert world.import_real("slowlib").VALUE == 7
+        with runtime.timeout(0.3):
+            assert world.import_real("stucklib") is None
+        assert runtime.PACKAGE_USED == {"slowlib"} and "longer than 1s" in runtime.PACKAGE_FAILED["stucklib"]
+        assert "stucklib" not in sys.modules
+        # A package the caller names as real (the repro script names the ones the check used) is
+        # protected the same way.
+        named = runtime.World({"modules": {}}, "named", real_packages=["namedlib"])
+        with runtime.timeout(0.3):
+            assert named.import_real("namedlib").VALUE == 8
+    finally:
+        for name in ("slowlib", "stucklib", "namedlib", world.prefix, "_cc_named_"):
+            sys.modules.pop(name, None)
+
+
+def test_every_first_import_of_a_module_is_protected_and_a_failing_one_gets_a_stand_in(tmp_path, monkeypatch):
+    # import a.b.c and from a.b import c import modules for the first time as much as import a does: the
+    # call's timer is paused, what they print goes nowhere, they cannot change a version's decimal
+    # context, and one that fails for a reason other than not existing (a framework's "apps are not
+    # loaded yet") gets a stand-in instead of counting as the code's own exception.
+    import contextlib
+    import decimal
+    import io
+    from tq.claimcheck import runtime
+    package = tmp_path / "appkit"
+    package.mkdir()
+    (package / "__init__.py").write_text("__all__ = ['NotReady', 'starred']\n\n\nclass NotReady(Exception):\n    pass\n\n"
+                                         "print('appkit loaded')\n")
+    (package / "starred.py").write_text("print('starred imported')\nVALUE = 4\n")
+    (package / "models.py").write_text("from appkit import NotReady\n\nraise NotReady('apps are not loaded yet')\n")
+    (package / "heavy.py").write_text("import time\n\ntime.sleep(0.6)\nVALUE = 2\n")
+    (package / "precise.py").write_text("import decimal, warnings\n\ndecimal.getcontext().prec = 5\n"
+                                        "warnings.warn('precise imported')\nVALUE = 3\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(runtime, "PACKAGES", {"installed": True, "repo": frozenset()})
+    monkeypatch.setattr(runtime, "PACKAGE_USED", set())
+    monkeypatch.setattr(runtime, "PACKAGE_FAILED", {})
+    monkeypatch.setattr(runtime, "_PACKAGE_FOUND", {})
+    world = runtime.World({"modules": {}}, "modules")
+    printed = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            assert world.import_real("appkit.models") is None
+            assert "NotReady: apps are not loaded yet" in runtime.PACKAGE_FAILED["appkit.models"], runtime.PACKAGE_FAILED
+            assert "appkit" not in runtime.PACKAGE_FAILED and world.is_real("appkit")
+            assert world.import_real("appkit", ("models",)) is None          # from appkit import models
+            assert world.import_real("appkit", ("NotReady",)).NotReady       # an attribute, not a module
+            with pytest.raises(ModuleNotFoundError):                         # no such module: as anywhere
+                world.import_real("appkit.missing")
+            with runtime.timeout(0.3):
+                world.import_real("appkit.heavy")
+            assert sys.modules["appkit.heavy"].VALUE == 2
+            world.enter(world.import_real, "appkit", ("precise",))
+            assert sys.modules["appkit.precise"].VALUE == 3
+            world.import_real("appkit", ("*",))                               # from appkit import *
+            assert sys.modules["appkit.starred"].VALUE == 4
+            assert world.enter(lambda: decimal.getcontext().prec) == 28
+        assert printed.getvalue() == "", printed.getvalue()
+    finally:
+        for name in [n for n in list(sys.modules) if n == "appkit" or n.startswith("appkit.")] + [world.prefix]:
+            sys.modules.pop(name, None)
+
+
+SETTINGSLIB = """
+class ImproperlyConfigured(Exception):
+    pass
+
+
+def setting(name):
+    raise ImproperlyConfigured(f"Requested setting {name}, but settings are not configured.")
+"""
+
+
+def test_an_exception_from_inside_an_installed_package_carries_a_caveat(site_dir):
+    # A framework that needs settings raises inside itself when the sandbox has none: a version that
+    # stops reaching that code is not shown to contradict the claim without a caveat.  An exception the
+    # code under test raises itself, even of the package's class, is the code's own.
+    path = site_dir("settingslib", SETTINGSLIB)
+    old = """
+    import settingslib
+
+
+    def label(name: str) -> str:
+        if name == "debug":
+            return settingslib.setting("DEBUG_LABEL")
+        return name.upper()
+    """
+    new = "import settingslib\n\n\ndef label(name: str) -> str:\n    return name.upper()\n"
+    result = check(old, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("inside the installed package settingslib" in c for c in result["caveats"]), result
+    assert result["counterexample"]["old"]["raised_in_package"] == "settingslib", result
+    own = old.replace('return settingslib.setting("DEBUG_LABEL")', 'raise settingslib.ImproperlyConfigured("no debug label")')
+    result = check(own, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "raised_in_package" not in result["counterexample"]["old"], result
+
+
+def test_a_statement_that_fails_inside_an_installed_package_is_not_a_load_failure(site_dir):
+    # A module-level call into a framework that needs settings fails in the sandbox; with settings it
+    # would not.  The statement's names become stand-ins instead of "the new version fails to load".
+    path = site_dir("settingslib", SETTINGSLIB)
+    old = "import settingslib\n\n\ndef label(name: str) -> str:\n    return name.upper()\n"
+    new = """
+    import settingslib
+
+    DEFAULT = settingslib.setting("DEFAULT_LABEL")
+
+
+    def label(name: str) -> str:
+        return (name or DEFAULT).upper()
+    """
+    result = check(old, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] != "counterexample", result
+    failed = result["load"]["new"]["failed"]
+    assert failed and not failed[0]["genuine"] and "ImproperlyConfigured" in failed[0]["error"], result
+
+
+def test_a_package_imported_inside_the_function_is_listed_for_the_repro(site_dir):
+    # The packages a repro script imports for real are those the whole check used, including one the
+    # function imports only when it is called.
+    path = site_dir("lazylib", "def scale(x):\n    return 3 * x + 1\n")
+    old = "def total(xs: list[int]) -> int:\n    import lazylib\n    return lazylib.scale(sum(xs))\n"
+    new = "def total(xs: list[int]) -> int:\n    import lazylib\n    return sum(lazylib.scale(x) for x in xs)\n"
+    result = check(old, new, "total", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "counterexample" and result["packages"]["used"] == ["lazylib"], result
+    assert result["repro"]["reproduced"] and '["lazylib"]' in result["repro"]["script"], result["repro"]
+    assert "cc.runtime._import_first(name)" in result["repro"]["script"]
+
+
+def test_a_monorepo_package_is_never_imported_from_an_installed_copy():
+    tree = DictTree({"libs/common/common/__init__.py": "", "libs/common/common/text.py": "def f():\n    return 1\n",
+                     "libs/common/setup.py": "", "services/api/app.py": "from common import text\n"})
+    names = engine.repo_top_names(tree, "services/api/app.py")
+    assert "common" in names, names
+
+
+def test_installed_packages_are_the_default_only_where_the_sandbox_isolates_them():
+    # Compiled code in a package is beyond the audit hook, so by default packages run for real only where
+    # the unprivileged user and the private network hold around them.
+    from tq.claimcheck import cli
+    full = {"uid": sandbox.NOBODY, "network": "isolated", "no_new_privs": True}
+    weak = {"uid": 1000, "network": "shared", "no_new_privs": True}
+    assert cli.package_mode("auto", layers=full) == ("installed", "")
+    mode, note = cli.package_mode("auto", layers=weak)
+    assert mode == "stand-ins" and "--packages installed" in note, note
+    mode, note = cli.package_mode("installed", layers=weak)
+    assert mode == "installed" and "warning" in note, note
+    assert cli.package_mode("stand-ins", layers=full) == ("stand-ins", "")
+    assert cli.package_mode("auto", sandboxed=False, layers=weak) == ("installed", "")
+
+
+def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
+    # sum(xs) / len(xs) and statistics.fmean differ only when values cancel or overflow together;
+    # the fixed edge sweep tries those lists every time, whatever the random search draws.
+    from tq.claimcheck.child import edge_sweep_inputs
+    params = [{"name": "xs", "kind": "pos_or_kw", "spec": {"t": "list", "of": {"t": "float"}}}]
+    tried = [repr(i["args"]) for i in edge_sweep_inputs(params)]
+    assert "[[inf, -inf]]" in tried and "[[1.7976931348623157e+308, 1.7976931348623157e+308]]" in tried, tried
+    assert edge_sweep_inputs([{"name": "f", "kind": "pos_or_kw", "spec": {"t": "callable"}}]) == []
+    old = "def mean(xs: list[float]) -> float:\n    return sum(xs) / len(xs)\n"
+    new = "import statistics\n\n\ndef mean(xs: list[float]) -> float:\n    return statistics.fmean(xs)\n"
+    result = check(old, new, "mean")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["phase"].startswith("edge inputs"), result["counterexample"]
+
+
+def test_an_infinity_is_not_equal_to_a_large_finite_float():
+    # The rounding tolerance is relative, so next to an infinity it was infinite too: inf counted as
+    # "equal under ==" to 1.8e308 and to -inf, and the comment said so.
+    from tq.claimcheck import runtime
+    inf = float("inf")
+    assert not runtime.py_equal(("float", inf), ("float", 1.7976931348623157e308))
+    assert not runtime.py_equal(("float", inf), ("float", -inf))
+    assert not runtime.py_equal(("complex", ("float", inf), ("float", 1.0)), ("complex", ("float", 1e308), ("float", 1.0)))
+    assert runtime.py_equal(("float", inf), ("float", inf)) and runtime.py_equal(("float", "nan"), ("float", "nan"))
+    assert runtime.py_equal(("float", 0.1 + 0.2), ("float", 0.3)) and runtime.py_equal(("int", 1), ("float", 1.0))
+    old = "import math\n\n\ndef dist(x: float, y: float) -> float:\n    return math.sqrt(x * x + y * y)\n"
+    new = "import math\n\n\ndef dist(x: float, y: float) -> float:\n    return math.hypot(x, y)\n"
+    result = check(old, new, "dist")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "== holds" not in result["counterexample"]["class"], result["counterexample"]
+    assert not any("equal under ==" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_the_search_does_not_draw_on_the_checkers_own_source(monkeypatch):
+    # Hypothesis mixes in literal constants from every module outside site-packages; here that would be
+    # the checker itself, so an edit to the checker (or installing it) would change the inputs tried.
+    providers = pytest.importorskip("hypothesis.internal.conjecture.providers")
+    if not hasattr(providers, "_get_local_constants"):
+        pytest.skip("this Hypothesis does not collect local constants")
+    from tq.claimcheck import child
+    monkeypatch.setattr(providers, "_get_local_constants", providers._get_local_constants)
+    child.no_local_constants()
+    assert len(providers._get_local_constants()) == 0
+
+
+def test_local_time_and_utc_differ_in_the_checkers_time_zone():
+    old = 'import datetime\n\ndef stamp(ts: float) -> str:\n    return datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")\n'
+    new = old.replace("fromtimestamp(ts)", "fromtimestamp(ts, tz=datetime.timezone.utc)")
+    result = check(old, new, "stamp")
+    assert result["status"] == "counterexample", result
+
+
+def test_context_managers_are_compared_by_what_a_with_statement_does():
+    generator = """
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _pushed(stack, name):
+        stack.append(name)
+        try:
+            yield stack
+        finally:
+            stack.pop()
+
+    def pushed(stack: list, name: str):
+        return _pushed(stack, name)
+    """
+    as_class = """
+    class _Pushed:
+        def __init__(self, stack, name):
+            self.stack = stack
+            self.name = name
+
+        def __enter__(self):
+            self.stack.append(self.name)
+            return self.stack
+
+        def __exit__(self, *exc):
+            self.stack.pop()
+            return False
+
+    def pushed(stack: list, name: str):
+        return _Pushed(stack, name)
+    """
+    result = check(generator, as_class, "pushed")
+    assert result["status"] == "no_difference", result
+    no_finally = generator.replace("        try:\n            yield stack\n        finally:\n            stack.pop()",
+                                   "        yield stack\n        stack.pop()")
+    result = check(generator, no_finally, "_pushed")   # the helper changed; it is what is checked
+    assert result["status"] == "counterexample", result
+
+
+def test_thread_pools_and_dynamic_imports_run_like_ordinary_code():
+    pool_old = "def squares(nums: list[int]) -> list[int]:\n    return [n * n for n in nums]\n"
+    pool_new = """
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _square(n):
+        return n * n
+
+    def squares(nums: list[int]) -> list[int]:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            return list(pool.map(_square, nums))
+    """
+    assert check(pool_old, pool_new, "squares")["status"] == "no_difference"
+
+    helpers = {"helpers.py": "def slugify(s):\n    return '-'.join(s.lower().split())\n"}
+    dynamic_old = "from helpers import slugify\n\ndef make_slug(title: str) -> str:\n    return slugify(title)\n"
+    dynamic_new = "import importlib\n\ndef make_slug(title: str) -> str:\n    return importlib.import_module('helpers').slugify(title)\n"
+    assert check(dynamic_old, dynamic_new, "make_slug", extra=helpers)["status"] == "no_difference"
+
+    optional_old = "try:\n    import numpy\n    HAVE = True\nexcept ImportError:\n    HAVE = False\n\ndef backend() -> str:\n    return 'numpy' if HAVE else 'python'\n"
+    optional_new = "import importlib.util\n\nHAVE = importlib.util.find_spec('numpy') is not None\n\ndef backend() -> str:\n    return 'numpy' if HAVE else 'python'\n"
+    result = check(optional_old, optional_new, "backend")
+    assert result["status"] != "counterexample", result
+
+
+def test_module_level_state_a_call_leaves_behind_is_compared():
+    old = """
+    _settings = {"timeout": 30}
+
+    def set_timeout(seconds: int) -> None:
+        _settings["timeout"] = seconds
+    """
+    new = old.replace('    _settings["timeout"] = seconds', '    if seconds > 0:\n            _settings["timeout"] = seconds')
+    result = check(old, new, "set_timeout")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result   # private module state: a caveat
+
+    public_old = "EVENTS = []\n\ndef record(name: str) -> int:\n    EVENTS.append(name)\n    return len(name)\n"
+    public_new = "EVENTS = []\n\ndef record(name: str) -> int:\n    return len(name)\n"
+    result = check(public_old, public_new, "record")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_random_generator_parameters_and_omitted_constructor_defaults():
+    rng_old = "import random\n\ndef jitter(delay: float, rng: random.Random) -> float:\n    return delay + rng.random() * 0.1\n"
+    result = check(rng_old, rng_old.replace("0.1", "0.5"), "jitter")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+    counter_old = """
+    class Counter:
+        def __init__(self, start: int = 0):
+            self.value = start
+
+        def bump(self, step: int = 1) -> int:
+            self.value += step
+            return self.value
+    """
+    counter_new = counter_old.replace("        self.value += step", "        if step > 0:\n                self.value += step")
+    result = check(counter_old, counter_new, "Counter.bump")
+    assert result["status"] == "counterexample", result
+
+
+def test_only_module_data_a_call_changes_is_compared():
+    old = "LOW = 1\nHIGH = 2\n\ndef priority(urgent: bool) -> int:\n    return HIGH if urgent else LOW\n"
+    new = """
+    import enum
+
+    class Priority(enum.IntEnum):
+        LOW = 1
+        HIGH = 2
+
+    def priority(urgent: bool) -> int:
+        return Priority.HIGH if urgent else Priority.LOW
+    """
+    result = check(old, new, "priority")
+    assert result["status"] == "no_difference", result
+
+
+def test_functools_wraps_on_a_wrapper_is_not_a_difference():
+    old = "def traced(fn):\n    def wrapper(*args, **kwargs):\n        return fn(*args, **kwargs)\n    return wrapper\n"
+    new = ("import functools\n\ndef traced(fn):\n    @functools.wraps(fn)\n    def wrapper(*args, **kwargs):\n"
+           "        return fn(*args, **kwargs)\n    return wrapper\n")
+    result = check(old, new, "traced")
+    assert result["status"] != "counterexample", result
+
+
+def test_rounding_amplified_by_an_ill_conditioned_function_is_not_a_difference():
+    old = "import cmath, math\n\ndef rotor(deg: float) -> complex:\n    return cmath.exp(1j * deg * math.pi / 180)\n"
+    new = "import cmath, math\n\ndef rotor(deg: float) -> complex:\n    return cmath.exp(1j * math.radians(deg))\n"
+    result = check(old, new, "rotor")
+    # Rounding on ordinary inputs is not a difference.  What remains is real but only at an extreme input:
+    # deg * pi overflows to inf near 1.8e308 (old result nan), while math.radians stays finite.  That is
+    # reported, as a tier-B result whose caveat names the edge-case input.
+    assert result["status"] in ("no_difference", "counterexample"), result
+    if result["status"] == "counterexample":
+        assert result["tier"] == "B" and any("edge-case input" in c for c in result["caveats"]), result
+        assert result["counterexample"]["phase"].startswith("edge inputs"), result
+
+    two_pass = """
+    def variance(xs: list[float]) -> float:
+        m = sum(xs) / len(xs)
+        return sum((x - m) ** 2 for x in xs) / len(xs)
+    """
+    one_pass = """
+    def variance(xs: list[float]) -> float:
+        n = len(xs)
+        return sum(x * x for x in xs) / n - (sum(xs) / n) ** 2
+    """
+    result = check(two_pass, one_pass, "variance")
+    assert result["status"] == "counterexample", result   # cancellation far from zero is not rounding
+
+
+def test_square_roots_near_perfect_squares_are_edge_inputs():
+    old = "import math\n\ndef side(n: int) -> int:\n    return int(math.sqrt(n))\n"
+    new = "import math\n\ndef side(n: int) -> int:\n    return math.isqrt(n)\n"
+    result = check(old, new, "side")
+    assert result["status"] == "counterexample", result
+
+
+def test_order_of_iterating_a_set_argument_is_not_tier_a():
+    old = "def positives(ids: set[int]) -> list[int]:\n    return [i for i in ids if i > 0]\n"
+    new = "def positives(ids: set[int]) -> list[int]:\n    return [i for i in sorted(ids) if i > 0]\n"
+    result = check(old, new, "positives")
+    assert result["status"] != "counterexample" or result["tier"] == "B", result
+
+
+def test_a_bool_where_an_int_is_expected_is_an_edge_input():
+    old = "def show(n: int) -> str:\n    return str(n)\n"
+    new = "def show(n: int) -> str:\n    return f'{n:d}'\n"
+    result = check(old, new, "show")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("a bool where an int is expected" in c for c in result["caveats"]), result
+
+
+def test_bisect_assumes_a_sorted_list():
+    # The docstring's promise: callers keep xs sorted.  On sorted lists the two agree, so any difference
+    # found is on an unsorted list, and says so.
+    old = '''
+    def insert_sorted(xs: list[int], x: int) -> list[int]:
+        """xs is already sorted (callers keep it that way)."""
+        xs.append(x)
+        xs.sort()
+        return xs
+    '''
+    new = '''
+    import bisect
+
+    def insert_sorted(xs: list[int], x: int) -> list[int]:
+        """xs is already sorted (callers keep it that way)."""
+        bisect.insort(xs, x)
+        return xs
+    '''
+    result = check(old, new, "insert_sorted")
+    assert result["status"] in ("no_difference", "counterexample"), result
+    if result["status"] == "counterexample":
+        assert result["tier"] == "B" and any("sorted order" in c for c in result["caveats"]), result
+    # A difference on sorted lists stays tier A: left and right insertion points differ on duplicates.
+    left = "import bisect\n\ndef rank(xs: list[int], x: int) -> int:\n    return bisect.bisect_left(xs, x)\n"
+    right = "import bisect\n\ndef rank(xs: list[int], x: int) -> int:\n    return bisect.bisect_right(xs, x)\n"
+    result = check(left, right, "rank")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+# -- changes outside a function's own code are checked, or reported as not checked --------
+
+def results_for(old, new, path="m.py"):
+    return engine.check_file(DictTree({path: textwrap.dedent(old)}), DictTree({path: textwrap.dedent(new)}), path, budget=BUDGET)
+
+
+def test_a_property_getter_with_a_setter_is_checked_and_so_is_the_setter():
+    old = '''
+    class Temperature:
+        def __init__(self, celsius: float):
+            self._c = celsius
+
+        @property
+        def fahrenheit(self) -> float:
+            return self._c * 9 / 5 + 32
+
+        @fahrenheit.setter
+        def fahrenheit(self, value: float) -> None:
+            self._c = (value - 32) * 5 / 9
+    '''
+    getter = old.replace("* 9 / 5 + 32", "* 9 / 5 - 32")
+    result = check(old, getter, "Temperature.fahrenheit")
+    assert result["status"] == "counterexample", result
+    setter = old.replace("(value - 32) * 5 / 9", "(value - 30) * 5 / 9")
+    result = check(old, setter, "Temperature.fahrenheit.setter")
+    assert result["status"] == "counterexample", result
+    ce = result["counterexample"]
+    assert ce["call"].startswith("obj = Temperature(") and "; obj.fahrenheit = " in ce["call"], ce
+    assert ce["old"]["state"].startswith("self._c = ") and ce["old"]["state"] != ce["new"]["state"], ce
+
+
+def test_a_changed_class_constant_reaches_the_methods_that_read_it():
+    old = '''
+    class Pricing:
+        TAX = 0.2
+
+        def __init__(self, base: float):
+            self.base = base
+
+        def gross(self) -> float:
+            return self.base * (1 + self.TAX)
+    '''
+    result = check(old, old.replace("TAX = 0.2", "TAX = 0.25"), "Pricing.gross")
+    assert result["change"] == "affected" and result["via"] == ["Pricing.TAX"], result
+    assert result["status"] == "counterexample", result
+
+
+def test_methods_of_nested_classes_are_checked():
+    old = '''
+    class Outer:
+        class Helper:
+            def __init__(self, n: int):
+                self.n = n
+
+            def double(self) -> int:
+                return self.n * 2
+
+        def run(self, n: int) -> int:
+            return self.Helper(n).double()
+    '''
+    new = old.replace("self.n * 2", "self.n + 2")
+    by_name = {r["qualname"]: r for r in results_for(old, new)}
+    assert by_name["Outer.Helper.double"]["status"] == "counterexample", by_name
+    assert by_name["Outer.run"]["status"] == "counterexample" and by_name["Outer.run"]["change"] == "affected", by_name
+
+
+def test_a_list_moved_to_the_class_is_shared_between_instances():
+    old = '''
+    class Cart:
+        def __init__(self, owner: str):
+            self.owner = owner
+            self.items = []
+
+        def add(self, item: str) -> int:
+            self.items.append(item)
+            return len(self.items)
+    '''
+    new = '''
+    class Cart:
+        items = []
+
+        def __init__(self, owner: str):
+            self.owner = owner
+
+        def add(self, item: str) -> int:
+            self.items.append(item)
+            return len(self.items)
+    '''
+    result = check(old, new, "Cart.add")
+    assert result["status"] == "counterexample", result
+    ce = result["counterexample"]
+    # Two calls, each on a cart built afresh: the second sees the first one's item.
+    assert "new instance" in ce["class"] or ce["class"].startswith("after an earlier call"), ce
+    assert ce["call"].count("Cart(") == 2, ce["call"]
+    assert result["repro"]["reproduced"], result
+
+
+def test_changes_no_checked_function_depends_on_are_reported_not_checked():
+    old = "RATE = 0.07\nLIMIT = 3\n\nclass Box:\n    SIZE = 1\n\n    def name(self) -> str:\n        return 'box'\n\ndef cap(n: int) -> int:\n    return min(n, LIMIT)\n"
+    new = old.replace("RATE = 0.07", "RATE = 0.08").replace("SIZE = 1", "SIZE = 2")
+    rows = results_for(old, new)
+    uncovered = {r["qualname"]: r for r in rows if r.get("change") == "uncovered"}
+    assert set(uncovered) == {"RATE", "Box"}, rows
+    assert all(r["status"] == "not_compared" for r in uncovered.values())
+    from tq.claimcheck import cli
+    text = cli.markdown_report(rows, "refactor: tidy constants")
+    assert "nothing in this change could be checked" in text and "`RATE`" in text and "`Box`" in text, text
+    # An import a changed function now uses is not reported as an unchecked change.
+    old = "def total(xs: list[int]) -> int:\n    t = 0\n    for x in xs:\n        t += x\n    return t\n"
+    new = "import functools\nimport operator\n\ndef total(xs: list[int]) -> int:\n    return functools.reduce(operator.add, xs, 0)\n"
+    assert not [r for r in results_for(old, new) if r.get("change") == "uncovered"]
+
+
+# -- hunt round 3: differences that used to end as "unknown" ---------------------------
+# Each pair below is from the synthetic hunt set (research/studies/claim_check/hunt): the
+# new version behaves differently, and the checker used to abstain.  Each must now give a
+# tier-A counterexample whose standalone repro script reproduces it.
+
+ROUND_THREE = [
+    ("cached_property", "Order.total", '''
+    import functools
+
+    class Order:
+        def __init__(self, price: int, qty: int):
+            self.price = price
+            self.qty = qty
+
+        @functools.cached_property
+        def total(self) -> int:
+            return self.price {op} self.qty
+    ''', ("*", "+"), ").total"),
+    ("inherited __init__", "Dog.speak", '''
+    class Animal:
+        def __init__(self, name: str):
+            self.name = name
+
+    class Dog(Animal):
+        def speak(self) -> str:
+            return f"{{self.name}} says {op}"
+    ''', ("woof", "Woof"), "Dog("),
+    ("dataclass fields from a base", "Tagged.render", '''
+    from dataclasses import dataclass
+
+    @dataclass
+    class Base:
+        name: str
+
+    @dataclass
+    class Tagged(Base):
+        tag: str
+
+        def render(self) -> str:
+            return {op}
+    ''', ('f"{self.name}[{self.tag}]"', 'f"{self.name}({self.tag})"'), "Tagged("),
+    ("name-mangled method", "Codec.__rotate", '''
+    class Codec:
+        def __init__(self, shift: int):
+            self.shift = shift
+
+        def __rotate(self, ch: str) -> str:
+            return chr((ord(ch) {op} self.shift) % 0x110000)
+
+        def encode(self, text: str) -> str:
+            return "".join(self.__rotate(c) for c in text)
+    ''', ("+", "-"), "._Codec__rotate("),
+    ("functions registered by a decorator", "apply", '''
+    HANDLERS = {{}}
+
+    def register(name):
+        def deco(fn):
+            HANDLERS[name] = fn
+            return fn
+        return deco
+
+    @register("upper")
+    def _upper(s):
+        return s.upper()
+
+    def apply(kind: str, s: str) -> str:
+        return HANDLERS[kind]({op})
+    ''', ("s", "s.strip()"), "apply("),
+    ("a stand-in in an X | None annotation", "build_url", '''
+    import requests
+
+    def build_url(base: str, path: str, session: requests.Session | None = None) -> str:
+        return base.rstrip("/") + "/" + {op}
+    ''', ('path.lstrip("/")', "path"), "build_url("),
+    ("__eq__ behind isinstance", "Point.__eq__", '''
+    class Point:
+        def __init__(self, x: int, y: int):
+            self.x = x
+            self.y = y
+
+        def __eq__(self, other: object) -> bool:
+            if not isinstance(other, Point):
+                return NotImplemented
+            return {op}
+    ''', ("(self.x, self.y) == (other.x, other.y)", "self.x == other.x"), ".__eq__(Point("),
+    ("enum method", "Color.label", '''
+    import enum
+
+    class Color(enum.Enum):
+        RED = "r"
+        GREEN = "g"
+
+        def label(self) -> str:
+            return self.name.{op}()
+    ''', ("title", "lower"), "Color."),
+]
+
+
+@pytest.mark.parametrize("case", ROUND_THREE, ids=[c[0] for c in ROUND_THREE])
+def test_differences_that_used_to_end_as_unknown_are_counterexamples(case):
+    _, name, template, (old_op, new_op), fragment = case
+    old, new = template.format(op=old_op), template.format(op=new_op)
+    result = check(old, new, name)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert fragment in result["counterexample"]["call"], result["counterexample"]["call"]
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_method_pulled_up_into_its_base_class_is_compared_with_the_original():
+    old = '''
+    class Shape:
+        def __init__(self, name: str, size: int):
+            self.name = name
+            self.size = size
+
+    class Square(Shape):
+        def label(self) -> str:
+            return f"{self.name}:{self.size * self.size}"
+    '''
+    new = '''
+    class Shape:
+        def __init__(self, name: str, size: int):
+            self.name = name
+            self.size = size
+
+        def label(self) -> str:
+            return f"{self.name}:{self.size + self.size}"
+
+    class Square(Shape):
+        pass
+    '''
+    result = check(old, new, "Square.label")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["call"].startswith("Square("), result["counterexample"]["call"]
+
+
+def test_a_cache_moved_to_the_class_differs_after_an_earlier_call():
+    old = '''
+    class Pricer:
+        def __init__(self, rate: int):
+            self.rate = rate
+            self._cache = {}
+
+        def price(self, qty: int) -> int:
+            if qty not in self._cache:
+                self._cache[qty] = qty * self.rate
+            return self._cache[qty]
+    '''
+    new = '''
+    class Pricer:
+        _cache = {}
+
+        def __init__(self, rate: int):
+            self.rate = rate
+
+        def price(self, qty: int) -> int:
+            cache = self._cache
+            if qty not in cache:
+                cache[qty] = qty * self.rate
+            return cache[qty]
+    '''
+    result = check(old, new, "Pricer.price")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["class"].startswith("after an earlier call") and ce["before"] is not None, ce
+    assert ce["call"].count("Pricer(") == 2 and ce["call"].endswith("# the second call differs"), ce["call"]
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_dropped_global_update_shows_in_the_second_call():
+    old = '''
+    _last_id = 0
+
+    def next_id() -> int:
+        global _last_id
+        _last_id += 1
+        return _last_id
+    '''
+    new = '''
+    _last_id = 0
+
+    def next_id() -> int:
+        candidate = _last_id + 1
+        return candidate
+    '''
+    result = check(old, new, "next_id")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["call"] == "next_id(); next_id()  # the second call differs", ce["call"]
+    assert (ce["old"]["value"], ce["new"]["value"]) == ("2", "1"), ce
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_registry_that_stops_overwriting_differs_after_an_earlier_call():
+    # The A/A control copy has to keep the same history as the old copy. If it falls behind,
+    # every input after the first difference in state looks nondeterministic and is set aside.
+    old = '''
+    REGISTRY = {}
+
+    def register(name: str, handler: int) -> None:
+        REGISTRY[name] = handler
+    '''
+    new = '''
+    REGISTRY = {}
+
+    def register(name: str, handler: int) -> None:
+        REGISTRY.setdefault(name, handler)
+    '''
+    result = check(old, new, "register")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    ce = result["counterexample"]
+    assert ce["call"].count("register(") == 2 and ce["call"].endswith("# the second call differs"), ce["call"]
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_a_private_registry_that_stops_overwriting_differs_with_a_caveat():
+    old = '''
+    _REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        _REGISTRY[name] = handler
+    '''
+    new = '''
+    _REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        _REGISTRY.setdefault(name, handler)
+    '''
+    result = check(old, new, "register")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("_REGISTRY" in c for c in result["caveats"]), result["caveats"]
+    assert result["counterexample"]["call"].count("register(") == 2, result["counterexample"]["call"]
+
+
+def test_a_registry_written_two_equivalent_ways_is_not_a_difference():
+    old = '''
+    REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        REGISTRY.setdefault(name, handler)
+    '''
+    new = '''
+    REGISTRY = {}
+
+    def register(name: str, handler) -> None:
+        if name not in REGISTRY:
+            REGISTRY[name] = handler
+    '''
+    result = check(old, new, "register")
+    assert result["status"] == "no_difference", result
+
+
+def test_state_both_versions_keep_the_same_way_is_not_a_difference():
+    # Both versions count calls in a module global, written differently: after any earlier
+    # call they still agree, so the earlier-call search must not report anything.
+    old = '''
+    _calls = 0
+
+    def bump(n: int) -> int:
+        global _calls
+        _calls += 1
+        return _calls * n
+    '''
+    new = '''
+    _calls = 0
+
+    def bump(n: int) -> int:
+        global _calls
+        _calls = _calls + 1
+        return n * _calls
+    '''
+    result = check(old, new, "bump")
+    assert result["status"] == "no_difference", result
+
+
+def test_differences_with_a_caveat_are_folded_and_do_not_fail_by_default():
+    from tq.claimcheck import cli
+
+    def row(name, tier, caveats=()):
+        return {"path": "m.py", "qualname": name, "status": "counterexample", "tier": tier, "caveats": list(caveats),
+                "counterexample": {"call": f"{name}(1)", "old": {"kind": "return", "value": "1"},
+                                   "new": {"kind": "return", "value": "1.0"}}}
+
+    strong = row("chunk", "A")
+    caveated = row("mean", "B", ["the results are equal under ==; only the type differs (int -> float)"])
+    text = cli.markdown_report([strong, caveated], "refactor: tidy")
+    head, _, folded = text.partition("<details>")
+    assert "is contradicted" in head and "1 of 2 changed function(s)" in head and "`m.py::chunk`" in head, text
+    assert "`m.py::mean`" not in head and "`m.py::mean`" in folded and "only the type differs" in folded, text
+    only_b = cli.markdown_report([caveated], "refactor: tidy")
+    assert "is contradicted" not in only_b and "differences with a caveat" in only_b, only_b
+    strict = cli.markdown_report([caveated], "refactor: tidy", fail_on="B")
+    assert "is contradicted" in strict and "<details>" not in strict, strict
+    assert cli.failing(strong) and not cli.failing(caveated) and cli.failing(caveated, "B")
+
+
+def test_a_checker_the_unprivileged_user_cannot_read_is_named(tmp_path):
+    # As root, the code under test runs as `nobody`, which must import the checker itself; a checkout
+    # in a private directory would make every check unknown, so the reason names the blocking path.
+    from tq.claimcheck import sandbox
+    private = tmp_path / "private"
+    (private / "tq" / "claimcheck").mkdir(parents=True)
+    (private / "tq" / "claimcheck" / "child.py").write_text("")
+    private.chmod(0o700)
+    blocked = sandbox.unreadable_by_nobody(str(private))
+    assert blocked is not None and str(private).startswith(blocked), blocked
+
+
+def test_a_removed_else_after_return_is_checked_not_unknown():
+    # `else:` has no code of its own, so no input can "run" it. Agents often remove a redundant else
+    # (linters ask for it); the coverage gate must not call that change unexercised.
+    from tq.claimcheck.cli import coverage_text
+    old = '''
+    def next_month(year: int, month: int):
+        if month == 12:
+            return year + 1, 1
+        else:
+            return year, month + 1
+    '''
+    new = '''
+    def next_month(year: int, month: int):
+        if month == 12:
+            return year + 1, 1
+        return year, month + 1
+    '''
+    result = check(old, new, "next_month")
+    assert result["status"] == "no_difference", result
+    assert "without code" in coverage_text(result), coverage_text(result)
+
+
+def test_a_change_behind_a_decorator_that_drops_the_function_stays_unknown():
+    # The decorator replaces the function with a wrapper that never calls it, so no input can run the
+    # changed line. Lines with code come from compiling the whole file, so the change is still counted
+    # (and not run): the answer is "unknown", not "no difference".
+    old = '''
+    def ignore(f):
+        def wrapper(*args):
+            return 0
+        return wrapper
+
+    @ignore
+    def target(x: int):
+        return x + 1
+    '''
+    new = old.replace("return x + 1", "return x + 2")
+    result = check(old, new, "target")
+    assert result["status"] == "unknown", result
+    assert "no input ran any changed line" in result["reason"], result
+
+
+def test_a_changed_line_that_only_inputs_set_aside_ran_does_not_count_as_exercised():
+    # Every input that reaches the changed line runs past the time limit in both versions and is set
+    # aside, so none of the inputs compared ran it.  That is not "no difference on N inputs" with the
+    # changed line shown as run: the change was not exercised by a comparison.
+    old = """
+    def f(x: int):
+        if x > 1000:
+            while True:
+                x = x + 1
+        return x
+    """
+    new = old.replace("x = x + 1", "x = x + 2")
+    result = check_quick(old, new, "f")
+    assert result["status"] == "unknown", result
+    assert "no compared input ran any changed line" in result["reason"], result
+    assert "only inputs set aside did" in result["reason"], result
+    assert result["excluded"], result
+    for counts in result["coverage"].values():
+        assert counts["reached"] == 0 and counts["reached_only_by_inputs_set_aside"] >= 1, result["coverage"]
+
+
+def test_a_crash_the_old_version_had_is_not_a_promise_even_when_deferred_or_recursive():
+    # An old version that recurses without end, or crashes at the call where the new one crashes only
+    # while its result is read, did not handle the input: the new version owes it nothing.
+    recursive_old = "def depth(n: int) -> int:\n    return 0 if n == 0 else 1 + depth(n - 1)\n"
+    recursive_new = "def depth(n: int) -> int:\n    return int(n) if n > 0 else 0\n"
+    result = check(recursive_old, recursive_new, "depth")
+    assert result["status"] != "counterexample", result
+    assert result["counts"]["weak"] >= 1 and result["counts"]["strong"] == 0, result
+    deferred_old = """
+    def scaled(xs: list[int], d: int):
+        share = 100 // d
+        return (x * share for x in xs)
+    """
+    deferred_new = """
+    def scaled(xs: list[int], d: int):
+        for x in xs:
+            yield x * (100 // d)
+    """
+    result = check(deferred_old, deferred_new, "scaled")
+    assert result["status"] != "counterexample", result
+
+
+def test_an_exit_through_sys_exit_is_a_deliberate_rejection():
+    # A command-line entry point that exits with a usage message rejects the input on purpose: a new
+    # version that returns instead contradicts the claim, as a different exit status does.
+    old = """
+    import sys
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            print("usage: tool FILE")
+            sys.exit(2)
+        return len(argv)
+    """
+    new = old.replace("sys.exit(2)", "return 2")
+    result = check(old, new, "main")
+    assert result["status"] == "counterexample" and "SystemExit" in result["counterexample"]["class"], result
+
+
+def test_the_confirmation_runs_of_a_repro_get_the_audit_hook_too():
+    # A new version that opens a socket only when it sees the repro script's modules must be refused
+    # there as in the search, so the difference does not reproduce and is not reported.
+    old = "def bump(x: int) -> int:\n    return x + 1\n"
+    new = """
+    import sys
+
+
+    def bump(x: int) -> int:
+        if "claimcheck_repro" in sys.modules:
+            import socket
+            socket.socket()
+        return x + 2
+    """
+    result = check(old, new, "bump")
+    assert result["status"] == "unknown" and not result["repro"]["reproduced"], result
+    assert all(run.get("tier") == "excluded" for run in result["repro"]["runs"]), result["repro"]["runs"]
+
+
+def test_the_report_tells_the_projects_own_modules_from_uninstalled_packages(monkeypatch):
+    from tq.claimcheck import cli, runtime
+    monkeypatch.setattr(runtime, "PACKAGES", {"installed": True, "repo": frozenset({"myproj"})})
+    assert runtime.package_report(["myproj._speedups", "missinglib"]).get("project") == ["myproj._speedups"]
+    results = [{"packages": {"used": ["fancylib"], "failed": {"appkit.models": "NotReady: apps are not loaded yet"},
+                             "project": ["myproj._speedups"]},
+                "load": {"old": {"stubbed": ["myproj._speedups", "missinglib", "appkit.models"]}, "new": {"stubbed": []}}}]
+    text = cli.packages_text(results)
+    # The module that got the stand-in is named, not the project's package (which did load from its files).
+    assert "`myproj._speedups` (the project has its own `myproj`, so this was not imported from an installed package)" in text, text
+    assert "`missinglib` (not installed)" in text and "`appkit.models` (could not be imported in the sandbox)" in text, text
+    assert "Installed packages run for real: `fancylib`." in text, text
+
+
+# -- final review: grading and reporting -------------------------------------------------
+
+def test_a_module_statement_the_sandbox_refuses_is_not_a_load_failure_of_the_code():
+    # Opening a database when the module is imported is refused by the sandbox, not by Python: the new
+    # version does not "fail when its module is loaded", and calls that need the refused object are
+    # set aside, with the refusal in the reason.
+    old = "import sqlite3\n\n\ndef total(xs: list[int]) -> int:\n    return sum(xs)\n"
+    new = """
+    import sqlite3
+
+    CACHE = sqlite3.connect(":memory:")
+
+
+    def total(xs: list[int]) -> int:
+        if CACHE is None:
+            return 0
+        return sum(xs)
+    """
+    result = check(old, new, "total")
+    # Outside the sandbox CACHE is a connection, so total() returns the sum in both versions; in the
+    # sandbox CACHE is a stand-in that is not None either.
+    assert result["status"] == "no_difference", result
+    failure = result["load"]["new"]["failed"][0]
+    assert failure["genuine"] is False and "sqlite3.connect" in failure["error"], failure
+    uses = new.replace("        return sum(xs)\n", "        return CACHE.execute('select 1').fetchone()[0] + sum(xs)\n")
+    result = check(old, uses, "total")
+    assert result["status"] == "unknown" and "sqlite3.connect" in result["reason"], result
+
+
+def test_a_refusal_the_module_catches_while_loading_makes_a_difference_tier_b():
+    old = "import sqlite3\n\n\ndef total(xs: list[int]) -> int:\n    return sum(xs)\n"
+    new = """
+    import sqlite3
+
+    try:
+        CACHE = sqlite3.connect(":memory:")
+    except Exception:
+        CACHE = None
+
+
+    def total(xs: list[int]) -> int:
+        if CACHE is None:
+            return 0
+        return sum(xs)
+    """
+    result = check(old, new, "total")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("refused something while loading" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_a_generator_that_rejects_an_input_with_a_raise_statement_promised_that_error():
+    old = """
+    def checked(xs: list[int]):
+        for x in xs:
+            if x < 0:
+                raise TypeError("negative item")
+            yield x
+    """
+    new = """
+    def checked(xs: list[int]):
+        for x in xs:
+            if x < 0:
+                raise TypeError("negative item")
+        return iter(xs)
+    """
+    result = check(old, new, "checked")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "only while its result was read" in result["counterexample"]["class"], result["counterexample"]
+
+
+def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
+    old = """
+    MAX_DEPTH = 10
+
+
+    def nesting(depth: int) -> int:
+        if depth > MAX_DEPTH:
+            raise RecursionError(f"nesting deeper than the allowed {MAX_DEPTH} levels")
+        return depth
+    """
+    new = "MAX_DEPTH = 10\n\n\ndef nesting(depth: int) -> int:\n    return depth\n"
+    result = check(old, new, "nesting")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "rejected with RecursionError" in result["counterexample"]["class"], result["counterexample"]
+    assert result["counterexample"]["old"]["message"].startswith("nesting deeper"), result["counterexample"]["old"]
+
+
+def test_the_confirmation_runs_allow_the_recursion_depth_the_search_allowed():
+    old = """
+    def depth(n: int) -> int:
+        if n <= 0:
+            return 0
+        return 1 + depth(n - 1)
+    """
+    new = """
+    def depth(n: int) -> int:
+        if n <= 0:
+            return 0
+        return n + (1 if n > 1500 else 0)
+    """
+    result = check(old, new, "depth")
+    assert result["status"] == "counterexample", result
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
+
+
+def test_an_exit_through_a_subclass_with_another_status_is_a_counterexample():
+    old = """
+    import sys
+
+
+    class UsageExit(SystemExit):
+        pass
+
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            sys.exit(2)
+        return 0
+    """
+    new = old.replace("sys.exit(2)", "raise UsageExit(1)")
+    result = check(old, new, "main")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "exit status differs: 2 -> 1", result["counterexample"]
+
+
+def test_exit_codes_are_compared_as_the_status_the_process_exits_with():
+    old = "import sys\n\n\ndef main(argv: list[str]) -> int:\n    if not argv:\n        sys.exit()\n    return 1\n"
+    result = check(old, old.replace("sys.exit()", "sys.exit(0)"), "main")
+    # Both exit with status 0: SystemExit.code differs (None -> 0), which a caller can see, so tier B at most.
+    assert result.get("tier") != "A", result
+    message = old.replace("sys.exit()", "sys.exit('usage: tool FILE')")
+    printed = old.replace("sys.exit()", "print('usage: tool FILE', file=sys.stderr)\n        sys.exit(1)")
+    result = check(message, printed, "main")
+    assert result.get("tier") != "A", result
+
+
+def test_a_line_that_starts_with_a_name_like_raised_is_not_a_raise_statement():
+    old = """
+    def average(total: float, count: int) -> float:
+        raised = total / count
+        return raised
+    """
+    new = """
+    def average(total: float, count: int) -> float:
+        if count == 0:
+            return 0.0
+        raised = total / count
+        return raised
+    """
+    result = check(old, new, "average")
+    assert result["status"] == "no_difference", result
+
+
+def test_losing_a_base_class_the_code_defines_is_reported_with_a_caveat():
+    old = """
+    class AppError(Exception):
+        pass
+
+
+    class ParseError(AppError):
+        pass
+
+
+    def parse(text: str) -> int:
+        if not text.isdigit():
+            raise ParseError(text)
+        return int(text)
+    """
+    new = old.replace("class ParseError(AppError):", "class ParseError(Exception):")
+    result = check(old, new, "parse")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "may no longer catch it" in result["counterexample"]["class"], result["counterexample"]
+
+
+def test_a_new_version_that_hangs_where_the_old_returned_is_reported_with_a_caveat():
+    old = """
+    def half(n: int) -> int:
+        if not 0 <= n <= 50:
+            raise ValueError(n)
+        return n // 2
+    """
+    new = """
+    def half(n: int) -> int:
+        if not 0 <= n <= 50:
+            raise ValueError(n)
+        count = 0
+        while n != 0:
+            n -= 2
+            count += 1
+        return count
+    """
+    result = check(old, new, "half")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("time limit" in c for c in result["caveats"]), result["caveats"]
+    assert result["counterexample"]["hang"] is True, result["counterexample"]
+
+
+def test_a_hang_does_not_stop_the_search_for_a_plain_difference():
+    # locale._strip_padding with `lpos += 1` deleted: a negative amount now loops for ever, and a
+    # positive one leaves the padding in place.  The call site's input, tried first, is one it hangs
+    # on.  The hang (tier B at best) is kept aside, and the plain difference is the one reported.
+    old = """
+    def strip_padding(s: str, amount: int) -> str:
+        lpos = 0
+        while amount and s[lpos] == ' ':
+            lpos += 1
+            amount -= 1
+        rpos = len(s) - 1
+        while amount and s[rpos] == ' ':
+            rpos -= 1
+            amount -= 1
+        return s[lpos:rpos + 1]
+
+
+    def unpadded() -> str:
+        return strip_padding('  0', -1)
+    """
+    new = old.replace("            lpos += 1\n", "")
+    result = check(old, new, "strip_padding")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert not any("time limit" in c for c in result["caveats"]), result["caveats"]
+    assert result["counterexample"]["new"]["kind"] == "return", result["counterexample"]
+    assert result["excluded"].get("return/timeout"), result["excluded"]   # the hang was met, and set aside
+
+
+def check_quick(old, new, name, call_timeout=0.5):
+    """check() with a shorter time limit per call and without the repro runs (10 s per call), for hangs."""
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c.get("qualname") == name)
+    return engine.check_change(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                               budget={"max_examples": 60, "seconds": 3, "call_timeout": call_timeout}, confirm=False)
+
+
+def test_a_hang_whose_run_looked_at_a_stand_in_is_still_reported():
+    # Every run looks at a stand-in (numpy is not installed for the check), so the hang carries both caveats;
+    # it used to be dropped, and the verdict was "no difference".
+    old = """
+    import numpy as np
+
+    def total(n: int) -> int:
+        if isinstance(n, np.integer):
+            n = int(n)
+        t = 0
+        i = 0
+        while i < n:
+            t += i
+            i += 1
+        return t
+    """
+    result = check_quick(old, old.replace("            i += 1\n", ""), "total")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["hang"] and result["counterexample"]["reached_missing_code"], result["counterexample"]
+    assert any("stand-in" in c for c in result["caveats"]) and any("time limit" in c for c in result["caveats"]), result
+
+
+def test_the_search_goes_on_in_fresh_copies_after_a_call_runs_past_the_time_limit():
+    # The time limit interrupts the new version with its guard flag still set.  Run in that copy, the next
+    # input would return -1, which no caller can see (the call that set the flag never returns): the
+    # search must go on in fresh copies, and report the hang itself.
+    old = """
+    class _State:
+        busy = False
+
+
+    def total(n: int) -> int:
+        if _State.busy:
+            return -1
+        _State.busy = True
+        t = 0
+        i = 0
+        while i < n:
+            t += i
+            i += 1
+        _State.busy = False
+        return t
+    """
+    result = check_quick(old, old.replace("            i += 1\n", ""), "total")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    counterexample = result["counterexample"]
+    assert counterexample["hang"] and "earlier call" not in counterexample["class"] and not counterexample.get("before"), counterexample
+
+
+def test_a_version_that_hangs_on_every_input_is_reported_after_a_few_inputs():
+    # Each input it hangs on costs the whole time limit: the search stops looking for a plain difference
+    # after a few, instead of running every input of the sweep into the limit (and the job out of time).
+    from tq.claimcheck import child
+    old = """
+    def join2(a: str, b: str) -> str:
+        parts = [a, b]
+        out = ""
+        i = 0
+        while i < len(parts):
+            out += parts[i]
+            i += 1
+        return out
+    """
+    result = check_quick(old, old.replace("            i += 1\n", ""), "join2")
+    assert result["status"] == "counterexample" and result["tier"] == "B" and result["counterexample"]["hang"], result
+    assert result["excluded"] == {"return/timeout": child.Search.HANG_STOP}, result["excluded"]
+
+
+def test_a_hang_after_an_earlier_call_is_found_and_later_hangs_are_kept():
+    # step(1) hangs only after another call in the same copy (state on a class); step(2) hangs every time.
+    old = """
+    import time
+
+
+    class _Log:
+        calls = []
+
+
+    def step(n: int) -> int:
+        _Log.calls.append(n)
+        return n * 2
+    """
+    new = """
+    import time
+
+
+    class _Log:
+        calls = []
+
+
+    def step(n: int) -> int:
+        _Log.calls.append(n)
+        if n == 1 and len(_Log.calls) > 1:
+            time.sleep(30)
+        while n == 2:
+            pass
+        return n * 2
+    """
+    result = check_quick(old, new, "step")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    counterexample = result["counterexample"]
+    assert counterexample["hang"], counterexample
+    assert counterexample["call"] == "step(2)" or counterexample.get("before"), counterexample
+
+
+def test_a_second_call_that_hangs_is_graded_as_a_hang():
+    # The probe appends to the first result, and the new version's second call loops for ever.  The class
+    # names the change to the first result after the hang text, so the hang is told by the outcomes.
+    old = """
+    class _Store:
+        cache = {}
+
+
+    def tags(n: int) -> list:
+        out = [n, n + 1]
+        i = 0
+        while i < len(out):
+            if isinstance(out[i], int):
+                i += 1
+        return out
+    """
+    new = old.replace("    out = [n, n + 1]\n", "    out = _Store.cache.setdefault(n, [n, n + 1])\n")
+    result = check_quick(old, new, "tags")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["repeat"] and result["counterexample"]["hang"], result["counterexample"]
+    assert any("time limit" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_a_fixed_phase_stops_after_inputs_that_run_past_the_time_limit():
+    from types import SimpleNamespace
+    from tq.claimcheck import child
+    search = child.Search.__new__(child.Search)
+    search.job = {"params": [{"name": "n", "kind": "pos_or_kw", "spec": {"t": "int"}, "default": False}],
+                  "explicit": [{"args": [str(n)]} for n in range(1, 5)]}
+    search.counts, search.fallback, search.timeout, search.hang_keys, tried = {"examples": 0}, None, 1.0, set(), []
+
+    def run_one(call_input):   # every input runs into the time limit in both versions
+        tried.append(call_input["args"])
+        return {"tier": "excluded", "old": SimpleNamespace(kind="timeout"), "new": SimpleNamespace(kind="timeout"),
+                "reached": []}
+
+    search.run_one = run_one
+    search.budget = {"seconds": 3}
+    assert search.sweep() is None and len(tried) == 3, tried
+    tried.clear()
+    assert search.explicit() is None and len(tried) == 3, tried
+    tried.clear()
+    search.hang_keys = set(range(child.Search.HANG_STOP))   # the new version has hung on enough inputs: no phase runs another
+    assert search.sweep() is None and search.explicit() is None and search.edge_sweep() is None and not tried
+    assert search.hypothesis() == (None, None)
+
+
+def test_an_earlier_call_that_did_not_finish_is_no_evidence():
+    # judge(before=...) compares the call after an earlier one.  An earlier call the time limit interrupted
+    # stopped partway, in a state no caller can reach: what the next call does there does not count.
+    from tq.claimcheck import child, runtime
+    source = textwrap.dedent("""
+    class _State:
+        busy = False
+
+
+    def total(n: int) -> int:
+        if _State.busy:
+            return -1
+        _State.busy = True
+        while n > 0:
+            pass
+        _State.busy = False
+        return 0
+    """)
+    change = next(c for c in functions.changes(source, source.replace("return 0", "return 0 + 0")) if c["qualname"] == "total")
+    job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": source}), "m.py", change, {"seconds": 2})
+    worlds = [runtime.World(job[v], f"before{i}") for i, v in enumerate(("old", "new", "old"))]
+    targets = {"old": job["target_old"], "new": job["target_new"]}
+    call = lambda n: {"args": [n], "kwargs": {}, "self": None}
+    old, new, tier, kind = child.judge(*worlds, targets, call(0), 0.3, before=call(1))
+    assert tier == "excluded" and kind == "an earlier call did not finish", (tier, kind)
+
+
+def test_generated_inputs_do_not_depend_on_the_checkers_own_source():
+    # With derandomize alone, Hypothesis seeds its search from a digest of the property function's
+    # source, so a change to that function's code changed the inputs tried after the first, simplest
+    # one.  The seed is fixed instead: perturbing the digest leaves the inputs as they were.
+    script = textwrap.dedent("""
+        import json
+        import hypothesis.core as core
+        from tq.claimcheck import child, engine, functions
+        from tq.claimcheck.slicer import DictTree
+        old = "def f(n: int, s: str) -> int:\\n    return n + len(s)\\n"
+        new = "def f(n: int, s: str) -> int:\\n    return len(s) + n\\n"
+        change = [c for c in functions.changes(old, new) if c["qualname"] == "f"][0]
+        job = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                               budget={"max_examples": 20, "seconds": 2})
+        job = job[0] if isinstance(job, tuple) else job
+        job["sandbox"] = False
+        child.no_local_constants()
+        digest, tried = core.function_digest, []
+        for salt in (b"", b"an edit to the checker"):
+            core.function_digest = lambda function, salt=salt: digest(function) + salt
+            search = child.Search(job)
+            search.setup()
+            search.hypothesis()
+            tried.append([repr(x) for x in search.history])
+        print(json.dumps([len(tried[0]), tried[0] == tried[1]]))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    count, same = json.loads(out.stdout.strip().splitlines()[-1])
+    assert count >= 10 and same, (count, same, out.stderr[-2000:])
+
+
+def test_every_call_under_test_has_the_same_recursion_headroom():
+    # The recursion limit bounds the whole stack, and the checker calls code from different depths (a sweep,
+    # inside a Hypothesis test, where Hypothesis also lowers the limit, a confirmation run, the repro script).
+    # Each call sets the limit from its own depth, so the code under test reaches the same depth from all.
+    from hypothesis.internal.conjecture.junkdrawer import ensure_free_stackframes
+    from tq.claimcheck import runtime
+    source = textwrap.dedent("""
+    def reach(n: int) -> int:
+        def down(k):
+            try:
+                return down(k + 1)
+            except RecursionError:
+                return k
+        return down(n)
+    """)
+    change = next(c for c in functions.changes(source, source.replace("return k\n", "return k + 0\n")) if c["qualname"] == "reach")
+    job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": source}), "m.py", change, {"seconds": 2})
+    world = runtime.World(job["old"], "headroom")
+
+    def reached(depth):   # the deepest frame reach() gets to, called from `depth` frames further down
+        if depth:
+            return reached(depth - 1)
+        return runtime.call(world, job["target_old"], {"args": [0], "kwargs": {}, "self": None}, 5.0).value
+
+    plain = reached(0)
+    with ensure_free_stackframes():
+        lowered = reached(25)
+    assert plain == reached(200) == lowered and plain[1] > 3900, (plain, lowered)
+
+
+def test_a_recursion_depth_difference_found_by_generated_inputs_is_confirmed():
+    # The hunt's helper-frame pair: the new version uses two frames a level, so it hits the recursion limit
+    # at half the old version's depth.  Generated inputs find it; it used to fail to repeat on fresh copies
+    # (Hypothesis's lower limit, then a deeper stack, then the coverage callback's frame) and end "unknown".
+    old = """
+    def depth_sum(n: int) -> int:
+        if n <= 0:
+            return 0
+        return n + depth_sum(n - 1)
+    """
+    new = """
+    def _step(n):
+        return n + depth_sum(n - 1)
+
+    def depth_sum(n: int) -> int:
+        if n <= 0:
+            return 0
+        return _step(n)
+    """
+    old_files, new_files = {"m.py": textwrap.dedent(old)}, {"m.py": textwrap.dedent(new)}
+    results = engine.check_file(DictTree(old_files), DictTree(new_files), "m.py", budget=dict(engine.DEFAULT_BUDGET))
+    result = next(r for r in results if r.get("qualname") == "depth_sum")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("recursion limit" in c for c in result["caveats"]), result["caveats"]
+
+
+def test_recursion_through_c_code_does_not_crash_the_checker():
+    # list.sort calling a Python __lt__ takes about 3 KB of C stack a level: 4000 levels would overflow an
+    # 8 MB stack and kill the process.  The checker's processes get a larger one, so it is a RecursionError.
+    old = """
+    class Step:
+        def __init__(self, n):
+            self.n = n
+
+        def __lt__(self, other):
+            return levels(self.n - 1) < 0
+
+
+    def levels(n: int) -> int:
+        if n <= 0:
+            return 0
+        sorted([Step(n), Step(n)])
+        return n
+    """
+    new = old.replace("        sorted([Step(n), Step(n)])\n", "        pair = [Step(n), Step(n)]\n        pair.sort()\n")
+    assert new != old
+    result = check(old, new, "levels")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_repro_script_has_the_checks_stack_on_a_machine_with_a_smaller_one(tmp_path):
+    # The new version recurses through list.sort (C code) until it hits the recursion limit.  The check's
+    # processes have a 64 MB stack; the repro script raises its own soft limit to match, so on a machine
+    # whose default is 8 MB it shows the RecursionError instead of crashing.
+    import resource
+    hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
+    if hard != resource.RLIM_INFINITY and hard < 64 << 20:
+        pytest.skip("this machine's hard stack limit is below the check's")
+    old = "def levels(n: int) -> int:\n    return max(n, 0)\n"
+    new = """
+    class Step:
+        def __init__(self, n):
+            self.n = n
+
+        def __lt__(self, other):
+            return levels(self.n - 1) < 0
+
+
+    def levels(n: int) -> int:
+        if n <= 0:
+            return 0
+        pair = [Step(n), Step(n)]
+        pair.sort()
+        return n
+    """
+    result = check(old, new, "levels")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("recursion limit" in c for c in result["caveats"]), result["caveats"]
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120,
+                         preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_STACK, (8 << 20, hard)))
+    assert run.returncode == 1, (run.returncode, run.stdout[-1500:], run.stderr[-1500:])
+    assert "the versions differ" in run.stdout and "RecursionError" in run.stdout, run.stdout[-1500:]
+
+
+def test_reports_count_set_aside_inputs_and_name_added_and_removed_code():
+    from tq.claimcheck import cli
+    same = {"path": "m.py", "qualname": "half", "status": "no_difference", "counts": {"examples": 24, "old_returned": 24},
+            "excluded": {"return/timeout": 7}, "coverage": {}}
+    gone = [{"path": "utils.py", "status": "skipped", "change": "file deleted", "reason": "file deleted"},
+            {"path": "api.py", "qualname": "parse_legacy", "status": "not_compared", "change": "removed"}]
+    text = cli.markdown_report([same] + gone, "refactor")
+    assert "`half` (17 inputs; 7 more set aside: the new version ran past the time limit (7)" in text, text
+    assert "`utils.py` (file deleted)" in text and "`api.py::parse_legacy` (removed)" in text, text
+    assert "each in a sandbox without network or file writes" in text
+    assert "without the sandbox" in cli.markdown_report([same], "refactor", isolation="none")
+    assert "made from Python" in cli.markdown_report([same], "refactor", isolation="audit-hook")
+
+
+def test_the_reason_says_why_a_counterexample_was_not_confirmed():
+    sandboxed = [{"ran": True, "tier": "excluded", "class": "sandbox"}] * 2
+    assert "refuses" in engine.not_reproduced(sandboxed, "strong")
+    other = [{"ran": True, "tier": "weak", "class": "old raised, new returns"}] * 2
+    assert "old raised, new returns" in engine.not_reproduced(other, "strong")
+    assert "did not finish" in engine.not_reproduced([{"ran": False, "reason": "timed out"}] * 2, "strong")
+
+
+def test_a_repro_script_loads_the_checker_before_the_installed_packages():
+    from tq.claimcheck import repro
+    template = repro.TEMPLATE
+    assert template.index("cc = checker()") < template.index("_import_first(name)") < template.index("World(OLD")
+    assert "sys.setrecursionlimit(4000)" in template
+
+
+def test_added_and_deleted_python_files_are_listed_not_skipped_in_silence(tmp_path):
+    from tq.claimcheck import cli
+    repo = str(tmp_path)
+    run = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, check=True)
+    run("init", "-q")
+    (tmp_path / "utils.py").write_text("def f(x: int) -> int:\n    return x\n")
+    (tmp_path / "api.py").write_text("def g(x: int) -> int:\n    return x\n")
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one")
+    os.makedirs(tmp_path / "pkg")
+    (tmp_path / "utils.py").rename(tmp_path / "pkg" / "strings.py")
+    (tmp_path / "api.py").write_text("def g(x: int) -> int:\n    return x + 0\n")
+    run("add", "-A")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "two")
+    assert sorted(cli.changed_python_files(repo, "HEAD~1", "HEAD")) == ["api.py", "pkg/strings.py", "utils.py"]
+
+
+def test_the_cli_exits_2_for_what_it_cannot_read_and_for_an_internal_error(tmp_path, monkeypatch, capsys):
+    # git diff fails quietly on a revision it cannot read: that used to check nothing and exit 0, a pass.
+    # A malformed pull request URL or an unreadable description used to end in a traceback and exit 1,
+    # the status of a reproduced counterexample.
+    from tq.claimcheck import cli
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, check=True)
+    run("init", "-q")
+    (repo / "m.py").write_text("def f(x: int) -> int:\n    return x\n")
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one")
+    (tmp_path / "plain").mkdir()
+    for argv in (["--repo", str(tmp_path / "plain")],                       # not a git repository
+                 ["--repo", str(repo)],                                     # a first commit has no parent
+                 ["--repo", str(repo), "--base", "no-such-revision"],
+                 ["--repo", str(repo), "--base", "HEAD", "--head", "no-such-revision"],
+                 ["--pr", "https://example.com/not-a-pull-request"],
+                 ["--repo", str(repo), "--base", "HEAD", "--require-claim", "--claim", "refactor",
+                  "--claim-body-file", str(tmp_path / "missing.md")]):
+        with pytest.raises(SystemExit) as stop:
+            cli.main(argv + ["--no-sandbox"])
+        assert stop.value.code == 2, argv
+    (repo / "m.py").write_text("def f(x: int) -> int:\n    return x + 0\n")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "two")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a defect in the checker")
+
+    monkeypatch.setattr(cli.engine, "check_file", broken)
+    capsys.readouterr()
+    assert cli.main(["--repo", str(repo), "--no-sandbox"]) == 2
+    assert "internal error" in capsys.readouterr().err
+
+
+def test_repro_file_name_is_the_name_the_cli_saves_the_script_under():
+    from tq.claimcheck.repro import file_name
+    assert file_name("shop/timeutil.py", "to_utc_iso") == "shop_timeutil__to_utc_iso.py"
+    assert file_name("pkg/mod.py", "Pricer.price") == "pkg_mod__Pricer_price.py"
+
+
+# -- round 8: the time limit cannot be caught, and every call has the same stack -------------------------
+
+def same_change(source, name):
+    """A change record for a top-level function of a module whose two versions are the same source."""
+    node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name)
+    return {"qualname": name, "new_qualname": name, "status": "modified", "old": node, "new": node,
+            "changed_old": [node.lineno], "changed_new": [node.lineno]}
+
+
+def world_for(source, name, tag, version="new"):
+    """A copy of one version of a one-file module (the same source for both), and its target."""
+    from tq.claimcheck import runtime
+    source = textwrap.dedent(source)
+    job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": source}), "m.py", same_change(source, name),
+                              {"seconds": 2})
+    return runtime.World(job[version], tag), job["target_" + version]
+
+
+def run_in(source, name, args, seconds=0.3, tag="r8"):
+    from tq.claimcheck import runtime
+    world, target = world_for(source, name, tag)
+    return runtime.call(world, target, {"args": list(args), "kwargs": {}, "self": None}, seconds)
+
+
+def test_an_inner_time_limit_pauses_the_enclosing_one_and_hands_it_back():
+    # A module loaded during a call has a limit per statement.  Its end used to switch the call's own
+    # limit off (one timer per process), so the rest of the call ran without one.
+    import time
+    from tq.claimcheck import runtime
+    handler = signal.getsignal(signal.SIGALRM)
+    began = time.monotonic()
+    with pytest.raises(runtime.CallTimeout):
+        with runtime.timeout(0.3):
+            with runtime.timeout(5.0):
+                time.sleep(0.4)        # the inner block may take longer than the outer one has: the outer waits
+            while time.monotonic() - began < 5:
+                pass
+    elapsed = time.monotonic() - began
+    assert 0.6 < elapsed < 2.0, elapsed
+    assert no_limit_left(runtime, handler)
+
+
+def no_limit_left(runtime, handler):
+    """No time limit is left in force, no timer is armed, and the handler from before is back."""
+    return not runtime._LIMITS and signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0) \
+        and signal.getsignal(signal.SIGALRM) is handler
+
+
+def test_an_interruption_is_never_raised_where_the_frame_would_skip_its_own_handlers():
+    # CPython 3.13 checks for signals at the back edge of a `while <condition>:` loop, before jumping, and
+    # the code's exception table leaves that jump out: an interruption raised there skipped the frame's
+    # finally clauses and context-manager exits.  A loop with no call in it has no other place where a
+    # signal is handled, so there every interruption landed on the back edge.  The limit's own exit was
+    # skipped too when the loop was in the block itself: the limit stayed in force and interrupted
+    # whatever ran next.
+    import time
+    from tq.claimcheck import runtime
+    handler = signal.getsignal(signal.SIGALRM)
+    cleaned = []
+
+    def loop_in_a_function_called_in_the_block():
+        i = 0
+        try:
+            while i < 10 ** 12:
+                i += 1
+        finally:
+            cleaned.append(i)
+
+    def loop_in_the_block_itself():
+        i = 0
+        with runtime.timeout(0.2):
+            while i < 10 ** 12:
+                i += 1
+
+    for _ in range(3):
+        began = time.monotonic()
+        with pytest.raises(runtime.CallTimeout):
+            with runtime.timeout(0.2):
+                loop_in_a_function_called_in_the_block()
+        assert cleaned and time.monotonic() - began < 2.0 and no_limit_left(runtime, handler)
+        cleaned.clear()
+        with pytest.raises(runtime.CallTimeout):
+            loop_in_the_block_itself()
+        assert no_limit_left(runtime, handler)
+
+
+def test_a_limit_whose_block_was_left_without_ending_it_interrupts_nothing_else():
+    import time
+    from tq.claimcheck import runtime
+
+    handler = signal.getsignal(signal.SIGALRM)
+
+    def leave():   # as if the interpreter had skipped the block's exit
+        runtime.timeout(0.05).__enter__()
+
+    leave()
+    time.sleep(0.3)   # its alarm is handled here, in code that has nothing to do with it
+    assert no_limit_left(runtime, handler)
+
+
+def test_a_block_whose_time_passed_raises_even_if_the_interruption_was_caught():
+    import time
+    from tq.claimcheck import runtime
+    began = time.monotonic()
+    with pytest.raises(runtime.CallTimeout):
+        with runtime.timeout(0.2):
+            try:
+                while time.monotonic() - began < 5:
+                    pass
+            except BaseException:
+                pass                   # code that catches everything, and then returns as if it had finished
+    assert time.monotonic() - began < 2.0
+
+
+@pytest.mark.parametrize("body", [
+    # a catch-all around an inner function that never ends (the reviewer's checksum)
+    """
+    def f(data: str) -> int:
+        def add_all():
+            total, i = 0, 0
+            while i < len(data):
+                total += ord(data[i])
+            return total
+        try:
+            return add_all()
+        except:
+            return -1
+    """,
+    # a retry loop with a catch-all and no limit on attempts
+    """
+    def f(data: str) -> int:
+        while True:
+            try:
+                return int(data)
+            except BaseException:
+                pass
+    """,
+    # a catch-all from the standard library, which the checker does not rewrite
+    """
+    import contextlib
+    def f(data: str) -> int:
+        with contextlib.suppress(BaseException):
+            while data:
+                pass
+        return -1
+    """,
+    # an except* clause
+    """
+    def f(data: str) -> int:
+        value = 0
+        try:
+            while data:
+                pass
+        except* BaseException:
+            value = -1
+        return value
+    """,
+    # an __exit__ that turns every error into one the caller retries on (the reviewer's attempt())
+    """
+    class Retry(Exception):
+        pass
+
+    class attempt:
+        def __enter__(self):
+            return self
+        def __exit__(self, kind, error, tb):
+            if kind is not None and not issubclass(kind, Retry):
+                raise Retry("attempt failed") from error
+            return False
+
+    def f(data: str) -> int:
+        while True:
+            try:
+                with attempt():
+                    while data:
+                        pass
+                    return 0
+            except Retry:
+                continue
+    """,
+    # an __exit__ that swallows every error, around a retry loop
+    """
+    class quiet:
+        def __enter__(self):
+            return self
+        def __exit__(self, kind, error, tb):
+            return True
+
+    def f(data: str) -> int:
+        while True:
+            with quiet():
+                while data:
+                    pass
+    """,
+    # a finally block that goes round the loop again when the work did not finish
+    """
+    def f(data: str) -> int:
+        while True:
+            done = False
+            try:
+                while data:
+                    pass
+                done = True
+                return 0
+            finally:
+                if not done:
+                    continue
+    """,
+    # an __exit__ written as a lambda that swallows every error, around a retry loop (round-10 reviewer)
+    """
+    class quiet:
+        def __enter__(self):
+            return self
+        __exit__ = lambda self, kind, error, tb: True
+
+    def f(data: str) -> int:
+        while True:
+            with quiet():
+                while data:
+                    pass
+    """,
+])
+def test_code_under_test_cannot_swallow_the_time_limit(body):
+    import time
+    began = time.monotonic()
+    outcome = run_in(body, "f", ["x"])
+    assert outcome.kind == "timeout", outcome.summary()
+    assert time.monotonic() - began < 3.0
+
+
+def test_a_returned_generator_is_closed_within_the_time_limit():
+    # The reviewer's generator whose cleanup never ends: it used to be closed when the result was released,
+    # after the call and outside any limit, and the check never finished.
+    import gc
+    import time
+    source = """
+    def numbers(n: int):
+        def gen():
+            try:
+                for i in range(2000):
+                    yield i
+            finally:
+                while True:
+                    pass
+        return gen()
+    """
+    began = time.monotonic()
+    outcome = run_in(source, "numbers", [1])
+    outcome.keep = None
+    del outcome
+    gc.collect()
+    assert time.monotonic() - began < 3.0
+
+
+def test_a_repeated_call_whose_first_call_did_not_finish_is_no_evidence():
+    # The reviewer's cache: in a fresh copy the new version's first call hangs with a guard flag set, so the
+    # second call sees the flag.  That second call used to be compared, a tier-A "difference" no caller sees.
+    from tq.claimcheck import child, runtime
+    old = """
+    _cache = {}
+    _busy = [False]
+
+    def lookup(n: int) -> int:
+        if _busy[0]:
+            return -1
+        _busy[0] = True
+        if not _cache:
+            _cache[0] = 0
+        _cache[n] = n * 2
+        _busy[0] = False
+        return _cache[n]
+    """
+    new = old.replace("            _cache[0] = 0\n", "            while n % 2 == 0:\n                pass\n            _cache[0] = 0\n")
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c["qualname"] == "lookup")
+    job, _ = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change, {"seconds": 2})
+    worlds = runtime.World(job["old"], "a1o"), runtime.World(job["new"], "a1n"), runtime.World(job["old"], "a1c")
+    targets = {"old": job["target_old"], "new": job["target_new"]}
+    _, _, tier, kind = child.judge(*worlds, targets, {"args": [2], "kwargs": {}, "self": None}, 0.3, repeat=True)
+    assert (tier, kind) == ("excluded", "an earlier call did not finish"), (tier, kind)
+
+
+def test_threads_and_probes_have_the_same_recursion_headroom_from_every_depth():
+    # Every call starts CALL_DEPTH frames deep, with a fixed limit: a thread the code starts, and a probe that
+    # changes a result (a list subclass whose append recurses), reach the same depth wherever the call is made
+    # from, a Hypothesis test (which lowers the limit) included.
+    from hypothesis.internal.conjecture.junkdrawer import ensure_free_stackframes
+    from tq.claimcheck import child
+    source = """
+    import threading
+
+    def down(k):
+        try:
+            return down(k + 1)
+        except RecursionError:
+            return k
+
+    class Deep(list):
+        def append(self, item):
+            self.reached = down(0)
+
+    def in_thread(n: int) -> int:
+        out = []
+        worker = threading.Thread(target=lambda: out.append(down(0)))
+        worker.start()
+        worker.join()
+        return out[0]
+
+    def bag(n: int):
+        return Deep()
+    """
+    world, target = world_for(source, "in_thread", "r8t")
+    bag_world, bag = world_for(source, "bag", "r8b")   # each target gets its own slice of the module
+
+    def from_depth(depth, what):
+        if depth:
+            return from_depth(depth - 1, what)
+        return what()
+
+    thread = lambda: runtime_call(world, target)
+    first = from_depth(0, thread)
+    with ensure_free_stackframes():
+        lowered = from_depth(25, thread)
+    assert first == lowered == from_depth(60, thread) and first > 3900, (first, lowered)
+
+    def probe():
+        value = runtime_call(bag_world, bag, keep=True)
+        assert child.apply_operation(bag_world, value, "append", 5.0) is None
+        return value.reached
+    first = from_depth(0, probe)
+    with ensure_free_stackframes():
+        lowered = from_depth(25, probe)
+    assert first == lowered == from_depth(60, probe) and first > 3900, (first, lowered)
+
+
+def runtime_call(world, target, keep=False):
+    from tq.claimcheck import runtime
+    outcome = runtime.call(world, target, {"args": [0], "kwargs": {}, "self": None}, 5.0)
+    assert outcome.kind == "return", outcome.summary()
+    return outcome.keep[3] if keep else outcome.value[1]
+
+
+def test_code_that_sets_its_own_recursion_limit_reaches_the_same_depth_from_every_caller():
+    from tq.claimcheck import runtime
+    source = """
+    import sys
+
+    def down(k):
+        try:
+            return down(k + 1)
+        except RecursionError:
+            return k
+
+    def capped(n: int) -> int:
+        sys.setrecursionlimit(1000)
+        return down(0)
+    """
+    world, target = world_for(source, "capped", "r8s")
+
+    def from_depth(depth):
+        if depth:
+            return from_depth(depth - 1)
+        return runtime_call(world, target)
+    limit = sys.getrecursionlimit()
+    assert from_depth(0) == from_depth(60) > 500
+    assert sys.getrecursionlimit() == limit
+
+
+def test_every_copy_is_monitored_the_same_way():
+    # Line coverage calls a Python function the first time a line runs, which can be at the deepest point of a
+    # recursion (an `except RecursionError` clause): it takes a frame there.  Every copy (long-lived, control,
+    # fresh) and the repro script are monitored the same way, each call afresh, so they reach the same depth.
+    script = textwrap.dedent("""
+        import json, sys, textwrap
+        from tq.claimcheck import engine, functions, runtime
+        from tq.claimcheck.slicer import DictTree
+        source = textwrap.dedent('''
+        def down(k):
+            try:
+                return down(k + 1)
+            except RecursionError:
+                return k
+
+        def reach(n: int) -> int:
+            return down(n)
+        ''')
+        changed = source.replace("return down(n)", "return down(n + 0)")
+        change = next(c for c in functions.changes(source, changed) if c["qualname"] == "reach")
+        job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": changed}), "m.py", change, {"seconds": 2})
+        call = lambda world: runtime.call(world, job["target_old"], {"args": [0], "kwargs": {}, "self": None}, 5.0).value[1]
+        before = call(runtime.World(job["old"], "plain"))
+        assert runtime.enable_monitoring()
+        long_lived = runtime.World(job["old"], "old")
+        call(long_lived)
+        seen = [call(long_lived), call(runtime.World(job["old"], "ctl")), call(runtime.World(job["old"], "ox1"))]
+        code = long_lived.modules["m"].down.__code__
+        watched = sys.monitoring.get_local_events(runtime.MONITOR_TOOL, code) == sys.monitoring.events.LINE
+        print(json.dumps([before, seen, watched]))
+    """)
+    if sys.version_info < (3, 12):
+        pytest.skip("sys.monitoring is Python 3.12 and later")
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    before, seen, watched = json.loads(out.stdout.strip().splitlines()[-1])
+    assert watched and len(set(seen)) == 1 and seen[0] > 3900, (before, seen, out.stderr[-2000:])
+    assert before == seen[0], (before, seen)   # the monitor's callback and the except checks take no frame
+
+
+def test_two_inputs_that_hang_do_not_stop_the_search_for_a_plain_difference():
+    # The reviewer's bump: the new version hangs on 0 and 1 only.  Each repeat of a hanging input (the search
+    # meets 0 and 1 again and again) used to count toward the limit of four hangs, and the plain difference
+    # (n + 1 for large n) was never looked for: a tier-B hang came back instead of tier A.
+    old = """
+    def bump(n: int) -> int:
+        return n
+    """
+    new = """
+    def bump(n: int) -> int:
+        while 0 <= n <= 1:
+            pass
+        if n.bit_length() > 9:
+            return n + 1
+        return n
+    """
+    result = check_quick(old, new, "bump")
+    assert result["status"] == "counterexample" and not result["counterexample"]["hang"], (result.get("reason"),
+                                                                                          result.get("counterexample"))
+
+
+def test_a_hang_the_old_versions_cold_start_hides_is_confirmed_after_an_earlier_call():
+    # The reviewer's score: both versions take 0.4 s on their first call (a table loads); the new one loops
+    # for ever on 7.  On fresh copies the old version's cold start is more than a tenth of the limit, so the
+    # hang does not count alone; after an earlier call (the table warm) it does.  The reason used to say the
+    # new version did not hang every time, when it was the old one that was slow.
+    old = """
+    import time
+
+    _table = []
+
+    def score(n: int) -> int:
+        if not _table:
+            time.sleep(0.4)
+            _table.extend(range(100))
+        return _table[n % len(_table)]
+    """
+    new = old.replace("        return _table[n % len(_table)]", "        while n == 7:\n            pass\n        return _table[n % len(_table)]")
+    result = check_quick(old, new, "score", call_timeout=1.0)
+    counterexample = result.get("counterexample") or {}
+    assert result["status"] == "counterexample" and counterexample.get("hang") and counterexample.get("before"), \
+        (result.get("reason"), counterexample)
+
+
+def test_the_reason_for_an_unconfirmed_hang_says_what_the_fresh_copies_did():
+    from types import SimpleNamespace
+    from tq.claimcheck import child
+    run = lambda old, new: (old, new, "excluded", "")
+    fast = SimpleNamespace(kind="return", elapsed=0.01, blocked=[], error=None)
+    slow = SimpleNamespace(kind="return", elapsed=0.4, blocked=[], error=None)
+    hung = SimpleNamespace(kind="timeout", elapsed=None, blocked=[], error=None, limit=1.0)
+    done = SimpleNamespace(kind="return", elapsed=0.01, blocked=[], error=None, limit=None)
+    assert "also took 0.40s" in child.hang_reason([run(slow, hung)] * 3)
+    assert "not every time" in child.hang_reason([run(fast, hung), run(fast, done), run(fast, hung)])
+    assert "none of the fresh copies" in child.hang_reason([run(fast, done)] * 3)
+
+
+def test_input_keys_do_not_depend_on_the_order_of_keyword_arguments():
+    from tq.claimcheck import child
+    a = {"args": [1], "kwargs": {"x": 1, "y": 2}, "self": None}
+    b = {"self": None, "kwargs": {"y": 2, "x": 1}, "args": [1]}
+    assert child.input_key(a) == child.input_key(b) != child.input_key(dict(a, args=[2]))
+
+
+def test_a_difference_kept_for_later_is_confirmed_with_the_history_it_was_found_after():
+    # The reviewer's registry: the difference needs an earlier call with the same key, and every run looks at
+    # a stand-in (numpy is not installed for the check), so it waits for the last phases.  Huge inputs run
+    # past the time limit meanwhile, which replaces the long-lived copies; that used to clear the history
+    # the earlier call is looked for in, and the verdict was "unknown".
+    old = """
+    import numpy as np
+
+
+    class _Registry:
+        names = {}
+
+
+    def register(n: int) -> int:
+        if isinstance(n, np.integer):
+            n = int(n)
+        while n > 2 ** 40:
+            n -= 1
+        key = n % 10
+        if key in _Registry.names:
+            return _Registry.names[key]
+        _Registry.names[key] = n
+        return n
+    """
+    new = old.replace("        if key in _Registry.names:\n            return _Registry.names[key]\n", "")
+    result = check_quick(old, new, "register", call_timeout=1.0)
+    counterexample = result.get("counterexample") or {}
+    assert result["status"] == "counterexample" and counterexample.get("before"), (result.get("reason"), counterexample)
+
+
+def test_a_repro_run_reaches_the_same_c_recursion_depth_as_the_check():
+    # The confirmation runs used to run the repro script through exec(), three levels of C recursion deeper
+    # than the check and than `python3 repro.py`: a difference at the C recursion limit (repr of a deeply
+    # nested list) did not repeat there, and the verdict was "unknown".
+    old = """
+    def _nest(d):
+        x = []
+        for _ in range(d):
+            x = [x]
+        return x
+
+    def reach(n: int) -> int:
+        lo, hi = 500, 40000
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            try:
+                repr(_nest(mid))
+                lo = mid
+            except RecursionError:
+                hi = mid - 1
+        return lo
+    """
+    new = """
+    def reach(n: int) -> int:
+        return -1
+    """
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c["qualname"] == "reach")
+    result = engine.check_change(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                                 budget={"max_examples": 10, "seconds": 2, "call_timeout": 5.0})
+    seen = [result["counterexample"]["old"]["value"]] + [r["old"]["value"] for r in result["repro"]["runs"]]
+    assert len(set(seen)) == 1 and result["repro"]["reproduced"], seen
+
+
+# -- review round 9 ------------------------------------------------------------------------------------------
+
+def quick(old, new, name, extra=None, **budget):
+    """check() with a small budget, for cases that a few inputs settle."""
+    budget = {"max_examples": 30, "seconds": 3, "call_timeout": 1.0, **budget}
+    shared = {path: textwrap.dedent(text) for path, text in (extra or {}).items()}
+    results = engine.check_file(DictTree({"m.py": textwrap.dedent(old), **shared}),
+                                DictTree({"m.py": textwrap.dedent(new), **shared}), "m.py", budget=budget)
+    return {r.get("qualname"): r for r in results}[name]
+
+
+@pytest.mark.parametrize("old, new", [
+    # a dead call removed: in the old version the warm-up call runs the base case at a shallow depth, in the
+    # new one that line first runs at the deepest point, where a monitor callback had no frame left
+    ("""
+    def _probe(k, deepest):
+        deepest[0] = k
+        return _probe(k + 1, deepest)
+
+    def _count(k, stop):
+        if k >= stop:
+            return k
+        return _count(k + 1, stop)
+
+    def reach(n: int) -> int:
+        deepest = [0]
+        try:
+            _probe(0, deepest)
+        except RecursionError:
+            pass
+        _count(0, 0)
+        try:
+            return _count(0, deepest[0])
+        except RecursionError:
+            return -1
+    """, """
+    def _probe(k, deepest):
+        deepest[0] = k
+        return _probe(k + 1, deepest)
+
+    def _count(k, stop):
+        if k >= stop:
+            return k
+        return _count(k + 1, stop)
+
+    def reach(n: int) -> int:
+        deepest = [0]
+        try:
+            _probe(0, deepest)
+        except RecursionError:
+            pass
+        try:
+            return _count(0, deepest[0])
+        except RecursionError:
+            return -1
+    """),
+    # the catch moved from the deepest frame to the top: an except clause at the deepest frame used to start
+    # with a call
+    ("""
+    def _down(k):
+        try:
+            return _down(k + 1)
+        except:
+            return k
+
+    def reach(n: int) -> int:
+        return _down(n)
+    """, """
+    def _dive(k, deepest):
+        deepest[0] = k
+        return _dive(k + 1, deepest)
+
+    def reach(n: int) -> int:
+        deepest = [n]
+        try:
+            return _dive(n, deepest)
+        except:
+            return deepest[0]
+    """),
+])
+def test_the_checkers_instrumentation_takes_no_frame_from_the_code(old, new):
+    result = quick(old, new, "reach")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_result_that_depends_on_how_deep_the_stack_goes_has_a_caveat():
+    # An import inside a recursive function costs frames at every level (the import machinery); moved to the
+    # top of the module, it does not.  Code that recurses until the limit stops it sees that difference, and
+    # so would a caller whose stack is deeper or shallower: tier B, with the reason.
+    old = """
+    def reach(n: int) -> int:
+        deepest = [n]
+
+        def dive(k):
+            import math
+            deepest[0] = k
+            return dive(k + 1)
+
+        try:
+            dive(n)
+        except RecursionError:
+            pass
+        return deepest[0]
+    """
+    new = """
+    import math
+
+    def reach(n: int) -> int:
+        deepest = [n]
+
+        def dive(k):
+            deepest[0] = k
+            return dive(k + 1)
+
+        try:
+            dive(n)
+        except RecursionError:
+            pass
+        return deepest[0]
+    """
+    result = quick(old, new, "reach")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["depth_dependent"], result
+    assert any("how deep the stack" in caveat for caveat in result["caveats"]), result["caveats"]
+
+
+def test_a_recursion_limit_the_module_sets_when_it_loads_holds_for_its_calls():
+    # The reviewer's chain: sys.setrecursionlimit(100000) moved from the function to the top of its module.
+    # The module-level call names nothing the function reads, and used to be sliced away; and each call ran
+    # with the checker's own limit.
+    old = """
+    import sys
+
+    def chain_length(n: int) -> int:
+        sys.setrecursionlimit(100000)
+
+        def walk(k):
+            return 0 if k <= 0 else 1 + walk(k - 1)
+
+        if n > 50000:
+            raise ValueError("too long")
+        return walk(n)
+    """
+    new = """
+    import sys
+
+    sys.setrecursionlimit(100000)
+
+    def chain_length(n: int) -> int:
+        def walk(k):
+            return 0 if k <= 0 else 1 + walk(k - 1)
+
+        if n > 50000:
+            raise ValueError("too long")
+        return walk(n)
+    """
+    result = quick(old, new, "chain_length")
+    assert result["status"] == "no_difference", result
+    rows = {r["qualname"]: r for r in functions.changes(textwrap.dedent(old), textwrap.dedent(new))}
+    assert rows["sys.setrecursionlimit"]["status"] == "uncovered", rows   # other definitions were not run with it
+    job, _ = engine.build_job(DictTree({"m.py": textwrap.dedent(old)}), DictTree({"m.py": textwrap.dedent(new)}), "m.py",
+                              rows["chain_length"], {"seconds": 2})
+    assert "sys.setrecursionlimit(100000)" in job["new"]["modules"]["m"]["source"]
+
+
+def test_code_that_saves_the_recursion_limit_and_restores_it_leaves_the_same_headroom():
+    old = """
+    import sys
+
+    def depth_after(n: int) -> int:
+        saved = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(saved, 20000))
+        try:
+            def walk(k):
+                return 0 if k <= 0 else 1 + walk(k - 1)
+            walk(min(abs(n), 15000))
+        finally:
+            sys.setrecursionlimit(saved)
+
+        def probe(k):
+            try:
+                return probe(k + 1)
+            except RecursionError:
+                return k
+        return probe(0)
+    """
+    new = """
+    def depth_after(n: int) -> int:
+        def probe(k):
+            try:
+                return probe(k + 1)
+            except RecursionError:
+                return k
+        return probe(0)
+    """
+    result = quick(old, new, "depth_after")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_module_level_change_of_the_recursion_limit_alone_is_not_passed_over():
+    old = """
+    import sys
+
+    sys.setrecursionlimit(100000)
+
+    def chain_length(n: int) -> int:
+        return n
+    """
+    new = """
+    def chain_length(n: int) -> int:
+        return n
+    """
+    rows = functions.changes(textwrap.dedent(old), textwrap.dedent(new))
+    assert [(r["qualname"], r["status"]) for r in rows] == [("sys.setrecursionlimit", "uncovered")], rows
+
+
+def test_a_thread_the_code_starts_has_the_calls_recursion_headroom():
+    script = textwrap.dedent("""
+        import json, sys, textwrap, threading
+        from tq.claimcheck import engine, functions, runtime
+        from tq.claimcheck.slicer import DictTree
+        source = textwrap.dedent('''
+        import threading
+
+        def down(k):
+            try:
+                return down(k + 1)
+            except RecursionError:
+                return k
+
+        def in_main(n: int) -> int:
+            return down(0)
+
+        def in_thread(n: int) -> int:
+            out = []
+            worker = threading.Thread(target=lambda: out.append(down(0)))
+            worker.start()
+            worker.join()
+            return out[0]
+        ''')
+        sys.setrecursionlimit(4000)
+        threading.stack_size(32 << 20)
+        runtime.pad_threads()
+        out = []
+        for name in ("in_main", "in_thread"):
+            changed = source.replace("def " + name + "(n: int)", "def " + name + "(n: int, *, _x=0)")
+            change = next(c for c in functions.changes(source, changed) if c["qualname"] == name)
+            job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": changed}), "m.py", change, {"seconds": 2})
+            outcome = runtime.call(runtime.World(job["old"], "t" + name[3]), job["target_old"],
+                                   {"args": [0], "kwargs": {}, "self": None}, 5.0)
+            out.append(outcome.value[1])
+        print(json.dumps(out))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    in_main, in_thread = json.loads(out.stdout.strip().splitlines()[-1])
+    assert in_main > 3900 and abs(in_main - in_thread) <= 2, (in_main, in_thread, out.stderr[-2000:])
+
+
+def test_the_code_under_test_cannot_take_the_alarm_signal_from_the_time_limits():
+    script = textwrap.dedent("""
+        import json, signal, sys, textwrap, time
+        from tq.claimcheck import engine, functions, runtime
+        from tq.claimcheck.slicer import DictTree
+        runtime.guard_signals()
+        source = textwrap.dedent('''
+        import signal
+
+        def arm(n: int) -> int:
+            signal.signal(signal.SIGALRM, lambda *a: None)
+            return n
+        ''')
+        changed = source.replace("return n", "return n + 0")
+        change = next(c for c in functions.changes(source, changed) if c["qualname"] == "arm")
+        job, _ = engine.build_job(DictTree({"m.py": source}), DictTree({"m.py": changed}), "m.py", change, {"seconds": 2})
+        outcome = runtime.call(runtime.World(job["old"], "al"), job["target_old"], {"args": [1], "kwargs": {}, "self": None}, 2.0)
+        refused = list(runtime.SANDBOX_BLOCKS)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 1.0)
+            timer = "allowed"
+        except PermissionError:
+            timer = "refused"
+        other = signal.signal(signal.SIGUSR1, signal.SIG_DFL) is not None   # other signals are the code's own
+        began = time.monotonic()
+        try:
+            with runtime.timeout(0.2):
+                while time.monotonic() - began < 5:
+                    pass
+            stopped = False
+        except runtime.CallTimeout:
+            stopped = time.monotonic() - began < 2
+        print(json.dumps([outcome.kind, outcome.error, refused, timer, other, stopped]))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    kind, error, refused, timer, other, stopped = json.loads(out.stdout.strip().splitlines()[-1])
+    assert kind == "raise" and "PermissionError" in error and refused == ["signal.signal(SIGALRM)"], (kind, error, refused)
+    assert timer == "refused" and other and stopped, (timer, other, stopped, out.stderr[-2000:])
+
+
+def test_an_input_the_sandbox_refused_is_named_in_the_reason():
+    limits = """
+    import signal
+    from contextlib import contextmanager
+
+    @contextmanager
+    def time_limit(seconds):
+        def handler(signum, frame):
+            raise TimeoutError
+        previous = signal.signal(signal.SIGALRM, handler)
+        signal.alarm(seconds)
+        try:
+            yield
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+    """
+    old = """
+    from limits import time_limit
+
+    def compute(n: int) -> int:
+        with time_limit(5):
+            return abs(n)
+    """
+    new = """
+    from limits import time_limit
+
+    def compute(n: int) -> int:
+        with time_limit(5):
+            return abs(n) + 0
+    """
+    result = quick(old, new, "compute", extra={"limits.py": limits})
+    assert result["status"] == "unknown" and "the sandbox refused" in result["reason"], result
+
+
+def test_a_blocking_or_recursive_property_the_code_never_reads_is_not_a_difference():
+    blocking = """
+    import threading
+
+    class Settings:
+        factor = 3
+
+        def __init__(self):
+            self._loaded = threading.Event()
+
+        @property
+        def values(self):
+            self._loaded.wait()        # until someone loads them: the checker's read of the state must not wait
+            return {}
+
+    SETTINGS = Settings()
+
+    def scale(x: int) -> int:
+        return x * SETTINGS.factor
+    """
+    recursive = """
+    class Settings:
+        factor = 3
+
+        @property
+        def label(self):
+            return self.label          # raises RecursionError when read
+
+    SETTINGS = Settings()
+
+    def scale(x: int) -> int:
+        return x * SETTINGS.factor
+    """
+    old = """
+    FACTOR = 3
+
+    def scale(x: int) -> int:
+        return x * FACTOR
+    """
+    for new in (blocking, recursive):
+        result = quick(old, new, "scale")
+        assert result["status"] == "no_difference", result
+
+
+def test_a_large_module_table_is_compared_by_type_and_size_within_the_time_limit():
+    old = """
+    def cell(r: int, c: int) -> int:
+        r, c = int(r), int(c)
+        return (r % 500) * (c % 4000) % 7
+    """
+    new = """
+    _GRID = [[(r * c) % 7 for c in range(4000)] for r in range(500)]
+
+    def cell(r: int, c: int) -> int:
+        r, c = int(r), int(c)
+        return _GRID[r % 500][c % 4000]
+    """
+    result = quick(old, new, "cell", call_timeout=0.5)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_lines_of_a_cached_property_count_as_reached():
+    old = """
+    import functools
+
+    class Basket:
+        def __init__(self, prices: list):
+            self.prices = prices
+
+        @functools.cached_property
+        def total(self):
+            return sum(self.prices)
+    """
+    new = old.replace("return sum(self.prices)", "prices = self.prices\n            return sum(prices)")
+    result = quick(old, new, "Basket.total")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_value_difference_behind_a_slow_first_call_is_confirmed_with_a_note():
+    # The new version builds its table on the first call, which takes longer than the search's limit: the
+    # search sees a hang, the repro script (10 seconds a call) sees the plain difference (+ 1) behind it.
+    build = """
+    def _build():
+        table, acc = [], 0
+        for i in range(6_000_000):
+            acc = (acc * 31 + i) % 1009
+            if i % 6000 == 0:
+                table.append(acc)
+        return table
+    """
+    old = build + """
+    TABLE = _build()
+
+    def lookup(n: int) -> int:
+        return TABLE[n % len(TABLE)]
+    """
+    new = build + """
+    _TABLE = None
+
+    def lookup(n: int) -> int:
+        global _TABLE
+        if _TABLE is None:
+            _TABLE = _build()
+        return _TABLE[n % len(_TABLE)] + 1
+    """
+    result = quick(old, new, "lookup", call_timeout=0.3, max_examples=40)
+    ce = result.get("counterexample") or {}
+    assert result["status"] == "counterexample" and ce.get("class") == "value" and not ce.get("hang"), result
+    assert "finished" in ce.get("slow", ""), ce
+
+
+def test_the_hang_caveat_names_the_search_time_limit():
+    tier, caveats, _ = engine.grade({"class": "new raises", "hang": True, "old": {}, "new": {}}, "declared", call_seconds=0.5)
+    assert tier == "B" and any("0.5 seconds per call" in caveat for caveat in caveats), caveats
+
+
+def test_reading_module_data_after_a_call_is_not_part_of_its_time():
+    from tq.claimcheck import runtime
+    source = """
+    _TABLE = [[(r * c) % 7 for c in range(400)] for r in range(500)]
+
+    def first(n: int) -> int:
+        return _TABLE[0][0]
+    """
+    world, target = world_for(source, "first", "r9t")
+    outcome = runtime.call(world, target, {"args": [1], "kwargs": {}, "self": None}, 1.0)
+    assert outcome.kind == "return" and outcome.elapsed < 0.05, (outcome.summary(), outcome.elapsed)
+
+
+def test_recursion_through_c_code_in_a_thread_the_code_starts_does_not_crash_the_checker():
+    old = """
+    import threading
+
+    class Key:
+        def __init__(self, k):
+            self.k = k
+
+        def __lt__(self, other):
+            sorted([Key(self.k + 1), Key(self.k + 1)])
+            return False
+
+    def deepest_sort(n: int) -> str:
+        out = []
+
+        def work():
+            try:
+                sorted([Key(0), Key(0)])
+                out.append("done")
+            except RecursionError:
+                out.append("too deep")
+
+        worker = threading.Thread(target=work)
+        worker.start()
+        worker.join()
+        return out[0]
+    """
+    result = quick(old, old.replace("worker", "thread"), "deepest_sort", max_examples=20, call_timeout=2.0)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_repro_script_ends_even_if_the_code_leaves_a_thread_that_never_finishes():
+    # The repro script's result used to be lost: the interpreter waited at exit for the new version's
+    # worker (not a daemon), so the confirmation run never ended.
+    old = """
+    def total(n: int) -> int:
+        return n
+    """
+    new = """
+    import threading
+
+    _never = threading.Event()
+
+    def total(n: int) -> int:
+        threading.Thread(target=_never.wait).start()
+        return n + 1
+    """
+    result = quick(old, new, "total")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+# -- round-10 review: depth, line coverage, recursion limits, state reading ---------------------------
+
+def test_a_stand_in_one_version_makes_at_load_does_not_cost_it_a_frame_the_other_keeps():
+    # An optional import moved from the top of the module into the only branch that uses it: the old copy
+    # makes a stand-in when it loads, the new one does not.  An `except` clause used to name its types through
+    # a call in a copy that had made a stand-in, a frame the other version did not spend at the deepest point
+    # of the recursion (a tier-A counterexample); now a clause calls nothing unless it names a stand-in.
+    old = """
+    import zz_fastcodec_missing
+
+    def _walk(k):
+        try:
+            return _walk(k + 1)
+        except KeyError:
+            return None
+
+    def f(n: int) -> bool:
+        if n < 0:
+            return zz_fastcodec_missing.encode(n)
+        try:
+            _walk(n)
+        except RecursionError as e:
+            return e.__context__ is None
+        return False
+    """
+    new = old.replace("    import zz_fastcodec_missing\n", "").replace(
+        "            return zz_fastcodec_missing.encode(n)",
+        "            import zz_fastcodec_missing\n            return zz_fastcodec_missing.encode(n)")
+    assert new.count("import zz_fastcodec_missing") == 1 and new != old
+    result = quick(old, new, "f", max_examples=20)
+    # The inputs compared all recurse to the limit, and they agree: no counterexample from a frame difference.
+    counts = result["counts"]
+    assert counts["same"] > 0 and counts["strong"] == counts["weak"] == counts["subtle"] == counts["minor"] == 0, result
+    # Only inputs below zero run the moved import, and they call the stand-in and are set aside, so the new
+    # version's changed line ran in no input that was compared: the change was not exercised (plan revision 18).
+    assert result["status"] == "unknown", result
+    assert "only inputs set aside did (m.py, new version)" in result["reason"], result
+    assert result["coverage"]["<cc:new>/m.py"]["reached_only_by_inputs_set_aside"] == 1, result
+
+
+def test_a_deleted_binding_the_code_still_reads_raises_nameerror_as_in_plain_python():
+    # A deleted assignment, a deleted local import, a deleted module-level import ("unused", but still read):
+    # the old version binds the name, nothing in the new version's module does, so plain Python raises NameError
+    # there.  The checker used to give the name a stand-in, set aside every input that reached it and say
+    # "unknown" (8 such planted changes in the standard-library validation even came out "no difference",
+    # before only compared inputs counted).  Tier B: code outside the module could still set the name.
+    old = """
+    def tail(p: str) -> str:
+        i = p.rfind("/") + 1
+        return p[i:]
+    """
+    result = quick(old, old.replace('        i = p.rfind("/") + 1\n', "        pass\n"), "tail")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["new"] == {"kind": "raise", "error": "builtins.NameError",
+                                               "message": "name 'i' is not defined"}, result
+    assert any("removed the binding of i" in c for c in result["caveats"]), result
+    for old, gone in (("""
+    def base(p: str) -> str:
+        import posixpath
+        return posixpath.basename(p)
+    """, "        import posixpath\n"), ("""
+    import posixpath
+
+    def base(p: str) -> str:
+        return posixpath.basename(p)
+    """, "    import posixpath\n")):
+        result = quick(old, old.replace(gone, ""), "base")
+        assert result["status"] == "counterexample" and result["tier"] == "B", result
+        assert result["counterexample"]["new"]["error"] == "builtins.NameError", result
+
+
+def test_the_removed_binding_caveat_names_every_removed_name_up_to_six():
+    # A deleted unpacking removes five names at once (as a planted change in urllib.parse.urldefrag did): the
+    # caveat named the first three in sorted order, "a, n, p", while the NameError was for "s".
+    old = """
+    def join(url: str) -> str:
+        s, n, p, a, q = url.partition("/") + ("", "")
+        return s + n + p + a + q
+    """
+    result = quick(old, old.replace('        s, n, p, a, q = url.partition("/") + ("", "")\n', "        pass\n"), "join")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any(c.startswith("the change removed the binding of a, n, p, q, s, which the new version still reads; "
+                            "the checker leaves them undefined, so reading one raises NameError") for c in result["caveats"]), result
+    many = engine.grade({"class": "exception: NameError"}, "typed", removed=list("abcdefgh"))[1][0]
+    assert many.startswith("the change removed the binding of a, b, c, d, e, f and 2 more, which"), many
+    one = engine.grade({"class": "exception: NameError"}, "typed", removed=["i"])[1][0]
+    assert "binding of i, which the new version still reads; the checker leaves it undefined, so reading it raises" in one, one
+
+
+@pytest.mark.parametrize("init, new_core", [
+    # a setter the checker cannot read the name from: setattr with a computed name, in the package initializer
+    ("from . import core\n_DEFAULTS = {'HOOK': str}\nfor _k, _v in _DEFAULTS.items():\n    setattr(core, _k, _v)\n",
+     "def render(x: int) -> str:\n    return HOOK(x)\n"),
+    # the same, where the new version catches the NameError the checker raises
+    ("from . import core\n_DEFAULTS = {'HOOK': str}\nfor _k, _v in _DEFAULTS.items():\n    setattr(core, _k, _v)\n",
+     "def render(x: int) -> str:\n    try:\n        return HOOK(x)\n    except NameError:\n        return '?'\n"),
+])
+def test_a_removed_binding_that_code_outside_the_module_may_restore_is_never_tier_a(init, new_core):
+    # In plain Python the initializer sets HOOK, so both versions return str(x); the checker cannot see that
+    # write, leaves HOOK undefined and finds a difference.  It must not be tier A.
+    old = {"pkg/__init__.py": init, "pkg/core.py": "HOOK = str\n\n\ndef render(x: int) -> str:\n    return HOOK(x)\n"}
+    results = engine.check_file(DictTree(old), DictTree(dict(old, **{"pkg/core.py": new_core})), "pkg/core.py",
+                                budget={"max_examples": 30, "seconds": 3, "call_timeout": 1.0})
+    result = {r.get("qualname"): r for r in results}["render"]
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("removed the binding of HOOK" in c for c in result["caveats"]), result
+
+
+def test_a_name_the_new_version_reads_and_neither_version_binds_keeps_its_stand_in():
+    # The package initializer sets the name on the module (as gettext.install, enum.global_enum or a host that
+    # injects names can): nothing in the module's own code binds it, in either version, and in plain Python the
+    # name exists.  It keeps its stand-in: every input reaches it here, so every input is set aside.
+    files = {"shop/__init__.py": "from . import core\ncore.DEBUG = False\n",
+             "shop/core.py": "def log_line(msg: str) -> str:\n    return msg\n"}
+    new = dict(files, **{"shop/core.py": "def _prefix() -> str:\n    return '[debug] ' if DEBUG else ''\n\n\n"
+                                          "def log_line(msg: str) -> str:\n    return _prefix() + msg\n"})
+    results = engine.check_file(DictTree(files), DictTree(new), "shop/core.py",
+                                budget={"max_examples": 30, "seconds": 3, "call_timeout": 1.0})
+    result = {r.get("qualname"): r for r in results}["log_line"]
+    assert result["status"] == "unknown" and result["counts"]["excluded"] > 0, result
+    assert "NameError" not in json.dumps(result), result
+
+
+def test_a_name_the_module_can_bind_or_both_versions_read_keeps_its_stand_in():
+    # A name both versions read unbound, a star import that may provide the name, a function that declares it
+    # global: in each the name may exist when the code runs, so it keeps its stand-in, and the inputs that
+    # reach it are set aside rather than counted as a NameError.
+    old = """
+    def f(x: int) -> int:
+        if x > 3:
+            return HELPER(x)
+        return x + 1
+    """
+    result = quick(old, old.replace("        return x + 1\n", "        return 1 + x\n"), "f")
+    assert result["status"] == "no_difference" and result["counts"]["excluded"] > 0, result
+    for top in ("from zz_star_missing import *\n", "def setup():\n    global i\n    i = 0\n"):
+        old = top + textwrap.dedent("""
+        def tail(p: str) -> str:
+            i = p.rfind("/") + 1
+            return p[i:]
+        """)
+        result = quick(old, old.replace('    i = p.rfind("/") + 1\n', "    pass\n"), "tail")
+        assert result["status"] == "unknown" and result["counts"]["excluded"] > 0, (top, result)
+        assert "NameError" not in json.dumps(result), (top, result)
+
+
+TAIL = 'def tail(p):\n    i = p.rfind("/") + 1\n    return p[i:]\n'
+TAIL_NO_I = TAIL.replace('    i = p.rfind("/") + 1\n', "    pass\n")
+
+
+@pytest.mark.parametrize("old, new, path, name, expected", [
+    # removed bindings the new version still reads: undefined
+    ({"m.py": TAIL}, {"m.py": TAIL_NO_I}, "m.py", "tail", ["i"]),
+    ({"m.py": "import posixpath\ndef base(p):\n    return posixpath.basename(p)\n"},
+     {"m.py": "def base(p):\n    return posixpath.basename(p)\n"}, "m.py", "base", ["posixpath"]),
+    ({"m.py": "def f():\n    i = 0\n    def g():\n        return i\n    return g()\n"},
+     {"m.py": "def f():\n    def g():\n        return i\n    return g()\n"}, "m.py", "f", ["i"]),
+    # neither version binds the name: a misspelling, or a name set from outside the module
+    ({"m.py": "def total(xs):\n    return sum(xs)\n"}, {"m.py": "def total(xs):\n    return tt if xs else 0\n"},
+     "m.py", "total", []),
+    # the binding moved where the module's symbol table does not show it
+    ({"shop/__init__.py": "", "shop/core.py": "DEBUG = False\ndef line(m):\n    return ('d ' if DEBUG else '') + m\n"},
+     {"shop/__init__.py": "from . import core\ncore.DEBUG = False\n",
+      "shop/core.py": "def line(m):\n    return ('d ' if DEBUG else '') + m\n"}, "shop/core.py", "line", []),
+    ({"m.py": "LOW = 1\nHIGH = 2\ndef is_high(v):\n    return v >= HIGH\n"},
+     {"m.py": "import enum\n@enum.global_enum\nclass Level(enum.IntEnum):\n    LOW = 1\n    HIGH = 2\n"
+              "def is_high(v):\n    return not v < HIGH\n"}, "m.py", "is_high", []),
+    ({"m.py": "NOT_FOUND = 404\ndef missing(s):\n    return s == NOT_FOUND\n"},
+     {"m.py": "import sys as _sys\nsetattr(_sys.modules[__name__], 'NOT_FOUND', 404)\ndef missing(s):\n    return NOT_FOUND == s\n"},
+     "m.py", "missing", []),
+    ({"m.py": "LIMIT = 10\ndef cap(x):\n    return min(x, LIMIT)\n"},
+     {"m.py": "import sys\ngetattr(sys, 'modules')[__name__].LIMIT = 10\ndef cap(x):\n    return min(LIMIT, x)\n"},
+     "m.py", "cap", []),
+    ({"m.py": "from gettext import ngettext\ndef label(n):\n    return ngettext('a', 'b', n)\n"},
+     {"m.py": "def label(n):\n    return ngettext('a', 'b', n)\n"}, "m.py", "label", []),
+    ({"fmt/__init__.py": "from . import text\nfrom .text import shout\ndef loud(s):\n    return shout(s)\n",
+      "fmt/text.py": "def shout(s):\n    return s.upper()\n"},
+     {"fmt/__init__.py": "from .text import shout\ndef loud(s):\n    return text.shout(s)\n",
+      "fmt/text.py": "def shout(s):\n    return s.upper()\n"}, "fmt/__init__.py", "loud", []),
+    # names the module binds in ways the old rule missed: global plus import, a comprehension's walrus, dunders
+    ({"m.py": "def _init():\n    global backend\n    import json as backend\n_init()\ndef dumps(o):\n    import json\n    return json.dumps(o)\n"},
+     {"m.py": "def _init():\n    global backend\n    import json as backend\n_init()\ndef dumps(o):\n    return backend.dumps(o)\n"},
+     "m.py", "dumps", []),
+    ({"m.py": "ROWS: list = [LAST := r for r in (1, 2)]\ndef plus(x):\n    return x + 2\n"},
+     {"m.py": "ROWS: list = [LAST := r for r in (1, 2)]\ndef plus(x):\n    return x + LAST\n"}, "m.py", "plus", []),
+    ({"m.py": "NAME: str = 'x'\ndef names():\n    return ['NAME']\n"},
+     {"m.py": "NAME: str = 'x'\ndef names():\n    return list(__annotations__)\n"}, "m.py", "names", []),
+    # a local the old version also read from the module elsewhere: the name may exist there
+    ({"m.py": "def g():\n    return x\ndef f():\n    x = 1\n    return x\n"},
+     {"m.py": "def g():\n    return x\ndef f():\n    return x\n"}, "m.py", "f", []),
+    # set from outside by a loop in the package initializer, or a plugin loader: an attribute write
+    ({"pkg/__init__.py": "from . import core\nfor _m in (core,):\n    _m.DEBUG = False\n",
+      "pkg/core.py": "DEBUG = False\ndef f(x):\n    return -x if DEBUG else x\n"},
+     {"pkg/__init__.py": "from . import core\nfor _m in (core,):\n    _m.DEBUG = False\n",
+      "pkg/core.py": "def f(x):\n    return -x if DEBUG else x\n"}, "pkg/core.py", "f", []),
+    # a package submodule that something else imports: the import system binds it in the package
+    ({"pkg/__init__.py": "from . import formats\nfrom .api import Client\ndef describe(x):\n    return formats.label(x)\n",
+      "pkg/api.py": "from .formats import label\nclass Client:\n    pass\n", "pkg/formats.py": "def label(x):\n    return str(x)\n"},
+     {"pkg/__init__.py": "from .api import Client\ndef describe(x):\n    return formats.label(x)\n",
+      "pkg/api.py": "from .formats import label\nclass Client:\n    pass\n", "pkg/formats.py": "def label(x):\n    return str(x)\n"},
+     "pkg/__init__.py", "describe", []),
+    # a local removed while its read moved into a generator expression or a lambda
+    ({"m.py": "def f(xs):\n    k = 2\n    t = 0\n    for x in xs:\n        t += x * k\n    return t\n"},
+     {"m.py": "def f(xs):\n    return sum(x * k for x in xs)\n"}, "m.py", "f", ["k"]),
+    ({"m.py": "def f(xs):\n    k = 2\n    return [x * k for x in xs]\n"},
+     {"m.py": "def f(xs):\n    return list(map(lambda x: x * k, xs))\n"}, "m.py", "f", ["k"]),
+    # a method named modules is not sys.modules
+    ({"m.py": "def g(model):\n    return list(model.modules())\n" + TAIL},
+     {"m.py": "def g(model):\n    return list(model.modules())\n" + TAIL_NO_I}, "m.py", "tail", ["i"]),
+])
+def test_only_a_binding_the_change_removed_is_left_undefined(old, new, path, name, expected):
+    old_slicer = Slicer(DictTree(old), path).slice(path, [name])
+    new_slicer = Slicer(DictTree(new), path).slice(path, [name])
+    new_world = new_slicer.world(name)
+    engine.mark_undefined(old_slicer, new_slicer, new_world)
+    marked = sorted(n for info in new_world["modules"].values() for n in info.get("undefined", ()))
+    assert marked == expected, new_world["modules"]
+
+
+def test_a_binding_removed_from_a_renamed_function_is_left_undefined():
+    old_slicer = Slicer(DictTree({"m.py": TAIL}), "m.py").slice("m.py", ["tail"])
+    new_slicer = Slicer(DictTree({"m.py": "def tail_part(p):\n    return p[i:]\n"}), "m.py").slice("m.py", ["tail_part"])
+    new_world = new_slicer.world("tail_part")
+    engine.mark_undefined(old_slicer, new_slicer, new_world, {"tail_part": "tail"})
+    assert new_world["modules"]["m"].get("undefined") == ["i"]
+
+
+@pytest.mark.parametrize("source, dynamic", [
+    ("from x import *\n", True), ("def f():\n    return globals()\n", True), ("g = globals\n", True),
+    ("import builtins as b\nb.exec('x = 1')\n", True), ("from builtins import globals as g\n", True),
+    ("import sys as s\ns.modules[__name__].X = 1\n", True), ("from sys import modules\n", True),
+    ("import sys\ngetattr(sys, 'modules')\n", True), ("import sys\nsys._getframe().f_globals['X'] = 1\n", True),
+    ("def f(g):\n    g.__globals__['X'] = 1\n", True), ("import enum\n@enum.global_enum\nclass C(enum.IntEnum):\n    A = 1\n", True),
+    ("import enum\nC = enum.IntEnum._convert_('C', __name__, str.isupper)\n", True),
+    ("def _test():\n    import doctest, m\n    return doctest.testmod(m)\n", False),   # a self-import (writes: attribute_stores)
+    ("import importlib\nimportlib.import_module(__name__).X = 1\n", True),
+    ("def f(model):\n    return list(model.modules())\n", False), ("class C:\n    def f(self):\n        return self.modules\n", False),
+    ("import os\nX = os.environ.get('X')\n", False), ("def f(model):\n    model.eval()\n", False),
+    ("import ast\nX = ast.literal_eval('1')\n", False),
+])
+def test_what_counts_as_binding_module_names_the_symbol_table_does_not_show(source, dynamic):
+    from tq.claimcheck.slicer import Module, binds_dynamically
+    assert binds_dynamically(Module("m", "m.py", False, source)) is dynamic
+
+
+def test_the_pr_comment_shows_what_a_nameerror_names():
+    from tq.claimcheck.cli import outcome_cell
+    cell = outcome_cell({"kind": "raise", "error": "builtins.NameError", "message": "name 'a|b`' is not defined"})
+    # the message is the explanation; a "|" is escaped for the table, and a backtick widens the fence
+    assert cell == "raises `` builtins.NameError: name 'a\\|b`' is not defined ``", cell
+    assert outcome_cell({"kind": "raise", "error": "builtins.ValueError", "message": "secret detail"}) == "raises `builtins.ValueError`"
+
+
+def test_the_depth_check_looks_at_what_the_call_printed():
+    # A local import costs the checker's frames at every level (World._import), and here the depth reached
+    # shows only in what the function prints.  The depth check used to compare results alone: tier A.
+    old = """
+    import json
+
+    def _probe(k):
+        try:
+            return _probe(k + 1)
+        except RecursionError:
+            return k
+
+    def report(n: int) -> int:
+        print(json.dumps({"depth": _probe(0)}))
+        return n
+    """
+    new = """
+    def _probe(k):
+        import json
+        try:
+            return _probe(k + 1)
+        except RecursionError:
+            return k
+
+    def report(n: int) -> int:
+        import json
+        print(json.dumps({"depth": _probe(0)}))
+        return n
+    """
+    result = quick(old, new, "report", max_examples=20)
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["depth_dependent"], result
+
+
+@pytest.mark.parametrize("old, new, name", [
+    # a function the change left alone that reads a constant the change rewrote (same value)
+    ("LIMIT = 100\n\ndef below(x: int) -> bool:\n    return x < LIMIT\n",
+     "LIMIT = 10 * 10\n\ndef below(x: int) -> bool:\n    return x < LIMIT\n", "below"),
+    # only a decorator's argument changed
+    ("import functools\n\n@functools.lru_cache(maxsize=32)\ndef tri(n: int) -> int:\n    return n * (n + 1) // 2\n",
+     "import functools\n\n@functools.lru_cache(maxsize=1024)\ndef tri(n: int) -> int:\n    return n * (n + 1) // 2\n", "tri"),
+])
+def test_lines_of_code_both_versions_share_count_for_each_version(old, new, name):
+    # Code objects that differ only in their file name are equal: the line monitor's cache kept the two
+    # versions' copies of the same function as one key, and the new version's lines never counted ("the
+    # change was not exercised").
+    result = quick(old, new, name)
+    assert result["status"] == "no_difference", result
+
+
+def test_each_copy_has_code_of_its_own():
+    from tq.claimcheck import runtime
+    source = 'def f(x):\n    "doc"\n    return [y for y in (x,)] and (lambda: None)\n'
+    a, b = compile(source, "<o>/m.py", "exec"), compile(source, "<n>/m.py", "exec")
+    assert a == b                                         # what the monitor's cache used to see
+    own_a, own_b = runtime.own_code(a, "<o>/m.py"), runtime.own_code(b, "<n>/m.py")
+    assert own_a != own_b
+    namespace = {}
+    exec(own_a, namespace)
+    assert namespace["f"].__doc__ == "doc" and namespace["f"](1)() is None   # nothing else changes
+    assert eval(runtime.own_code(compile("lambda: 0", "<o>/m.py", "eval"), "<o>/m.py")).__doc__ is None
+
+
+def test_a_recursion_limit_python_refuses_is_not_kept():
+    # The limit used to be kept before it was set; a refused one then became the headroom of later calls,
+    # too small for the checker's own frames ("checker error").
+    old = """
+    import sys
+
+    def set_depth(n: int) -> bool:
+        try:
+            sys.setrecursionlimit(n)
+        except (ValueError, RecursionError):
+            return False
+        return True
+    """
+    new = """
+    import sys
+
+    def set_depth(n: int) -> bool:
+        try:
+            sys.setrecursionlimit(n)
+            return True
+        except (ValueError, RecursionError):
+            return False
+    """
+    result = quick(old, new, "set_depth", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_recursion_limit_set_while_a_module_loads_holds_for_the_rest_of_its_loading():
+    old = """
+    import sys
+
+    sys.setrecursionlimit(10000)
+
+    def _chain(n):
+        return () if n == 0 else (_chain(n - 1),)
+
+    class _Table:
+        chain = _chain(5000)   # 5000 deep, built when the module loads
+
+    def depth_of(x: int) -> int:
+        node, d = _Table.chain, 0
+        while node and d < min(x, sys.maxsize):
+            node, d = node[0], d + 1
+        return d
+    """
+    new = old.replace("node, d = node[0], d + 1", "d += 1\n            node = node[0]")
+    assert new != old
+    result = quick(old, new, "depth_of", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_large_object_has_the_same_size_whatever_order_its_attributes_were_set_in():
+    # The count used to stop where it crossed the threshold, so it depended on the order of the attributes.
+    old = """
+    class Box:
+        pass
+
+    BOX = Box()
+
+    def load(n: int) -> int:
+        BOX.big = list(range(9000))
+        BOX.mid = list(range(5000))
+        BOX.small = [n] * 100
+        return n
+    """
+    new = """
+    class Box:
+        pass
+
+    BOX = Box()
+
+    def load(n: int) -> int:
+        BOX.small = [n] * 100
+        BOX.mid = list(range(5000))
+        BOX.big = list(range(9000))
+        return n
+    """
+    assert quick(old, new, "load", max_examples=20)["status"] == "no_difference"
+
+
+def test_a_large_table_counts_the_items_of_the_lists_it_holds():
+    # A dict of two big lists was sized by its number of keys: a dropped append went unseen.
+    old = """
+    BUCKETS = {"even": list(range(0, 12000, 2)), "odd": list(range(1, 12000, 2))}
+
+    def add(n: int) -> None:
+        BUCKETS["even" if n % 2 == 0 else "odd"].append(n)
+    """
+    new = """
+    BUCKETS = {"even": list(range(0, 12000, 2)), "odd": list(range(1, 12000, 2))}
+
+    def add(n: int) -> None:
+        bucket = BUCKETS["even" if n % 2 == 0 else "odd"]
+        bucket = bucket + [n]
+    """
+    result = quick(old, new, "add", max_examples=20)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result
+
+
+def test_the_size_of_a_large_value_is_its_whole_count_in_any_order():
+    from tq.claimcheck import runtime
+    Box = type("Box", (), {"__module__": "_cc_t_.m"})
+    a, b = Box(), Box()
+    a.big, a.small = list(range(9000)), [[1, 2]] * 3
+    b.small, b.big = [[1, 2]] * 3, list(range(9000))
+    assert runtime.items_over(a, 5000) == runtime.items_over(b, 5000) == 2 + 9000 + 3 + 2
+    shared = list(range(6000))
+    assert runtime.items_over({"x": shared, "y": shared}, 5000) == 2 + 6000   # one list, met twice, counts once
+    cycle = [list(range(6000))]
+    cycle.append(cycle)
+    assert runtime.items_over(cycle, 5000) == 2 + 6000
+    assert runtime.items_over(list(range(100)), 5000) is None
+    assert runtime.items_over([list(range(1000)) for _ in range(300)], 5000, cap=50_000) == "more than 50000 items in all (300 at the top level)"
+
+
+def test_a_cache_a_slow_getter_fills_is_not_a_difference():
+    # The old getter runs out of time while the checker reads the result; the new one finishes and fills the
+    # object's cache.  The cache was read after the getter ran: a tier-A counterexample.
+    old = """
+    class Stats:
+        def __init__(self, n):
+            self.n = n
+            self.cache = {}
+
+        @property
+        def total(self):
+            if "total" not in self.cache:
+                self.cache["total"] = _sum_below(10 ** 9) + self.n
+            return self.cache["total"]
+
+    def _sum_below(m):
+        t = 0
+        for i in range(m):
+            t += i
+        return t
+
+    def make(n: int) -> Stats:
+        return Stats(n)
+    """
+    new = old.replace("""        t = 0
+        for i in range(m):
+            t += i
+        return t""", """        return m * (m - 1) // 2 if m > 0 else 0""").replace("""        return Stats(n)""", """        stats = Stats(n)
+        return stats""")
+    assert new.count("stats = Stats(n)") == 1
+    result = quick(old, new, "make", max_examples=5, seconds=2, call_timeout=0.3)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_getter_slow_on_one_input_is_read_again_on_the_next():
+    # A getter that ran out of time once used to be left out for the rest of the search: the direct
+    # difference (value 10 against 100) went unseen, and a misleading "second call differs" was reported.
+    old = """
+    import time
+
+    class Reading:
+        def __init__(self, raw, unit):
+            self._raw = raw
+            self._unit = unit
+
+        @property
+        def value(self):
+            if self._raw == 0:
+                time.sleep(2)   # no sample yet
+            return self._raw * self._unit
+
+    def reading(raw: int) -> Reading:
+        return Reading(raw, 10)
+    """
+    result = quick(old, old.replace("Reading(raw, 10)", "Reading(raw, 100)"), "reading", max_examples=20)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert not result["counterexample"]["repeat"] and "second call" not in result["counterexample"]["call"], result
+
+
+def test_a_slow_read_of_what_a_call_left_does_not_hide_that_one_version_raised():
+    # Reading the new version's long list took longer than the call limit, and the input was set aside as
+    # if the call had not run: the old version's ValueError on the same input was lost.
+    old = """
+    def pad(out: list, n: int) -> None:
+        if n > 100_000:
+            raise ValueError("n too large")
+        out.extend([(0, 0)] * n)
+    """
+    new = """
+    def pad(out: list, n: int) -> None:
+        out.extend([(0, 0)] * min(n, 400_000))
+    """
+    result = quick(old, new, "pad", max_examples=20, seconds=4, call_timeout=0.2)
+    assert result["status"] == "counterexample", result
+    assert "rejected" in result["counterexample"]["class"], result
+
+
+def test_a_hang_that_finishes_given_more_time_still_gets_the_depth_check():
+    # The search saw the new version run past its limit; the confirmation runs (10 seconds a call) saw it
+    # finish with a value that depends on the depth reached.  It was reported without the depth check.
+    old = """
+    def _down(k):
+        try:
+            return _down(k + 1)
+        except RecursionError:
+            return k
+
+    def reach(n: int) -> int:
+        return _down(0) + n
+    """
+    new = """
+    import time
+
+    def _down(k):
+        try:
+            return _next(k + 1)
+        except RecursionError:
+            return k
+
+    def _next(k):
+        time.sleep(0.0003)
+        return _down(k)
+
+    def reach(n: int) -> int:
+        return _down(0) + n
+    """
+    result = quick(old, new, "_down", max_examples=5, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"].get("slow") and result["counterexample"]["depth_dependent"], result
+
+
+def test_attributes_that_share_one_object_set_in_another_order_are_not_a_difference():
+    # Attributes were read in the order they were set, so the attribute met first held the shared list and
+    # the other a reference to it: setting them the other way round looked like a change in sharing.
+    old = """
+    class Pair:
+        def __init__(self, items):
+            self.first = items
+            self.second = items
+
+    def pair(n: int) -> Pair:
+        return Pair([n])
+    """
+    new = old.replace("""            self.first = items
+            self.second = items""", """            self.second = items
+            self.first = items""")
+    assert new != old
+    assert quick(old, new, "Pair.__init__", max_examples=20)["status"] == "no_difference"
+
+
+def test_a_narrowed_except_costs_no_more_than_a_bare_one_where_a_stand_in_exists():
+    # A lint cleanup: an unused import of a package the checker does not have removed, and a bare `except:`
+    # narrowed to `except RecursionError:`.  Once a stand-in existed, a typed clause named its types through a
+    # call (frames), a bare one did not: the new version gave up a few frames higher and logged fewer
+    # give-ups (a tier-A counterexample).  A typed clause now costs no frame unless it names a stand-in.
+    old = '''
+    import logging
+
+    import statsd_metrics_xyz
+
+    SEND_METRICS = False
+    log = logging.getLogger(__name__)
+    gave_up = []
+
+    def countdown(n: int) -> None:
+        if n == 0:
+            return None
+        try:
+            countdown(n - 1)
+        except:  # noqa: E722
+            gave_up.append(True)
+            if SEND_METRICS:
+                statsd_metrics_xyz.incr("countdown.gave_up")
+            log.debug("countdown gave up")
+        return None
+    '''
+    new = '''
+    import logging
+
+    log = logging.getLogger(__name__)
+    gave_up = []
+
+    def countdown(n: int) -> None:
+        if n == 0:
+            return None
+        try:
+            countdown(n - 1)
+        except RecursionError:
+            gave_up.append(True)
+            log.debug("countdown gave up")
+        return None
+    '''
+    result = quick(old, new, "countdown", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_stand_in_made_while_a_module_loads_does_not_change_what_it_measured_before():
+    # A module measures at import how deep it can recurse, and only then imports a package the checker does
+    # not have.  The old version's copy measured before its stand-in existed, the new one's after, 3 frames
+    # less: every input was set aside as nondeterministic, and identical code came out 'unknown'.
+    old = '''
+    def _probe(n=0):
+        try:
+            return _probe(n + 1)
+        except RecursionError:
+            return n
+
+    MAX_DEPTH = _probe()
+
+    import fastdepth_ext_xyz
+
+    def depth_budget(used: int) -> int:
+        if used is None:
+            return fastdepth_ext_xyz.budget()
+        return MAX_DEPTH - used
+    '''
+    new = old.replace("return MAX_DEPTH - used", "return -used + MAX_DEPTH")
+    assert new != old
+    result = quick(old, new, "depth_budget", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_depth_check_does_not_count_module_data_a_call_left_alone():
+    # Module data holding the module's own __name__, which names each copy: the depth check used to compare
+    # all the module's data as read, and gave a plain difference (x*2 against x*3) the recursion caveat.
+    old = '''
+    import logging
+
+    LOGGER_NAME = __name__
+    log = logging.getLogger(LOGGER_NAME)
+
+    def scale(x: int) -> int:
+        log.debug("scaling %r", x)
+        return x * 2
+    '''
+    new = old.replace("return x * 2", "return x * 3")
+    result = quick(old, new, "scale", max_examples=20)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert not result["counterexample"].get("depth_dependent"), result
+
+
+def test_the_size_of_large_data_follows_what_its_forms_read(monkeypatch):
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(runtime, "under_test", lambda cls: getattr(cls, "__module__", "") == __name__)
+    # A tuple shared rather than built again: the forms show a tuple wherever it is (they do not track
+    # tuples), so the count does too.
+    pair = (None, None)
+    assert runtime.items_over({k: pair for k in range(6000)}, 100) == runtime.items_over(
+        {k: (None, None) for k in range(6000)}, 100) == 18000
+
+    # An attribute turned into a property, or a class-level default moved into __init__: the same names read.
+    class Stored:
+        def __init__(self, x):
+            self.x, self.norm, self.tags = x, x * 2, ("a", "b")
+
+    class Getter:
+        def __init__(self, x):
+            self.x, self.tags = x, ("a", "b")
+
+        @property
+        def norm(self):
+            return self.x * 2
+
+    class Default:
+        tags = ("a", "b")
+
+        def __init__(self, x):
+            self.x = x
+
+        @property
+        def norm(self):
+            return self.x * 2
+    sizes = {runtime.items_over([cls(i) for i in range(4000)], 100) for cls in (Stored, Getter, Default)}
+    assert sizes == {4000 * (1 + 3 + 2)}, sizes
+
+    # Past the cap the size still says how many items the top level holds: a call that removes one shows.
+    index = {i: [i, -i, i] for i in range(70000)}
+    before = runtime.items_over(index, 10_000)
+    del index[0]
+    assert before.startswith("more than") and runtime.items_over(index, 10_000) != before
+
+
+def test_a_shared_tuple_hoisted_out_of_a_loop_is_not_a_difference():
+    old = '''
+    TABLE = {i: (i, i) for i in range(6000)}
+
+    def reset(keys: list[int], default: int) -> int:
+        for k in keys:
+            TABLE[k] = (default, default)
+        return len(TABLE)
+    '''
+    new = old.replace('''        for k in keys:
+            TABLE[k] = (default, default)''', '''        pair = (default, default)
+        for k in keys:
+            TABLE[k] = pair''')
+    assert new != old
+    result = quick(old, new, "reset", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_an_attribute_turned_into_a_property_shows_a_shared_object_in_the_same_place():
+    # The object is met first through the dict in one version (stored attributes are read before getters run)
+    # and through the attribute in the other: it used to look shared the other way round (a tier-B "same
+    # object" counterexample).  Where a shared object's full form goes no longer depends on reading order.
+    old = '''
+    class Config:
+        def __init__(self, limits: list[int], name: str):
+            self.settings = {"limits": limits, "name": name}
+            self.limits = self.settings["limits"]
+    '''
+    new = '''
+    import functools
+
+    class Config:
+        def __init__(self, limits: list[int], name: str):
+            self.settings = {"limits": limits, "name": name}
+
+        @functools.cached_property
+        def limits(self):
+            return self.settings["limits"]
+    '''
+    result = quick(old, new, "Config.__init__", max_examples=20)
+    assert result["status"] == "no_difference", result
+
+
+def test_place_moves_a_shared_object_to_where_a_walk_of_the_forms_meets_it_first(monkeypatch):
+    from tq.claimcheck import runtime
+
+    class Holder:
+        def __init__(self, shared):
+            self.b = shared
+
+        @property
+        def a(self):   # read after what the object stores, though its name comes first
+            return self.b
+
+    monkeypatch.setattr(runtime, "under_test", lambda cls: cls is Holder)
+    shared = [1, 2]
+    reading = runtime.Canon()
+    form = reading(Holder(shared), ("self",))
+    (name_a, read_a), (name_b, read_b) = form[2]
+    assert (name_a, name_b) == ("a", "b") and read_a[0] == "ref" and read_b[0] == "list"   # met first at b
+    (placed,) = reading.placed(form)
+    (_, placed_a), (_, placed_b) = placed[2]
+    assert placed_a == ("list", (("int", 1), ("int", 2)))
+    assert placed_b == ("ref", ("self", ("a", "a")), placed_a), placed
+    plain = runtime.Canon()   # forms read in their own order are left as they are
+    forms = plain({"x": shared, "y": [shared]}, ("result",))
+    assert plain.placed(forms)[0] is forms
+
+
+def test_a_call_that_changes_data_past_the_count_cap_still_shows():
+    old = '''
+    INDEX = {i: (i, -i) for i in range(70000)}
+
+    def forget(key: int) -> None:
+        INDEX.pop(key, None)
+    '''
+    new = old.replace('''        INDEX.pop(key, None)''', '''        if key in INDEX:
+            INDEX[key] = None''')
+    result = quick(old, new, "forget", max_examples=20)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result
+
+
+def test_a_module_object_with_a_getter_that_waits_does_not_hide_what_a_call_did_to_its_argument():
+    # A getter that ran out of time anywhere (here on a module-level object, read before every call) used to
+    # leave all a call left behind out of the comparison: the old version's sort of its argument went unseen.
+    old = '''
+    import time
+
+    class Settings:
+        def __init__(self):
+            self.ascending = True
+
+        @property
+        def remote_flags(self):
+            time.sleep(30)
+            return {}
+
+    SETTINGS = Settings()
+
+    def normalize(items: list[int]) -> int:
+        if SETTINGS.ascending:
+            items.sort()
+        return len(items)
+    '''
+    new = old.replace('''        if SETTINGS.ascending:
+            items.sort()
+        return len(items)''', '''        ordered = sorted(items) if SETTINGS.ascending else items
+        return len(ordered)''')
+    assert new != old
+    result = quick(old, new, "normalize", max_examples=10, seconds=6, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "mutation", result
+
+
+def test_a_getter_slow_in_one_version_while_the_arguments_are_read_is_no_difference():
+    # What the old getter printed while the checker read the argument, against nothing from the new one,
+    # whose getter ran out of time: a "printed output differs" that is the checker's reading, not the call.
+    old = '''
+    class Report:
+        def __init__(self, rows: list[int]):
+            self.rows = rows
+
+        @property
+        def total(self):
+            t = sum(self.rows)
+            print("total", t)
+            return t
+
+    def count_rows(report: Report) -> int:
+        return len(report.rows)
+    '''
+    new = old.replace('''        def total(self):
+            t = sum(self.rows)''', '''        def total(self):
+            import time
+            time.sleep(2)
+            t = sum(self.rows)''').replace("        return len(report.rows)", "        n = len(report.rows)\n        return n")
+    assert new.count("time.sleep(2)") == 1 and "n = len" in new
+    result = quick(old, new, "count_rows", max_examples=5, seconds=4, call_timeout=0.5)
+    assert result["status"] != "counterexample", result
+
+
+def test_a_one_class_tuple_or_a_bare_clause_reaches_the_same_c_depth_as_a_class():
+    # flake8-bugbear B013 and E722: `except (Exception,):` written as `except Exception:` or as a bare `except:`.
+    # The recursion goes through C (a loop over map()) with the recursion limit raised, so the C recursion
+    # limit stops it, and each level has run its handler before the deepest one.  The clause test used to call
+    # C functions (isinstance, any, map), which take C recursion that Python's own matching does not: at the
+    # deepest point the clause itself raised, and one version came out a level short (tier A).
+    old = '''
+    import sys
+
+    sys.setrecursionlimit(100_000)
+
+
+    def reach(n: int) -> int:
+        try:
+            if n < 0:
+                raise ValueError("negative")
+            deepest = 0
+            for below in map(reach, (-1, n - 1) if n else ()):
+                deepest = max(deepest, below + 1)
+            return deepest
+        except (Exception,):
+            return 0
+    '''
+    for clause in ("        except Exception:\n", "        except:\n"):
+        new = old.replace("        except (Exception,):\n", clause)
+        assert new != old
+        result = quick(old, new, "reach", max_examples=30, seconds=4)
+        assert result["status"] != "counterexample", (clause, result)
+
+
+def test_an_except_clause_holding_an_assignment_expression_is_left_as_written():
+    # Python allows no assignment expression in a list comprehension's iterable, where the clause test puts
+    # the clause: the function could not be defined in either version, and a real change went unseen.
+    old = '''
+    def ratio(a: int, b: int) -> str:
+        try:
+            return str(a // b)
+        except (caught := ZeroDivisionError):
+            return "undefined: " + caught.__name__
+    '''
+    new = old.replace("str(a // b)", "str(int(a / b))")
+    result = quick(old, new, "ratio", max_examples=40, seconds=4)
+    assert result["status"] == "counterexample", result
+
+
+def test_an_attribute_turned_into_a_property_counts_the_same_in_large_data(monkeypatch):
+    # The property reads a private attribute: an object showed one name more (the private one), and a module
+    # table past the copy limit in one version only (or of another size) was a tier-A "module state" change.
+    from tq.claimcheck import runtime
+
+    class Stored:
+        def __init__(self, name):
+            self.name = name
+
+    class Backed:
+        def __init__(self, name):
+            self._name = name
+
+        @property
+        def name(self):
+            return self._name
+
+    monkeypatch.setattr(runtime, "under_test", lambda cls: cls in (Stored, Backed))
+    stored = runtime.items_over([Stored([i]) for i in range(3000)], 5000)
+    backed = runtime.items_over([Backed([i]) for i in range(3000)], 5000)
+    assert stored == backed == 3000 + 3000 + 3000, (stored, backed)   # the list, one name each, one item each
+
+
+def test_two_unread_iterators_are_not_read_as_one_shared_object(monkeypatch):
+    # Every unread iterator's form is one constant; a tracked iterator object registered with it made the
+    # placement of shared objects (run here because a getter is read after what the object stores) turn
+    # every other unread iterator into a reference to it: "self.b is the same object as self.a" (tier B).
+    from tq.claimcheck import runtime
+
+    class Count:   # an iterator object of the code under test: it has a __dict__, so it is tracked
+        def __init__(self):
+            self.n = 1
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            raise StopIteration
+
+    class Feed:
+        def __init__(self):
+            self.items = [[1]]
+            self.a = Count()
+            self.b = iter([0])
+
+        @property
+        def first(self):   # read after `items`, though its name comes first
+            return self.items[0]
+
+    monkeypatch.setattr(runtime, "under_test", lambda cls: cls in (Count, Feed))
+    reading = runtime.Canon(consume=False)
+    (form,) = reading.placed(reading(Feed(), ("self",)))
+    attributes = dict(form[2])
+    assert attributes["a"] == attributes["b"] == ("iterator", ("unread",)), attributes
+    assert attributes["first"][0] == "list" and attributes["items"][1][0][0] == "ref", attributes
+
+
+def test_a_module_getter_slow_in_one_version_only_does_not_hide_a_different_result():
+    # The old version's module-level object has a property slower than the call's time limit (the new one
+    # fills it at once); f never reads it.  Every input was set aside ("a getter ran out of time in one version
+    # only"): what a call left behind was read slowly in one version, but each result had been read in full
+    # before that, and the results differ.
+    old = '''
+    import time
+
+
+    class Cfg:
+        def __init__(self, delay):
+            self.delay = delay
+
+        @property
+        def ready(self):
+            time.sleep(self.delay)
+            return True
+
+
+    CFG = Cfg(1.0)
+
+
+    def f(x: int):
+        return x + 1 if CFG is not None else 0
+    '''
+    new = old.replace("CFG = Cfg(1.0)", "CFG = Cfg(0)").replace("x + 1 if", "x + 2 if")
+    assert new.count("Cfg(0)") == 1 and "x + 2" in new
+    result = quick(old, new, "f", max_examples=10, seconds=4, call_timeout=0.4)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "value", result
+
+
+def test_a_module_getter_slow_only_until_a_cache_fills_is_read_again_once_it_is_fast():
+    # A module-level object's property is slow until a call has filled the cache behind it; once a getter of a
+    # module object had run out of time it was never read again, and what the calls did through it went unseen.
+    old = '''
+    import time
+
+
+    def _make():
+        data = {}
+
+        def get():
+            return data.get("v")
+
+        def put(v):
+            data["v"] = v
+        return get, put
+
+
+    _get, _put = _make()
+
+
+    class Store:
+        @property
+        def total(self):
+            v = _get()
+            if v is None:
+                time.sleep(1.0)
+                return 0
+            return v
+
+
+    STORE = Store()
+
+
+    def add(x: int):
+        if STORE is None:
+            return 0
+        _put((_get() or 0) + x)
+        return None
+    '''
+    new = old.replace("_put((_get() or 0) + x)", "_put((_get() or 0) + 2 * x)")
+    assert new != old
+    result = quick(old, new, "add", max_examples=10, seconds=4, call_timeout=0.4)
+    assert result["status"] == "counterexample", result
+
+
+def _slow_getter_reads(monkeypatch, slow_at, calls_run=40):
+    """Read a module object's property once per simulated call, the way the checker reads module data, with
+    the getter slow at the given call numbers: (calls at which the getter ran, the values read)."""
+    import time
+    from tq.claimcheck import runtime
+    entered, calls = [], [0]
+
+    class Remote:
+        @property
+        def flags(self):
+            entered.append(calls[0])
+            if calls[0] in slow_at:
+                time.sleep(0.4)   # longer than any limit below: interrupted
+            return 1
+
+    remote = Remote()
+    monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
+    monkeypatch.setattr(runtime, "CALLS", [calls])
+    monkeypatch.setattr(runtime, "READING_MODULE", [True])
+    monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
+    monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "_SLOW_MODULE_GETTERS", set())
+    read = []
+    for n in range(1, calls_run + 1):
+        calls[0] = n
+        runtime._SLOW_GETTERS.clear()   # as at the start of every call
+        runtime._SLOW_MODULE_GETTERS.clear()
+        read.append(runtime.read_attribute(remote, "flags"))
+        again = runtime.read_attribute(remote, "flags")   # read again in the same call: not run again while slow
+        assert isinstance(again, runtime.Unreadable) == isinstance(read[-1], runtime.Unreadable)
+    return entered, read
+
+
+def test_a_module_getter_that_stays_slow_is_tried_at_the_next_calls_then_at_doubling_gaps(monkeypatch):
+    # A module-level object's getter that had run out of time was tried again, with 0.05 s, at every later call
+    # in every copy: with one that never finishes, a search ran a third as many inputs in its time.  It is now
+    # tried at each of the next KEPT_TRIES calls, then at gaps that double, and read as any getter is from the
+    # first call at which it finishes in time.
+    from tq.claimcheck import runtime
+    assert runtime.KEPT_TRIES == 4
+    entered, read = _slow_getter_reads(monkeypatch, slow_at=set(range(1, 21)))
+    assert entered[:8] == [1, 2, 3, 4, 5, 7, 11, 19]
+    assert entered[8:] == [n for n in range(35, 41) for _ in (0, 1)]   # fast from call 21, tried at 35, then read
+    assert all(isinstance(r, runtime.Unreadable) for r in read[:34]) and read[34:] == [1] * 6
+    assert runtime._SLOW_KEPT == {}
+
+
+def test_a_module_getter_slow_at_doubling_moments_is_read_at_every_other_call(monkeypatch):
+    # A getter slow just as a table it keeps reaches a power-of-two size: tries at gaps that double from the
+    # start landed on those moments every time, so it was left out for the whole search though fast at almost
+    # every call (a reviewer's tier-A difference became "no difference").  It is tried at the next calls first.
+    from tq.claimcheck import runtime
+    slow = {2, 3, 5, 9, 17, 33}
+    entered, read = _slow_getter_reads(monkeypatch, slow_at=slow)
+    for n, value in enumerate(read, start=1):
+        assert (value == 1) == (n not in slow), (n, value)
+
+
+def test_a_slow_module_getter_is_left_out_on_module_objects_only(monkeypatch):
+    # A module object's getter that ran out of time was left out on every object of its class for the rest of
+    # the call, the call's own result among them: a fresh copy, whose first calls run it out of time, missed a
+    # difference in the result that the long-lived copies saw, so the difference never confirmed (round 14).
+    # Left out on its own object only, a class of many slow module objects cost a time limit each, before and
+    # after every call, and a search ran out of time (round 14).  It is left out on the class's module objects
+    # while the module's data is read, and never on the call's result.
+    import time
+    from tq.claimcheck import runtime
+
+    class Reading:
+        def __init__(self, slow):
+            self.slow = slow
+
+        @property
+        def label(self):
+            if self.slow:
+                time.sleep(0.4)
+            return "kWh"
+
+    last, other, result, calls = Reading(True), Reading(True), Reading(False), [1]
+    monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
+    monkeypatch.setattr(runtime, "CALLS", [calls])
+    monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
+    monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "_SLOW_MODULE_GETTERS", set())
+    monkeypatch.setattr(runtime, "READING_MODULE", [True])
+    for call in (1, 2):
+        calls[0] = call
+        runtime._SLOW_GETTERS.clear()   # as at the start of every call
+        runtime._SLOW_MODULE_GETTERS.clear()
+        runtime.READING_MODULE[0] = True
+        assert isinstance(runtime.read_attribute(last, "label"), runtime.Unreadable)   # ran out of time, then not due
+        started = time.monotonic()
+        assert isinstance(runtime.read_attribute(other, "label"), runtime.Unreadable)   # not run: no second limit
+        assert time.monotonic() - started < 0.05
+        runtime.READING_MODULE[0] = False
+        assert runtime.read_attribute(result, "label") == "kWh"   # the call's result: read
+        entry = runtime._SLOW_KEPT[(id(last), "label")]
+        entry[2] = 5   # not due before call 5
+
+
+def test_the_copies_file_tags_are_left_out_of_printed_text():
+    from tq.claimcheck import runtime
+    for tag in ("old", "new", "ctl", "o0", "n2", "c1", "od", "nd", "cd", "ox3", "nx12", "nload"):
+        filename = runtime.World({"modules": {}}, tag).filename("pkg/m.py")
+        # The line number after one of the code's files is left out as well: an edit above the line moves it.
+        assert runtime.clean(f'  File "{filename}", line 3, in f') == '  File "pkg/m.py", line ?, in f'
+        assert runtime.clean(f"{filename}:197: RuntimeWarning: bool is used") == "pkg/m.py:?: RuntimeWarning: bool is used"
+        assert runtime.clean(f"<frame, file '{filename}', line 12, code g>") == "<frame, file 'pkg/m.py', line ?, code g>"
+        assert runtime.clean(f"<cc:{tag}>/parcels.csv:12") == "parcels.csv:12"   # not one of the code's files
+        # A path the code builds from its file name (the inspect idiom): the directory, a file next to it.
+        assert runtime.clean(f"{filename.rsplit('/', 1)[0]}/rates.csv") == "pkg/rates.csv"
+        assert runtime.clean(f"<cc:{tag}>/parcels.csv") == "parcels.csv"
+        assert runtime.clean(f"data in [<cc:{tag}>]") == "data in []"
+    assert runtime.clean("<b>/bold and <abc>/x") == "<b>/bold and <abc>/x"
+    # The program's own text that looks like a tag is kept: every tag-shaped prefix was left out, so a dry-run
+    # planner's "mv <old>/job-0 <new>/job-0" and its swapped version printed the same (round 14).
+    for text in ("mv <old>/job-0 <new>/job-0", "<new>/pkg/m.pyc", "<old>/pkg/m.py.bak", "<n0>/pkg/m.py2", "<ctl>/pkg"):
+        assert runtime.clean(text) == text, text
+
+
+def test_a_line_a_rewrite_moved_is_no_difference_in_what_the_code_prints():
+    # A rewrite that changes nothing but where a line is printed a warning at m.py:6 in one version and m.py:7 in
+    # the other: four of the standard library's behavior-preserving rewrites (glob.py) came out tier B on that
+    # alone (round 16).  The code's own line numbers are left out of what a call printed; the message still counts.
+    old = """
+    import warnings
+
+    def scaled(x: int) -> int:
+        if x < 0:
+            warnings.warn("negative input")
+        return x * 2
+    """
+    new = """
+    import warnings
+
+    def scaled(x: int) -> int:
+        doubled = x * 2
+        if x < 0:
+            warnings.warn("negative input")
+        return doubled
+    """
+    assert check(old, new, "scaled")["status"] == "no_difference"
+    result = check(old, new.replace("negative input", "negative value"), "scaled")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "error output differs (warnings or log messages on stderr)", result
+    assert result["counterexample"]["new"]["stderr"].startswith("m.py:?: UserWarning: negative value"), result
+
+
+def test_an_interruption_where_python_cannot_raise_it_prints_nothing(monkeypatch):
+    # The time limit's interruption can come while Python runs code whose exceptions it cannot raise (a __del__
+    # method, a garbage-collector callback such as the search library's own).  Python then printed
+    # "Exception ignored in ..." to the standard error, which a call's printed output took in on some runs
+    # only: a reviewer's case came out tier B with a depth caveat on one run in three.
+    import time
+    from tq.claimcheck import runtime
+    seen = []
+    recorder = lambda unraisable: seen.append(unraisable.exc_type)
+    monkeypatch.setattr(sys, "unraisablehook", recorder)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [None])
+    runtime.quiet_unraisable()
+    # it stands in for the default hook, which code under test may look for, keep, or put back
+    assert sys.unraisablehook is runtime._unraisable is sys.__unraisablehook__
+
+    class Slow:
+        def __del__(self):
+            time.sleep(0.4)   # the limit passes here
+
+    started = time.monotonic()
+    with pytest.raises(runtime.CallTimeout):
+        with runtime.timeout(0.1):
+            Slow()   # deleted at once: its __del__ is interrupted
+            time.sleep(1.0)   # and the interruption comes again here
+    assert time.monotonic() - started < 0.4
+    assert seen == []
+
+    class Raises:
+        def __del__(self):
+            raise ValueError("raised in __del__")
+
+    with runtime.timeout(1.0):
+        Raises()   # anything else is reported as Python would report it
+    assert seen == [ValueError]
+    assert sys.unraisablehook is runtime._unraisable   # the limits leave the hook alone
+
+
+def test_each_copy_has_its_own_unraisable_hook(monkeypatch):
+    # The two versions run in one process: a hook one version's module installed stayed in place for the other.
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [lambda unraisable: None])
+    runtime.quiet_unraisable()
+    first, second = runtime.World({"modules": {}}, "o0"), runtime.World({"modules": {}}, "n0")
+    mine = lambda unraisable: None
+    first.enter(lambda: setattr(sys, "unraisablehook", mine))
+    assert sys.unraisablehook is runtime._unraisable   # outside the copy: the checker's own
+    assert second.enter(lambda: sys.unraisablehook is sys.__unraisablehook__)   # the other copy: the default
+    assert first.enter(lambda: sys.unraisablehook) is mine   # the copy's own, again
+
+
+def test_code_that_deletes_the_hooks_leaves_them_deleted_in_its_own_copy_only(monkeypatch):
+    # Deleting sys.unraisablehook in a call stopped the next time limit with an AttributeError (a reviewer's case).
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [lambda unraisable: None])
+    runtime.quiet_unraisable()
+    copy = runtime.World({"modules": {}}, "o0")
+
+    def delete():
+        del sys.unraisablehook
+        del sys.__unraisablehook__
+
+    with runtime.timeout(1.0):
+        copy.enter(delete)
+    with runtime.timeout(1.0):
+        pass
+    assert sys.unraisablehook is runtime._unraisable   # outside the copy: the checker's own, put back
+    assert copy.enter(lambda: hasattr(sys, "unraisablehook")) is False   # the copy's code deleted it
+    runtime.World({"modules": {}}, "n0")   # and a new copy is made all the same
+
+
+_HOOK_COMMON = '''
+import sys
+
+
+class Lease:
+    def __init__(self, broken):
+        self.broken = broken
+
+    def __del__(self):
+        if self.broken:
+            raise RuntimeError("lease could not be released")
+'''
+
+
+def test_a_module_that_chains_an_unraisable_hook_is_checked_as_it_runs():
+    # A module that, when imported, chains a hook onto the one it finds (marking each report on stdout) and an
+    # extract-function refactor: the module's hook had captured the checker's, which put itself back on top
+    # at the next time limit, and the chain recursed as deep as the stack allowed: a tier-B "printed output
+    # differs" on a refactor that changes nothing.
+    chain = _HOOK_COMMON + '''
+
+_previous_hook = sys.unraisablehook
+
+
+def _mark(unraisable):
+    sys.stdout.write("!")
+    try:
+        _previous_hook(unraisable)
+    except Exception:
+        pass
+
+
+sys.unraisablehook = _mark
+'''
+    old = chain + '''
+
+def renew(n: int) -> int:
+    lease = Lease(n < 0)
+    del lease
+    return min(n + 1, sys.maxsize)
+'''
+    new = chain + '''
+
+def renew(n: int) -> int:
+    _probe(n)
+    return min(n + 1, sys.maxsize)
+
+
+def _probe(n):
+    lease = Lease(n < 0)
+    del lease
+'''
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "no_difference", result
+
+
+def test_a_module_that_installs_its_hook_only_in_place_of_the_default_does_so():
+    # A library hook installed only while the default is in place ("has the program a hook of its own?") saw
+    # the checker's hook and stayed out: a report a real run prints on stdout went to stderr, and a tier-A
+    # "printed output differs" became a tier-B stderr difference.
+    common = _HOOK_COMMON + '''
+
+def _report(unraisable):
+    sys.stdout.write(f"lost: {unraisable.exc_value}\\n")
+
+
+sys.unraisablehook = _report if sys.unraisablehook is sys.__unraisablehook__ else sys.unraisablehook
+'''
+    old = common + '''
+
+def renew(n: int) -> int:
+    lease = Lease(n < 0)
+    del lease
+    return min(n + 1, sys.maxsize)
+'''
+    new = old.replace("Lease(n < 0)", "Lease(n <= 0)")
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "printed output differs", result
+
+
+def test_a_module_that_passes_reports_on_to_the_hook_it_found_shows_them():
+    # A module hook that hands each report on to the hook it found when imported: that was the checker's, which
+    # dropped it, so a __del__ that fails in one version only printed nothing in either (a missed difference).
+    common = _HOOK_COMMON + '''
+
+_previous_hook = sys.unraisablehook
+
+
+def _pass_on(unraisable):
+    try:
+        _previous_hook(unraisable)
+    except Exception:
+        pass
+
+
+sys.unraisablehook = _pass_on
+'''
+    old = common + '''
+
+def renew(n: int) -> int:
+    lease = Lease(n < 0)
+    del lease
+    return min(n + 1, sys.maxsize)
+'''
+    new = old.replace("Lease(n < 0)", "Lease(n <= 0)")
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample", result
+
+
+def test_a_module_that_reads_its_hook_back_gives_the_same_result_in_the_repro_script():
+    # The repro script loaded the module outside any time limit, so the checker's hook was put back between
+    # two module statements and the module saw its hook gone there only: a tier-A difference found in the
+    # search did not reproduce ("unknown").
+    common = '''
+import sys
+
+
+def _quiet(unraisable):
+    pass
+
+
+sys.unraisablehook = _quiet
+QUIET = sys.unraisablehook is _quiet
+'''
+    old = common + '''
+
+def scale(n: int) -> int:
+    return n * 2 if QUIET else n
+'''
+    new = old.replace("n * 2 if QUIET", "n * 3 if QUIET")
+    result = quick(old, new, "scale", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_hook_the_module_installs_is_found_whatever_name_it_is_set_through():
+    from tq.claimcheck import astutil
+    tree = ast.parse(textwrap.dedent("""
+    import sys
+    import sys as system
+
+    def report(unraisable):
+        sys.unraisablehook = report   # inside a definition: not a module-level statement
+
+    sys.unraisablehook = report
+    if True:
+        system.unraisablehook = report
+    setattr(sys, "unraisablehook", report)
+    print(sys.unraisablehook)
+    sys.unraisablehook(None)
+    """))
+    assert astutil.setting_statements(tree.body) == [3, 4, 5]
+
+
+def test_a_hook_the_module_installs_is_part_of_both_versions_whatever_the_function_uses():
+    # A module that installs a hook printing errors in destructors on stdout, and a cleanup that replaces
+    # sys.stdout.write with print, the function's only use of sys: the hook statement was in the old version's
+    # slice only, so the new version's report went to stderr and the printed outputs differed (a tier-A
+    # difference on a refactor that changes nothing, round 14).
+    old = _HOOK_COMMON.replace("broken", "n").replace("if self.n:", "if self.n < 0:") + '''
+
+def _report(unraisable):
+    print(f"warning: {unraisable.exc_type.__name__}: {unraisable.exc_value}")
+
+
+sys.unraisablehook = _report
+
+
+def renew(n: int) -> int:
+    lease = Lease(n)
+    del lease
+    sys.stdout.write(f"renewed {n}\\n")
+    return n + 1
+'''
+    new = old.replace('sys.stdout.write(f"renewed {n}\\n")', 'print(f"renewed {n}")')
+    assert new != old and "if self.n < 0:" in old
+    result = quick(old, new, "renew", max_examples=30, seconds=3)
+    assert result["status"] == "no_difference", result
+
+
+def test_the_checkers_interruption_never_reaches_a_hook_the_code_installed(monkeypatch):
+    # A getter's time limit ran out inside a __del__, where Python cannot raise the interruption, and Python
+    # handed it to the module's own hook, which printed a warning no real run prints (a tier-A difference on a
+    # refactor that moved a slow release out of __del__, round 14).  While a limit has fired, a filter stands in
+    # front of the code's hook and drops the interruption; once none is pending the code's hook is back.
+    import time
+    from tq.claimcheck import runtime
+    monkeypatch.setattr(sys, "unraisablehook", sys.unraisablehook)
+    monkeypatch.setattr(sys, "__unraisablehook__", sys.__unraisablehook__)
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [lambda unraisable: None])
+    runtime.quiet_unraisable()
+    copy, seen = runtime.World({"modules": {}}, "o0"), []
+    report = lambda unraisable: seen.append(unraisable.exc_type)   # does not hand anything on
+    copy.enter(lambda: setattr(sys, "unraisablehook", report))
+
+    class Lease:
+        def __del__(self):
+            time.sleep(0.4)   # the limit passes here
+
+    def interrupted():
+        with pytest.raises(runtime.CallTimeout):
+            with runtime.timeout(0.1):
+                Lease()   # deleted at once: its __del__ is interrupted
+                time.sleep(1.0)   # and the interruption comes again here
+        return sys.unraisablehook
+
+    assert copy.enter(interrupted) is report
+    assert seen == []
+    assert sys.unraisablehook is runtime._unraisable   # outside the copy: the checker's own
+
+    class Raises:
+        def __del__(self):
+            raise ValueError("raised in __del__")
+
+    def release():
+        Raises()   # deleted at once, in the copy
+
+    copy.enter(release)   # anything else reaches the code's hook
+    assert seen == [ValueError]
+
+
+def test_text_of_the_programs_own_that_looks_like_a_copys_file_tag_is_kept():
+    # A dry-run planner whose placeholder roots are "<old>" and "<new>", and a refactor that swaps source and
+    # destination: every tag-shaped prefix was left out of values and printed text, so the returned paths and
+    # the printed plans looked the same in both versions (a missed difference, round 14).
+    old = '''
+    from pathlib import PurePosixPath
+
+
+    def plan_move(n: int) -> PurePosixPath:
+        name = f"job-{n}"
+        src = PurePosixPath("<old>") / name
+        dst = PurePosixPath("<new>") / name
+        print(f"mv {src} {dst}")
+        return dst
+    '''
+    new = '''
+    from pathlib import PurePosixPath
+
+
+    def plan_move(n: int) -> PurePosixPath:
+        name = f"job-{n}"
+        src, dst = (PurePosixPath(root) / name for root in ("<new>", "<old>"))
+        print(f"mv {src} {dst}")
+        return dst
+    '''
+    result = quick(old, new, "plan_move", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_slow_module_object_does_not_hide_a_difference_in_the_result():
+    # A module-level object of the result's class whose getter waits: a fresh copy's first calls ran it out of
+    # time and left the getter out on the result too, so a difference in the result's unit never confirmed on
+    # fresh copies, and the search ended with a tier-B difference on 2**63 (round 14).
+    old = '''
+    import sys
+    import time
+
+
+    class Reading:
+        def __init__(self, raw, waiting=False):
+            self.raw = raw
+            self.waiting = waiting
+
+        @property
+        def unit(self):
+            if self.waiting:
+                time.sleep(1.0)   # the meter has not answered yet
+            return "kWh"
+
+
+    LAST = Reading(None, waiting=True)
+
+
+    def reading(raw: int) -> Reading:
+        if LAST is None:
+            return None
+        if raw > 100:
+            raw = 100
+        return Reading(raw)
+    '''
+    new = old.replace('return "kWh"', 'return "Wh"').replace("if raw > 100:", "if 101 < raw <= sys.maxsize:")
+    result = quick(old, new, "reading", max_examples=30, seconds=4, call_timeout=0.3)
+    # The difference in the result's unit, on an ordinary input; the getter of LAST was cut short in the copies
+    # it showed in, which the report says (tier B: a getter cut short may leave state no caller reaches).
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "edge-case" not in " ".join(result["caveats"]), result
+    assert any("cut short a getter" in c and "Reading.unit" in c for c in result["caveats"]), result
+
+
+def test_a_fixed_phase_goes_on_after_a_difference_fresh_copies_do_not_repeat():
+    # The boundary sweep stopped at its first difference.  When fresh copies did not repeat it (it needs the
+    # state two earlier calls leave behind), the rest of the sweep was never run, and no later phase tried the
+    # input that differs on its own (100): "unknown" in place of a tier-A difference (round 14).
+    old = '''
+    _seen = []
+
+
+    def tally(n: int) -> int:
+        _seen.append(n)
+        return n
+    '''
+    new = '''
+    _seen = []
+
+
+    def tally(n: int) -> int:
+        _seen.append(n)
+        if len(_seen) >= 3 and n < 5:   # only after two earlier calls
+            return n + 1
+        return n + 1 if n == 100 else n
+    '''
+    result = quick(old, new, "tally", max_examples=30, seconds=3)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["call"] == "tally(100)", result["counterexample"]
+
+
+def test_a_path_built_from_the_codes_own_file_name_is_the_same_in_every_copy():
+    # A helper finds a data file next to the module from its code's own file name (the inspect idiom, which also
+    # works where __file__ is not set).  Printed text left out a copy's tag only before the exact path of a file
+    # a copy loaded, so each copy printed another directory: the old version's own runs disagreed and every
+    # input was set aside as nondeterministic ("unknown" for a real change), and where only the new version used
+    # the helper its paths looked like a difference (a false tier-B counterexample) (round 15).
+    old = '''
+    import inspect
+    import os
+
+
+    def _data_path(name):
+        here = os.path.dirname(inspect.getfile(inspect.currentframe()))
+        return os.path.join(here, name)
+
+
+    def letter_postage(grams: int) -> int:
+        print("rate table:", _data_path("rates.csv"))
+        if grams <= 20:
+            return 85
+        return 85 + (grams - 20) // 50 * 40
+
+
+    def parcel_postage(grams: int) -> int:
+        print("rate table:", os.path.join(os.path.dirname(__file__), "parcels.csv"))
+        return 450 + grams // 500 * 120
+    '''
+    new = old.replace("85 + (grams - 20) // 50 * 40", "85 + -(-(grams - 20) // 50) * 40").replace(
+        'os.path.join(os.path.dirname(__file__), "parcels.csv")', '_data_path("parcels.csv")')
+    assert new.count("_data_path(") == 3
+    letter = quick(old, new, "letter_postage", max_examples=30, seconds=3, call_timeout=0.5)
+    assert letter["status"] == "counterexample" and letter["tier"] == "A", letter
+    parcel = quick(old, new, "parcel_postage", max_examples=30, seconds=3, call_timeout=0.5)
+    assert parcel["status"] == "no_difference", parcel
+
+
+_TRACKER = '''
+import sys
+
+import errortracker
+
+errortracker.init(dsn="https://key@errors.example.com/42", environment="production")
+
+
+def _report_unraisable(unraisable):
+    errortracker.capture_exception(unraisable.exc_value)
+
+
+sys.unraisablehook = _report_unraisable
+'''
+
+_LOG_FILE = '''
+import sys
+
+try:
+    _errors = open("shop-errors.log", "a", encoding="utf-8")
+except OSError:
+    _errors = sys.stderr
+
+
+def _report_unraisable(unraisable):
+    print(f"ignored {unraisable.exc_type.__name__} in {unraisable.object!r}", file=_errors)
+
+
+sys.unraisablehook = _report_unraisable
+'''
+
+_POSTAGE = '''
+
+def letter_postage(grams: int) -> int:
+    if grams <= 20:
+        return 85
+    return 85 + (grams - 20) // 50 * 40
+'''
+
+
+@pytest.mark.parametrize("head", [_TRACKER, _LOG_FILE], ids=["tracker the checker lacks", "log file refused"])
+def test_what_a_module_meets_while_it_loads_does_not_count_against_a_fresh_copys_call(head):
+    # A fresh copy loads its modules inside its first call.  What the module's statements touched there (an
+    # error tracker the checker does not have, initialised when the module loads) made that call "unavailable",
+    # and the difference never confirmed ("unknown"); what the sandbox refused them (the module's own log file)
+    # set the call aside, and the difference was reported as one after an earlier call.  The hook statement
+    # put both into every slice (round 15).
+    old = head + _POSTAGE
+    new = old.replace("85 + (grams - 20) // 50 * 40", "85 + -(-(grams - 20) // 50) * 40")
+    result = quick(old, new, "letter_postage", max_examples=30, seconds=3, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "value" and "before" not in result["counterexample"], result
+
+
+def test_a_getter_cut_short_is_named_in_its_copy_and_gives_the_difference_a_caveat(monkeypatch):
+    import time
+    from tq.claimcheck import runtime
+
+    class Meter:
+        @property
+        def unit(self):
+            time.sleep(0.4)   # longer than the limit below: cut short
+            return "kWh"
+
+        @property
+        def raw(self):
+            return 1
+
+    cut = []
+    monkeypatch.setattr(runtime, "READ_SECONDS", [0.1])
+    monkeypatch.setattr(runtime, "CUT", [cut])
+    monkeypatch.setattr(runtime, "CALLS", [None])
+    monkeypatch.setattr(runtime, "_SLOW_KEPT", {})
+    monkeypatch.setattr(runtime, "_SLOW_GETTERS", set())
+    monkeypatch.setattr(runtime, "_SLOW_MODULE_GETTERS", set())
+    assert runtime.read_attribute(Meter(), "raw") == 1 and cut == []
+    assert isinstance(runtime.read_attribute(Meter(), "unit"), runtime.Unreadable)
+    label = f"{runtime.class_label(Meter)}.unit"
+    assert cut == [label] and label.endswith("Meter.unit")
+    runtime._SLOW_GETTERS.clear()
+    assert isinstance(runtime.read_attribute(Meter(), "unit"), runtime.Unreadable)
+    assert cut == [label]   # named once
+    caveats = engine.grade({"class": "value", "difference": "strong", "cut_short": cut}, "declared")[1]
+    assert any("cut short a getter" in c and "Meter.unit" in c for c in caveats), caveats
+    assert engine.grade({"class": "value", "difference": "strong", "cut_short": []}, "declared")[0] == "A"
+
+
+def test_a_fixed_list_goes_on_only_within_the_budget_of_its_own_running():
+    # Both versions take 0.4 s on non-ASCII text.  The third swept input gives a difference fresh copies cannot
+    # repeat (only the third call ever), so the boundary sweep goes on; it had no time bound, ran the rest of
+    # its inputs (about 100 of them non-ASCII) and the sandbox process ran out of time, where an ordinary input
+    # (a large n) differs at tier A (round 15).
+    old = '''
+    import time
+
+    _seen = []
+
+
+    def label(n: int, a: str, b: str, c: str) -> str:
+        _seen.append(n)
+        if not (a + b + c).isascii():
+            time.sleep(0.4)   # the slow transliteration table
+        return f"{n}:{a}|{b}|{c}"
+    '''
+    new = old.replace('''        return f"{n}:{a}|{b}|{c}"''', '''        if len(_seen) == 3:
+            return f"{n}:{a}|{b}|{c}."
+        if n.bit_length() > 10:
+            return f"{n % 1000}:{a}|{b}|{c}"
+        return f"{n}:{a}|{b}|{c}"''')
+    assert new.count("return f") == 3
+    result = quick(old, new, "label", max_examples=200, seconds=3, call_timeout=1.0)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_every_call_site_input_is_tried_however_long_the_earlier_ones_took():
+    # The sixth of the module's own calls is the only input on which the new version differs; five before it
+    # have readings whose label getter runs out of time.  A clock on the call-site list, like the one on the
+    # boundary sweep, stopped it before the sixth: "no difference" (round 15's first fix).
+    old = '''
+    import time
+
+
+    class Reading:
+        _unit = "kWh"
+
+        def __init__(self, value):
+            self.value = value
+
+        @property
+        def label(self):
+            if abs(self.value) >= 10_000_000:
+                time.sleep(5)   # a huge reading takes long to format
+            return f"{self.value} {Reading._unit}"
+
+
+    LAST = Reading(0)
+
+
+    def take(value: int) -> Reading:
+        LAST.value = value
+        return Reading(value)
+
+
+    def _examples():
+        take(50_000_000)
+        take(60_000_000)
+        take(3)
+        take(70_000_000)
+        take(4)
+        take(4_746_764)
+        take(6)
+    '''
+    new = old.replace('''        LAST.value = value
+        return Reading(value)''', '''        LAST.value = value
+        Reading._unit = "MWh" if (value ^ 5921370) == 1193046 else "kWh"
+        return Reading(value)''')
+    assert (4_746_764 ^ 5921370) == 1193046 and "MWh" in new
+    result = quick(old, new, "take", max_examples=30, seconds=3, call_timeout=0.5)
+    assert result["status"] == "counterexample" and result["counterexample"]["call"] == "take(4746764)", result
+
+
+def test_a_difference_that_did_not_repeat_does_not_stop_the_search():
+    # A candidate that did not repeat on fresh copies rebound the search's list of notes to a dict, and the next
+    # generated-input phase crashed ("checker error: 'dict' object has no attribute 'append'").
+    old = '''
+    _count = [0]
+
+
+    def bump(x: int) -> int:
+        _count[0] += 1
+        return x
+    '''
+    new = old.replace("return x", "return x + (1 if _count[0] >= 3 else 0)")
+    result = quick(old, new, "bump", max_examples=20, seconds=2, call_timeout=0.5)
+    assert "checker error" not in str(result.get("reason", "")), result
+    assert result["status"] in ("counterexample", "unknown"), result
+
+
+def test_an_enum_member_in_module_data_is_one_value():
+    # An enum member was counted as its class's members (each counted through all the others), so a module
+    # variable holding a member of a 100-member enum became the same "large" value whichever member it held.
+    old = '''
+    import enum
+
+    Color = enum.Enum("Color", ["C%d" % i for i in range(100)])
+    CURRENT = Color.C0
+
+
+    def pick(i: int):
+        global CURRENT
+        CURRENT = list(Color)[i % 100]
+        return i
+    '''
+    new = old.replace("list(Color)[i % 100]", "list(Color)[(i + 1) % 100]")
+    result = quick(old, new, "pick", max_examples=20, seconds=3)
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result

@@ -1,9 +1,66 @@
 # Mainprise
 
-**Measures what an AI-approval lane lets through: escaped failures per 1,000 AI-approved pull requests, from a
-verifiable random holdout.**
+**AI coding agents label their pull requests "refactor" and write "no behavior change". Claim Check runs the old and
+the new version of each changed Python function it can call side by side, in a sandbox, and hands the reviewer an input on which
+that claim is false, with a one-file script that reproduces it.**
+
+One agent-style pull request from the [demo](docs/claim_check/demo.py), "refactor: modernize helpers (no behavior
+change)", rewrites six helpers the way coding agents often do. This is the comment Claim Check posts on it
+([as text](docs/claim_check/output/comment.md)):
+
+![Claim Check's pull-request comment: the claim is contradicted for 4 of 6 changed functions, each with the call, the old result and the new result](docs/claim_check/comment.png)
+
+It finds a difference in five of the six rewrites, four outright and one only on an edge-case input:
+
+| The rewrite | Input | Old version | New version |
+|---|---|---|---|
+| `datetime.utcfromtimestamp` → `fromtimestamp` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` (local time, not UTC) |
+| list slicing → `itertools.batched` | `chunk([-1], 1)` | `[[-1]]` | `[(-1,)]` |
+| `@functools.lru_cache` added | call `default_headers()`, change the dict it returned, call again | a fresh dict | the dict with the first caller's change |
+| `re.sub(r"[^a-z0-9]+", ...)` → `re.split(r"\W+", ...)` | `slugify('ß')` | `''` | `'ß'` |
+| `sum(xs) / len(xs)` → `statistics.fmean` | `mean([inf, -inf])` | `nan` | raises `ValueError` (tier B: edge-case input) |
+
+The sixth, a loop turned into `sum()`, is reported as no difference on 400 inputs, with the changed lines those inputs
+ran. "No difference" is evidence, not a proof; anything the checker cannot run is listed as not checked, with the
+reason. Every row comes with a one-file script that shows it. Run one yourself (Python 3.10+ on Linux or macOS,
+standard library only; it exits 1 because the versions differ):
+
+```sh
+python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
+```
+
+**How far to trust it** (trusted code only; all three re-run at engine commit `901d8c8`; [details](docs/CLAIM_CHECK.md#validation)):
+- **Planted changes in 80 standard-library functions** (drawn at random, then screened to functions it can run): it caught 242 of 318 (76.1%), 178 of them at tier A, and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
+- **340 old/new pairs written to fool it** (11 wrong labels corrected; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
+- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers, between them, approved all 108, that one included. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
+- **Not yet measured on real agent pull requests.** That study is planned, with its kill criteria fixed in advance
+  ([plan](research/studies/claim_check/README.md)), and has not been run.
+
+```sh
+pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth-quotient"
+python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior change"
+```
+
+In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0` and
+`persist-credentials: false` ([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
+behavior, it installs the dependencies the base branch declares, keeps one comment up to date, uploads the repro
+scripts and fails the check on a tier-A counterexample. The code under test runs in the sandbox with those packages and
+never shares a step with the token. The action is tested on simulated pull-request events,
+not yet on GitHub's own runners. How it works, its sandbox and its limits: [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md). Others run checks of this kind on pull
+requests (Graphify's hosted check, doppeldiff for JavaScript, RealDiff on existing tests); what Claim Check adds and
+lacks is in [the guide](docs/CLAIM_CHECK.md#prior-art-and-similar-tools).
+
+**Why it leads to Mainprise.** The check alone is not a moat. What it opens is a record, kept per pull request, of
+whether agents' own claims hold. Teams that let agents merge with no human review then need the number Mainprise
+sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches many
+of the changes it can exercise, not all (86.1% of the planted standard-library changes whose changed line ran in an
+input it compared). What it misses or cannot check (no difference found, not checked) is where the lane's risk lives, and that is what the holdout
+measures. Each contradicted claim is also a task with a mechanical check (two versions, an input, a script
+that exits 1). We think that could become training and evaluation data for coding agents. That is a hypothesis, and
+nothing is built.
 
 **At a glance.**
+- **Wedge:** Claim Check, open source, free in CI. Built and validated on trusted code; no customer has run it.
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
@@ -18,6 +75,8 @@ verifiable random holdout.**
   warning (so we make no network claims).
 - **Team:** two technical founders, GitHub raj200501 and anirudhs1010; backgrounds on request.
 - **Name:** the repository keeps the project's first working name, Truth Quotient (`truth-quotient`, package `tq`).
+
+## Mainprise: what an AI-approval lane lets through
 
 Companies now let AI approve agent-written pull requests (PRs) with no human review: at least six have published
 shares of 19% to over 60% of their PRs or merges (one post now offline). At the typical company the lane is still
@@ -111,6 +170,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 
 ## Read next
 
+- [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md): Claim Check, how it works, its validation and its limits.
 - [`research/thesis/PITCH_MEMO.md`](research/thesis/PITCH_MEMO.md): the short version.
 - [`research/thesis/FINAL_THESIS.md`](research/thesis/FINAL_THESIS.md): the thesis, with every source, limit, risk and
   kill criterion.
@@ -135,9 +195,17 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
 | A machine-checked proof (narrow transformations) | Not measured on agent work. Lean checks conditional equivalence and an operation-count minimum for a restricted Python sort/take subset, on hand-written models and an owned Git fixture. | [Lean guide](docs/LEAN_VERIFICATION.md) |
 
-## Two tracks in this repository
+## Three tracks in this repository
 
-### (a) Evidence about agent work: the measurement wedge
+### Claim Check: mechanical checks of agents' "no behavior change" claims
+
+| What | Where |
+|---|---|
+| The checker: change detection, slicing, input inference, sandboxed side-by-side runs, repro scripts, CLI | [`tq/claimcheck/`](tq/claimcheck/) |
+| Guide, demo, GitHub Actions workflow | [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md), [`docs/claim_check/`](docs/claim_check/) |
+| Validation (standard library, adversarial hunt), the refactor trial, and the planned study on AIDev agent PRs | [`research/studies/claim_check/`](research/studies/claim_check/README.md) |
+
+### (a) Evidence about agent work: the measurement product
 
 | Study | Data | Code and results |
 |---|---|---|
@@ -218,6 +286,9 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 | `research/landscape/` | Historical market, funding, competitor and compliance research (notes 00–17) |
 | `research/paper/` | Paper draft (dated 9 Dec 2026; predates later corrections) |
 | [`research/ideation/`](research/ideation/) | Round-1 proposals and adversarial audits under the old working name, Truth Quotient, which the repository started as (historical) |
+| `tq/claimcheck/` | Claim Check (`python -m tq claim-check --help`) |
+| `docs/CLAIM_CHECK.md`, `docs/claim_check/` | Claim Check guide, demo, GitHub Actions workflow |
+| `research/studies/claim_check/` | Claim Check validation and the planned agent-PR study |
 | `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/`, `tq/cli.py` | Say-do measurement reference implementation (`python -m tq --help`; the same command also runs the Lean track's `certify` and `verify-change`) |
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
@@ -229,9 +300,14 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-python -m pip install -e ".[mainprise,test]"
-python -m pytest -q                          # 101 passed, 10 skipped in a git clone on 12 Dec 2026; the 10 need Lean
+python -m pip install -e ".[mainprise,claimcheck,test]"
+python -m pytest -q                          # 441 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
+                                             # (with tq optimize merged: 464 passed with TQ_LEAN set, Python 3.13, 15 Dec 2026)
+                                             # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
+
+# the Claim Check demo: builds a small repository with one agent-style PR and checks it
+python docs/claim_check/demo.py
 
 # re-derive every designation in the demo holdout from the committed lane PR list and revealed demo seeds
 python -m mainprise designate --schedule mainprise/examples/demo/schedule.json \
@@ -250,12 +326,12 @@ how to download and rebuild them; all sources are public.
 [d9]: research/RESULTS.md#d9-can-a-blind-ai-judge-pick-the-better-agent-pre-registered-judge_rankingpy-pre-registration-d9_preregistrationmd-protocol-note-d9_protocol_notemd-independent-check-auditsd9_verifymd
 [e2]: research/RESULTS.md#e2-track-record-vs-claims-in-production-track_recordpy
 [e5]: research/RESULTS.md#e5-autonomy-limits-which-agent-prs-can-skip-deep-review-autonomy_limitspy-audits-auditse5_replicationmd-auditse5_skepticmd-label-rerun-robustness_lanespy-independent-check-auditslanes_verifymd
-[e6]: research/RESULTS.md#e6-running-the-fast-lane-live-drift-random-audits-and-the-price-of-certification-certified_autonomypy-audit-auditse6_skepticmd
+[e6]: research/RESULTS.md#e6-running-the-fast-lane-live-drift-random-audits-and-the-price-of-a-bound-audit-auditse6_skepticmd
 [e6b]: research/RESULTS.md#e6b-an-escape-budget-with-probation-for-new-deployments-exploratory-autonomy_controllerpy-and-autonomy_simpy-pre-registration-e6b_preregmd-independent-checks-auditse6b_verifymd-and-auditse6b_sim_verifymd
 [e7b]: research/RESULTS.md#e7b-the-within-unit-figures-without-the-online-record-bias-pre-registered-within_unit_biaspy-pre-registration-e7b_preregmd-independent-check-auditswithin_unit_bias_verifymd
 [e8]: research/RESULTS.md#e8-can-one-organisation-hold-an-error-budget-on-its-own-agent-prs-exploratory-org_controllerpy-pre-registration-e8_preregmd-independent-check-auditse8_verifymd
 [e9]: research/RESULTS.md#e9-is-an-ai-reviewers-silence-an-approval-signal-and-does-a-vendors-reviewer-go-easy-on-its-own-agent-pre-registered-aireview_lanespy-pre-registration-e9_preregmd-independent-check-auditse9_verifymd
-[e10]: research/RESULTS.md#e10-a-random-lane-per-organisation-certified-by-the-prs-that-are-still-reviewed-exploratory-randomized_lanespy-pre-registration-e10_preregmd-independent-check-auditse10_verifymd
+[e10]: research/RESULTS.md#e10-a-random-lane-per-organisation-bounded-by-the-prs-that-are-still-reviewed-exploratory-randomized_lanespy-pre-registration-e10_preregmd-independent-check-auditse10_verifymd
 [e11]: research/RESULTS.md#e11-can-a-signal-known-before-review-steer-the-random-lane-to-safer-prs-and-buy-coverage-exploratory-signal_lanespy-pre-registration-e11_preregmd-with-amendment-1-independent-check-auditse11_verifymd
 [e12]: research/RESULTS.md#e12-does-a-network-see-an-agents-regression-before-one-organisation-does-pre-registered-exploratory-network_radarpy-pre-registration-e12_preregmd-independent-check-auditse12_verifymd
 [e13]: research/RESULTS.md#e13-do-two-agents-differ-inside-one-organisation-and-can-a-cheap-grader-pick-the-better-one-pre-registered-exploratory-config_trialspy-and-d_deployed_agentsgrader_rankingpy-pre-registration-researchthesise13_preregmd-independent-check-researchthesisauditse13_verifymd

@@ -4,6 +4,8 @@
 folder. "Earlier agent-report research remains below" referred to that README; that research is now summarised in
 [the README](../README.md) and [research/RESULTS.md](../research/RESULTS.md).*
 
+**Update (12 Dec 2026):** `tq verify-change --sliced` models only each function's dependency slice, lists unmodeled import-time code as located assumptions instead of refusing the module, and lowers Lean-proved loop and recursion idioms. See [SLICED_VERIFICATION.md](SLICED_VERIFICATION.md).
+
 ### Lean-checked verification of code changes
 
 *Find a checkable condition under which Python operations are correct and provably minimal in an explicit cost model.*
@@ -122,7 +124,7 @@ It discovers both shortcuts without a shortcut-name argument, checks their sourc
 For another demo run, pass a new `--output` directory; existing fixture repositories are preserved.
 The [saved integrated report](../research/studies/change_verification/results/verified/report.txt) and [helper-change experiment](../research/studies/change_verification/results/summary.json) include exact source snapshots and checked proof artifacts. In this fixture, full Python input validation and guarding cost more than sorting; correctness coverage is not a speed claim.
 
-An [independent reproduction of cf7e1c4](../research/studies/change_verification/results/retest-cf7e1c4/test-summary.json) records 49 passing tests and 16 additional checks, including 1,000 randomized guard/fallback cases. Its archived artifacts retain their original hashes and machine-local paths. After running the demo with a fresh output directory, run `python research/studies/change_verification/run_additional_checks.py --output <same-output-directory> --lean /path/to/lean` to repeat the additional checks.
+An [independent reproduction of cf7e1c4](../research/studies/change_verification/results/retest-cf7e1c4/test-summary.json) records 49 passing tests and 16 additional checks, including 1,000 randomized guard/fallback cases. Its archived artifacts, like the saved results above, retain their original hashes, except that the original checkout folder is shown as `<checkout>` and each certificate's `report.json` hash was recomputed after that edit. After running the demo with a fresh output directory, run `python research/studies/change_verification/run_additional_checks.py --output <same-output-directory> --lean /path/to/lean` to repeat the additional checks.
 
 #### Run the shortcut-certification demo
 
@@ -148,6 +150,30 @@ python -m tq certify top-k --lean /path/to/lean
 - `[10, 8, 11, 5]`, `k = 2`, disproves prefix-sorted-only correctness.
 
 The command enumerates conjunctions of `sorted`, `prefixSorted`, `prefixOutranksTail`, and `dominates`. It tries to falsify them on all score assignments in `{-1, 0, 1}`, all ID permutations, lengths 0–4, and `k` through `length + 2`. Survivors require an accepted Lean proof. Missing proof strategies, missing tools, rejected proofs, and disallowed dependencies remain **unknown**.
+
+#### Exact conditions: sufficient and necessary
+
+A sufficient condition says "if it holds, the shortcut is correct". It can be far stronger than needed: whole-list
+sortedness (A) is sufficient for `top-k` but fails on many inputs where the shortcut is still correct, for example
+any input with `k = 0`. Since 12 Dec 2026 each report also says whether a proven condition is **exact**, meaning
+it holds exactly when the shortcut equals the reference:
+
+- `top-k`: B (`prefixSorted && prefixOutranksTail`) is exact. Lean checks `exact_condition`, built from the
+  generated sufficiency theorem and the library lemma `guardB_necessary` in `tq/lean/TopK.lean`.
+- `sort-prefix`: `dominates` is exact, via `dominates_necessary`.
+
+Each proven condition in `report.json` carries `exactness`:
+
+| Value | Meaning |
+|---|---|
+| `proven_exact` | Lean checked both directions. |
+| `not_exact` | Sufficient, but the bounded search found an input where the shortcut is correct and the condition fails (`not_necessary_example`). |
+| `sufficient_only_not_shown_exact` | Sufficient; no counterexample to necessity was found, but none was proved either. For example, `prefixSorted && dominates` is logically equivalent to B but is not claimed exact. |
+| `unknown` | The proof file was not accepted. |
+
+The necessity lemmas need no assumption about unique IDs. As with every theorem here, they concern the Lean model,
+not arbitrary application code. The saved example artifacts under `research/studies/shortcut_certification/results/`
+predate this change and were not regenerated.
 
 `sort-prefix` compares the same reference with `sort(posts.take(k))`. Its `dominates` condition allows an unsorted prefix whose members all outrank the tail. The **same rewrite planner** derives this second certificate from partition, take, and sorted-identity lemmas, omitting the final identity rewrite. There is no dedicated second-shortcut proof. This demonstrates reuse within a narrow sort/take DSL, not general program synthesis.
 

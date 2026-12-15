@@ -1,0 +1,47 @@
+# Claim Check on every pull request that claims unchanged behavior.
+# Copy this file to .github/workflows/claim-check.yml.
+#
+# For each pull request whose title or description says behavior is unchanged ("refactor: ...",
+# "no functional changes", ...), the action runs the old and the new version of every changed Python
+# function side by side, writes the result to the job summary, keeps one comment on the pull request up
+# to date, uploads a repro script for each difference, and fails the check on a tier-A counterexample.
+#
+# Safety: the action runs the pull request's code, so use the `pull_request` trigger, never
+# `pull_request_target` (the action refuses to run there). A pull request from a fork gets a read-only
+# token and no secrets; the comment then fails quietly and the report stays in the job summary. The
+# check runs through sudo, so the code under test runs as the `nobody` user in a network namespace with
+# no way out; the token is only given to the step that comments, which runs no code from the pull request.
+# The dependency install (below) runs outside the sandbox, so it uses a copy of the base branch's files at
+# its tip: the pull request's own files take no part in it. (On pull_request, GitHub runs the pull
+# request's own copy of this file, so a pull request can change any step; that is why runs for fork pull
+# requests get a read-only token and no secrets, and can wait for a maintainer's approval.)
+name: Claim Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  claim-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # the action compares the pull request's merge base with its head
+          persist-credentials: false  # no token left on disk for the code under test
+
+      # The action installs the dependencies the base branch declares (requirements.txt or
+      # requirements/base.txt, main.txt or prod.txt, else the dependencies in pyproject.toml, else
+      # `pip install .`), so that code using them runs for real
+      # inside the sandbox; packages it cannot install are replaced by stand-ins.
+      - uses: raj200501/truth-quotient@main
+        # with:
+        #   install: auto         # auto (default), none, or a command such as: pip install -r requirements-dev.txt
+        #   fail-on: A            # A (default), B (also differences with a caveat) or none (report only)
+        #   comment: always       # always, on-difference or never
+        #   check: claims         # claims (default) or all pull requests

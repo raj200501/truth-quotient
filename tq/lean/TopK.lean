@@ -189,4 +189,35 @@ theorem take_sorted_partition (xs : List Post) (k : Nat) :
 
 theorem topK_zero (xs : List Post) : (sort xs).take 0 = xs.take 0 := by simp
 
+theorem drop_perm_of_take_perm (xs ys : List Post) (k : Nat) (hp : ys.Perm xs)
+    (ht : (ys.take k).Perm (xs.take k)) : (ys.drop k).Perm (xs.drop k) := by
+  have h1 : (ys.take k ++ ys.drop k).Perm (xs.take k ++ xs.drop k) := by
+    simpa only [List.take_append_drop] using hp
+  have h2 : (xs.take k ++ ys.drop k).Perm (xs.take k ++ xs.drop k) :=
+    (ht.symm.append_right _).trans h1
+  exact List.perm_append_left_iff _ |>.mp h2
+
+/-- Necessity: whenever `posts[:k]` equals the reference, condition B holds.
+With `guardB_facts` this makes B the exact correctness boundary of the top-k shortcut. -/
+theorem guardB_necessary (xs : List Post) (k : Nat)
+    (h : (sort xs).take k = xs.take k) : guardB xs k = true := by
+  have hs := sort_sorted xs
+  have hpre : (xs.take k).Pairwise Before := h ▸ hs.take
+  have hdrop := drop_perm_of_take_perm xs (sort xs) k (sort_perm xs) (h ▸ List.Perm.refl _)
+  have sep : Separated (xs.take k) (xs.drop k) := by
+    intro a ha b hb
+    exact hs.rel_of_mem_take_of_mem_drop (h ▸ ha) (hdrop.mem_iff.mpr hb)
+  simp only [guardB, prefixSorted, prefixOutranksTail, Bool.and_eq_true]
+  exact ⟨sortedCheck_complete _ hpre, boundary_complete _ _ sep⟩
+
+/-- Necessity for the sort-prefix shortcut: correctness forces `dominates`. -/
+theorem dominates_necessary (xs : List Post) (k : Nat)
+    (h : (sort xs).take k = sort (xs.take k)) : dominates xs k = true := by
+  have hs := sort_sorted xs
+  have ht : ((sort xs).take k).Perm (xs.take k) := h ▸ sort_perm _
+  have hdrop := drop_perm_of_take_perm xs (sort xs) k (sort_perm xs) ht
+  apply boundary_complete
+  intro a ha b hb
+  exact hs.rel_of_mem_take_of_mem_drop (h ▸ ha) (hdrop.mem_iff.mpr hb)
+
 end TruthQuotient

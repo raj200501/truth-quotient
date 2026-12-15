@@ -1,0 +1,32 @@
+[
+ {
+  "source": "claim_check",
+  "id": "T21-r",
+  "tier": "A",
+  "call": "v6_int_to_packed(types.SimpleNamespace(to_bytes=str))",
+  "old": {
+   "kind": "return",
+   "value": "'16'"
+  },
+  "new": {
+   "kind": "raise",
+   "value": "builtins.TypeError: decoding to str: need a bytes-like object, int found"
+  },
+  "direct": "differs"
+ },
+ {
+  "source": "reviewer",
+  "id": "T28-p",
+  "reviewer": 0,
+  "call": "_is_leap(type('Y', (), {'__mod__': lambda self, n: [] if n == 4 else [n]})())",
+  "old": {
+   "kind": "return",
+   "value": "False"
+  },
+  "new": {
+   "kind": "return",
+   "value": "True"
+  },
+  "direct": "differs"
+ }
+]

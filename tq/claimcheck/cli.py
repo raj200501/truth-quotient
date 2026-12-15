@@ -1,0 +1,490 @@
+"""tq claim-check: test a change's "no behavior change" claim by running both versions.
+
+  python -m tq claim-check                         # HEAD~1 -> HEAD in the current git repository
+  python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior change"
+  python -m tq claim-check --worktree              # HEAD -> uncommitted working copy
+  python -m tq claim-check --pr https://github.com/OWNER/REPO/pull/123 --commits 2
+
+The code under test runs in a sandboxed subprocess (see tq/claimcheck/sandbox.py).
+Exit status: 1 if a changed function has a reproduced tier-A counterexample (with --fail-on B, also one
+with a caveat); 2 if the check could not run: an invalid argument, a --pr URL, --repo, --base or --head
+that cannot be read, a --claim-body-file that cannot be read when --require-claim is given, a pull request
+that could not be fetched, or an internal error; else 0 (also when nothing could be checked).
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+from . import engine, sandbox
+from .repro import file_name as repro_file_name
+from .slicer import DirTree, GitTree, OverlayTree
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+
+
+CHECKED_STATUSES = ("M", "A", "D")   # modified, added, deleted (a moved file is one deleted and one added: --no-renames)
+
+
+def changed_python_files(repo, base, head):
+    if head is None:
+        out = git(repo, "diff", "--name-status", "--no-renames", base).stdout
+    else:
+        out = git(repo, "diff", "--name-status", "--no-renames", base, head).stdout
+    return [path for status, _, path in (line.partition("\t") for line in out.splitlines())
+            if status in CHECKED_STATUSES and path.endswith(".py")]
+
+
+SET_ASIDE = {"timeout": "ran past the time limit", "unavailable": "needed a stand-in", "invalid": "the input could not be built"}
+
+
+def set_aside(result):
+    """(number of inputs set aside, why) for a result: inputs on which a version ran past the time limit,
+    needed a stand-in or met the sandbox's refusal, or the old version did not repeat itself."""
+    excluded = result.get("excluded") or {}
+    total = sum(excluded.values())
+    reasons = {}
+    for key, count in excluded.items():
+        if key == "sandbox":
+            why = "the sandbox refused an operation"
+        elif key == "nondeterministic":
+            why = "the old version did not repeat its own result"
+        elif "/" in key:
+            old, _, new = key.partition("/")
+            sides = [f"the {side} version {SET_ASIDE.get(kind, kind)}" for side, kind in (("old", old), ("new", new)) if kind in SET_ASIDE]
+            why = " and ".join(sides) if len(sides) < 2 or old != new else f"both versions {SET_ASIDE.get(old, old)}"
+        else:
+            why = key
+        reasons[why] = reasons.get(why, 0) + count
+    text = "; ".join(f"{why} ({count})" for why, count in sorted(reasons.items(), key=lambda kv: -kv[1])[:3])
+    return total, text
+
+
+def compared(result):
+    """The inputs both versions ran to an outcome on and that were compared (set-aside ones not counted)."""
+    counts = result.get("counts") or {}
+    return counts.get("examples", 0) - set_aside(result)[0]
+
+
+def fmt_outcome(outcome):
+    if not outcome:
+        return "?"
+    after = f"; afterwards {outcome['state']}" if outcome.get("state") else ""
+    if outcome.get("kind") == "return":
+        return f"returns {outcome.get('value')}{after}"
+    if outcome.get("kind") == "raise":
+        return f"raises {outcome.get('error')}: {outcome.get('message', '')[:120]}{after}"
+    return outcome.get("kind", "?")
+
+
+def coverage_text(result):
+    cov = result.get("coverage") or {}
+    parts = []
+    for name, data in cov.items():
+        if not data["changed"]:
+            continue
+        side = "old" if name.startswith("<cc:old>") else "new"
+        parts.append(f"{side} {data['reached']}/{data['changed']}")
+    if not parts and any(data.get("without_code") for data in cov.values()):
+        return "none to run: only lines without code changed, such as a removed `else:`"
+    return ", ".join(parts) if parts else "no changed lines to reach"
+
+
+def report(results, claim, out=None):
+    out = sys.stdout if out is None else out
+    checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
+    differ = [r for r in checked if r["status"] == "counterexample"]
+    print(f"Claim Check{(' - ' + claim) if claim else ''}", file=out)
+    print(f"{len(checked)} changed function(s); {len(differ)} with a counterexample", file=out)
+    for r in results:
+        name = f"{r.get('path')}::{r.get('qualname')}"
+        if r.get("via"):
+            name += f"  (code unchanged; depends on changed name(s): {', '.join(r['via'][:4])})"
+        status = r.get("status")
+        if status == "counterexample":
+            ce = r["counterexample"]
+            print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
+            print(f"  call:  {ce['call']}", file=out)
+            print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
+            print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
+            for caveat in r.get("caveats") or []:
+                print(f"  caveat: {caveat}", file=out)
+            if ce.get("slow"):
+                print(f"  note: {ce['slow']}", file=out)
+            if r.get("repro_path"):
+                print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
+        elif status == "no_difference":
+            counts = r.get("counts", {})
+            print(f"\nSAME ON {compared(r)} INPUTS  {name}", file=out)
+            print(f"  the old version returned normally on {counts.get('old_returned', 0)} of them; changed lines reached: {coverage_text(r)}", file=out)
+            aside, why = set_aside(r)
+            if aside:
+                print(f"  {aside} more input(s) set aside: {why}", file=out)
+            print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
+            if r.get("weak"):
+                w = r["weak"][0]
+                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
+                      f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
+        elif status == "unknown":
+            print(f"\nUNKNOWN   {name}", file=out)
+            print(f"  {r.get('reason')}", file=out)
+        elif status == "not_compared" and r.get("change") in ("added", "removed"):
+            print(f"\n{r['change'].upper():9} {name}", file=out)
+        elif status == "skipped":
+            print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
+        elif status == "not_compared" and r.get("change") == "uncovered":
+            print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
+            print(f"  {r.get('reason')}", file=out)
+    packages = packages_text(results)
+    if packages:
+        print(f"\n{packages.replace('`', '')}", file=out)
+
+
+def code(text):
+    """Inline code for a markdown table cell."""
+    text = " ".join(str(text).split()).replace("|", "\\|")
+    if len(text) > 160:
+        text = text[:157] + "..."
+    fence = "``" if "`" in text else "`"
+    return f"{fence} {text} {fence}" if fence == "``" else f"`{text}`"
+
+
+# Errors whose message names what is missing: the message is the explanation.
+NAMING_ERRORS = {"builtins.NameError", "builtins.UnboundLocalError", "builtins.AttributeError", "builtins.ImportError",
+                 "builtins.ModuleNotFoundError"}
+
+
+def outcome_cell(outcome):
+    if not outcome:
+        return "?"
+    after = f"; afterwards {code(outcome['state'])}" if outcome.get("state") else ""
+    if outcome.get("kind") == "return":
+        return code(outcome.get("value")) + after
+    if outcome.get("kind") == "raise":
+        error, message = outcome.get("error"), outcome.get("message")
+        return f"raises {code(f'{error}: {message}' if message and error in NAMING_ERRORS else error)}" + after
+    return outcome.get("kind", "?")
+
+
+def failing(r, fail_on="A"):
+    """Whether a result contradicts the claim outright: a counterexample of a tier that fails the check
+    (tier A by default; tier B carries a caveat such as an edge-case input or a difference == does not see)."""
+    return r.get("status") == "counterexample" and r.get("tier", "B") in (("A",) if fail_on == "A" else ("A", "B"))
+
+
+def difference_rows(rows):
+    lines = ["| Function | Call | Before | After | Evidence |", "|---|---|---|---|---|"]
+    for r in rows:
+        ce = r["counterexample"]
+        evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
+        if ce.get("slow"):
+            evidence += f" (note: {ce['slow']})"
+        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
+                     f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
+    return lines
+
+
+def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
+    """A pull request comment: what was contradicted, with inputs, and what was not checked.  Differences
+    that carry a caveat (tier B, unless fail_on is "B") are listed apart, folded, so that they do not
+    read as the headline.  `isolation` says how the code ran (see footer)."""
+    checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
+    differ = [r for r in checked if failing(r, fail_on)]
+    caveated = [r for r in checked if r["status"] == "counterexample" and not failing(r, fail_on)]
+    same = [r for r in checked if r["status"] == "no_difference"]
+    unknown = [r for r in checked if r["status"] == "unknown"]
+    unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") == "uncovered"]
+    claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
+    lines = []
+    needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
+    reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
+                  f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
+    if differ:
+        lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
+        lines.append("")
+        lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
+                     "on inputs the old version handled.")
+        lines.append("")
+        lines += difference_rows(differ)
+        lines.append("")
+        lines.append(reproduced)
+        if caveated:
+            lines.append("")
+            lines.append(f"<details><summary>{len(caveated)} more function(s) differ only with a caveat (an edge-case input, a "
+                         "difference <code>==</code> does not see, or a stand-in for missing code)</summary>")
+            lines.append("")
+            lines += difference_rows(caveated)
+            lines.append("")
+            lines.append("</details>")
+    elif caveated:
+        lines.append(f"### Claim Check: differences with a caveat for \"{claim_text}\"")
+        lines.append("")
+        lines.append(f"No changed function differs on an ordinary input in a way <code>==</code> sees; {len(caveated)} of "
+                     f"{len(checked)} differ with a caveat. Whether that matters is for the reviewer to judge.")
+        lines.append("")
+        lines += difference_rows(caveated)
+        lines.append("")
+        lines.append(reproduced)
+    elif same:
+        lines.append(f"### Claim Check: no difference found for \"{claim_text}\"")
+    else:
+        lines.append(f"### Claim Check: nothing in this change could be checked for \"{claim_text}\"")
+    if same:
+        lines.append("")
+        lines.append("No difference found (not a proof): " + ", ".join(
+            f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})" for r in same[:10]))
+    if unknown:
+        lines.append("")
+        lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+    gone = [r for r in results if r.get("status") == "skipped"]
+    gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
+    if gone:
+        lines.append("")
+        lines.append("Added or removed, so not compared: " + ", ".join(
+            f"{code(r['path'])} ({r.get('change', 'skipped')})" if r.get("status") == "skipped"
+            else f"{code(r['path'] + '::' + str(r.get('qualname')))} ({r['change']})" for r in gone[:12])
+            + (f", and {len(gone) - 12} more" if len(gone) > 12 else ""))
+    packages = packages_text(results)
+    if packages:
+        lines.append("")
+        lines.append(f"<sub>{packages}</sub>")
+    lines.append("")
+    lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, "
+                 + FOOTER_ISOLATION.get(isolation, FOOTER_ISOLATION["sandbox"]) + ". A difference counts only on an input the old "
+                 "version handled (it returned, rejected the input with an error it raises on purpose, or exited through "
+                 "<code>sys.exit</code>) and only if it repeats in fresh processes.</sub>")
+    return "\n".join(lines) + "\n"
+
+
+FOOTER_ISOLATION = {
+    "sandbox": "each in a sandbox without network or file writes",
+    "audit-hook": ("each in a sandbox that refuses network access and file writes made from Python (without root, the "
+                   "operating system's private network and unprivileged user were not available)"),
+    "none": "without the sandbox (<code>--no-sandbox</code>: the code was trusted)",
+}
+
+
+def isolation_level(sandboxed, layers=None):
+    """How the code ran, for the report: "sandbox" (an unprivileged user in a private network namespace,
+    plus the audit hook), "audit-hook" (the audit hook and resource limits only) or "none"."""
+    if not sandboxed:
+        return "none"
+    layers = sandbox.isolation() if layers is None else layers
+    return "sandbox" if isolated(layers) else "audit-hook"
+
+
+def aside_text(result):
+    aside, why = set_aside(result)
+    return f"; {aside} more set aside: {why}" if aside else ""
+
+
+def packages_used(results):
+    return sorted({name for r in results for name in (r.get("packages") or {}).get("used", [])})
+
+
+def packages_text(results):
+    """Which installed packages ran for real and which got stand-ins (installed mode only)."""
+    if not any("packages" in r for r in results):
+        return ""
+    used = set(packages_used(results))
+    reports = [r.get("packages") or {} for r in results]
+    failed = sorted({name for p in reports for name in p.get("failed", {})})
+    project = {name for p in reports for name in p.get("project", [])}
+    tops = {name.split(".")[0] for name in project}
+    stand_ins = {}
+    for r in results:
+        for side in (r.get("load") or {}).values():
+            for name in (side or {}).get("stubbed", []):
+                top = name.split(".")[0]
+                part = next((f for f in failed if name == f or name.startswith(f + ".")), None)
+                if name in project:
+                    # A name under one of the project's own top-level names (a compiled extension, a generated
+                    # file, or an installed package that a directory of the project shadows).
+                    stand_ins[name] = f"the project has its own {code(top)}, so this was not imported from an installed package"
+                elif part:
+                    stand_ins[part] = "could not be imported in the sandbox"
+                elif top not in used:
+                    stand_ins[top] = "not installed"
+    for name in failed:
+        if name.split(".")[0] not in tops:
+            stand_ins.setdefault(name, "could not be imported in the sandbox")
+    parts = []
+    if used:
+        parts.append("Installed packages run for real: " + ", ".join(code(n) for n in sorted(used)) + ".")
+    if stand_ins:
+        parts.append("Stand-ins, so inputs that needed them were set aside: " + ", ".join(
+            f"{code(name)} ({why})" for name, why in sorted(stand_ins.items())) + ".")
+    return " ".join(parts)
+
+
+def isolated(layers):
+    """Whether the sandbox runs the code as the unprivileged user, with no_new_privs, in a network
+    namespace of its own: what `sandbox.isolation()` reports when the checker runs as root."""
+    return layers.get("uid") == sandbox.NOBODY and layers.get("network") == "isolated" and layers.get("no_new_privs") is True
+
+
+def package_mode(setting, sandboxed=True, layers=None):
+    """("installed" | "stand-ins", a note for the terminal or "").  Installed packages are imported for
+    real only where the sandbox holds without the audit hook: compiled code in a package (a database
+    driver, an HDF5 reader) can open a socket or read a file without Python seeing it, so it needs the
+    unprivileged user and the private network around it.  With --no-sandbox the code is trusted."""
+    if setting == "stand-ins" or not sandboxed:
+        return ("stand-ins" if setting == "stand-ins" else "installed"), ""
+    layers = sandbox.isolation() if layers is None else layers
+    if isolated(layers):
+        return "installed", ""
+    if setting == "installed":
+        return "installed", ("Claim Check: warning: installed packages run for real here without the sandbox's unprivileged "
+                             "user and private network (those need root); compiled code in them is beyond its audit hook.")
+    return "stand-ins", ("Claim Check: installed packages are replaced by stand-ins, because the sandbox here cannot run the "
+                         "code as an unprivileged user without network (that needs root, as in the GitHub Action). "
+                         "Pass --packages installed to import them anyway.")
+
+
+def main(argv=None):
+    try:
+        return run(argv)
+    except Exception:   # an internal error must not exit 1, the status of a reproduced counterexample
+        import traceback
+        traceback.print_exc()
+        print("Claim Check could not finish: internal error (above).", file=sys.stderr)
+        return 2
+
+
+def run(argv=None):
+    parser = argparse.ArgumentParser(prog="tq claim-check", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--repo", default=".")
+    parser.add_argument("--base", default=None, help="old revision (default HEAD~1, or HEAD with --worktree)")
+    parser.add_argument("--head", default="HEAD", help="new revision (default HEAD)")
+    parser.add_argument("--worktree", action="store_true", help="compare HEAD with the uncommitted working copy")
+    parser.add_argument("--pr", default=None, help="GitHub pull request URL (fetched with git)")
+    parser.add_argument("--commits", type=int, default=None, help="number of commits in the pull request")
+    parser.add_argument("--path", action="append", default=[], help="only these files")
+    parser.add_argument("--claim", default="", help="the claim, usually the pull request title")
+    parser.add_argument("--claim-body-file", default=None, help="file holding the pull request description")
+    parser.add_argument("--require-claim", action="store_true",
+                        help="exit 0 without checking unless the title/description claim unchanged behavior")
+    parser.add_argument("--examples", type=int, default=300)
+    parser.add_argument("--seconds", type=float, default=10.0)
+    parser.add_argument("--json", default=None, help="write all results as JSON")
+    parser.add_argument("--markdown", default=None, help="write a pull request comment (markdown)")
+    parser.add_argument("--repro-link", default=None, help="where the repro scripts can be downloaded (for --markdown)")
+    parser.add_argument("--repro-dir", default="claimcheck-repro")
+    parser.add_argument("--no-sandbox", action="store_true", help="run without the OS sandbox (trusted code only)")
+    parser.add_argument("--packages", choices=("auto", "installed", "stand-ins"), default="auto",
+                        help="auto (default): installed where the sandbox runs the code as an unprivileged user without "
+                             "network (the checker runs as root, as in the GitHub Action), else stand-ins; installed: "
+                             "import installed packages for real, inside the sandbox; stand-ins: replace every package "
+                             "outside the standard library with a stand-in")
+    parser.add_argument("--fail-on", choices=("A", "B"), default="A",
+                        help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):   # a character the terminal cannot show is escaped, not fatal
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
+    budget = {"max_examples": args.examples, "seconds": args.seconds}
+    layers = sandbox.isolation() if not args.no_sandbox else {}
+    packages, note = package_mode(args.packages, sandboxed=not args.no_sandbox, layers=layers)
+    level = isolation_level(not args.no_sandbox, layers)
+    if note:
+        print(note, file=sys.stderr)
+    if args.require_claim:
+        from .claims import claims_unchanged
+        body = ""
+        if args.claim_body_file:
+            try:
+                with open(args.claim_body_file, encoding="utf-8", errors="replace") as handle:
+                    body = handle.read()
+            except OSError as error:
+                parser.error(f"cannot read --claim-body-file: {error}")
+        included, tier, why = claims_unchanged(args.claim, body)
+        if not included:
+            print(f"Claim Check: no claim of unchanged behavior ({why}); nothing to check.")
+            return 0
+        print(f"Claim Check: claim of unchanged behavior found (tier {tier}: "
+              f"{'explicit statement in the description' if tier == 'A' else 'refactor-type title'}).")
+
+    cleanup = None
+    if args.pr:
+        from .prsource import PullRequest, parse_pr
+        try:
+            owner, repo, number = parse_pr(args.pr)
+        except ValueError as error:
+            parser.error(str(error))
+        cleanup = tempfile.mkdtemp(prefix="claimcheck-")
+        pr = PullRequest(owner, repo, number, cleanup, commits=args.commits).fetch()
+        if pr.error:
+            print(f"could not fetch {args.pr}: {pr.error}", file=sys.stderr)
+            return 2
+        old_tree, new_tree = pr.trees()
+        paths = [p for s, p in pr.changed_files() if s in CHECKED_STATUSES and p.endswith(".py")]
+        claim = args.claim
+    else:
+        repo = os.path.abspath(args.repo)
+        # git diff fails quietly on a revision it cannot read, which would check nothing and pass: refuse first.
+        if git(repo, "rev-parse", "--git-dir").returncode != 0:
+            parser.error(f"--repo {args.repo}: not a git repository")
+        default_base = "HEAD" if args.worktree else f"{args.head}~1"
+        for rev in [args.base or default_base] + ([] if args.worktree else [args.head]):
+            if git(repo, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}").returncode != 0:
+                hint = " (a first commit has no parent: give --base)" if rev == default_base and not args.base else ""
+                parser.error(f"no commit {rev!r} in {args.repo}{hint}")
+        if args.worktree:
+            base = args.base or "HEAD"
+            old_tree = GitTree(repo, base)
+            disk = DirTree(repo)
+            paths = changed_python_files(repo, base, None)
+            new_tree = OverlayTree(old_tree, {p: disk.read(p) for p in paths})
+        else:
+            base = args.base or f"{args.head}~1"
+            old_tree, new_tree = GitTree(repo, base), GitTree(repo, args.head)
+            paths = changed_python_files(repo, base, args.head)
+        claim = args.claim or (git(repo, "log", "-1", "--format=%s", args.head).stdout.strip() if not args.worktree else "")
+    if args.path:
+        paths = [p for p in paths if p in set(args.path)]
+    sources = []
+    for path in paths:
+        sources += [old_tree.read(path) or "", new_tree.read(path) or ""]
+    results = []
+    real = engine.INSTALLED if packages == "installed" else ()
+    extra = engine.import_paths(exclude=[d for d in (cleanup, None if args.pr else repo) if d]) if real else ()
+    for path in paths:
+        results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,
+                                     sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra)
+    for r in results:
+        repro = r.get("repro")
+        if repro and r.get("status") == "counterexample":
+            os.makedirs(args.repro_dir, exist_ok=True)
+            name = repro_file_name(r["path"], r["qualname"])
+            r["repro_path"] = os.path.join(args.repro_dir, name)
+            with open(r["repro_path"], "w", encoding="utf-8", errors="backslashreplace") as handle:
+                handle.write(repro["script"])
+    # The files first, so that a failure while printing cannot cost them.
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8", errors="backslashreplace") as handle:
+            handle.write(markdown_report(results, claim, args.repro_link, args.fail_on, level))
+    if args.json:
+        slim = []
+        for r in results:
+            r = dict(r)
+            if r.get("repro"):
+                r["repro"] = {k: v for k, v in r["repro"].items() if k != "script"}
+            slim.append(r)
+        with open(args.json, "w", encoding="utf-8") as handle:
+            json.dump({"claim": claim, "isolation": {"level": level, "layers": layers, "packages": packages},
+                       "results": slim}, handle, indent=1, default=repr)
+    report(results, claim)
+    if cleanup:
+        import shutil
+        shutil.rmtree(cleanup, ignore_errors=True)
+    return 1 if any(failing(r, args.fail_on) for r in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,7 +6,8 @@ in [`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md) (such as L-E10-2), a [landscape no
 revenue. Study E's lane results are exploratory replays (RESULTS.md marks E7, E7b and E9 pre-registered); in all of
 Study E a "failure" is one a human reported in review. No post-merge outcome has been measured (E15 is pre-registered,
 not run). The red-team seats and judging memos cited here are internal role-play exercises, not interviews with buyers
-or investors.*
+or investors. Claim Check, the free open-source check that README.md and PITCH_MEMO.md (13 Dec 2026) call the
+wedge, came after this thesis and is not covered here.*
 
 ## 1. The thesis in three sentences
 
@@ -152,7 +153,7 @@ for them.
 
 ## 4. The wedge
 
-**A, the entry: a verifiable randomized holdout on the lane the buyer already runs.** The measurement product sits
+**A, the first paid product: a verifiable randomized holdout on the lane the buyer already runs.** The measurement product sits
 beside any approver, holds no write scope, and never approves, blocks or merges.
 - Day 1: an approval ledger and backfill from review metadata: each approval and the account that cast it, with
   listed AI reviewer bots identified. Detecting an agent that approves through a human's account, the fintech case in

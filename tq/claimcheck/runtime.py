@@ -1,0 +1,3104 @@
+"""Loading slices and calling functions inside the sandbox process.
+
+Each version of the code (old, new) gets its own World: its own module objects,
+built statement by statement from the slice, with a private import function.
+Nothing is shared between the two versions except the standard library and, with packages
+"installed", the installed packages imported for real.
+"""
+import ast
+import builtins
+import collections
+import contextlib
+import contextvars
+import copy
+import dataclasses
+import datetime
+import decimal
+import dis
+import enum
+import fractions
+import functools
+import gc
+import importlib
+import importlib.machinery
+import importlib.util
+import inspect
+import io
+import itertools
+import logging
+import math
+import operator
+import pathlib
+import random
+import re
+import signal
+import sys
+import threading
+import time
+import types
+import uuid
+
+from . import astutil
+from .stubs import REACHED, Stub, StubBase, StubMeta, StubTouched, TOUCHED, exception_types, is_stub, stub_name
+
+FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
+SANDBOX_BLOCKS = []
+TIMED_OUT = [0]   # calls the time limit (or memory) interrupted, so far: a copy one ran in may be left half-changed
+
+# Installed packages.  By default every package outside the standard library is a stand-in.  With
+# packages "installed", one this interpreter can find is imported for real, once per process, and the
+# versions in that process share it as they share the standard library.  One that cannot be imported
+# inside the sandbox (it writes a cache, opens a socket, needs more memory) gets a stand-in instead.
+# The repository's own top-level names are never imported for real: its modules always come from the
+# version under test, never from a copy installed in site-packages.
+PACKAGES = {"installed": False, "repo": frozenset()}
+PACKAGE_USED = set()      # top-level names imported for real
+PACKAGE_FAILED = {}       # top-level name -> why importing it for real failed
+_PACKAGE_FOUND = {}       # top-level name -> whether this interpreter can find it
+IMPORT_SECONDS = 60.0     # the first import of a package has its own time limit, outside the call's
+
+
+class _ImportTimeout(BaseException):
+    pass
+
+
+def _first_import(name):
+    """Import `name` (a package, or a module of one) for the first time, as the checker's doing rather
+    than the code's.  The call's own timer is paused meanwhile (a package that takes seconds to import
+    is not a slow function) and the import has its own limit.  What it prints goes nowhere: a warning
+    printed only by whichever version happened to import the package first would look like a
+    difference between the versions.  And it runs in a context of its own, so that a package which
+    sets the decimal context (or another context variable) when imported cannot change one version's
+    arithmetic and not the other's."""
+    sink = io.StringIO()
+
+    def load():
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            builtins.__import__(name, None, None, (), 0)
+
+    if threading.current_thread() is not threading.main_thread():
+        contextvars.Context().run(load)
+        return
+
+    def fire(signum, frame):
+        raise _ImportTimeout(f"importing it took longer than {IMPORT_SECONDS:.0f}s")
+
+    began = time.monotonic()
+    paused = _setitimer(signal.ITIMER_REAL, 0)
+    handler = _set_handler(signal.SIGALRM, fire)
+    _setitimer(signal.ITIMER_REAL, IMPORT_SECONDS)
+    try:
+        contextvars.Context().run(load)
+    finally:
+        _setitimer(signal.ITIMER_REAL, 0)
+        _set_handler(signal.SIGALRM, handler)
+        if _LIMITS and _LIMITS[-1].deadline != math.inf:   # the call's time stood still meanwhile
+            _LIMITS[-1].deadline += time.monotonic() - began
+        if paused[0] > 0:
+            _setitimer(signal.ITIMER_REAL, *paused)
+
+
+def _failed(name):
+    """Whether `name`, or a package it is part of, could not be imported in the sandbox."""
+    parts = name.split(".")
+    return any(".".join(parts[:i]) in PACKAGE_FAILED for i in range(1, len(parts) + 1))
+
+
+def _import_first(name):
+    """Import `name` for the first time (see _first_import); True when it imported.  When it cannot be
+    imported in the sandbox (it writes a cache, opens a socket, needs settings, takes too long), the
+    first part of it that failed is recorded in PACKAGE_FAILED, so that the code gets a stand-in for
+    it, and the result is False.  A module of an installed package that does not exist at all raises
+    ModuleNotFoundError, as it would anywhere: that is the code's own business."""
+    blocks = len(SANDBOX_BLOCKS)
+    try:
+        _first_import(name)
+        return True
+    except (Exception, _ImportTimeout) as error:
+        parts = name.split(".")
+        prefixes = [".".join(parts[:i]) for i in range(1, len(parts) + 1)]
+        failed = next((p for p in prefixes if p not in sys.modules), name)
+        if isinstance(error, ModuleNotFoundError) and error.name == failed and "." in failed:
+            raise
+        PACKAGE_FAILED[failed] = f"{type(error).__name__}: {error}"[:200]
+        for module in [n for n in sys.modules if n == failed or n.startswith(failed + ".")]:
+            del sys.modules[module]
+        return False
+    finally:
+        # The import was the checker's doing, not the code's: what the sandbox refused during it
+        # (a cache file the package then did without) says nothing about the code under test.
+        del SANDBOX_BLOCKS[blocks:]
+
+
+def configure_packages(settings):
+    """Apply a job's package settings: {"packages": "installed", "repo_tops": [...], "sys_path": [...]}."""
+    PACKAGES["installed"] = settings.get("packages") == "installed"
+    PACKAGES["repo"] = frozenset(settings.get("repo_tops") or ())
+    for entry in settings.get("sys_path") or ():
+        if entry and entry not in sys.path:
+            sys.path.append(entry)
+
+
+def package_report(stubbed=()):
+    """What ran for real and what failed to import; and the project's own top-level names that got a
+    stand-in (`stubbed`: a module of the project the checker could not find among its files, such as
+    a compiled extension or a generated file), so that a report does not call them uninstalled."""
+    report = {"used": sorted(PACKAGE_USED), "failed": dict(sorted(PACKAGE_FAILED.items()))}
+    own = sorted({name for name in stubbed if name.split(".")[0] in PACKAGES["repo"]})
+    if own:
+        report["project"] = own
+    return report
+
+
+class CallTimeout(BaseException):
+    pass
+
+
+class Construct:
+    """An instance of a class of the code under test, built separately in each version."""
+
+    def __init__(self, module, qualname, args=(), kwargs=None):
+        self.module = module
+        self.qualname = qualname
+        self.args = tuple(args)
+        self.kwargs = dict(kwargs or {})
+
+    def __repr__(self):
+        return f"Construct({self.qualname}, {self.args!r}, {self.kwargs!r})"
+
+
+class EnumPick:
+    """A member of an enumeration of the code under test, picked by position."""
+
+    def __init__(self, module, qualname, index):
+        self.module = module
+        self.qualname = qualname
+        self.index = index
+
+    def __repr__(self):
+        return f"EnumPick({self.qualname}, {self.index})"
+
+
+class Seeded:
+    """A random.Random seeded with `seed` (an input for parameters typed random.Random)."""
+
+    def __init__(self, seed):
+        self.seed = seed
+
+    def __repr__(self):
+        return f"random.Random({self.seed})"
+
+
+class OneShot:
+    """An iterator argument: a generator over these items, made afresh in each version."""
+
+    def __init__(self, items):
+        self.items = list(items)
+
+    def __repr__(self):
+        return f"OneShot({self.items!r})"
+
+
+def _one_shot(items):
+    yield from items
+
+
+class Omitted:
+    """A parameter left at its default."""
+
+    def __repr__(self):
+        return "<default>"
+
+
+OMIT = Omitted()
+
+
+ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
+
+
+class World:
+    def __init__(self, data, tag, real_packages=()):
+        self.data = data
+        self.tag = tag
+        self.prefix = f"_cc_{tag}_"
+        self.real_packages = set(real_packages)
+        self.modules = {}
+        self.failures = []
+        self.stripped = []
+        self.stubbed = []
+        self.refused = []         # module statements during which the sandbox refused something (see _run_statement)
+        self.constructed = None   # (args, kwargs) the last instance of a class under test was built with
+        self._root = types.ModuleType(self.prefix)
+        self._root.__path__ = []
+        sys.modules[self.prefix] = self._root
+        self.builtins = dict(builtins.__dict__)
+        self.builtins["__import__"] = self._import
+        self.builtins["__cc_pass__"] = pass_interruption
+        self.builtins["__cc_fired__"] = _FIRED
+        self.builtins.update(EXCEPT_NAMES)
+        self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
+        # Each version runs in its own context, with its own decimal context: a
+        # module-level `getcontext().prec = 50` in one version must not change
+        # the arithmetic of the other.
+        self.context = contextvars.copy_context()
+        self.context.run(decimal.setcontext, decimal.Context())
+        self._active = False
+        self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
+        self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
+        self.cut = []      # the getters the checker cut short in this copy, at most three (see read_attribute)
+        # The copy's own sys.unraisablehook, in force while its code runs (see enter): a hook one version's
+        # module installs does not stay in place for the other, as it would not in a run of its own.
+        self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
+
+    def enter(self, function, *args, **kwargs):
+        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook."""
+        if self._active:
+            return function(*args, **kwargs)
+        self._active = True
+        ACTIVE.append(self)
+        outer = getattr(sys, "unraisablehook", _NO_HOOK)
+        _set_unraisablehook(self.unraisablehook)
+        try:
+            return self.context.run(function, *args, **kwargs)
+        finally:
+            hook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
+            if isinstance(hook, _Filter):   # the checker's, after a limit passed (see _filter_unraisable)
+                hook = _FILTER[-1][1] if _FILTER and _FILTER[-1][0] is hook else hook.behind
+            self.unraisablehook = hook
+            _set_unraisablehook(outer)
+            ACTIVE.pop()
+            self._active = False
+
+    # -- imports --------------------------------------------------------------
+    def real_name(self, name):
+        return name[len(self.prefix) + 1:] if name and name.startswith(self.prefix + ".") else name
+
+    def _import(self, name, globals=None, locals=None, fromlist=(), level=0):
+        package = None
+        caller = None
+        if globals:
+            caller = self.real_name(globals.get("__name__"))
+            package = self.real_name(globals.get("__package__"))
+        if level:
+            if caller not in self.data["modules"] or package is None:
+                return builtins.__import__(name, globals, locals, fromlist, level)
+            parts = package.split(".") if package else []
+            if level - 1 > len(parts):
+                raise ImportError("attempted relative import beyond top-level package")
+            base = parts[:len(parts) - (level - 1)]
+            absolute = ".".join(base + ([name] if name else []))
+        else:
+            absolute = name
+        if self.is_repo(absolute):
+            module = self.load(absolute)
+            if fromlist:
+                for item in fromlist:
+                    child = f"{absolute}.{item}"
+                    if item != "*" and self.is_repo(child) and not hasattr(module, item):
+                        setattr(module, item, self.load(child))
+                return module
+            if level:
+                return module
+            return self.load(absolute.split(".")[0])
+        top = absolute.split(".")[0]
+        if top in sys.stdlib_module_names:
+            return builtins.__import__(absolute, None, None, fromlist, 0)
+        if self.is_real(top):
+            module = self.import_real(absolute, fromlist)
+            if module is not None:
+                return module
+        frame = sys._getframe(1)
+        if caller in self.optional and frame.f_lineno in self.optional[caller]:
+            raise ModuleNotFoundError(f"No module named {absolute!r} (not available to the checker)")
+        self.stubbed.append(absolute)
+        stub = self._stand_in(absolute if fromlist else top)
+        return stub
+
+    def _stand_in(self, name):
+        """A stand-in for something this copy could not import or define."""
+        return Stub(name)
+
+    def is_real(self, top):
+        """Whether the package `top` is imported for real rather than given a stand-in."""
+        if top in PACKAGE_FAILED:
+            return False
+        if top in self.real_packages:
+            return True
+        if not PACKAGES["installed"] or top in PACKAGES["repo"]:
+            return False
+        found = _PACKAGE_FOUND.get(top)
+        if found is None:
+            try:
+                found = _real_find_spec(top) is not None
+            except (ImportError, ValueError, AttributeError):
+                found = False
+            _PACKAGE_FOUND[top] = found
+        return found
+
+    def import_real(self, absolute, fromlist=()):
+        """Import an installed package, or a module of one, for real; None when it cannot be imported in
+        the sandbox (the code then gets a stand-in).  Every first import, of the package or of any module
+        of it (`import a.b.c`, `from a.b import c`), is the checker's doing (see _import_first).  Modules
+        named in a from-import are looked up in the module's own namespace first, so that a package
+        which imports its modules lazily (a module __getattr__) does not import one unprotected."""
+        top = absolute.split(".")[0]
+        if _failed(absolute):
+            return None
+        if absolute not in sys.modules and not _import_first(absolute):
+            return None
+        module = sys.modules.get(absolute)
+        if module is not None and hasattr(module, "__path__"):
+            items = list(fromlist or ())
+            if "*" in items:   # from a import *: the modules its __all__ names are imported too
+                items += [n for n in getattr(module, "__all__", ()) if isinstance(n, str)]
+            for item in items:
+                child = f"{absolute}.{item}"
+                if item == "*" or child in sys.modules or item in getattr(module, "__dict__", {}):
+                    continue
+                if _failed(child):
+                    return None
+                try:
+                    if not _import_first(child):
+                        return None
+                except ModuleNotFoundError:
+                    pass   # not a module of the package: the from-import looks for an attribute, as usual
+        PACKAGE_USED.add(top)
+        return builtins.__import__(absolute, None, None, fromlist, 0)
+
+    def is_repo(self, name):
+        if name in self.data["modules"]:
+            return True
+        prefix = name + "."
+        return any(m.startswith(prefix) for m in self.data["modules"])
+
+    def load(self, name):
+        if name in self.modules:
+            return self.modules[name]
+        return self.enter(self._load, name)
+
+    def _load(self, name):
+        if name in self.modules:
+            return self.modules[name]
+        info = self.data["modules"].get(name, {"path": name.replace(".", "/"), "package": name, "is_package": True, "source": "", "unbound": []})
+        module = types.ModuleType(f"{self.prefix}.{name}")
+        module.__file__ = info["path"]
+        module.__package__ = f"{self.prefix}.{info['package']}" if info["package"] else self.prefix
+        if info["is_package"]:
+            module.__path__ = []
+        module.__builtins__ = self.builtins
+        self.modules[name] = module
+        sys.modules[module.__name__] = module
+        parent, _, leaf = name.rpartition(".")
+        if parent:
+            setattr(self.load(parent), leaf, module)
+        else:
+            setattr(self._root, leaf, module)
+        marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
+        try:
+            self._execute(name, module, info)
+        finally:
+            # What the module's statements touched, or the sandbox refused them, is the module's (failures and
+            # refused keep it), not a call's: a fresh copy loads its modules inside its first call, where a
+            # stand-in the module set up (an error tracker initialised) or a log file it could not open would
+            # count against that call, as it does not in a long-lived copy, loaded before its calls.  A stand-in
+            # the call itself uses still counts, when it uses it.
+            del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
+        watch_module(module)
+        return module
+
+    def filename(self, path):
+        return f"<cc:{self.tag}>/{path}"   # see clean: the tag is left out of what the code prints
+
+    def lines(self, filename):
+        """Source lines of one of this version's files, by the file name its code runs under."""
+        if not hasattr(self, "_lines"):
+            self._lines = {self.filename(m["path"]): m.get("source", "").splitlines() for m in self.data["modules"].values()}
+        return self._lines.get(filename)
+
+    def _execute(self, name, module, info):
+        source = info["source"]
+        if not source.strip():
+            return
+        flags = FUTURE_ANNOTATIONS if info.get("future_annotations") else 0
+        tree = ExceptClauses().visit(ast.parse(source))
+        ast.fix_missing_locations(tree)
+        namespace = module.__dict__
+        for statement in tree.body:
+            self._run_statement(name, info, statement, namespace, flags)
+        undefined = set(info.get("undefined", ()))   # its only binding was removed: NameError, as in plain Python
+        for unbound in info.get("unbound", []):
+            if unbound not in namespace and unbound not in undefined and not hasattr(builtins, unbound):
+                namespace[unbound] = self._stand_in(f"{name}.{unbound} (not found)")
+
+    def _run_statement(self, name, info, statement, namespace, flags):
+        def run(node):
+            filename = self.filename(info["path"])
+            code = own_code(compile(ast.Module(body=[node], type_ignores=[]), filename, "exec", flags=flags, dont_inherit=True),
+                            filename)
+            if CALL_BASE:   # a module the code imports during a call: it loads within the call's headroom
+                exec(code, namespace)
+            else:
+                at_load_depth(exec, code, namespace)
+
+        blocks = len(SANDBOX_BLOCKS)
+        try:
+            with timeout(5.0):
+                run(statement)
+            if len(SANDBOX_BLOCKS) > blocks:   # it caught what the sandbox refused, and went on without it
+                self.refused.append({"module": name, "line": statement.lineno, "refused": SANDBOX_BLOCKS[blocks:blocks + 3]})
+            return
+        except (Exception, StubTouched, CallTimeout, SystemExit) as error:
+            first_error = error
+        refused = SANDBOX_BLOCKS[blocks:blocks + 3]
+        if refused:
+            self.refused.append({"module": name, "line": statement.lineno, "refused": refused, "failed": True})
+        # A statement that fails inside an installed package (settings it needs, a file it reads) fails
+        # because of what the sandbox lacks, as far as the checker can tell, not because of the code; so
+        # does one during which the sandbox refused something (a socket, a file written, a database opened).
+        genuine = genuine_failure(first_error) and not package_origin(self, first_error) and not refused
+        decorated = isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and statement.decorator_list
+        if decorated and not genuine:
+            bare = copy.deepcopy(statement)
+            dropped = [ast.unparse(d) for d in bare.decorator_list]
+            bare.decorator_list = []
+            try:
+                with timeout(5.0):
+                    run(bare)
+                self.stripped.append({"module": name, "line": statement.lineno, "name": statement.name, "decorators": dropped,
+                                      "error": describe(first_error)})
+                return
+            except (Exception, StubTouched, CallTimeout, SystemExit):
+                pass
+        self.failures.append({"module": name, "line": statement.lineno, "error": describe(first_error), "genuine": genuine,
+                              "type": type_name(first_error) if genuine else None})
+        why = f"failed: the sandbox refused {refused[0]}" if refused else "failed"
+        for bound in astutil.binds(statement):
+            if bound != "*" and bound not in namespace:
+                namespace[bound] = self._stand_in(f"{name}.{bound} (statement at line {statement.lineno} {why})")
+
+    # -- resolving the function under test -------------------------------------
+    def resolve(self, module_name, qualname):
+        module = self.load(module_name)
+        value = module
+        for part in qualname.split("."):
+            value = getattr(value, part)
+        return value
+
+    def materialize(self, value):
+        if isinstance(value, Seeded):
+            return random.Random(value.seed)
+        if isinstance(value, OneShot):
+            return _one_shot([self.materialize(v) for v in value.items])
+        if isinstance(value, EnumPick):
+            members = list(self.resolve(value.module, value.qualname))
+            return members[value.index % len(members)]
+        if isinstance(value, Construct):
+            cls = self.resolve(value.module, value.qualname)
+            args = [self.materialize(a) for a in value.args if a is not OMIT]
+            kwargs = {k: self.materialize(v) for k, v in value.kwargs.items() if v is not OMIT}
+            instance = cls(*args, **kwargs)
+            self.constructed = (args, kwargs)
+            return instance
+        if isinstance(value, list):
+            return [self.materialize(v) for v in value]
+        if isinstance(value, tuple):
+            return tuple(self.materialize(v) for v in value)
+        if isinstance(value, collections.defaultdict):
+            return collections.defaultdict(value.default_factory, {self.materialize(k): self.materialize(v) for k, v in value.items()})
+        if isinstance(value, (collections.Counter, collections.OrderedDict)):
+            return type(value)({self.materialize(k): self.materialize(v) for k, v in value.items()})
+        if isinstance(value, dict):
+            return {self.materialize(k): self.materialize(v) for k, v in value.items()}
+        if isinstance(value, collections.deque):
+            return collections.deque([self.materialize(v) for v in value], value.maxlen)
+        if isinstance(value, set):
+            return {self.materialize(v) for v in value}
+        if isinstance(value, frozenset):
+            return frozenset(self.materialize(v) for v in value)
+        if isinstance(value, types.SimpleNamespace):
+            return types.SimpleNamespace(**{k: self.materialize(v) for k, v in vars(value).items()})
+        if isinstance(value, bytearray):
+            return bytearray(value)
+        return value
+
+
+def own_code(code, mark):
+    """`code`, and every code object in it, with one more constant, (mark,), which nothing loads.  Code objects
+    that differ only in their file name are equal, and so is the same function in two copies (or in both
+    versions, where the change left it alone); the line monitor's cache would keep them as one key, and the
+    lines one copy ran would count as the other's (see _Lines).  A tuple, so that it can never be taken for a
+    docstring."""
+    consts = tuple(own_code(c, mark) if isinstance(c, types.CodeType) else c for c in code.co_consts)
+    return code.replace(co_consts=consts + ((mark,),))
+
+
+def genuine_failure(error):
+    """Whether a statement's failure is the code's own doing (it would fail on import in any
+    checkout), not the checker's: a stand-in for a missing package, a name the slice left
+    out, an import of something unavailable, or a timeout."""
+    if isinstance(error, (StubTouched, CallTimeout, NameError, ImportError, RecursionError, MemoryError)):
+        return False
+    if isinstance(error, (KeyboardInterrupt,)):
+        return False
+    try:
+        if stand_in_cause(error):
+            return False
+    except Exception:
+        return False
+    text = str(error)
+    return "Unavailable" not in text and "unavailable" not in text and "stand-in" not in text
+
+
+_real_import_module = importlib.import_module
+_real_find_spec = importlib.util.find_spec
+
+
+def _absolute(world, name, package):
+    if name.startswith("."):
+        return importlib.util.resolve_name(name, world.real_name(package) if package else None)
+    return name
+
+
+def _import_module(name, package=None):
+    """importlib.import_module inside the code under test: the version's own modules come
+    from its world, like `import`; packages the checker does not have are absent."""
+    world = ACTIVE[-1] if ACTIVE else None
+    if world is None:
+        return _real_import_module(name, package)
+    absolute = _absolute(world, name, package)
+    if world.is_repo(absolute):
+        world._import(absolute, None, None, ("__name__",), 0)
+        return world.load(absolute)
+    top = absolute.split(".")[0]
+    if top in sys.stdlib_module_names:
+        return _real_import_module(absolute)
+    if world.is_real(top) and world.import_real(absolute) is not None:
+        return sys.modules.get(absolute) or _real_import_module(absolute)
+    raise ModuleNotFoundError(f"No module named {absolute!r} (not available to the checker)", name=absolute)
+
+
+def _find_spec(name, package=None):
+    world = ACTIVE[-1] if ACTIVE else None
+    if world is None:
+        return _real_find_spec(name, package)
+    absolute = _absolute(world, name, package)
+    if world.is_repo(absolute):
+        return importlib.machinery.ModuleSpec(absolute, None)
+    top = absolute.split(".")[0]
+    if top in sys.stdlib_module_names:
+        return _real_find_spec(absolute)
+    # A package that cannot be imported in the sandbox is absent here too, as it is to `import`.  Like
+    # importlib's own find_spec, this imports the parent package (protected, as every first import is).
+    if world.is_real(top) and world.import_real(absolute.rpartition(".")[0] or top) is not None:
+        return _real_find_spec(absolute)
+    return None
+
+
+importlib.import_module = _import_module
+importlib.util.find_spec = _find_spec
+
+
+# What the `except` clauses ExceptClauses writes refer to, under names the code under test does not use: the
+# classes of stand-ins (an object, a class), tuple, and stubs.exception_types for a clause that names a stand-in.
+EXCEPT_NAMES = {"__cc_exc__": exception_types, "__cc_stub__": Stub, "__cc_stub_class__": StubMeta, "__cc_tuple__": tuple}
+
+
+class ExceptClauses(ast.NodeTransformer):
+    """The code under test cannot hold on to a call once its time is up, and costs nothing extra (no call,
+    no frame: at the deepest point of a recursion a call would raise RecursionError) until then:
+
+    every `except` clause starts with `if __cc_fired__: __cc_pass__()`, and so does every way out of a
+    `finally` block that would drop the exception in flight (return, break, continue), and every return
+    from an `__exit__` or `__aexit__` method (one that returns True swallows the exception).  __cc_fired__
+    is non-empty only once a time limit has passed (see _FIRED); then pass_interruption raises it again.
+
+    A clause naming a stand-in (a class from a package the checker does not have) must not match, rather than
+    make Python raise TypeError: `except X:` becomes
+
+        except [__cc_exc__(x) if <x is or holds a stand-in> else x for x in (X,)][0]:
+
+    which evaluates X once, as Python does, and calls nothing unless X names a stand-in: the test compares
+    classes by identity (x.__class__ is __cc_stub__, and the same for each item of a tuple, in a nested
+    list comprehension), and Python 3.12 and later run list comprehensions in the function's own frame.
+    No call means no frame and no C recursion either: Python's own matching of a clause uses neither, so a
+    narrowed, a bare or a differently written clause reaches the same depth, under the interpreter's limit
+    and under the C recursion limit alike.  Only a clause that does name a stand-in calls
+    stubs.exception_types (see EXCEPT_NAMES).  A clause holding an assignment expression is left as written:
+    Python allows none in a comprehension's iterable."""
+
+    def visit_ExceptHandler(self, node):
+        self.generic_visit(node)
+        if node.type is not None and not any(isinstance(part, ast.NamedExpr) for part in ast.walk(node.type)):
+            node.type = self._at(self._clause(node.type), node.type)
+        node.body.insert(0, self._check(node))   # on the `except` line, which runs whenever the clause is tried
+        return node
+
+    @staticmethod
+    def _clause(expression):
+        def name(identifier):
+            return ast.Name(id=identifier, ctx=ast.Load())
+
+        def class_is(identifier, kind):   # identifier.__class__ is kind (an attribute read and an identity test)
+            return ast.Compare(left=ast.Attribute(value=name(identifier), attr="__class__", ctx=ast.Load()),
+                               ops=[ast.Is()], comparators=[name(kind)])
+
+        def stand_in(identifier):
+            return ast.BoolOp(op=ast.Or(), values=[class_is(identifier, "__cc_stub__"),
+                                                   class_is(identifier, "__cc_stub_class__")])
+        item, part = "__cc_x__", "__cc_e__"
+        stand_ins_held = ast.ListComp(elt=name(part), generators=[ast.comprehension(
+            target=ast.Name(id=part, ctx=ast.Store()), iter=name(item), ifs=[stand_in(part)], is_async=0)])
+        holds_stand_in = ast.BoolOp(op=ast.Or(), values=[
+            stand_in(item), ast.BoolOp(op=ast.And(), values=[class_is(item, "__cc_tuple__"), stand_ins_held])])
+        choose = ast.IfExp(test=holds_stand_in, body=ast.Call(func=name("__cc_exc__"), args=[name(item)], keywords=[]),
+                           orelse=name(item))
+        each = ast.ListComp(elt=choose, generators=[ast.comprehension(
+            target=ast.Name(id=item, ctx=ast.Store()), iter=ast.Tuple(elts=[expression], ctx=ast.Load()),
+            ifs=[], is_async=0)])
+        return ast.Subscript(value=each, slice=ast.Constant(value=0), ctx=ast.Load())
+
+    def visit_Try(self, node):
+        self.generic_visit(node)
+        node.finalbody = _Exits(self._check, loops=True).body(node.finalbody)
+        return node
+
+    visit_TryStar = visit_Try
+
+    def visit_FunctionDef(self, node):
+        self.generic_visit(node)
+        if node.name in self.EXITS:
+            node.body = _Exits(self._check, loops=False).body(node.body)
+        return node
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Assign(self, node):
+        """`__exit__ = lambda self, *exc: True` (in a class body, or set on a class): the lambda checks before it
+        returns, as an `__exit__` method does."""
+        self.generic_visit(node)
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if isinstance(node.value, ast.Lambda) and any(
+                isinstance(t, ast.Name) and t.id in self.EXITS or isinstance(t, ast.Attribute) and t.attr in self.EXITS
+                for t in targets):
+            body = node.value.body
+            check = ast.IfExp(test=ast.Name(id="__cc_fired__", ctx=ast.Load()),
+                              body=ast.Call(func=ast.Name(id="__cc_pass__", ctx=ast.Load()), args=[], keywords=[]),
+                              orelse=body)
+            node.value.body = self._at(check, body)
+        return node
+
+    visit_AnnAssign = visit_Assign
+    EXITS = ("__exit__", "__aexit__")
+
+    @staticmethod
+    def _check(at):
+        call = ast.Call(func=ast.Name(id="__cc_pass__", ctx=ast.Load()), args=[], keywords=[])
+        check = ast.If(test=ast.Name(id="__cc_fired__", ctx=ast.Load()), body=[ast.Expr(value=call)], orelse=[])
+        for part in ast.walk(check):
+            part.lineno = part.end_lineno = at.lineno
+            part.col_offset, part.end_col_offset = at.col_offset, at.col_offset + 6
+        return check
+
+    @staticmethod
+    def _at(node, where):
+        for part in ast.walk(node):
+            if not hasattr(part, "lineno") or part is node:
+                ast.copy_location(part, where)
+        return ast.copy_location(node, where)
+
+
+class _Exits:
+    """Puts a check (see ExceptClauses) before each statement that leaves a block: every return, and with
+    loops=True (a `finally` block) every break or continue that is not inside a loop of the block's own.
+    Functions and classes defined in the block are left alone."""
+
+    def __init__(self, check, loops):
+        self.check = check
+        self.loops = loops
+
+    def body(self, statements, in_loop=False):
+        out = []
+        for statement in statements:
+            leaves = isinstance(statement, ast.Return) or (
+                self.loops and not in_loop and isinstance(statement, (ast.Break, ast.Continue)))
+            if leaves:
+                out.append(self.check(statement))
+            elif not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                looping = in_loop or isinstance(statement, (ast.For, ast.AsyncFor, ast.While))
+                for field in ("body", "orelse", "finalbody"):
+                    inner = getattr(statement, field, None)
+                    if isinstance(inner, list) and inner and isinstance(inner[0], ast.stmt):
+                        # a loop's `else` runs after the loop: break and continue there leave the block
+                        setattr(statement, field, self.body(inner, looping and field == "body" or in_loop))
+                for handler in getattr(statement, "handlers", ()):
+                    handler.body = self.body(handler.body, in_loop)
+                for case in getattr(statement, "cases", ()):
+                    case.body = self.body(case.body, in_loop)
+            out.append(statement)
+        return out
+
+
+def describe(error):
+    text = str(error)
+    if len(text) > 160:
+        text = text[:157] + "..."
+    return f"{type(error).__name__}: {text}"
+
+
+REPEAT = 0.05   # seconds between interruptions once a time limit has passed
+_LIMITS = []    # the time limits in force, innermost last: only the innermost one's clock runs
+_FIRED = []     # the limits in force whose time has passed: while there is one, the code under test goes no further
+_PREVIOUS = [signal.SIG_DFL]   # the SIGALRM handler there was before the outermost limit began
+_PENDING = []   # the limit whose interruption was put off to the next instruction (see _alarm)
+_BUSY = [False]
+_PREVIOUS_HOOK = [sys.__unraisablehook__]   # the hook _unraisable hands on to (see quiet_unraisable)
+INTERRUPT_TOOL = 3   # the sys.monitoring tool that raises an interruption put off to the next instruction
+# The signal functions as the checker found them (see guard_signals): the time limits use these.
+_SIGNAL_FUNCTIONS = {name: getattr(signal, name) for name in
+                     ("signal", "setitimer", "alarm", "pthread_sigmask", "siginterrupt", "raise_signal")
+                     if hasattr(signal, name)}
+_setitimer = _SIGNAL_FUNCTIONS["setitimer"]
+_set_handler = _SIGNAL_FUNCTIONS["signal"]
+
+
+def _unraisable(unraisable):
+    """The unraisable-exception hook of the checker's own process (see quiet_unraisable).  The interruption
+    can come while Python runs code whose exceptions it cannot raise (a __del__ method, a weakref callback,
+    a garbage-collector callback); Python then prints "Exception ignored in ..." to the standard error,
+    which the call's printed output takes in, on some runs and not others.  That interruption is dropped
+    without a word: the limit interrupts again REPEAT later, and a block that ends past its time raises at
+    its end.  Anything else goes to the hook Python had, so it is reported as Python reports it."""
+    if isinstance(unraisable.exc_value, CallTimeout):
+        return
+    _PREVIOUS_HOOK[0](unraisable)
+
+
+_NO_HOOK = object()   # sys.unraisablehook deleted (Python then reports as its default hook does)
+
+
+def _set_unraisablehook(hook):
+    if hook is not _NO_HOOK:
+        sys.unraisablehook = hook
+    elif hasattr(sys, "unraisablehook"):
+        del sys.unraisablehook
+
+
+class _Filter:
+    """The hook the checker puts in front of the one in force once a limit's time has passed (see
+    _filter_unraisable): it drops the interruption and hands anything else on."""
+    __slots__ = ("behind",)
+
+    def __init__(self, behind):
+        self.behind = behind
+
+    def __call__(self, unraisable):
+        if isinstance(unraisable.exc_value, CallTimeout):
+            return
+        self.behind(unraisable)
+
+
+_FILTER = []   # (the _Filter in place, the hook it stands in front of), while a limit whose time has passed is in force
+
+
+def _filter_unraisable():
+    """Once a limit's time has passed, its interruption can come where Python cannot raise it (a __del__ method,
+    a weakref or garbage-collector callback), and Python hands it to the hook in force, which may be one the
+    code installed (a module hook that prints what it gets).  Until no such limit is left, a filter in front of
+    that hook drops the interruption and hands anything else on to it.  Not before: code that installs, reads
+    back or chains a hook (when its module loads, under a limit that has not passed) sees what a real run shows."""
+    current = getattr(sys, "unraisablehook", _NO_HOOK)
+    if isinstance(current, _Filter):
+        return
+    _FILTER[:] = [(_Filter(current if current is not _NO_HOOK else _unraisable), current)]
+    sys.unraisablehook = _FILTER[0][0]
+
+
+def _unfilter_unraisable():
+    """Put back the hook _filter_unraisable stood in front of, once no limit whose time has passed is left (a
+    hook the code installed meanwhile stays)."""
+    if not _FILTER or _FIRED:
+        return
+    installed, current = _FILTER.pop()
+    if getattr(sys, "unraisablehook", None) is installed:
+        _set_unraisablehook(current)
+
+
+def quiet_unraisable():
+    """Make _unraisable the process's unraisable-exception hook, once, before any code under test loads, and
+    let it stand in for the default hook (as sys.__unraisablehook__ too): code that installs a hook of its
+    own only in place of the default, keeps the hook it found and hands reports on to it, or puts the
+    default back, then does what it would in a real run, and the hook never changes under it."""
+    if sys.unraisablehook is not _unraisable:
+        _PREVIOUS_HOOK[0] = sys.unraisablehook
+    sys.unraisablehook = sys.__unraisablehook__ = _unraisable
+
+
+def _alarm(signum, frame):
+    """The time limit in force has passed: interrupt the code running (see timeout)."""
+    if not _LIMITS or _BUSY[0]:
+        return
+    limit = _LIMITS[-1]
+    if time.monotonic() < limit.deadline - 0.001:
+        return   # left over from a limit that has just ended, or from an enclosing one, now paused
+    _BUSY[0] = True   # an alarm while this one is handled is ignored; the next one comes REPEAT later
+    try:
+        if frame is not None and not _running(limit, frame):
+            _drop_stale(frame)
+            return
+        limit.fired = True
+        if limit not in _FIRED:
+            _FIRED.append(limit)
+        _filter_unraisable()
+        if frame is not None and frame.f_code in _QUIET:
+            return   # a limit is starting or ending; timeout.__exit__ raises if this one passed
+        if frame is not None and _PENDING[-1:] != [limit] and _unprotected(frame) and _put_off(frame, limit):
+            return
+    finally:
+        _BUSY[0] = False
+    raise CallTimeout(f"no result within {limit.seconds}s")
+
+
+def _running(limit, frame):
+    """Whether the frame whose block set `limit` is still running.  A limit whose block was left without
+    ending it (an exit that the interpreter skipped) must not interrupt whatever code runs next."""
+    while frame is not None:
+        if frame is limit.frame:
+            return True
+        frame = frame.f_back
+    return False
+
+
+def _drop_stale(frame):
+    """Drop the limits whose blocks were left without ending them (see _running), and let the innermost
+    one still in force run on, or put back the handler there was before the outermost one."""
+    running = set()
+    while frame is not None:
+        running.add(id(frame))
+        frame = frame.f_back
+    _LIMITS[:] = [limit for limit in _LIMITS if id(limit.frame) in running]
+    _FIRED[:] = [limit for limit in _FIRED if limit in _LIMITS]
+    _unfilter_unraisable()
+    del _PENDING[:]
+    if _LIMITS:
+        limit = _LIMITS[-1]
+        if limit.deadline == math.inf:   # it was paused by one of the limits just dropped
+            limit.deadline = time.monotonic() + limit.left
+        _setitimer(signal.ITIMER_REAL, max(limit.deadline - time.monotonic(), 1e-6), REPEAT)
+    else:
+        _setitimer(signal.ITIMER_REAL, 0)
+        _set_handler(signal.SIGALRM, _PREVIOUS[0])
+
+
+_BACK_EDGES = {}   # code object -> offsets of its loops' back edges that its exception table leaves out
+
+
+def _unprotected(frame):
+    """Whether an exception raised now would leave `frame` without running its own handlers.  CPython 3.13
+    checks for signals at the back edge of a `while <condition>:` loop, before jumping, and that jump
+    is an instruction the code's exception table leaves out: an interruption raised there skips the
+    frame's `finally` clauses and context-manager exits (a lock never released, a limit never ended)."""
+    code = frame.f_code
+    edges = _BACK_EDGES.get(code)
+    if edges is None:
+        try:
+            entries = dis.Bytecode(code).exception_entries
+
+            def covered(offset):
+                return any(entry.start <= offset < entry.end for entry in entries)
+
+            edges = frozenset(instruction.offset for instruction in dis.get_instructions(code)
+                              if instruction.opname.startswith("JUMP_BACKWARD") and not covered(instruction.offset)
+                              and covered(instruction.argval))
+        except Exception:
+            edges = frozenset()
+        _BACK_EDGES[code] = edges
+    return frame.f_lasti in edges
+
+
+def _put_off(frame, limit):
+    """Raise the interruption at the frame's next instruction (the loop's first, which its handlers
+    cover) instead of at the back edge; False if this Python cannot."""
+    monitoring = getattr(sys, "monitoring", None)
+    if monitoring is None:
+        return False
+    try:
+        if monitoring.get_tool(INTERRUPT_TOOL) != "claimcheck interrupt":
+            if monitoring.get_tool(INTERRUPT_TOOL) is not None:
+                monitoring.free_tool_id(INTERRUPT_TOOL)
+            monitoring.use_tool_id(INTERRUPT_TOOL, "claimcheck interrupt")
+        monitoring.register_callback(INTERRUPT_TOOL, monitoring.events.INSTRUCTION, _next_instruction)
+        _PENDING[:] = [limit]
+        monitoring.set_local_events(INTERRUPT_TOOL, frame.f_code, monitoring.events.INSTRUCTION)
+    except Exception:
+        del _PENDING[:]
+        return False
+    return True
+
+
+def _next_instruction(code, offset):
+    """The instruction after an interruption that was put off (see _put_off): raise it here, if the limit
+    is still the one in force.  Events belong to the code, not to a thread: another thread running the
+    same code goes on undisturbed, and the main thread raises at its next instruction."""
+    if threading.get_ident() != threading.main_thread().ident:
+        return None
+    sys.monitoring.set_local_events(INTERRUPT_TOOL, code, 0)
+    if _PENDING:
+        limit = _PENDING.pop()
+        if _LIMITS and _LIMITS[-1] is limit:
+            raise CallTimeout(f"no result within {limit.seconds}s")
+
+
+class timeout:
+    """Raise CallTimeout in the main thread once `seconds` of wall time have passed in the block, and again
+    every REPEAT seconds until it ends: code that catches the interruption (a retry loop with a catch-all)
+    is interrupted again.  If the block ends some other way after its time passed (something caught every
+    interruption and returned, or raised something else instead), it raises CallTimeout at its end: what
+    the code did after its time was up is not a result.  An inner limit pauses the enclosing one, whose
+    time left runs on when the inner block ends: loading a module during a call (each statement has its
+    own limit) does not count against the call, and the call's limit still holds afterwards.  An
+    interruption is never raised where the interpreter would skip the running frame's own handlers (see
+    _unprotected), and a limit whose block was left without ending it never interrupts anything again
+    (see _running)."""
+
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.fired = False
+        self.deadline = math.inf
+        self.left = 0.0
+        self.frame = None
+
+    def __enter__(self):
+        left = _setitimer(signal.ITIMER_REAL, 0)[0]
+        if _LIMITS:   # pause the enclosing limit
+            _LIMITS[-1].left, _LIMITS[-1].deadline = left, math.inf
+        else:
+            _PREVIOUS[0] = _set_handler(signal.SIGALRM, _alarm)
+        self.frame = sys._getframe(1)
+        self.fired = False
+        self.deadline = time.monotonic() + self.seconds
+        _LIMITS.append(self)
+        _setitimer(signal.ITIMER_REAL, self.seconds, REPEAT)
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        _setitimer(signal.ITIMER_REAL, 0)
+        # Past its time, even if no interruption came (the timer stopped by something): no result.
+        late = self.fired or time.monotonic() > self.deadline
+        self.fired = late
+        for index in range(len(_LIMITS) - 1, -1, -1):   # this limit, and any left above it by blocks never ended
+            if _LIMITS[index] is self:
+                del _LIMITS[index:]
+                break
+        _FIRED[:] = [limit for limit in _FIRED if limit in _LIMITS]
+        _unfilter_unraisable()
+        del _PENDING[:]
+        self.frame = None
+        if _LIMITS:   # the enclosing limit runs on with the time it had left
+            outer = _LIMITS[-1]
+            outer.deadline = time.monotonic() + outer.left
+            _setitimer(signal.ITIMER_REAL, max(outer.left, 1e-6), REPEAT)
+        else:
+            _set_handler(signal.SIGALRM, _PREVIOUS[0])
+        if late and not isinstance(error, CallTimeout):
+            raise CallTimeout(f"no result within {self.seconds}s (the interruption was caught)")
+        return False
+
+
+# Code during which an interruption waits for the next repeat: a limit starting or ending, the hook switching.
+_QUIET = (timeout.__enter__.__code__, timeout.__exit__.__code__, _unfilter_unraisable.__code__,
+          _set_unraisablehook.__code__, _Filter.__call__.__code__, _unraisable.__code__)
+
+
+def _refuse_alarm(what):
+    SANDBOX_BLOCKS.append(what)
+    raise PermissionError(f"blocked by the checker's sandbox: {what} (the checker's time limit uses SIGALRM)")
+
+
+def _guarded_signal(signalnum, handler):
+    if signalnum == signal.SIGALRM:
+        _refuse_alarm("signal.signal(SIGALRM)")
+    return _set_handler(signalnum, handler)
+
+
+def _guarded_setitimer(which, seconds, interval=0.0):
+    if which == signal.ITIMER_REAL:
+        _refuse_alarm("signal.setitimer(ITIMER_REAL)")
+    return _setitimer(which, seconds, interval)
+
+
+def _guarded_alarm(seconds):
+    _refuse_alarm("signal.alarm")
+
+
+def _guarded_pthread_sigmask(how, mask):
+    mask = set(mask)
+    if how != signal.SIG_UNBLOCK and signal.SIGALRM in mask:
+        _refuse_alarm("signal.pthread_sigmask(SIGALRM)")
+    return _SIGNAL_FUNCTIONS["pthread_sigmask"](how, mask)
+
+
+def _guarded_siginterrupt(signalnum, flag):
+    if signalnum == signal.SIGALRM:
+        _refuse_alarm("signal.siginterrupt(SIGALRM)")
+    return _SIGNAL_FUNCTIONS["siginterrupt"](signalnum, flag)
+
+
+def _guarded_raise_signal(signalnum):
+    if signalnum == signal.SIGALRM:
+        _refuse_alarm("signal.raise_signal(SIGALRM)")
+    return _SIGNAL_FUNCTIONS["raise_signal"](signalnum)
+
+
+_GUARDS = {"signal": _guarded_signal, "setitimer": _guarded_setitimer, "alarm": _guarded_alarm,
+           "pthread_sigmask": _guarded_pthread_sigmask, "siginterrupt": _guarded_siginterrupt,
+           "raise_signal": _guarded_raise_signal}
+
+
+def guard_signals():
+    """In the checker's own process (the search, a repro script): the code under test cannot take the alarm
+    signal or the real-time interval timer away from the time limits.  Setting SIGALRM's handler, blocking
+    or raising it, or setting that timer, is refused the way the sandbox refuses writing a file (the run is
+    set aside); other signals and timers are the code's own.  The checker keeps the functions themselves.
+    A recursion limit the code sets is kept for its copy's calls (see _code_set_recursion_limit), and the
+    time limit's interruption, where Python cannot raise it, prints nothing (see quiet_unraisable)."""
+    for name, guard in _GUARDS.items():
+        if name in _SIGNAL_FUNCTIONS:
+            setattr(signal, name, guard)
+    sys.setrecursionlimit = _code_set_recursion_limit
+    sys.getrecursionlimit = _code_get_recursion_limit
+    quiet_unraisable()   # an interruption where Python cannot raise it prints nothing
+
+
+def pass_interruption():
+    """Called by the code under test once a time limit has passed (see ExceptClauses): at the start of an
+    `except` clause, before a `finally` block or an `__exit__` method leaves with return, break or continue.
+    The time is up, so the call goes no further: the interruption goes on through whatever the clause
+    catches, whatever the block or the method does with it, whatever it was turned into on the way (an
+    `__exit__` that raises another exception from it)."""
+    error = sys.exc_info()[1]
+    if isinstance(error, CallTimeout):
+        raise error
+    if isinstance(error, _GROUPS):   # an `except*` clause: the interruption it was handed, unwrapped
+        for part in error.exceptions:
+            if isinstance(part, CallTimeout):
+                raise part
+    raise CallTimeout("no result within the time limit (the code went on after it)")
+
+
+_GROUPS = getattr(builtins, "BaseExceptionGroup", ())   # Python 3.11 and later
+
+
+# -- canonical forms of results ---------------------------------------------------
+
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
+_WORLD_FILE = re.compile(r"<cc:[a-z0-9]+>/")   # the file names World copies give their code (see World.filename)
+_COPY_TAG = re.compile(r"<cc:[a-z0-9]+>/?")
+# A line number after a copy's file: <cc:old>/m.py:12 (a warning, a logged path), File "<cc:old>/m.py", line 12 (a
+# traceback), file '<cc:old>/m.py', line 12 (the repr of a frame or a code object).
+_COPY_LINE = re.compile(r"""(<cc:[a-z0-9]+>/[^\n"']*?\.py)(?::\d+|(["']), line \d+)""")
+
+
+def _no_line(match):
+    return match.group(1) + (f"{match.group(2)}, line ?" if match.group(2) else ":?")
+_PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
+SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
+          uuid.UUID, pathlib.PurePath, range, slice)
+DICT_VIEWS = {type({}.keys()): "keys", type({}.items()): "items", type({}.values()): "values"}
+
+
+class Probe:
+    """The marker a consequence probe puts into a result (result.append(<probe>))."""
+
+    def __repr__(self):
+        return "<probe>"
+
+
+PROBE = Probe()
+
+
+def clean(text):
+    # A traceback the code prints names its file under its copy's tag (<cc:old>/m.py, <cc:n0>/m.py): as m.py,
+    # the same in every copy, as a real run names one file; and so does a path the code builds from it (the
+    # directory of inspect.getfile(...) joined with "rates.csv"), or the directory alone.  The tags are the
+    # checker's own, so other text is never taken for one: a path such as <new>/job-0 is the program's.  The line
+    # number after one of the code's files is left out too (m.py:?): an edit above a line moves it, so a rewrite
+    # that changes nothing else would print a warning at m.py:197 in one version and m.py:195 in the other.
+    if "<cc:" in text:
+        text = _COPY_TAG.sub("", _COPY_LINE.sub(_no_line, text))
+    text = _PREFIX.sub("", _ADDRESS.sub("", text))
+    # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
+    # so a report that printed it would fail: keep it as the escape repr() shows.
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def class_label(cls):
+    """module.Qualname for a class; just the qualname for a class of the code under test, so
+    that moving a class to another module (and re-exporting it) is not a difference."""
+    module = str(getattr(cls, "__module__", None) or "")
+    qualname = str(getattr(cls, "__qualname__", None) or getattr(cls, "__name__", None) or repr(cls))
+    if module.startswith("_cc_"):
+        return clean(qualname)
+    return clean(f"{module}.{qualname}" if module else qualname)
+
+
+def type_name(value):
+    return class_label(type(value))
+
+
+def under_test(cls):
+    """Whether a class (or function) is defined by the code under test."""
+    return str(getattr(cls, "__module__", None) or "").startswith("_cc_")
+
+
+def short(name):
+    return name.rsplit(".", 1)[-1]
+
+
+def mapping_traits(value):
+    """What, beyond its items, a mapping's type changes for callers: an order that == checks
+    (OrderedDict), what a missing key does (Counter, defaultdict), and read-only views."""
+    traits = []
+    if isinstance(value, collections.OrderedDict):
+        traits.append("ordered")
+    if isinstance(value, types.MappingProxyType):
+        traits.append("readonly")
+    missing = None
+    for cls in type(value).__mro__:
+        if cls is dict or cls is object:
+            break
+        if "__missing__" in vars(cls):
+            missing = cls
+            break
+    if missing is not None:
+        if isinstance(value, collections.defaultdict):
+            factory = value.default_factory
+            label = clean(getattr(factory, "__qualname__", None) or repr(factory)) if factory is not None else "None"
+            traits.append(f"missing=defaultdict({label})")
+        else:
+            traits.append(f"missing={short(clean(missing.__qualname__))}")
+    return tuple(traits)
+
+
+class Unreadable:
+    """An attribute whose getter raised while the checker read it."""
+
+    def __init__(self, error):
+        self.error = error
+
+
+def mask_slow(a, b):
+    """The two forms with every part that either could not read in time (see read_attribute) made the
+    same in both: a getter that waits, or is slow in one version, is not a difference."""
+    if a == SLOW_FORM or b == SLOW_FORM:
+        return SLOW_FORM, SLOW_FORM
+    if type(a) is tuple and type(b) is tuple and len(a) == len(b) and a != b:
+        pairs = [mask_slow(x, y) for x, y in zip(a, b)]
+        return tuple(p[0] for p in pairs), tuple(p[1] for p in pairs)
+    return a, b
+
+
+class Large:
+    """A module-level collection too big to copy on every call: its type and size (how many items it holds
+    in all, see items_over) stand for it."""
+
+    def __init__(self, label, size):
+        self.label = label
+        self.size = size
+
+
+READ_SECONDS = [1.0]   # a getter's time limit while the checker reads state: the call's (see _run_call)
+_SLOW_GETTERS = set()  # (class, name) of the getters that ran out of time during this call: not read again in it
+# (class, name) of the getters left out while the module's data was read during this call (one that ran out of
+# time, or a kept one not due to be tried): the class's other module objects are not read again in the call's
+# readings of the module's data (before and after it), which bounds what a class of slow module objects costs,
+# but the call's result, arguments and instance are read as ever, so that a fresh copy, which tries a kept getter
+# at its first calls, reads them as a long-lived one does.  Leaving a part out only ever hides a difference.
+_SLOW_MODULE_GETTERS = set()
+# The getters of module-level objects that ran out of time, by (id, name): [object, the call count of its copy,
+# the call at which it is tried again, the gap before the next try, the tries in a row it was still slow].  A
+# module object's slow getter would otherwise cost a time limit before and after every call.  It is tried
+# again, given KEPT_SECONDS, at each of the next KEPT_TRIES calls, then at gaps that double (the 6th, 10th,
+# 18th... call after it was kept), so one that stays slow costs a few tries, not one per call; between tries it
+# is left out, and so is the getter on the class's other module objects for the rest of the call's readings of
+# the module's data (_SLOW_MODULE_GETTERS), never on the call's result.  Once it finishes in that time (a cache
+# it waited for has been filled) it is read as any getter is.  The count is its copy's own: the two versions run
+# the same calls, so they try it at the same calls.  The objects are kept, so that their ids stay theirs.
+_SLOW_KEPT = {}
+KEPT_SECONDS = 0.05
+KEPT_TRIES = 4
+CALLS = [None]   # the call count of the copy whose call is running (see _run_call and World.calls)
+CUT = [None]     # the getters cut short in the copy whose call is running (see _run_call and World.cut)
+READING_MODULE = [False]   # whether the module's data is being read (see module_snapshot and canon_left)
+SLOW_FORM = ("unreadable", "timed out")
+SLOW_READS = [0]       # getters found too slow (or known to be), so far
+
+
+def read_attribute(value, name):
+    """A property's value as a caller would read it, or Unreadable: what its getter raised, the recursion
+    limit included (a getter that calls itself is the getter's fault, not the call's), or that it ran out
+    of time (a getter that waits for something), which is never a difference (see mask_slow)."""
+    key = (type(value), name)
+    if key in _SLOW_GETTERS or (READING_MODULE[0] and key in _SLOW_MODULE_GETTERS):
+        SLOW_READS[0] += 1
+        return Unreadable("timed out")
+    kept = _SLOW_KEPT.get((id(value), name))
+    if kept is not None and kept[1][0] < kept[2]:   # not due to be tried: as at its last try
+        if READING_MODULE[0]:
+            _SLOW_MODULE_GETTERS.add(key)
+        SLOW_READS[0] += 1
+        return Unreadable("timed out")
+    mark = len(TOUCHED)
+    limit = timeout(min(KEPT_SECONDS, READ_SECONDS[0]) if kept is not None else READ_SECONDS[0])
+    try:
+        with limit:
+            got = getattr(value, name)
+    except CallTimeout:
+        if not limit.fired:
+            raise
+        del TOUCHED[mark:]
+        # The getter stopped where the interruption found it, which no caller would see: one that took a lock
+        # and releases it after its wait (not in a finally clause) keeps it, and what is read or run in this
+        # copy afterwards (the result's own getter, a later call) may differ for that alone.  A difference
+        # found in this copy is reported with that caveat (see the counterexample's cut_short).
+        label = f"{class_label(type(value))}.{name}"
+        if CUT[0] is not None and label not in CUT[0] and len(CUT[0]) < 3:
+            CUT[0].append(label)
+        (_SLOW_MODULE_GETTERS if READING_MODULE[0] else _SLOW_GETTERS).add(key)
+        if kept is not None:   # still slow: tried at the next call, or, after KEPT_TRIES tries, after twice the gap
+            kept[4] += 1
+            if kept[4] >= KEPT_TRIES:
+                kept[3] *= 2
+            kept[2] = kept[1][0] + kept[3]
+        elif READING_MODULE[0] and CALLS[0] is not None:
+            _SLOW_KEPT[(id(value), name)] = [value, CALLS[0], CALLS[0][0] + 1, 1, 0]
+        SLOW_READS[0] += 1
+        return Unreadable("timed out")
+    except MemoryError:
+        raise
+    except StubTouched:
+        got = Unreadable("unavailable")
+        del TOUCHED[mark:]
+    except Exception as error:   # RecursionError among them
+        got = Unreadable(type_name(error))
+        del TOUCHED[mark:]
+    if kept is not None:   # it finished in time: read as any getter is from now on
+        del _SLOW_KEPT[(id(value), name)]
+    return got
+
+
+METHOD_LIKE = (types.FunctionType, types.BuiltinFunctionType, types.MethodType, staticmethod, classmethod, type,
+               types.MethodDescriptorType, types.WrapperDescriptorType, types.ClassMethodDescriptorType,
+               types.GetSetDescriptorType, types.MemberDescriptorType)
+
+
+def object_state(value):
+    """(stored, getters): what a caller reads from an object.  stored: the attributes it stores (its __dict__
+    and slots) and, for classes of the code under test, the public class-level data it shows through the
+    instance; getters: the names of the properties it shows, read afterwards (see Canon.attributes).  An
+    attribute turned into a property, a class-level default moved into __init__, or a plain class turned
+    into a dataclass therefore reads the same."""
+    state, getters = {}, []
+    try:
+        state.update(vars(value))
+    except TypeError:
+        pass
+    for cls in type(value).__mro__:
+        for slot in getattr(cls, "__slots__", ()) or ():
+            if not isinstance(slot, str) or slot in ("__dict__", "__weakref__"):
+                continue
+            name = f"_{cls.__name__.lstrip('_')}{slot}" if slot.startswith("__") and not slot.endswith("__") else slot
+            if name not in state:
+                try:
+                    state[name] = getattr(value, name)
+                except AttributeError:
+                    pass
+    for cls in type(value).__mro__:
+        if not under_test(cls):
+            continue
+        for name, member in list(vars(cls).items()):
+            if name.startswith("_") or name in state or name in getters:   # (a subclass's member hides its bases')
+                continue
+            if isinstance(member, (property, functools.cached_property)):
+                getters.append(name)
+            elif isinstance(member, METHOD_LIKE) or callable(member) or hasattr(type(member), "__get__"):
+                continue
+            else:
+                state[name] = member
+    return state, getters
+
+
+# -- returned functions: compared by what they do when called ----------------------
+
+PROBE_VALUES = (0, 1, -1, 2, 10, 0.5, "", "a", "Ab c", None, (1, 2, 3), [0, 1])
+GETTERS = (operator.itemgetter, operator.attrgetter, operator.methodcaller)
+CALLABLE_TYPES = (types.FunctionType, types.BuiltinFunctionType, types.MethodType, functools.partial,
+                  types.MethodDescriptorType, types.WrapperDescriptorType, types.MethodWrapperType,
+                  types.ClassMethodDescriptorType) + GETTERS
+MAX_PROBED = 2   # returned functions probed per call (others are compared by name)
+
+
+def callable_kind(value):
+    if isinstance(value, types.FunctionType):
+        return "function"
+    if isinstance(value, types.MethodType):
+        return "method"
+    if isinstance(value, functools.partial):
+        return "partial"
+    if isinstance(value, GETTERS):
+        return "getter"
+    return "builtin"
+
+
+def callable_label(value):
+    if isinstance(value, functools.partial):
+        return f"partial({callable_label(value.func)})"
+    if isinstance(value, GETTERS):
+        return clean(repr(value))
+    target = value.__func__ if isinstance(value, types.MethodType) else value
+    module = getattr(target, "__module__", None)
+    if module is None and getattr(target, "__objclass__", None) is not None:
+        module = target.__objclass__.__module__
+    qualname = getattr(target, "__qualname__", None) or getattr(target, "__name__", None) or type(target).__qualname__
+    if under_test(target):
+        return clean(str(qualname))
+    return clean(f"{module}.{qualname}" if module else str(qualname))
+
+
+def arity(fn):
+    """(positional arguments to pass, optional parameters that can be passed by keyword), or
+    None when the callable needs keyword-only arguments the probes cannot guess."""
+    try:
+        signature = inspect.signature(fn, follow_wrapped=False)
+    except (TypeError, ValueError):
+        return 1, ()
+    required, optional, variadic = 0, [], False
+    for p in signature.parameters.values():
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            if p.default is p.empty:
+                required += 1
+            elif p.kind is p.POSITIONAL_OR_KEYWORD:
+                optional.append(p.name)
+        elif p.kind is p.VAR_POSITIONAL:
+            variadic = True
+        elif p.kind is p.KEYWORD_ONLY and p.default is p.empty:
+            return None
+    if required == 0 and variadic:
+        required = 1
+    return min(required, 3), tuple(optional)
+
+
+def probe_pool(seeds):
+    pool, seen = [], set()
+
+    def add(v):
+        key = (type(v).__name__, repr(v))
+        if key not in seen:
+            seen.add(key)
+            pool.append(v)
+
+    for s in seeds:
+        if isinstance(s, int) and not isinstance(s, bool):
+            for v in (s - 1, s, s + 1):
+                add(v)
+        elif isinstance(s, (bool, float, str, bytes)):
+            add(s)
+    for v in PROBE_VALUES:
+        add(v)
+    return pool[:14]
+
+
+def probe_calls(fn, seeds):
+    shape = arity(fn)
+    if shape is None:
+        return []
+    n, optional = shape
+    pool = probe_pool(seeds)
+    if n == 0:
+        calls = [((), {})]
+    elif n == 1:
+        calls = [((v,), {}) for v in pool]
+    elif n == 2:
+        calls = [((a, b), {}) for a in pool[:5] for b in pool[:5]]
+    else:
+        calls = [(tuple(pool[(i + j) % len(pool)] for j in range(n)), {}) for i in range(8)]
+    if optional and calls:
+        calls.append((calls[min(1, len(calls) - 1)][0], {optional[0]: pool[0]}))
+    return calls
+
+
+def seeds_of(values, out=None, depth=0):
+    """Plain values (numbers, strings) in a call's arguments, to build probe inputs from."""
+    out = [] if out is None else out
+    for v in values:
+        if len(out) >= 8:
+            break
+        if isinstance(v, (bool, int, float, str, bytes)) and not isinstance(v, enum.Enum):
+            out.append(v)
+        elif depth < 1 and isinstance(v, (list, tuple, set, frozenset)):
+            seeds_of(list(v)[:4], out, depth + 1)
+        elif depth < 1 and isinstance(v, dict):
+            seeds_of(list(v.values())[:4], out, depth + 1)
+    return out
+
+
+def run_probes(fn, seeds):
+    """Call a returned function the way a caller would, on a few inputs built from the call's
+    own arguments and plain values: ("ret", form) or ("raise", exception type) for each."""
+    out = []
+    for args, kwargs in probe_calls(fn, seeds):
+        mark = len(TOUCHED)
+        try:
+            result = fn(*copy.deepcopy(args), **copy.deepcopy(kwargs))
+            probe = Canon(probing=False)
+            out.append(("ret", probe.placed(probe(result, ("probe",)))[0]))
+        except (CallTimeout, RecursionError, MemoryError):
+            raise
+        except StubTouched:
+            del TOUCHED[mark:]
+            out.append(("unavailable",))
+        except Exception as error:
+            del TOUCHED[mark:]
+            out.append(("raise", type_name(error)))
+    return tuple(out)
+
+
+def fill(form, results):
+    """The form with each pending function's probe results put in."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    if form[0] == "callable" and len(form) == 4 and isinstance(form[3], tuple) and form[3][:1] == ("pending",):
+        return form[:3] + (results[form[3][1]],)
+    return tuple(fill(x, results) if isinstance(x, tuple) else x for x in form)
+
+
+# -- returned context managers: compared by what a with-statement does ----------------
+
+class ProbeError(Exception):
+    """Raised inside a with-block by the checker, to see how a context manager handles an error."""
+
+
+def is_context_manager(value):
+    t = type(value)
+    if not (hasattr(t, "__enter__") and hasattr(t, "__exit__")) or isinstance(value, type):
+        return False
+    return under_test(t) or t.__module__ == "contextlib"
+
+
+SEVERE = (CallTimeout, StubTouched, RecursionError, MemoryError)
+
+
+def raised_protocol(again):
+    """A second call's context manager with an exception raised inside its with-block: whether
+    it suppressed the error, and the arguments and instance afterwards (a missing finally
+    shows here)."""
+    try:
+        result, args, kwargs, instance = again()
+    except SEVERE:
+        raise
+    except Exception as error:
+        return ("call raised", type_name(error))
+    if not is_context_manager(result):
+        return ("not a context manager",)
+    try:
+        result.__enter__()
+    except SEVERE:
+        raise
+    except Exception as error:
+        return ("enter raised", type_name(error))
+    error = ProbeError("raised inside the with-block")
+    try:
+        outcome = "suppressed" if result.__exit__(ProbeError, error, None) else "propagated"
+    except ProbeError:
+        outcome = "propagated"
+    except SEVERE:
+        raise
+    except Exception as exc:
+        outcome = "exit raised " + type_name(exc)
+    after = Canon(consume=False)
+    return (outcome,) + after.placed(after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
+
+
+LOCKS = (type(threading.Lock()), type(threading.RLock()), threading.Event, threading.Condition, threading.Semaphore)
+DATA_TYPES = (type(None), bool, int, float, complex, str, bytes, tuple, frozenset, list, dict, set, bytearray,
+              collections.deque, re.Pattern, enum.Enum, random.Random) + SIMPLE
+
+
+MODULE_ITEMS = 10_000   # items in all, nested ones included, above which a module-level value is not copied
+
+
+def module_data(module):
+    """The data a module holds at module level (what one call can change for the next)."""
+    out = {}
+    for name, value in list(vars(module).items()):
+        if name.startswith("__") or is_stub(value) or isinstance(value, StubBase):
+            continue
+        if isinstance(value, DATA_TYPES) or (under_test(type(value)) and not isinstance(value, type) and not callable(value)):
+            size = items_over(value, MODULE_ITEMS)
+            if size is not None:
+                value = Large(type_name(value), size)
+            out[name] = value
+    return out
+
+
+_CONTAINERS = ((list, list.__iter__, list.__len__), (tuple, tuple.__iter__, tuple.__len__),
+               (dict, dict.values, dict.__len__), (set, set.__iter__, set.__len__),
+               (frozenset, frozenset.__iter__, frozenset.__len__), (collections.deque, collections.deque.__iter__,
+                                                                   collections.deque.__len__))
+
+
+LARGE_CAP = 20 * MODULE_ITEMS   # items counted at most for the size of a value too big to copy (see items_over)
+_SCALARS = frozenset({int, float, complex, str, bytes, bool, type(None)})
+_IMMUTABLE = frozenset({tuple, frozenset})   # (exact types: a flat table of these is counted in C)
+_LEAVES = (enum.Enum, BaseException, int, float, str, bytes)   # objects the forms show as one value (see Canon.form)
+
+
+def _counted_as_object(kind, cache):
+    """Whether items_over counts an instance of this class by the names it shows, as Canon reads an object of
+    the code under test: not an enum member, an exception, a subclass of int, float, str or bytes, or an
+    iterator (read unread, see Canon.container), which the forms show as one value."""
+    if kind not in cache:
+        def defines(name):
+            return any(name in vars(k) for k in kind.__mro__)
+        cache[kind] = under_test(kind) and not issubclass(kind, _LEAVES) and not (defines("__next__") and defines("__iter__"))
+    return cache[kind]
+
+
+def _names_shown(attributes, getters, data):
+    """How many names an object shows a caller, as the grading compares them: its public ones (what it stores,
+    its properties, its class-level data), each once.  A private name is left out, as the grading leaves an
+    attribute added or removed out (an attribute turned into a property that reads a private one counts the
+    same); what a private attribute holds is still counted, through its value."""
+    public = {k for k in attributes if not (type(k) is str and k.startswith("_"))}
+    return len(public | getters | data.keys())
+
+
+def _shown_by_class(cls, cache):
+    """(names of the properties, {name: value} of the class-level data) that a class of the code under test
+    shows through its instances, as object_state reads them (the first class in the MRO that has a name wins)."""
+    if cls not in cache:
+        getters, data = set(), {}
+        for klass in cls.__mro__:
+            if not under_test(klass):
+                continue
+            for name, member in list(vars(klass).items()):
+                if name.startswith("_") or name in data or name in getters:
+                    continue
+                if isinstance(member, (property, functools.cached_property)):
+                    getters.add(name)
+                elif not (isinstance(member, METHOD_LIKE) or callable(member) or hasattr(type(member), "__get__")):
+                    data[name] = member
+        cache[cls] = (getters, data)
+    return cache[cls]
+
+
+def items_over(value, budget, cap=LARGE_CAP):
+    """How many items the value holds in all, if more than `budget`; else None.  Items are counted through
+    nested lists, tuples, dicts (their values), sets, deques, bytearrays (64 bytes as one item) and objects
+    of the code under test, without running any of the program's own code.  The count follows the rules the
+    checker's forms follow (see Canon), so that what they read as the same counts the same:
+
+    - an object counts the public names a caller reads from it (object_state): what it stores, the
+      class-level data it shows and its properties, each once (a property's value is not read: its getter is
+      code), and everything it stores is counted through; so an attribute turned into a property (one that
+      reads a private attribute), or a class-level default moved into __init__, counts the same;
+    - what the forms show as one value (an enum member, an exception, an unread iterator) counts as one;
+    - a mutable container or object met twice (shared, or in a cycle) counts once, as the forms show it
+      once; a tuple or frozenset counts each time it is met, as the forms show it each time, so a tuple
+      shared rather than built again counts the same.
+
+    The count goes on to the end, so that it does not depend on the order things were put in (an object's
+    attributes, a dict's keys), up to `cap` items; past that, the size is "more than" the cap, with the
+    number of items at the top level, so that a call that adds or removes one there still changes it."""
+    stack, count, seen, classes, objects = [value], 0, set(), {}, {}
+    while stack:
+        item = stack.pop()
+        kind = type(item)
+        if kind in _SCALARS:
+            continue
+        if kind not in _IMMUTABLE:
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+        if kind is bytearray:
+            count += len(item) // 64
+        elif not isinstance(item, type) and _counted_as_object(kind, objects):
+            try:
+                attributes = object.__getattribute__(item, "__dict__")
+            except Exception:
+                continue
+            if type(attributes) is dict:
+                getters, data = _shown_by_class(kind, classes)
+                count += _names_shown(attributes, getters, data)
+                stack.extend(dict.values(attributes))
+                stack.extend(v for k, v in data.items() if k not in attributes)
+        else:
+            for base, iterate, length in _CONTAINERS:
+                if isinstance(item, base):
+                    count += length(item)
+                    kinds = set(map(type, iterate(item)))   # (in C: a flat table costs no Python loop)
+                    if kinds <= _SCALARS:
+                        break
+                    if kinds <= _IMMUTABLE and set(map(type, itertools.chain.from_iterable(iterate(item)))) <= _SCALARS:
+                        count += sum(map(len, iterate(item)))   # rows of plain values, in C too
+                        break
+                    stack.extend(iterate(item))
+                    break
+        if count > cap:
+            return f"more than {cap} items in all ({top_level(value, classes)} at the top level)"
+    return count if count > budget else None
+
+
+def top_level(value, classes):
+    """How many items a value holds at its top level, counted as items_over counts them."""
+    if not isinstance(value, type) and _counted_as_object(type(value), {}):
+        try:
+            attributes = object.__getattribute__(value, "__dict__")
+            getters, data = _shown_by_class(type(value), classes)
+            return _names_shown(attributes, getters, data)
+        except Exception:
+            return 0
+    for base, _, length in _CONTAINERS:
+        if isinstance(value, base):
+            return length(value)
+    return len(value) // 64 if isinstance(value, bytearray) else 0
+
+
+def place(registry, sites, forms):
+    """The forms with each shared object's full form at the first place a walk of the finished forms meets it
+    (in their order, each part in its own order: attributes and module data by name, lists by index), and a
+    reference ("ref", path, form) at every other place, wherever the reading happened to meet it first.  The
+    reading cannot always go in that order (what an object stores is read before its getters run, see
+    Canon.attributes), and an object met first through a getter in one version and through a stored
+    attribute in the other must not look shared in another way.  An object's form is the one read when it
+    was first met; only where it sits, and the paths inside it, change."""
+    if "reorder" not in sites:   # the reading went in the forms' order (see Canon.out_of_order): nothing moves
+        return forms
+    full = {id(entry[1]): oid for oid, entry in registry.items() if entry[1] is not None}
+    home, emitted = {}, {}
+
+    def moved(path, formed, final):
+        return final + path[len(formed):] if path[:len(formed)] == formed else path
+
+    def occurrence(oid, path):
+        if oid not in home:   # first met here: the full form goes here
+            home[oid] = path
+            emitted[oid] = None
+            formed, form = registry[oid][0], registry[oid][1]
+            emitted[oid] = parts(form, formed, path)
+            return emitted[oid]
+        target = emitted[oid]
+        return ("ref", home[oid], target if target is not None else ("cycle",))
+
+    def walk(node, formed, final):   # formed -> final: where the object around this part was read, and goes
+        if type(node) is not tuple or not node:
+            return node
+        site = sites.get(id(node))
+        if site is not None and site[2] is node:
+            return occurrence(site[0], moved(site[1], formed, final))
+        oid = full.get(id(node))
+        if oid is not None and registry[oid][1] is node:
+            return occurrence(oid, moved(registry[oid][0], formed, final))
+        return parts(node, formed, final)
+
+    def parts(node, formed, final):
+        out = tuple(walk(x, formed, final) for x in node)
+        return node if all(a is b for a, b in zip(out, node)) else out
+
+    return tuple(walk(form, (), ()) for form in forms)
+
+
+class Canon:
+    """Plain-data forms of values that can be compared across the two versions.
+
+    Mutable objects (lists, dicts, sets, objects with attributes) are numbered by
+    where they are first met; meeting one again gives ("ref", path, form), so two
+    places that hold the same object differ from two places holding equal copies.
+    The value and the arguments' state share one registry: a result that is an
+    argument shows up as a reference in the state.  consume=False leaves iterators
+    in the arguments unread (reading them would change the state being recorded), and
+    leaves context managers unentered.  Returned functions are recorded as pending and
+    called afterwards (see run_probes), so their calls do not show in the state.
+    """
+
+    def __init__(self, consume=True, registry=None, probing=True, seeds=(), sites=None):
+        self.consume = consume
+        self.registry = {} if registry is None else registry
+        self.sites = {} if sites is None else sites   # the references made, for place (shared with the registry)
+        self.getting = []   # (path of an object, name of its getter) whose value is being read, innermost last
+        self.alive = []
+        self.probing = probing and consume
+        self.pending = []
+        self.seeds = list(seeds)
+        self.top_cm = False
+        self.read_errors = []     # exceptions iterators raised while this form read them, in order
+        self.opened = []          # generators this form read (see close_generators)
+
+    def __call__(self, value, path):
+        return self.form(value, 0, path)
+
+    def placed(self, *forms):
+        """The forms (made with this registry, in this order) with shared objects placed as place does."""
+        return place(self.registry, self.sites, forms)
+
+    def out_of_order(self, path, target):
+        """Whether a reference made at `path` to an object read first at `target` may sit before it in the
+        finished forms.  The reading goes in their order (module data in name order too, see canon_left)
+        everywhere but an object's getters, read after what it stores though a getter's name may come first,
+        and a set's elements, put in order once read; place has nothing to move unless this held once."""
+        if ("e",) in path or ("e",) in target:
+            return True
+        for where, name in self.getting:
+            n = len(where)
+            if len(target) > n and target[:n] == where and target[n][0] == "a" and str(target[n][1]) > str(name):
+                return True
+        return False
+
+    def form(self, value, depth, path):
+        if depth > 12:
+            return ("depth",)
+        if is_stub(value) or isinstance(value, StubBase):
+            TOUCHED.append("result holds an unavailable value")
+            raise StubTouched("result", "returned")
+        if value is PROBE:
+            return ("probe",)
+        t = type(value)
+        if value is None or t in (bool, int, str, bytes):
+            return (t.__name__, value)
+        if t is float:
+            if value != value:
+                return ("float", "nan")
+            if value == 0.0 and math.copysign(1.0, value) < 0:
+                return ("float", "-0.0")
+            return ("float", value)
+        if t is complex:
+            return ("complex", self.form(value.real, depth + 1, path), self.form(value.imag, depth + 1, path))
+        if isinstance(value, Unreadable):
+            return ("unreadable", value.error)
+        if isinstance(value, Large):
+            return ("large", value.label, value.size)
+        if isinstance(value, enum.Enum):
+            base = next((b for b in (int, str, float, bytes) if isinstance(value, b)), None)
+            if base is not None:   # IntEnum, StrEnum, (str, Enum): the member is also a plain value (== compares it)
+                plain = str.__str__(value) if base is str else base(value)
+                return ("enum", type_name(value), value.name, self.form(plain, depth + 1, path))
+            return ("enum", type_name(value), value.name)
+        if isinstance(value, memoryview):
+            try:
+                return ("memoryview", value.tobytes(), value.format, tuple(value.shape or ()))
+            except (ValueError, TypeError):
+                return ("memoryview", "released")
+        if isinstance(value, (io.StringIO, io.BytesIO)):
+            try:
+                return ("stream", type_name(value), value.getvalue(), value.tell())
+            except ValueError:
+                return ("stream", type_name(value), "closed")
+        if isinstance(value, SIMPLE):
+            return ("value", type_name(value), clean(repr(value)))
+        if isinstance(value, random.Random):
+            return ("rng", type_name(value), hash(value.getstate()) & 0xFFFFFFFF)
+        if isinstance(value, logging.Logger):
+            return ("value", "logging.Logger", clean(value.name))
+        if isinstance(value, LOCKS):
+            return ("value", type_name(value), "")
+        if isinstance(value, (int, str, bytes, float)):
+            base = int if isinstance(value, int) else str if isinstance(value, str) else bytes if isinstance(value, bytes) else float
+            return ("sub", type_name(value), self.form(base(value), depth + 1, path))
+        tracked = self.tracked(value)
+        if tracked:
+            entry = self.registry.get(id(value))
+            if entry is not None:
+                ref = ("ref", entry[0], entry[1] if entry[1] is not None else ("cycle",))
+                self.sites[id(ref)] = (id(value), path, ref)
+                if "reorder" not in self.sites and self.out_of_order(path, entry[0]):
+                    self.sites["reorder"] = True
+                return ref
+            entry = [path, None]
+            self.registry[id(value)] = entry
+            self.alive.append(value)
+        form = self.container(value, t, depth, path)
+        if tracked:
+            # An object of its own (place tells a full form by its identity): a container's form can be a
+            # constant shared by others, as an unread iterator's is.
+            form = tuple(list(form))
+            entry[1] = form
+        return form
+
+    @staticmethod
+    def tracked(value):
+        if isinstance(value, (list, dict, set, bytearray, collections.deque)):
+            return True
+        if isinstance(value, (tuple, frozenset, BaseException, type, re.Pattern, types.FunctionType, types.BuiltinFunctionType,
+                              types.MethodType, types.ModuleType, types.GeneratorType)):
+            return False
+        return hasattr(value, "__dict__") or dataclasses.is_dataclass(value)
+
+    def attributes(self, value, depth, path):
+        """The object's attributes: the stored ones first, then its properties, each in name order.  A getter can
+        change what the object stores (a cache it fills), and one that runs out of time stops partway (see
+        read_attribute), so what the object stores is read before any getter runs; and in name order, not in
+        the order the attributes were set, which two versions may do differently."""
+        stored, getters = object_state(value)
+        forms = [(k, self.form(v, depth + 1, path + (("a", k),))) for k, v in sorted(stored.items(), key=lambda kv: str(kv[0]))]
+        for k in sorted(getters):
+            self.getting.append((path, k))
+            try:
+                forms.append((k, self.form(read_attribute(value, k), depth + 1, path + (("a", k),))))
+            finally:
+                self.getting.pop()
+        return tuple(sorted(forms, key=lambda kv: str(kv[0])))
+
+    def context_manager(self, value, depth, path):
+        """What a with-statement does with it: the value the block gets (a snapshot taken inside
+        the block) and how it exits.  Kept apart from the registry of shared objects: what the
+        manager holds on to is its own business."""
+        label = type_name(value)
+        own = Canon(probing=False)
+        attrs = own.placed(own.attributes(value, depth, path))[0] if under_test(type(value)) else ()
+        try:
+            entered = value.__enter__()
+        except SEVERE:
+            raise
+        except Exception as error:
+            return ("cm", label, ("enter raised", type_name(error)), None, attrs)
+        inner = Canon(probing=False)
+        inside = inner.placed(inner.form(entered, depth + 1, path + (("a", "<with>"),)))[0]
+        try:
+            exit_form = ("exit", bool(value.__exit__(None, None, None)))
+        except SEVERE:
+            raise
+        except Exception as error:
+            exit_form = ("exit raised", type_name(error))
+        if depth == 0:
+            self.top_cm = True
+        return ("cm", label, (inside, exit_form), None, attrs)
+
+    def container(self, value, t, depth, path):
+        form = self.form
+        if isinstance(value, (list, tuple)):
+            items = tuple(form(v, depth + 1, path + (("i", i),)) for i, v in enumerate(value))
+            if t in (list, tuple):
+                return (t.__name__, items)
+            fields = getattr(value, "_fields", None)
+            base = "list" if isinstance(value, list) else "tuple"
+            return ("seq", type_name(value), base, items, tuple(fields) if fields else None)
+        if isinstance(value, bytearray):
+            return ("bytearray", bytes(value))
+        if isinstance(value, collections.deque):
+            items = tuple(form(v, depth + 1, path + (("i", i),)) for i, v in enumerate(list(value)))
+            return ("deque", type_name(value), items, value.maxlen)
+        if isinstance(value, (dict, types.MappingProxyType)):
+            items = []
+            for k, v in list(value.items()):
+                key = form(k, depth + 1, path + (("key",),))
+                items.append((key, form(v, depth + 1, path + (("k", key),))))
+            if t is dict:
+                return ("dict", tuple(items))
+            return ("mapping", type_name(value), tuple(items), mapping_traits(value))
+        if t in DICT_VIEWS:
+            kind = DICT_VIEWS[t]
+            if kind == "items":
+                return ("items", tuple((form(k, depth + 1, path + (("key",),)), form(v, depth + 1, path + (("e",),))) for k, v in value))
+            return (kind, tuple(form(v, depth + 1, path + (("e",),)) for v in value))
+        if isinstance(value, (set, frozenset)):
+            items = tuple(sorted((form(v, depth + 1, path + (("e",),)) for v in value), key=repr))
+            if t in (set, frozenset):
+                return (t.__name__, items)
+            return ("sset", type_name(value), "set" if isinstance(value, set) else "frozenset", items)
+        if isinstance(value, BaseException):
+            return ("exception", type_name(value), form(value.args, depth + 1, path + (("a", "args"),)))
+        if isinstance(value, type):
+            return ("callable", class_label(value), "class", ())
+        if isinstance(value, CALLABLE_TYPES):
+            label, kind = callable_label(value), callable_kind(value)
+            if self.probing and len(self.pending) < MAX_PROBED:
+                self.pending.append(value)
+                return ("callable", label, kind, ("pending", len(self.pending) - 1))
+            return ("callable", label, kind, ())
+        if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__")):
+            if not self.consume:
+                return ("iterator", ("unread",))
+            if isinstance(value, types.GeneratorType):
+                self.opened.append(value)
+            items = []
+            try:
+                for item in value:
+                    items.append(form(item, depth + 1, path + (("it", len(items)),)))
+                    if len(items) >= 1000:
+                        items.append(("truncated",))
+                        break
+            except (StubTouched, CallTimeout, RecursionError, MemoryError):
+                raise
+            except Exception as error:   # the iterator raised while it was read
+                items.append(("raised", type_name(error), clean(str(error))[:200]))
+                self.read_errors.append(error)
+            return ("iterator", tuple(items))
+        if isinstance(value, re.Pattern):
+            return ("pattern", value.pattern, value.flags)
+        if self.consume and is_context_manager(value):
+            return self.context_manager(value, depth, path)
+        attrs = self.attributes(value, depth, path)
+        if attrs or hasattr(value, "__dict__"):
+            return ("object", type_name(value), attrs)
+        return ("repr", type_name(value), clean(repr(value)))
+
+
+def canon(value):
+    """The form of one value on its own (no shared registry)."""
+    one = Canon()
+    return one.placed(one(value, ("result",)))[0]
+
+
+def module_snapshot(module):
+    """Forms of a module's data before a call (compared with afterwards to see what the call changed)."""
+    if module is None:
+        return None
+    snapshot = Canon(consume=False, probing=False)
+    READING_MODULE[0] = True
+    try:
+        return {k: snapshot(v, ("module", ("a", k))) for k, v in module_data(module).items()}
+    finally:
+        READING_MODULE[0] = False
+
+
+READ_ERROR = [None]
+
+
+def canon_call(result, args, kwargs, instance, again=None, ctor=None, module=None, before=None, opened=None):
+    """(value, state) forms of one call: its result, then what the call left behind: the
+    arguments, the instance (and the arguments it was built from) and the module's data.
+    opened, a list, gets the generators the result's form read.  _run_call reads the three parts
+    (canon_value, canon_left, canon_finish) on clocks of their own."""
+    reading, value = canon_value(result, args, kwargs, opened)
+    state = canon_left(reading, args, kwargs, instance, ctor, module, before)
+    return canon_finish(reading, value, state, again)
+
+
+def canon_value(result, args, kwargs, opened=None):
+    """(reading, value form) of a call's result.  Reading a returned iterator runs it: that is the call's work."""
+    canon_ = Canon(seeds=seeds_of(list(args) + list(kwargs.values())))
+    if opened is not None:
+        canon_.opened = opened
+    value = canon_(result, ("result",))
+    # The error a returned iterator raised while it was read is the last one the reading met (an inner
+    # iterator's error comes before it), kept so that _call can tell whether a raise statement raised it.
+    READ_ERROR[0] = canon_.read_errors[-1] if canon_.read_errors else None
+    return canon_, value
+
+
+def canon_left(reading, args, kwargs, instance, ctor=None, module=None, before=None):
+    """The state form: what the call left behind (read before any returned function is called)."""
+    state_canon = Canon(consume=False, registry=reading.registry, sites=reading.sites)
+    entries = [(("str", "args"), state_canon(list(args), ("args",))),
+               (("str", "kwargs"), state_canon(dict(kwargs), ("kwargs",))),
+               (("str", "self"), state_canon(instance, ("self",)))]
+    if ctor is not None:
+        entries.append((("str", "ctor"), state_canon(list(ctor[0]) + [dict(ctor[1])], ("ctor",))))
+    if module is not None:   # (name, form before the call or None, form after) for each piece of module data
+        data = module_data(module)
+        before = before or {}
+        READING_MODULE[0] = True
+        try:
+            rows = [(k, before.get(k), state_canon(v, ("module", ("a", k)))) for k, v in sorted(data.items(), key=lambda kv: kv[0])]
+        finally:
+            READING_MODULE[0] = False
+        rows += [(k, form, ("deleted",)) for k, form in before.items() if k not in data]
+        entries.append((("str", "module"), ("module-data", tuple(sorted(rows, key=lambda row: row[0])))))
+    return ("dict", tuple(entries))
+
+
+def canon_finish(reading, value, state, again=None):
+    """(value, state) with shared objects placed (see place), and what the result's returned functions do when
+    called, and how a returned context manager treats an exception, put in."""
+    value, state = reading.placed(value, state)
+    if reading.pending:
+        results = [run_probes(fn, reading.seeds) for fn in reading.pending]
+        value, state = fill(value, results), fill(state, results)
+    if reading.top_cm and again is not None and isinstance(value, tuple) and value[:1] == ("cm",) and len(value) == 5:
+        value = value[:3] + (raised_protocol(again),) + value[4:]
+    return value, state
+
+
+# -- reading forms -----------------------------------------------------------------
+
+def path_text(path):
+    """result[0], args[1], self.items, ... for a path the canonical form recorded."""
+    if not path:
+        return "result"
+    out = path[0]
+    if out == "args" and len(path) > 1 and path[1][0] == "i":
+        out, path = f"argument {path[1][1] + 1}", path[1:]
+    elif out == "kwargs" and len(path) > 1 and path[1][0] == "k":
+        key = path[1][1]
+        out, path = f"argument {key[1] if isinstance(key, tuple) and len(key) == 2 else key}", path[1:]
+    elif out == "ctor" and len(path) > 1 and path[1][0] == "i":
+        out, path = f"constructor argument {path[1][1] + 1}", path[1:]
+    elif out == "module" and len(path) > 1 and path[1][0] == "a":
+        out, path = f"module-level {path[1][1]}", path[1:]
+    for step in path[1:]:
+        if step[0] == "i":
+            out += f"[{step[1]}]"
+        elif step[0] == "k":
+            out += f"[{pretty(step[1])}]"
+        elif step[0] == "a":
+            out += f".{step[1]}"
+        elif step[0] == "it":
+            out += f" (item {step[1]})"
+        else:
+            out += "[...]"
+    return out
+
+
+def deref(form):
+    """The form with references to shared objects replaced by the objects' forms."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    if form[0] == "ref" and len(form) == 3:
+        return deref(form[2])
+    return tuple(deref(x) if isinstance(x, tuple) else x for x in form)
+
+
+def refs(form, out=None):
+    """(path of a reference, path it points to) for every reference in the form."""
+    out = [] if out is None else out
+    if isinstance(form, tuple) and form:
+        if form[0] == "ref" and len(form) == 3:
+            out.append(form[1])
+            return out
+        for x in form:
+            if isinstance(x, tuple):
+                refs(x, out)
+    return out
+
+
+def _sorted_items(items):
+    return tuple(sorted(items, key=lambda kv: repr(kv[0]) if isinstance(kv, tuple) and len(kv) == 2 else repr(kv)))
+
+
+def unordered(form):
+    """The form with the order removed where Python's == ignores it.
+
+    dict items, keys and items views, and plain mappings compare without order;
+    OrderedDicts compare with it (OrderedDict == OrderedDict checks order), as do
+    lists, tuples, iterators and dict.values() views.  Items are sorted rather than
+    put in a set so that floating-point rounding can still be allowed afterwards.
+    """
+    if isinstance(form, tuple) and form:
+        head = form[0]
+        if head == "dict" and len(form) == 2:
+            return (head, _sorted_items((unordered(k), unordered(v)) for k, v in form[1]))
+        if head == "mapping" and len(form) == 4 and "ordered" not in form[3]:
+            return (head, form[1], _sorted_items((unordered(k), unordered(v)) for k, v in form[2]), form[3])
+        if head in ("keys", "items") and len(form) == 2:
+            return (head, tuple(sorted((unordered(x) for x in form[1]), key=repr)))
+        return tuple(unordered(x) if isinstance(x, tuple) else x for x in form)
+    return form
+
+
+def private_names(form, out=None):
+    out = set() if out is None else out
+    if isinstance(form, tuple) and form:
+        if form[0] == "object" and len(form) == 3:
+            out.update(str(k) for k, _ in form[2] if str(k).startswith("_"))
+        for x in form:
+            if isinstance(x, tuple):
+                private_names(x, out)
+    return out
+
+
+ALL_PRIVATE = None
+
+
+def strip_private(form, names=ALL_PRIVATE):
+    """The form without private attributes (all of them, or those named)."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    if form[0] == "object" and len(form) == 3:
+        if names is ALL_PRIVATE and form[1] != "<module>" and not any(not str(k).startswith("_") for k, _ in form[2]):
+            # An object whose whole state is private (a stack keeping self._items): that state is what it holds.
+            return ("object", form[1], tuple((k, strip_private(v, names)) for k, v in form[2]))
+        keep = tuple((k, strip_private(v, names)) for k, v in form[2]
+                     if not (str(k).startswith("_") and (names is ALL_PRIVATE or str(k) in names)))
+        return ("object", form[1], keep)
+    return tuple(strip_private(x, names) if isinstance(x, tuple) else x for x in form)
+
+
+def widen(form):
+    """The form with subtypes that keep their base type's behaviour turned into the base:
+    a NamedTuple into a tuple, an OrderedDict into a dict, a str subclass into str.
+    Not mappings whose missing keys behave differently, nor read-only views."""
+    if not isinstance(form, tuple) or not form:
+        return form
+    head = form[0]
+    if head == "seq" and len(form) == 5:
+        return (form[2], tuple(widen(x) for x in form[3]))
+    if head == "mapping" and len(form) == 4 and not any(t.startswith("missing") or t == "readonly" for t in form[3]):
+        return ("dict", tuple((widen(k), widen(v)) for k, v in form[2]))
+    if head == "sub" and len(form) == 3:
+        return widen(form[2])
+    if head == "enum" and len(form) == 4:
+        return widen(form[3])
+    if head == "sset" and len(form) == 4:
+        return (form[2], tuple(widen(x) for x in form[3]))
+    return tuple(widen(x) if isinstance(x, tuple) else x for x in form)
+
+
+def _number(form):
+    head = form[0]
+    if head in ("int", "bool") and len(form) == 2:
+        return int(form[1])
+    if head == "float" and len(form) == 2:
+        return 0.0 if form[1] == "-0.0" else float("nan") if form[1] == "nan" else form[1]
+    if head == "complex" and len(form) == 3:
+        real, imag = _number(form[1]), _number(form[2])
+        if real is None or imag is None:
+            return None
+        return real if imag == 0 else complex(real, imag)
+    if head == "sub" and len(form) == 3 and isinstance(form[2], tuple) and form[2][0] in ("int", "float"):
+        return _number(form[2])
+    return None
+
+
+def _numbers_equal(x, y, rel, abs_):
+    if isinstance(x, float) and isinstance(y, float) and x != x and y != y:
+        return True
+    if x == y:
+        return True
+    try:
+        if abs(x) == math.inf or abs(y) == math.inf:   # an infinity equals only itself (the tolerance would be infinite)
+            return False
+        return abs(x - y) <= max(rel * max(abs(x), abs(y)), abs_)
+    except (TypeError, OverflowError):
+        return False
+
+
+def _sequence(form):
+    head = form[0]
+    if head in ("list", "tuple") and len(form) == 2:
+        return head, form[1]
+    if head == "seq" and len(form) == 5:
+        return form[2], form[3]
+    return None
+
+
+def _mapping(form):
+    """(items, ordered, missing trait, read-only) for mapping forms."""
+    head = form[0]
+    if head == "dict" and len(form) == 2:
+        return form[1], False, None
+    if head == "mapping" and len(form) == 4:
+        missing = next((t for t in form[3] if t.startswith("missing")), None)
+        return form[2], "ordered" in form[3], missing
+    return None
+
+
+def _collection(form):
+    head = form[0]
+    if head in ("set", "frozenset", "keys") and len(form) == 2:
+        return form[1]
+    if head == "items" and len(form) == 2:
+        return tuple(("tuple", pair) for pair in form[1])
+    if head == "sset" and len(form) == 4:
+        return form[3]
+    return None
+
+
+def py_equal(a, b, missing=True, rel=1e-9, abs_=1e-12):
+    """Whether Python's == would hold between the objects two forms describe, allowing
+    floating-point rounding.  1 == 1.0 == True, {1} == frozenset({1}), (1, 2) equals a
+    NamedTuple of 1 and 2, a dict equals an OrderedDict with the same items in any order
+    (two OrderedDicts must agree on order), and dict keys views compare as sets.  With
+    missing=True, mappings whose missing keys behave differently (Counter, defaultdict,
+    dict) are not equal: looking up an absent key no longer does the same thing."""
+    if a == b:
+        return True
+    if not (isinstance(a, tuple) and isinstance(b, tuple) and a and b):
+        return False
+    if a[0] == "ref" and len(a) == 3:
+        return py_equal(a[2], b, missing, rel, abs_)
+    if b[0] == "ref" and len(b) == 3:
+        return py_equal(a, b[2], missing, rel, abs_)
+    if a[0] == "enum" and len(a) == 4 and not (b[0] == "enum" and b[1] == a[1]):
+        return py_equal(a[3], b, missing, rel, abs_)
+    if b[0] == "enum" and len(b) == 4 and not (a[0] == "enum" and a[1] == b[1]):
+        return py_equal(a, b[3], missing, rel, abs_)
+    x, y = _number(a), _number(b)
+    if x is not None and y is not None:
+        return _numbers_equal(x, y, rel, abs_)
+    sa, sb = _sequence(a), _sequence(b)
+    if sa and sb:
+        return sa[0] == sb[0] and len(sa[1]) == len(sb[1]) and all(py_equal(p, q, missing, rel, abs_) for p, q in zip(sa[1], sb[1]))
+    ma, mb = _mapping(a), _mapping(b)
+    if ma and mb:
+        if missing and ma[2] != mb[2]:
+            return False
+        if len(ma[0]) != len(mb[0]):
+            return False
+        if ma[1] and mb[1]:
+            return all(py_equal(k1, k2, missing, rel, abs_) and py_equal(v1, v2, missing, rel, abs_)
+                       for (k1, v1), (k2, v2) in zip(ma[0], mb[0]))
+        return _match((("tuple", (k, v)) for k, v in ma[0]), [("tuple", (k, v)) for k, v in mb[0]], missing, rel, abs_)
+    ca, cb = _collection(a), _collection(b)
+    if ca is not None and cb is not None:
+        return len(ca) == len(cb) and _match(ca, list(cb), missing, rel, abs_)
+    if a[0] != b[0] or len(a) != len(b):
+        return False
+    if a[0] == "object" and a[1] != b[1]:
+        return False
+    return all(py_equal(p, q, missing, rel, abs_) if isinstance(p, tuple) else p == q for p, q in zip(a, b))
+
+
+def _match(left, right, missing, rel, abs_):
+    """Every form on the left pairs with a distinct, equal form on the right."""
+    pool = list(right)
+    exact = {}
+    for i, form in enumerate(pool):
+        exact.setdefault(form, []).append(i)
+    used = set()
+    for form in left:
+        hit = next((i for i in exact.get(form, []) if i not in used), None)
+        if hit is None:
+            hit = next((i for i, other in enumerate(pool) if i not in used and py_equal(form, other, missing, rel, abs_)), None)
+        if hit is None:
+            return False
+        used.add(hit)
+    return True
+
+
+def _label(form):
+    """A short type label for describing what changed."""
+    if not isinstance(form, tuple) or not form:
+        return type(form).__name__
+    head = form[0]
+    if head == "float" and form[1] == "-0.0":
+        return "float -0.0"
+    if head in ("int", "bool", "float", "str", "bytes", "NoneType", "list", "tuple", "set", "frozenset", "dict", "complex"):
+        return head
+    if head in ("keys", "items", "values"):
+        return f"dict_{head}"
+    if head in ("seq", "sub", "sset", "object", "value", "enum", "repr", "exception"):
+        return short(form[1])
+    if head == "mapping":
+        return short(form[1]) + ("" if not any(t.startswith("missing=defaultdict") for t in form[3]) else
+                                 "(" + next(t for t in form[3] if t.startswith("missing=defaultdict"))[len("missing=defaultdict("):-1] + ")")
+    return head
+
+
+def _children(a, b):
+    """Pairs of sub-forms to compare when two forms have the same type."""
+    sa, sb = _sequence(a), _sequence(b)
+    if sa and sb:
+        return list(zip(sa[1], sb[1]))
+    ma, mb = _mapping(a), _mapping(b)
+    if ma and mb:
+        right = {}
+        for k, v in mb[0]:
+            right.setdefault(k, v)
+        pairs = [(v, right[k]) for k, v in ma[0] if k in right]
+        return pairs + [(k1, k2) for (k1, _), (k2, _) in zip(ma[0], mb[0])]
+    ca, cb = _collection(a), _collection(b)
+    if ca is not None and cb is not None:
+        return list(zip(ca, cb))
+    if a[0] == b[0] == "object" and len(a) == len(b) == 3:
+        right = dict(b[2])
+        return [(v, right[k]) for k, v in a[2] if k in right]
+    if a[0] == b[0] and a[0] in ("iterator", "values") and len(a) == len(b) == 2:
+        return list(zip(a[1], b[1]))
+    if a[0] == b[0] and len(a) == len(b):
+        return [(x, y) for x, y in zip(a[1:], b[1:]) if isinstance(x, tuple) and isinstance(y, tuple) and x and isinstance(x[0], str)]
+    return []
+
+
+def type_change(a, b, depth=0):
+    """(old label, new label) for the first place two forms differ in type, or None."""
+    if depth > 12 or not (isinstance(a, tuple) and isinstance(b, tuple) and a and b and isinstance(a[0], str) and isinstance(b[0], str)):
+        return None
+    a, b = deref(a), deref(b)
+    la, lb = _label(a), _label(b)
+    if la != lb:
+        if {la, lb} == {"float -0.0", "float"}:
+            return ("-0.0", "0.0") if la != "float" else ("0.0", "-0.0")
+        return la, lb
+    for x, y in _children(a, b):
+        found = type_change(x, y, depth + 1)
+        if found:
+            return found
+    return None
+
+
+def _missing_kinds(form, out, depth=0):
+    if depth > 12 or not isinstance(form, tuple) or not form:
+        return out
+    form = deref(form)
+    if isinstance(form[0], str):
+        m = _mapping(form)
+        if m is not None:
+            out.append((m[2] or "KeyError", _label(form)))
+    for x in form:
+        if isinstance(x, tuple):
+            _missing_kinds(x, out, depth + 1)
+    return out
+
+
+def missing_change(a, b):
+    """(old type, new type) for the first pair of mappings whose missing keys behave differently."""
+    for (p, label_p), (q, label_q) in zip(_missing_kinds(a, []), _missing_kinds(b, [])):
+        if p != q:
+            return label_p, label_q
+    return None
+
+
+def same_items(a, b):
+    """Same elements in a different order (for labelling list-order differences)."""
+    if isinstance(a, tuple) and isinstance(b, tuple) and len(a) == 2 and len(b) == 2 and a[0] == b[0] and a[0] in ("list", "tuple", "iterator"):
+        return sorted(map(repr, a[1])) == sorted(map(repr, b[1])) and a[1] != b[1]
+    return False
+
+
+def close(a, b, rel=1e-9, abs_=1e-12):
+    """Equal up to floating-point rounding (same shape and types otherwise)."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        if len(a) != len(b):
+            return False
+        if len(a) == 2 and a[0] == "float" and b[0] == "float" and isinstance(a[1], float) and isinstance(b[1], float):
+            return math.isclose(a[1], b[1], rel_tol=rel, abs_tol=abs_)
+        return all(close(x, y, rel, abs_) for x, y in zip(a, b))
+    return a == b
+
+
+# -- calling ----------------------------------------------------------------------
+
+class Outcome:
+    __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
+                 "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
+                 "own_classes", "slow_read", "cut")
+
+    def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
+        self.kind = kind          # return | raise | unavailable | timeout | invalid
+        self.value = value
+        self.error = error
+        self.message = message
+        self.state = state
+        self.touched = list(touched)
+        self.blocked = list(blocked)
+        self.lines = lines
+        self.reached = list(reached)   # stand-ins looked at during the run (see stubs.REACHED)
+        self.keep = None               # the run's objects, held so that no later run reuses their addresses
+        self.after = None              # what a consequence probe saw afterwards (text), if one ran
+        self.mro = ()                  # for a raise: the exception's classes, most specific first
+        self.own_classes = ()          # for a raise: those of them the code under test defines
+        self.raised_by = None          # "raise statement" when the code under test raised it explicitly
+        self.package = None            # for a raise: the installed package it came from (see package_origin)
+        self.output = ("", "")          # what the call printed: (stdout, stderr)
+        self.exit_code = None          # for SystemExit: repr of its code
+        self.exit_status = None        # for SystemExit: the status the process would exit with (see exit_status)
+        self.between = None            # for a second call: (change to the first result, change to the instance)
+        self.read_raised_by = None     # for a returned iterator that raised while it was read: as raised_by, for that error
+        self.elapsed = None            # seconds the call took, for a return or a raise
+        self.limit = None              # for a timeout during the call: the time limit it ran past
+        self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
+        self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
+
+    def summary(self):
+        out = {"kind": self.kind}
+        if self.kind == "return":
+            out["value"] = shorten(self.value)
+        if self.kind == "raise":
+            out["error"] = self.error
+            out["message"] = (self.message or "")[:200]
+            if self.raised_by:
+                out["raised_by"] = self.raised_by
+            if self.package:
+                out["raised_in_package"] = self.package
+        if self.touched:
+            out["touched"] = self.touched[:3]
+        if self.blocked:
+            out["blocked"] = self.blocked[:3]
+        if self.reached:
+            out["reached"] = self.reached[:3]
+        if self.after is not None:
+            out["after_probe"] = self.after
+        if self.output and self.output[0]:
+            out["printed"] = self.output[0][:200]
+        if self.output and self.output[1]:
+            out["stderr"] = self.output[1][:200]
+        if self.exit_code is not None:
+            out["exit_code"] = self.exit_code
+        return out
+
+
+def _signed_part(form):
+    """A part of a complex number as a float, for printing.  _number, written for comparing, reads a negative
+    zero as 0.0 and so would print (1-0j) as (1+0j), the same text as a result that differs from it only there."""
+    if isinstance(form, tuple) and len(form) == 2 and form[0] == "float":
+        return -0.0 if form[1] == "-0.0" else float(form[1])
+    return None
+
+
+def pretty(form, depth=0):
+    """Python-like text for a canonical form, for people to read."""
+    if not isinstance(form, tuple) or not form or depth > 8:
+        return repr(form)
+    head = form[0]
+    items = lambda xs: ", ".join(pretty(x, depth + 1) for x in xs)
+    pairs = lambda xs: ", ".join(f"{pretty(k, depth + 1)}: {pretty(v, depth + 1)}" for k, v in xs)
+    if head in ("int", "str", "bytes", "bool", "NoneType") and len(form) == 2:
+        return repr(form[1])
+    if head == "float":
+        return form[1] if isinstance(form[1], str) else repr(form[1])
+    if head == "complex" and len(form) == 3:
+        parts = [_signed_part(x) for x in form[1:]]
+        return repr(complex(*parts)) if None not in parts else f"complex({pretty(form[1])}, {pretty(form[2])})"
+    if head == "list":
+        return "[" + items(form[1]) + "]"
+    if head == "tuple":
+        return f"({items(form[1])},)" if len(form[1]) == 1 else f"({items(form[1])})"
+    if head == "set":
+        return "{" + items(form[1]) + "}" if form[1] else "set()"
+    if head == "frozenset":
+        return "frozenset({" + items(form[1]) + "})" if form[1] else "frozenset()"
+    if head == "sset" and len(form) == 4:
+        return f"{short(form[1])}({{{items(form[3])}}})"
+    if head == "dict":
+        return "{" + pairs(form[1]) + "}"
+    if head == "mapping" and len(form) == 4:
+        name = short(form[1])
+        factory = next((t[len("missing=defaultdict("):-1] for t in form[3] if t.startswith("missing=defaultdict(")), None)
+        if factory is not None:
+            return f"{name}({factory}, {{{pairs(form[2])}}})"
+        return f"{name}({{{pairs(form[2])}}})" if form[2] else f"{name}()"
+    if head in ("keys", "values") and len(form) == 2:
+        return f"dict_{head}([{items(form[1])}])"
+    if head == "items" and len(form) == 2:
+        return "dict_items([" + ", ".join(f"({pretty(k, depth + 1)}, {pretty(v, depth + 1)})" for k, v in form[1]) + "])"
+    if head == "iterator":
+        if form[1] == ("unread",):
+            return "<iterator>"
+        return "iter([" + items(form[1]) + "])"
+    if head == "raised" and len(form) == 3:
+        return f"<raises {short(form[1])}: {form[2][:80]}>"
+    if head == "ref" and len(form) == 3:
+        if form[2] == ("cycle",):
+            return f"<{path_text(form[1])}>"
+        return f"{pretty(form[2], depth + 1)} (the same object as {path_text(form[1])})"
+    if head == "probe":
+        return "<probe>"
+    if head == "deque" and len(form) == 4:
+        inner = f"[{items(form[2])}]" + (f", maxlen={form[3]}" if form[3] is not None else "")
+        return f"{short(form[1])}({inner})"
+    if head == "memoryview":
+        return f"memoryview({form[1]!r})"
+    if head == "stream" and len(form) == 4:
+        return f"{short(form[1])}({form[2]!r}) at position {form[3]}"
+    if head in ("value", "repr"):
+        return form[2]
+    if head == "enum":
+        return f"{short(form[1])}.{form[2]}"
+    if head == "sub":
+        return f"{short(form[1])}({pretty(form[2], depth + 1)})"
+    if head == "seq" and len(form) == 5:
+        if form[4]:
+            return f"{short(form[1])}(" + ", ".join(f"{name}={pretty(x, depth + 1)}" for name, x in zip(form[4], form[3])) + ")"
+        return f"{short(form[1])}({items(form[3])})"
+    if head == "object":
+        return f"{short(form[1])}(" + ", ".join(f"{k}={pretty(v, depth + 1)}" for k, v in form[2]) + ")"
+    if head == "exception":
+        return f"{short(form[1])}{pretty(form[2], depth + 1)}"
+    if head == "callable" and len(form) == 4:
+        return f"<class {form[1]}>" if form[2] == "class" else f"<function {form[1]}>"
+    if head == "cm" and len(form) == 5:
+        normal = form[2]
+        inside = pretty(normal[0], depth + 1) if isinstance(normal, tuple) and len(normal) == 2 and isinstance(normal[0], tuple) else None
+        return f"<context manager {short(form[1])}" + (f"; with-block gets {inside}" if inside is not None else "") + ">"
+    if head == "unreadable":
+        return f"<attribute raised {short(form[1])}>"
+    if head == "large":
+        return f"<{short(form[1])} holding {form[2]}{'' if isinstance(form[2], str) else ' items in all'}>"
+    if head == "rng":
+        return f"{short(form[1])}(<state {form[2]:08x}>)"
+    if head == "pattern":
+        return f"re.compile({form[1]!r})"
+    if head == "cycle":
+        return "..."
+    if head == "bytearray":
+        return f"bytearray({form[1]!r})"
+    return repr(form)
+
+
+def shorten(form, limit=400):
+    text = pretty(form)
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+# Python frames a call under test may use below the call.  The recursion limit is a limit on the depth of
+# the whole stack, and the checker calls code from different depths: from a sweep, from inside a Hypothesis
+# test (about 20 frames deeper, where Hypothesis also lowers the limit), from a confirmation run, from the
+# repro script.  So every call starts at the same depth, CALL_DEPTH (see at_call_depth), with the limit
+# this many frames below it: a recursion depth a version reaches in one place it reaches in all (the depth
+# a call from the sweeps reached under the checker's limit of 4000).  Threads the code under test starts
+# during a call begin their work at about the same depth, under the limit the call set (see pad_threads):
+# the same headroom, within a frame or two.
+CALL_HEADROOM = 3992
+CALL_DEPTH = 160   # deeper than the checker's own stack at any call (a Hypothesis test is about 60 frames)
+
+
+def stack_depth():
+    """How many Python frames the caller's stack holds, the caller's own included."""
+    frame, depth = sys._getframe(1), 0
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    return depth
+
+
+def at_call_depth(function, *args):
+    """function(*args), started CALL_DEPTH frames deep, with the recursion limit CALL_HEADROOM frames
+    below that, wherever it is called from (see CALL_HEADROOM).  Calls under test and the probes that
+    change their results run this way.  Each starts with the line events of the code under test enabled
+    again (see enable_monitoring), as every run does."""
+    depth = stack_depth()
+    if depth < CALL_DEPTH:
+        return _pad(CALL_DEPTH - depth, function, args)
+    return _at_depth(function, args)
+
+
+def _pad(frames, function, args):
+    if frames > 1:
+        return _pad(frames - 1, function, args)
+    return _at_depth(function, args)
+
+
+def _deepen(frames, function, args):
+    if frames > 1:
+        return _deepen(frames - 1, function, args)
+    return function(*args)
+
+
+def pad_threads():
+    """In the checker's own process: a thread the code under test starts runs its work about CALL_DEPTH frames
+    deep, as a call does (see at_call_depth), so that it has the call's recursion headroom, not more.  (Each
+    thread has its own depth; the limit is the interpreter's, which the call set.)"""
+    bootstrap = threading.Thread._bootstrap_inner
+    if getattr(bootstrap, "_cc_padded", False):
+        return
+
+    def _bootstrap_inner(self):
+        return _deepen(max(CALL_DEPTH - 1 - stack_depth(), 1), bootstrap, (self,))
+
+    _bootstrap_inner._cc_padded = True
+    threading.Thread._bootstrap_inner = _bootstrap_inner
+
+
+HEADROOM_SHIFT = [0]   # frames less headroom for the calls made meanwhile (see child.Search.depth_dependent)
+DEPTH_SHIFT = 40       # the frames less a depth check gives (repro.DEPTH_SHIFT is the same)
+CALL_BASE = []         # the depth each call in progress starts at, innermost last
+_set_recursion_limit = sys.setrecursionlimit   # the checker's own (see guard_signals)
+_get_recursion_limit = sys.getrecursionlimit
+
+
+def _at_depth(function, args):
+    limit = _get_recursion_limit()
+    depth = stack_depth()
+    own = ACTIVE[-1].recursion_limit if ACTIVE else None   # a limit the code set, at load or in a call
+    _set_recursion_limit(depth + max((own or CALL_HEADROOM) - HEADROOM_SHIFT[0], 1))
+    if MONITOR[0]:
+        sys.monitoring.restart_events()
+    CALL_BASE.append(depth)
+    try:
+        return function(*args)
+    finally:
+        CALL_BASE.pop()
+        _set_recursion_limit(limit)
+
+
+def at_load_depth(function, *args):
+    """function(*args) for a statement of a module that loads outside any call: with the copy's own recursion
+    limit (one the code set, or CALL_HEADROOM) as its headroom from here, so that a limit a module sets holds
+    for the rest of its loading, as in a program (see _code_set_recursion_limit)."""
+    limit = _get_recursion_limit()
+    depth = stack_depth()
+    own = ACTIVE[-1].recursion_limit if ACTIVE else None
+    _set_recursion_limit(depth + (own or CALL_HEADROOM))
+    CALL_BASE.append(depth)
+    try:
+        return function(*args)
+    finally:
+        CALL_BASE.pop()
+        _set_recursion_limit(limit)
+
+
+def _code_set_recursion_limit(limit):
+    """sys.setrecursionlimit as the code under test gets it (see guard_signals): the copy keeps the limit
+    for its later calls, as a program keeps the one its module set when it was imported, and a call (or a
+    module loading) has it as its headroom from where it starts (a call starts CALL_DEPTH frames deep, where
+    a program starts near the top of the stack).  A limit below the depth the code has reached is refused
+    (RecursionError), as sys.setrecursionlimit refuses it, and then nothing changes."""
+    if not ACTIVE:   # the checker's own code, or Hypothesis
+        return _set_recursion_limit(limit)
+    limit = operator.index(limit)
+    if limit < 1:
+        raise ValueError("recursion limit must be greater or equal than 1")
+    if CALL_BASE:
+        _set_recursion_limit(CALL_BASE[-1] + max(limit - HEADROOM_SHIFT[0], 1))
+    ACTIVE[-1].recursion_limit = limit
+
+
+def _code_get_recursion_limit():
+    """sys.getrecursionlimit as the code under test gets it: the headroom a call has, the limit the code
+    set or CALL_HEADROOM, so that code which saves the limit and restores it afterwards changes nothing."""
+    if not ACTIVE:
+        return _get_recursion_limit()
+    return ACTIVE[-1].recursion_limit or CALL_HEADROOM
+
+
+# Line events on the code under test: the search's line coverage (which changed lines an input ran).  The
+# callback runs no Python code (see _Lines), so it takes no frame where it runs: a line run for the first
+# time at the deepest point of a recursion (a base case, an `except RecursionError` clause) runs there as it
+# would unwatched.  Every run monitors the same way all the same (the long-lived copies, the control, the
+# fresh copies of the confirmation runs and the probes, the repro script).  Every copy's code is watched once
+# its module has loaded (see watch_module), and every call starts with the events of all of it enabled again
+# (see at_call_depth).
+MONITOR_TOOL = 4
+MONITOR = [False]
+_DISABLE = {}   # every watched code object -> sys.monitoring.DISABLE
+
+
+class _Lines:
+    """(file name, line) of the code under test that ran with monitoring on, since last cleared.
+
+    The line callback is functools' cache, written in C, around _DISABLE.get (C too): called with (code,
+    line), it returns DISABLE, which turns the event off at that line until the next restart_events, and
+    keeps (code, line) as a key of its cache, read back from there.  Where functools' cache is not the C
+    one, a Python callback stands in (it takes a frame where it runs)."""
+
+    def __init__(self):
+        self.found = set()
+        self.callback = self._python
+        self._cache = None
+        wrapper = getattr(functools, "_lru_cache_wrapper", None)
+        if isinstance(wrapper, type):
+            callback = wrapper(_DISABLE.get, None, False, functools._CacheInfo)
+            caches = [r for r in gc.get_referents(callback) if type(r) is dict]
+            if len(caches) == 1:
+                self.callback, self._cache = callback, caches[0]
+
+    def _python(self, code, line):
+        self.found.add((code.co_filename, line))
+        return sys.monitoring.DISABLE
+
+    def clear(self):
+        self.found.clear()
+        if self._cache is not None:
+            self.callback.cache_clear()
+
+    def __iter__(self):
+        pairs = set(self.found)
+        for key in list(self._cache or ()):
+            if type(key) is tuple and len(key) == 2 and isinstance(key[0], types.CodeType):
+                pairs.add((key[0].co_filename, key[1]))
+        return iter(pairs)
+
+
+LINES = _Lines()
+
+
+def enable_monitoring():
+    """Turn on line events for the code under test, for every copy made from now on; False if this Python
+    has no sys.monitoring (before 3.12)."""
+    monitoring = getattr(sys, "monitoring", None)
+    if monitoring is None:
+        return False
+    try:
+        monitoring.use_tool_id(MONITOR_TOOL, "claimcheck")
+    except ValueError:
+        monitoring.free_tool_id(MONITOR_TOOL)
+        monitoring.use_tool_id(MONITOR_TOOL, "claimcheck")
+    monitoring.register_callback(MONITOR_TOOL, monitoring.events.LINE, LINES.callback)
+    MONITOR[0] = True
+    return True
+
+
+def watch_module(module):
+    """Line events on the code of a module of the code under test that has just loaded (see MONITOR).  It
+    can run during a call (a module imported inside a function), so it runs no code of the module's own
+    (a proxy's __class__, a __getattr__) and leaves no trace in what the call touched or reached."""
+    if not MONITOR[0]:
+        return
+    marks = len(TOUCHED), len(REACHED)
+    seen = set()
+    try:
+        for value in list(vars(module).values()):
+            for code in codes(value, seen):
+                if _WORLD_FILE.match(code.co_filename):
+                    _DISABLE[code] = sys.monitoring.DISABLE
+                    sys.monitoring.set_local_events(MONITOR_TOOL, code, sys.monitoring.events.LINE)
+    except Exception:
+        pass
+    del TOUCHED[marks[0]:], REACHED[marks[1]:]
+
+
+def codes(value, seen, depth=0):
+    """The code objects of a function, a class's members or a property, nested functions included.  Types
+    are looked at with issubclass on type(value), not isinstance, which can run an object's own code."""
+    if depth > 3 or id(value) in seen:
+        return
+    seen.add(id(value))
+    kind = type(value)
+    if issubclass(kind, Stub) or (issubclass(kind, type) and issubclass(value, StubBase)):
+        return
+    if issubclass(kind, (staticmethod, classmethod)):
+        value = value.__func__
+        kind = type(value)
+    if issubclass(kind, property):
+        for part in (value.fget, value.fset, value.fdel):
+            if part is not None:
+                yield from codes(part, seen, depth + 1)
+        return
+    if issubclass(kind, (functools.cached_property, functools.partialmethod)):   # the getter, the method
+        yield from codes(value.func, seen, depth + 1)
+        return
+    if not issubclass(kind, type):
+        wrapped = inspect.getattr_static(value, "__wrapped__", None)
+        if wrapped is not None:
+            yield from codes(wrapped, seen, depth + 1)
+    if issubclass(kind, types.FunctionType):
+        stack = [value.__code__]
+        while stack:
+            code = stack.pop()
+            yield code
+            stack.extend(c for c in code.co_consts if isinstance(c, types.CodeType))
+    elif issubclass(kind, type):
+        for member in list(vars(value).values()):
+            yield from codes(member, seen, depth + 1)
+
+
+def call(world, target, call_input, seconds, reuse=None):
+    """Run the function under test in one version on one input.  reuse=(instance, constructor
+    arguments) calls a method on an instance from an earlier call instead of a new one.  The call
+    starts at the same depth wherever it is made from (see at_call_depth)."""
+    outcome = world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
+    outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
+    return outcome
+
+
+class _Invalid(Exception):
+    pass
+
+
+def _prepare(world, target, call_input, reuse=None):
+    """(function, args, kwargs, instance, constructor arguments) for one call, built afresh."""
+    args = world.materialize(call_input["args"])
+    kwargs = world.materialize(call_input["kwargs"])
+    args = [a for a in args if a is not OMIT]
+    kwargs = {k: v for k, v in kwargs.items() if v is not OMIT}
+    instance, ctor = None, None
+    if target["kind"] == "function":
+        function = world.resolve(target["module"], target["qualname"])
+    else:
+        cls = world.resolve(target["module"], target["class"])
+        member = inspect.getattr_static(cls, target["name"])
+        if isinstance(member, (staticmethod, classmethod)):
+            function = getattr(cls, target["name"])
+        else:
+            if reuse is not None:
+                instance, ctor = reuse
+            else:
+                world.constructed = None
+                try:
+                    instance = world.materialize(call_input["self"])
+                except (Exception, CallTimeout) as error:
+                    raise _Invalid(describe(error))
+                ctor = world.constructed
+            if isinstance(member, property) and target.get("accessor") in ("setter", "deleter"):
+                accessor = member.fset if target["accessor"] == "setter" else member.fdel
+                if accessor is None:   # what `obj.name = value` raises when the property has no setter
+                    def function(*args, _name=target["name"], _kind=target["accessor"], **kwargs):
+                        raise AttributeError(f"property {_name!r} has no {_kind}")
+                else:
+                    function = functools.partial(accessor, instance)
+            elif isinstance(member, (property, functools.cached_property)):
+                function = (lambda: getattr(instance, target["name"]))
+            else:
+                function = getattr(instance, target["name"])
+    return function, args, kwargs, instance, ctor
+
+
+def _run_call(world, target, call_input, seconds, reuse=None):
+    del TOUCHED[:]
+    del REACHED[:]
+    del SANDBOX_BLOCKS[:]
+    _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
+    _SLOW_MODULE_GETTERS.clear()
+    READ_SECONDS[0] = seconds
+    world.calls[0] += 1
+    CALLS[0] = world.calls
+    CUT[0] = world.cut
+    slow_reads = SLOW_READS[0]   # (counted again after each reading, to tell where a getter ran out of time)
+    instance = None
+    try:
+        with timeout(seconds):
+            function, args, kwargs, instance, ctor = _prepare(world, target, call_input, reuse)
+    except _Invalid as error:
+        return Outcome("invalid", error=str(error), touched=list(TOUCHED))
+    except StubTouched:
+        return Outcome("unavailable", touched=list(TOUCHED))
+    except CallTimeout:
+        TIMED_OUT[0] += 1
+        return Outcome("timeout")
+    except Exception as error:
+        return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
+    module = world.modules.get(target["module"])
+    try:
+        with timeout(seconds):
+            before = module_snapshot(module)
+    except (Exception, CallTimeout, StubTouched):
+        before = None
+    slow_before = SLOW_READS[0]
+    del REACHED[:]
+    result = None
+    out, err = io.StringIO(), io.StringIO()
+
+    def again():
+        f2, a2, k2, i2, _ = _prepare(world, target, call_input)
+        return f2(*a2, **k2), a2, k2, i2
+
+    began = time.monotonic()
+    opened = []
+    try:
+        # The time limit innermost: it has ended (and raised, if it passed) before the output is restored.
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), timeout(seconds):
+            began = time.monotonic()
+            result = function(*args, **kwargs)
+            if inspect.iscoroutine(result):
+                result.close()
+                return Outcome("invalid", error="coroutine (async functions are not run)")
+            READ_ERROR[0] = None
+            reading, value = canon_value(result, args, kwargs, opened)
+            read_error, READ_ERROR[0] = READ_ERROR[0], None
+            elapsed = time.monotonic() - began   # reading a returned iterator included: that is where a generator works
+        slow_value = SLOW_READS[0]
+        # What the call left behind (its arguments, its instance, the module's data) is read on a clock of its
+        # own, which is not the call's: a big table, or a getter that waits, is not a slow call.
+        reading_left = timeout(seconds)
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), reading_left:
+                state = canon_left(reading, args, kwargs, instance, ctor, module, before)
+        except CallTimeout:
+            if not reading_left.fired:
+                raise
+            # The call returned; only what it left behind is not known, so that is left out of the comparison
+            # (see child.compare), as a getter that ran out of time is: the result still counts.
+            state = SLOW_FORM
+            SLOW_READS[0] += 1
+        slow_state = SLOW_READS[0]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), timeout(seconds):
+            value, state = canon_finish(reading, value, state, again)   # the result's own behaviour: the call's
+            close_generators(opened)
+        if TOUCHED:
+            return Outcome("unavailable", touched=list(TOUCHED))
+        outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
+        outcome.elapsed = elapsed
+        # "value": while the result was read (or its returned functions probed); "state": while what the call left
+        # behind was, before the call or after it.
+        outcome.slow_read = "+".join(where for where, slow in (
+            ("value", slow_value > slow_before or SLOW_READS[0] > slow_state),
+            ("state", slow_before > slow_reads or slow_state > slow_value)) if slow)
+        if read_error is not None and isinstance(value, tuple) and value[:1] == ("iterator",):
+            outcome.read_raised_by = raise_site(world, read_error)
+    except StubTouched:
+        return Outcome("unavailable", touched=list(TOUCHED))
+    except CallTimeout:
+        TIMED_OUT[0] += 1
+        outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
+        outcome.limit = seconds
+        return outcome
+    except RecursionError as error:
+        if type(error) is RecursionError and not raised_by_statement(world, error):
+            # The interpreter's recursion limit (or a library refusing deep input): a crash for the code
+            # under test.  Only the innermost frame is looked at: raise_site would walk thousands of them.
+            outcome = Outcome("raise", error="builtins.RecursionError", message=clean(str(error))[:300],
+                              touched=list(TOUCHED), reached=list(REACHED))
+            outcome.mro = tuple(class_label(c) for c in RecursionError.__mro__)
+            return outcome
+        outcome = _raised(world, error, began)   # `raise RecursionError("nested too deeply")`: a rejection on purpose
+        if outcome.kind != "raise":
+            return outcome
+    except MemoryError:
+        TIMED_OUT[0] += 1
+        return Outcome("timeout", error="MemoryError")
+    except BaseException as error:
+        if isinstance(error, KeyboardInterrupt):
+            raise
+        outcome = _raised(world, error, began)
+        if outcome.kind != "raise":
+            return outcome
+    outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+    outcome.keep = (args, kwargs, instance, result, ctor)
+    return outcome
+
+
+def close_generators_quietly(generators):
+    """close_generators, within a time limit of its own, for an outcome already decided."""
+    try:
+        with timeout(1.0):
+            close_generators(generators)
+    except (Exception, CallTimeout):
+        pass
+
+
+def close_generators(generators):
+    """Close the generators a result's form read, within the call's time limit: one left suspended (its
+    reading stopped at 1000 items) runs its `finally` blocks when it is released, after the call, where
+    no limit would stop it.  What closing raises, touches, reaches or is refused is not part of the call."""
+    marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
+    for generator in generators:
+        try:
+            generator.close()
+        except (CallTimeout, KeyboardInterrupt):
+            raise
+        except BaseException:
+            pass
+    del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
+
+
+def _raised(world, error, began):
+    """The outcome of a call that raised `error`."""
+    if TOUCHED:
+        return Outcome("unavailable", touched=list(TOUCHED))
+    cause = stand_in_cause(error)
+    if cause:
+        return Outcome("unavailable", touched=[cause])
+    outcome = Outcome("raise", error=type_name(error), message=clean(str(error))[:300], blocked=list(SANDBOX_BLOCKS),
+                      reached=list(REACHED))
+    outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
+    outcome.own_classes = tuple(class_label(c) for c in type(error).__mro__ if under_test(c))
+    outcome.raised_by = raise_site(world, error)
+    outcome.package = package_origin(world, error, outcome.raised_by)
+    outcome.elapsed = time.monotonic() - began
+    if isinstance(error, SystemExit):
+        outcome.exit_code = repr(error.code)
+        outcome.exit_status = exit_status(error.code)
+    return outcome
+
+
+def exit_status(code):
+    """The status a process exits with when SystemExit(code) reaches the top: None is 0, an integer (a
+    bool included) is itself, and anything else is printed on stderr and gives 1."""
+    if code is None:
+        return 0
+    if isinstance(code, int):
+        return int(code)
+    return 1
+
+
+RAISE_LINE = re.compile(r"raise\b")
+RECURSION_LIMIT = ("maximum recursion depth exceeded", "Stack overflow")
+
+
+def raised_by_statement(world, error):
+    """For a RecursionError: whether a raise statement of the code under test raised it (a parser that
+    refuses input nested too deeply), not the interpreter's limit.  The limit's own message rules it out,
+    and only the innermost frame is looked at, so a deep stack costs one walk down the traceback."""
+    if str(error).startswith(RECURSION_LIMIT):
+        return False
+    tb = error.__traceback__
+    if tb is None:
+        return False
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    filename = tb.tb_frame.f_code.co_filename
+    if not _WORLD_FILE.match(filename):
+        return False
+    lines = world.lines(filename)
+    return bool(lines) and 0 < tb.tb_lineno <= len(lines) and RAISE_LINE.match(lines[tb.tb_lineno - 1].lstrip()) is not None
+
+
+def raise_site(world, error):
+    """'raise statement' when the code under test raised the error on purpose: the innermost frame
+    is a raise statement, or a frame of the code under test caught the error and raised it again.
+    A bare `raise` (or `raise e`) in a handler leaves the original line in the traceback, but the
+    frame itself stopped on the raise statement."""
+    entries = []
+    tb = error.__traceback__
+    while tb is not None:
+        entries.append(tb)
+        tb = tb.tb_next
+    for index, entry in enumerate(entries):
+        filename = entry.tb_frame.f_code.co_filename
+        if not _WORLD_FILE.match(filename):
+            continue
+        lines = world.lines(filename)
+        if not lines:
+            continue
+
+        def is_raise(number):   # `raise ...`, not a line that starts with a name such as `raised = ...`
+            return isinstance(number, int) and 0 < number <= len(lines) and RAISE_LINE.match(lines[number - 1].lstrip()) is not None
+
+        stopped = entry.tb_frame.f_lineno
+        if (index == len(entries) - 1 and is_raise(entry.tb_lineno)) or (stopped != entry.tb_lineno and is_raise(stopped)):
+            return "raise statement"
+    return None
+
+
+def package_origin(world, error, raised_by=None):
+    """The installed package an exception came from, or None.  It came from one when a frame between
+    the raise and the code under test belongs to a package imported for real, or when the code under
+    test called the package's own C code (the exception is a class the package defines, and no raise
+    statement of the code under test raised it).  Such an exception may say more about what the sandbox
+    lacks (settings, environment variables, a network, files) than about the code under test."""
+    real = PACKAGE_USED | world.real_packages
+    if not real:
+        return None
+    frames = []
+    tb = error.__traceback__
+    while tb is not None:
+        frames.append(tb.tb_frame)
+        tb = tb.tb_next
+    for frame in reversed(frames):
+        if _WORLD_FILE.match(frame.f_code.co_filename):
+            break
+        top = str(frame.f_globals.get("__name__") or "").split(".")[0]
+        if top in real:
+            return top
+    if (raised_by or raise_site(world, error)) == "raise statement":
+        return None
+    top = str(getattr(type(error), "__module__", None) or "").split(".")[0]
+    return top if top in real else None
+
+
+def _holds_stub(value, depth=0):
+    if is_stub(value):
+        return True
+    if depth < 2 and isinstance(value, (list, tuple, set, frozenset)):
+        return any(_holds_stub(v, depth + 1) for v in list(value)[:50])
+    if depth < 2 and isinstance(value, dict):
+        return any(_holds_stub(v, depth + 1) or _holds_stub(k, depth + 1) for k, v in list(value.items())[:50])
+    return False
+
+
+def stand_in_cause(error):
+    """A note when an exception was caused by a stand-in for missing code, else None.
+
+    C functions reject a stand-in with a TypeError that never touches it
+    (re.compile(stand_in)); attribute probes on one raise AttributeError.  Such an
+    error says nothing about the code under test.
+    """
+    if not isinstance(error, (TypeError, AttributeError)):
+        return None
+    text = str(error)
+    if "UnavailableValue" in text or "Unavailable[" in text or "of unavailable " in text:
+        return f"{type(error).__name__} from a stand-in: {text[:120]}"
+    if not isinstance(error, TypeError):
+        return None
+    tb = error.__traceback__
+    frame = None
+    while tb is not None:
+        if _WORLD_FILE.match(tb.tb_frame.f_code.co_filename):
+            frame = tb.tb_frame
+        tb = tb.tb_next
+    if frame is None:
+        return None
+    names = [v for v in list(frame.f_locals.values())[:100]]
+    names += [frame.f_globals.get(n) for n in frame.f_code.co_names[:200] if n in frame.f_globals]
+    if any(_holds_stub(v) for v in names):
+        return f"TypeError next to a stand-in for missing code: {text[:120]}"
+    return None
