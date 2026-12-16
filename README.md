@@ -237,6 +237,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   tq certify sort-prefix
   tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py --function top_posts --require-optimality
   tq optimize --worktree /path/to/checkout --file feed/posts.py --function top_posts --sliced --apply
+  tq scope --worktree /path/to/checkout --upstream origin/main   # local and global scope of each change
   python research/studies/change_verification/run_demo.py --lean "$(command -v lean)"
   python research/studies/operation_optimality/run_demo.py --lean "$(command -v lean)"
   ```
@@ -293,6 +294,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
+| `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of certificates per function |
 | `docs/TQ_SPEC.md` | Original say-do specification (historical) |
 | `tests/` | Tests for all of the above |
 
@@ -302,7 +304,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
 python -m pytest -q                          # 441 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
-                                             # (with tq optimize merged: 480 passed with TQ_LEAN set, Python 3.13, 15 Dec 2026)
+                                             # (with tq optimize and tq scope: 490 passed with TQ_LEAN set, Python 3.13, 16 Dec 2026)
                                              # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
