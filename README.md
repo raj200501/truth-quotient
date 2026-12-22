@@ -65,7 +65,7 @@ nothing is built.
   built and tested on an owned fixture (it installs each repository's declared dependencies as the plan says); it has
   not been run.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
-  small: about 4% of the loops agents added in a 49,708-PR sample of AIDev (parse only; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
+  small: about 12% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
