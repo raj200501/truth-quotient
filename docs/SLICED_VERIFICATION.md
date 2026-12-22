@@ -103,8 +103,22 @@ the same 22 repositories at the same commits: 11,171 top-level functions.
 
 `tq/lean/LoopShapes.lean` and `tq/loop_shapes.py` (22 Dec 2026) add eight shapes proved once for
 every loop body: map, filter, count, sum, fold, search, `any` and `all`. They are recognized and
-reported with their assumptions, not yet lowered into the IR. Coverage on real code is in
-[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md).
+reported with their assumptions, not yet lowered into the IR. The sum theorem is over integers.
+
+A theorem applies only if the body is a function of the current item, and it describes only the loop's
+result. `find(function, module=None, refusals=None)` therefore refuses a loop that fits a shape when a
+local, guard or part reads state the body carries from one item to the next; when a search's default
+after the loop reads the loop variable or a name the body sets; when the loop variable or a local may
+be read after the loop; when inlining would copy a local into more than one place and its value is not
+a plain name or constant; when an in-place fold (`a += e`) starts from anything but an immutable
+literal; and when a builtin it calls is bound in the function, or in `module` (also by `import *`) when
+that is given. Builtins rebound where find() cannot see are listed as an assumption. Loops inside
+nested functions, lambdas and classes are left out; pass the nested function itself. Refused loops are
+appended to `refusals` with the reason. The module docstring gives the exact rules.
+
+Coverage on real code is in
+[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md); those counts were
+measured before these refusals were added.
 
 ## What it does not fix
 
