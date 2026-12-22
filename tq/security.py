@@ -1170,7 +1170,7 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true", help="Write proved fixes into the worktree")
     args = parser.parse_args(argv)
     # Exit 1 means "an exploit was found", so no failure may leave this function as an exception
-    # (an uncaught exception also exits with status 1): every failure to run the scan exits 2.
+    # (an uncaught exception also exits with status 1): every failure to run the scan or to show its result exits 2.
     try:
         from .verify_change import find_lean
         report = analyze(args.worktree, args.base, args.file, args.function, find_lean(args.lean), args.output, args.apply)
@@ -1181,8 +1181,15 @@ def main(argv=None):
         traceback.print_exc()
         print("tq security-check: internal error; nothing was checked", file=sys.stderr)
         return 2
-    print(render(report), end="")
-    print(f"Artifacts: {args.output}")
+    try:
+        text = render(report) + f"Artifacts: {args.output}\n"
+        encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+        # A file name the terminal's encoding cannot show is printed with backslash escapes, not an error.
+        print(text.encode(encoding, "backslashreplace").decode(encoding), end="")
+    except Exception as exc:  # noqa: BLE001 - the scan ran and wrote its artifacts; only the printing failed
+        print(f"tq security-check: could not print the report ({exc}); see {args.output / 'report.txt'}",
+              file=sys.stderr)
+        return 2
     s = report["summary"]
     return 1 if s["vulnerable"] else 2 if s["unknown"] else 0
 

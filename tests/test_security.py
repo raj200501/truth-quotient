@@ -605,3 +605,31 @@ def test_deep_nesting_outside_top_level_functions_costs_only_that_file(tmp_path)
     assert rows["app/files.py"]["sinks"][0]["status"] == "vulnerable"
     for path in ("app/limits.py", "app/views.py"):
         assert rows[path]["status"] == "unknown" and "nested too deeply" in rows[path]["reason"]
+
+
+def test_a_report_the_terminal_cannot_encode_is_printed_with_escapes(tmp_path):
+    # print(render(report)) sat after main's try block: a UnicodeEncodeError exited 1, the code for an exploit.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, READ_NOTE, path="app/données.py")
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "ascii", "PYTHONPATH": str(ROOT)}
+    done = subprocess.run([sys.executable, "-m", "tq.cli", "security-check", "--worktree", str(root),
+                           "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []),
+                          cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == (0 if lean else 2), done.stderr    # proved with Lean; unknown without it
+    assert "app/donn\\xe9es.py" in done.stdout
+
+
+def test_an_error_while_printing_the_report_exits_2(tmp_path, monkeypatch, capsys):
+    class Closed:
+        encoding = "utf-8"
+
+        def write(self, text):
+            raise OSError("stdout is closed")
+
+        def flush(self):
+            pass
+
+    root = repository(tmp_path, READ_ANY)
+    monkeypatch.setattr(sys, "stdout", Closed())
+    assert main(["--worktree", str(root), "--output", str(tmp_path / "out")]) == 2
+    assert "could not print the report" in capsys.readouterr().err
