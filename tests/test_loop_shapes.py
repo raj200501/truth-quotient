@@ -1377,6 +1377,18 @@ def test_a_continue_branch_that_skips_a_later_write_is_not_folded_into_one_write
     assert match["shape"] == "flat" and match["parts"]["g"] == "[-x] + list([x] if x > 0 else [])"
 
 
+def test_a_dedup_that_appends_a_carried_counter_is_not_matched():
+    # A dedup appends the item it keys on. This loop appends a counter the body carries from one item to the
+    # next; no shape claims it, so find() makes no claim (and records no refusal: no shape fits).
+    source = ("def f(xs):\n    seen = set()\n    out = []\n    n = 0\n    for x in xs:\n        n = n + 1\n"
+              "        if x not in seen:\n            seen.add(x)\n            out.append(n)\n    return out\n")
+    refusals = []
+    assert loop_shapes.find(function(source), refusals=refusals) == [] and refusals == []
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["f"]([5, 5, 6]) == [1, 3] != _first_by_key([5, 5, 6], lambda x: x)
+
+
 def test_a_position_indexed_while_loop_assumes_its_list_is_a_sequence():
     # Hole 6: `xs[i]` became the item of `for xs_item in xs`. On a dict the loop reads the values and iterating
     # gives the keys; the match now lists the assumption that fails there.

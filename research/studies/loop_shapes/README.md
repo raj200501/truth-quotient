@@ -26,7 +26,7 @@ Python meaning on all small inputs.
 
 *Since this summary was written, every match passes [one gate](#one-gate-for-every-match-22-dec) of
 soundness checks, the evidence check included (a contradicted match is now a refusal with its reason,
-and "confirmed" needs the binding to be the only one in view), and the tests number 224.*
+and "confirmed" needs the binding to be the only one in view), and the tests number 225.*
 
 **How far it reaches.** Share of production loops recognized, step by step (agent PRs were first
 measured after the second step; a first run that cut snippets before a trailing `return` is not
@@ -825,7 +825,7 @@ count) and an annotation, a display or a call to the builtin list, set, dict, fr
 sorted, or to collections.defaultdict by the imports. A parameter replaced by `[]` when it is None, a
 list on one branch and another class on the other, `m.dict()` and `deque()` are now "assumed".
 
-**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 224 tests, all passing with
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 225 tests, all passing with
 Lean. Each probe and each hole found since is a refusal test with the reason and, where it can be run, the
 loop against the claim it had. A second generated-loop check builds 1,200 loops of the newer families
 (dict, set and group-by builds, dedup, flat maps, branches, chained updates, two accumulators, existing
