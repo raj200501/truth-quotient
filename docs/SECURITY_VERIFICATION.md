@@ -238,6 +238,11 @@ A third review found four more points. Each item has a regression test in
   checked it. With a base parameter, a module with a `def open` that opened another file, a star import,
   `from codecs import open` or `import fakeos as os` was reported proved, with exit 0. Such a binding now makes the
   function unknown (see Trusted boundary for exactly what is checked and what is still assumed).
+- On Python 3.11, `--base` stopped the whole scan with an internal error (exit 2) when a changed file held an
+  expression nested too deeply for 3.11's parser: the import scan that picks the affected files
+  (`python_impact` in `tq/merkle.py`) did not catch the parser's `RecursionError`. Such a file is now handled like
+  one that does not parse: it gets an unknown row, and the scan goes on. The test makes the parser fail on every
+  Python version.
 
 ## Extending it
 

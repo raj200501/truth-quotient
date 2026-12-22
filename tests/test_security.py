@@ -814,3 +814,29 @@ def test_trusted_boundary_says_which_bindings_are_checked():
     guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8").split("## Trusted boundary", 1)[1]
     for words in ("`import os.path`", "star import", "`global`", "`__builtins__`", "`setattr`", "another module"):
         assert words in guide.split("## Changes after", 1)[0]
+
+
+# 2. With --base, a changed file nested too deeply for the parser (Python 3.11 gives up where 3.12 and later do not)
+#    stopped the whole scan with an internal error: merkle.python_impact did not catch the parser's RecursionError.
+
+def test_base_mode_goes_on_past_a_changed_file_too_deep_to_parse(tmp_path, monkeypatch):
+    real_parse = ast.parse
+
+    def parse(source, filename="<unknown>", *args, **kwargs):     # what Python 3.11 does with app/deep.py, on any version
+        if filename == "app/deep.py":
+            raise RecursionError("maximum recursion depth exceeded during ast construction")
+        return real_parse(source, filename, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", parse)
+    root = repository(tmp_path, "import os\n")
+    (root / "app/deep.py").write_text("def total():\n    return " + " + ".join(["1"] * 3000) + "\n")
+    (root / "app/files.py").write_text(READ_ANY)
+    changed = ["app/deep.py", "app/files.py"]
+    assert security.python_impact(root, security.snapshot_worktree(root), changed)["unknown"] == {"app/deep.py": "RecursionError"}
+    code = main(["--worktree", str(root), "--base", "HEAD", "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    rows = {row["file"]: row for row in report["functions"]}
+    assert code == 1
+    assert report["scope"]["files"] == changed
+    assert rows["app/deep.py"]["status"] == "unknown" and "nested too deeply to parse" in rows["app/deep.py"]["reason"]
+    assert rows["app/files.py"]["sinks"][0]["status"] == "vulnerable"
