@@ -13,6 +13,7 @@ maintained.
 | Part | Status |
 |---|---|
 | `antt/src/TopK.antt` | **Checked by AnTT**: 12 declarations admitted, 0 rejected, no holes, with a fresh cache; `exact` rechecked by AnTT's slow kernel (`passed`, **axioms: none**) |
+| `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, **axioms: none**) |
 | `rattle/` | **Draft, not compiled.** No Rattle toolchain in this session |
 
 AnTT was built from `anthropics/rattle` at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` (17 Dec 2026). To repeat the check:
@@ -50,14 +51,38 @@ one sort (`mergeSort` on score and ID) and proves the same boundary for it.
 A negative check: with the "outranks the tail" half removed from `B`, AnTT rejects `necessary`,
 `sufficient` and `exact` (exit 1).
 
+## The order of real posts
+
+`antt/src/PostOrder.antt` instantiates the theorem with the order `tq` uses: a post is a
+(score, ID) pair of an integer and a natural number, and
+
+```
+Before a b = (b.score < a.score) ⊎ ((a.score ≡ b.score) × (a.id ≤ b.id))
+```
+
+the same order as `Before` in `tq/lean/TopK.lean` (higher score first, then lower ID). It proves
+the four conditions the theorem needs: `Before` takes values that are propositions (the two sides
+cannot both hold), posts form a set, `Before` is reflexive, and it is antisymmetric. Then
+
+```
+exact-posts : Perm xs s → Sorted s → (take k s ≡ take k xs) ↔ B xs k
+```
+
+holds for every list of posts `xs` and every sorted order `s` of it.
+
+The ID tie-break is what makes this work. With it removed (`Before a b = (b.score < a.score) ⊎
+(a.score ≡ b.score)`), AnTT rejects only the antisymmetry proof, and names the counterexample:
+two posts with the same score and IDs 1 and 0. Ties then have no single sorted order, which is
+the case `tq`'s tests check with `[(10, 1), (10, 0)]`.
+
 ## What the check trusts
 
 From AnTT's README: the fast kernel (for `antt check`), the code that passes terms to the kernel,
 the Rust toolchain, the crates `libc`, `num-bigint` and `mimalloc`, and that the elaborator turns
 the source into the intended statement. The project enables AnTT's `nat` native extension, which
-answered 108 of the 1,348 items `exact` rests on; the slow-kernel recheck also trusts it
-(`--allow-native-ext nat`). The statement `antt-core` printed for `exact` matches the intended
-one.
+answered 108 of the 1,348 items `exact` rests on, and 162 of the 1,688 that `exact-posts` rests on; the slow-kernel recheck also trusts it
+(`--allow-native-ext nat`). The statements `antt-core` printed for `exact` and `exact-posts` match the
+intended ones.
 
 ## The draft Rattle crate
 
@@ -82,5 +107,4 @@ bootstrap takes 4-6 hours on 12 cores. This session had 15 GB and 4 cores. AnTT 
 
 1. On a machine with 32 GiB of memory, bootstrap Rattle and run `bazel run //PACKAGE:topk.dev`
    on the draft crate, then write its invariants and answer its open goals with the lemmas here.
-2. Instantiate the order with the score/ID order of `tq` posts (descending score, ascending ID),
-   which is reflexive and antisymmetric on (score, ID) pairs.
+2. Done (22 Dec): the order of `tq` posts, in `antt/src/PostOrder.antt`.

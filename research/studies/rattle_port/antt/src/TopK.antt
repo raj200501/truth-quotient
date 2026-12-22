@@ -19,7 +19,7 @@ from std.Logic use ◌↔◌
 use std.Logic.Or
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod Order {A : Type 0} (le : A → A → Type 0)
+pub mod Order {A : Type 0} (le : A → A → Type 0)
     (le_prop : (a b : A) → IsProp (le a b))
     (A_set : IsSet A)
     (le_refl : (a : A) → le a a)

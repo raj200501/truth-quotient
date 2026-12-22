@@ -1,4 +1,8 @@
-antt-project.json: library `tq`: 2 module(s), 12 declaration(s) admitted, 0 not, with 45 module(s) of its dependencies (45 elaborated); native code enabled (nat: "native-extensions" in the project file): it answered in the checks of 564 kernel item(s) of this library or of what it reaches
-antt-project.json: 1 library checked together: 2 module(s), 12 declaration(s) admitted, 0 not, in 1.49 s
+src/PostOrder.antt: 10 declaration(s) admitted, 0 rejected, 0 with holes
+antt-project.json: 1 library checked together: 3 module(s), 22 declaration(s) admitted, 0 not, in 1.47 s
+tq.TopK.Order.exact:
 -- it rests on 1348 other items; items that took an answer from native code: 108; axioms: none
+passed
+tq.PostOrder.exact-posts:
+-- it rests on 1688 other items; items that took an answer from native code: 162; axioms: none
 passed
