@@ -345,6 +345,39 @@ nested loops). Several were the same loop added in different PRs, which counts o
 contracts 3.9%, with dict shapes 4.9%. Recognized loops are still under a twentieth of what agents
 write, and each claim is an equivalence about one loop.
 
+## Counting while loops (22 Dec)
+
+`while` loops are 2,563 of the 41,889 agent-added loops (6%). The idea was to prove once that a
+counting loop is a `for` loop, so every shape above applies to it.
+
+**Proofs** ([`tq/lean/WhileShapes.lean`](../../../tq/lean/WhileShapes.lean)). `i = 0; while i < n:
+...; i += 1` is modeled by recursion on `n - i`, so Lean sees that it ends. `whileCount_eq_range`
+proves it equals a fold over `range(n)`, and `range_foldl_getD` that, when the body reads only `xs[i]`
+with `n = len(xs)`, it equals a fold over `xs`. Lean 4.19.0 checks both with `propext` and
+`Quot.sound`.
+
+**Recognizer.** Such a loop is rewritten as a `for` loop when the counter starts at 0, the body ends
+with `i += 1`, nothing else in the body writes the counter, the list or the bound, the body has no
+`continue` (which would skip the step), and the counter is not read after the loop. Matches list the
+two theorems and assume no change to the list through another name. 78 loop-shape tests pass with
+Lean: five `while` fixtures checked on small inputs, and seven near misses (a `continue`, a second
+write to the counter, a growing list, the counter read afterwards, a start at 1, no step, `<=`).
+
+**Result: none.** No `while` loop in the ten repositories, and none of the 2,563 agent-added ones,
+qualifies. A synthetic counting loop passed through the same snippet pipeline is recognized, so the
+zero is not a measurement fault. In Cursor's row group, the 324 agent-added `while` loops were 162
+comparisons that are in fact scanners (a step that varies or depends on a branch, `while i <
+len(content) and content[i] != quote`, brace matching), 87 `while True` loops (polling, retrying),
+and 75 loops on a state test (`while type_name in used_names`, `while not path.exists()`, `while not
+shutdown.is_set()`). In the repositories, the 23 counting-style loops are parsers that advance by
+field widths and binary searches. A plain counting loop is written as a `for` loop in Python, by
+agents and people alike.
+
+**Reading.** The theorems stand and the lowering is safe, but it reaches nothing here. What real
+`while` loops do (scan with a variable step, poll with effects and time, search a state) needs a
+loop-specific invariant or a model of effects, not a shared shape. The `while` route is closed for
+this proof language.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
