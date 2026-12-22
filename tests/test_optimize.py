@@ -470,3 +470,32 @@ def test_auto_without_lean_still_checks_the_heap_rule(repo, tmp_path, monkeypatc
     summary = report["candidates_summary"]
     assert code == 0 and report["rule"] == "heap", report
     assert summary["prefix"].startswith("unknown: No Lean checker")
+
+
+STUDY = Path(__file__).resolve().parents[1] / "research/studies/optimize_in_the_wild"
+
+
+def load_study_script(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"study_{name}", STUDY / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_importing_the_study_runner_runs_nothing(tmp_path, monkeypatch):
+    """run_adapted.py used to write into, and commit to, every clone under $TQ_SCRATCH as soon as it was imported."""
+    monkeypatch.setenv("TQ_SCRATCH", str(tmp_path))
+    runner = load_study_script("run_adapted")
+    assert list(tmp_path.iterdir()) == []
+    sizes = [len(case["posts"]) for case in runner.workload("counter_items", 3)["cases"]]
+    assert sizes == [10] * 3 + [100] * 3 + [1000] * 3 + [10000] * 3
+    assert sum(n >= HEAP_MIN_N for n in sizes) == 6   # the docs say six of the 12 lists can take the fast path
+
+
+@pytest.mark.skipif(__import__("platform").python_implementation() != "CPython", reason="count is CPython's")
+def test_nan_disagreement_count_in_the_docs_is_what_the_script_gives():
+    counts = load_study_script("nan_disagreement").count()
+    assert (counts["disagree"], counts["cases"]) == (3214, 8301)
+    recorded = json.loads((STUDY / "results/nan_disagreement.json").read_text())
+    assert (recorded["disagree"], recorded["cases"]) == (3214, 8301)
