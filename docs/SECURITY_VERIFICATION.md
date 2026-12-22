@@ -1,7 +1,7 @@
 # Security track: find or disprove path traversal with Lean-checked results
 
-*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and two follow-up reviews (the fixes
-are listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions →
+*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and three follow-up reviews (the
+fixes are listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions →
 obligations → Lean → change added to the worktree), with a stated safety property in place of a reference
 implementation. Not run on agent-written changes or production code, and not summarised in RESULTS.md.*
 
@@ -22,6 +22,18 @@ tq security-check --worktree /path/to/checkout --base HEAD~1    # changed and af
 tq security-check --worktree /path/to/checkout --apply          # write proved fixes into the worktree
 python research/studies/security_verification/run_demo.py --lean "$(command -v lean)"
 ```
+
+With `--base`, the scan covers the Python files changed since that commit and the files that import one of them,
+directly or through other files. `python_impact` in [`tq/merkle.py`](../tq/merkle.py) finds these from literal
+`import` statements only, so a file that loads a changed module in another way (`importlib.import_module`,
+`__import__`, `exec`) is not included. A Python file that it cannot read or parse may import anything, so it stays in
+scope, and so do the files that import it: the file gets an unknown row with the reason, so the scan exits 2 (or 1, if
+an exploit was found elsewhere). That covers a file with a syntax error, a symlink (its target is not collected), and
+a path that the snapshot lists but could not read, such as a file deleted from the working tree but not from the
+index. It also covers a file that the running Python cannot parse but a later version can: on Python 3.11, an
+expression nested too deeply for 3.11's parser (such as a sum of about 3,000 terms) or a `type` statement. On 3.12 or
+later the same file is parsed and analysed, and it is in scope only if it imports a changed file. Run the scan with
+the Python version the code is written for.
 
 Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the scan
 could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool, including a
@@ -89,16 +101,19 @@ code you would run yourself.
   the base; the report's `lean` field says whether it did.
 - **Unknown.** Anything else: the function is outside the subset (see Safety; also several `open`s in one function,
   unmodeled arguments, one argument used as both the base and the input, a base that is neither a parameter nor a
-  module-level string constant bound once, a constant base in a module with a star import (the reason gives the import's
-  line), an `open()` in the function's annotations); the module or the function binds `open`, `os`, `posixpath` or
-  `__builtins__` other than by the standard imports, or assigns to an attribute of `os`, `posixpath` or `builtins`
-  (the reason names the binding and its line; see Trusted boundary); the `open()` call is not in a top-level function
-  (methods, class bodies, functions defined inside other blocks, module-level code); the model and execution disagree;
-  no bounded run reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample
-  applies. Unknown never means safe. Outside top-level functions, the row names the scope that runs the call:
-  decorators, default values, annotations, base classes and class keywords run in the enclosing scope (a method's
-  decorator in the class body, a class keyword in module-level code), and only a definition's body runs in its own
-  scope. An `open()` in the body of a lambda runs when the lambda is called, and its row says that it is in a lambda.
+  module-level string constant bound once, a constant base in a module with a star import (the reason gives the
+  import's line), an `open()` in the function's annotations); the module or the function binds `open`, `os`,
+  `posixpath` or `__builtins__` other than by the standard imports, the module has a star import or a `global`
+  declaration of one of these names, it assigns to or deletes an attribute through `os`, `posixpath`, `builtins` or
+  `__builtins__` or an item through `builtins` or `__builtins__`, or it leaves the subset of Python that a proof needs
+  (the reason names the construct and its line; Trusted boundary lists every check); the `open()` call is not in a
+  top-level function (methods, class bodies, functions defined inside other blocks, module-level code); the model and
+  execution disagree; no bounded run reached `open()`; Lean did not check the proof; or neither a proof rule nor a
+  bounded counterexample applies. Unknown never means safe. Outside top-level functions, the row names the scope that
+  runs the call: decorators, default values, annotations, base classes and class keywords run in the enclosing scope
+  (a method's decorator in the class body, a class keyword in module-level code), and only a definition's body runs in
+  its own scope. An `open()` in the body of a lambda runs when the lambda is called, and one in a generator expression
+  (other than in its first iterable) runs when the generator is consumed; the row says which.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
 the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled
@@ -161,25 +176,54 @@ Lean proves theorems about a segment-list model of paths. The following are trus
 - POSIX paths only: the model and the bounded runs use `posixpath`. Windows paths (`ntpath`: drive letters,
   backslash separators) are outside the model, and the proofs say nothing about them;
 - that `open`, `os` and `posixpath` in the function are the builtin `open()` and the standard `os` and `posixpath`
-  modules, so that `os.path.join` and the other modeled functions are the standard ones. What is checked: neither
-  the module scope nor the function binds `open`, `os`, `posixpath` or `__builtins__` except by `import os`,
-  `import os.path` or `import posixpath`. Any other binding makes the function unknown, with the binding and its line
-  in the reason: another import or an alias (`from codecs import open`, `import fakeos as os`), an assignment, `def`,
-  `class`, parameter, `for`, `with`, `except` or `match` target, `:=`, `del`, a `global` declaration of the name
-  anywhere in the module, or a star import (`from x import *`), which may bind any name. So does an assignment to, or
-  deletion of, an attribute through the names `os`, `posixpath`, `builtins` or `__builtins__` anywhere in the module
-  (`os.path.join = ...`), or of an item through `builtins` or `__builtins__` (`__builtins__["open"] = ...`; items
-  through `os`, such as `os.environ[...]`, are not checked). What is assumed: that those imports load the standard
-  library modules, and that nothing changes these names or objects from another module, through another name for
-  the same object, or dynamically (`exec`, `setattr`, `globals()`, `vars()`, `__dict__` through `os` or `posixpath`,
-  `sys.modules`, monkeypatching);
+  modules, so that `os.path.join` and the other modeled functions are the standard ones. What is checked (otherwise
+  the function is unknown, with the construct and its line in the reason):
+  1. neither the module scope nor the function binds `open`, `os`, `posixpath` or `__builtins__` except by
+     `import os`, `import os.path` or `import posixpath`: not by another import or an alias
+     (`from codecs import open`, `import fakeos as os`), an assignment, `def`, `class`, parameter, `for`, `with`,
+     `except` or `match` target, `:=`, `del` or `type` statement (`type os = int`); there is no `global` declaration
+     of one of these names anywhere in the module, and no star import (`from x import *`), which may bind any name;
+  2. nothing in the module assigns to or deletes an attribute through the names `os`, `posixpath`, `builtins` or
+     `__builtins__` (`os.path.join = ...`), or an item through `builtins` or `__builtins__`
+     (`__builtins__["open"] = ...`);
+  3. every scope of the module (functions, classes, lambdas and comprehensions included) stays in a subset of Python
+     that has no way to change these names or objects at run time:
+     - it does not use `exec`, `eval`, `compile`, `setattr`, `delattr`, `globals`, `locals`, `vars` or `__import__`
+       where the name may be the builtin, that is, anywhere but as a local variable of the function it is in or of an
+       enclosing function (a module-level `from re import compile` does not make `compile` local: the name may not be
+       bound yet when it is used);
+     - it does not import `builtins` or `importlib`, and does not mention `__builtins__`; `sys.modules` (the attribute
+       `modules` of `sys` under any name, or of any name or attribute called `sys`; `from sys import modules`); an
+       attribute named `__builtins__`, `__globals__`, `__self__`, `f_globals`, `f_locals` or `f_builtins` (also as a
+       literal `getattr` or `hasattr` name); or a string equal to one of those six names;
+     - it uses `os`, `os.path`, `posixpath` and `sys`, under any name its imports give them (`import os.path as p`,
+       `from os import path`) and as the modules that are attributes of them (`os.path`, `os.sys`), only as the object
+       of an attribute whose name does not start with `__` (`sys.__stdin__`, `sys.__stdout__` and `sys.__stderr__`
+       aside): `os.path.join`, `sys.stdout = ...`, or `getattr(os, "name")` and `hasattr(os, "name")` with a literal
+       name; not as a value (`p = os.path`, `f(os)`);
+     - it assigns to or deletes nothing through `os`, `os.path` or `posixpath`, except items of `os.environ` and
+       `os.environb`;
+     - it assigns to or deletes an attribute only through a name, or attributes and items of a name
+       (`self.cache.size = 0`), not of a value computed there (`getattr(os, "path").join = ...`);
+     - it assigns to or deletes no attribute named `open`, `os`, `posixpath`, `__code__`, `__defaults__` or
+       `__kwdefaults__`, and no item with the literal key `"open"`, `"os"`, `"posixpath"` or `"__builtins__"`, of any
+       object.
+
+  Ordinary code stays in the subset: `self.x = ...`, `os.environ[...] = ...`, `sys.path.insert(...)`, logging, and
+  reads and calls such as `os.path.join(...)` and `getattr(os, "O_BINARY", 0)`. What is assumed: that those imports
+  load the standard library modules, and that nothing changes these names or objects from another module (including
+  code another module runs for this one, such as a string it evaluates), through a value this module gets from another
+  module (`shutil.os.path.join = ...`, or this module imported under another name), through a value a call returns,
+  through an attribute name computed at run time (`getattr(f, name)`), with code objects built at run time, or with
+  `ctypes`, `gc` and similar tools that reach into the interpreter;
 - that the OS opens the lexical normalization of the path. Symlinks, hard links, mounts, case-insensitive file
   systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
   base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
 - that a base parameter is a clean absolute path. A constant base must be a module-level string literal that is bound
-  nowhere else in the module, in a module without a star import (`from x import *` may bind any name, so a module
-  with one has no constant base), and it is checked to be clean; rebinding it from another module or dynamically
-  (monkeypatching, `globals()`, `setattr`) is not detected;
+  nowhere else in the module, in a module without a star import (`from x import *` may bind any name, so a module with
+  one has no constant base), and it is checked to be clean; the module's own dynamic ways to rebind it (`globals()`,
+  `setattr`, `exec`) are outside the subset above, but rebinding it from another module, or through this module
+  imported under another name, is not detected;
 - coverage: only calls to the builtin `open()` and only path containment. Other file APIs (`io.open`, `os.open`,
   `pathlib.Path.open` and so on), other vulnerability classes and whole-application security are not assessed.
   `report.json` lists this boundary under `trusted`; `report.txt` states the property and that whole-application
@@ -243,11 +287,13 @@ A third review found four more points. Each item has a regression test in
   checked it. With a base parameter, a module with a `def open` that opened another file, a star import,
   `from codecs import open` or `import fakeos as os` was reported proved, with exit 0. Such a binding now makes the
   function unknown (see Trusted boundary for exactly what is checked and what is still assumed).
-- On Python 3.11, `--base` stopped the whole scan with an internal error (exit 2) when a changed file held an
-  expression nested too deeply for 3.11's parser: the import scan that picks the affected files
-  (`python_impact` in `tq/merkle.py`) did not catch the parser's `RecursionError`. Such a file is now handled like
-  one that does not parse: it gets an unknown row, and the scan goes on. The test makes the parser fail on every
-  Python version.
+- On Python 3.11, `--base` stopped the whole scan with an internal error (exit 2) when any Python file in the
+  snapshot, changed or not, held an expression nested too deeply for 3.11's parser: the import scan that picks the
+  affected files (`python_impact` in `tq/merkle.py`) parses every Python file, and it did not catch the parser's
+  `RecursionError`. It now records such a file as one it could not parse, and the scan goes on. A changed file of
+  this kind got an unknown row, but an unchanged one was left out of the scope without a word; since the fourth
+  review, every file that the import scan cannot read or parse stays in scope with an unknown row (see the paragraph
+  on `--base` near the top). The test makes the parser fail on every Python version.
 - `--function` matched only the innermost definition around an `open()` call, and only outside top-level functions:
   `--function Store` did not select the calls in the methods of class `Store` and exited 0 with "nothing was
   checked", and `--function inner`, for a function `inner` defined inside a top-level function `outer`, was reported
@@ -261,6 +307,36 @@ A third review found four more points. Each item has a regression test in
   be read, the "matches nothing" row now says that the file may define the name. An `open()` in the body of a
   lambda was labelled module-level code (or the code of the enclosing definition); its row now says that it is in a
   lambda.
+
+## Changes after the fourth review
+
+A fourth review found one regression from the third review's fixes and three more points. Each item has a regression
+test that failed before the change, in [`tests/test_security.py`](../tests/test_security.py) unless another file is
+named.
+
+- Regression: with `--base` on Python 3.11, an unchanged file too deep for 3.11's parser that imports a changed file
+  was left out of the scope without a word (exit 0, "nothing was checked"), because the scope was built only from the
+  files that the import scan could read. A Python file that the import scan cannot read or parse, including a path
+  that the snapshot lists but could not read, now counts as possibly importing a changed file: it stays in scope, with
+  the files that import it, and gets an unknown row with the reason (see the paragraph on `--base` near the top). Also
+  tested in [`tests/test_merkle.py`](../tests/test_merkle.py).
+- `tq verify-change` (the optimization track), which picks its files with the same import scan, crashed with an
+  uncaught `RecursionError` when an affected file held a function nested too deeply (about 3,000 terms): Python 3.12
+  and later parse it, and comparing the old and new function recursed. On 3.11, whose parser gives up, the file left
+  the candidates without a word. The function, or on 3.11 the file, now gets an unknown row with the reason. Tested
+  in [`tests/test_verify_change.py`](../tests/test_verify_change.py).
+- False proofs: a module could change `open` or `os.path.join` in ways the third review's checks did not see, and
+  `read_note` was proved (exit 0): `__builtins__.update(open=...)`, `__import__("builtins").open = ...`,
+  `read_note.__globals__["open"] = ...`, and `p.join = ...` after `import os.path as p` or `from os import path`.
+  Instead of one more check per route, a proof now needs a module that stays in a stated subset of Python (item 3 of
+  the entry on `open`, `os` and `posixpath` under Trusted boundary, and the same text in `TRUST`); the reason names
+  the construct and its line. The test checks the five modules and fourteen other routes, and that the ordinary code
+  around them still proves.
+- Documentation: the Unknown entry said only that the module "assigns to an attribute of `os`, `posixpath` or
+  `builtins`"; it now lists every check, as Trusted boundary does. That list now names the `type` statement
+  (`type os = int`), which the code already refused.
+- An `open()` in a generator expression in module-level code was labelled module-level code, though it runs when the
+  generator is consumed; its row now says that it is in a generator expression, as for a lambda.
 
 ## Extending it
 

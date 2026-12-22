@@ -128,20 +128,33 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
 *Added 22 Dec 2026; it changes none of the numbers above.*
 
 **The proof lane, measured where the product lives.** The co-founder's Lean track grew into four tools: `tq optimize`
-(applies a rewrite into a git worktree), eight generic loop shapes proved in Lean with contracts for common library
-calls, `tq scope` (what else a change touches, and which other local worktrees are editing it) and `tq security-check`
+(applies a rewrite into a git worktree), generic loop shapes proved in Lean (map, filter, search, fold, dict, set and
+group builds, dedup and others) with contracts for common library calls, `tq scope` (what else a change touches, and which other local worktrees are editing it) and `tq security-check`
 (path traversal at `open()`: a proof or an exploit). Each was measured on real code, and the numbers are small:
-- **Loop shapes:** 1,636 of the 41,889 loops agents added in a 49,708-PR sample of AIDev match a proved shape (3.9%;
-  3.3% before the library-call contracts, which are documented behaviour taken as assumptions, not proofs). Parse
-  only; counted before the 22 Dec soundness fixes, which can only remove matches.
+- **Loop shapes:** 3,982 of the 41,889 loops agents added in a 49,708-PR sample of AIDev match a proved shape (9.5%;
+  parse only). Every match passes one soundness gate (no state carried between items, no read of loop state after
+  the loop, no visible aliasing or rebinding), which refused 1,071 of the 5,053 loops the recognizer matched before
+  it. Library-call contracts are documented behaviour taken as assumptions, not proofs.
 - **`tq optimize`:** 0 of 191,468 unmodified functions in 22 repositories qualified. Its 3.16x speedup on a
   hand-adapted copy of PostHog code comes from a `heapq` rewrite that rests on `heapq`'s documented contract and
   differential tests, not on a Lean proof; it was measured once, on one machine, on a synthetic workload, and the
   real function passes a dict view, which the rewrite's guard rejects, so at the real call site the original code
   would run. The two Lean-proved rewrites that applied were slower than the code they replaced (0.22x and 0.69x).
-- **`tq security-check`:** an owned fixture only; its proofs hold in a lexical path model (no symlinks or races).
+- **`tq security-check`:** an owned fixture only. Its proofs hold in a lexical path model (no symlinks or races) and
+  only for modules that keep to a stated subset of Python (no `exec`, `setattr`, `globals()` or similar, and no visible
+  way to rebind `open` or `os.path`); anything else is unknown.
 
 So the proof lane is research. It is not the pitch's lead, and no claim of "verified agent code" rests on it.
+
+**How we keep our own claims honest.** Each tool's guarantees were attacked in rounds by separate AI agents in this
+program, and the rounds found real failures on code written to fool the tools: proofs for modules that rebind `open`,
+rewrites that changed a result, loop claims that dropped an effect, counterexamples that were not. Each became a
+refusal or a fix with a test that fails on the code before it, and what remains is listed as assumed
+(`tq security-check` lists the changes after each of its reviews in [its guide](../../docs/SECURITY_VERIFICATION.md);
+Claim Check's [hunt](../studies/claim_check/hunt/README.md) is 340 pairs written to fool it). CI runs every test
+with Lean on Python 3.12 and 3.13 on each push, re-checking the Lean proofs the tools cite, and a skipped test fails
+the build. For a technical buyer that is the pitch in one line: the tool says what it cannot check instead of
+guessing, and we publish where it was wrong.
 
 **What we pitch, in this order.**
 1. **The primitive: a typed verdict for each claim an agent makes about its change.** A counterexample with a
@@ -150,20 +163,23 @@ So the proof lane is research. It is not the pitch's lead, and no claim of "veri
    published: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites written to fool it.
 2. **The wedge:** Claim Check in CI, free, useful on day one (above).
 3. **The business:** the holdout's measurement of what an AI-approval lane lets through (below).
-4. **The research option: proof coverage as a measured number.** We report the share of agent-written code a proof
-   reaches on agent PRs, not on chosen examples, and extend it only where the measurement says it pays: the
-   library-call contracts did, by 0.6 points. For investors who follow formal verification of AI-written code, this
-   is a number to track, not a promise.
+4. **The research option: proof coverage as a measured number.** We report the share of agent-written loops a proof
+   reaches on agent PRs, not on chosen examples, and we publish it when it falls: reading accumulators as the code
+   builds them took it from 5.3% to 12.1%, and the soundness gate took it back to 9.5%. For investors who follow
+   formal verification of AI-written code, this is a number to track, not a promise.
 5. **Data, still a hypothesis:** each contradicted claim is a task with a mechanical check (two versions, an input,
    a script that exits 1), the kind of verifiable reward the 2025–26 money for RL environments pays for. Nothing is
    built; customer code stays the customer's.
 
-**The evidence still missing.** No real agent pull request has been checked. The study runner now does what the
-plan says about dependencies: it installs what each repository declares, from wheels only, so no package's build code
-runs, as a user id nothing else uses and with no credentials in its environment, and the packages are imported only
-inside the sandbox ([plan](../studies/claim_check/PLAN.md),
-revision 20; tested on an owned fixture). The 60-PR pilot runs code from 60 public repositories inside that
-sandbox, and its kill criteria were fixed in advance. It has not been run. Its result decides whether Claim Check
+**The evidence still missing.** No real agent pull request has been checked. The study runner does what the plan
+says about dependencies: it installs what each repository declares, from wheels only, so no package's build code
+runs, into a folder of its own for each pull request, as a user id nothing else uses and with no credentials in its
+environment, and the packages are imported only inside the sandbox ([plan](../studies/claim_check/PLAN.md),
+revision 21). A rehearsal of the whole run on made-up repositories changed no grading rule and fixed what it found:
+the reach criterion is now computed exactly (KC1 fires if fewer than 24 of the 60 pull requests reach a verdict),
+and 31 of 33 widely used packages, numpy, pandas, scipy and scikit-learn among them, now import inside the sandbox.
+The 60-PR pilot runs code from 60 public repositories inside that sandbox, and its kill criteria were fixed in
+advance. It has not been run. Its result decides whether Claim Check
 is a product or a feature of the holdout (KC3); maintainers hear about any counterexample before it is published.
 
 ## The product and its demo

@@ -62,10 +62,13 @@ nothing is built.
 **At a glance.**
 - **Wedge:** Claim Check, open source, free in CI. Built and validated on trusted code; no customer has run it.
 - **Next evidence:** a 60-PR pilot on real agent pull requests, with kill criteria fixed in advance. Its runner is
-  built and tested on an owned fixture (it installs each repository's declared dependencies as the plan says); it has
-  not been run.
+  built and rehearsed end to end on made-up repositories (each repository's declared dependencies install from wheels
+  into a folder of its own; 31 of 33 widely used packages import inside the sandbox); it has not been run.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
   small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
+- **Checked against itself:** each tool's guarantees were attacked in rounds by separate AI agents in this program;
+  the failures they found became refusals or fixes, each with a test that fails without it, or are listed as
+  assumed, and CI re-runs the Lean proof tests on each push ([how](research/thesis/PITCH_MEMO.md#what-changed-by-22-dec-2026-and-how-we-pitch-it)).
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
@@ -282,7 +285,8 @@ means running the extracted function found an input that escapes; Lean also chec
 and escapes in the model, and a guarded fix is proved, in the same model, to keep the path inside the base before it
 is offered or applied with `--apply`. **Unknown** means anything else, and never means safe. On an owned
 fixture of eight functions it found all 5 known vulnerabilities, proved the 3 safe functions and all 5 fixes, and
-reported a loop as unknown. It has not been run on real codebases. The trusted boundary (AST reader, lexical path model,
+reported a loop as unknown. A proof also needs the module to keep to a stated subset of Python, with no visible way
+to rebind `open` or `os.path` in it; outside that subset the result is unknown. It has not been run on real codebases. The trusted boundary (AST reader, lexical path model,
 no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md).
 
 ## Status and limits
