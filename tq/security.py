@@ -299,8 +299,8 @@ def scopes(tree, parent):
                 bindings.append((scope, node.name, None))
             if not isinstance(node, ast.ClassDef):
                 arguments = node.args
-                bindings += [(inner, a.arg, None) for a in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
-                                                             *(a for a in (arguments.vararg, arguments.kwarg) if a)]]
+                bindings += [(inner, a.arg, None) for a in [*arguments.posonlyargs, *arguments.args,
+                                                             *arguments.kwonlyargs, arguments.vararg, arguments.kwarg] if a]
             bindings += [(inner, p.name, None) for p in getattr(node, "type_params", [])]
         elif isinstance(node, COMPREHENSIONS):
             inner = Scope("comprehension", scope)
@@ -318,7 +318,8 @@ def scopes(tree, parent):
             bindings += [(scope, alias.asname or alias.name.split(".")[0], import_target(node, alias))
                          for alias in node.names if alias.name != "*"]
         elif isinstance(node, (ast.Global, ast.Nonlocal)):
-            scope.declared.update((name, "global" if isinstance(node, ast.Global) else "nonlocal") for name in node.names)
+            kind = "global" if isinstance(node, ast.Global) else "nonlocal"
+            scope.declared.update((name, kind) for name in node.names)
         elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
             bindings.append((scope, node.name, None))
         elif isinstance(node, ast.MatchMapping) and node.rest:
@@ -410,7 +411,8 @@ def outside_subset(tree):
     modules, work = {}, []
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-            module = next((s.modules[node.id] for s in reads(where[id(node)], node.id) if s and node.id in s.modules), None)
+            module = next((s.modules[node.id] for s in reads(where[id(node)], node.id) if s and node.id in s.modules),
+                          None)
             if module is not None:
                 modules[id(node)] = module
                 work.append(node)
@@ -443,7 +445,10 @@ def outside_subset(tree):
     for node in ast.walk(tree):
         line = getattr(node, "lineno", None)
         if isinstance(node, (ast.Import, ast.ImportFrom)):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] * (not node.level)
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            else:
+                names = [] if node.level else [node.module or ""]
             for name in names:
                 if name.split(".")[0] in UNIMPORTED:
                     found.append((line, f"import {name.split('.')[0]}",
