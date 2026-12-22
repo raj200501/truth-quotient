@@ -111,8 +111,8 @@ code you would run yourself.
   bounded counterexample applies. Unknown never means safe. Outside top-level functions, the row names the scope that
   runs the call: decorators, default values, annotations, base classes and class keywords run in the enclosing scope
   (a method's decorator in the class body, a class keyword in module-level code), and only a definition's body runs in
-  its own scope. An `open()` in the body of a lambda runs when the lambda is called, and its row says that it is in a
-  lambda.
+  its own scope. An `open()` in the body of a lambda runs when the lambda is called, and one in a generator expression
+  (other than in its first iterable) runs when the generator is consumed; the row says which.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
 the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled
@@ -334,6 +334,8 @@ named.
 - Documentation: the Unknown entry said only that the module "assigns to an attribute of `os`, `posixpath` or
   `builtins`"; it now lists every check, as Trusted boundary does. That list now names the `type` statement
   (`type os = int`), which the code already refused.
+- An `open()` in a generator expression in module-level code was labelled module-level code, though it runs when the
+  generator is consumed; its row now says that it is in a generator expression, as for a lambda.
 
 ## Extending it
 

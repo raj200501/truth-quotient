@@ -1120,3 +1120,15 @@ def test_trusted_boundary_states_the_subset():
         assert words in entry
         assert words in guide.replace("`", "")
 
+
+# 3. An open() in a generator expression in module-level code runs when the generator is consumed, but its row said
+#    that it was in module-level code.
+
+def test_an_open_in_a_generator_expression_is_labelled_as_such(tmp_path):
+    text = "names = (open(p).read() for p in open('/etc/list'))\nfirst = lambda: (open(q) for q in [1])\n"
+    rows = analyze(repository(tmp_path, text), output=tmp_path / "out")["functions"]
+    tail = " is not modeled; only top-level functions are analyzed"
+    assert [(row["line"], row["reason"]) for row in rows] == [
+        (1, "open() in module-level code" + tail),       # the first iterable runs where the generator is made
+        (1, "open() in the body of a generator expression in module-level code" + tail),
+        (2, "open() in the body of a generator expression in the body of a lambda in module-level code" + tail)]

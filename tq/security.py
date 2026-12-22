@@ -1371,12 +1371,13 @@ def unmodeled_opens(tree, path, functions=None):
     row in analyze(), which covers functions nested inside them. Only the body of a definition
     runs in its own scope: an open() in a decorator, default value, annotation, base class or
     class keyword runs in the enclosing scope, and is reported for that scope. An open() in the
-    body of a lambda runs when the lambda is called, and its row says it is in a lambda.
+    body of a lambda runs when the lambda is called, and one in a generator expression (except
+    its first iterable) when the generator is consumed; the row says which.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     rows = []
 
-    def visit(node, chain, in_lambda=False):
+    def visit(node, chain, deferred=()):
         if id(node) in top:
             return
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -1386,16 +1387,22 @@ def unmodeled_opens(tree, path, functions=None):
                 if id(child) in body:
                     visit(child, inner)
                 else:
-                    visit(child, chain, in_lambda)
+                    visit(child, chain, deferred)
             return
         if isinstance(node, ast.Lambda):
-            visit(node.args, chain, in_lambda)      # default values run where the lambda is defined
-            visit(node.body, chain, True)
+            visit(node.args, chain, deferred)       # default values run where the lambda is defined
+            visit(node.body, chain, ("a lambda", *deferred))
+            return
+        if isinstance(node, ast.GeneratorExp):
+            first = node.generators[0]
+            visit(first.iter, chain, deferred)      # the first iterable runs where the generator is made
+            for child in [node.elt, first.target, *first.ifs, *node.generators[1:]]:
+                visit(child, chain, ("a generator expression", *deferred))
             return
         if is_open_call(node):
-            rows.append(unmodeled_row(path, node, chain, in_lambda))
+            rows.append(unmodeled_row(path, node, chain, deferred))
         for child in ast.iter_child_nodes(node):
-            visit(child, chain, in_lambda)
+            visit(child, chain, deferred)
 
     visit(tree, [])
     if functions:
@@ -1403,7 +1410,7 @@ def unmodeled_opens(tree, path, functions=None):
     return rows
 
 
-def unmodeled_row(path, call, chain, in_lambda=False):
+def unmodeled_row(path, call, chain, deferred=()):
     name = ".".join(n.name for n in chain) or None
     if not chain:
         where = "module-level code"
@@ -1413,8 +1420,8 @@ def unmodeled_row(path, call, chain, in_lambda=False):
         where = f"method {name}"
     else:
         where = f"function {name}, which is not defined at the top level of the module"
-    if in_lambda:
-        where = f"the body of a lambda in {where}"
+    for kind in reversed(deferred):         # outermost first, so the innermost comes first in the text
+        where = f"the body of {kind} in {where}"
     return {"file": path, "function": name, "line": call.lineno, "status": "unknown",
             "reason": f"open() in {where} is not modeled; only top-level functions are analyzed"}
 
