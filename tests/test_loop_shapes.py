@@ -798,16 +798,34 @@ def test_calls_to_builtins_list_the_builtins_assumption():
     assert not any("builtins called in the body" in a for a in match["assumptions"])
 
 
-def generated_loops(seed, count, contracts=False):
+# Expressions whose evaluation may change state though every listed assumption holds: a subscript read, `%`
+# formatting by key and a format field `{0[b]}` insert a missing key into the defaultdict `table`; list(),
+# sorted(), sum(), any(), max() of one argument and `in` use up an iterator, the items of the "iterators" inputs.
+EFFECTS = {
+    "ints": {"exprs": ["table[x]", "len(table)", "table[x] + x", "'%(a)s' % table", "'{0[b]}'.format(table)"],
+             "conds": ["x in table", "table[x] > 0", "len(table) > 1"], "keys": ["table[x]", "len(table)"]},
+    "iterators": {"exprs": ["sum(x)", "len(list(x))", "sorted(x)", "max(x, default=0)", "len(table)", "table[x]", "1 in x"],
+                  "conds": ["1 in x", "any(x)", "not list(x)", "sum(x) > 1", "x in table", "len(table) > 1"],
+                  "keys": ["sum(x)", "len(list(x))", "table[x]", "len(table)", "x"]},
+}
+
+
+def generated_loops(seed, count, contracts=False, effects=None):
     """Small functions with one loop of a target shape, plus names carried between items, locals, `continue`
     guards, defaults and reads after the loop: the cases the recognizer has to refuse or get right.
 
     With `contracts`, the module imports json, the expressions also call json.dumps, len and string methods,
-    and the body also has print and logger.info statements, in the body or in its last `if`.
+    and the body also has print and logger.info statements, in the body or in its last `if`. With `effects`
+    ("ints" or "iterators"), the function also takes a defaultdict `table`, and the expressions include
+    EFFECTS[effects], for items of that kind (for iterators, in place of those that need numbers).
     """
     rng = random.Random(seed)
     exprs = ["x", "x + 1", "prev", "total + x", "abs(x)", "x * 2", "k", "y + 1", "3", "z - x", "-x", "len(str(x))"]
     conds = ["x == prev", "x < 0", "y > 1", "z == 0", "x % 2 == 0", "total > 3", "x > k", "not x"]
+    if effects == "iterators":
+        exprs, conds = EFFECTS[effects]["exprs"] + ["prev", "k", "y", "3"], EFFECTS[effects]["conds"] + ["y > 1", "z == 0"]
+    elif effects:
+        exprs, conds = exprs + EFFECTS[effects]["exprs"], conds + EFFECTS[effects]["conds"]
     if contracts:
         exprs += ["json.dumps(x)", "len(json.dumps([x, k]))", "str(x).zfill(3)", "json.dumps(y)", "str(prev).strip()"]
         conds += ["json.dumps(x) == '1'", "str(x).startswith('-')", "len(json.dumps(z)) > 1"]
@@ -843,12 +861,14 @@ def generated_loops(seed, count, contracts=False):
             lines.append(f"q = {rng.choice(['x', 'y', 'total', '0'])}")
             after = after.replace("return {d}", "return {d}, q") if "{d}" in after else after + ", q"
         lines.append(after.format(d=rng.choice(["None", "-1", "x", "y", "k"])))
-        yield ("import json\n\n" if contracts else "") + "def f(xs):\n" + "".join("    " + line + "\n" for line in lines)
+        yield (("import json\n\n" if contracts else "") + ("def f(xs, table):\n" if effects else "def f(xs):\n")
+               + "".join("    " + line + "\n" for line in lines))
 
 
-def meaning(match):
+def meaning(match, record=False):
     """Python statements that set the match's accumulators to what its theorem says they hold after the loop,
-    or, for a search, return what it says the loop returns."""
+    or, for a search, return what it says the loop returns; with `record`, appended to `_returned` first, since
+    the claim is about what calling the function returns."""
     p = {key: f"({value})" for key, value in match["parts"].items()}
     xs, x, r, shape, old = match["iterates"], match["item"], match["result"], match["shape"], match["existing_accumulator"]
     b = "_builtins."   # rewrite() imports the builtins module: the function may rebind list, sum ...
@@ -856,9 +876,11 @@ def meaning(match):
     before = f"{b}list({r}) + " if old else ""
     if shape in ("search", "any", "all"):
         found = f"_r = {b}next((({p.get('f')},) for {x} in {xs} if {p.get('p')}), None)\nif _r is not None:\n"
-        return {"search": found + (f"    {r} = _r[0]" if r else f"    return _r[0]\nreturn {p.get('d')}"),
-                "any": f"return {b}any({p.get('p')} for {x} in {xs})",
-                "all": f"return {b}all({p.get('p')} for {x} in {xs})"}[shape]
+        given = {"search": found + (f"    {r} = _r[0]" if r else f"    return _r[0]\nreturn {p.get('d')}"),
+                 "any": f"return {b}any({p.get('p')} for {x} in {xs})",
+                 "all": f"return {b}all({p.get('p')} for {x} in {xs})"}[shape]
+        return re.sub(r"(?m)^( *)return (.*)$", r"\1_returned.append(\2)\n\1return _returned[-1]", given) if record and not r \
+            else given
     if shape == "dedup":
         out, seen = match["accumulators"]
         return f"{out}, {seen} = _first_by_key({b}list({xs}), lambda {x}: {p['k']}), {{{p['k']} for {x} in {xs}}}"
@@ -919,7 +941,7 @@ def real(statement, bound):
     return Real().visit(statement)
 
 
-def rewrite(source, matches):
+def rewrite(source, matches, record=False):
     """`source` with the matched loop replaced by what the theorems of its matches (two for a split loop) say
     it computes, with the builtins and contract modules the claims name taken as the real ones (real)."""
     module = ast.parse(source)
@@ -932,7 +954,7 @@ def rewrite(source, matches):
         for a in n.names} | {n.name for n in ast.walk(function) if isinstance(n, (ast.FunctionDef, ast.ClassDef))
                              and n is not function}
     block, index = holding(module, line)
-    block[index:index + 1] = [real(s, bound) for match in matches for s in ast.parse(meaning(match)).body]
+    block[index:index + 1] = [real(s, bound) for match in matches for s in ast.parse(meaning(match, record)).body]
     module.body[:0] = ast.parse("import builtins as _builtins\nimport importlib as _importlib").body
     return ast.unparse(ast.fix_missing_locations(module))
 
@@ -1634,15 +1656,22 @@ FAMILIES = {  # before the loop, the loop's writes, what the function returns, t
 }
 
 
-def family_loops(seed, count):
+def family_loops(seed, count, effects=None):
     """Small functions `f(xs, acc)` with one loop of the newer shape families (dict, set and group-by builds,
     dedup, flat maps, branches folded into one write, chained updates, two accumulators, accumulators that
     already hold a value, counting `while` loops), plus names carried between items, locals, `continue`
-    guards, output statements and reads after the loop. Yields (family, source, the start passed as `acc`)."""
+    guards, output statements and reads after the loop. Yields (family, source, the start passed as `acc`).
+    With `effects`, as for generated_loops: `f(xs, acc, table)`, and EFFECTS[effects] among the expressions."""
     rng = random.Random(seed)
     exprs = ["x", "x + 1", "prev", "total + x", "x * 2", "y + 1", "-x", "k", "len(str(x))", "x % 3"]
     keys = ["x % 3", "x", "prev", "y", "-x", "abs(x)", "x > 0", "total"]
     conds = ["x > 0", "x == prev", "y > 1", "x % 2 == 0", "total > 3", "not x", "x < k"]
+    if effects == "iterators":
+        exprs, keys, conds = (EFFECTS[effects]["exprs"] + ["prev", "k", "y + 1"], EFFECTS[effects]["keys"] + ["prev", "y"],
+                              EFFECTS[effects]["conds"] + ["y > 1", "not prev"])
+    elif effects:
+        exprs, keys, conds = (exprs + EFFECTS[effects]["exprs"], keys + EFFECTS[effects]["keys"],
+                              conds + EFFECTS[effects]["conds"])
     noise = ["y = {e}", "prev = x", "total = total + x", "if {c}:\n    continue", "print({e})"]
     for _ in range(count):
         family = rng.choice(sorted(FAMILIES))
@@ -1665,7 +1694,7 @@ def family_loops(seed, count):
             lines.append(f"q = {rng.choice(['x', 'y', 'prev', 'total', 'i', '0'])}")
             result += ", q"
         lines.append(f"return {result}")
-        yield family, ("from collections import defaultdict\n\n\ndef f(xs, acc):\n"
+        yield family, ("from collections import defaultdict\n\n\n" + ("def f(xs, acc, table):\n" if effects else "def f(xs, acc):\n")
                        + "".join("    " + line + "\n" for line in lines)), start
 
 
@@ -1694,6 +1723,242 @@ def test_every_match_in_generated_loops_of_the_newer_shapes_computes_what_its_th
     refused_families = {"existing aliased"}   # visibly aliased: always refused
     assert all(matched[f] == 0 for f in refused_families), matched
     assert all(matched[f] >= 10 for f in FAMILIES if f not in refused_families), matched
+
+
+# The seeded differential test. Every loop of generated_loops and family_loops, with expressions that change
+# state (EFFECTS), one adversarial variant each, and find() given nothing, the bindings or the module. Every
+# match is run against what its claim says on small inputs, int items or iterator items with a defaultdict
+# `table`, and the two must leave the same result and the same state: the table's keys and values, what is left
+# of each iterator, the names a variant declares global; for loops over int items, each line an output writes
+# must also be one the claim's effects say is written for that item.
+ADVERSARIAL_VARIANTS = ("plain", "alias", "module rebinding", "function rebinding", "loop rebinding", "try/finally",
+                        "global", "nonlocal", "output keywords")
+MODULE_REBINDINGS = ["len = lambda v: 0", "sorted = list", "abs = lambda v: v", "str = repr", "max = min", "sum = len",
+                     "globals()['len'] = lambda v: 0", "globals().update(sorted=list)", "class json:\n    dumps = repr"]
+FUNCTION_REBINDINGS = ["len = lambda v: 0", "sorted = list", "abs = lambda v: v", "str = repr", "max = min",
+                       "sum = len", "import pickle as json"]
+LOOP_REBINDINGS = {"ints": ["x = x", "x = -x", "x = len(table)", "xs = [0]", "{name} = {name}", "table = {{}}"],
+                   "iterators": ["x = x", "x = iter([1])", "xs = [iter(())]", "{name} = {name}", "table = {{}}"]}
+FINALLY_BLOCKS = ["pass", "print('end')", "table[-1] = 0", "return 'finally'", "table['after'] = prev",
+                  "table['after'] = x"]
+OUTPUT_KEYWORD_LINES = ["print(x, end='')", "print(x, sep='-', flush=True)", "print(x, file=sys.stderr)",
+                        "print(x, file=sink)", "print(x, **opts)", "logger.info('%s', x, exc_info=False)",
+                        "print(len(table), file=sink)"]
+DECLARED = ["x", "y", "prev", "total"]
+
+
+class TableSink:
+    """A file whose write() changes the run's table: an output that writes to it changes what the loop reads."""
+
+    def __init__(self, table):
+        self.table = table
+
+    def write(self, text):
+        self.table["written"] += 1
+
+
+def adversarial(source, variant, rng, kind):
+    """`source` (a function `f` with one loop in its body) changed by one variant: the accumulator or a name set
+    before the loop read through `alias` (in place of `table`, or in an output), a builtin or module name rebound
+    in the module or in the function, a name rebound in the loop's body, the loop and what follows it in a `try`
+    with a `finally`, a name declared global, `f` nested in `outer` with a name declared nonlocal, or an output
+    with keywords. Returns the source and the function to call."""
+    module = ast.parse(source)
+    function = next(n for n in module.body if isinstance(n, ast.FunctionDef))
+    at = next(i for i, s in enumerate(function.body) if isinstance(s, (ast.For, ast.While)))
+    loop, entry = function.body[at], "f"
+    before = sorted({n.id for s in function.body[:at] for n in ast.walk(s) if isinstance(n, ast.Name)
+                     and isinstance(n.ctx, ast.Store)} | {a.arg for a in function.args.args} - {"table"})
+    if variant == "alias":
+        function.body.insert(at, ast.parse(f"alias = {rng.choice(before)}").body[0])
+        names = [n for n in ast.walk(loop) if isinstance(n, ast.Name) and n.id == "table"]
+        for n in names:
+            n.id = "alias"
+        if not names:
+            loop.body.insert(rng.randint(0, len(loop.body)), ast.parse("print(len(alias))").body[0])
+    elif variant == "module rebinding":
+        at_module = module.body.index(function)
+        module.body[at_module:at_module] = ast.parse(rng.choice(MODULE_REBINDINGS)).body
+    elif variant == "function rebinding":
+        function.body[:0] = ast.parse(rng.choice(FUNCTION_REBINDINGS)).body
+    elif variant == "loop rebinding":
+        line = rng.choice(LOOP_REBINDINGS[kind]).format(name=rng.choice(before))
+        loop.body.insert(rng.randint(0, len(loop.body)), ast.parse(line).body[0])
+    elif variant == "try/finally":
+        function.body[at:] = [ast.Try(body=function.body[at:], handlers=[], orelse=[],
+                                      finalbody=ast.parse(rng.choice(FINALLY_BLOCKS)).body)]
+    elif variant == "global":
+        function.body[:0] = [ast.Global(names=[rng.choice(DECLARED)])]
+    elif variant == "nonlocal":
+        name = rng.choice(DECLARED)
+        function.body[:0] = [ast.Nonlocal(names=[name])]
+        parameters = ", ".join(a.arg for a in function.args.args)
+        outer = ast.parse(f"def outer({parameters}):\n    {name} = 0\n    return f({parameters}), {name}\n").body[0]
+        outer.body[1:1] = [function]
+        module.body[module.body.index(function)] = outer
+        entry = "outer"
+    elif variant == "output keywords":
+        loop.body.insert(rng.randint(0, len(loop.body)), ast.parse(rng.choice(OUTPUT_KEYWORD_LINES)).body[0])
+        module.body[:0] = ast.parse("import sys\nsink = opts = None").body   # set for each run
+    return ast.unparse(ast.fix_missing_locations(module)), entry
+
+
+def adversarial_loops(seed, count):
+    """(family, kind of items, variant, find() options, source, function to call, the start passed as `acc` or
+    None for a function without `acc`, the source before the variant), `count` times: a third from
+    generated_loops (half with contracts and outputs), the rest from family_loops; every variant and every
+    find() mode in turn."""
+    rng = random.Random(seed)
+    for i in range(count):
+        kind = ("ints", "iterators")[i % 2]
+        if i % 3 == 0:
+            contracts = rng.random() < 0.5
+            [plain] = generated_loops(rng.randrange(1 << 30), 1, contracts=contracts, effects=kind)
+            family, acc = "contracts and outputs" if contracts else "generated", None
+        else:
+            [(family, plain, start)] = family_loops(rng.randrange(1 << 30), 1, effects=kind)
+            acc = start or "None"
+        variant = ADVERSARIAL_VARIANTS[i // 3 % 9]   # each source gets every variant, kind and mode
+        source, entry = adversarial(plain, variant, rng, kind)
+        module = ast.parse(source)
+        options = [{}, {"bindings": loop_shapes.module_bindings(module)}, {"module": module}][i // 27 % 3]
+        yield family, kind, variant, options, source, entry, acc, plain
+
+
+def canonical(value, items):
+    """`value` with each of the input's items (iterators compare by identity) written as its position, also
+    where a string shows an object's address (`str(x)` of an iterator); other addresses differ from run to run."""
+    position = {id(item): k for k, item in enumerate(items)}
+    if id(value) in position and not isinstance(value, (int, str)):
+        return ("item", position[id(value)])
+    if isinstance(value, str):
+        return re.sub(r"0x[0-9a-f]+", lambda m: f"item {position.get(int(m.group(), 16), 'new')}", value)
+    if isinstance(value, (list, tuple)):
+        return type(value)(canonical(v, items) for v in value)
+    if isinstance(value, dict):
+        return sorted((repr(canonical(k, items)), repr(canonical(v, items))) for k, v in value.items())
+    if isinstance(value, (set, frozenset)):
+        return sorted(repr(canonical(v, items)) for v in value)
+    return value
+
+
+def adversarial_inputs(kind):
+    """The items of each input, and how to make them fresh: int lists, or lists of new iterators."""
+    if kind == "ints":
+        return [list(t) for n in range(4) for t in itertools.product((-1, 0, 2), repeat=n)], list
+    return ([list(t) for n in range(4) for t in itertools.product(((), (1,), (2, 0)), repeat=n)],
+            lambda items: [iter(item) for item in items])
+
+
+def printer(namespace):
+    """Stand-ins for print and logger.info in `namespace`: a line for sys.stdout or sys.stderr is noted in
+    `_written` with the item the loop is on (the last one `_given` holds); a line for another file is written
+    to it."""
+    def stand_in(*arguments, file=None, sep=" ", end="\n", flush=False):
+        if file is None or file is sys.stdout or file is sys.stderr:
+            namespace["_written"].append((namespace["_given"][-1] if namespace["_given"] else None, arguments))
+        else:
+            file.write(sep.join(map(str, arguments)) + end)
+    namespace.update(print=stand_in, logger=types.SimpleNamespace(info=lambda *arguments, **_: stand_in(*arguments)))
+    return namespace
+
+
+def run_adversarial(namespace, entry, acc, kind, items, table):
+    """Call `entry` in `namespace` on fresh inputs. Returns what it returned or raised, the table's keys and
+    values, what is left of each item (or the items), the names a variant may declare global, what a claim
+    recorded the function returns, and the lines the outputs wrote."""
+    given, seen = [], collections.defaultdict(int, table)
+    xs = Tracked(items, given) if kind == "ints" else adversarial_inputs(kind)[1](items)
+    sink = TableSink(seen)
+    namespace.update(_returned=[], _given=given, _written=[], sink=sink, opts={"file": sink})
+    namespace.update(dict.fromkeys(DECLARED, 0))   # a declared global holds a number before the loop
+    arguments = (xs, seen) if acc is None else (xs, eval(acc), seen)
+    result = outcome(lambda _: namespace[entry](*arguments), xs)
+    return {"outcome": canonical(result, xs), "table": canonical(dict(seen), xs),
+            "items": [list(x) for x in xs] if kind == "iterators" else list(xs),
+            "globals": {name: canonical(namespace[name], xs) for name in DECLARED},
+            "returned": [canonical(value, xs) for value in namespace["_returned"]], "written": namespace["_written"]}
+
+
+def test_every_match_agrees_with_its_meaning_under_adversarial_variants():
+    # The seeded differential test: 2,600 loops of every shape family from fixed seeds, each with expressions
+    # that change state and one adversarial variant, given to find() with nothing, the bindings or the module.
+    # Each match is run against what its claim says (rewrite) on small inputs, and the two must agree on
+    # everything run_adversarial returns; where the claim is about what the function returns, the loop's result
+    # is compared with what the claim says it returns, so a `finally` that replaces the return in both copies
+    # does not hide a wrong claim. For a `for` loop over int items in the function's body, each line the loop's
+    # outputs write must also be one the claim's effects say is written for that item (said). The only
+    # differences skipped are the ones a listed assumption explains: a body that raises (the theorems assume
+    # it does not), and a module that rebinds a builtin or module name when find() was not given the module
+    # ("builtins", "modules"). The claim's builtins and contract modules are the real ones (rewrite), so a
+    # rebinding find() was shown and missed is a difference.
+    checked, variants, changed, lines = (collections.Counter() for _ in range(4))
+    for family, kind, variant, options, source, entry, acc, plain in (
+            loop for seed in (2025, 1222) for loop in adversarial_loops(seed, 1300)):
+        module = ast.parse(source)
+        target = next(n for n in ast.walk(module) if isinstance(n, ast.FunctionDef) and n.name == "f")
+        by_line = {}
+        for match in loop_shapes.find(target, **options):
+            by_line.setdefault(match["line"], []).append(match)
+        unseen = variant == "module rebinding" and "module" not in options
+        for line, matches in by_line.items():
+            assumed = {a for m in matches for a in m["assumptions"]}
+            if unseen and (loop_shapes.ASSUMPTIONS["builtins"] in assumed or loop_shapes.ASSUMPTIONS["modules"] in assumed):
+                continue   # a rebinding find() was not shown breaks a listed assumption: a difference is explained
+            plain_run, loop, claimed_by, said_by = (printer({}) for _ in range(4))
+            claimed_by.update(functools=functools, _grouped_onto=_grouped_onto, _first_by_key=_first_by_key)
+            exec(plain, plain_run)  # our own generated code, not repository code
+            exec(source, loop)
+            exec(rewrite(source, matches, record=True), claimed_by)
+            outputs = kind == "ints" and entry == "f" and any(m["effects"] for m in matches) and any(
+                isinstance(n, ast.For) and n.lineno == line for n in target.body)
+            if outputs:
+                exec(said(source, matches[0]), said_by)
+            agreed = 0
+            for items in adversarial_inputs(kind)[0]:
+                for table in ({}, {1: 1, 2: 0}):
+                    if run_adversarial(plain_run, "f", acc, kind, items, table)["outcome"][0] == "raises":
+                        continue   # the body raises: the theorems assume it does not
+                    by_loop = run_adversarial(loop, entry, acc, kind, items, table)
+                    by_claim = run_adversarial(claimed_by, entry, acc, kind, items, table)
+                    if by_loop["outcome"][0] == "raises":
+                        continue
+                    if by_claim["returned"] and entry == "f":   # the claim says what calling f returns
+                        by_claim["outcome"] = ("returns", by_claim["returned"][-1])
+                    written = by_loop.pop("written")
+                    del by_loop["returned"], by_claim["returned"], by_claim["written"]
+                    assert by_loop == by_claim, (variant, list(options), source, [m["parts"] for m in matches],
+                                                 items, table, by_loop, by_claim)
+                    if outputs and written:
+                        claimed = run_adversarial(said_by, "f", acc, kind, items, table)["outcome"][1]
+                        assert all(line in claimed for line in written), (source, matches[0]["effects"], items, written)
+                        lines["checked"] += len(written)
+                    agreed += 1
+                    changed[kind] += by_loop["table"] != canonical(table, []) or by_loop["items"] != items
+            if agreed:
+                for name in {name for match in matches for name in match_families(match, family, len(matches))}:
+                    checked[name] += 1
+                variants[variant] += 1
+    wanted = ["map", "filter", "count", "sum", "fold", "search", "any", "all", "contracts", "outputs", "dict", "set",
+              "group", "while lowering", "two accumulators", "dedup", "flat", "existing accumulators", "branches",
+              "chained updates"]
+    assert all(checked[name] >= 5 for name in wanted), sorted(checked.items())
+    assert all(variants[variant] >= 10 for variant in ADVERSARIAL_VARIANTS), variants   # most loop rebindings are refused
+    assert changed["ints"] >= 1000 and changed["iterators"] >= 1000, changed   # runs where the state did change
+    assert lines["checked"] >= 1000, lines
+
+
+def match_families(match, family, together):
+    """The shape families one checked match counts for."""
+    names = {match["shape"]}
+    names |= {"contracts"} if match["contracts"] else set()
+    names |= {"outputs"} if match["effects"] else set()
+    names |= {"while lowering"} if match["lowered_from_while"] else set()
+    names |= {"two accumulators"} if together > 1 else set()
+    names |= {"existing accumulators"} if match["existing_accumulator"] else set()
+    names |= {"branches"} if family in {"branches", "branch updates"} else set()
+    names |= {"chained updates"} if family == "chained updates" else set()
+    return names
 
 
 EVIDENCE_CASES = {
