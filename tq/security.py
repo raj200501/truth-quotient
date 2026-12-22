@@ -908,21 +908,28 @@ def scope(root, base_ref, files, excluded=(OUTPUT_DIR,)):
     return after, changes, scanned, [p for p in selected if p not in scanned]
 
 
+def selects(functions, name):
+    """Whether a --function filter selects the definition with this dotted name (by full name or by last part)."""
+    return name in functions or name.rsplit(".", 1)[-1] in functions
+
+
 def unmodeled_opens(tree, path, functions=None):
-    """Unknown rows for the open() calls that the per-function analysis does not reach.
+    """Unknown rows for the open() calls that the per-function analysis does not reach, and the
+    dotted names of the definitions the walk passed (for --function).
 
     That is every open() outside a top-level function: in methods, class bodies, functions
     defined inside other blocks, and module-level code. Top-level functions get their own
     row in analyze(), which covers functions nested inside them.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    rows = []
+    rows, names = [], set()
 
     def visit(node, chain):
         for child in ast.iter_child_nodes(node):
             if id(child) in top:
                 continue
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.add(".".join(n.name for n in chain + [child]))
                 visit(child, chain + [child])
                 continue
             if is_open_call(child):
@@ -931,9 +938,8 @@ def unmodeled_opens(tree, path, functions=None):
 
     visit(tree, [])
     if functions:
-        rows = [r for r in rows if r["function"] and (r["function"] in functions
-                                                      or r["function"].rsplit(".", 1)[-1] in functions)]
-    return rows
+        rows = [r for r in rows if r["function"] and selects(functions, r["function"])]
+    return rows, names
 
 
 def unmodeled_row(path, call, chain):
@@ -962,6 +968,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     view = SourceView(root, snapshot)
     output.mkdir(parents=True, exist_ok=True)
     rows, declarations, names, fixes = [], [], [], {}
+    defined = set()     # what --function can select: top-level functions, and the definitions outside them
     for path in selected:
         try:
             raw = view.read(path)
@@ -1024,18 +1031,28 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     fixes.setdefault(path, []).append((model, sink, entry["fix"]))
                 row["sinks"].append(entry)
             file_rows.append(row)
+        defined.update(n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
         try:
-            file_rows += unmodeled_opens(tree, path, functions)
+            unmodeled, inner = unmodeled_opens(tree, path, functions)
         except RecursionError:
             # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that.
             rows.append({"file": path, "function": None, "status": "unknown",
                          "reason": "Expressions nested too deeply to search this file for open() outside top-level "
                                    "functions; any such call was not analyzed"})
+        else:
+            file_rows += unmodeled
+            defined |= inner
         rows += sorted(file_rows, key=lambda r: r["line"])
     for path in missing:
         rows.append({"file": path, "function": None, "status": "unknown",
                      "reason": "Not scanned: not a Python file in the snapshot (missing, ignored by Git, "
                                "or in the tool's output directory)"})
+    for name in sorted(set(functions or ())):
+        if not any(selects([name], d) for d in defined):
+            rows.append({"file": None, "function": name, "status": "unknown",
+                         "reason": "No function in the scanned files matches this name (--function selects top-level "
+                                   "functions by name, and methods, classes and other functions outside them by "
+                                   "name or by dotted name such as Class.method)"})
     proof_path = output / "Proof.lean"
     proof_path.write_text(lean_file(declarations, names), encoding="utf-8")
     check = check_lean(proof_path, lean, names) if names else {"status": "checked", "theorems": {}}
@@ -1079,7 +1096,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     report = {"property": "path containment at open(): the opened file lies under the function's base directory "
                           "(lexical POSIX path model)",
               "scope": {"worktree_root": snapshot.root, "base": base_ref, "changes": changes, "files": selected,
-                        "excluded": list(excluded)},
+                        "functions": functions, "excluded": list(excluded)},
               "functions": rows, "lean": check, "applied_fixes": applied, "trusted": TRUST,
               "summary": {s: statuses.count(s) for s in ("proved", "vulnerable", "unknown")},
               "whole_application_secure": False}
@@ -1133,13 +1150,15 @@ def propose_fix(model, sink, text, declarations, names):
 def render(report):
     lines = ["Path-containment check (security track)", "",
              f"Property: {report['property']}", f"Scope: {len(report['scope']['files'])} Python file(s)"
-             + (f", changed since {report['scope']['base']}" if report['scope']['base'] else ", whole snapshot"),
+             + (f", changed since {report['scope']['base']}" if report['scope']['base'] else ", whole snapshot")
+             + (f"; --function {', '.join(report['scope']['functions'])}" if report["scope"].get("functions") else ""),
              *([f"Excluded from the snapshot (tool output): {', '.join(report['scope']['excluded'])}"]
                if report["scope"].get("excluded") else []),
              f"Lean: {report['lean'].get('status')}" + (f" ({report['lean'].get('reason')})" if report['lean'].get('reason') else ""),
              ""]
     for row in report["functions"]:
-        head = f"{row['file']}:{row.get('line', '')} {row['function'] or ''}".rstrip()
+        head = (f"{row['file']}:{row.get('line', '')} {row['function'] or ''}".rstrip() if row["file"]
+                else f"--function {row['function']}")
         if "sinks" not in row:
             lines.append(f"UNKNOWN     {head}: {row['reason']}")
             continue
@@ -1160,7 +1179,8 @@ def render(report):
                 text += f"\n            unmodeled guards (dropped from the proof): {e['unmodeled_guards']}"
             lines.append(text)
     if not report["functions"]:
-        lines.append("No open() call in the scanned files: nothing was checked.")
+        where = "the functions selected by --function" if report["scope"].get("functions") else "the scanned files"
+        lines.append(f"No open() call in {where}: nothing was checked.")
     s = report["summary"]
     lines += ["", f"proved {s['proved']}, vulnerable {s['vulnerable']}, unknown {s['unknown']}",
               "Whole-application security: not assessed (always false).",

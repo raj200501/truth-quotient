@@ -30,7 +30,9 @@ standard error. Characters that the encoding of standard output cannot represent
 (`report.txt` itself is UTF-8). Exit 0
 therefore means that every `open()` call in scope was proved, or that there was none; in the second case the report
 says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is reported
-unknown. Artifacts go to `data/cache/security-check/latest/` under the current directory unless `--output` is given:
+unknown. `--function NAME` (repeatable) limits the scan to the top-level functions with that name and to the `open()`
+calls outside top-level functions that sit in a method, class or function with that name or dotted name
+(`Class.method`); a NAME that matches no function in the scanned files is reported unknown. Artifacts go to `data/cache/security-check/latest/` under the current directory unless `--output` is given:
 `report.txt`, `report.json`, `Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of
 them, and files patched by `--apply`, are written as UTF-8.
 

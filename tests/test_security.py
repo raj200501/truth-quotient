@@ -650,3 +650,17 @@ def test_report_txt_lists_the_paths_left_out_of_the_snapshot(tmp_path):
     root = repository(tmp_path, READ_ANY)
     assert main(["--worktree", str(root), "--output", str(root / "scan-output")]) == 1
     assert "data/cache/security-check/, scan-output/" in (root / "scan-output/report.txt").read_text()
+
+
+def test_a_function_filter_that_matches_nothing_is_unknown(tmp_path, capsys):
+    # It used to print "No open() call in the scanned files: nothing was checked." and exit 0.
+    root = repository(tmp_path, READ_ANY + "\n\ndef add(a, b):\n    return a + b\n")
+    assert main(["--worktree", str(root), "--function", "no_such_function", "--output", str(tmp_path / "out")]) == 2
+    out = capsys.readouterr().out
+    assert "UNKNOWN     --function no_such_function: No function in the scanned files matches" in out
+    assert "nothing was checked" not in out
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    assert [(row["function"], row["status"]) for row in report["functions"]] == [("no_such_function", "unknown")]
+    # A name that matches a function with no open() leaves nothing to check, and says so.
+    assert main(["--worktree", str(root), "--function", "add", "--output", str(tmp_path / "add")]) == 0
+    assert "No open() call in the functions selected by --function: nothing was checked." in capsys.readouterr().out
