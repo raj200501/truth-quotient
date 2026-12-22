@@ -8,7 +8,7 @@
  "production_by_agent": {
   "Claude_Code": {
    "loops": 22604,
-   "recognized": 2807
+   "recognized": 2806
   },
   "Copilot": {
    "loops": 5514,
@@ -31,6 +31,10 @@
    "recognized": 737
   }
  },
+ "production_existing_evidence": {
+  "assumed": 2479,
+  "confirmed": 161
+ },
  "production_loops_added": 41889,
  "production_plain": {
   "build_list": 1667,
@@ -50,7 +54,7 @@
   "any": 88,
   "count": 18,
   "dedup": 45,
-  "dict": 718,
+  "dict": 717,
   "filter": 634,
   "flat": 340,
   "fold": 504,

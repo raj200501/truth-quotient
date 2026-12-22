@@ -75,6 +75,12 @@ no match is made anywhere else. A loop is refused when:
   reads (and, for two such accumulators, from each other). A group-by dict
   that already holds lists may hold one list under two keys, or a list the
   body reads: refused where visible, else listed as an assumption;
+- the binding of an accumulator that already holds a value, the last one
+  before the loop in the function (else at module level, given the module),
+  names another class or a builtin of the wrong kind (`d: dict` appended
+  to). The other matches say whether the code confirms the builtin
+  (`accumulator_evidence`): only when that binding is the only one in view
+  and an annotation, a display or a call to a builtin of the right kind;
 - the two writes of a split loop read each other's accumulator, counting what
   inlined locals read;
 - a counting `while` loop's bound is a constant other than an int (`while
@@ -621,7 +627,7 @@ class _Names:
         self.local = names | {function.name}
         self.bindings = module_bindings(module) if bindings is None and module is not None else bindings
         self.rebound = {n: f"`{n}` is bound in this function" for n in sorted(self.local & BUILTIN_NAMES)}
-        self.star, self.module_names = False, frozenset()
+        self.star, self.module_names, self.module = False, frozenset(), module
         if module is not None:
             names, self.star, self.module_names = _module_scope(module)
             for n in sorted(names & BUILTIN_NAMES):
@@ -1251,6 +1257,171 @@ def _has_slice(node):
     return any(isinstance(n, ast.Slice) for n in ast.walk(node))
 
 
+# ---- Where an existing accumulator gets its value (static evidence for the "builtin" assumption) ----
+
+NEEDS = {"map": {"list"}, "filter": {"list"}, "flat": {"list"}, "set": {"set"}, "dict": {"dict"}, "group": {"dict"},
+         "fold": {"list", "dict", "set", "scalar"}}
+BUILTIN_TYPES = {
+    "list": "list", "List": "list", "deque": "list", "Deque": "list", "MutableSequence": None,
+    "dict": "dict", "Dict": "dict", "defaultdict": "dict", "DefaultDict": "dict", "OrderedDict": "dict",
+    "Counter": "dict", "set": "set", "Set": "set", "frozenset": None,
+    "int": "scalar", "float": "scalar", "str": "scalar", "bytes": "scalar", "bool": "scalar", "complex": "scalar",
+}
+ABSTRACT = {"Mapping", "MutableMapping", "Sequence", "MutableSequence", "Iterable", "Collection", "MutableSet",
+            "AbstractSet", "Any", "object", "Iterator", "Container", "Sized", "TypedDict", "Optional", "Union"}
+LIST_RETURNING = {"sorted", "split", "rsplit", "splitlines", "findall", "readlines", "listdir", "glob", "keys_list"}
+
+
+def annotation_kind(node):
+    """'list', 'dict', 'set', 'scalar', 'abstract', ('class', name) or None for an annotation."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        try:
+            node = ast.parse(node.value, mode="eval").body
+        except SyntaxError:
+            return None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        kinds = {annotation_kind(side) for side in (node.left, node.right)} - {"none"}
+        return kinds.pop() if len(kinds) == 1 else "abstract"
+    if isinstance(node, ast.Constant) and node.value is None:
+        return "none"
+    base = node.value if isinstance(node, ast.Subscript) else node
+    name = base.id if isinstance(base, ast.Name) else (base.attr if isinstance(base, ast.Attribute) else None)
+    if name == "Optional" and isinstance(node, ast.Subscript):
+        return annotation_kind(node.slice)
+    if name is None:
+        return None
+    if name in BUILTIN_TYPES and BUILTIN_TYPES[name]:
+        return BUILTIN_TYPES[name]
+    if name in ABSTRACT or name in BUILTIN_TYPES:
+        return "abstract"
+    return ("class", name)
+
+
+def value_kind(node):
+    """The same classification for an assigned value."""
+    kind = _kind_of(node)
+    if kind in {"list", "set", "dict", "scalar"}:
+        return kind
+    if kind in {"defaultdict_list", "defaultdict_other"}:
+        return "dict"
+    if isinstance(node, ast.Call):
+        f = node.func
+        name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else None)
+        if name in {"OrderedDict", "Counter"}:
+            return "dict"
+        if name in {"deque"}:
+            return "list"
+        if name in LIST_RETURNING:
+            return "list"
+        if isinstance(f, ast.Name) and name and name[:1].isupper():
+            return ("class", name)
+    if isinstance(node, (ast.BinOp,)) and isinstance(node.op, ast.Add):
+        sides = {value_kind(node.left), value_kind(node.right)}
+        if len(sides) == 1:
+            return sides.pop()
+    return None
+
+
+def _scope_nodes(statements):
+    """The nodes of one scope: not inside nested functions, lambdas, classes or comprehensions, except the
+    `def` and `class` statements themselves and `:=` targets in comprehensions, which bind in this scope."""
+    stack = list(statements)
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, _COMPREHENSIONS):
+            yield from (w.target for w in ast.walk(node) if isinstance(w, ast.NamedExpr))
+        elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _binds(node, name):
+    """Whether this one node binds `name` in its scope (or declares it global or nonlocal)."""
+    if isinstance(node, ast.Name):
+        return node.id == name and not isinstance(node.ctx, ast.Load)
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return any((a.asname or a.name.split(".")[0]) == name for a in node.names)
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs,
+                         ast.MatchStar)):
+        return node.name == name
+    return isinstance(node, (ast.Global, ast.Nonlocal)) and name in node.names
+
+
+def _one_binding(function, module, name, loop):
+    """Whether the evidence for `name` is the only binding in view: one in the function outside the loop
+    (a parameter counts), or, with none there, one at module level, no `import *` and no `global name`."""
+    inside = {id(n) for n in ast.walk(loop)}
+    a = function.args
+    sites = sum(1 for n in _scope_nodes(function.body) if id(n) not in inside and _binds(n, name)) + sum(
+        1 for p in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if p and p.arg == name)
+    if sites or module is None:
+        return sites == 1
+    return (sum(1 for n in _scope_nodes(module.body) if _binds(n, name)) == 1 and not _module_scope(module)[1]
+            and not any(isinstance(n, ast.Global) and name in n.names for n in ast.walk(module)))
+
+
+def binding(function, module, name, line):
+    """(how, evidence) for the last binding of `name` before `line`, in the function's own scope."""
+    best = None
+    for node in _scope_nodes(function.body):
+        if getattr(node, "lineno", line) >= line:
+            continue
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            best = max(best or (0,), (node.lineno, "assign", node.value))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+            best = max(best or (0,), (node.lineno, "annotated", node))
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.With, ast.comprehension)) and any(
+                isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store)
+                for n in ast.walk(getattr(node, "target", node))):
+            best = max(best or (0,), (getattr(node, "lineno", 0), "loop or with variable", None))
+    if best:
+        return best[1], best[2]
+    args = function.args
+    params = args.posonlyargs + args.args + args.kwonlyargs + ([args.vararg] if args.vararg else []) + (
+        [args.kwarg] if args.kwarg else [])
+    for p in params:
+        if p.arg == name:
+            defaults = dict(zip([a.arg for a in (args.posonlyargs + args.args)][::-1], args.defaults[::-1]))
+            defaults.update({a.arg: d for a, d in zip(args.kwonlyargs, args.kw_defaults) if d is not None})
+            return "parameter", (p.annotation, defaults.get(name))
+    for node in module.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return "module assign", node.value
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+            return "module annotated", node
+    return "no visible binding", None
+
+
+def classify(how, evidence, shape):
+    if how in {"assign", "module assign"}:
+        kind = value_kind(evidence)
+    elif how in {"annotated", "module annotated"}:
+        kind = annotation_kind(evidence.annotation)
+        if kind in {None, "abstract"} and evidence.value is not None:
+            kind = value_kind(evidence.value) or kind
+    elif how == "parameter":
+        annotation, default = evidence
+        kind = annotation_kind(annotation)
+        if kind in {None, "abstract", "none"} and default is not None:
+            kind = value_kind(default) or kind
+    else:
+        kind = None
+    if kind in {"list", "dict", "set", "scalar"}:
+        return ("confirmed" if kind in NEEDS[shape] else "contradicted"), kind
+    if isinstance(kind, tuple):
+        return "contradicted", f"class {kind[1]}"
+    return "unknown", kind or "no evidence"
+
+
+
+def accumulator_evidence(function, module, name, line, shape):
+    """("confirmed" | "contradicted" | "unknown", evidence) for an existing accumulator."""
+    how, evidence = binding(function, module, name, line)
+    return classify(how, evidence, shape)
+
+
 def _break_search(loop, block, index):
     """`v = d` before the loop; `for x in xs: if p(x): v = f(x); break`."""
     body = loop.body[0]
@@ -1528,14 +1699,49 @@ def _set_before(function, loop, name):
     return False
 
 
-def _gate(function, original, lowered, body, claims, names):
+_NO_MODULE = ast.Module(body=[], type_ignores=[])
+
+
+def _evidence(function, names, own, original, shape):
+    """(verdict, evidence) for an accumulator that already holds a value: "contradicted" when the binding
+    that reaches the loop names another class or the wrong builtin; "confirmed" when it is the only binding
+    in view and an annotation, a display or a call to the builtin list, set, dict, frozenset, tuple or
+    sorted (or to collections.defaultdict, by the imports) of the kind the write needs; "unknown" otherwise."""
+    if shape not in NEEDS:
+        return "unknown", "no evidence"
+    how, node = binding(function, names.module or _NO_MODULE, own, original.lineno)
+    verdict, evidence = classify(how, node, shape)
+    if verdict != "confirmed":
+        return verdict, evidence
+    value = node if how in {"assign", "module assign"} else (
+        node.value if how in {"annotated", "module annotated"} and annotation_kind(node.annotation) in {None, "abstract"}
+        else None)
+    doubt = None
+    if not _one_binding(function, names.module, own, original):
+        doubt = f"`{own}` has more than one binding in view"
+    elif isinstance(value, ast.Call):
+        # A method or another callable named like a builtin (`m.dict()`, `deque()`, a rebound `list`) may
+        # return anything.
+        needs = set()
+        try:
+            builtin = ("sorted" not in names.rebound if isinstance(value.func, ast.Name) and value.func.id == "sorted"
+                       else _fresh(value, names, needs) and "defaultdict" not in needs)
+        except _Refused:
+            builtin = False
+        if not builtin:
+            doubt = f"`{_short(value.func)}(...)` may not build a builtin {evidence}"
+    return ("unknown", f"{evidence}, but {doubt}") if doubt else (verdict, evidence)
+
+
+def _gate(function, original, lowered, body, claims, names, check_evidence=True):
     """The matches for one loop's claims if every check passes; raises _Refused with the reason otherwise.
 
     Every match is made here and nowhere else: each shape, both writes of a split loop, a dedup, a loop
     lowered from `while`, merged writes and folded branches alike. `original` is the loop as written,
     `lowered` how a `while` loop was rewritten (None for a `for` loop), `body` what _normalize read in
     its body, and `claims` what _claim says each accumulator holds. The checks read the loop as written
-    and the parts as claimed, so they hold whatever produced the claim.
+    and the parts as claimed, so they hold whatever produced the claim. With `check_evidence` False, an
+    accumulator whose binding contradicts the builtin it must be is kept and marked "contradicted".
     """
     loop = claims[0]["loop"]
     items = set(_target_names(loop.target))   # what the parts read as the item
@@ -1633,6 +1839,14 @@ def _gate(function, original, lowered, body, claims, names):
         if claim["existing"] and own in names.local - parameters - declared and not _set_before(function, original, own):
             raise _Refused(f"`{own}` is a local that nothing sets before the loop: it holds no value for the loop to "
                            "start from")
+        if claim["existing"]:
+            # The theorems are about builtin containers (and numbers and strings, for a fold).
+            claim["evidence"] = verdict, evidence = _evidence(function, names, own, original, shape)
+            if verdict == "contradicted" and check_evidence:
+                need = " or ".join(sorted(NEEDS[shape])).replace("scalar", "number or string")
+                what = (f"a {evidence[len('class '):]}" if evidence.startswith("class ") else f"a {evidence}")
+                raise _Refused(f"`{own}` holds {what} before the loop, by its binding there, where the theorem needs "
+                               f"a builtin {need}")
         for name, value in claim["starts"].items() if shape in MUTATING_SHAPES else ():
             # A write that changes the accumulator in place changes every name for the same object. Only an
             # accumulator that already holds a value (a parameter, a prefilled list ...) can be such an object.
@@ -1716,6 +1930,7 @@ def _gate(function, original, lowered, body, claims, names):
             "theorem": "TruthQuotient." + (EXISTING_THEOREMS[shape] if existing else theorem_name(shape)),
             "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if guarded else None,
             "existing_accumulator": existing,
+            "accumulator": claim["own"] if shape not in {"search", "any", "all"} else None,
             # foldl_guard: a guarded step over xs is the unguarded step over the items that pass the guard.
             "means": (EXISTING_MEANS[shape] if existing else MEANS[shape]) + (
                 ", counting only the x in xs with p(x)" if guarded else ""),
@@ -1725,6 +1940,10 @@ def _gate(function, original, lowered, body, claims, names):
             "contracts": sorted(claim["contracts"]), "effects": [ast.unparse(call) for _written, call in body.outputs],
             "lowered_from_while": ["TruthQuotient." + WHILE_THEOREMS[k] for k in (lowered.by if lowered else [])],
         }
+        if existing:
+            verdict, evidence = claim["evidence"]
+            match["accumulator_evidence"] = verdict if verdict in {"confirmed", "contradicted"} else "assumed"
+            match["accumulator_evidence_detail"] = str(evidence)
         if len(claims) > 1:
             match["pair_theorem"] = "TruthQuotient." + PAIR_THEOREM
         if shape == "dedup":
@@ -1733,7 +1952,7 @@ def _gate(function, original, lowered, body, claims, names):
     return matches
 
 
-def find(function, bindings=None, module=None, refusals=None):
+def find(function, bindings=None, module=None, refusals=None, check_evidence=True):
     """All recognized loops in one function, outermost statement lists first.
 
     `bindings` maps local names to the standard-library modules they import (module_bindings);
@@ -1744,7 +1963,12 @@ def find(function, bindings=None, module=None, refusals=None):
     are read from its imports. If `refusals` is a list, each loop that fits a shape but is refused gets
     an entry {"line", "shape", "reason"} in it (the first reason, if it fits in more than one way). A loop
     that updates two independent accumulators gives two matches on the same line, each with
-    `pair_theorem` set. Every match comes from _gate.
+    `pair_theorem` set. For an accumulator that already holds a value, the binding before the loop (in
+    `function`, else at module level in `module`) is checked: a loop whose binding names another class or
+    a builtin of the wrong kind is refused, and the other matches carry `accumulator_evidence`,
+    "confirmed" (the only binding in view is a builtin of the kind the write needs) or "assumed".
+    `check_evidence=False` keeps the contradicted ones, marked "contradicted" (for studies that count
+    them). Every match comes from _gate.
     """
     matches, names = [], _Names(function, bindings, module)
     for block in _blocks(function):
@@ -1760,7 +1984,7 @@ def find(function, bindings=None, module=None, refusals=None):
             refused = None
             for claims, body in _ways(block, i, loop):
                 try:
-                    matches.extend(_gate(function, original, lowered, body, claims, names))
+                    matches.extend(_gate(function, original, lowered, body, claims, names, check_evidence))
                     refused = None
                     break
                 except _Refused as reason:

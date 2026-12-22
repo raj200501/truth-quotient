@@ -38,6 +38,7 @@
    },
    "functions_with_a_match": 1,
    "production": {
+    "existing_confirmed": 1,
     "lowered_from_while": 0,
     "map": 1,
     "with_contracts": 0,
@@ -64,6 +65,7 @@
    },
    "functions_with_a_match": 8,
    "production": {
+    "existing_confirmed": 1,
     "lowered_from_while": 0,
     "map": 1,
     "with_contracts": 0,
@@ -97,9 +99,6 @@
     "fold": [
      "lektor/lektor/datamodel.py:545 {'g': 'getattr(node, item)', 'init': 'parent'}"
     ],
-    "map": [
-     "lektor/lektor/utils.py:872 {'f': 'item'}"
-    ],
     "search": [
      "lektor/lektor/packages.py:31 {'p': 'pkg.lower() in choices', 'f': \"{'name': pkg, 'version': version}\", 'd': 'None'}",
      "lektor/lektor/sourcesearch.py:16 {'p': \"info['alt'] == alt and info['lang'] == lang\", 'f': 'info', 'd': 'None'}"
@@ -108,13 +107,13 @@
      "lektor/lektor/sourcesearch.py:87 {'f': 'parent', 'p': 'parent not in mapping'}"
     ]
    },
-   "functions_with_a_match": 7,
+   "functions_with_a_match": 6,
    "production": {
     "any": 1,
     "dict": 1,
+    "existing_confirmed": 1,
     "fold": 1,
     "lowered_from_while": 0,
-    "map": 1,
     "search": 2,
     "set": 1,
     "with_contracts": 2,
@@ -122,21 +121,21 @@
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
-    "evaluating the body's expressions raises no exception": 7,
-    "iterating xs yields a finite list of items and has no effects": 7,
+    "evaluating the body's expressions raises no exception": 6,
+    "iterating xs yields a finite list of items and has no effects": 6,
     "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
-    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 2,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1,
     "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "lektor",
    "tests": {},
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 1,
+    "accumulator not set just before, or other": 2,
     "body has more than one statement": 2,
     "for-else": 1,
     "nested loop": 1,
-    "recognized": 2
+    "recognized": 1
    }
   },
   {
@@ -205,6 +204,8 @@
    "functions_with_a_match": 12,
    "production": {
     "dict": 2,
+    "existing_assumed": 2,
+    "existing_confirmed": 4,
     "filter": 1,
     "flat": 1,
     "fold": 2,
@@ -258,6 +259,8 @@
    "functions_with_a_match": 11,
    "production": {
     "dict": 3,
+    "existing_assumed": 1,
+    "existing_confirmed": 4,
     "flat": 1,
     "fold": 3,
     "lowered_from_while": 0,
@@ -299,34 +302,30 @@
     "search": [
      "poetry/src/poetry/utils/helpers.py:209 {'p': 'ord(c) > 255', 'f': 'True', 'd': 'False'}",
      "poetry/src/poetry/utils/helpers.py:276 {'p': 'available_hash_type in hash_types', 'f': 'available_hash_type', 'd': 'None'}"
-    ],
-    "set": [
-     "poetry/src/poetry/installation/uninstaller.py:351 {'f': 'os.path.join(dist_parent, str(entry))'}"
     ]
    },
-   "functions_with_a_match": 12,
+   "functions_with_a_match": 8,
    "production": {
+    "existing_confirmed": 1,
     "group": 1,
     "lowered_from_while": 0,
     "map": 1,
     "search": 2,
-    "set": 1,
-    "with_contracts": 1,
+    "with_contracts": 0,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
-    "evaluating the body's expressions raises no exception": 5,
-    "iterating xs yields a finite list of items and has no effects": 5,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "evaluating the body's expressions raises no exception": 4,
+    "iterating xs yields a finite list of items and has no effects": 4,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
-    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 2
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1
    },
    "repo": "poetry",
    "tests": {
     "dict": 2,
-    "search": 2,
-    "set": 3
+    "search": 2
    },
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 1,
@@ -369,6 +368,8 @@
    "functions_with_a_match": 19,
    "production": {
     "dict": 3,
+    "existing_assumed": 2,
+    "existing_confirmed": 6,
     "filter": 4,
     "flat": 1,
     "lowered_from_while": 0,
@@ -443,10 +444,12 @@
      "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}"
     ]
    },
-   "functions_with_a_match": 33,
+   "functions_with_a_match": 31,
    "production": {
     "any": 2,
-    "dict": 11,
+    "dict": 10,
+    "existing_assumed": 1,
+    "existing_confirmed": 8,
     "filter": 2,
     "fold": 5,
     "lowered_from_while": 0,
@@ -458,16 +461,16 @@
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 17,
-    "evaluating the body's expressions raises no exception": 30,
-    "iterating xs yields a finite list of items and has no effects": 30,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 12,
+    "evaluating the body's expressions raises no exception": 29,
+    "iterating xs yields a finite list of items and has no effects": 29,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 11,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 21,
-    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 10,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 9,
     "the string and collection methods called in the body are the builtin ones": 3
    },
    "repo": "pip",
    "tests": {
-    "dict": 4,
+    "dict": 3,
     "flat": 1,
     "search": 1
    },
@@ -484,51 +487,53 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 107
+   "with_a_match": 100
   },
   "production": {
    "any": 4,
-   "dict": 20,
+   "dict": 19,
+   "existing_assumed": 6,
+   "existing_confirmed": 26,
    "filter": 8,
    "flat": 3,
    "fold": 11,
    "group": 3,
    "lowered_from_while": 0,
-   "map": 10,
+   "map": 9,
    "pair": 1,
    "search": 21,
-   "set": 3,
+   "set": 2,
    "sum": 1,
-   "with_contracts": 13,
+   "with_contracts": 12,
    "with_effects": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 46,
-   "evaluating the body's expressions raises no exception": 85,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 45,
+   "evaluating the body's expressions raises no exception": 82,
    "group, start, end and span are called on re.Match objects": 1,
-   "iterating xs yields a finite list of items and has no effects": 85,
-   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 27,
+   "iterating xs yields a finite list of items and has no effects": 82,
+   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 25,
    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 60,
    "print and logging calls in the body write output and change nothing the loop reads": 1,
-   "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 35,
+   "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 32,
    "the string and collection methods called in the body are the builtin ones": 17,
    "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
   },
   "tests": {
-   "dict": 7,
+   "dict": 6,
    "flat": 1,
    "fold": 9,
    "map": 1,
    "search": 4,
-   "set": 7
+   "set": 4
   },
   "unrecognized_plain_targets": {
-   "accumulator not set just before, or other": 14,
+   "accumulator not set just before, or other": 15,
    "body has more than one statement": 34,
    "break instead of return": 5,
    "for-else": 6,
    "nested loop": 1,
-   "recognized": 41,
+   "recognized": 40,
    "search without a plain return after it": 12,
    "while loop": 31
   }

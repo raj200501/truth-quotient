@@ -1583,3 +1583,87 @@ def test_every_match_in_generated_loops_of_the_newer_shapes_computes_what_its_th
     refused_families = {"existing aliased"}   # visibly aliased: always refused
     assert all(matched[f] == 0 for f in refused_families), matched
     assert all(matched[f] >= 10 for f in FAMILIES if f not in refused_families), matched
+
+
+EVIDENCE_CASES = {
+    "annotation names another class": ("from http.client import HTTPMessage\ndef f(message: HTTPMessage, items):\n"
+                                       "    for name, value in items:\n        message[name] = value\n", None),
+    "constructed from another class": ("def f(items):\n    builder = URLBuilder()\n    for item in items:\n"
+                                       "        builder.append(item)\n    return builder\n", None),
+    "builtin of the wrong kind": ("def f(items, d: dict):\n    for item in items:\n        d.append(item)\n", None),
+    "annotation confirms": ("def f(out: list[str], items):\n    for item in items:\n        out.append(item)\n", "confirmed"),
+    "optional annotation confirms": ("from typing import Optional\ndef f(items, seen: Optional[set] = None):\n"
+                                     "    for item in items:\n        seen.add(item)\n", "confirmed"),
+    "earlier constructor confirms": ("def f(items):\n    rows = sorted(items)\n    for item in items:\n"
+                                     "        rows.append(item)\n    return rows\n", "confirmed"),
+    "module-level dict confirms": ("REGISTRY = {}\ndef f(items):\n    for item in items:\n        REGISTRY[item] = 1\n", "confirmed"),
+    "unannotated parameter is assumed": ("def f(out, items):\n    for item in items:\n        out.append(item)\n", "assumed"),
+    "abstract annotation is assumed": ("from typing import Mapping\ndef f(m: Mapping, items):\n    for item in items:\n"
+                                       "        m[item] = 1\n", "assumed"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(EVIDENCE_CASES))
+def test_existing_accumulators_carry_their_evidence(name):
+    source, expected = EVIDENCE_CASES[name]
+    module = ast.parse(source)
+    f = [n for n in module.body if isinstance(n, ast.FunctionDef)][0]
+    matches = loop_shapes.find(f, loop_shapes.module_bindings(module), module)
+    if expected is None:
+        assert matches == []
+        assert loop_shapes.find(f, loop_shapes.module_bindings(module), module, check_evidence=False)
+    else:
+        [match] = matches
+        assert match["existing_accumulator"] and match["accumulator_evidence"] == expected, match
+
+
+def test_a_contradicted_existing_accumulator_is_refused_with_its_binding_and_marked_when_kept():
+    source, _expected = EVIDENCE_CASES["annotation names another class"]
+    module = ast.parse(source)
+    f = [n for n in module.body if isinstance(n, ast.FunctionDef)][0]
+    refusals = []
+    assert loop_shapes.find(f, loop_shapes.module_bindings(module), module, refusals) == []
+    [refusal] = refusals
+    assert "`message` holds a HTTPMessage before the loop" in refusal["reason"], refusal
+    [kept] = loop_shapes.find(f, loop_shapes.module_bindings(module), module, check_evidence=False)
+    assert kept["accumulator_evidence"] == "contradicted" and kept["accumulator"] == "message"
+    assert loop_shapes.ASSUMPTIONS["existing"] in kept["assumptions"]
+
+
+# "confirmed" says the code shows the accumulator's kind. With another binding in view (a nested function's
+# own variable does not count) it would not say which one reaches the loop, and a method or class named like a
+# builtin (`m.dict()`, `deque()`) may build something else: those matches are only "assumed".
+EVIDENCE_IN_VIEW = {
+    "a nested function's own list is another variable": (
+        "def f(out, items):\n    def fresh():\n        out = []\n        return out\n"
+        "    for item in items:\n        out.append(item)\n", "assumed"),
+    "a list on one branch, another class on the other": (
+        "def f(items, flag):\n    out = Rows()\n    if flag:\n        out = []\n    for item in items:\n"
+        "        out.append(item)\n    return out\n", "assumed"),
+    "a parameter replaced by a list when it is None": (
+        "def f(items, out=None):\n    if out is None:\n        out = []\n    for item in items:\n"
+        "        out.append(item)\n    return out\n", "assumed"),
+    "a module-level dict bound twice": (
+        "REGISTRY = {}\ndef f(items):\n    for item in items:\n        REGISTRY[item] = 1\nREGISTRY = Registry()\n",
+        "assumed"),
+    "a module-level dict another function rebinds": (
+        "REGISTRY = {}\ndef f(items):\n    for item in items:\n        REGISTRY[item] = 1\n"
+        "def reset():\n    global REGISTRY\n    REGISTRY = Registry()\n", "assumed"),
+    "a method named dict": (
+        "def f(m, items):\n    d = m.dict()\n    for item in items:\n        d[item] = 1\n    return d\n", "assumed"),
+    "a deque is not a builtin list": (
+        "from collections import deque\ndef f(items):\n    out = deque()\n    for item in items:\n"
+        "        out.append(item)\n    return out\n", "assumed"),
+    "the one binding in view": (
+        "def f(items):\n    out = [0]\n    for item in items:\n        out.append(item)\n    return out\n", "confirmed"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(EVIDENCE_IN_VIEW))
+def test_an_existing_accumulator_is_confirmed_only_by_its_one_binding_in_view(name):
+    source, expected = EVIDENCE_IN_VIEW[name]
+    module = ast.parse(source)
+    f = [n for n in module.body if isinstance(n, ast.FunctionDef)][0]
+    [match] = loop_shapes.find(f, loop_shapes.module_bindings(module), module)
+    assert match["existing_accumulator"] and match["accumulator_evidence"] == expected, match
+    assert loop_shapes.ASSUMPTIONS["existing"] in match["assumptions"]

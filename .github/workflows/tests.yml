@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/confident-volta-7a68vz]
   pull_request:
   workflow_dispatch:
 
@@ -29,9 +29,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install
+      - name: Install Lean
+        run: |
+          set -o pipefail
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none --no-modify-path
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lean" --version
+          PREFIX=$("$HOME/.elan/bin/lean" --print-prefix)
+          echo "TQ_LEAN=$PREFIX/bin/lean" >> "$GITHUB_ENV"
+      - name: Install Python packages
         run: python -m pip install -e ".[mainprise,claimcheck,test]"
-      - name: Run tests (the Lean tests skip without Lean)
+      - name: Run tests (including Lean proof tests)
         run: python -m pytest -q
 
   mainprise-311:

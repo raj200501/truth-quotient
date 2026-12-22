@@ -1,5 +1,81 @@
 # Loop shapes in real repositories
 
+## Summary (22 Dec 2026; track paused)
+
+**Question.** Can loops in real code, and in the code coding agents write, be proved equal to
+standard list functions, so that `tq` can say exactly what a loop computes?
+
+**What is proved.** Five Lean files, all checked by Lean 4.19.0 with at most `propext`,
+`Quot.sound` and `Classical.choice`. Each theorem holds for every loop body and every starting
+value; a test kernel-checks every theorem the recognizer can cite.
+
+| File | Shapes |
+|---|---|
+| [`tq/lean/LoopShapes.lean`](../../../tq/lean/LoopShapes.lean) | map, filter, count, sum (integers), fold, search with a default, any, all |
+| [`tq/lean/DictShapes.lean`](../../../tq/lean/DictShapes.lean) | dict build (last write wins, insertion order), set build, group-by, filtered forms |
+| [`tq/lean/MultiShapes.lean`](../../../tq/lean/MultiShapes.lean) | two independent accumulators, flat map, deduplication by key |
+| [`tq/lean/WhileShapes.lean`](../../../tq/lean/WhileShapes.lean) | counting `while` loops as `for` loops |
+
+**Recognizer.** [`tq/loop_shapes.py`](../../../tq/loop_shapes.py) matches Python loops to those
+theorems and lists, with each match, what it assumes: the body is pure and raises nothing, operators
+and methods are the builtin ones, contracts for library calls (json, re, os.path ...), output-only
+`print` and logging, and, for accumulators that already hold a value, that they are builtin
+containers. That last assumption is checked against the code: contradicted matches are dropped, the
+rest are marked "confirmed" or "assumed". 114 tests, each recognized form run against an independent
+Python meaning on all small inputs.
+
+*Since this summary was written, every match passes [one gate](#one-gate-for-every-match-22-dec) of
+soundness checks, the evidence check included (a contradicted match is now a refusal with its reason,
+and "confirmed" needs the binding to be the only one in view), and the tests number 224.*
+
+**How far it reaches.** Share of production loops recognized, step by step (agent PRs were first
+measured after the second step; a first run that cut snippets before a trailing `return` is not
+shown):
+
+| Step | Agent-added loops (41,889; AIDev sample) | Ten repositories (1,092) |
+|---|---:|---:|
+| Eight shapes, strict forms | not measured | 2.0% |
+| Wider forms (local assignments, `continue`, `break` searches) | 3.3% | 2.8% |
+| Contracts for library calls, output-only calls | 3.9% | 3.5% |
+| Dict, set and group-by | 4.9% | 4.3% |
+| Counting `while` loops | 4.9% | 4.3% |
+| Two accumulators, dedup, flat map | 5.3% | 4.6% |
+| Existing accumulators, branches, chained updates | 12.1% | 7.8% |
+| Contradicted existing accumulators dropped | 12.1% | 7.5% |
+
+*All of these shares were measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)
+and the [gate](#one-gate-for-every-match-22-dec), which refuse some of the matches they count and accept a
+few loops they do not; see the status note below. The "one loop in eight" below rests on them.*
+
+**What was learned.**
+
+- **Reading code as written beat new mathematics.** The largest step needed no new theorem: the
+  proved lemmas already covered any starting value, and the gain came from accepting accumulators
+  built up across a function, branches into one accumulator, and chained `+=`.
+- **`while` loops reach nothing.** Real `while` loops scan with variable steps, poll, or test a
+  state; plain counting loops are written as `for` loops, by agents and people alike.
+- **The builtin-container assumption holds where it can be checked.** Against whole files, 84% of
+  sampled agent matches are confirmed by the code and 1% contradicted (vendored code only); in the
+  repositories 71% and 7%, every contradiction a visible non-builtin class, which is now refused.
+- **The ceiling is effects and unmodeled calls.** Most of the remaining loops do I/O, `await`, call
+  code with no contract, or mix shapes with control flow. Each further family has reached fewer
+  loops than the last.
+
+**What a match is, and is not.** A match proves that one loop computes a stated list function,
+under stated assumptions. It is not a ranking certificate, it is not lowered into
+`tq verify-change` (whose IR is sort/take), and it says nothing about escaped failures, which is
+what Mainprise measures. It is a reviewer aid: about one agent-written loop in eight gets an exact,
+checked description.
+
+**If the track resumes.** In order of expected reach: contracts for more library calls (the largest
+remaining blocker after effects); lowering recognized loops into the `verify-change` IR so a match
+can back a certificate; whole-file analysis in the agent pipeline (to confirm accumulators the diff
+cannot see). Not recommended: more `while` models.
+
+The sections below record each step in order, with its method, checks and numbers.
+
+---
+
 *22 Dec 2026. Exploratory measurement, not pre-registered. Step 3 of the plan after the sliced study
 ([`../sliced_extraction/`](../sliced_extraction/README.md)), which found 1,159 functions with loops
 and none matching the five Lean-proved idioms.*
@@ -535,6 +611,65 @@ than all earlier steps together. It came from reading the code as it is written 
 up across a function, branches, chained `+=`), not from new mathematics. Much of it rests on the
 "existing builtin container" assumption, which is usually true but checked here only by samples.
 
+## Testing the "existing builtin container" assumption (22 Dec)
+
+*The counts in this section were measured before the [gate](#one-gate-for-every-match-22-dec). The check
+now runs inside it, and a match is "confirmed" only when the binding is the only one in view and an
+annotation, a display or a call to a builtin of the right kind (not `m.dict()`, `deque()` or
+`text.split()`), so fewer matches are confirmed than counted here.*
+
+Most of the last step's gain rests on one assumption: an accumulator that already holds a value
+before the loop is a builtin list, dict or set (or a number or string, for a fold). This section
+checks it against the code.
+
+**Method.** [`provenance.py`](provenance.py) finds the last binding of the accumulator's name before
+the loop, in its function or else at module level, and classifies it. *Confirmed*: a builtin
+literal, comprehension or constructor of the kind the write needs (`[]`, `dict()`, `defaultdict(list)`,
+`sorted(...)`, `str.split` ...), or an annotation naming one (`list[str]`, `Optional[set]` ...).
+*Contradicted*: an annotation or constructor naming another class, or a builtin of the wrong kind.
+*Unknown*: no evidence (an unannotated parameter, an abstract annotation such as `Mapping`, a call's
+result, an attribute). Nothing is run.
+
+**Ten repositories** ([`results/provenance_repos.json`](results/provenance_repos.json); methods
+included, so 108 matches): 77 confirmed (71%),
+23 unknown (21%), 8 contradicted
+(7%). Every contradiction is a real non-builtin class: HTTPHeaderDict, HTTPMessage, Message, RFC822Message, URLBuilder, UninstallPathSet.
+The urllib3 case found by hand earlier is among them.
+
+**Agent PRs** ([`agent_provenance.py`](agent_provenance.py),
+[`results/provenance_agents.json`](results/provenance_agents.json)). The diff snippets rarely show
+the binding, so 250 existing-accumulator matches were drawn at random from row groups 0, 8, 10, 12
+and 44 (all six agents; seed 2026) and each file was fetched whole at its commit from
+raw.githubusercontent.com. 195 could be checked: 163 confirmed
+(84%), 30 unknown (15%), 2
+contradicted (1%). Both contradictions are vendored third-party code that an
+agent committed (a copy of sqlglot; pip inside a committed virtualenv), not loops agents wrote. Of the
+other 55: 16 files could not be fetched, 8 loops were not found in the file, and 31 loops were matched
+differently, or not at all, once the whole function was visible (for example, an accumulator whose
+empty initializer sits above the snippet's window).
+
+**Built into the recognizer.** `tq/loop_shapes.find` now runs the same check (given the module for
+module-level bindings): a contradicted match is dropped, and the others carry
+`accumulator_evidence`, "confirmed" or "assumed". 114 loop-shape tests pass with Lean, nine of them
+on evidence (contradicted by annotation, by constructor, by the wrong builtin; confirmed by
+annotation, optional annotation, earlier constructor, module-level dict; assumed for an unannotated
+parameter or an abstract annotation).
+
+| Population | Recognized | Existing-accumulator matches |
+|---|---:|---|
+| Ten repositories, production (1,092) | 82 (7.5%; 3 dropped as contradicted) | 26 confirmed, 6 assumed |
+| Agent-added production loops (41,889), snippets only | 5,053 (12.1%) | 161 confirmed, 2,479 assumed |
+
+In the snippets, most bindings are out of view, so most matches stay "assumed"; the full-file sample
+above is the measure for them.
+
+**Reading.** The assumption holds where it can be checked: about 84% of sampled
+agent matches are confirmed by the code itself, and contradictions are rare (1%
+in agent code, 7% in the repositories) and always name a visible
+non-builtin class, which the recognizer now refuses. The remaining risk is the unknown fifth or so:
+unannotated parameters and call results. Run on whole files, as a tool on a repository would, the
+check confirms most matches outright.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
@@ -682,7 +817,15 @@ claim evaluated `x * 2` twice; it is now a refusal case, and the fixture reads e
 fixtures keep their expectations; several existing-accumulator matches now also list the aliasing
 assumption.
 
-**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 206 tests, all passing with
+**The evidence check.** The check of an existing accumulator's binding, which came in from the shared
+branch after the gate was written, runs inside the gate too: a binding that names another class or the
+wrong builtin is a refusal with its reason (`message` holds a HTTPMessage before the loop ...), and a
+match is "confirmed" only when that binding is the only one in view (bindings in nested functions do not
+count) and an annotation, a display or a call to the builtin list, set, dict, frozenset, tuple or
+sorted, or to collections.defaultdict by the imports. A parameter replaced by `[]` when it is None, a
+list on one branch and another class on the other, `m.dict()` and `deque()` are now "assumed".
+
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 224 tests, all passing with
 Lean. Each probe and each hole found since is a refusal test with the reason and, where it can be run, the
 loop against the claim it had. A second generated-loop check builds 1,200 loops of the newer families
 (dict, set and group-by builds, dedup, flat maps, branches, chained updates, two accumulators, existing

@@ -109,7 +109,9 @@ def analyse(snippet, offset):
     return {"key": ast.dump(loop), "shape": kind, "sub": sub, "plain": shapes.plain(loop, shapes.local_names(function)),
             "while": isinstance(loop, ast.While),
             "recognized": ("pair" if len(recognized) > 1 else recognized[0]["shape"]) if recognized else None,
-            "contracts": bool(recognized and recognized[0]["contracts"]), "effects": bool(recognized and recognized[0]["effects"])}
+            "contracts": bool(recognized and recognized[0]["contracts"]), "effects": bool(recognized and recognized[0]["effects"]),
+            "existing": (recognized[0].get("accumulator_evidence") if recognized and recognized[0].get("existing_accumulator")
+                         else None)}
 
 
 def main(out, groups):
@@ -161,6 +163,7 @@ def summarize(loops, prs, python_prs, unparsed, meta, groups):
         "production_recognized": dict(collections.Counter(r["recognized"] for r in production if r["recognized"])),
         "production_recognized_with_contracts": sum(r["contracts"] for r in production),
         "production_recognized_with_effects": sum(r["effects"] for r in production),
+        "production_existing_evidence": dict(collections.Counter(r["existing"] for r in production if r["existing"])),
         "production_while_recognized": sum(bool(r["recognized"]) and r["while"] for r in production),
         "production_by_agent": {a: {"loops": len(rs), "recognized": sum(bool(r["recognized"]) for r in rs)}
                                 for a, rs in _group(production, "agent").items()},
