@@ -319,3 +319,79 @@ def test_while_shape_lemmas_are_kernel_checked(tmp_path):
     audit = backend.check_proof(copied, lean, names)
     assert audit["status"] == "checked", audit
     assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}
+
+
+def _first_by_key(xs, key):
+    return [x for i, x in enumerate(xs) if key(x) not in {key(y) for y in xs[:i]}]
+
+
+MULTI_FIXTURES = {
+    "dedup": ("def f(xs):\n    seen = set()\n    out = []\n    for x in xs:\n        if x not in seen:\n"
+              "            seen.add(x)\n            out.append(x)\n    return out, seen\n",
+              lambda xs: (_first_by_key(xs, lambda x: x), set(xs))),
+    "dedup:key-continue": ("def f(xs):\n    out = []\n    seen = set()\n    for x in xs:\n        if abs(x) in seen:\n"
+                           "            continue\n        out.append(x)\n        seen.add(abs(x))\n    return out, seen\n",
+                           lambda xs: (_first_by_key(xs, abs), {abs(x) for x in xs})),
+    "flat:appends": ("def f(xs):\n    out = []\n    for x in xs:\n        out.append(x)\n        if x > 0:\n"
+                     "            out.append(-x)\n    return out\n",
+                     lambda xs: [y for x in xs for y in ([x] + ([-x] if x > 0 else []))]),
+    "flat:extend": ("def f(xs):\n    out = []\n    for x in xs:\n        out.extend(range(x if x > 0 else 0))\n    return out\n",
+                    lambda xs: [y for x in xs for y in range(x if x > 0 else 0)]),
+    "flat:lets": ("def f(xs):\n    out = []\n    for x in xs:\n        a = x * 2\n        out.append(a)\n        b = a + 1\n"
+                  "        out.append(b)\n    return out\n",
+                  lambda xs: [y for x in xs for y in (2 * x, 2 * x + 1)]),
+    "pair:map+sum": ("def f(xs):\n    doubled = []\n    total = 0\n    for x in xs:\n        doubled.append(x * 2)\n"
+                     "        total += x\n    return doubled, total\n",
+                     lambda xs: ([x * 2 for x in xs], sum(xs))),
+    "pair:filter+count": ("def f(xs):\n    pos = []\n    zeros = 0\n    for x in xs:\n        if x > 0:\n            pos.append(x)\n"
+                          "        if x == 0:\n            zeros += 1\n    return pos, zeros\n",
+                          lambda xs: ([x for x in xs if x > 0], xs.count(0))),
+    "pair:dict+set": ("def f(xs):\n    last = {}\n    keys = set()\n    for x in xs:\n        last[x % 2] = x\n        keys.add(abs(x))\n"
+                      "    return last, keys\n",
+                      lambda xs: ({x % 2: x for x in xs}, {abs(x) for x in xs})),
+}
+
+MULTI_NEAR_MISSES = {
+    "second reads the first": "def f(xs):\n    names = []\n    total = 0\n    for x in xs:\n        names.append(x)\n        total += len(names)\n    return total\n",
+    "dedup appends the key": "def f(xs):\n    seen = set()\n    out = []\n    for x in xs:\n        if abs(x) not in seen:\n            seen.add(abs(x))\n            out.append(abs(x))\n    return out\n",
+    "dedup without add": "def f(xs):\n    seen = set()\n    out = []\n    for x in xs:\n        if x not in seen:\n            out.append(x)\n            out.append(x)\n    return out\n",
+    "dedup on a list": "def f(xs):\n    seen = []\n    out = []\n    for x in xs:\n        if x not in seen:\n            seen.add(x)\n            out.append(x)\n    return out\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(MULTI_FIXTURES))
+def test_multi_shapes_match_and_compute_their_theorem(name):
+    source, meaning = MULTI_FIXTURES[name]
+    kind = name.split(":")[0]
+    matches = loop_shapes.find(function(source))
+    if kind == "pair":
+        assert len(matches) == 2 and all(m["pair_theorem"] == "TruthQuotient." + loop_shapes.PAIR_THEOREM for m in matches)
+        assert [m["shape"] for m in matches] == name.split(":")[1].split("+")
+    else:
+        [match] = matches
+        assert match["shape"] == kind and match["theorem"] == "TruthQuotient." + loop_shapes.theorem_name(kind)
+        if kind == "dedup":
+            assert match["also_proves"] == ["TruthQuotient." + t for t in loop_shapes.DEDUP_THEOREMS]
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    for n in range(5):
+        for xs in itertools.product((-2, -1, 0, 1, 2, 3), repeat=n):
+            got, want = namespace["f"](list(xs)), meaning(list(xs))
+            assert got == want, (name, xs)
+
+
+@pytest.mark.parametrize("reason", sorted(MULTI_NEAR_MISSES))
+def test_multi_near_misses_are_not_recognized(reason):
+    assert loop_shapes.find(function(MULTI_NEAR_MISSES[reason])) == []
+
+
+def test_multi_shape_lemmas_are_kernel_checked(tmp_path):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    if not lean:
+        pytest.skip("Set TQ_LEAN to kernel-check the multi shape lemmas")
+    copied = tmp_path / loop_shapes.MULTI_LEAN_FILE
+    shutil.copy(backend.LEAN_DIR / loop_shapes.MULTI_LEAN_FILE, copied)
+    names = sorted(set(loop_shapes.MULTI_THEOREMS.values()) | set(loop_shapes.DEDUP_THEOREMS) | {loop_shapes.PAIR_THEOREM})
+    audit = backend.check_proof(copied, lean, names)
+    assert audit["status"] == "checked", audit
+    assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}

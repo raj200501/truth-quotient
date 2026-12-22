@@ -140,6 +140,9 @@
     "filter": [
      "reddit/r2/r2/lib/comment_tree.py:99 {'f': 'comment.parent_id', 'p': 'comment.author_id in responder_ids and comment.parent_id'}"
     ],
+    "flat": [
+     "reddit/r2/r2/lib/comment_tree.py:108 {'g': 'cid_tree.get(comment._id, None)', 'p': 'cid_tree.get(comment._id, None)'}"
+    ],
     "fold": [
      "reddit/r2/r2/lib/filters.py:332 {'g': \"text.replace(i, '&#%02d;' % ord(i))\", 'init': 'websafe(text)'}"
     ],
@@ -155,6 +158,7 @@
    "production": {
     "dict": 1,
     "filter": 1,
+    "flat": 1,
     "fold": 1,
     "group": 1,
     "lowered_from_while": 0,
@@ -163,26 +167,29 @@
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
-    "evaluating the body's expressions raises no exception": 6,
-    "iterating xs yields a finite list of items and has no effects": 6,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 5,
+    "evaluating the body's expressions raises no exception": 7,
+    "iterating xs yields a finite list of items and has no effects": 7,
     "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 5,
-    "the string and collection methods called in the body are the builtin ones": 2
+    "the string and collection methods called in the body are the builtin ones": 3
    },
    "repo": "reddit",
    "tests": {},
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 2,
-    "body has more than one statement": 5,
+    "body has more than one statement": 4,
     "break instead of return": 1,
-    "recognized": 4,
+    "recognized": 5,
     "search without a plain return after it": 1,
     "while loop": 3
    }
   },
   {
    "examples": {
+    "flat": [
+     "scrapy/scrapy/extensions/feedexport.py:75 {'g': \"[uri_template[last:match.start()].replace('%', '%%')] + [match.group(0)]\"}"
+    ],
     "fold": [
      "scrapy/scrapy/utils/_engine.py:39 {'g': \"s + f'{test:<47} : {result}\\\\n'\", 'init': \"'Execution engine status\\\\n\\\\n'\"}"
     ],
@@ -191,8 +198,9 @@
      "scrapy/scrapy/utils/trackref.py:87 {'p': 'cls.__name__ == class_name', 'f': 'wdict.keys()', 'd': '()'}"
     ]
    },
-   "functions_with_a_match": 6,
+   "functions_with_a_match": 7,
    "production": {
+    "flat": 1,
     "fold": 1,
     "lowered_from_while": 0,
     "search": 2,
@@ -200,12 +208,13 @@
     "with_effects": 1
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
-    "evaluating the body's expressions raises no exception": 3,
-    "iterating xs yields a finite list of items and has no effects": 3,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
+    "evaluating the body's expressions raises no exception": 4,
+    "group, start, end and span are called on re.Match objects": 1,
+    "iterating xs yields a finite list of items and has no effects": 4,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
     "print and logging calls in the body write output and change nothing the loop reads": 1,
-    "the string and collection methods called in the body are the builtin ones": 1
+    "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "scrapy",
    "tests": {
@@ -327,6 +336,9 @@
      "pip/src/pip/_vendor/packaging/tags.py:304 {'g': 'tag_count * len(parts)', 'init': '1'}",
      "pip/src/pip/_vendor/pygments/token.py:115 {'g': 'getattr(node, item)', 'init': 'Token'}"
     ],
+    "pair": [
+     "pip/src/pip/_internal/req/req_uninstall.py:171 {'f': 'os.path.dirname(path)', 'p': \"not path.endswith('.pyc') and (path.endswith('__init__.py') or '.dist-info' in path)\"}"
+    ],
     "search": [
      "pip/src/pip/_internal/cli/autocompletion.py:37 {'p': 'word in subcommands', 'f': 'word', 'd': 'None'}",
      "pip/src/pip/_internal/index/collector.py:57 {'p': \"url.lower().startswith(scheme) and url[len(scheme)] in '+:'\", 'f': 'scheme', 'd': 'None'}",
@@ -335,28 +347,30 @@
      "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}"
     ]
    },
-   "functions_with_a_match": 21,
+   "functions_with_a_match": 23,
    "production": {
     "any": 2,
     "dict": 5,
     "filter": 2,
     "fold": 3,
     "lowered_from_while": 0,
+    "pair": 1,
     "search": 7,
-    "with_contracts": 5,
+    "with_contracts": 6,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 10,
-    "evaluating the body's expressions raises no exception": 19,
-    "iterating xs yields a finite list of items and has no effects": 19,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 5,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 14,
-    "the string and collection methods called in the body are the builtin ones": 1
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 11,
+    "evaluating the body's expressions raises no exception": 20,
+    "iterating xs yields a finite list of items and has no effects": 20,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 6,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 15,
+    "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "pip",
    "tests": {
     "dict": 1,
+    "flat": 1,
     "search": 1
    },
    "unrecognized_plain_targets": {
@@ -372,42 +386,46 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 61
+   "with_a_match": 64
   },
   "production": {
    "any": 4,
    "dict": 7,
    "filter": 6,
+   "flat": 2,
    "fold": 6,
    "group": 2,
    "lowered_from_while": 0,
+   "pair": 1,
    "search": 21,
    "sum": 1,
-   "with_contracts": 7,
+   "with_contracts": 8,
    "with_effects": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 26,
-   "evaluating the body's expressions raises no exception": 47,
-   "iterating xs yields a finite list of items and has no effects": 47,
-   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 9,
-   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 36,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 29,
+   "evaluating the body's expressions raises no exception": 50,
+   "group, start, end and span are called on re.Match objects": 1,
+   "iterating xs yields a finite list of items and has no effects": 50,
+   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 10,
+   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 38,
    "print and logging calls in the body write output and change nothing the loop reads": 1,
-   "the string and collection methods called in the body are the builtin ones": 7,
+   "the string and collection methods called in the body are the builtin ones": 10,
    "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
   },
   "tests": {
    "dict": 4,
+   "flat": 1,
    "fold": 7,
    "search": 4
   },
   "unrecognized_plain_targets": {
    "accumulator not set just before, or other": 26,
-   "body has more than one statement": 37,
+   "body has more than one statement": 36,
    "break instead of return": 5,
    "for-else": 6,
    "nested loop": 1,
-   "recognized": 26,
+   "recognized": 27,
    "search without a plain return after it": 12,
    "while loop": 31
   }

@@ -102,7 +102,8 @@ def analyse(snippet, offset):
     kind, sub = shapes.shape(loop)
     recognized = [m for m in loop_shapes.find(function) if m["line"] == loop.lineno]
     return {"key": ast.dump(loop), "shape": kind, "sub": sub, "plain": shapes.plain(loop, shapes.local_names(function)),
-            "while": isinstance(loop, ast.While), "recognized": recognized[0]["shape"] if recognized else None,
+            "while": isinstance(loop, ast.While),
+            "recognized": ("pair" if len(recognized) > 1 else recognized[0]["shape"]) if recognized else None,
             "contracts": bool(recognized and recognized[0]["contracts"]), "effects": bool(recognized and recognized[0]["effects"])}
 
 

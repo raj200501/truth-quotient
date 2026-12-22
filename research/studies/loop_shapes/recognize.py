@@ -40,6 +40,10 @@ def scan(root):
                 continue
             matches = loop_shapes.find(node, loop_shapes.module_bindings(module))
             functions += bool(matches)
+            by_line = {}
+            for m in matches:
+                by_line.setdefault(m["line"], []).append(m)
+            matches = [dict(ms[0], shape="pair") if len(ms) > 1 else ms[0] for ms in by_line.values()]
             for m in matches:
                 (tests if is_test(path) else production)[m["shape"]] += 1
                 if not is_test(path):

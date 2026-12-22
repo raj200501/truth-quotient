@@ -32,6 +32,10 @@ import copy
 LEAN_FILE = "LoopShapes.lean"
 DICT_LEAN_FILE = "DictShapes.lean"
 WHILE_LEAN_FILE = "WhileShapes.lean"
+MULTI_LEAN_FILE = "MultiShapes.lean"
+MULTI_THEOREMS = {"flat": "MultiShapes.flatLoop_eq", "dedup": "MultiShapes.dedupLoop_out"}
+DEDUP_THEOREMS = ["MultiShapes.dedup_sublist", "MultiShapes.dedup_nodup", "MultiShapes.dedup_covers"]
+PAIR_THEOREM = "MultiShapes.foldl_prod"
 WHILE_THEOREMS = {"range": "WhileShapes.whileCount_eq_range", "items": "WhileShapes.range_foldl_getD"}
 THEOREMS = {
     "map": "mapLoop_eq", "filter": "filterLoop_eq", "count": "countLoop_eq", "sum": "sumLoop_eq",
@@ -43,6 +47,8 @@ GUARD_THEOREM = "DictShapes.foldl_guard"
 
 def theorem_name(shape):
     """The Lean theorem for a shape, relative to the namespace TruthQuotient."""
+    if shape in MULTI_THEOREMS:
+        return MULTI_THEOREMS[shape]
     return ("DictShapes." + DICT_THEOREMS[shape]) if shape in DICT_THEOREMS else ("LoopShapes." + THEOREMS[shape])
 MEANS = {
     "map": "acc equals [f(x) for x in xs]", "filter": "acc equals [f(x) for x in xs if p(x)]",
@@ -52,8 +58,11 @@ MEANS = {
     "dict": "d[key] is v(x) for the last x with k(x) == key, and d has exactly the keys k(x)",
     "set": "s holds exactly the values f(x), each once",
     "group": "d[key] lists v(x) for every x with k(x) == key, in order, and d has exactly the keys k(x)",
+    "flat": "acc equals the concatenation of g(x) over xs (g(x) lists what one item appends)",
+    "dedup": "out keeps the first x of each key k(x), in order, no key twice, every key of xs present; "
+             "seen holds exactly their keys",
 }
-PURE_CALLS = {"len", "abs", "min", "max", "int", "str", "float", "bool", "tuple", "isinstance", "ord", "chr",
+PURE_CALLS = {"len", "range", "abs", "min", "max", "int", "str", "float", "bool", "tuple", "isinstance", "ord", "chr",
               "repr", "round", "divmod", "sorted", "sum", "any", "all", "list", "set", "frozenset", "dict"}
 PURE_METHODS = {"startswith", "endswith", "strip", "lstrip", "rstrip", "lower", "upper", "split", "join",
                 "replace", "find", "rfind", "get", "keys", "values", "items", "count", "index", "format",
@@ -249,6 +258,7 @@ def _normalize(loop):
     if not body:
         return None
     body = _fold_group_guard(body)
+    body = _merge_appends(body)
     *prefix, last = body
     for statement in prefix:
         assigned = _name_assign(statement)
@@ -283,6 +293,112 @@ def _normalize(loop):
                           body=[last], orelse=[])
     reduced = ast.For(target=loop.target, iter=loop.iter, body=[last], orelse=loop.orelse, lineno=loop.lineno)
     return reduced, values, outputs
+
+
+def _append_piece(statement):
+    """(accumulator, list expression) for `acc.append(e)`, `acc.extend(e)` or one of them under an `if`."""
+    guard = None
+    if isinstance(statement, ast.If) and not statement.orelse and len(statement.body) == 1:
+        guard, statement = statement.test, statement.body[0]
+    call = statement.value if isinstance(statement, ast.Expr) else None
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name)
+            and call.func.attr in {"append", "extend"} and len(call.args) == 1 and not call.keywords):
+        return None
+    arg = call.args[0]
+    piece = ast.List(elts=[arg], ctx=ast.Load()) if call.func.attr == "append" else ast.Call(
+        func=ast.Name(id="list", ctx=ast.Load()), args=[arg], keywords=[])
+    if guard is not None:
+        piece = ast.IfExp(test=guard, body=piece, orelse=ast.List(elts=[], ctx=ast.Load()))
+    return call.func.value.id, piece
+
+
+def _merge_appends(body):
+    """Two or more appends or extends to one list, ending the body, become one `acc.extend(...)`.
+
+    Local assignments between them are inlined into the pieces that follow, in order.
+    """
+    lets, pieces, acc, start = {}, [], None, None
+    for index, statement in enumerate(body):
+        found = _append_piece(statement)
+        assigned = _name_assign(statement)
+        if found is not None and (acc is None or found[0] == acc) and found[0] not in lets:
+            acc = found[0]
+            start = index if start is None else start
+            pieces.append(_Inline(lets).visit(copy.deepcopy(found[1])))
+        elif assigned is not None and start is not None and assigned[0] != acc:
+            lets[assigned[0]] = _Inline(lets).visit(copy.deepcopy(assigned[1]))
+        elif start is not None:
+            return body
+    if len(pieces) < 2:
+        return body
+    expression = pieces[0]
+    for piece in pieces[1:]:
+        expression = ast.BinOp(left=expression, op=ast.Add(), right=piece)
+    merged = ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id=acc, ctx=ast.Load()), attr="extend",
+                                                         ctx=ast.Load()), args=[expression], keywords=[]))
+    return body[:start] + [merged]
+
+
+def _dedup(block, index, loop):
+    """`seen = set(); out = []` before the loop; `if k(x) not in seen: seen.add(k(x)); out.append(x)`.
+
+    Also with `if k(x) in seen: continue` followed by the two statements. Returns (parts, out, seen) or None.
+    """
+    names = _target_names(loop.target)
+    if len(names) != 1 or loop.orelse:
+        return None
+    x = names[0]
+    body = [st for st in loop.body if _output_call(st) is None]
+    if len(body) == 1 and isinstance(body[0], ast.If) and not body[0].orelse and len(body[0].body) == 2:
+        test, pair = body[0].test, body[0].body
+        op = ast.NotIn
+    elif (len(body) == 3 and isinstance(body[0], ast.If) and not body[0].orelse and len(body[0].body) == 1
+          and isinstance(body[0].body[0], ast.Continue)):
+        test, pair = body[0].test, body[1:]
+        op = ast.In
+    else:
+        return None
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], op)
+            and isinstance(test.comparators[0], ast.Name)):
+        return None
+    seen_name, key = test.comparators[0].id, test.left
+    add = append = None
+    for st in pair:
+        call = st.value if isinstance(st, ast.Expr) else None
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                and isinstance(call.func.value, ast.Name) and len(call.args) == 1 and not call.keywords):
+            return None
+        if call.func.attr == "add" and call.func.value.id == seen_name and ast.dump(call.args[0]) == ast.dump(key):
+            add = call
+        elif call.func.attr == "append" and isinstance(call.args[0], ast.Name) and call.args[0].id == x:
+            append = call
+    if add is None or append is None:
+        return None
+    out_name = append.func.value.id
+    if out_name == seen_name or _uses(key, out_name) or _uses(key, seen_name) or _uses(loop.iter, out_name) \
+            or _uses(loop.iter, seen_name):
+        return None
+    seen_init, out_init = _earlier(block, index, seen_name), _earlier(block, index, out_name)
+    if seen_init is None or out_init is None or _empty_mapping(seen_init[1]) != "set" \
+            or not (isinstance(out_init[1], ast.List) and not out_init[1].elts):
+        return None
+    return {"k": key}, out_name, seen_name
+
+
+def _split_pair(loop):
+    """A body ending in two writes to different accumulators, neither reading the other: two loops, or None."""
+    body = [st for st in loop.body]
+    if len(body) < 2:
+        return None
+    first, second = body[-2], body[-1]
+    probe = lambda st: _accumulator_name(ast.For(target=loop.target, iter=loop.iter, body=[st], orelse=[]))
+    a, b = probe(first), probe(second)
+    if not a or not b or a == b or _uses(first, b) or _uses(second, a) \
+            or any(_uses(st, a) or _uses(st, b) for st in body[:-2]):
+        return None
+    make = lambda st: ast.For(target=loop.target, iter=loop.iter, body=body[:-2] + [st], orelse=[],
+                              lineno=loop.lineno, type_comment=None)
+    return make(first), make(second)
 
 
 def _fold_group_guard(body):
@@ -513,6 +629,13 @@ def _accumulator(init, loop):
         guard, statement = body.test, body.body[0]
         if _uses(guard, name):
             return None
+    # acc = [] ; acc.extend(g(x))   (several appends per item are merged into one extend first)
+    if isinstance(value, ast.List) and not value.elts and isinstance(statement, ast.Expr):
+        call = statement.value
+        if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "extend"
+                and isinstance(call.func.value, ast.Name) and call.func.value.id == name and len(call.args) == 1
+                and not call.keywords and not _uses(call.args[0], name)):
+            return "flat", {"g": call.args[0], "p": guard}
     # acc = [] ; acc.append(f(x))
     if isinstance(value, ast.List) and not value.elts and isinstance(statement, ast.Expr):
         call = statement.value
@@ -574,11 +697,72 @@ def _break_search(loop, block, index):
     return "search", {"p": body.test, "f": found, "d": init[1]}
 
 
+def _match(block, i, candidate, lowered_by, bindings, single_only=False):
+    """Match one `for` loop (already lowered from `while` if needed) to a shape, or None."""
+    if not _simple_for(candidate):
+        return None
+    normalized = _normalize(candidate)
+    if normalized is None:
+        return None
+    statement, let_values, outputs = normalized
+    found = None
+    if not statement.orelse:
+        name = _accumulator_name(statement)
+        init = _earlier(block, i, name) if name else None
+        if init is not None:
+            found = _accumulator(init, statement) or _mapping(init, statement)
+        if found is None and not single_only:
+            found = _break_search(statement, block, i)
+    if found is None and not single_only and (statement.orelse or i + 1 < len(block)):
+        found = _search(statement, block[i + 1] if i + 1 < len(block) else None)
+    if found is None:
+        return None
+    shape, parts = found
+    return _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings)
+
+
+def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings):
+    variables = set(_target_names(statement.target))
+    needs = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()) | (
+        {"keys"} if shape in DICT_THEOREMS or shape == "dedup" else set()) | ({"while_bound"} if lowered_by else set())
+    used = set()
+    for value in let_values:
+        if _pure(value, variables, bindings, used) is None:
+            return None
+    effects = []
+    for call in outputs:
+        if any(_pure(a, variables, bindings, used) is None for a in call.args + [k.value for k in call.keywords]):
+            return None
+        effects.append(ast.unparse(call))
+    if effects:
+        needs.add("output")
+    for key, expr in parts.items():
+        # `init` is evaluated once, before the loop, so the theorem takes its value as given.
+        if expr is None or key == "init":
+            continue
+        pure = _pure(expr, variables, bindings, used)
+        if pure is None:
+            return None
+        needs |= pure
+    guarded = parts.get("p") is not None and (shape in DICT_THEOREMS or shape == "flat")
+    return {
+        "line": statement.lineno, "shape": shape, "theorem": "TruthQuotient." + theorem_name(shape),
+        "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if guarded else None,
+        "means": MEANS[shape], "iterates": ast.unparse(statement.iter),
+        "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
+        "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
+        "contracts": sorted(used), "effects": effects,
+        "lowered_from_while": ["TruthQuotient." + WHILE_THEOREMS[k] for k in lowered_by],
+    }
+
+
 def find(function, bindings=None):
     """All recognized loops in one function, outermost statement lists first.
 
     `bindings` maps local names to the standard-library modules they import (module_bindings);
     None means the imports are unknown, and module names are then assumed to mean those modules.
+    A loop that updates two independent accumulators gives two matches on the same line, each
+    with `pair_theorem` set.
     """
     matches = []
     blocks = [function.body]
@@ -605,56 +789,25 @@ def find(function, bindings=None):
                 candidate, lowered_by = lowered
             if not _simple_for(candidate):
                 continue
-            normalized = _normalize(candidate)
-            if normalized is None:
+            match = _match(block, i, candidate, lowered_by, bindings)
+            if match is None:
+                dedup = _dedup(block, i, candidate)
+                if dedup is not None:
+                    parts, _out, _seen = dedup
+                    outputs = [_output_call(st) for st in candidate.body if _output_call(st) is not None]
+                    match = _finish(candidate, "dedup", parts, [], outputs, lowered_by, bindings)
+                    if match is not None:
+                        match["also_proves"] = ["TruthQuotient." + t for t in DEDUP_THEOREMS]
+            if match is not None:
+                seen.add(id(original))
+                matches.append(match)
                 continue
-            statement, let_values, outputs = normalized
-            found = None
-            if not statement.orelse:
-                name = _accumulator_name(statement)
-                init = _earlier(block, i, name) if name else None
-                if init is not None:
-                    found = _accumulator(init, statement) or _mapping(init, statement)
-                if found is None:
-                    found = _break_search(statement, block, i)
-            if found is None and (statement.orelse or i + 1 < len(block)):
-                found = _search(statement, block[i + 1] if i + 1 < len(block) else None)
-            if found is None:
-                continue
-            shape, parts = found
-            variables = set(_target_names(statement.target))
-            needs, ok, used = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()) | (
-                {"keys"} if shape in DICT_THEOREMS else set()) | ({"while_bound"} if lowered_by else set()), True, set()
-            for value in let_values:
-                if _pure(value, variables, bindings, used) is None:
-                    ok = False
-            effects = []
-            for call in outputs:
-                pure_args = [_pure(a, variables, bindings, used) for a in call.args + [k.value for k in call.keywords]]
-                if any(p is None for p in pure_args):
-                    ok = False
-                effects.append(ast.unparse(call))
-            if effects:
-                needs.add("output")
-            for key, expr in parts.items():
-                # `init` is evaluated once, before the loop, so the theorem takes its value as given.
-                if expr is None or key == "init":
-                    continue
-                pure = _pure(expr, variables, bindings, used)
-                if pure is None:
-                    ok = False
-                    break
-                needs |= pure
-            if not ok:
-                continue
-            seen.add(id(original))
-            matches.append({
-                "line": statement.lineno, "shape": shape, "theorem": "TruthQuotient." + theorem_name(shape),
-                "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if shape in DICT_THEOREMS and parts.get("p") is not None else None,
-                "means": MEANS[shape], "iterates": ast.unparse(statement.iter),
-                "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
-                "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
-                "contracts": sorted(used), "effects": effects,
-                "lowered_from_while": ["TruthQuotient." + WHILE_THEOREMS[k] for k in lowered_by],
-            })
+            split = _split_pair(candidate)
+            if split is not None:
+                halves = [_match(block, i, half, lowered_by, bindings, single_only=True) for half in split]
+                if all(halves):
+                    seen.add(id(original))
+                    for half in halves:
+                        half["pair_theorem"] = "TruthQuotient." + PAIR_THEOREM
+                        matches.append(half)
     return matches
