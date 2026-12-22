@@ -9,6 +9,8 @@ import hashlib
 import html
 import json
 import shlex
+import shutil
+import tempfile
 from pathlib import Path
 
 from . import estimate, holdout, ledger, report
@@ -144,9 +146,28 @@ This demo is not evidence of customer demand, production effectiveness or a lane
 
 
 def build_demo(output: str | Path) -> dict:
-    """Write a fresh, self-contained demo directory; refuse to overwrite any existing path."""
-    root = Path(output).expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=False)
+    """Write a fresh, self-contained demo directory; refuse to overwrite any existing path.
+
+    The files are written to a hidden sibling directory and moved into place only once every check has
+    passed, so a failed run leaves nothing at `output`.  The files name each other by relative paths, so the
+    folder can be moved or shared without revealing where it was built."""
+    final = Path(output).expanduser().resolve()
+    if final.exists() or final.is_symlink():
+        raise FileExistsError(f"refusing to overwrite existing path: {final}")
+    final.parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix=f".{final.name}.partial-", dir=final.parent))
+    try:
+        summary = _write_demo(root)
+        if final.exists() or final.is_symlink():
+            raise FileExistsError(f"refusing to overwrite existing path: {final}")
+        root.rename(final)
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+    return {**summary, "output": str(final), "open": str(final / "index.html")}
+
+
+def _write_demo(root: Path) -> dict:
     prs = fixture_prs()
     ai = {AI_REVIEWER}
     lane = [p for p in prs if ledger.in_lane(p, ai, "ai_only_approved")]
@@ -181,10 +202,11 @@ def build_demo(output: str | Path) -> dict:
         "interval_95_per_1000": [float(overall["lo"]) * 1000, float(overall["hi"]) * 1000],
         "selection_verified": verification["intact_verified"],
     }
+    # Relative to the demo folder: run it from inside that folder.
     args = ["python", "-m", "mainprise", "designate",
-            "--schedule", str(root / "schedule.json"), "--seeds", str(root / "seeds.json"),
-            "--verify", str(root / "designations.jsonl"), "--prs", str(root / "prs.jsonl"),
-            "--published", str(root / "published.json")]
+            "--schedule", "schedule.json", "--seeds", "seeds.json",
+            "--verify", "designations.jsonl", "--prs", "prs.jsonl",
+            "--published", "published.json"]
     command = shlex.join(args)
     approval_ledger = ledger.build_ledger(prs, ai)
     _json(root / "ledger.json", approval_ledger)
@@ -208,9 +230,9 @@ def build_demo(output: str | Path) -> dict:
         "The production holdout, estimator, ledger and report builder generated these files.\n"
         "summary.json contains the computed estimate; verification.json records intact and tampered checks.\n"
         "The public seed is for this demo only. Keep real pilot seeds secret until disclosure.\n\n"
-        "Recheck selection:\n\n" + fence + "sh\n" + command + "\n" + fence + "\n\n"
+        "Recheck selection, from inside this folder:\n\n" + fence + "sh\n" + command + "\n" + fence + "\n\n"
         "Replace the --verify path with tampered-designations.jsonl or missing-designations.jsonl "
         "to observe a failed check (exit 1).\n",
         encoding="utf-8",
     )
-    return {**summary, "output": str(root), "open": str(root / "index.html")}
+    return summary

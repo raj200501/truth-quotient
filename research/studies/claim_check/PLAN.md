@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 19 of 14 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft begun 13 Dec 2026; revision 20 of 22 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -356,6 +356,30 @@ is in [`dev_notes.md`](dev_notes.md)):*
   checker treats that failure as its own, so what the statement binds becomes a stand-in and the inputs
   that need it are set aside (the function is unknown if every input does).*
 
+*Revision 20, 22 Dec 2026, how the runner carries out Dependencies (no pull request run; no rule for
+grading changed):*
+- *The runner makes one bare virtual environment for the checker (Hypothesis at the version the validations
+  ran with, nothing else) and runs inside it, so that the sandbox sees no package that the machine happens
+  to have and the repository does not declare.*
+- *Which file declares a repository's dependencies follows the Action's rule, read from a copy of the base
+  commit's files. Unlike the Action, the study installs only named requirements and only from wheels
+  (`pip install --only-binary=:all: --target`, into fresh directories for each pull request): installing a
+  wheel runs none of the package's code, so no third-party code runs outside the sandbox. Editables, paths,
+  URLs, other indexes, and projects that declare their dependencies only through their build (`setup.py`,
+  dynamic metadata) are left out; a requirement with no wheel is installed without it, each on its own. Both
+  are recorded, and the funnel's split by whether dependencies installed (Analysis) shows what this costs.
+  The install also runs as a user id nothing else uses and with an environment that holds no credentials
+  (the proxy address and its certificate only). The packages are imported only inside the sandbox; the
+  runner never imports them. The checkout, the copy and the install share the 15-minute limit.*
+- *A pull request's 15 minutes for checks start when its install ends (revision 19 counted from the start
+  of its fetch, which would have let a slow install use up the checks' time).*
+- *Each record keeps the install's status (installed, partly installed, failed, nothing declared, build only,
+  nothing installable, timed out, copy failed), the file that declared the dependencies, the lines left out,
+  the requirements not installed, its time and the installed distributions. Tests on an owned fixture check
+  that a declared package then runs for real in the sandbox, that lines needing a build or another index
+  are left out, that a `setup.py` is never run, and that the install's environment holds no credentials
+  (`tests/test_pilot_runner.py`).*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -394,8 +418,8 @@ every changed top-level function and method of every modified non-test Python fi
 functions that read a module-level name the change altered ("affected"; at most 10 per file, the rest
 counted as uncovered). At most 25 functions per pull request: the modified and renamed ones first (a
 fixed hash picks 25 when there are more), then affected ones in file and name order in the places
-left. A pull request has 15 minutes from the start of its fetch; a function not reached by then is
-recorded as unknown ("PR time budget spent").
+left. A pull request has 15 minutes for checks, from the end of its dependency install; a function not
+reached by then is recorded as unknown ("PR time budget spent").
 
 Per function, the search runs these phases in order and stops at the first difference that repeats
 on fresh copies of both versions (a hang is the exception; see below):
@@ -431,10 +455,11 @@ other loaded modules is turned off. How far down this sequence the time budget r
 machine.
 
 **Dependencies.** Before a pull request is checked, the dependencies its repository declares at the
-merge base are installed into a fresh virtual environment by the rule the GitHub Action uses
-(`install: auto`: a requirements file, else the dependencies in `pyproject.toml`, else `pip install .`),
-from a copy of the merge base's files, with a 15-minute limit. Whether the install succeeded is
-recorded per pull request.
+merge base are installed into fresh directories, found by the rule the GitHub Action uses (`install:
+auto`: a requirements file, else the dependencies in `pyproject.toml`, else the project's build), from a
+copy of the merge base's files, with a 15-minute limit. Only named requirements are installed, and only
+from wheels, so no package's build code runs outside the sandbox (revision 20). Whether the install
+succeeded, and what it left out, is recorded per pull request.
 
 The old version, the new version and a second copy of the old one (the control) run as separate
 copies of the code's modules in one sandboxed process per function (no network, no file writes,

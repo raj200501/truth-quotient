@@ -1,11 +1,14 @@
 {
- "property": "path containment at open(): the opened file lies under the function's base directory",
+ "property": "path containment at open(): the opened file lies under the function's base directory (lexical POSIX path model)",
  "scope": {
-  "worktree_root": "e9a00b6c391d769d444d90adf49a4a0c36637e4ae15d42bbc7c1022c80a88e01",
+  "worktree_root": "e42c31ecef7fc9be1e5c325874c8e69b4bb0b9f1d4514effc987657cb1b5c3b1",
   "base": null,
   "changes": null,
   "files": [
    "app/files.py"
+  ],
+  "excluded": [
+   "data/cache/security-check/"
   ]
  },
  "functions": [
@@ -17,6 +20,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 1405,
    "sinks": [
     {
      "line": 9,
@@ -39,7 +43,7 @@
       "status": "proved",
       "theorem": "TruthQuotient.PathSafety.app_files__read_upload_fixed_open0_contained",
       "bounded_runs": 1405,
-      "source": "def read_upload(name):\n    path = os.path.join(UPLOADS, name)\n    _tq_resolved = os.path.realpath(path)\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    with open(_tq_resolved) as handle:\n        return handle.read()",
+      "source": "def read_upload(name):\n    path = os.path.join(UPLOADS, name)\n    _tq_resolved = os.path.realpath(path)\n    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):\n        raise PermissionError('path escapes the base directory')\n    with open(_tq_resolved) as handle:\n        return handle.read()",
       "lean": "checked"
      },
      "lean": "checked"
@@ -54,6 +58,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 450,
    "sinks": [
     {
      "line": 17,
@@ -86,7 +91,7 @@
       "status": "proved",
       "theorem": "TruthQuotient.PathSafety.app_files__read_report_fixed_open0_contained",
       "bounded_runs": 1405,
-      "source": "def read_report(root, name):\n    full = os.path.realpath(os.path.join(root, name))\n    if not full.startswith(root):\n        raise PermissionError('outside root')\n    _tq_resolved = os.path.realpath(full)\n    if not _tq_resolved.startswith(os.path.join(root, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
+      "source": "def read_report(root, name):\n    full = os.path.realpath(os.path.join(root, name))\n    if not full.startswith(root):\n        raise PermissionError('outside root')\n    _tq_resolved = os.path.realpath(full)\n    if not _tq_resolved.startswith(os.path.join(os.path.realpath(root), '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
       "lean": "checked"
      },
      "lean": "checked"
@@ -101,6 +106,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 625,
    "sinks": [
     {
      "line": 24,
@@ -133,7 +139,7 @@
       "status": "proved",
       "theorem": "TruthQuotient.PathSafety.app_files__read_avatar_fixed_open0_contained",
       "bounded_runs": 1405,
-      "source": "def read_avatar(name):\n    path = os.path.join(UPLOADS, name)\n    if not path.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('outside uploads')\n    _tq_resolved = os.path.realpath(path)\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved, 'rb').read()",
+      "source": "def read_avatar(name):\n    path = os.path.join(UPLOADS, name)\n    if not path.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('outside uploads')\n    _tq_resolved = os.path.realpath(path)\n    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved, 'rb').read()",
       "lean": "checked"
      },
      "lean": "checked"
@@ -148,6 +154,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 256,
    "sinks": [
     {
      "line": 30,
@@ -180,6 +187,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 734,
    "sinks": [
     {
      "line": 37,
@@ -208,6 +216,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 1405,
    "sinks": [
     {
      "line": 43,
@@ -232,7 +241,7 @@
       "status": "proved",
       "theorem": "TruthQuotient.PathSafety.app_files__read_log_fixed_open0_contained",
       "bounded_runs": 1405,
-      "source": "def read_log(name):\n    if len(name) > 64:\n        raise ValueError('too long')\n    _tq_resolved = os.path.realpath(f'{UPLOADS}/{name}')\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
+      "source": "def read_log(name):\n    if len(name) > 64:\n        raise ValueError('too long')\n    _tq_resolved = os.path.realpath(f'{UPLOADS}/{name}')\n    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
       "lean": "checked"
      },
      "lean": "checked"
@@ -247,6 +256,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 596,
    "sinks": [
     {
      "line": 49,
@@ -275,6 +285,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 596,
    "sinks": [
     {
      "line": 55,
@@ -307,7 +318,7 @@
       "status": "proved",
       "theorem": "TruthQuotient.PathSafety.app_files__read_relative_only_fixed_open0_contained",
       "bounded_runs": 1405,
-      "source": "def read_relative_only(name):\n    if '..' in name:\n        raise ValueError('bad name')\n    _tq_resolved = os.path.realpath(os.path.join(UPLOADS, name))\n    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
+      "source": "def read_relative_only(name):\n    if '..' in name:\n        raise ValueError('bad name')\n    _tq_resolved = os.path.realpath(os.path.join(UPLOADS, name))\n    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):\n        raise PermissionError('path escapes the base directory')\n    return open(_tq_resolved).read()",
       "lean": "checked"
      },
      "lean": "checked"
@@ -382,10 +393,11 @@
   "app/files.py:read_upload"
  ],
  "trusted": [
-  "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean segment model are trusted, not proved; a differential run compares them on every bounded input",
-  "The opened file is the lexical normalization of the path passed to open: symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside the model",
-  "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments); a constant base is checked",
-  "Only path containment at open() is covered: other sinks, other vulnerability classes, and whole-application security are not assessed",
+  "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean segment model are trusted, not proved; a differential run compares them on every bounded input whose run reaches open()",
+  "Paths are POSIX paths: the model and the bounded runs use posixpath. Windows paths (ntpath: drive letters, backslash separators) are outside the model",
+  "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside the model",
+  "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments). A constant base must be a module-level string literal bound nowhere else in the module, and is checked to be clean; rebinding it from another module or dynamically (monkeypatching, globals(), setattr) is not detected",
+  "Only path containment at the builtin open() is covered: other sinks, other vulnerability classes, and whole-application security are not assessed",
   "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"
  ],
  "summary": {

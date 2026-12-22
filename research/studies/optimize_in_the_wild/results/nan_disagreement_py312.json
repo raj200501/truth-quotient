@@ -1,0 +1,7 @@
+{
+ "cases": 8301,
+ "disagree": 2490,
+ "enumeration": "n = 1..4 (score, id) tuples, scores in {NaN, 0, 1}, every ID order, 0 <= k < n, key (-score, id)",
+ "python": "3.12.3",
+ "implementation": "CPython"
+}

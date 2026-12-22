@@ -1,11 +1,14 @@
 {
- "property": "path containment at open(): the opened file lies under the function's base directory",
+ "property": "path containment at open(): the opened file lies under the function's base directory (lexical POSIX path model)",
  "scope": {
-  "worktree_root": "3b1539ebd7fad10177d0c824bc50c3e9c57bddd2830f4f05c8ce4be2290bfe00",
+  "worktree_root": "8ede8e4217efc8ef932d6993192f6f148d6b45418c97a2247d9ddec5aeb9a3e3",
   "base": null,
   "changes": null,
   "files": [
    "app/files.py"
+  ],
+  "excluded": [
+   "data/cache/security-check/"
   ]
  },
  "functions": [
@@ -17,6 +20,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 328,
    "sinks": [
     {
      "line": 12,
@@ -45,6 +49,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 328,
    "sinks": [
     {
      "line": 23,
@@ -77,6 +82,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 328,
    "sinks": [
     {
      "line": 33,
@@ -109,6 +115,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 256,
    "sinks": [
     {
      "line": 39,
@@ -141,6 +148,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 734,
    "sinks": [
     {
      "line": 46,
@@ -169,6 +177,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 734,
    "sinks": [
     {
      "line": 55,
@@ -199,6 +208,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 596,
    "sinks": [
     {
      "line": 61,
@@ -227,6 +237,7 @@
    "untrusted_argument": "name",
    "bounded_runs": 1405,
    "inconclusive_runs": 0,
+   "compared_runs": 240,
    "sinks": [
     {
      "line": 70,
@@ -308,10 +319,11 @@
  },
  "applied_fixes": [],
  "trusted": [
-  "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean segment model are trusted, not proved; a differential run compares them on every bounded input",
-  "The opened file is the lexical normalization of the path passed to open: symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside the model",
-  "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments); a constant base is checked",
-  "Only path containment at open() is covered: other sinks, other vulnerability classes, and whole-application security are not assessed",
+  "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean segment model are trusted, not proved; a differential run compares them on every bounded input whose run reaches open()",
+  "Paths are POSIX paths: the model and the bounded runs use posixpath. Windows paths (ntpath: drive letters, backslash separators) are outside the model",
+  "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside the model",
+  "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments). A constant base must be a module-level string literal bound nowhere else in the module, and is checked to be clean; rebinding it from another module or dynamically (monkeypatching, globals(), setattr) is not detected",
+  "Only path containment at the builtin open() is covered: other sinks, other vulnerability classes, and whole-application security are not assessed",
   "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"
  ],
  "summary": {

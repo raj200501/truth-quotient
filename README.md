@@ -61,6 +61,11 @@ nothing is built.
 
 **At a glance.**
 - **Wedge:** Claim Check, open source, free in CI. Built and validated on trusted code; no customer has run it.
+- **Next evidence:** a 60-PR pilot on real agent pull requests, with kill criteria fixed in advance. Its runner is
+  built and tested on an owned fixture (it installs each repository's declared dependencies as the plan says); it has
+  not been run.
+- **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
+  small: about 4% of the loops agents added in a 49,708-PR sample of AIDev (parse only; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
@@ -162,7 +167,13 @@ The demo is a replay on public data: the merged agent PRs of the microsoft organ
 treated as if an AI-approval lane had admitted them, with a 10% simulated holdout and fixed public demo seeds. Of 1,368
 lane PRs, 131 were designated; a stand-in audit label found 9 escapes, 68.7 per 1,000 lane PRs in audit units (95%
 interval 31.9 to 126.4). 85.7% of those 1,368 PRs had a human approval, and Copilot's reviewer approved none of the
-679 it reviewed, so this is not an approver's escape rate. No organisation has run Mainprise. Its 36 tests pass.
+679 it reviewed, so this is not an approver's escape rate. No organisation has run Mainprise.
+
+**Try it offline.** `python -m pip install -e ".[mainprise]"`, then `mainprise demo` writes a folder with a Running Fix
+report, the selection files and an `index.html`, built by the real holdout, estimator, ledger and report code without
+GitHub credentials, downloads or Lean. Its integrity checks reject a flipped designation or a missing lane PR. Every PR,
+approval and verdict in it is synthetic. For a prospective customer: the [pilot brief](docs/PILOT_START.md) and the
+[pilot security notes](docs/PILOT_SECURITY.md).
 
 Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 [`mainprise/examples/running_fix_example.md`](mainprise/examples/running_fix_example.md).
@@ -240,17 +251,32 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   python research/studies/change_verification/run_demo.py --lean "$(command -v lean)"
   python research/studies/operation_optimality/run_demo.py --lean "$(command -v lean)"
   ```
-- **Status.** Research prototype, built by co-founder anirudhs1010. It has not been run on agent-written changes or production
-  PRs, it is not summarised in RESULTS.md, and the pitch documents do not draw on it. The full guide, with the grammar,
-  cost model, artifacts and exit codes, is [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
+- **Status and measured reach.** Research prototype, built by co-founder anirudhs1010. It has produced no
+  proof about a real agent pull request, it is not summarised in RESULTS.md, and the pitch does not lead with it. Measured on real code, it
+  reaches little so far:
+  - **`tq optimize`** applies a rewrite into a git worktree: a Lean-proved prefix rule, and a heap rule that rests on
+    `heapq`'s documented contract and differential tests, not on a proof. Across 22 public repositories, 0 of 191,468
+    unmodified functions qualified; hand-adapted copies of real code passed end to end, and the two Lean-proved
+    rewrites were slower than the code they replaced ([study](research/studies/optimize_in_the_wild/README.md)).
+  - **Loop shapes** (`tq/loop_shapes.py`): eight generic shapes (map, filter, search, fold and others) proved in Lean,
+    plus contracts for common library calls, which are documented behaviour taken as assumptions, not proofs. They
+    match 1,636 of the 41,889 loops agents added in a 49,708-PR sample of AIDev (3.9%; parse only, counted before the
+    22 Dec soundness fixes, which can only remove matches; [study](research/studies/loop_shapes/README.md)).
+  - **`tq scope`**: for each changed function, what else reads it, which other worktrees of the same clone and one
+    upstream ref change it too, and whether a `tq optimize` certificate for it is still current ([guide](docs/SCOPE.md)).
+  - An exploratory check of the top-k boundary in AnTT, the proof checker of Anthropic's research-preview language
+    Rattle ([study](research/studies/rattle_port/README.md)).
+
+  The full guide, with the grammar, cost model, artifacts and exit codes, is [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
 
 ### (c) Lean-checked security verification (prototype, same loop)
 
 The same Merkle → functions → Lean → worktree loop, aimed at one vulnerability class: path traversal at `open()`.
-`tq security-check` gives each sink one of three results. **Proved** means Lean checks that, under the code's own
-guards, no input opens a file outside the base directory. **Vulnerable** means running the extracted function found an
-input that escapes; Lean also checks that this input passes the guards and escapes in the model, and a guarded fix is
-proved before it is offered or applied with `--apply`. **Unknown** means anything outside the subset. On an owned
+`tq security-check` gives each sink one of three results. **Proved** means Lean checks that, under the code's modeled
+guards, no input makes `open()` reach a path outside the base directory in a lexical POSIX path model. **Vulnerable**
+means running the extracted function found an input that escapes; Lean also checks that this input passes the guards
+and escapes in the model, and a guarded fix is proved, in the same model, to keep the path inside the base before it
+is offered or applied with `--apply`. **Unknown** means anything else, and never means safe. On an owned
 fixture of eight functions it found all 5 known vulnerabilities, proved the 3 safe functions and all 5 fixes, and
 reported a loop as unknown. It has not been run on real codebases. The trusted boundary (AST reader, lexical path model,
 no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md).
@@ -290,7 +316,8 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 
 | Path | What |
 |---|---|
-| `mainprise/` | The measurement prototype: holdout, label, estimates, ledger, Running Fix report, read-only fetcher |
+| `mainprise/` | The measurement prototype: holdout, label, estimates, ledger, Running Fix report, read-only fetcher, offline demo (`mainprise demo`) |
+| `docs/PILOT_START.md`, `docs/PILOT_SECURITY.md` | Pilot brief for a prospective customer; what a pilot reads, stores and sends |
 | `research/RESULTS.md` | All results, with intervals and limits |
 | `research/thesis/` | Current thesis, pitch memo, plan, claim ledger, audits; the selection process that led to them |
 | [`research/studies/`](research/studies/README.md) | One folder per study: code, results JSON, pre-registrations, independent checks (`audits/`) |
@@ -305,10 +332,13 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
 | `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of certificates per function |
-| `tq/security.py`, `tq/lean/PathSafety.lean.inc` | Security track: path-traversal exploits or Lean proofs, and proved fixes (`tq security-check`) |
+| `tq/loop_shapes.py`, `tq/lean/LoopShapes.lean`, `research/studies/loop_shapes/` | Eight generic loop shapes proved in Lean, contracts for common library calls, and their measured reach on real and agent-written loops |
+| `research/studies/rattle_port/` | Exploratory: the top-k boundary checked in AnTT, the proof checker of Anthropic's research-preview language Rattle |
+| `tq/security.py`, `tq/lean/PathSafety.lean.inc` | Security track: path-traversal exploits, or Lean proofs in a lexical path model, and fixes proved in that model (`tq security-check`) |
 | `docs/SECURITY_VERIFICATION.md` | Guide to the security track |
 | `docs/TQ_SPEC.md` | Original say-do specification (historical) |
 | `tests/` | Tests for all of the above |
+| `SECURITY.md` | How to report a vulnerability, and which parts run code |
 
 ## Reproduce
 

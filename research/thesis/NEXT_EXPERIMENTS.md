@@ -277,10 +277,9 @@ expected count; rates are escapes per 1,000 lane PRs in audit units:
   links incidents to PRs.
 - Only PR metadata is read; no code or comment text is kept. Only the lane's PR keys and merge times (for designation
   and verification), the designation file and aggregate reports leave the perimeter.
-- The approval ledger file lists approvals per account, human logins included, so it stays inside the perimeter, and
-  reports pool human approvers. The prototype writes those per-person rows to `ledger.json` today, sorted by approvals
-  (its README says so); pooling or hashing human logins when the file is written is a code change to make before the
-  first install.
+- Reports and the default ledger export pool human approvers (done 22 Dec); per-account rows need
+  `--include-human-accounts`, and raw input metadata still holds logins, so it stays inside the perimeter
+  ([pilot security notes](../../docs/PILOT_SECURITY.md)).
 - Labels for PRs merged in the last 30 days are marked incomplete, as the Running Fix does today.
 
 ### 2.7 The 200-PR blind label check (K5)
@@ -498,7 +497,7 @@ A sixth paper, on pilot results, waits for pilots.
    lane are described as they are.
 4. **Pre-register the wedge-A pilot protocol** (section 2) and send proposals in January: auditor-held or beacon seed,
    10% default holdout, blind audit with a 5% control mix, the 200-PR label check, intention-to-treat analysis and
-   the kill rules. Write the security packet (2.1) in December, and before the first install build the
-   organisation-wide fetcher loop and pool human logins in the ledger file (2.2, 2.6).
+   the kill rules. The security packet (2.1) has a first version and the ledger export pools human logins (22 Dec);
+   before the first install, build the organisation-wide fetcher loop (2.2).
 5. **Pre-register X7 now** and run it once when April–November 2026 public data are reachable; it is the only route to
    a confirmatory replay claim and to an unseen test of the CUSUM.
