@@ -26,7 +26,9 @@ Python meaning on all small inputs.
 
 *Since this summary was written, every match passes [one gate](#one-gate-for-every-match-22-dec) of
 soundness checks, the evidence check included (a contradicted match is now a refusal with its reason,
-and "confirmed" needs the binding to be the only one in view), and the tests number 225.*
+and "confirmed" needs the binding to be the only one in view); a [second review](#effects-the-claims-dropped-or-moved-second-review-22-dec)
+made each claim evaluate what may change state where the loop does, and a seeded differential test runs
+every match against its claim; the tests number 286.*
 
 **How far it reaches.** Share of production loops recognized, step by step (agent PRs were first
 measured after the second step; a first run that cut snippets before a trailing `return` is not
@@ -834,3 +836,121 @@ in, replaces each match by what its theorems say, and compares the two on small 
 
 **Effect on the counts.** Not measured: the scans need the repositories and the AIDev data. See the
 status note at the top.
+
+## Effects the claims dropped or moved: second review (22 Dec)
+
+A second review of the gate ran probes against what each match claims and found ten ways a claim could
+be false with every listed assumption holding (F1 to F10 below), and nine loops refused although a claim
+that is true exists (O1 to O9). The docstring of [`tq/loop_shapes.py`](../../../tq/loop_shapes.py) states
+the rules as they now stand.
+
+**What the claims got wrong.** Most of the findings share one cause. The assumptions say a body's
+expressions run no user code, yet two kinds of builtin evaluation still change state: a subscript read
+inserts a missing key into a `collections.defaultdict` (so do `%` formatting by key and a format field
+with an index), and `in`, `list()`, `sorted()`, `sum()`, `any()`, `all()`, `min()` or `max()` of one
+argument and `str.join` use up an iterator as far as they read. A claim that evaluates such an expression
+fewer times, more times or at another point than the loop does is false.
+
+| | Probe | What went wrong | Now |
+|---|---|---|---|
+| F1 | a dead local `y = table[x]`; a local read only after a `continue` guard or in the last `if` | the claim dropped the insertion, or made it only for items that pass | refused |
+| F2 | `print(list(x))` before `out.append(list(x))` | the claim left out the output, which had used up the item first | refused |
+| F3 | a search inside a `try` whose `finally` returns; a search in a generator | the claim said what the function returns, which the `finally` (or the generator) replaces | refused |
+| F4 | `a += [len(acc)]` followed by `print(x)` | an output after an in-place fold hid it from the old check | already refused by the gate; test added |
+| F5 | `import json` then `from . import json`, with the module given | the relative import was not recorded, so `json.loads` was read as the standard library's | refused |
+| F6 | a loop variable or local declared `global` or `nonlocal` | code outside the function reads the value it is left with | already refused by the gate; tests added |
+| F7 | `globals()['len'] = ...`, `globals().update(...)`, `setattr` on the module object, `exec`, with the module given | the module rebinds a builtin at run time, which the "builtins" assumption said was checked | refused |
+| F8 | `os.replace(src, dst)`, `requests.get(u)` | module functions with no contract were read as string methods | refused |
+| F9 | `print(x, file=s)`, `print(x, **opts)`, a logger keyword no contract lists | `file=` calls another object's `write()`; `**` may pass it | refused |
+| F10 | a break search | its meaning said "returns", though the loop sets a variable | the meaning now says what it leaves in that variable |
+
+**The rule for effects.** With no such change possible in the loop, the order and number of evaluations
+cannot change a value under the assumptions, and nothing changes. With one, a loop is refused when its
+claim leaves out an output statement, never evaluates a local or evaluates it where it is read instead of
+where the loop sets it, reads a dedup or group-by guard's key once where the loop reads it twice, reads a
+split loop as two passes, leaves open the order of two parts of a dict, set, group-by, flat map or
+existing fold that may read state, evaluates a returning search's default after a test that may change
+state, or keeps a `while` loop's counter (`range(len(xs))` takes the length once). The loop's own
+accumulators are left out of this check, as is the list a lowered `while` loop indexes unless it is
+visibly a defaultdict; that case is part of the `while_bound` assumption, which now says so.
+
+Testing the fixes turned up three more holes of the same kinds, now refused: the builtins module written
+to under another name (`import builtins as b; b.len = ...`, `import_module('builtins')`), a contract's
+module function replaced by the code (`json.dumps = repr`, in the module or in the function, an import
+inside the function included), and a module bound to another name and called through it (`o = os`, a
+parameter default `o=os`, `sys.modules['os']`), where `o.replace(...)` renames a file.
+
+**Accepted now.** Each is matched again because its claim is true, with a test that runs the loop against
+the claim on small inputs:
+
+- O1: a contract call through a module the function imports itself (`import json` inside it), when that
+  import is the name's only binding in the function;
+- O2: a local set in a `try` handler, `else` or `finally`: only what of the `try` may run after the part
+  holding the loop counts as reading it;
+- O3: a method named like a builtin it calls (`def max(self): ... max(...)`), when the module is given and
+  shows it is a method: a class body's names are not visible in its methods;
+- O4, O5, O6: a local read in two places, when its copies agree: nothing in the loop may change state,
+  every copy but one is only tested (by `not`, a comparison, a condition, a format field), and no two
+  copies meet in one operation. These are the fixtures "regex filter", `search:let` and
+  `filter:continue+if`, refused since the first review. Two kept copies (`(y, y)`) or copies compared with
+  each other (`y == y`, false for a list holding NaN) are still refused;
+- O7: a name the loop sets and later code assigns again before reading it (`x = len(out)` after the loop);
+- O8: a fold step split across a local that reads the accumulator (`y = a * 10; a = y + x`): the step reads
+  the accumulator as the item starts, as the inlined step does;
+- O9: a nested function's own local named like a loop local.
+
+**Refused on purpose.** These claims could be true, but only by reasoning the gate does not do, and a
+refusal only costs coverage:
+
+- two parts of a dict, set, group-by, flat map or existing fold that may read state, when anything in the
+  loop may change state, even where a guard rules the change out (`if key in d: result[key] = d[key]`);
+- a returning search's default that reads state, after a loop whose test may use up an iterator;
+- a split loop (two accumulators) when anything in it may change state;
+- a local read in several places when anything may change state, or when two copies are kept or meet;
+- a module function no contract covers, and any call through a name bound to a module that is not a
+  contract call (`sep = os.sep; sep.join(...)` included, since `os.sep` might be a module);
+- an output keyword other than print's `sep=`, `end=`, `flush=` and `file=` (sys.stdout or sys.stderr by
+  the imports) and a logger's `exc_info=`, `stack_info=`, `stacklevel=` and `extra=`;
+- a search that returns from a generator, or from inside a `try` whose `finally` may return, raise, break
+  or continue;
+- a method named like a builtin it calls when find() is not given the module (it may be a plain function).
+
+**The differential test.** `test_every_match_agrees_with_its_meaning_under_adversarial_variants` builds
+2,600 loops from two fixed seeds: a third from the first generated-loop check (the eight first shapes,
+half of them with contracts and output statements), the rest from the second (dict, set and group-by
+builds, dedup, flat maps, branches, chained updates, two accumulators, existing accumulators, `while`
+loops). Their expressions include the ones above that change state, on int items or on items that are
+iterators, with a defaultdict argument. Each loop gets one adversarial variant in turn: none, a name
+read through an alias (also by an output), a builtin or module name rebound in the module or the
+function, a name rebound in the loop body, the loop and what follows it in a `try` with a `finally`
+(that passes, prints, writes, returns or reads a loop name), a name declared `global`, the function
+nested with a name declared `nonlocal`, or an output with keywords (a `file=` that writes into the
+defaultdict, `**`). Each loop goes to find() with nothing, with the module's bindings, or with the module,
+and every source of loops gets every variant, kind of item and mode. Every match is run against what its
+claim says on 40 small lists, each with an empty and a filled defaultdict; the two must return the same
+thing (for a search, the loop's result against what the claim says the function returns, so a `finally`
+that replaces both does not hide a wrong claim) and leave the same keys in the defaultdict, the same items
+in each iterator and the same globals, and, for a `for` loop over int items, each line an output writes
+must be one the claim's effects give for that item. The claim's builtins and contract modules are taken
+from the builtins module and the standard library, as its assumptions say, so a rebinding that find() was
+shown and missed is a difference. Only two differences are skipped, each explained by a listed
+assumption: a body that raises, and a rebinding in the module when find() was not given the module. It
+checks between 13 and 150 matched loops of each of the twenty families and each variant between 23 and
+96 times, with over 16,000 runs where the state did change and 16,000 output lines. It takes 13 to 15
+seconds on Python 3.11, 3.12 and 3.13. Against the recognizer before this round it fails: the claims of
+195 of the loops disagree with the loops, among them the cases of F1, F2, F3, F7 and F9. Run with 60
+other seeds (78,000 loops), it found no disagreement.
+
+**Effect on the corpus.** On the top-level functions of the ten repositories, with each file's module
+(the population of [`recognize.py`](recognize.py)), this round refuses five loops the gate matched before
+and matches two it refused. The five are the refusals on purpose above: mitmproxy's `addons/tlsconfig.py:126`
+(the default `SSL.NO_OVERLAPPING_PROTOCOLS` after `alpn in http_alpns`), `tools/console/palettes.py:128`
+(k and v of a dict build), pip's `req/req_file.py:194` and distlib's `util.py:342` (a guarded `d[key]`
+read in p and v), and pip's `req/req_uninstall.py:171` (a split loop with `in`). The two are lektor's
+`i18n.py:43` and mitmproxy's `contentviews/_view_image/image_parser.py:56`, each a local tested and then
+kept. The coverage shares are still not re-measured; see the status note at the top.
+
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 286 tests, all passing
+with Lean on Python 3.11, 3.12 and 3.13. Each finding has a test that fails on the recognizer before this
+round and passes now, with the loop run against its old claim where it can be run (F4 and F6 have
+regression tests); each accepted loop has a test that runs it against its claim.
