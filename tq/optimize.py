@@ -37,7 +37,8 @@ rest of the AST lowering.
 The guard and the fast path read builtins (`len`, `type`, `all`, ...), `heapq`
 and helper names through the target module's globals when they run, while tq
 checks them with the real builtins. So tq refuses a module that binds one of
-those names in any scope, star-imports, imports the builtins module, uses
+those names as a module global (at module level, or from a function or class
+that declares it `global`), star-imports, imports the builtins module, uses
 dynamic namespace access, or writes one of those names as an attribute
 (`name_conflicts`). Only the target module is read: other modules are assumed
 not to patch builtins, `heapq`, `operator` or the target module's names.
@@ -90,9 +91,9 @@ APPLY_TRUST = [
     "Outside each guard the original body runs, so behavior there is the original behavior; exceptions raised inside "
     "the original body are unchanged",
     "The guard and the fast path read builtins, heapq and helper names through the module's globals when they run. "
-    "tq refuses a module that binds one of those names in any scope, star-imports, imports the builtins module, uses "
-    "dynamic namespace access or writes one of those names as an attribute. Other modules are not read: they are "
-    "assumed not to patch builtins, heapq, operator or this module's names",
+    "tq refuses a module that binds one of those names as a module global (from any scope), star-imports, imports the "
+    "builtins module, uses dynamic namespace access or writes one of those names as an attribute. Other modules are "
+    "not read: they are assumed not to patch builtins, heapq, operator or this module's names",
     "Time, memory and recursion depth are not compared: the guard runs before the fast path or the original body",
 ]
 HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "
@@ -350,13 +351,14 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     """Why a global name the generated code reads could, in this module, differ from what tq checked; [] if none.
 
     The guard and the fast path run in the module's namespace, but compile_rewritten
-    checks them with the real builtins. So every builtin they read must be unbound in
-    the module, in any scope (def, class, assignment, import, `global`, del, ...), and
-    every other name they read (the guard, heapq, rank helpers) must have exactly one
-    binding. Star imports, dynamic namespace access, importing the builtins module and
-    attribute writes that could reach those names are refused too, as check_slice does
-    for a slice. Only this module is read; `local_top`, if given, says whether a
-    repository module could shadow a standard-library one. `at` formats line numbers.
+    checks them with the real builtins. So no builtin they read may be bound as a module
+    global (by def, class, assignment, del, import, ... at module level, or from any
+    scope through a `global` declaration), and every other name they read (the guard,
+    heapq, rank helpers) must have exactly one such binding. Star imports, dynamic
+    namespace access, importing the builtins module and attribute writes that could
+    reach those names are refused too, as check_slice does for a slice. Only this
+    module is read; `local_top`, if given, says whether a repository module could
+    shadow a standard-library one. `at` formats line numbers.
     """
     reads = generated_reads(module, function, rule)
     scan = _Scan()
