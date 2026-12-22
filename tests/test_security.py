@@ -1360,3 +1360,86 @@ def test_the_reach_script_counts_refused_files_and_accepted_modules(tmp_path):
     lean_guide = " ".join((ROOT / "docs/LEAN_VERIFICATION.md").read_text(encoding="utf-8").split())
     assert ("It accepted 2,843 modules for the prefix rule and 2,841 for the heap rule before the fourth review's "
             "rules, 2,731 and 2,729 after them, and 2,721 and 2,719 after the fifth review's.") in lean_guide
+
+
+# D2. The guide said "Ordinary code stays in the subset: ..., logging", but an assignment to an attribute of a call's
+#     result is refused. It now says which logging code stays, and which does not.
+
+def test_logging_through_a_name_proves_and_through_a_call_does_not_as_the_guide_says(tmp_path):
+    guide = guide_text()
+    assert "sys.path.insert(...), logging, and" not in guide
+    assert ("and logging through a name (log = logging.getLogger(__name__), then log.propagate = False). An "
+            "assignment to an attribute of a call's result is outside it, as an attribute set through a value "
+            "computed on that line (logging.getLogger('urllib3').propagate = False)") in guide
+    kept = ORDINARY + "log.propagate = False\n"
+    model("read_note", kept)
+    row = read_note_row(tmp_path / "kept", kept)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
+                                                                 else "unknown")
+    assert_no_proof(tmp_path / "refused", ORDINARY + 'logging.getLogger("urllib3").propagate = False\n',
+                    f"an assignment to logging.getLogger('urllib3').propagate on line {END} changes an attribute of a "
+                    "value computed on that line")
+
+
+# D3. The guide now states the sentence tq optimize states (SUBSET_RULE) and where the two checks differ. Each
+#     difference it states, on a module: (refused by security-check, the rules tq optimize refuses it for).
+TOP_POSTS = "def top_posts(items, n):\n    return sorted(items, key=lambda p: (-p[0], p[1]))[:n]\n"
+BOTH = {"prefix", "heap"}
+DIFFERENCES = {
+    "a parameter named vars": ("def names(vars):\n    return vars\n", False, BOTH),
+    "os.sys.modules": ("import os\n\nLOADED = os.sys.modules\n", True, set()),
+    "s.modules after import sys as s": ("import sys as s\n\nLOADED = s.modules\n", True, BOTH),
+    "from sys import modules": ("from sys import modules\n", True, BOTH),
+    "getattr(f, '__globals__')": ("def get(f):\n    return getattr(f, '__globals__')\n", True, BOTH),
+    "hasattr(f, '__globals__')": ("def has(f):\n    return hasattr(f, '__globals__')\n", True, set()),
+    "the string '__builtins__'": ("NAME = '__builtins__'\n", True, set()),
+    "import importlib.util": ("import importlib.util\n", True, BOTH),
+    "from builtins import print": ("from builtins import print as show\n", True, BOTH),
+    "class C: import os": ("class C:\n    import os\n", True, set()),
+    "class C: import sys": ("class C:\n    import sys\n", True, BOTH),
+    "class C: import heapq": ("class C:\n    import heapq\n", False, {"heap"}),
+    "getattr(x, '__setattr__')": ("def get(x):\n    return getattr(x, '__setattr__')\n", True, BOTH),
+    "hasattr(x, '__setattr__')": ("def has(x):\n    return hasattr(x, '__setattr__')\n", True, set()),
+    "the string '__setattr__'": ("NAME = '__setattr__'\n", True, set()),
+    "d.__setitem__('open', f)": ("def put(d, f):\n    d.__setitem__('open', f)\n", True, set()),
+    "heapq.__dict__": ("import heapq\n\n\ndef put(f):\n    heapq.__dict__['nsmallest'] = f\n", False, BOTH),
+    "sys.settrace": ("import sys\n\nsys.settrace(None)\n", True, BOTH),
+    "from threading import settrace": ("from threading import settrace\n", True, BOTH),
+    "hasattr(sys, 'settrace')": ("import sys\n\nHAS = hasattr(sys, 'settrace')\n", True, set()),
+    "the string 'settrace'": ("NAME = 'settrace'\n", True, set()),
+    "the string 'monitoring'": ("NAME = 'monitoring'\n", False, set()),
+    "the name __builtins__": ("B = __builtins__\n", True, BOTH),
+    "f.__builtins__": ("def get(f):\n    return f.__builtins__\n", True, BOTH),
+    "getattr(frame, 'f_locals')": ("def get(frame):\n    return getattr(frame, 'f_locals')\n", True, BOTH),
+    "hasattr(f, '__self__')": ("def has(f):\n    return hasattr(f, '__self__')\n", True, set()),
+    "the string 'f_locals'": ("NAME = 'f_locals'\n", True, set()),
+    "os.path used as a value": ("import os\n\nP = os.path\n", True, set()),
+}
+
+
+def test_the_guide_states_the_subset_rule_of_tq_optimize_and_where_the_checks_differ():
+    import tq.optimize as optimize
+    from tq.optimize import name_conflicts, rewrite_module
+    guide = guide_text()
+    assert optimize.SUBSET_RULE in guide
+    for words in ("so it also refuses a function that reads a parameter named vars",
+                  "lists a module reached as an attribute of another object (os.sys.modules) among the routes it does "
+                  "not detect. Both refuse from sys import modules",
+                  "security-check refuses one of os, os.path, posixpath, sys, builtins or importlib; tq optimize one "
+                  "of sys or, for the heap rule, heapq or operator",
+                  "tq optimize has no such item rule: it refuses the reads it matches that reach a module's names "
+                  "(heapq.__dict__, vars(heapq), globals(), f.__globals__, sys.modules)",
+                  "security-check also as a literal hasattr name and, monitoring aside, as a string",
+                  "Only security-check refuses __self__, f_globals, f_locals and f_builtins as a literal hasattr name "
+                  "and as a string (both refuse them as an attribute and a literal getattr name), and os, os.path, "
+                  "posixpath or sys used as a value"):
+        assert words in guide, words
+    empty = ast.parse("def _empty():\n    pass\n").body[0]
+    for name, (source, by_security, by_optimize) in DIFFERENCES.items():
+        assert (security.untrusted_binding(ast.parse(source), empty) is not None) == by_security, name
+        refused = set()
+        for rule in ("prefix", "heap"):
+            text = rewrite_module(source + "\n\n" + TOP_POSTS, "top_posts", ["items", "n"], "tuple", rule)
+            if name_conflicts(ast.parse(text), "top_posts", rule):
+                refused.add(rule)
+        assert refused == by_optimize, name

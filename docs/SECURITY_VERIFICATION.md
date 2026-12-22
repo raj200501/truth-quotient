@@ -224,13 +224,56 @@ Lean proves theorems about a segment-list model of paths. The following are trus
        `sys.monitoring`), also as a literal `getattr` or `hasattr` name; no string equal to one of those names but
        `monitoring`; and no import of one of them from `sys` or `threading` (`from sys import settrace`).
 
-  Ordinary code stays in the subset: `self.x = ...`, `os.environ[...] = ...`, `sys.path.insert(...)`, logging, and
-  reads and calls such as `os.path.join(...)` and `getattr(os, "O_BINARY", 0)`. What is assumed: that those imports
-  load the standard library modules, and that nothing changes these names or objects from another module (including
-  code another module runs for this one, such as a string it evaluates), through a value this module gets from another
-  module (`shutil.os.path.join = ...`, or this module imported under another name), through a value a call returns,
-  through an attribute name computed at run time (`getattr(f, name)`), with code objects built at run time, or with
-  `ctypes`, `gc` and similar tools that reach into the interpreter;
+  Ordinary code stays in the subset: `self.x = ...`, `os.environ[...] = ...`, `sys.path.insert(...)`, reads and calls
+  such as `os.path.join(...)` and `getattr(os, "O_BINARY", 0)`, and logging through a name
+  (`log = logging.getLogger(__name__)`, then `log.propagate = False`). An assignment to an attribute of a call's
+  result is outside it, as an attribute set through a value computed on that line
+  (`logging.getLogger("urllib3").propagate = False`), and so are `object.__setattr__(self, ...)` and
+  `super().__setattr__(...)` in a class's own methods (see Reach cost below).
+
+  `tq optimize` states its subset in one sentence (`SUBSET_RULE` in `tq/optimize.py`; see
+  [LEAN_VERIFICATION.md](LEAN_VERIFICATION.md)): a module tq rewrites calls none of exec, eval, compile, setattr,
+  delattr, globals, locals, vars or __import__; does not reference __builtins__, __globals__ or sys.modules; does not
+  import importlib. security-check holds a module to the same sentence. The two checks were not made identical, since
+  that is more than a one-line change; they differ here:
+  - calls: security-check counts a read of one of those names where it may be the builtin, that is, anywhere but as a
+    local variable of the function it is in or of an enclosing function; `tq optimize` counts every read of the name,
+    so it also refuses a function that reads a parameter named `vars`;
+  - references: both refuse the name `__builtins__`, and an attribute named `__builtins__` or `__globals__` of any
+    object, also as a literal `getattr` name; security-check also refuses those two names as a literal `hasattr` name
+    and as a string. For `sys.modules`, security-check matches the attribute `modules` of `sys` under any name its
+    imports give it, or of any name or attribute called `sys` (`os.sys.modules`), also as a literal `getattr` or
+    `hasattr` name; `tq optimize` matches the attribute `modules` of the name `sys` or of a name that
+    `import sys as s` binds, also as a literal `getattr` name, and lists a module reached as an attribute of another
+    object (`os.sys.modules`) among the routes it does not detect. Both refuse `from sys import modules`;
+  - imports: both refuse an import of `importlib` or of a submodule of it, in any form, and an import of or from
+    `builtins` (security-check under this clause, `tq optimize` as a separate form).
+
+  Both tools also refuse the forms the fifth review added, with these differences:
+  - an import in a class body: security-check refuses one of `os`, `os.path`, `posixpath`, `sys`, `builtins` or
+    `importlib`; `tq optimize` one of `sys` or, for the heap rule, `heapq` or `operator`, the modules its generated
+    code uses;
+  - special methods: both refuse an attribute named `__setattr__`, `__delattr__`, `__set__` or `__delete__`, of any
+    object, also as a literal `getattr` name; security-check also as a literal `hasattr` name and as a string, and it
+    refuses `__setitem__` and `__delitem__` called with the literal key `"open"`, `"os"`, `"posixpath"` or
+    `"__builtins__"`. `tq optimize` has no such item rule: it refuses the reads it matches that reach a module's
+    names (`heapq.__dict__`, `vars(heapq)`, `globals()`, `f.__globals__`, `sys.modules`);
+  - trace and profile functions: both refuse the same names, as an attribute of any object, as a literal `getattr`
+    name and imported from `sys` or `threading`; security-check also as a literal `hasattr` name and, `monitoring`
+    aside, as a string.
+
+  The other forms each tool refuses follow from what its claim rests on: security-check `open`, `os` and
+  `posixpath` (items 1 to 3), `tq optimize` the names its generated code reads (LEAN_VERIFICATION.md lists them).
+  Only security-check refuses `__self__`, `f_globals`, `f_locals` and `f_builtins` as a literal `hasattr` name and as
+  a string (both refuse them as an attribute and a literal `getattr` name), and `os`, `os.path`, `posixpath` or `sys`
+  used as a value.
+
+  What is assumed: that those imports load the standard library modules, and that nothing changes these names or
+  objects from another module (including code another module runs for this one, such as a string it evaluates),
+  through a value this module gets from another module (`shutil.os.path.join = ...`, or this module imported under
+  another name), through a value a call returns, through an attribute name computed at run time
+  (`getattr(f, name)`), with code objects built at run time, or with `ctypes`, `gc` and similar tools that reach
+  into the interpreter;
 - that the OS opens the lexical normalization of the path. Symlinks, hard links, mounts, case-insensitive file
   systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
   base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
