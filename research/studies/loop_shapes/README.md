@@ -292,6 +292,59 @@ That confirms the earlier recommendation, now with contracts in place: the loop-
 reached the point where each step buys little. Its matches are equivalence claims about loops, not
 ranking certificates and not escape rates.
 
+## Dict, set and group-by loops (22 Dec)
+
+Mapping builds are the largest group of plain agent-added loops (2,299), so they came next.
+
+**Proofs** ([`tq/lean/DictShapes.lean`](../../../tq/lean/DictShapes.lean)). A Python `dict` is modeled
+as a list of (key, value) pairs in insertion order; writing a present key replaces its value in place,
+as CPython does. A `set` is a list without duplicates (its order is not modeled). Lean 4.19.0 checks,
+with `propext`, `Quot.sound` and `Classical.choice` only:
+
+- `dictLoop_lookup`, `dictLoop_mem_keys`: after `d[k(x)] = v(x)` for each item, `d[key]` is `v` of
+  the last item whose key is `key`, and the keys are exactly the `k(x)`;
+- `setLoop_mem`, `setLoop_nodup`: after `s.add(f(x))`, `s` holds exactly the `f(x)`, once each;
+- `groupLoop_lookup`: after `d.setdefault(k(x), []).append(v(x))`, `d[key]` lists `v(x)` for every
+  item with that key, in order;
+- `foldl_guard`: a body under `if p(x):` is the same loop over `xs.filter p`, so each theorem also
+  covers its filtered form.
+
+**Recognizer.** `d = {}` or `dict()` with `d[k] = v`; `s = set()` with `s.add(e)`; group-by written
+three ways: `d.setdefault(k, []).append(v)`, `defaultdict(list)` with `d[k].append(v)`, and
+`if k not in d: d[k] = []` followed by `d[k].append(v)`. Each match also assumes keys are hashable
+with agreeing `__eq__` and `__hash__`. 65 loop-shape tests pass with Lean: six dict fixtures are
+checked on all small inputs against a dict comprehension, a set comprehension or an explicit
+grouping, key order included, and four new near misses are refused (a write that reads the dict,
+`defaultdict(int)`, a guard on a different key, an unknown call).
+
+**Effect.**
+
+| Population | Before | With dict shapes |
+|---|---:|---:|
+| Agent-added production loops (41,889) | 1,636 (3.9%) | **2,062 (4.9%)** |
+| Ten repositories, production loops (1,092) | 38 (3.5%) | **47 (4.3%)** |
+
+The new shapes add 234 dict builds, 133 group-bys and 59 set builds among agent loops. By agent:
+
+| Agent | Loops added | Recognized |
+|---|---:|---:|
+| Claude Code | 22,604 | 1143 (5.1%) |
+| OpenAI Codex | 5,916 | 328 (5.5%) |
+| Copilot | 5,514 | 237 (4.3%) |
+| Cursor | 4,317 | 230 (5.3%) |
+| Devin | 2,142 | 87 (4.1%) |
+| Google Jules | 1,396 | 37 (2.7%) |
+
+Performance-titled PRs: PF2,062 of 1,984 loops (4.3%).
+
+**Checking.** In a random sample of 10 dict, set and group-by matches from Copilot's row group, all
+10 had the right shape and parts (the `if k not in d` idiom, filtered set builds, inner loops of
+nested loops). Several were the same loop added in different PRs, which counts once per PR.
+
+**Reading.** Each step has bought about one point: the shapes alone 2.5%, widened 3.3%, with
+contracts 3.9%, with dict shapes 4.9%. Recognized loops are still under a twentieth of what agents
+write, and each claim is an equivalence about one loop.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
