@@ -455,10 +455,12 @@ def subset_violations(tree, found):
     """(line, construct, clause of SUBSET_RULE) for each construct of the module outside the subset, in line order.
 
     calls: every read of a name in SUBSET_CALLS, called (`compile(...)`) or not (`run = exec`, `partial(setattr, x)`),
-    whatever the module binds that name to: syntax cannot show that a binding (`from re import compile`, a parameter
-    named `vars`) is what a read finds. An attribute of that name (`re.compile`, `model.eval`) is not such a read.
+    whatever the module binds that name to: the match is by name, not by binding, so a read after `from re import
+    compile` (a module-level binding syntax cannot show has run) and a read of a parameter named `vars` both count. An
+    attribute of that name (`re.compile`, `model.eval`) is not such a read.
     references: the constructs of SUBSET_REFERENCES among `found`, the dynamic access _Scan and namespace_reads match:
-    the name `__builtins__`, an attribute named `__builtins__` or `__globals__` of any object, and `sys.modules`.
+    the name `__builtins__`; an attribute named `__builtins__` or `__globals__` of any object, also as getattr with
+    that literal name; and `sys.modules`.
     imports: an import statement of importlib or of a submodule of it (`from importlib import resources`).
     """
     outside = [(number, what, SUBSET["references"]) for number, what in found if what in SUBSET_REFERENCES]
