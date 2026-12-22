@@ -456,6 +456,36 @@ def test_the_routes_the_docs_list_as_undetected_pass_the_name_check_and_are_list
         assert phrase in guide and phrase in docstring and any(phrase in item for item in optimize.APPLY_TRUST), phrase
 
 
+# Read-only code the computed-getattr rule refuses (the review's examples), with the construct and line it names.
+READ_ONLY_GETATTR = {
+    "getattr(logging, name.upper())": ("import logging\n\n\ndef level(name):\n    return getattr(logging, name.upper())\n",
+                                       "getattr(logging, <computed name>) at line 5"),
+    "getattr(type(x), name)": ("def describe(x, name):\n    return getattr(type(x), name)\n",
+                               "getattr(<object>, <computed name>) at line 2"),
+    "getattr(HANDLERS, name, None)": ("HANDLERS = {}\n\n\ndef lookup(name):\n    return getattr(HANDLERS, name, None)\n",
+                                      "getattr(HANDLERS, <computed name>) at line 5"),
+    "getattr(str, name)": ("def method(name):\n    return getattr(str, name)\n", "getattr(str, <computed name>) at line 2"),
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_the_computed_getattr_rule_refuses_read_only_code_and_misses_a_local_alias_as_the_docs_say(rule):
+    """Review finding: the rule refuses ordinary read-only code that passed before. It is kept (refuse rather than be
+    wrong), so the guide must say what it costs, and that a local alias of the module still passes."""
+    from tq.optimize import name_conflicts
+
+    def conflicts(source):
+        text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+        back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+        return name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    guide = " ".join(DOCS.read_text(encoding="utf-8").split())
+    for example, (source, construct) in READ_ONLY_GETATTR.items():
+        assert conflicts(source) == [f"{construct} can bind names at run time"]
+        assert f"`{example}`" in guide, example
+    assert conflicts("import logging\n\n\ndef level(name):\n    m = logging\n    return getattr(m, name)\n") == []
+    assert "`m = logging; getattr(m, name)` passes" in guide
+
+
 def test_name_check_refuses_a_repository_module_that_could_shadow_operator():
     from tq.optimize import name_conflicts
     text = rewrite_module(TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
