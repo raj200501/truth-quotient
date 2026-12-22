@@ -840,3 +840,66 @@ def test_base_mode_goes_on_past_a_changed_file_too_deep_to_parse(tmp_path, monke
     assert report["scope"]["files"] == changed
     assert rows["app/deep.py"]["status"] == "unknown" and "nested too deeply to parse" in rows["app/deep.py"]["reason"]
     assert rows["app/files.py"]["sinks"][0]["status"] == "vulnerable"
+
+
+# 3. --function NAME selects every open() in the body of a definition whose name or dotted path is NAME, at any depth.
+#    Naming a class did not select the open() calls in its methods (exit 0, "nothing was checked"), and a function
+#    defined inside a top-level function matched nothing.
+
+NESTED = '''import os
+
+
+class Store:
+    def read(self, name):
+        return open(os.path.join("/srv/data", name)).read()
+
+    class Cache:
+        def load(self, name):
+            return open(name)
+
+
+def outer(name):
+    def inner():
+        return open(os.path.join("/srv/data", name)).read()
+    return inner()
+
+
+def helper(name):
+    def quiet():
+        return name
+    return quiet()
+'''
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("Store", [("Store.read", 6), ("Store.Cache.load", 10)]),
+    ("Store.Cache", [("Store.Cache.load", 10)]),
+    ("Cache", [("Store.Cache.load", 10)]),
+    ("Store.read", [("Store.read", 6)]),
+    ("read", [("Store.read", 6)]),
+    ("inner", [("outer", 13)]),          # outer is analysed as a whole; its row covers the open() in inner
+    ("outer.inner", [("outer", 13)]),
+    ("outer", [("outer", 13)]),
+])
+def test_function_selects_every_open_inside_a_matching_definition(tmp_path, name, expected):
+    root = repository(tmp_path, NESTED)
+    rows = analyze(root, functions=[name], output=tmp_path / "out")["functions"]
+    assert [(row["function"], row.get("line")) for row in rows] == expected
+    assert all(row["status"] == "unknown" for row in rows)
+    if name in ("inner", "outer.inner"):
+        assert rows[0]["reason"] == "Unsupported statement FunctionDef (line 14)"
+
+
+def test_naming_a_class_checks_its_methods(tmp_path, capsys):
+    root = repository(tmp_path, NESTED)
+    assert main(["--worktree", str(root), "--function", "Store", "--output", str(tmp_path / "out")]) == 2
+    out = capsys.readouterr().out
+    assert "UNKNOWN     app/files.py:6 Store.read: open() in method Store.read is not modeled" in out
+    assert "nothing was checked" not in out
+
+
+def test_a_nested_function_with_no_open_is_found_and_has_nothing_to_check(tmp_path, capsys):
+    root = repository(tmp_path, NESTED)
+    for name in ("quiet", "helper.quiet"):
+        assert main(["--worktree", str(root), "--function", name, "--output", str(tmp_path / name)]) == 0
+        assert "No open() call in the functions selected by --function: nothing was checked." in capsys.readouterr().out

@@ -29,9 +29,12 @@ failure to load the Lean backend or to print the report, also exits 2, not 1, wi
 Characters that the encoding of standard output cannot represent are printed as backslash escapes (`report.txt` itself
 is UTF-8). Exit 0 therefore means that every `open()` call in scope was proved, or that there was none; in the second
 case the report says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is
-reported unknown. `--function NAME` (repeatable) limits the scan to the top-level functions with that name and to the
-`open()` calls outside top-level functions that sit in a method, class or function with that name or dotted name
-(`Class.method`); a NAME that matches no function in the scanned files is reported unknown. Artifacts go to
+reported unknown. `--function NAME` (repeatable) selects every `open()` call in the body of a function, method or
+class, at any depth, whose name or dotted path is NAME, including the calls in definitions nested in that body:
+`--function Store` selects the calls in all of class `Store`'s methods, and `--function inner` or
+`--function outer.inner` those in a function `inner` defined inside a function `outer`. A top-level function is
+analysed as a whole, so its row is reported when NAME names it or selects an `open()` call in it. A NAME that matches
+no function, method or class in the scanned files is reported unknown. Artifacts go to
 `data/cache/security-check/latest/` under the current directory unless `--output` is given: `report.txt`, `report.json`,
 `Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of them, and files patched by
 `--apply`, are written as UTF-8.
@@ -243,6 +246,11 @@ A third review found four more points. Each item has a regression test in
   (`python_impact` in `tq/merkle.py`) did not catch the parser's `RecursionError`. Such a file is now handled like
   one that does not parse: it gets an unknown row, and the scan goes on. The test makes the parser fail on every
   Python version.
+- `--function` matched only the innermost definition around an `open()` call, and only outside top-level functions:
+  `--function Store` did not select the calls in the methods of class `Store` and exited 0 with "nothing was
+  checked", and `--function inner`, for a function `inner` defined inside a top-level function `outer`, was reported
+  as matching nothing. NAME now selects every `open()` call in the body of a definition whose name or dotted path is
+  NAME, at any depth, and this guide's sentence on `--function` says exactly that.
 
 ## Extending it
 

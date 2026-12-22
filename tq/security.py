@@ -1044,13 +1044,36 @@ def scope(root, base_ref, files, excluded=(OUTPUT_DIR,)):
 
 
 def selects(functions, name):
-    """Whether a --function filter selects the definition with this dotted name (by full name or by last part)."""
-    return name in functions or name.rsplit(".", 1)[-1] in functions
+    """Whether --function selects an open() that runs in the definition with this dotted path: it does when the
+    name or the dotted path of that definition or of any definition around it is in `functions` (Store,
+    Store.read and read all select an open() in method Store.read; outer and inner one in outer.inner)."""
+    parts = name.split(".")
+    return any(part in functions for part in parts) or any(".".join(parts[:i]) in functions for i in range(2, len(parts) + 1))
+
+
+def definitions(node, prefix=""):
+    """Yield (dotted path, node) for every function, method and class inside `node`, at any depth. Iterative."""
+    stack = [(node, prefix)]
+    while stack:
+        current, path = stack.pop()
+        for child in ast.iter_child_nodes(current):
+            if isinstance(child, DEFINITIONS):
+                name = f"{path}.{child.name}" if path else child.name
+                yield name, child
+                stack.append((child, name))
+            else:
+                stack.append((child, path))
+
+
+def selects_function(functions, node):
+    """Whether --function selects top-level function `node`. Its row covers every open() in it, so it is selected
+    when a NAME names it, or selects an open() in the body of a definition inside it (outer.inner, inner)."""
+    return selects(functions, node.name) or any(selects(functions, name) and any(has_open(s) for s in inner.body)
+                                                for name, inner in definitions(node, node.name))
 
 
 def unmodeled_opens(tree, path, functions=None):
-    """Unknown rows for the open() calls that the per-function analysis does not reach, and the
-    dotted names of the definitions the walk passed (for --function).
+    """Unknown rows for the open() calls that the per-function analysis does not reach.
 
     That is every open() outside a top-level function: in methods, class bodies, functions
     defined inside other blocks, and module-level code. Top-level functions get their own
@@ -1059,14 +1082,13 @@ def unmodeled_opens(tree, path, functions=None):
     class keyword runs in the enclosing scope, and is reported for that scope.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    rows, names = [], set()
+    rows = []
 
     def visit(node, chain):
         if id(node) in top:
             return
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             inner = chain + [node]
-            names.add(".".join(n.name for n in inner))
             body = {id(s) for s in node.body}
             for child in ast.iter_child_nodes(node):
                 visit(child, inner if id(child) in body else chain)
@@ -1079,7 +1101,7 @@ def unmodeled_opens(tree, path, functions=None):
     visit(tree, [])
     if functions:
         rows = [r for r in rows if r["function"] and selects(functions, r["function"])]
-    return rows, names
+    return rows
 
 
 def unmodeled_row(path, call, chain):
@@ -1108,7 +1130,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     view = SourceView(root, snapshot)
     output.mkdir(parents=True, exist_ok=True)
     rows, declarations, names, fixes = [], [], [], {}
-    defined = set()     # what --function can select: top-level functions, and the definitions outside them
+    defined = set()     # the dotted path of every definition at any depth: what a --function NAME can match
     for path in selected:
         try:
             raw = view.read(path)
@@ -1126,7 +1148,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not has_open(node):
                 continue
-            if functions and node.name not in functions:
+            if functions and not selects_function(functions, node):
                 continue
             row = {"file": path, "function": node.name, "line": node.lineno}
             try:
@@ -1171,9 +1193,9 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     fixes.setdefault(path, []).append((model, sink, entry["fix"]))
                 row["sinks"].append(entry)
             file_rows.append(row)
-        defined.update(n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+        defined.update(name for name, _ in definitions(tree))
         try:
-            unmodeled, inner = unmodeled_opens(tree, path, functions)
+            unmodeled = unmodeled_opens(tree, path, functions)
         except RecursionError:
             # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that.
             rows.append({"file": path, "function": None, "status": "unknown",
@@ -1181,7 +1203,6 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                                    "functions; any such call was not analyzed"})
         else:
             file_rows += unmodeled
-            defined |= inner
         rows += sorted(file_rows, key=lambda r: r["line"])
     for path in missing:
         rows.append({"file": path, "function": None, "status": "unknown",
@@ -1190,9 +1211,9 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     for name in sorted(set(functions or ())):
         if not any(selects([name], d) for d in defined):
             rows.append({"file": None, "function": name, "status": "unknown",
-                         "reason": "No function in the scanned files matches this name (--function selects top-level "
-                                   "functions by name, and methods, classes and other functions outside them by "
-                                   "name or by dotted name such as Class.method)"})
+                         "reason": "No function in the scanned files matches this name (--function NAME selects the "
+                                   "open() calls in the body of every function, method or class, at any depth, whose "
+                                   "name or dotted path, such as Class.method or outer.inner, is NAME)"})
     proof_path = output / "Proof.lean"
     proof_path.write_text(lean_file(declarations, names), encoding="utf-8")
     check = check_lean(proof_path, lean, names) if names else {"status": "checked", "theorems": {}}
