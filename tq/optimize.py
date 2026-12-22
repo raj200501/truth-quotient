@@ -50,7 +50,8 @@ a module-global, imported or builtin name, ...), or an attribute write that
 could patch one of those names or modules. The match is syntactic and reads only
 the target module. Other modules, and routes the match does not follow (an alias
 held by a local name or made by assignment, a module reached through another
-object, a library function that looks a name up from a string, `getattr` under
+object, a library function that looks a name up or runs code from a string, code
+objects built at run time (marshal, the function type), `getattr` called under
 another name, a special method such as `__setattr__` called directly), are
 assumed not to patch builtins, `heapq`, `operator` or the target module's names.
 
@@ -116,9 +117,10 @@ APPLY_TRUST = [
     "or from builtins, a listed form of dynamic access (__self__, f_globals, a computed attribute of a module-global, "
     "imported or builtin name, ...), or an attribute write that could patch one of those names or modules. Other "
     "modules are not read, and routes the match does not follow (an alias held by a local name or made by assignment, "
-    "a module reached through another object, a library function that looks a name up from a string, getattr under "
-    "another name, a special method such as __setattr__ called directly) are not detected: both are assumed not to "
-    "patch builtins, heapq, operator or this module's names",
+    "a module reached through another object, a library function that looks a name up or runs code from a string, "
+    "code objects built at run time (marshal, the function type), getattr called under another name, a special "
+    "method such as __setattr__ called directly) are not detected: both are assumed not to patch builtins, heapq, "
+    "operator or this module's names",
     "Time, memory and recursion depth are not compared: the guard runs before the fast path or the original body",
 ]
 HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "

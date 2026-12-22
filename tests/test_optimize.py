@@ -431,6 +431,31 @@ def test_the_docs_and_the_code_state_the_same_subset_rule():
     assert sum(rule in item for item in optimize.APPLY_TRUST) == 1
 
 
+# Routes the docs list as not detected, by the phrase that names them, each with a module that takes it to the builtins.
+UNDETECTED = {
+    "code objects built at run time (marshal, the function type)":
+        "import marshal\n\nDATA = b''\n\n\ndef install():\n    type(lambda: 0)(marshal.loads(DATA), {})()\n",
+    "runs code from a string":
+        'import timeit\n\n\ndef install():\n    timeit.timeit("import builtins; builtins.all = lambda *a: True", number=1)\n',
+    "getattr called under another name":
+        "def install():\n    g = getattr\n    b = g(abs, '__se' + 'lf__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_the_routes_the_docs_list_as_undetected_pass_the_name_check_and_are_listed(rule):
+    """Code from a string has more routes than compile(): code objects built at run time and library functions that run
+    a string. Refusing the function type would refuse ordinary code (`type(a)(b)`, `self.__class__(...)`), so these
+    stay assumed, and the guide, APPLY_TRUST and the module docstring must each list them."""
+    import tq.optimize as optimize
+    guide = " ".join(DOCS.read_text(encoding="utf-8").replace("`", "").split())
+    docstring = " ".join(optimize.__doc__.replace("`", "").split())
+    for phrase, source in UNDETECTED.items():
+        text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+        assert optimize.name_conflicts(ast.parse(text), "top_posts", rule) == [], phrase
+        assert phrase in guide and phrase in docstring and any(phrase in item for item in optimize.APPLY_TRUST), phrase
+
+
 def test_name_check_refuses_a_repository_module_that_could_shadow_operator():
     from tq.optimize import name_conflicts
     text = rewrite_module(TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
