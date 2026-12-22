@@ -456,7 +456,7 @@ def test_apply_commits_tracked_changes_only_and_never_an_untracked_env_file(repo
     (repo/"NOTES.md").write_text("uncommitted but tracked\n")
     git(repo, "add", "NOTES.md")
     code, report = heap_apply(repo, tmp_path)
-    assert code == 0 and report["status"] == "applied", report
+    assert code == 0 and report["status"] == "applied" and report["fixed_point"] is True, report
     applied = report["applied"]
     assert applied["carried_over_uncommitted"] == {"added": ["NOTES.md"], "deleted": [], "modified": []}
     assert applied["untracked_not_carried_over"] == [".env"]
@@ -524,6 +524,22 @@ def test_a_module_that_patches_operator_itemgetter_does_not_get_the_heap_rewrite
     module.get("patch_operator", lambda: None)()
     posts = [(float("nan") if i % 5 == 0 else i % 7, i) for i in range(600)]
     assert repr(module["top_posts"](posts, 3)) != repr(sorted(posts, key=lambda p: (-p[0], p[1]))[:3])
+
+
+def test_fixed_point_is_true_only_if_the_applied_file_also_passes_the_name_check(repo, tmp_path, monkeypatch):
+    """settle() set fixed_point before its name check, so a run refused there was unknown with fixed_point true."""
+    import tq.optimize
+    real, applied = tq.optimize.name_conflicts, (tmp_path/"applied").resolve()
+
+    def refused_on_the_applied_tree(module, function, rule, local_top=None, at=str):
+        if local_top is not None and local_top.__self__.root == applied:   # settle()'s check of the applied tree
+            return ["simulated conflict"]
+        return real(module, function, rule, local_top, at)
+    monkeypatch.setattr(tq.optimize, "name_conflicts", refused_on_the_applied_tree)
+    code, report = heap_apply(repo, tmp_path)
+    assert code == 2 and report["status"] == "unknown" and report["fixed_point"] is False, report
+    assert report["reason"] == "Applied source fails the name check: simulated conflict"
+    assert report["removed"]["worktree_removed"] and report["removed"]["branch_deleted"], report
 
 
 def test_heap_rule_output_is_labelled_as_checked_not_proved(repo, tmp_path, capsys):

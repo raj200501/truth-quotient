@@ -830,9 +830,9 @@ def optimize(args):
                f"the original's speed on the workload.")
 
     def settle(target_root, target_view):
-        """Fixed point: the same pass over the applied tree must recognize its own output and stop."""
+        """Fixed point: a second pass over the applied tree must recognize its own output and pass the name check."""
+        report["fixed_point"] = False   # true only once both checks below pass
         again = recognize(target_view, path, args.function)
-        report["fixed_point"] = bool(again)
         if not again:
             report.update(status="unknown", reason="Applied source is not recognized on a second pass")
             return 2
@@ -841,7 +841,7 @@ def optimize(args):
             report.update(status="unknown", name_conflicts=conflicts,
                           reason=f"Applied source fails the name check: {'; '.join(conflicts)}")
             return 2
-        report["status"] = "applied"
+        report.update(status="applied", fixed_point=True)
         record = {key: report[key] for key in ["schema", "file", "function", "mode", "rule", "basis", "observed_root",
                                                "rewrite", "claim", "assumptions", "artifact_hashes", "toolkit_hashes",
                                                "applied", "trust_assumptions"]}
