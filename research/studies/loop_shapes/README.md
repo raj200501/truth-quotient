@@ -432,6 +432,80 @@ reach about one agent-added loop in nineteen. Each further family has reached fe
 one before; what remains is mostly loops with effects (I/O, `await`), loops that call unmodeled
 code, and loops whose bodies mix several of these shapes with control flow.
 
+## Existing accumulators, branches and chained updates (22 Dec)
+
+**What still blocked plain loops.** [`remaining.py`](remaining.py) gives, for each plain agent-added
+loop of a value shape that was still unmatched, the first reason that applies (row groups 0, 12 and
+44; 1,961 loops; [`results/remaining.json`](results/remaining.json)):
+
+| Reason | Loops |
+|---|---:|
+| other | 672 |
+| accumulator set outside the snippet | 418 |
+| nested loop | 252 |
+| while loop | 123 |
+| if/else | 118 |
+| three or more names written | 117 |
+| counter or update of a dict entry (d[k] = d.get(k, 0) + 1) | 98 |
+| counter or update of a dict entry (d[k] += 1) | 65 |
+| elif chain | 49 |
+| try/except in the body | 22 |
+| several exits | 15 |
+| attribute write | 12 |
+
+A sample of the "other" group showed mostly accumulators that already hold a value (a parameter, a
+list with a first line, a dict being updated), several `+=` to one name, and writes into existing
+dicts. "Accumulator set outside the snippet" is the same thing seen through the diff window.
+
+**No new theorem was needed.** Every `_inv` lemma above already states the result for any starting
+value, not only an empty one: the list ends as its old value followed by `[f(x) ...]`, the set holds
+its old members and the `f(x)`, a dict entry is the last write or what it held before. The
+recognizer now:
+
+- cites those lemmas when an accumulator has no empty initializer. If the initializer is visible,
+  its kind must fit the write (no `append` on a set, no `d[k].append` on `defaultdict(int)`);
+  otherwise the match assumes a builtin list, dict or set, and that nothing else changes it during
+  the loop. `self` and `cls` are refused, and so are slice stores;
+- turns if/elif/else branches that each write one accumulator into one write with a conditional
+  expression: `out.append(a if p else b)`; a flat map when some branch writes nothing; for `+=`, a
+  fold that keeps the old value on a silent branch;
+- turns several updates of one name (`s += a; s += b`) into one fold step, in Python's order.
+
+105 loop-shape tests pass with Lean, including ten fixtures checked on small inputs from empty and
+non-empty starting values, five near misses, and a test that kernel-checks every theorem the
+recognizer can cite, file by file.
+
+**Effect.**
+
+| Population | Before | Now |
+|---|---:|---:|
+| Agent-added production loops (41,889) | 2,233 (5.3%) | **5,054 (12.1%)** |
+| Ten repositories, production loops (1,092) | 50 (4.6%) | **85 (7.8%)** |
+
+| Agent | Loops added | Recognized |
+|---|---:|---:|
+| Claude Code | 22,604 | 2,807 (12.4%) |
+| OpenAI Codex | 5,916 | 737 (12.5%) |
+| Copilot | 5,514 | 593 (10.8%) |
+| Cursor | 4,317 | 610 (14.1%) |
+| Devin | 2,142 | 216 (10.1%) |
+| Google Jules | 1,396 | 91 (6.5%) |
+
+Performance-titled PRs: 221 of 1,984 loops (11.1%).
+
+**Checking.** Two hand checks of existing-accumulator matches: in the repositories, 13 of 14 were
+right as stated, and one (`message[name] = value` in urllib3) writes to an HTTP message object, where
+the "builtin dict" assumption is false; among agent loops (Copilot's row group), 14 of 15 were right,
+and one read `self.add(item)` in a custom set class as a builtin set. That case is now refused and
+the numbers above are from the run after the fix (10 matches fewer). The urllib3 kind of case cannot
+be told apart without types, so it stays an assumption: a match reports what it assumes, and a
+reader has to check that for the code at hand.
+
+**Reading.** This was the largest single step: from 5.3% to 12.1% of agent-added loops, more
+than all earlier steps together. It came from reading the code as it is written (accumulators built
+up across a function, branches, chained `+=`), not from new mathematics. Much of it rests on the
+"existing builtin container" assumption, which is usually true but checked here only by samples.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
