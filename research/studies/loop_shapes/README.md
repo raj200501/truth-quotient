@@ -5,12 +5,14 @@
 and none matching the five Lean-proved idioms.*
 
 > **Status of the counts.** Every coverage count in this study was measured with an earlier version of
-> the recognizer, before the [soundness fixes and the rules where they meet the contracts](#soundness-fixes-and-the-current-rules-22-dec):
-> the ten repositories' 22, 31 and 38 production matches, and the agent pull requests' 1,382 (3.3%) and
-> 1,636 (3.9%) matches, with their breakdowns by agent, shape and PR title. The recognizer now matches a
-> subset of what the version with contracts matched, so 38 of 1,092 and 1,636 of 41,889 are upper bounds.
-> The counts are being re-measured with `recognize.py` and `agent_prs.py`; until then this README gives no
-> new ones.
+> the recognizer: before the [soundness fixes and the rules where they meet the contracts](#soundness-fixes-and-the-current-rules-22-dec),
+> and before [one gate](#one-gate-for-every-match-22-dec) applied those checks to every match. That covers
+> the ten repositories' 22 to 85 production matches and the agent pull requests' 1,382 (3.3%) to 5,054
+> (12.1%) matches, with their breakdowns by agent, shape and PR title. The gate refuses loops those
+> versions matched, and its one-pass reading of a body accepts a few they did not (a local set after the
+> last write, an output inside an `if` that writes), so none of these counts is a bound for the current
+> recognizer. They are to be re-measured with `recognize.py` and `agent_prs.py`; until then this README
+> gives no new ones.
 
 **Question.** What do those loops compute, by shape? A shape such as "search a list" or "fold to a
 value" could be proved once in Lean, as the five take idioms in `tq/lean/LoopIdioms.lean` were, and
@@ -119,7 +121,8 @@ moves evaluation, so every match now also assumes that the body's expressions ra
 small inputs, and ten near misses.
 
 [`recognize.py`](recognize.py) runs it on the ten repositories
-([`results/recognized.json`](results/recognized.json); measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)):
+([`results/recognized.json`](results/recognized.json); measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)
+and the [gate](#one-gate-for-every-match-22-dec)):
 
 | Shape | Production loops recognized (first pass) | After widening |
 |---|---:|---:|
@@ -175,8 +178,8 @@ and the "plain" tag from `shapes.py`, and is checked by `tq/loop_shapes.py`. A l
 PR's commits is counted once. 4,216 snippets (about 8%) did not parse, mostly
 loops cut off at a hunk's edge, and are left out. Test files are left out of the tables.
 
-**Results** ([`results/agent_prs.json`](results/agent_prs.json); measured before the soundness fixes, see the
-status note at the top).
+**Results** ([`results/agent_prs.json`](results/agent_prs.json); measured before the soundness fixes and the
+gate, see the status note at the top).
 
 - 8,119 of the 49,708 sampled PRs (16%) change a
   Python file; 3,056 (6.1%) add a loop outside test files,
@@ -273,8 +276,8 @@ The contracts came with four fixtures (a JSON map, a regex filter, a logged sear
 checked against its theorem's meaning on all small inputs, and three near misses (an unknown call
 inside `print`, `json` bound to another module, a file read).
 
-**Effect on coverage** (measured before the soundness fixes; upper bounds for the current recognizer, see
-the status note at the top).
+**Effect on coverage** (measured before the soundness fixes and the gate; see the status note at the
+top).
 
 | Population | Recognized before | With contracts |
 |---|---:|---:|
@@ -307,6 +310,9 @@ ranking certificates and not escape rates.
 ## Dict, set and group-by loops (22 Dec)
 
 Mapping builds are the largest group of plain agent-added loops (2,299), so they came next.
+
+*The counts in this section were measured before the [gate](#one-gate-for-every-match-22-dec), which
+refuses some of these matches (a running total as the value, a key from a carried counter).*
 
 **Proofs** ([`tq/lean/DictShapes.lean`](../../../tq/lean/DictShapes.lean)). A Python `dict` is modeled
 as a list of (key, value) pairs in insertion order; writing a present key replaces its value in place,
@@ -362,6 +368,9 @@ write, and each claim is an equivalence about one loop.
 `while` loops are 2,563 of the 41,889 agent-added loops (6%). The idea was to prove once that a
 counting loop is a `for` loop, so every shape above applies to it.
 
+*The result below was measured before the [gate](#one-gate-for-every-match-22-dec), which now also
+refuses a bound that is a non-int constant and lowers a counting loop inside another loop.*
+
 **Proofs** ([`tq/lean/WhileShapes.lean`](../../../tq/lean/WhileShapes.lean)). `i = 0; while i < n:
 ...; i += 1` is modeled by recursion on `n - i`, so Lean sees that it ends. `whileCount_eq_range`
 proves it equals a fold over `range(n)`, and `range_foldl_getD` that, when the body reads only `xs[i]`
@@ -393,6 +402,10 @@ this proof language.
 ## Two accumulators, dedup and flat maps (22 Dec)
 
 The remaining multi-statement loops most often updated two things per item.
+
+*The counts in this section were measured before the [gate](#one-gate-for-every-match-22-dec), which
+refuses some of these matches (a second accumulator that reads the first, a carried item in a flat map,
+a local both writes read).*
 
 **Proofs** ([`tq/lean/MultiShapes.lean`](../../../tq/lean/MultiShapes.lean)), checked by Lean 4.19.0
 with `propext` and `Quot.sound` at most (`foldl_prod` needs no axiom):
@@ -445,6 +458,10 @@ one before; what remains is mostly loops with effects (I/O, `await`), loops that
 code, and loops whose bodies mix several of these shapes with control flow.
 
 ## Existing accumulators, branches and chained updates (22 Dec)
+
+*The counts in this section were measured before the [gate](#one-gate-for-every-match-22-dec), which
+refuses an existing accumulator that is visibly the iterable or read by the body and otherwise lists
+that it assumes the two are different objects.*
 
 **What still blocked plain loops.** [`remaining.py`](remaining.py) gives, for each plain agent-added
 loop of a value shape that was still unmatched, the first reason that applies (row groups 0, 12 and
@@ -529,8 +546,9 @@ hand check covers 24 loops, before the final rule change.
 An independent review ran the widened recognizer on probe loops and found matches whose stated meaning
 was false. The fixes were made on a branch of their own, alongside the contracts above, and then merged
 with them; where the two meet, contract calls and output statements now pass the same checks as the rest
-of the body. This section describes the recognizer as it is now; the docstring of
-[`tq/loop_shapes.py`](../../../tq/loop_shapes.py) states the exact rules.
+of the body. This section describes the rules as they stood after that merge, for the shapes of the
+time; [the gate below](#one-gate-for-every-match-22-dec) now applies them to every shape, and the
+docstring of [`tq/loop_shapes.py`](../../../tq/loop_shapes.py) states the exact rules.
 
 **What a match may contain.** A loop body may call the builtins and the string and collection methods
 from before, and the library functions with a value contract (above). `getattr`, `hasattr` and `type`
@@ -582,7 +600,8 @@ passes each file's module. [`agent_prs.py`](agent_prs.py) has only a diff snippe
 bindings nor the module, and the module names in its matches stay assumptions.
 
 **Effect on the counts above.** Every count in this study, from the ten repositories and from agent pull
-requests, was measured before these fixes and before the rules where they meet the contracts. None was
+requests, was measured before these fixes, before the rules where they meet the contracts and before the
+gate below. None was
 re-run here: the scans need the repositories and the AIDev data, which are not in this checkout. They are
 being re-measured. Working with the repositories, the review found four published matches of the kinds
 now refused: `rich/_pick.py:11` and its copy in `pip/_vendor` (the default `bool(value)` reads the loop
@@ -590,7 +609,8 @@ variable), mitmproxy's `net/http/cookies.py:61` (the default `(s[start:i + 1], i
 distlib's `is_string_sequence` in `pip/_vendor` (`assert i is not None` reads it after the loop). The new
 rules refuse each of these loops as the review and the published parts describe them (checked on
 reproductions, not on the repositories). For the recognizer without contracts, that left at most 27 of
-the 1,092 production loops (2.5%, against 2.8%). With contracts, the 38 counted above are an upper bound.
+the 1,092 production loops (2.5%, against 2.8%). With contracts, the 38 counted above were an upper bound
+for the recognizer of that merge.
 The other new refusals were not checked against the published matches, so the true counts may be lower.
 
 **Vendored code.** By the review's count, 311 of the 1,092 production loops are in `pip/_vendor` (copies
@@ -599,7 +619,7 @@ widened matches are in that code, and 4 of them are copies of matches already co
 rich. Outside it, 22 of 759 production loops matched (2.9%) before these fixes, and at most 20 (2.6%)
 after, for the recognizer without contracts.
 
-**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 124 tests. Each refusal
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) had 124 tests then. Each refusal
 has its own test, with the false meaning shown on a small input where it can be run, next to cases that
 must still match. Each rule where contracts and outputs meet the refusals has tests that run a loop the
 first merge of the two branches matched and show what that match got wrong, or that the reason for
@@ -613,3 +633,61 @@ string methods, `print` and `logger.info`, and also checks that every line the l
 the listed effects gives for the item the loop is on; it fails on the first merge, which listed outputs
 that read loop state as written. The Lean check of the eight theorems runs when `TQ_LEAN` names Lean
 4.19.0 and is skipped otherwise.
+
+## One gate for every match (22 Dec)
+
+The fixes above were written for the shapes of their time. The shapes added since (dict, set and
+group-by builds, counting `while` loops, two accumulators, dedup, flat maps, existing accumulators,
+branches and chained updates) each made their matches on their own path, and the checks did not reach
+them. On probe loops a review found claims that were false with no listed assumption failing:
+
+| Probe | Matched as | Loop | Claim |
+|---|---|---|---|
+| `t = t + x; d[x] = t` on [1, 2, 3] | dict, v = `t + x` | {1: 1, 2: 3, 3: 6} | {1: 1, 2: 2, 3: 3} |
+| `n = n + 1; g.setdefault(n % 2, []).append(x)` on [1, 2, 3] | group, k = `(n + 1) % 2` | {1: [1, 3], 0: [2]} | {1: [1, 2, 3]} |
+| a set build followed by `return s, x` | set | also returns the last item | says nothing about `x` |
+| `prev = prev + xs[i]; out.append(prev)` in a `while` loop | map, f = `prev + xs_item` | [1, 3, 6] | [1, 2, 3] |
+| `while i < 2.5` | fold over `range(2.5)` | three passes | TypeError |
+| `out.append(xs[i])` with xs = {0: 'a', 1: 'b', 2: 'c'} | map over `xs` | ['a', 'b', 'c'] | [0, 1, 2] |
+| `a = a + x; b = b + a` on [1, 2, 3] | fold, g = `b + (a + x)` | b = 10 | b = 6 |
+| `out.append(prev); out.append(x); prev = x` on [1, 2, 3] | flat, g = `[prev] + [x]` | [0, 1, 1, 2, 2, 3] | [0, 1, 0, 2, 0, 3] |
+
+Making the checks central turned up more of the same kind: a local read by both writes of a split loop
+(`y = list(x)`), a chained update that reads the step before it twice, an `else: continue` branch read as
+writing nothing although it skips a later append, an existing list that is the iterated list or that the
+body reads through `alias = acc`, a group-by dict holding one list under two keys, `+=` on a parameter
+matched as an existing fold, a rebound `set` whose `set()` was read as an empty set, `m.dict()` read as an
+empty dict, a loop variable declared `global`, and an "existing" fold on a local set only after the loop.
+
+**The gate.** One function, `_gate` in [`tq/loop_shapes.py`](../../../tq/loop_shapes.py), now turns every
+claim into a match; no other code makes one. The body is read once (locals inlined, `continue` guards,
+outputs set aside, the writes kept in order), and each way the loop may fit (one shape after merging its
+writes, two accumulators, a dedup) is a claim that the gate checks on the loop as written and the parts
+as claimed: carried state, an accumulator read by anything but its own fold step, values outside the
+loop and the iterable reading what it sets, names it sets read after it or declared global, repeated
+evaluation, in-place folds, rebound builtins and module names, `while` bounds, and visible aliasing of an
+accumulator that already holds a value. A shape added later is checked the same way; a test replaces the
+gate with one that marks its matches and checks that every fixture's match carries the mark. Seven of
+the eight probes in the table are now refused. The sixth is matched with the assumption that fails on
+it, "xs is a list, tuple or str: xs[i] is the i-th item that iterating xs gives"; where xs is visibly a
+dict or set, the loop keeps its counter (`for i in range(len(xs))`) and the claim is what it does.
+
+**New assumptions**, listed only where they apply: an accumulator that already holds a value is a
+different object from the iterable and from every object the body reads; two such accumulators are
+different objects; the lists an existing group-by dict holds are different objects; a `while` bound held
+by a name is an int; `defaultdict` is collections.defaultdict when the imports are not given.
+
+**Fixture changes.** The fixture "flat:lets" read its local `a` in both appends (`b = a + 1`), so the
+claim evaluated `x * 2` twice; it is now a refusal case, and the fixture reads each local once. The other
+fixtures keep their expectations; several existing-accumulator matches now also list the aliasing
+assumption.
+
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 206 tests, all passing with
+Lean. Each probe and each hole found since is a refusal test with the reason and, where it can be run, the
+loop against the claim it had. A second generated-loop check builds 1,200 loops of the newer families
+(dict, set and group-by builds, dedup, flat maps, branches, chained updates, two accumulators, existing
+accumulators, `while` loops) with carried names, locals, guards, outputs and reads after the loop mixed
+in, replaces each match by what its theorems say, and compares the two on small inputs with a fixed seed.
+
+**Effect on the counts.** Not measured: the scans need the repositories and the AIDev data. See the
+status note at the top.

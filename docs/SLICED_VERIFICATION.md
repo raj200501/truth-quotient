@@ -101,9 +101,12 @@ the same 22 repositories at the same commits: 11,171 top-level functions.
 
 ## Generic loop shapes
 
-`tq/lean/LoopShapes.lean` and `tq/loop_shapes.py` (22 Dec 2026) add eight shapes proved once for
-every loop body: map, filter, count, sum, fold, search, `any` and `all`. They are recognized and
-reported with their assumptions, not yet lowered into the IR. The sum theorem is over integers.
+`tq/lean/LoopShapes.lean`, `DictShapes.lean`, `MultiShapes.lean` and `WhileShapes.lean`, with
+`tq/loop_shapes.py` (22 Dec 2026), prove shapes once for every loop body: map, filter, count, sum, fold,
+search, `any` and `all`; dict, set and group-by builds; flat maps, dedup by key, and loops that update
+two independent accumulators. An accumulator may already hold a value, and a counting `while` loop is
+first rewritten as the `for` loop it equals. Matches are reported with their assumptions, not yet
+lowered into the IR. The sum theorem is over integers.
 
 A loop body may call a short list of builtins and string or collection methods, and library functions
 with a value contract (`json.loads`, `re.search`, `os.path.join` ..., and `getattr`, `hasattr` and `type`
@@ -113,28 +116,39 @@ the item. Like the `heapq.nsmallest` contract above, each contract is documented
 assumption, and the match lists it.
 
 A theorem applies only if the body is a function of the current item, and it describes only the loop's
-result. `find(function, bindings=None, module=None, refusals=None)` therefore refuses a loop that fits a
-shape when a local, guard, part or output statement reads state the body carries from one item to the
-next, or an output is called on something the loop sets; when a search's default after the loop reads
-the loop variable or a name the body sets; when the loop variable or a local may be read after the loop;
-when inlining would copy a local into more than one place, output statements included, and its value is
-not a plain name or constant; when an in-place fold (`a += e`) starts from anything but an immutable
-literal; when a builtin it calls, prints with or passes as `key=` is bound in the function, or in
-`module` (also by `import *`) when that is given; when a contract call `m.f(...)` goes through a name `m`
-bound in the function or, given `module`, bound there by more than its import; and when a call passes a
-keyword argument its contract does not cover or a function for the call to run (a `key=` other than a
-modelled builtin, a JSON hook, a `re.sub` replacement function). `bindings` maps names to the
-standard-library modules the module's imports bind (`module_bindings`); with neither `bindings` nor
-`module`, as for a diff snippet, module names are assumed to be those modules and the contract says so.
-Builtins and module names rebound where find() cannot see are listed as assumptions. Loops inside nested
-functions, lambdas and classes are left out; pass the nested function itself. Refused loops are appended
-to `refusals` with the reason. The module docstring gives the exact rules.
+result. Every match passes one gate, whatever shape or rewrite produced it, so a shape added later is
+checked the same way. `find(function, bindings=None, module=None, refusals=None)` therefore refuses a loop
+that fits a shape when a local, guard, part or output statement reads state the body carries from one
+item to the next (an accumulator included: only a fold step reads its own, and the two writes of a split
+loop never read each other), or an output is called on something the loop sets; when a value outside the
+loop that the claim names (a search's default, a fold's start) or the iterable reads what the loop sets;
+when the loop variable, a local, a `while` counter or any other name the loop sets but no match claims may
+be read after the loop, or is declared global or nonlocal; when the claim would evaluate an expression
+more often than the loop does (a local copied into more than one place, output statements and both
+writes of a split loop included, or an update merged into one that reads it twice) and its value is not a
+plain name or constant; when an in-place fold (`a += e`) starts from anything but an immutable literal;
+when an accumulator that already holds a value is visibly the iterable, read by the body (also through a
+plain `alias = acc`) or the other accumulator; when a `while` bound is a constant other than an int; when
+a builtin it calls, prints with, passes as `key=` or starts an accumulator with (`set()`, `dict()`) is
+bound in the function, or in `module` (also by `import *`) when that is given, or a `defaultdict` is not
+collections.defaultdict by the imports; when a contract call `m.f(...)` goes through a name `m` bound in
+the function or, given `module`, bound there by more than its import; and when a call passes a keyword
+argument its contract does not cover or a function for the call to run (a `key=` other than a modelled
+builtin, a JSON hook, a `re.sub` replacement function). Where aliasing cannot be seen, the match assumes
+that an accumulator holding a value is a different object from the iterable and from what the body
+reads; a `while` bound held by a name is assumed to be an int, and when `xs[i]` becomes the item, xs is
+assumed to be a list, tuple or str. `bindings` maps names to the standard-library modules the module's
+imports bind (`module_bindings`); with neither `bindings` nor `module`, as for a diff snippet, module
+names are assumed to be those modules and the contract says so. Builtins and module names rebound where
+find() cannot see are listed as assumptions. Loops inside nested functions, lambdas and classes are left
+out; pass the nested function itself. Refused loops are appended to `refusals` with the reason. The module
+docstring gives the exact rules.
 
 Coverage on real code is in
 [`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md). Those counts were measured
-before these refusals were added. The counts with contracts (38 of 1,092 production loops in ten
-repositories, 1,636 of 41,889 loops added in agent pull requests) are upper bounds for the current
-recognizer; all of them are being re-measured.
+before these refusals and the gate were added. The gate refuses loops they counted, and its one-pass
+reading of a body accepts a few they did not, so none of them is a bound for the current recognizer; all
+of them are being re-measured.
 
 ## What it does not fix
 
