@@ -6,7 +6,7 @@
      path = os.path.join(UPLOADS, name)
 -    with open(path) as handle:
 +    _tq_resolved = os.path.realpath(path)
-+    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):
 +        raise PermissionError('path escapes the base directory')
 +    with open(_tq_resolved) as handle:
          return handle.read()
@@ -18,7 +18,7 @@
          raise PermissionError("outside root")
 -    return open(full).read()
 +    _tq_resolved = os.path.realpath(full)
-+    if not _tq_resolved.startswith(os.path.join(root, '')):
++    if not _tq_resolved.startswith(os.path.join(os.path.realpath(root), '')):
 +        raise PermissionError('path escapes the base directory')
 +    return open(_tq_resolved).read()
  
@@ -29,7 +29,7 @@
          raise PermissionError("outside uploads")
 -    return open(path, "rb").read()
 +    _tq_resolved = os.path.realpath(path)
-+    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):
 +        raise PermissionError('path escapes the base directory')
 +    return open(_tq_resolved, "rb").read()
  
@@ -41,7 +41,7 @@
          raise ValueError("too long")
 -    return open(f"{UPLOADS}/{name}").read()
 +    _tq_resolved = os.path.realpath(f"{UPLOADS}/{name}")
-+    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):
 +        raise PermissionError('path escapes the base directory')
 +    return open(_tq_resolved).read()
  
@@ -53,7 +53,7 @@
          raise ValueError("bad name")
 -    return open(os.path.join(UPLOADS, name)).read()
 +    _tq_resolved = os.path.realpath(os.path.join(UPLOADS, name))
-+    if not _tq_resolved.startswith(os.path.join(UPLOADS, '')):
++    if not _tq_resolved.startswith(os.path.join(os.path.realpath(UPLOADS), '')):
 +        raise PermissionError('path escapes the base directory')
 +    return open(_tq_resolved).read()
  
