@@ -506,6 +506,60 @@ than all earlier steps together. It came from reading the code as it is written 
 up across a function, branches, chained `+=`), not from new mathematics. Much of it rests on the
 "existing builtin container" assumption, which is usually true but checked here only by samples.
 
+## Testing the "existing builtin container" assumption (22 Dec)
+
+Most of the last step's gain rests on one assumption: an accumulator that already holds a value
+before the loop is a builtin list, dict or set (or a number or string, for a fold). This section
+checks it against the code.
+
+**Method.** [`provenance.py`](provenance.py) finds the last binding of the accumulator's name before
+the loop, in its function or else at module level, and classifies it. *Confirmed*: a builtin
+literal, comprehension or constructor of the kind the write needs (`[]`, `dict()`, `defaultdict(list)`,
+`sorted(...)`, `str.split` ...), or an annotation naming one (`list[str]`, `Optional[set]` ...).
+*Contradicted*: an annotation or constructor naming another class, or a builtin of the wrong kind.
+*Unknown*: no evidence (an unannotated parameter, an abstract annotation such as `Mapping`, a call's
+result, an attribute). Nothing is run.
+
+**Ten repositories** ([`results/provenance_repos.json`](results/provenance_repos.json); methods
+included, so 108 matches): 77 confirmed (71%),
+23 unknown (21%), 8 contradicted
+(7%). Every contradiction is a real non-builtin class: HTTPHeaderDict, HTTPMessage, Message, RFC822Message, URLBuilder, UninstallPathSet.
+The urllib3 case found by hand earlier is among them.
+
+**Agent PRs** ([`agent_provenance.py`](agent_provenance.py),
+[`results/provenance_agents.json`](results/provenance_agents.json)). The diff snippets rarely show
+the binding, so 250 existing-accumulator matches were drawn at random from row groups 0, 8, 10, 12
+and 44 (all six agents; seed 2026) and each file was fetched whole at its commit from
+raw.githubusercontent.com. 195 could be checked: 163 confirmed
+(84%), 30 unknown (15%), 2
+contradicted (1%). Both contradictions are vendored third-party code that an
+agent committed (a copy of sqlglot; pip inside a committed virtualenv), not loops agents wrote. Of the
+other 55: 16 files could not be fetched, 8 loops were not found in the file, and 31 loops were matched
+differently, or not at all, once the whole function was visible (for example, an accumulator whose
+empty initializer sits above the snippet's window).
+
+**Built into the recognizer.** `tq/loop_shapes.find` now runs the same check (given the module for
+module-level bindings): a contradicted match is dropped, and the others carry
+`accumulator_evidence`, "confirmed" or "assumed". 114 loop-shape tests pass with Lean, nine of them
+on evidence (contradicted by annotation, by constructor, by the wrong builtin; confirmed by
+annotation, optional annotation, earlier constructor, module-level dict; assumed for an unannotated
+parameter or an abstract annotation).
+
+| Population | Recognized | Existing-accumulator matches |
+|---|---:|---|
+| Ten repositories, production (1,092) | 82 (7.5%; 3 dropped as contradicted) | 26 confirmed, 6 assumed |
+| Agent-added production loops (41,889), snippets only | 5,053 (12.1%) | 161 confirmed, 2,479 assumed |
+
+In the snippets, most bindings are out of view, so most matches stay "assumed"; the full-file sample
+above is the measure for them.
+
+**Reading.** The assumption holds where it can be checked: about 84% of sampled
+agent matches are confirmed by the code itself, and contradictions are rare (1%
+in agent code, 7% in the repositories) and always name a visible
+non-builtin class, which the recognizer now refuses. The remaining risk is the unknown fifth or so:
+unannotated parameters and call results. Run on whole files, as a tool on a repository would, the
+check confirms most matches outright.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
