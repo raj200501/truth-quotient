@@ -2,26 +2,41 @@
 
 The same loop as the optimization track, with a stated safety property in place
 of a reference implementation. The property here is path containment: the file
-the OS opens lies under the function's base directory. For every `open(...)`
-call the reader can model, the result is one of:
+the OS opens lies under the function's base directory, in a lexical POSIX path
+model (see TRUST). Every call to the builtin ``open(...)`` in the scanned files
+gets one of three results:
 
-- ``proved``: Lean checks that, under the function's own guards, every input
-  keeps the opened file under the base (for a base parameter, any clean
-  absolute base);
-- ``vulnerable``: running the extracted function finds an input that opens a
-  file outside the base; Lean also checks the escape on the model;
-- ``unknown``: outside the modeled subset, or neither a proof rule nor a bounded
-  counterexample applies.
+- ``proved``: Lean checks that, under the function's own modeled guards, every
+  input keeps the opened path under the base in the model (for a base
+  parameter, any clean absolute base), and at least one bounded run reached
+  open() and agreed with the model;
+- ``vulnerable``: running the extracted function finds an input for which it
+  calls open() with a path outside the base; Lean also checks the escape on
+  the model;
+- ``unknown``: anything else, including every open() outside a top-level
+  function, a function outside the modeled subset, model and execution
+  disagreeing, and no bounded run reaching open().
 
 For a vulnerable sink, a guarded fix is synthesized, re-analyzed, and must
-itself receive a proof before it is offered (or applied with ``--apply``).
-Repository modules are parsed, never imported; only validated function bodies
-run, against a stub ``os`` and a recording ``open``.
+itself receive a proof before it is offered (or applied with ``--apply``). That
+proof covers containment in the model; it says nothing about the function's
+other behavior.
+
+Safety. Repository modules are parsed, never imported. A function runs only
+after ``check_function`` has accepted its whole body: every statement and
+expression must be one of the constructs the reader models (see its
+docstring); anything else makes the function unknown, and it is not run.
+compile_function repeats the check on the exact tree it compiles and removes
+annotations, so they never run. Accepted functions run in this process, once
+per distinct bounded input (1,405 runs), with a stub ``os`` (posixpath; realpath and abspath as
+normpath) and an ``open`` that records the path and raises. This is not an OS
+sandbox: run the scan only on code you would run yourself.
 """
 from __future__ import annotations
 
 import argparse
 import ast
+from collections import Counter
 import copy
 from dataclasses import dataclass, field
 import difflib
@@ -38,17 +53,24 @@ from . import certify as backend
 from .merkle import compare, python_impact, snapshot_commit, snapshot_worktree
 from .python_subset import SourceView, Unsupported
 
-LIBRARY = backend.LEAN_DIR.joinpath("PathSafety.lean.inc").read_text()
+LIBRARY = backend.LEAN_DIR.joinpath("PathSafety.lean.inc").read_text(encoding="utf-8")
 DEFAULT_BASE = "/srv/data"
+OUTPUT_DIR = "data/cache/security-check/"   # the tool's own output; the snapshot leaves out only this (and --output)
 
 TRUST = [
     "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean "
-    "segment model are trusted, not proved; a differential run compares them on every bounded input",
-    "The opened file is the lexical normalization of the path passed to open: symlinks, hard links, mounts, "
-    "case-insensitive file systems and time-of-check/time-of-use races are outside the model",
-    "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments); a constant base is checked",
-    "Only path containment at open() is covered: other sinks, other vulnerability classes, and whole-application "
-    "security are not assessed",
+    "segment model are trusted, not proved; a differential run compares them on every bounded input whose run "
+    "reaches open()",
+    "Paths are POSIX paths: the model and the bounded runs use posixpath. Windows paths (ntpath: drive letters, "
+    "backslash separators) are outside the model",
+    "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: "
+    "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
+    "the model",
+    "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments). A constant base must "
+    "be a module-level string literal bound nowhere else in the module, and is checked to be clean; rebinding it "
+    "from another module or dynamically (monkeypatching, globals(), setattr) is not detected",
+    "Only path containment at the builtin open() is covered: other sinks, other vulnerability classes, and "
+    "whole-application security are not assessed",
     "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"]
 
 JOIN_CALLS = {("os", "path", "join"), ("posixpath", "join")}
@@ -65,6 +87,11 @@ def dotted(node):
     if isinstance(node, ast.Name):
         return tuple([node.id, *reversed(parts)])
     return None
+
+
+def is_open_call(node):
+    """A call to the builtin name `open` (the only sink this track covers)."""
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open"
 
 
 # ----------------------------------------------------------------- extraction
@@ -106,6 +133,7 @@ class Reader:
         self.base = None        # ("param", name) | ("const", value)
         self.user = None
         self.guards, self.dropped, self.sinks = [], [], []
+        self.sink_calls = []    # the open() call nodes recorded as sinks
         self.join_mode = None
 
     def fail(self, message, node=None):
@@ -121,15 +149,20 @@ class Reader:
                 return self.bind_base(("const", self.constants[node.id]), node)
             if node.id in self.arguments:
                 return ("param", node.id)
-            self.fail(f"Unknown name {node.id}", node)
+            self.fail(f"Unknown name {node.id}: not an argument, a local, or a module-level string constant "
+                      "bound once", node)
         call = dotted(node.func) if isinstance(node, ast.Call) else None
         if call in JOIN_CALLS and len(node.args) == 2 and not node.keywords:
             return self.join(node.args[0], node.args[1], node, "posix")
         if call in NORM_CALLS and len(node.args) == 1 and not node.keywords:
             inner = self.string(node.args[0])
-            if inner[0] != "path":
-                self.fail("Normalization of a non-path value", node)
-            return ("path", "norm")
+            if inner[0] == "path":
+                return ("path", "norm")
+            # A clean base is already normal, so in the lexical model normpath/realpath/abspath of the
+            # base is the base. What realpath does with symlinks is outside the model (TRUST).
+            if inner == ("base",) or (inner[0] == "param" and self.base == ("param", inner[1])):
+                return ("base",)
+            self.fail("Normalization of a non-path value", node)
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             # base + "/" + user, or base + os.sep + user
             left = node.left
@@ -196,11 +229,23 @@ class Reader:
         return value == ("base",)
 
     def rejection(self, test):
-        """Return the guards that hold when `if test: raise` does not raise."""
+        """Return the guards that hold when `if test: raise` does not raise, or None if none is modeled.
+
+        In `if a or b: raise`, a disjunct the reader cannot model is dropped and recorded as an
+        unmodeled guard; the modeled disjuncts are kept. The code then rejects at least every input
+        the model rejects, so proofs over the model stay sound.
+        """
         if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.Or):
-            out = []
+            out, unmodeled = [], []
             for value in test.values:
-                out += self.rejection(value)
+                guards = self.rejection(value)
+                if guards is None:
+                    unmodeled.append(ast.unparse(value))
+                else:
+                    out += guards
+            if not out:
+                return None
+            self.dropped += unmodeled
             return out
         # ".." in user
         if (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.In)
@@ -228,7 +273,7 @@ class Reader:
 
     def find_sinks(self, statement, index):
         for node in ast.walk(statement):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+            if is_open_call(node):
                 if not node.args:
                     self.fail("open() without a path argument", node)
                 value = self.string(node.args[0])
@@ -238,6 +283,7 @@ class Reader:
                     self.fail("open() of a value that is not a joined path", node)
                 self.sinks.append(Sink(len(self.sinks), node.lineno, value[1], self.join_mode, list(self.guards), list(self.dropped),
                                        index, ast.unparse(node)))
+                self.sink_calls.append(node)
 
     def read(self):
         body = self.node.body
@@ -250,9 +296,7 @@ class Reader:
                 target = statement.targets[0].id
                 if target in self.arguments or target in self.constants or target == "open":
                     self.fail("Assignment rebinds an argument, constant or open", statement)
-                has_open = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "open"
-                               for n in ast.walk(statement.value))
-                if has_open:
+                if has_open(statement.value):
                     self.find_sinks(statement, index)
                     continue
                 self.env[target] = self.string(statement.value)
@@ -266,11 +310,12 @@ class Reader:
                 else:
                     self.guards += guards
             elif isinstance(statement, (ast.Return, ast.Expr, ast.With)):
+                # The reader looks only for the sink here; check_function validates everything else
+                # in these statements before anything runs.
                 if isinstance(statement, ast.With):
                     for item in statement.items:
                         self.find_sinks(item.context_expr, index)
-                    if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "open"
-                           for s in statement.body for n in ast.walk(s)):
+                    if any(has_open(s) for s in statement.body):
                         self.fail("open() nested inside a with-body", statement)
                 else:
                     self.find_sinks(statement, index)
@@ -279,17 +324,43 @@ class Reader:
         return self
 
 
+def module_bindings(tree):
+    """How many times each name is bound anywhere in the module (any scope, any binding form)."""
+    counts = Counter()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            counts[node.id] += 1
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            counts.update(node.names)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            counts.update((a.asname or a.name).split(".")[0] for a in node.names)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            counts[node.name] += 1
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            counts[node.name] += 1
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            counts[node.rest] += 1
+    return counts
+
+
 def module_constants(tree):
+    """Module-level names assigned a string literal and bound nowhere else in the module.
+
+    A name that is also rebound (a later assignment, `global`, an import, a loop target, ...)
+    has a runtime value the model does not know, so it is not a constant.
+    """
+    bindings = module_bindings(tree)
     out = {}
     for node in tree.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
+                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+                and bindings[node.targets[0].id] == 1):
             out[node.targets[0].id] = node.value.value
     return out
 
 
 def has_open(node):
-    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "open" for n in ast.walk(node))
+    return any(is_open_call(n) for n in ast.walk(node))
 
 
 def extract(tree, path, node, source_text):
@@ -303,14 +374,20 @@ def extract(tree, path, node, source_text):
         raise Unsupported("open() call outside the modeled statements")
     if len(reader.sinks) > 1:
         raise Unsupported("More than one open() in a function is not modeled yet")
+    stray = [n for s in node.body for n in ast.walk(s) if is_open_call(n) and all(n is not c for c in reader.sink_calls)]
+    if stray:
+        raise Unsupported(f"open() call outside the modeled statements (line {stray[0].lineno})")
     if reader.user is None or reader.base is None:
         raise Unsupported("No untrusted argument joined onto a base directory")
     kind, value = reader.base
+    if kind == "param" and value == reader.user:
+        raise Unsupported(f"Argument {value} is both the base directory and the untrusted path")
     extra = set(reader.arguments) - {reader.user} - ({value} if kind == "param" else set())
     if extra:
         raise Unsupported(f"Unmodeled arguments {sorted(extra)}")
     if kind == "const" and not clean_base(value):
         raise Unsupported(f"Constant base {value!r} is not a clean absolute path")
+    check_function(node)        # nothing of the function runs unless its whole body is in the modeled subset
     used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} & set(constants)
     return Model(path, node.name, node.lineno, reader.arguments, value if kind == "param" else None,
                  value if kind == "const" else None, reader.user, reader.sinks,
@@ -390,9 +467,176 @@ STUB_OS = SimpleNamespace(path=STUB_PATH, sep="/")
 SAFE_BUILTINS = {"open": _record_open, "ValueError": ValueError, "PermissionError": PermissionError,
                  "FileNotFoundError": FileNotFoundError, "Exception": Exception, "str": str, "len": len}
 
+# ------------------------------------------------------------ what may run
+# The constructs the reader models. check_function refuses everything else before any code runs.
+PATH_FUNCTIONS = ("join", "normpath", "realpath", "abspath", "isabs")   # the functions STUB_PATH provides
+PATH_CALLS = {("os", "path", f) for f in PATH_FUNCTIONS} | {("posixpath", f) for f in PATH_FUNCTIONS}
+SEP_NAMES = {("os", "sep"), ("posixpath", "sep")}
+STRING_METHODS = {"startswith"}
+FILE_METHODS = {"read", "readline", "readlines", "write"}   # on what open() returns; the recording open raises first
+CONSTRUCTS = {ast.For: "A for loop", ast.AsyncFor: "A for loop", ast.While: "A while loop", ast.Try: "A try statement",
+              ast.Import: "An import", ast.ImportFrom: "An import", ast.FunctionDef: "A nested function",
+              ast.AsyncFunctionDef: "A nested function", ast.ClassDef: "A class definition", ast.Lambda: "A lambda",
+              ast.ListComp: "A comprehension", ast.SetComp: "A comprehension", ast.DictComp: "A comprehension",
+              ast.GeneratorExp: "A generator expression", ast.Subscript: "A subscript",
+              ast.NamedExpr: "An assignment expression (:=)", ast.Starred: "Star-arguments (*)",
+              ast.IfExp: "A conditional expression", ast.Await: "await", ast.Yield: "yield", ast.YieldFrom: "yield",
+              ast.Global: "A global declaration", ast.Nonlocal: "A nonlocal declaration", ast.Delete: "del",
+              ast.AugAssign: "An augmented assignment", ast.AnnAssign: "An annotated assignment",
+              ast.Assert: "assert", ast.Pass: "pass", ast.Break: "break", ast.Continue: "continue",
+              ast.Match: "A match statement", ast.AsyncWith: "async with", ast.Dict: "A dict display",
+              ast.List: "A list display", ast.Set: "A set display", ast.Tuple: "A tuple"}
+if hasattr(ast, "TryStar"):
+    CONSTRUCTS[ast.TryStar] = "A try statement"
+OPERATORS = {ast.Mult: "*", ast.Pow: "**", ast.Mod: "%", ast.Sub: "-", ast.Div: "/", ast.FloorDiv: "//",
+             ast.MatMult: "@", ast.LShift: "<<", ast.RShift: ">>", ast.BitOr: "|", ast.BitXor: "^",
+             ast.BitAnd: "&", ast.USub: "unary -", ast.UAdd: "unary +", ast.Invert: "~"}
+
+
+class _Check:
+    """Walk a function body; refuse the first construct outside the modeled subset."""
+
+    def __init__(self, function):
+        self.function = function
+        self.handles = set()        # names bound by `with open(...) as name`
+
+    def refuse(self, what, node):
+        line = getattr(node, "lineno", self.function.lineno)
+        raise Unsupported(f"{what} (line {line}) is outside the modeled subset; the function was not run")
+
+    def block(self, statements):
+        for statement in statements:
+            self.statement(statement)
+
+    def statement(self, s):
+        if isinstance(s, ast.Assign):
+            if len(s.targets) != 1 or not isinstance(s.targets[0], ast.Name):
+                self.refuse("An assignment to anything but one name", s)
+            self.name(s.targets[0])
+            self.expr(s.value)
+        elif isinstance(s, ast.If):
+            self.expr(s.test)
+            self.block(s.body + s.orelse)
+        elif isinstance(s, ast.Raise):
+            for part in (s.exc, s.cause):
+                if part is not None:
+                    self.expr(part)
+        elif isinstance(s, ast.Return):
+            if s.value is not None:
+                self.expr(s.value)
+        elif isinstance(s, ast.Expr):
+            self.expr(s.value)
+        elif isinstance(s, ast.With):
+            for item in s.items:
+                if not is_open_call(item.context_expr):
+                    self.refuse("A with statement that does not open a file", s)
+                self.expr(item.context_expr)
+                if item.optional_vars is not None:
+                    if not isinstance(item.optional_vars, ast.Name):
+                        self.refuse("A with target that is not one name", s)
+                    self.name(item.optional_vars)
+                    self.handles.add(item.optional_vars.id)
+            self.block(s.body)
+        else:
+            self.refuse(CONSTRUCTS.get(type(s), f"The statement {type(s).__name__}"), s)
+
+    def expr(self, e):
+        if isinstance(e, ast.Constant):
+            return
+        if isinstance(e, ast.Name):
+            self.name(e)
+        elif isinstance(e, ast.Attribute):
+            if dotted(e) not in SEP_NAMES:
+                self.refuse(f"The attribute .{e.attr}", e)
+        elif isinstance(e, ast.Call):
+            self.call(e)
+        elif isinstance(e, ast.BinOp):
+            if not isinstance(e.op, ast.Add):     # + on strings grows linearly; *, ** and % can allocate any size
+                self.refuse(f"The operator {OPERATORS.get(type(e.op), type(e.op).__name__)}", e)
+            self.expr(e.left)
+            self.expr(e.right)
+        elif isinstance(e, ast.UnaryOp):
+            if not isinstance(e.op, ast.Not):
+                self.refuse(f"The operator {OPERATORS.get(type(e.op), type(e.op).__name__)}", e)
+            self.expr(e.operand)
+        elif isinstance(e, ast.BoolOp):
+            for value in e.values:
+                self.expr(value)
+        elif isinstance(e, ast.Compare):
+            for part in [e.left, *e.comparators]:
+                self.expr(part)
+        elif isinstance(e, ast.JoinedStr):
+            for value in e.values:
+                self.expr(value)
+        elif isinstance(e, ast.FormattedValue):
+            if e.format_spec is not None:           # a width in a format spec can pad to any size
+                self.refuse("An f-string format spec", e)
+            self.expr(e.value)
+        else:
+            self.refuse(CONSTRUCTS.get(type(e), f"The expression {type(e).__name__}"), e)
+
+    def call(self, c):
+        for argument in c.args:
+            if isinstance(argument, ast.Starred):
+                self.refuse("Star-arguments (*)", c)
+            self.expr(argument)
+        for keyword in c.keywords:
+            if keyword.arg is None:
+                self.refuse("Star-arguments (**)", c)
+            self.expr(keyword.value)
+        f = c.func
+        if isinstance(f, ast.Name):
+            if f.id not in SAFE_BUILTINS:
+                self.refuse(f"A call to {f.id}()", c)
+        elif isinstance(f, ast.Attribute):
+            if dotted(f) in PATH_CALLS:
+                return
+            if f.attr in STRING_METHODS or (f.attr in FILE_METHODS and (
+                    is_open_call(f.value) or (isinstance(f.value, ast.Name) and f.value.id in self.handles))):
+                self.expr(f.value)
+                return
+            self.refuse(f"A call to {ast.unparse(f)}()", c)
+        else:
+            self.refuse(CONSTRUCTS.get(type(f), "A call to a computed function"), c)
+
+    def name(self, n):
+        if n.id.startswith("__"):
+            self.refuse(f"The name {n.id}", n)
+
+
+def check_function(node):
+    """Raise Unsupported unless every construct in the function is one the reader models.
+
+    Nothing of a scanned function runs before this passes. Allowed: plain positional
+    parameters (no decorators, defaults or type parameters); statements: assignment to
+    one name, if, raise, return, expression statements, and `with open(...) as name`;
+    expressions: names (not starting with "__"), constants, f-strings without format
+    specs, `+`, `not`, `and`, `or`, comparisons, os.sep and posixpath.sep; calls: open,
+    len, str, ValueError, PermissionError, FileNotFoundError, Exception, os.path and
+    posixpath join/normpath/realpath/abspath/isabs, the str method startswith, and
+    read/readline/readlines/write on the object open() returns (never reached: the
+    recording open raises). Everything else (loops, comprehensions, lambdas, nested
+    definitions, classes, try, imports, subscripts, other attributes including every one
+    starting with "_", star-arguments, other operators such as * ** %) is refused.
+    Annotations are not checked: compile_function removes them, so they never run.
+    """
+    args = node.args
+    if (not isinstance(node, ast.FunctionDef) or node.decorator_list or args.vararg or args.kwarg or args.kwonlyargs
+            or args.defaults or args.kw_defaults or getattr(node, "type_params", None)):
+        raise Unsupported("Only undecorated functions with plain positional arguments are modeled")
+    try:
+        _Check(node).block(node.body)
+    except RecursionError:
+        raise Unsupported("Expressions nested too deeply to check; the function was not run") from None
+
 
 def compile_function(model, node=None):
+    """Compile one function against the stubs, only after check_function accepts its exact tree."""
     node = copy.deepcopy(node or model.node)
+    check_function(node)
+    for argument in node.args.posonlyargs + node.args.args:
+        argument.annotation = None            # annotations would run when the def executes
+    node.returns = None
     module = ast.Module(body=[node], type_ignores=[])
     ast.fix_missing_locations(module)
     namespace = {"__builtins__": SAFE_BUILTINS, "os": STUB_OS, "posixpath": STUB_PATH, **model.constants}
@@ -422,13 +666,17 @@ def bounded_inputs(base):
 
 
 def falsify(model, function=None, node=None):
-    """Run the real extracted body on bounded inputs; compare with the model."""
+    """Run the real extracted body on bounded inputs; compare with the model.
+
+    `compared` counts the runs that reached open(): only those compare the model's opened
+    path and guard decisions with the code. A result with compared == 0 backs nothing.
+    """
     function = function or compile_function(model, node)
     base_text = model.base_const or DEFAULT_BASE
     base = segments(base_text)
     seen = set()
     rows = {s.index: {"counterexample": None, "mismatches": []} for s in model.sinks}
-    runs = inconclusive = 0
+    runs = inconclusive = compared = 0
     for user in bounded_inputs(base):
         if user in seen:
             continue
@@ -438,13 +686,16 @@ def falsify(model, function=None, node=None):
         if outcome == "error":
             inconclusive += 1
             continue
+        compared += outcome == "opened"
         for sink in model.sinks:
             row = rows[sink.index]
             allowed = all(m_guard(kind, arg, sink.join, base, user) for kind, arg in sink.guards)
             predicted = m_normalize(m_value(sink.value, sink.join, base, user))
             if outcome == "opened":
                 actual = m_normalize(segments(posixpath.normpath(detail)) if detail.startswith("/") else [])
-                if not sink.dropped_guards and not allowed:
+                # Dropped guards can only make the code reject more, so an input the modeled
+                # guards reject must not reach open() whether or not guards were dropped.
+                if not allowed:
                     row["mismatches"].append({"input": user, "reason": "model guards reject; code opened"})
                 if actual != predicted:
                     row["mismatches"].append({"input": user, "reason": "opened path differs from model",
@@ -457,7 +708,7 @@ def falsify(model, function=None, node=None):
             # assume only the weaker modeled guards.
     for row in rows.values():
         row["mismatches"] = row["mismatches"][:5]
-    return {"runs": runs, "inconclusive": inconclusive, "sinks": rows}
+    return {"runs": runs, "inconclusive": inconclusive, "compared": compared, "sinks": rows}
 
 
 # ------------------------------------------------------------------- Lean
@@ -488,20 +739,32 @@ def proof_rule(sink):
     return None
 
 
-def theorem_name(model, sink, suffix):
+def theorem_name(model, sink, suffix, taken=()):
+    """A Lean identifier for one sink's theorem: ASCII, starts with a letter, and not in `taken`.
+
+    Paths and Python names are mapped to [A-Za-z0-9_], so different files can map to the same
+    stem (a-b/x.py and a_b/x.py); a numeric suffix keeps the names in one Proof.lean distinct.
+    """
     stem = re.sub(r"[^A-Za-z0-9_]", "_", f"{model.path[:-3]}__{model.name}")
-    return f"{stem}_open{sink.index}_{suffix}"
+    name = f"{stem}_open{sink.index}_{suffix}"
+    if not re.match(r"[A-Za-z]", name):
+        name = "m_" + name
+    unique, n = name, 2
+    while unique in taken:
+        unique, n = f"{name}_{n}", n + 1
+    return unique
 
 
-def sink_theorems(model, sink, counterexample):
+def sink_theorems(model, sink, counterexample, taken=()):
     """Return (declaration, theorem name, status) for one sink.
 
     A proof states every modeled guard of the code as a hypothesis, so the theorem's
     precondition is exactly what the code checks (in the model) before open().
+    `taken` holds the theorem names already declared in the same Lean file.
     """
     rule = proof_rule(sink)
     if rule:
-        name = theorem_name(model, sink, "contained")
+        name = theorem_name(model, sink, "contained", taken)
         const = model.base_const is not None
         base = lean_list(segments(model.base_const)) if const else "base"
         hyps = [f"(g{i} : {lean_guard(k, a, sink.join, base, 'u')} = true)" for i, (k, a) in enumerate(sink.guards)]
@@ -518,7 +781,7 @@ def sink_theorems(model, sink, counterexample):
                 f"    Contained {base} (normalize (evalVal .{sink.join} .{sink.value} {base} u)) :=\n  {proof}")
         return decl, name, "proved"
     if counterexample:
-        name = theorem_name(model, sink, "escapes")
+        name = theorem_name(model, sink, "escapes", taken)
         base = lean_list(segments(counterexample["base"]))
         user = lean_user(counterexample["input"])
         conj = [f"{lean_guard(k, a, sink.join, base, user)} = true" for k, a in sink.guards]
@@ -543,23 +806,32 @@ def check_lean(path, lean, names):
 FIX_NAME = "_tq_resolved"
 
 
+def fix_guard(path_expr, base_expr):
+    """The three lines a fix inserts before the sink.
+
+    Both sides are resolved with realpath, so a base directory that is itself a symlink keeps
+    working. In the lexical model realpath is normpath and the base is clean, so realpath(base)
+    is the base and the guard is a separator-aware prefix check on the normalized path.
+    """
+    return (f"{FIX_NAME} = os.path.realpath({path_expr})\n"
+            f"if not {FIX_NAME}.startswith(os.path.join(os.path.realpath({base_expr}), '')):\n"
+            f"    raise PermissionError('path escapes the base directory')\n")
+
+
+def fix_base(model):
+    return model.base_param or next(k for k, v in model.constants.items() if v == model.base_const)
+
+
 def synthesize_fix(model, sink):
-    """Insert a separator-aware containment check on the normalized path before the sink."""
+    """Insert a separator-aware containment check on the resolved path before the sink."""
     node = copy.deepcopy(model.node)
-    base_expr = (model.base_param if model.base_param else
-                 next(k for k, v in model.constants.items() if v == model.base_const))
     target = node.body[sink.statement]
-    calls = [n for n in ast.walk(target) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-             and n.func.id == "open" and n.lineno == sink.line]
+    calls = [n for n in ast.walk(target) if is_open_call(n) and n.lineno == sink.line]
     if not calls:
         raise Unsupported("Cannot locate the sink to patch")
     original = calls[0].args[0]
     calls[0].args[0] = ast.Name(FIX_NAME, ast.Load())
-    guard = ast.parse(
-        f"{FIX_NAME} = os.path.realpath({ast.unparse(original)})\n"
-        f"if not {FIX_NAME}.startswith(os.path.join({base_expr}, '')):\n"
-        f"    raise PermissionError('path escapes the base directory')\n").body
-    node.body[sink.statement:sink.statement] = guard
+    node.body[sink.statement:sink.statement] = ast.parse(fix_guard(ast.unparse(original), fix_base(model))).body
     ast.fix_missing_locations(node)
     return node
 
@@ -568,8 +840,7 @@ def text_edit(text, model, sink):
     """Edit only the sink statement's lines, preserving the rest of the file's formatting."""
     lines = text.splitlines(keepends=True)
     statement = model.node.body[sink.statement]
-    calls = [n for n in ast.walk(statement) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-             and n.func.id == "open" and n.lineno == sink.line]
+    calls = [n for n in ast.walk(statement) if is_open_call(n) and n.lineno == sink.line]
     arg = calls[0].args[0]
     if arg.lineno != arg.end_lineno:
         raise Unsupported("Multi-line open() argument; patch not generated")
@@ -578,10 +849,7 @@ def text_edit(text, model, sink):
     original = raw[arg.col_offset:arg.end_col_offset].decode()
     lines[row] = (raw[:arg.col_offset] + FIX_NAME.encode() + raw[arg.end_col_offset:]).decode()
     indent = re.match(r"[ \t]*", lines[statement.lineno - 1]).group(0)
-    base_expr = model.base_param or next(k for k, v in model.constants.items() if v == model.base_const)
-    guard = [f"{indent}{FIX_NAME} = os.path.realpath({original})\n",
-             f"{indent}if not {FIX_NAME}.startswith(os.path.join({base_expr}, '')):\n",
-             f"{indent}    raise PermissionError('path escapes the base directory')\n"]
+    guard = [indent + line + "\n" for line in fix_guard(original, fix_base(model)).splitlines()]
     lines[statement.lineno - 1:statement.lineno - 1] = guard
     return "".join(lines)
 
@@ -594,26 +862,91 @@ def same_function(text, name, node):
 
 # --------------------------------------------------------------------- scan
 
-def scope(root, base_ref, files):
-    after = snapshot_worktree(root, exclusions=("data/",))
+def exclusions(root, output):
+    """Paths the snapshot leaves out: the tool's own output directory, and --output when it lies in the worktree.
+
+    Nothing else is excluded, so code under data/ in the scanned repository is scanned.
+    """
+    out = [OUTPUT_DIR]
+    try:
+        relative = Path(output).resolve().relative_to(root)
+    except ValueError:
+        relative = None
+    if relative is not None and relative.parts:
+        out.append(relative.as_posix() + "/")
+    return tuple(dict.fromkeys(out))
+
+
+def scope(root, base_ref, files, excluded=(OUTPUT_DIR,)):
+    """Return (snapshot, changes, Python files to scan, requested paths that cannot be scanned)."""
+    after = snapshot_worktree(root, exclusions=excluded)
+    known = set(after.files) | set(after.unknown)
     if files:
-        selected = sorted(files)
+        selected = sorted(set(files))
         changes = None
     elif base_ref:
-        before = snapshot_commit(root, base_ref, exclusions=("data/",))
+        before = snapshot_commit(root, base_ref, exclusions=excluded)
         changes = compare(before, after)
         changed = changes["added"] + changes["modified"]
         selected = python_impact(root, after, changed)["possibly_affected_python_paths"]
     else:
         changes = None
-        selected = sorted(p for p in after.files if p.endswith(".py"))
-    return after, changes, [p for p in selected if p.endswith(".py") and p in after.files]
+        selected = sorted(p for p in known if p.endswith(".py"))
+    scanned = [p for p in selected if p.endswith(".py") and p in known]
+    return after, changes, scanned, [p for p in selected if p not in scanned]
+
+
+def unmodeled_opens(tree, path, functions=None):
+    """Unknown rows for the open() calls that the per-function analysis does not reach.
+
+    That is every open() outside a top-level function: in methods, class bodies, functions
+    defined inside other blocks, and module-level code. Top-level functions get their own
+    row in analyze(), which covers functions nested inside them.
+    """
+    top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    rows = []
+
+    def visit(node, chain):
+        for child in ast.iter_child_nodes(node):
+            if id(child) in top:
+                continue
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                visit(child, chain + [child])
+                continue
+            if is_open_call(child):
+                rows.append(unmodeled_row(path, child, chain))
+            visit(child, chain)
+
+    visit(tree, [])
+    if functions:
+        rows = [r for r in rows if r["function"] and (r["function"] in functions
+                                                      or r["function"].rsplit(".", 1)[-1] in functions)]
+    return rows
+
+
+def unmodeled_row(path, call, chain):
+    name = ".".join(n.name for n in chain) or None
+    if not chain:
+        where = "module-level code"
+    elif isinstance(chain[-1], ast.ClassDef):
+        where = f"the body of class {name}"
+    elif len(chain) > 1 and isinstance(chain[-2], ast.ClassDef):
+        where = f"method {name}"
+    else:
+        where = f"function {name}, which is not defined at the top level of the module"
+    return {"file": path, "function": name, "line": call.lineno, "status": "unknown",
+            "reason": f"open() in {where} is not modeled; only top-level functions are analyzed"}
+
+
+NOT_COMPARED = "The bounded runs never compared the model with the code: no run reached open() ({} of {} runs were inconclusive)"
 
 
 def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=Path("data/cache/security-check/latest"),
             apply=False):
     root = Path(root).resolve()
-    snapshot, changes, selected = scope(root, base_ref, files)
+    output = Path(output)
+    excluded = exclusions(root, output)
+    snapshot, changes, selected, missing = scope(root, base_ref, files, excluded)
     view = SourceView(root, snapshot)
     output.mkdir(parents=True, exist_ok=True)
     rows, declarations, names, fixes = [], [], [], {}
@@ -622,9 +955,10 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
             raw = view.read(path)
             text = raw.decode()
             tree = ast.parse(raw, filename=path)
-        except (Unsupported, SyntaxError, UnicodeDecodeError, ValueError) as exc:
-            rows.append({"file": path, "function": None, "status": "unknown", "reason": str(exc)})
+        except (Unsupported, SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+            rows.append({"file": path, "function": None, "status": "unknown", "reason": str(exc) or type(exc).__name__})
             continue
+        file_rows = []
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not has_open(node):
                 continue
@@ -635,11 +969,14 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                 model = extract(tree, path, node, text)
                 search = falsify(model)
             except Unsupported as exc:
-                rows.append({**row, "status": "unknown", "reason": str(exc)})
+                file_rows.append({**row, "status": "unknown", "reason": str(exc)})
+                continue
+            except RecursionError:
+                file_rows.append({**row, "status": "unknown", "reason": "Expressions nested too deeply to analyze"})
                 continue
             row.update({"base": model.base_const or f"parameter {model.base_param}",
                         "untrusted_argument": model.user_param, "bounded_runs": search["runs"],
-                        "inconclusive_runs": search["inconclusive"], "sinks": []})
+                        "inconclusive_runs": search["inconclusive"], "compared_runs": search["compared"], "sinks": []})
             for sink in model.sinks:
                 found = search["sinks"][sink.index]
                 entry = {"line": sink.line, "call": sink.expression, "value": sink.value, "join": sink.join,
@@ -648,7 +985,11 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     entry.update(status="unknown", reason="Model and execution disagree", mismatches=found["mismatches"])
                     row["sinks"].append(entry)
                     continue
-                decl, name, status = sink_theorems(model, sink, found["counterexample"])
+                if not search["compared"]:
+                    entry.update(status="unknown", reason=NOT_COMPARED.format(search["inconclusive"], search["runs"]))
+                    row["sinks"].append(entry)
+                    continue
+                decl, name, status = sink_theorems(model, sink, found["counterexample"], names)
                 if status == "proved" and found["counterexample"]:
                     entry.update(status="unknown", reason="Proof rule applies but execution escaped; translator distrusted",
                                  counterexample=found["counterexample"])
@@ -665,9 +1006,15 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     entry["fix"] = propose_fix(model, sink, text, declarations, names)
                     fixes.setdefault(path, []).append((model, sink, entry["fix"]))
                 row["sinks"].append(entry)
-            rows.append(row)
+            file_rows.append(row)
+        file_rows += unmodeled_opens(tree, path, functions)
+        rows += sorted(file_rows, key=lambda r: r["line"])
+    for path in missing:
+        rows.append({"file": path, "function": None, "status": "unknown",
+                     "reason": "Not scanned: not a Python file in the snapshot (missing, ignored by Git, "
+                               "or in the tool's output directory)"})
     proof_path = output / "Proof.lean"
-    proof_path.write_text(lean_file(declarations, names))
+    proof_path.write_text(lean_file(declarations, names), encoding="utf-8")
     check = check_lean(proof_path, lean, names) if names else {"status": "checked", "theorems": {}}
     accepted = check.get("status") == "checked"
     for row in rows:
@@ -676,6 +1023,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                 entry["lean"] = "unchecked: " + check.get("reason", "unknown")
                 if entry["status"] == "proved":
                     entry["status"] = "unknown"
+                    entry["reason"] = "Lean did not check the proof: " + check.get("reason", "unknown")
             elif entry.get("theorem"):
                 entry["lean"] = "checked"
             fix = entry.get("fix")
@@ -683,6 +1031,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                 fix["lean"] = "checked" if accepted else "unchecked"
                 if not accepted:
                     fix["status"] = "unknown"
+                    fix["reason"] = "Lean did not check the proof: " + check.get("reason", "unknown")
     applied, patches = [], []
     for path, items in fixes.items():
         original = view.read(path).decode()
@@ -700,21 +1049,28 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
             patches.append("".join(difflib.unified_diff(original.splitlines(keepends=True), text.splitlines(keepends=True),
                                                         f"a/{path}", f"b/{path}")))
             if apply and accepted:
-                (root / path).write_text(text)
+                (root / path).write_bytes(text.encode("utf-8"))
                 applied += done
-    (output / "fixes.patch").write_text("".join(patches))
+    (output / "fixes.patch").write_text("".join(patches), encoding="utf-8")
     statuses = [e["status"] for r in rows for e in r.get("sinks", [])] + [r["status"] for r in rows if "status" in r]
-    report = {"property": "path containment at open(): the opened file lies under the function's base directory",
-              "scope": {"worktree_root": snapshot.root, "base": base_ref, "changes": changes, "files": selected},
+    report = {"property": "path containment at open(): the opened file lies under the function's base directory "
+                          "(lexical POSIX path model)",
+              "scope": {"worktree_root": snapshot.root, "base": base_ref, "changes": changes, "files": selected,
+                        "excluded": list(excluded)},
               "functions": rows, "lean": check, "applied_fixes": applied, "trusted": TRUST,
               "summary": {s: statuses.count(s) for s in ("proved", "vulnerable", "unknown")},
               "whole_application_secure": False}
-    (output / "report.json").write_text(json.dumps(report, indent=1))
-    (output / "report.txt").write_text(render(report))
+    (output / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (output / "report.txt").write_text(render(report), encoding="utf-8")
     return report
 
 
 def propose_fix(model, sink, text, declarations, names):
+    """Synthesize a guard, re-analyze the fixed function, and prove it before offering it.
+
+    The proof is about containment in the model: it does not show that the fixed function
+    behaves like the original on inputs that stay inside the base.
+    """
     imports_os = any(isinstance(n, ast.Import) and any(a.name == "os" and a.asname is None for a in n.names)
                      for n in ast.parse(text).body)
     if not imports_os:
@@ -722,10 +1078,10 @@ def propose_fix(model, sink, text, declarations, names):
     node = synthesize_fix(model, sink)
     try:
         fixed_model = extract(ast.parse(text), model.path, node, text)
+        fixed_model.constants = model.constants
+        search = falsify(fixed_model, None, node)
     except Unsupported as exc:
         return {"status": "unknown", "reason": f"Fixed function leaves the subset: {exc}"}
-    fixed_model.constants = model.constants
-    search = falsify(fixed_model, None, node)
     target = [s for s in fixed_model.sinks if s.line == sink.line or s.expression.startswith("open(" + FIX_NAME)]
     if not target:
         return {"status": "unknown", "reason": "Patched sink not found"}
@@ -733,8 +1089,10 @@ def propose_fix(model, sink, text, declarations, names):
     found = search["sinks"][fixed_sink.index]
     if found["counterexample"] or found["mismatches"]:
         return {"status": "unknown", "reason": "Fix did not survive the bounded search", "search": found}
+    if not search["compared"]:
+        return {"status": "unknown", "reason": NOT_COMPARED.format(search["inconclusive"], search["runs"])}
     stem_model = SimpleNamespace(path=model.path, name=model.name + "_fixed", base_const=model.base_const)
-    decl, name, status = sink_theorems(stem_model, fixed_sink, None)
+    decl, name, status = sink_theorems(stem_model, fixed_sink, None, names)
     if status != "proved":
         return {"status": "unknown", "reason": "No proof rule for the fix"}
     declarations.append(decl)
@@ -767,7 +1125,7 @@ def render(report):
                 c = e["counterexample"]
                 text += f"\n            exploit: {row['untrusted_argument']}={c['input']!r} opens {c['resolved']} (base {c['base']})"
                 fix = e.get("fix", {})
-                text += f"\n            fix: {fix.get('status')}" + (f" by {fix.get('theorem')}" if fix.get("theorem") else
+                text += f"\n            fix: {fix.get('status')}" + (f" by {fix.get('theorem')}" if fix.get("status") == "proved" else
                                                                          f" ({fix.get('reason')})")
             elif e["status"] == "proved":
                 text += f"\n            {e['theorem']} via {e['rule']}"
@@ -776,6 +1134,8 @@ def render(report):
             if e.get("unmodeled_guards"):
                 text += f"\n            unmodeled guards (dropped from the proof): {e['unmodeled_guards']}"
             lines.append(text)
+    if not report["functions"]:
+        lines.append("No open() call in the scanned files: nothing was checked.")
     s = report["summary"]
     lines += ["", f"proved {s['proved']}, vulnerable {s['vulnerable']}, unknown {s['unknown']}",
               "Whole-application security: not assessed (always false).",
@@ -785,12 +1145,15 @@ def render(report):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="tq security-check",
-                                     description="Find or disprove path traversal at open() with Lean-checked results")
+                                     description="Find or disprove path traversal at open() with Lean-checked results. "
+                                                 "Runs extracted functions in this process after checking them against "
+                                                 "the modeled subset; not a sandbox.")
     parser.add_argument("--worktree", type=Path, default=Path("."))
     parser.add_argument("--base", help="Only changed/affected files since this commit (omit to scan the whole snapshot)")
     parser.add_argument("--file", action="append")
     parser.add_argument("--function", action="append")
-    parser.add_argument("--output", type=Path, default=Path("data/cache/security-check/latest"))
+    parser.add_argument("--output", type=Path, default=Path("data/cache/security-check/latest"),
+                        help="Artifact directory (default: data/cache/security-check/latest under the current directory)")
     parser.add_argument("--lean")
     parser.add_argument("--apply", action="store_true", help="Write proved fixes into the worktree")
     args = parser.parse_args(argv)

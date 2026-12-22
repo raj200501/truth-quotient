@@ -2,13 +2,20 @@
 import ast
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
+import sys
 
 import pytest
 
 from tq.python_subset import Unsupported
-from tq.security import analyze, extract, falsify, main, proof_rule
+import tq.security as security
+from tq.security import (DEFAULT_BASE, TRUST, analyze, bounded_inputs, compile_function, extract, falsify, main,
+                         proof_rule, segments, text_edit)
 from tq.verify_change import find_lean
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 FILES = '''"""Fixture."""
@@ -182,3 +189,383 @@ def test_lean_rejection_downgrades_proofs(tmp_path):
     report = analyze(root, lean=None, output=tmp_path / "out")
     assert report["lean"]["status"] == "unknown"
     assert "proved" not in statuses(report).values()
+    downgraded = [e for row in report["functions"] for e in row.get("sinks", []) if e.get("rule")]
+    assert len(downgraded) == 3
+    assert all(e["reason"].startswith("Lean did not check the proof") for e in downgraded)
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the review of the security track. Each one failed on the code before its fix.
+
+def module(body, signature="name", constants=""):
+    return f'import os\n\nUPLOADS = "/srv/data"\n{constants}\n\ndef read_file({signature}):\n{body}'
+
+
+# 1. Safety: nothing outside the modeled subset runs.
+
+ESCAPE = 'os.path.join.__globals__["os"].mkdir(MARKER)'      # reaches the real os through the stub's join
+SUBCLASS_ESCAPE = ('[c for c in ().__class__.__base__.__subclasses__() if c.__name__ == "_wrap_close"][0]'
+                   '.__init__.__globals__["mkdir"](MARKER)')
+OPEN_JOINED = "open(os.path.join(UPLOADS, name))"
+ESCAPES = {
+    "expression statement": f"    {ESCAPE}\n    return {OPEN_JOINED}.read()\n",
+    "guard test": f"    if {ESCAPE}:\n        raise ValueError('bad name')\n    return {OPEN_JOINED}.read()\n",
+    "raise argument": f"    if '..' in name:\n        raise ValueError({ESCAPE})\n    return {OPEN_JOINED}.read()\n",
+    "return expression": f"    return {ESCAPE} or {OPEN_JOINED}.read()\n",
+    "with item": f"    with {ESCAPE}, {OPEN_JOINED} as handle:\n        return handle.read()\n",
+    "subclass walk": f"    {SUBCLASS_ESCAPE}\n    return {OPEN_JOINED}.read()\n",
+}
+
+
+@pytest.mark.parametrize("place", sorted(ESCAPES))
+def test_scanned_code_outside_the_subset_is_never_run(tmp_path, place):
+    # Each body escapes the restricted builtins and creates a directory. The old reader let these
+    # positions through unchecked, and the scan ran them about 1,405 times.
+    marker = tmp_path / "marker"
+    root = repository(tmp_path, module(ESCAPES[place], constants=f"MARKER = {str(marker)!r}\n"))
+    report = analyze(root, output=tmp_path / "out")
+    assert not marker.exists()
+    [row] = report["functions"]
+    assert row["status"] == "unknown" and row["reason"].endswith("is outside the modeled subset; the function was not run")
+    assert "bounded_runs" not in row
+
+
+def test_annotations_are_never_run(tmp_path):
+    marker = tmp_path / "marker"
+    root = repository(tmp_path, module(f"    return {OPEN_JOINED}.read()\n", signature=f"name: {ESCAPE}",
+                                       constants=f"MARKER = {str(marker)!r}\n"))
+    report = analyze(root, output=tmp_path / "out")
+    assert not marker.exists()
+    assert statuses(report) == {"read_file": "vulnerable"}
+
+
+def test_compile_function_checks_the_tree_it_runs(tmp_path):
+    marker = tmp_path / "marker"
+    text = module(f"    {ESCAPE}\n    return {OPEN_JOINED}.read()\n", constants=f"MARKER = {str(marker)!r}\n")
+    benign = model("read_relative_only")
+    benign.constants = {**benign.constants, "MARKER": str(marker)}
+    with pytest.raises(Unsupported, match="the function was not run"):
+        compile_function(benign, ast.parse(text).body[-1])("x")
+    assert not marker.exists()
+
+
+REFUSED_GUARDS = {      # each guard test sits where the old reader dropped it unchecked and then ran it
+    "The operator *": "    if len(name * 3) > 64:\n        raise ValueError('long')\n",
+    "The operator **": "    if len(name) > 2 ** 6:\n        raise ValueError('long')\n",
+    "The operator %": "    if len('%s' % name) > 64:\n        raise ValueError('long')\n",
+    "A call to isinstance()": "    if isinstance(name, bytes):\n        raise ValueError('bytes')\n",
+    "A call to name.endswith()": "    if name.endswith('~'):\n        raise ValueError('backup')\n",
+    "A call to name.__len__()": "    if name.__len__() > 64:\n        raise ValueError('long')\n",
+    "A subscript": "    if name[:1] == '/':\n        raise ValueError('absolute')\n",
+    "An assignment expression (:=)": "    if (size := len(name)) > 64:\n        raise ValueError(size)\n",
+    "Star-arguments (*)": "    if len(*[name]) > 64:\n        raise ValueError('long')\n",
+    "Star-arguments (**)": "    if name.startswith(**{'prefix': '/'}):\n        raise ValueError('absolute')\n",
+    "A comprehension": "    if [part for part in name if part == '~']:\n        raise ValueError('tilde')\n",
+    "A lambda": "    if (lambda: False)():\n        raise ValueError('never')\n",
+    "A conditional expression": "    if (name if name else 'x') == '..':\n        raise ValueError('dots')\n",
+    "An f-string format spec": "    if len(f'{name:>9}') > 64:\n        raise ValueError('long')\n",
+}
+REFUSED_WITH_BODIES = {     # the old reader only checked that a with-body held no open()
+    "A for loop": "        for line in handle:\n            return line\n",
+    "A while loop": "        while handle:\n            return handle.read()\n",
+    "A try statement": "        try:\n            return handle.read()\n        except OSError:\n            return ''\n",
+    "An import": "        import json\n        return json.load(handle)\n",
+    "A nested function": "        def first():\n            return handle.readline()\n        return first()\n",
+    "A class definition": "        class Box:\n            pass\n        return handle.read()\n",
+}
+REFUSED = {**{k: module(v + f"    return {OPEN_JOINED}.read()\n") for k, v in REFUSED_GUARDS.items()},
+           **{k: module(f"    with {OPEN_JOINED} as handle:\n" + v) for k, v in REFUSED_WITH_BODIES.items()}}
+
+
+@pytest.mark.parametrize("construct", sorted(REFUSED))
+def test_constructs_outside_the_subset_make_the_function_unknown_before_it_runs(tmp_path, construct):
+    root = repository(tmp_path, REFUSED[construct])
+    [row] = analyze(root, output=tmp_path / "out")["functions"]
+    assert row["status"] == "unknown"
+    assert row["reason"].startswith(construct + " (line ") and row["reason"].endswith("the function was not run")
+    assert "bounded_runs" not in row
+
+
+def test_deep_nesting_is_unknown_instead_of_a_crash(tmp_path):
+    terms = " + ".join(["1"] * 3000)
+    root = repository(tmp_path, module(f"    if len(name) > {terms}:\n        raise ValueError('long')\n"
+                                       f"    return {OPEN_JOINED}.read()\n"))
+    [row] = analyze(root, output=tmp_path / "out")["functions"]
+    assert row["status"] == "unknown" and "nested too deeply" in row["reason"]
+
+
+# 2. `if <modeled> or <unmodeled>: raise` used to crash the scan.
+
+OR_GUARDS = '''import os
+
+UPLOADS = "/srv/data"
+
+
+def read_short(name):
+    if name.startswith("/") or len(name) > 64:
+        raise ValueError("bad name")
+    if ".." in name:
+        raise ValueError("bad name")
+    return open(os.path.join(UPLOADS, name)).read()
+
+
+def read_sized(name):
+    if len(name) > 64 or len(name) == 0:
+        raise ValueError("bad size")
+    return open(UPLOADS + "/" + name).read()
+'''
+
+
+def test_unmodeled_disjunct_is_dropped_and_the_modeled_ones_kept():
+    m = model("read_short", OR_GUARDS)
+    sink = m.sinks[0]
+    assert sink.guards == [("notAbs", None), ("noDotDot", None)]
+    assert sink.dropped_guards == ["len(name) > 64"]
+    assert proof_rule(sink) == "safe_of_notAbs_noDotDot"
+    found = falsify(m)["sinks"][0]
+    assert found["counterexample"] is None and not found["mismatches"]
+
+
+def test_or_guard_with_no_modeled_disjunct_is_dropped_whole():
+    m = model("read_sized", OR_GUARDS)
+    assert m.sinks[0].guards == []
+    assert m.sinks[0].dropped_guards == ["len(name) > 64 or len(name) == 0"]
+    assert falsify(m)["sinks"][0]["counterexample"]["input"] == ".."
+
+
+def test_or_guards_scan_end_to_end(tmp_path):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, OR_GUARDS)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    assert code == 1
+    assert statuses(report) == {"read_short": "proved" if lean else "unknown", "read_sized": "vulnerable"}
+
+
+# 3. The fix must keep working when the base directory is a symlink.
+
+SYMLINKED = '''import os
+
+UPLOADS = {base!r}
+
+
+def read_upload(name):
+    path = os.path.join(UPLOADS, name)
+    with open(path) as handle:
+        return handle.read()
+
+
+def read_doc(root, name):
+    return open(os.path.join(root, name)).read()
+'''
+
+
+def test_fix_reads_files_under_a_symlinked_base_and_still_rejects_escapes(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "a.txt").write_text("inside")
+    (tmp_path / "secret.txt").write_text("outside")
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+    patched = SYMLINKED.format(base=str(link))
+    for name in ("read_doc", "read_upload"):
+        m = model(name, patched)
+        patched = text_edit(patched, m, m.sinks[0])          # the text --apply writes
+    namespace = {}
+    exec(compile(patched, "patched.py", "exec"), namespace)   # this test's own code, with the real os and open
+    read_upload, read_doc = namespace["read_upload"], namespace["read_doc"]
+    assert read_upload("a.txt") == "inside"
+    assert read_doc(str(link), "a.txt") == "inside"
+    with pytest.raises(PermissionError):
+        read_upload("../secret.txt")
+    with pytest.raises(PermissionError):
+        read_doc(str(link), "../secret.txt")
+
+
+def test_reader_models_a_normalized_base_as_the_base():
+    text = '''import os
+
+UPLOADS = "/srv/data"
+
+
+def read_resolved(name):
+    full = os.path.realpath(os.path.join(UPLOADS, name))
+    if not full.startswith(os.path.join(os.path.realpath(UPLOADS), "")):
+        raise PermissionError("outside")
+    return open(full).read()
+
+
+def read_resolved_root(root, name):
+    full = os.path.realpath(os.path.join(root, name))
+    if not full.startswith(os.path.normpath(root) + os.sep):
+        raise PermissionError("outside")
+    return open(full).read()
+'''
+    for name in ("read_resolved", "read_resolved_root"):
+        m = model(name, text)
+        assert m.sinks[0].guards == [("sepPrefix", "norm")]
+        assert proof_rule(m.sinks[0]) == "safe_of_sepPrefix_norm"
+        found = falsify(m)["sinks"][0]
+        assert found["counterexample"] is None and not found["mismatches"]
+
+
+@pytest.mark.parametrize("rebinding", ['UPLOADS = os.environ.get("UPLOADS", "")\n',
+                                       'def configure(path):\n    global UPLOADS\n    UPLOADS = path\n'])
+def test_a_rebound_module_name_is_not_a_constant_base(rebinding):
+    # The proof would be about "/srv/data" while the program opens files under another base.
+    text = (f'import os\n\nUPLOADS = "/srv/data"\n{rebinding}\n\ndef read_note(name):\n'
+            '    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+            '    return open(os.path.join(UPLOADS, name)).read()\n')
+    with pytest.raises(Unsupported, match="Unknown name UPLOADS"):
+        model("read_note", text)
+
+
+def test_one_argument_cannot_be_both_the_base_and_the_input():
+    text = ('import os\n\n\ndef read_self(name):\n    if name.startswith("/") or ".." in name:\n'
+            '        raise ValueError(name)\n    return open(os.path.join(name, name)).read()\n')
+    with pytest.raises(Unsupported, match="both the base directory and the untrusted path"):
+        model("read_self", text)
+
+
+# 4. No silent coverage gaps.
+
+OUTSIDE_FUNCTIONS = '''import os
+
+UPLOADS = "/srv/data"
+SETTINGS = open("/etc/app.conf").read()
+
+
+class Handler:
+    template = open("/srv/templates/page.html")
+
+    def get(self, name):
+        return open(os.path.join(UPLOADS, name)).read()
+
+    def post(self, name):
+        def inner():
+            return open(os.path.join(UPLOADS, name)).read()
+        return inner()
+
+
+if os.sep == "/":
+    def load(name):
+        return open(os.path.join(UPLOADS, name)).read()
+'''
+
+
+def test_every_open_outside_top_level_functions_is_reported_unknown(tmp_path):
+    root = repository(tmp_path, OUTSIDE_FUNCTIONS)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    rows = {(r["function"], r["line"]): r for r in report["functions"]}
+    assert code == 2
+    assert sorted(rows, key=lambda k: k[1]) == [(None, 4), ("Handler", 8), ("Handler.get", 11),
+                                                ("Handler.post.inner", 15), ("load", 21)]
+    assert all(r["status"] == "unknown" for r in rows.values())
+    assert "module-level code" in rows[(None, 4)]["reason"]
+    assert "the body of class Handler" in rows[("Handler", 8)]["reason"]
+    assert "method Handler.get" in rows[("Handler.get", 11)]["reason"]
+    assert "not defined at the top level" in rows[("load", 21)]["reason"]
+    only = analyze(root, functions=["get"], output=tmp_path / "only")
+    assert [(r["function"], r["line"]) for r in only["functions"]] == [("Handler.get", 11)]
+
+
+def test_code_under_data_is_scanned_but_the_tools_output_directory_is_not(tmp_path):
+    root = repository(tmp_path)
+    leak = "import os\n\n\ndef leak(root, name):\n    return open(os.path.join(root, name)).read()\n"
+    for path in ("data/handlers.py", "data/cache/security-check/latest/old.py"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(leak)
+    report = analyze(root, output=tmp_path / "out")
+    assert report["scope"]["files"] == ["app/files.py", "data/handlers.py"]
+    assert [r["sinks"][0]["status"] for r in report["functions"] if r["file"] == "data/handlers.py"] == ["vulnerable"]
+
+
+def test_requested_files_that_cannot_be_scanned_are_reported(tmp_path):
+    root = repository(tmp_path)
+    code = main(["--worktree", str(root), "--file", "app/missing.py", "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    assert code == 2
+    assert [(r["file"], r["status"]) for r in report["functions"]] == [("app/missing.py", "unknown")]
+
+
+def test_a_scan_with_no_open_call_says_nothing_was_checked(tmp_path, capsys):
+    root = repository(tmp_path, "def add(a, b):\n    return a + b\n")
+    assert main(["--worktree", str(root), "--output", str(tmp_path / "out")]) == 0
+    assert "nothing was checked" in capsys.readouterr().out
+
+
+# 5. The differential check must not be vacuous.
+
+NEVER_COMPARED = {
+    "every run errors": '    if len(name) > "64":\n        raise ValueError("long")\n',
+    "every run is rejected": '    if not name.startswith("img_"):\n        raise ValueError("not an image")\n',
+}
+
+
+@pytest.mark.parametrize("case", sorted(NEVER_COMPARED))
+def test_no_proof_when_no_bounded_run_reached_open(tmp_path, case):
+    body = (NEVER_COMPARED[case] + '    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+            f"    return {OPEN_JOINED}.read()\n")
+    root = repository(tmp_path, module(body))
+    report = analyze(root, lean=find_lean(os.environ.get("TQ_LEAN")), output=tmp_path / "out")
+    [row] = report["functions"]
+    [entry] = row["sinks"]
+    assert entry["status"] == "unknown" and "never compared the model with the code" in entry["reason"]
+    assert entry.get("theorem") is None and row["compared_runs"] == 0
+
+
+def test_mismatch_check_runs_when_guards_were_dropped(monkeypatch):
+    text = ('import os\n\nUPLOADS = "/srv/data"\n\n\ndef read_named(name):\n    if len(name) > 64:\n'
+            '        raise ValueError("long")\n    if ".." in name:\n        raise ValueError("bad name")\n'
+            '    return open(UPLOADS + "/" + name).read()\n')
+    m = model("read_named", text)
+    assert m.sinks[0].guards == [("noDotDot", None)] and m.sinks[0].dropped_guards == ["len(name) > 64"]
+    monkeypatch.setattr(security, "m_guard", lambda *args: False)   # a translator error: the model rejects everything
+    reasons = {x["reason"] for x in falsify(m)["sinks"][0]["mismatches"]}
+    assert "model guards reject; code opened" in reasons
+
+
+# 6. Documentation numbers, POSIX boundary, UTF-8 writes, theorem names.
+
+def test_guide_states_the_number_of_distinct_bounded_inputs():
+    distinct = len(set(bounded_inputs(segments(DEFAULT_BASE))))
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8")
+    assert distinct == 1405
+    assert f"{distinct:,} distinct" in guide
+
+
+def test_trusted_boundary_says_posix_paths_only():
+    assert any("POSIX" in line and "ntpath" in line for line in TRUST)
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8")
+    assert "POSIX" in guide.split("## Trusted boundary", 1)[1]
+
+
+def test_apply_writes_utf8_whatever_the_locale(tmp_path):
+    root = repository(tmp_path, '"""Non-ASCII text: café."""\n' + module(f"    return {OPEN_JOINED}.read()\n"))
+    script = ("import sys\nfrom pathlib import Path\nimport tq.security as s\n"
+              "s.check_lean = lambda path, lean, names: {'status': 'checked', 'theorems': {}}  # Lean is not under test\n"
+              "print(s.analyze(Path(sys.argv[1]), output=Path(sys.argv[2]), apply=True)['applied_fixes'])\n")
+    env = {**os.environ, "LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0",
+           "PYTHONPATH": str(ROOT)}
+    done = subprocess.run([sys.executable, "-c", script, str(root), str(tmp_path / "out")], env=env,
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert "app/files.py:read_file" in done.stdout
+    patched = (root / "app/files.py").read_bytes().decode("utf-8")
+    assert "café" in patched and "_tq_resolved" in patched
+
+
+def test_theorem_names_are_distinct_lean_identifiers(tmp_path):
+    root = tmp_path / "repo"
+    for path in ("a-b/x.py", "a_b/x.py", "2fa/x.py"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(module(f"    return {OPEN_JOINED}.read()\n"))
+    git(root, "init", "-q")
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    report = analyze(root, lean=lean, output=tmp_path / "out")
+    names = [n for row in report["functions"] for e in row["sinks"] for n in (e["theorem"], e["fix"]["theorem"])]
+    assert len(names) == len(set(names)) == 6
+    assert all(re.fullmatch(r"TruthQuotient\.PathSafety\.[A-Za-z][A-Za-z0-9_]*", n) for n in names)
+    if lean:
+        assert report["lean"]["status"] == "checked"
