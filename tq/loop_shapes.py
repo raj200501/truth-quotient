@@ -31,6 +31,8 @@ import copy
 
 LEAN_FILE = "LoopShapes.lean"
 DICT_LEAN_FILE = "DictShapes.lean"
+WHILE_LEAN_FILE = "WhileShapes.lean"
+WHILE_THEOREMS = {"range": "WhileShapes.whileCount_eq_range", "items": "WhileShapes.range_foldl_getD"}
 THEOREMS = {
     "map": "mapLoop_eq", "filter": "filterLoop_eq", "count": "countLoop_eq", "sum": "sumLoop_eq",
     "fold": "foldLoop_eq", "search": "searchLoop_eq", "any": "anyLoop_eq", "all": "allLoop_eq",
@@ -97,6 +99,7 @@ ASSUMPTIONS = {
     "match_methods": "group, start, end and span are called on re.Match objects",
     "output": "print and logging calls in the body write output and change nothing the loop reads",
     "keys": "keys are hashable and their __eq__ and __hash__ agree, as for builtin values",
+    "while_bound": "nothing in the while loop's body changes its list or bound through another name (aliasing)",
     # sumLoop_eq is over Int. On floats the loop rounds after every addition, while sum() in Python 3.12+ adds
     # floats with compensated summation: for ten 0.1s the loop gives 0.9999999999999999 and sum() gives 1.0.
     "integers": "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ "
@@ -311,6 +314,91 @@ def _fold_group_guard(body):
     return body[:-2] + [folded]
 
 
+def _own(statements):
+    """Nodes of these statements, not inside nested loops, functions or classes."""
+    stack = list(statements)
+    while stack:
+        node = stack.pop()
+        yield node
+        for child in ast.iter_child_nodes(node):
+            if not isinstance(child, (ast.For, ast.AsyncFor, ast.While, ast.FunctionDef, ast.AsyncFunctionDef,
+                                      ast.ClassDef, ast.Lambda)):
+                stack.append(child)
+
+
+class _ItemOf(ast.NodeTransformer):
+    """Replace `xs[i]` with a fresh name."""
+    def __init__(self, xs, i, fresh):
+        self.xs, self.i, self.fresh = xs, i, fresh
+
+    def visit_Subscript(self, node):
+        if isinstance(node.value, ast.Name) and node.value.id == self.xs and isinstance(node.slice, ast.Name) \
+                and node.slice.id == self.i and isinstance(node.ctx, ast.Load):
+            return ast.Name(id=self.fresh, ctx=ast.Load())
+        return self.generic_visit(node)
+
+
+def _lower_while(block, index):
+    """`i = 0; while i < len(xs): ...; i += 1` as an equivalent `for` loop, or None.
+
+    Returns (for loop, which WhileShapes theorems the rewrite rests on). The body must end with
+    `i += 1`, write neither `i` nor the bound elsewhere, have no `continue`, and `i` must not be
+    read after the loop. If the body reads `i` only as `xs[i]`, the loop becomes `for item in xs`.
+    """
+    loop = block[index]
+    if not isinstance(loop, ast.While) or loop.orelse or len(loop.body) < 2:
+        return None
+    test = loop.test
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Lt)
+            and isinstance(test.left, ast.Name)):
+        return None
+    i, bound = test.left.id, test.comparators[0]
+    xs = None
+    if isinstance(bound, ast.Call) and isinstance(bound.func, ast.Name) and bound.func.id == "len" \
+            and len(bound.args) == 1 and isinstance(bound.args[0], ast.Name) and not bound.keywords:
+        xs = bound.args[0].id
+    elif not isinstance(bound, (ast.Name, ast.Constant)):
+        return None
+    *body, step = loop.body
+    if not (isinstance(step, ast.AugAssign) and isinstance(step.target, ast.Name) and step.target.id == i
+            and isinstance(step.op, ast.Add) and isinstance(step.value, ast.Constant) and step.value.value == 1):
+        return None
+    init = _earlier(block, index, i)
+    if init is None or not (isinstance(init[1], ast.Constant) and init[1].value == 0 and type(init[1].value) is int):
+        return None
+    if any(_uses(later, i) for later in block[index + 1:]):
+        return None
+    protected = {i} | ({xs} if xs else set()) | ({bound.id} if isinstance(bound, ast.Name) else set())
+    for node in _own(body):
+        if isinstance(node, ast.Continue):
+            return None
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)) and node.id in protected:
+            return None
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) \
+                and node.func.value.id in protected and node.func.attr in MUTATING_METHODS:
+            return None
+        if isinstance(node, (ast.Assign, ast.AugAssign, ast.Delete)):
+            targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
+            if any(isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in protected
+                   for t in targets):
+                return None
+    for node in ast.walk(ast.Module(body=body, type_ignores=[])):
+        if isinstance(node, (ast.For, ast.While, ast.FunctionDef, ast.Lambda)) and any(
+                isinstance(n, ast.Name) and n.id == i and isinstance(n.ctx, ast.Store) for n in ast.walk(node)):
+            return None
+    if xs:
+        fresh = f"{xs}_item"
+        rewritten = [_ItemOf(xs, i, fresh).visit(copy.deepcopy(s)) for s in body]
+        if not any(_uses(s, i) for s in rewritten) and not any(_uses(s, fresh) for s in body):
+            lowered = ast.For(target=ast.Name(id=fresh, ctx=ast.Store()), iter=ast.Name(id=xs, ctx=ast.Load()),
+                              body=rewritten, orelse=[], lineno=loop.lineno, type_comment=None)
+            return lowered, ["range", "items"]
+    lowered = ast.For(target=ast.Name(id=i, ctx=ast.Store()),
+                      iter=ast.Call(func=ast.Name(id="range", ctx=ast.Load()), args=[copy.deepcopy(bound)], keywords=[]),
+                      body=[copy.deepcopy(s) for s in body], orelse=[], lineno=loop.lineno, type_comment=None)
+    return lowered, ["range"]
+
+
 def _empty_mapping(value):
     """`{}`, `dict()`, `set()`, `defaultdict(list)`: which kind, else None."""
     if isinstance(value, ast.Dict) and not value.keys:
@@ -506,9 +594,18 @@ def find(function, bindings=None):
     seen = set()
     for block in blocks:
         for i, original in enumerate(block):
-            if not _simple_for(original) or id(original) in seen:
+            if id(original) in seen:
                 continue
-            normalized = _normalize(original)
+            lowered_by = []
+            candidate = original
+            if isinstance(original, ast.While):
+                lowered = _lower_while(block, i)
+                if lowered is None:
+                    continue
+                candidate, lowered_by = lowered
+            if not _simple_for(candidate):
+                continue
+            normalized = _normalize(candidate)
             if normalized is None:
                 continue
             statement, let_values, outputs = normalized
@@ -527,7 +624,7 @@ def find(function, bindings=None):
             shape, parts = found
             variables = set(_target_names(statement.target))
             needs, ok, used = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()) | (
-                {"keys"} if shape in DICT_THEOREMS else set()), True, set()
+                {"keys"} if shape in DICT_THEOREMS else set()) | ({"while_bound"} if lowered_by else set()), True, set()
             for value in let_values:
                 if _pure(value, variables, bindings, used) is None:
                     ok = False
@@ -558,5 +655,6 @@ def find(function, bindings=None):
                 "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
                 "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
                 "contracts": sorted(used), "effects": effects,
+                "lowered_from_while": ["TruthQuotient." + WHILE_THEOREMS[k] for k in lowered_by],
             })
     return matches

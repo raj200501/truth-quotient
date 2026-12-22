@@ -256,3 +256,66 @@ def test_the_sum_shape_assumes_integers_because_float_sums_round_differently():
         assert loop != builtin   # 0.9999999999999999 against 1.0
     [count] = loop_shapes.find(function(FIXTURES["count"][0]))
     assert not any("integers" in a for a in count["assumptions"])
+
+
+WHILE_FIXTURES = {
+    "map": ("def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        out.append(xs[i] + 1)\n        i += 1\n    return out\n",
+            lambda xs: [x + 1 for x in xs], "items"),
+    "filter": ("def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        v = xs[i]\n        if v % 2:\n"
+               "            out.append(v)\n        i += 1\n    return out\n",
+               lambda xs: [x for x in xs if x % 2], "items"),
+    "search": ("def f(xs):\n    i = 0\n    while i < len(xs):\n        if xs[i] < 0:\n            return xs[i] * 3\n"
+               "        i += 1\n    return 0\n",
+               lambda xs: next((x * 3 for x in xs if x < 0), 0), "items"),
+    "search:break": ("def f(xs):\n    hit = -1\n    i = 0\n    while i < len(xs):\n        if xs[i] == 2:\n            hit = i\n"
+                     "            break\n        i += 1\n    return hit\n",
+                     lambda xs: next((k for k, x in enumerate(xs) if x == 2), -1), "range"),
+    "sum": ("def f(xs, n):\n    total = 0\n    i = 0\n    while i < n:\n        total += i * i\n        i += 1\n    return total\n",
+            None, "range"),
+}
+
+WHILE_NEAR_MISSES = {
+    "continue skips the step": "def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        if xs[i]:\n            continue\n        out.append(1)\n        i += 1\n    return out\n",
+    "body writes the counter": "def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        out.append(xs[i])\n        i = i + 2\n        i += 1\n    return out\n",
+    "body grows the list": "def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        out.append(xs[i])\n        xs.append(0)\n        i += 1\n    return out\n",
+    "counter read after": "def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        out.append(xs[i])\n        i += 1\n    return out, i\n",
+    "counter starts at one": "def f(xs):\n    out = []\n    i = 1\n    while i < len(xs):\n        out.append(xs[i])\n        i += 1\n    return out\n",
+    "no step": "def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        out.append(xs[i])\n    return out\n",
+    "less or equal": "def f(xs):\n    out = []\n    i = 0\n    while i <= len(xs):\n        out.append(i)\n        i += 1\n    return out\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(WHILE_FIXTURES))
+def test_counting_while_loops_lower_and_compute_their_theorem(name):
+    source, meaning, form = WHILE_FIXTURES[name]
+    kind = name.split(":")[0]
+    [match] = loop_shapes.find(function(source))
+    assert match["shape"] == kind
+    expected = [loop_shapes.WHILE_THEOREMS["range"]] + ([loop_shapes.WHILE_THEOREMS["items"]] if form == "items" else [])
+    assert match["lowered_from_while"] == ["TruthQuotient." + t for t in expected]
+    assert any("aliasing" in a for a in match["assumptions"])
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    for n in range(4):
+        for xs in itertools.product((-2, -1, 0, 1, 2, 3), repeat=n):
+            if kind == "sum":
+                assert namespace["f"](None, n) == sum(i * i for i in range(n))
+            else:
+                assert namespace["f"](list(xs)) == meaning(list(xs)), (name, xs)
+
+
+@pytest.mark.parametrize("reason", sorted(WHILE_NEAR_MISSES))
+def test_while_near_misses_are_not_lowered(reason):
+    assert loop_shapes.find(function(WHILE_NEAR_MISSES[reason])) == []
+
+
+def test_while_shape_lemmas_are_kernel_checked(tmp_path):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    if not lean:
+        pytest.skip("Set TQ_LEAN to kernel-check the while shape lemmas")
+    copied = tmp_path / loop_shapes.WHILE_LEAN_FILE
+    shutil.copy(backend.LEAN_DIR / loop_shapes.WHILE_LEAN_FILE, copied)
+    names = sorted(loop_shapes.WHILE_THEOREMS.values())
+    audit = backend.check_proof(copied, lean, names)
+    assert audit["status"] == "checked", audit
+    assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}

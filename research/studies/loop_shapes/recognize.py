@@ -45,6 +45,7 @@ def scan(root):
                 if not is_test(path):
                     production["with_contracts"] += bool(m["contracts"])
                     production["with_effects"] += bool(m["effects"])
+                    production["lowered_from_while"] += bool(m["lowered_from_while"])
                 if not is_test(path):
                     for a in m["assumptions"]:
                         assumptions[a] += 1
