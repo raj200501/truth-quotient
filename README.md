@@ -258,10 +258,12 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
     `heapq`'s documented contract and differential tests, not on a proof. Across 22 public repositories, 0 of 191,468
     unmodified functions qualified; hand-adapted copies of real code passed end to end, and the two Lean-proved
     rewrites were slower than the code they replaced ([study](research/studies/optimize_in_the_wild/README.md)).
-  - **Loop shapes** (`tq/loop_shapes.py`): eight generic shapes (map, filter, search, fold and others) proved in Lean,
-    plus contracts for common library calls, which are documented behaviour taken as assumptions, not proofs. They
-    match 1,636 of the 41,889 loops agents added in a 49,708-PR sample of AIDev (3.9%; parse only, counted before the
-    22 Dec soundness fixes, which can only remove matches; [study](research/studies/loop_shapes/README.md)).
+  - **Loop shapes** (`tq/loop_shapes.py`): generic loop shapes (map, filter, search, fold, dict/set/group builds,
+    dedup and others) proved in Lean, plus contracts for common library calls, which are documented behaviour taken as
+    assumptions, not proofs. They match 5,053 of the 41,889 loops agents added in a 49,708-PR sample of AIDev (12.1%;
+    parse only). Most of the gain over earlier counts comes from accumulators that already hold a value, which are
+    assumed to be built-in containers: confirmed from whole files for 84% of a sample, and only assumed in the
+    snippet count. The track is paused ([study](research/studies/loop_shapes/README.md)).
   - **`tq scope`**: for each changed function, what else reads it, which other worktrees of the same clone and one
     upstream ref change it too, and whether the record `tq optimize` wrote for it (a certificate for the prefix rule, a
     check record for the heap rule) is still current ([guide](docs/SCOPE.md)).
