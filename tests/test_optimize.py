@@ -789,10 +789,11 @@ def test_a_module_that_patches_the_builtins_through_module_level_locals_does_not
     assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
     (repo/"feed/posts.py").write_text(source)
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins via locals")
-    # The name check runs before the Lean step, so the prefix rule's refusal needs no Lean.
+    # The name check runs before the Lean step, so the prefix rule's refusal needs no Lean; with TQ_LEAN set, a module
+    # that passed the name check would get the rewrite applied.
     code, report = (heap_apply(repo, tmp_path, "--sliced") if rule == "heap" else
-                    run(repo, tmp_path/"out", None, "--rule", "prefix", "--sliced", "--allow-slower", "--apply",
-                        "--into", str(tmp_path/"applied")))
+                    run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--sliced",
+                        "--allow-slower", "--apply", "--into", str(tmp_path/"applied")))
     assert code == 2 and report["status"] == "unknown", report
     assert f"{construct}: a module tq rewrites {CALLS}" in report["candidates_summary"][rule], report
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
@@ -812,8 +813,8 @@ def test_a_module_that_runs_code_from_a_string_through_compile_does_not_get_a_re
     (repo/"feed/posts.py").write_text(source)
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins via compile")
     code, report = (heap_apply(repo, tmp_path) if rule == "heap" else
-                    run(repo, tmp_path/"out", None, "--rule", "prefix", "--allow-slower", "--apply",
-                        "--into", str(tmp_path/"applied")))
+                    run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--allow-slower",
+                        "--apply", "--into", str(tmp_path/"applied")))
     assert code == 2 and report["status"] == "unknown", report
     assert f"{construct}: a module tq rewrites {CALLS}" in report["candidates_summary"][rule], report
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
