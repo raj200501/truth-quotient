@@ -101,12 +101,59 @@ the same 22 repositories at the same commits: 11,171 top-level functions.
 
 ## Generic loop shapes
 
-`tq/loop_shapes.py`, with proofs in `tq/lean/LoopShapes.lean`, `DictShapes.lean`, `MultiShapes.lean`
-and `WhileShapes.lean`, recognizes loops that compute a standard list function (map, filter, fold,
-search, dict, set and group-by builds, dedup, flat maps, two independent accumulators) and lists what
-each match assumes. Matches are reported, not lowered into the IR. On a sample of agent PRs it
-recognizes 12.1% of agent-added loops. The track is paused; its summary is at the top of
-[`research/studies/loop_shapes/README.md`](../research/studies/loop_shapes/README.md).
+`tq/lean/LoopShapes.lean`, `DictShapes.lean`, `MultiShapes.lean` and `WhileShapes.lean`, with
+`tq/loop_shapes.py` (22 Dec 2026), prove shapes once for every loop body: map, filter, count, sum, fold,
+search, `any` and `all`; dict, set and group-by builds; flat maps, dedup by key, and loops that update
+two independent accumulators. An accumulator may already hold a value, and a counting `while` loop is
+first rewritten as the `for` loop it equals. Matches are reported with their assumptions, not yet
+lowered into the IR. The sum theorem is over integers.
+
+A loop body may call a short list of builtins and string or collection methods, and library functions
+with a value contract (`json.loads`, `re.search`, `os.path.join` ..., and `getattr`, `hasattr` and `type`
+with the arguments their contracts describe). `print` and logging statements may sit in the body under an
+output contract: they are set aside before matching and listed as the match's effects, as functions of
+the item. Like the `heapq.nsmallest` contract above, each contract is documented behaviour taken as an
+assumption, and the match lists it.
+
+A theorem applies only if the body is a function of the current item, and it describes only the loop's
+result. Every match passes one gate, whatever shape or rewrite produced it, so a shape added later is
+checked the same way. `find(function, bindings=None, module=None, refusals=None, check_evidence=True)`
+therefore refuses a loop that fits a shape when a local, guard, part or output statement reads state the
+body carries from one item to the next (an accumulator included: only a fold step reads its own, and the
+two writes of a split loop never read each other), or an output is called on something the loop sets;
+when a value outside the loop that the claim names (a search's default, a fold's start) or the iterable
+reads what the loop sets; when the loop variable, a local, a `while` counter or any other name the loop
+sets but no match claims may be read after the loop, or is declared global or nonlocal; when the claim
+would evaluate an expression more often than the loop does (a local copied into more than one place,
+output statements and both writes of a split loop included, or an update merged into one that reads it
+twice) and its value is not a plain name or constant; when an in-place fold (`a += e`) starts from
+anything but an immutable literal; when an accumulator that already holds a value is visibly the
+iterable, read by the body (also through a plain `alias = acc`) or the other accumulator, or when its
+binding before the loop names another class or a builtin of the wrong kind; when a `while` bound is a
+constant other than an int; when a builtin it calls, prints with, passes as `key=` or starts an
+accumulator with (`set()`, `dict()`) is bound in the function, or in `module` (also by `import *`) when
+that is given, or a `defaultdict` is not collections.defaultdict by the imports; when a contract call
+`m.f(...)` goes through a name `m` bound in the function or, given `module`, bound there by more than its
+import; and when a call passes a keyword argument its contract does not cover or a function for the call
+to run (a `key=` other than a modelled builtin, a JSON hook, a `re.sub` replacement function). Where
+aliasing cannot be seen, the match assumes that an accumulator holding a value is a different object from
+the iterable and from what the body reads; a `while` bound held by a name is assumed to be an int, and
+when `xs[i]` becomes the item, xs is assumed to be a list, tuple or str. A match on an accumulator that
+already holds a value says whether the code confirms it is a builtin of the right kind
+(`accumulator_evidence`): "confirmed" only when its one binding in view is an annotation, a display or a
+call to such a builtin, else "assumed". `bindings` maps names to the standard-library modules the
+module's imports bind (`module_bindings`); with neither `bindings` nor `module`, as for a diff snippet,
+module names are assumed to be those modules and the contract says so. Builtins and module names rebound
+where find() cannot see are listed as assumptions. Loops inside nested functions, lambdas and classes are
+left out; pass the nested function itself. Refused loops are appended to `refusals` with the reason. The
+module docstring gives the exact rules.
+
+Coverage on real code is in
+[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md); the track is paused, and its
+summary is at the top of that README. On a sample of agent PRs, the recognizer matched 12.1% of
+agent-added loops, but that count and the others there were measured before these refusals and the gate
+were added. The gate refuses loops they counted, and its one-pass reading of a body accepts a few they did
+not, so none of them is a bound for the current recognizer; all of them are to be re-measured.
 
 ## What it does not fix
 
