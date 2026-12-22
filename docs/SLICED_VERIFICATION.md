@@ -101,10 +101,12 @@ the same 22 repositories at the same commits: 11,171 top-level functions.
 
 ## Generic loop shapes
 
-`tq/lean/LoopShapes.lean` and `tq/loop_shapes.py` (22 Dec 2026) add eight shapes proved once for
-every loop body: map, filter, count, sum, fold, search, `any` and `all`. They are recognized and
-reported with their assumptions, not yet lowered into the IR. Coverage on real code is in
-[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md).
+`tq/loop_shapes.py`, with proofs in `tq/lean/LoopShapes.lean`, `DictShapes.lean`, `MultiShapes.lean`
+and `WhileShapes.lean`, recognizes loops that compute a standard list function (map, filter, fold,
+search, dict, set and group-by builds, dedup, flat maps, two independent accumulators) and lists what
+each match assumes. Matches are reported, not lowered into the IR. On a sample of agent PRs it
+recognizes 12.1% of agent-added loops. The track is paused; its summary is at the top of
+[`research/studies/loop_shapes/README.md`](../research/studies/loop_shapes/README.md).
 
 ## What it does not fix
 

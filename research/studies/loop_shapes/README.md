@@ -1,5 +1,73 @@
 # Loop shapes in real repositories
 
+## Summary (22 Dec 2026; track paused)
+
+**Question.** Can loops in real code, and in the code coding agents write, be proved equal to
+standard list functions, so that `tq` can say exactly what a loop computes?
+
+**What is proved.** Five Lean files, all checked by Lean 4.19.0 with at most `propext`,
+`Quot.sound` and `Classical.choice`. Each theorem holds for every loop body and every starting
+value; a test kernel-checks every theorem the recognizer can cite.
+
+| File | Shapes |
+|---|---|
+| [`tq/lean/LoopShapes.lean`](../../../tq/lean/LoopShapes.lean) | map, filter, count, sum (integers), fold, search with a default, any, all |
+| [`tq/lean/DictShapes.lean`](../../../tq/lean/DictShapes.lean) | dict build (last write wins, insertion order), set build, group-by, filtered forms |
+| [`tq/lean/MultiShapes.lean`](../../../tq/lean/MultiShapes.lean) | two independent accumulators, flat map, deduplication by key |
+| [`tq/lean/WhileShapes.lean`](../../../tq/lean/WhileShapes.lean) | counting `while` loops as `for` loops |
+
+**Recognizer.** [`tq/loop_shapes.py`](../../../tq/loop_shapes.py) matches Python loops to those
+theorems and lists, with each match, what it assumes: the body is pure and raises nothing, operators
+and methods are the builtin ones, contracts for library calls (json, re, os.path ...), output-only
+`print` and logging, and, for accumulators that already hold a value, that they are builtin
+containers. That last assumption is checked against the code: contradicted matches are dropped, the
+rest are marked "confirmed" or "assumed". 114 tests, each recognized form run against an independent
+Python meaning on all small inputs.
+
+**How far it reaches.** Share of production loops recognized, step by step (agent PRs were first
+measured after the second step; a first run that cut snippets before a trailing `return` is not
+shown):
+
+| Step | Agent-added loops (41,889; AIDev sample) | Ten repositories (1,092) |
+|---|---:|---:|
+| Eight shapes, strict forms | not measured | 2.0% |
+| Wider forms (local assignments, `continue`, `break` searches) | 3.3% | 2.8% |
+| Contracts for library calls, output-only calls | 3.9% | 3.5% |
+| Dict, set and group-by | 4.9% | 4.3% |
+| Counting `while` loops | 4.9% | 4.3% |
+| Two accumulators, dedup, flat map | 5.3% | 4.6% |
+| Existing accumulators, branches, chained updates | 12.1% | 7.8% |
+| Contradicted existing accumulators dropped | 12.1% | 7.5% |
+
+**What was learned.**
+
+- **Reading code as written beat new mathematics.** The largest step needed no new theorem: the
+  proved lemmas already covered any starting value, and the gain came from accepting accumulators
+  built up across a function, branches into one accumulator, and chained `+=`.
+- **`while` loops reach nothing.** Real `while` loops scan with variable steps, poll, or test a
+  state; plain counting loops are written as `for` loops, by agents and people alike.
+- **The builtin-container assumption holds where it can be checked.** Against whole files, 84% of
+  sampled agent matches are confirmed by the code and 1% contradicted (vendored code only); in the
+  repositories 71% and 7%, every contradiction a visible non-builtin class, which is now refused.
+- **The ceiling is effects and unmodeled calls.** Most of the remaining loops do I/O, `await`, call
+  code with no contract, or mix shapes with control flow. Each further family has reached fewer
+  loops than the last.
+
+**What a match is, and is not.** A match proves that one loop computes a stated list function,
+under stated assumptions. It is not a ranking certificate, it is not lowered into
+`tq verify-change` (whose IR is sort/take), and it says nothing about escaped failures, which is
+what Mainprise measures. It is a reviewer aid: about one agent-written loop in eight gets an exact,
+checked description.
+
+**If the track resumes.** In order of expected reach: contracts for more library calls (the largest
+remaining blocker after effects); lowering recognized loops into the `verify-change` IR so a match
+can back a certificate; whole-file analysis in the agent pipeline (to confirm accumulators the diff
+cannot see). Not recommended: more `while` models.
+
+The sections below record each step in order, with its method, checks and numbers.
+
+---
+
 *22 Dec 2026. Exploratory measurement, not pre-registered. Step 3 of the plan after the sliced study
 ([`../sliced_extraction/`](../sliced_extraction/README.md)), which found 1,159 functions with loops
 and none matching the five Lean-proved idioms.*
