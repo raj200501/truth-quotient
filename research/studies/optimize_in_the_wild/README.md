@@ -125,6 +125,13 @@ What the 3.16× is, and is not:
   shallow clone. Nothing was proposed upstream.
 - **No Lean proof.** The heap rule rests on the documented heapq contract and differential tests.
 - **Before the fixes of 22 Dec 2026**, and not repeated after them (section 5).
+- **Its branch is no longer recognized as a tq rewrite.** The rewrite on `tq/optimize-posthog-v2` was generated on
+  15 Dec, by code whose heap guard had the earlier docstring (the guard's text did not change between the commit that
+  added the heap rule and the fixes). The fixes of 22 Dec 2026 changed that docstring, and tq recognizes a guard by its
+  whole AST, docstring included, so the current tq does not recognize this rewrite. On a fixture repository with the
+  earlier guard text, a rerun reads the rewritten function as ordinary code, which is outside the supported subset, so
+  it reports `unknown`, not `already_optimized`, in strict and sliced mode, and rewrites nothing
+  (`tests/test_optimize.py`). The PostHog branch itself was not rerun.
 
 What the second run shows:
 - **The Sentry refusal is correct, and it is new.** Sliced mode checks the package initializers that run before the
@@ -151,7 +158,8 @@ were not repeated, so their numbers are as measured before the fixes.
 - **`--apply` commits tracked files only.** It used to carry every untracked, not-ignored file (a `.env`, earlier
   output) into its carry-over commit. `run_adapted.py` commits its adapted module first, so its inputs are tracked.
 - **Labels.** The heap rule's record is now `check-record.json`, not `certificate.json`, and its commit has a
-  `TQ-Basis` trailer instead of a proof-hash trailer.
+  `TQ-Basis` trailer instead of a proof-hash trailer. The heap guard's docstring no longer says a certificate binds
+  it; because of that change, heap rewrites applied before 22 Dec are no longer recognized (section 4).
 - **`run_adapted.py`** now has a `__main__` guard, so importing it (for `workload`) runs nothing.
 
 ## Reproduce
