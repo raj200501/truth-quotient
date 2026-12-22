@@ -277,7 +277,10 @@ def test_ledger():
     assert L["ai_only_merge_share"] == pytest.approx(1 / 3)
     acc = {a["account"]: a for a in L["accounts"]}
     assert acc["coderabbitai[bot]"]["ai_reviewer"] and acc["coderabbitai[bot]"]["sole_approver_merges"] == 1
-    assert not acc["alice"]["ai_reviewer"]
+    assert "alice" not in acc
+    assert not acc[ledger.HUMAN_POOL]["ai_reviewer"]
+    explicit = ledger.build_ledger(prs, include_human_accounts=True)
+    assert any(a["account"] == "alice" for a in explicit["accounts"])
     ai = {a.lower() for a in ledger.DEFAULT_AI_REVIEWERS}
     assert [ledger.in_lane(p, ai) for p in prs[:3]] == [True, False, False]
     assert ledger.in_lane(prs[2], ai, "no_human_approval")
