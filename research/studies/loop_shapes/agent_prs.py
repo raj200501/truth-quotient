@@ -8,7 +8,8 @@ from the row groups given (default: 0, 10, 20, 30, 40, 50 of 61). PR metadata (a
 from pull_request (AIDev-pop, 361k PRs).
 
 A loop counts as agent-written when its header line (`for ...:`, `async for ...:`, `while ...:`)
-is an added line of the patch. Its block is the new-side lines below it that are indented further;
+is an added line of the patch. Its block is the new-side lines below it that are indented further,
+plus a one-line `return` right after it at its indent (which closes a search);
 up to five new-side lines just above it at the same indent are kept, so that an accumulator set
 before the loop can be seen. The snippet is dedented, wrapped in a function and parsed; then the
 loop is given a shape and the "plain" tag by shapes.py and checked by tq/loop_shapes.py. A loop that
@@ -73,6 +74,10 @@ def added_loops(patch):
             base = indent(text)
             end = i + 1
             while end < len(lines) and (not lines[end][1].strip() or indent(lines[end][1]) > base):
+                end += 1
+            # A one-line `return` right after the loop, at its indent, closes a search.
+            if end < len(lines) and indent(lines[end][1]) == base and lines[end][1].strip().startswith("return") \
+                    and not lines[end][1].rstrip().endswith(("(", "[", "{", ",", "\\")):
                 end += 1
             start = i
             while start > 0 and i - start < 5 and lines[start - 1][1].strip() and indent(lines[start - 1][1]) == base \
