@@ -33,16 +33,16 @@ FIXTURES = {
     "filter:continue": ("def f(xs):\n    out = []\n    for x in xs:\n        if x < 0:\n            continue\n        out.append(x + 1)\n    return out\n",
                         lambda xs: [x + 1 for x in xs if not x < 0]),
     "filter:continue+if": ("def f(xs):\n    out = []\n    for x in xs:\n        y = abs(x)\n        if y == 1:\n            continue\n"
-                           "        if x != 3:\n            out.append(y)\n    return out\n",
-                           lambda xs: [abs(x) for x in xs if abs(x) != 1 and x != 3]),
+                           "        if x != 3:\n            out.append(x)\n    return out\n",
+                           lambda xs: [x for x in xs if abs(x) != 1 and x != 3]),
     "count:earlier": ("def f(xs):\n    n = 0\n    m = len(xs)\n    for x in xs:\n        if x > m - 3:\n            n += 1\n    return n\n",
                       lambda xs: len([x for x in xs if x > len(xs) - 3])),
     "search:break": ("def f(xs):\n    hit = None\n    for x in xs:\n        if x > 1:\n            hit = x * x\n            break\n    return hit\n",
                      lambda xs: next((x * x for x in xs if x > 1), None)),
     "search:else": ("def f(xs):\n    for x in xs:\n        if x == 0:\n            return 'zero'\n    else:\n        return 'none'\n",
                     lambda xs: 'zero' if 0 in xs else 'none'),
-    "search:let": ("def f(xs):\n    for x in xs:\n        y = x + 10\n        if y % 4 == 0:\n            return y\n    return -1\n",
-                   lambda xs: next((x + 10 for x in xs if (x + 10) % 4 == 0), -1)),
+    "search:let": ("def f(xs):\n    for x in xs:\n        y = x + 10\n        if x % 4 == 0:\n            return y\n    return -1\n",
+                   lambda xs: next((x + 10 for x in xs if x % 4 == 0), -1)),
 }
 
 NEAR_MISSES = {
@@ -119,6 +119,35 @@ NOT_READ_AFTER_THE_LOOP = {
                               "    print(n)\n    return n\n",
     "unreachable after the return": "def f(xs, flag):\n    if flag:\n        for x in xs:\n            if x > 1:\n"
                                     "                return x\n        return None\n    return x\n",
+}
+
+
+# A local read in more than one place: inlining would evaluate its value once per place, where the loop
+# evaluates it once. The last two were widened fixtures before the fix.
+DUPLICATED_LOCALS = {
+    "list of an iterator, tested then appended": "def f(xs):\n    out = []\n    for x in xs:\n        y = list(x)\n"
+                                                 "        if y:\n            out.append(y)\n    return out\n",
+    "read by the test and the result": "def f(xs):\n    for x in xs:\n        y = x + 10\n        if y % 4 == 0:\n"
+                                       "            return y\n    return -1\n",
+    "read by a continue guard and appended": "def f(xs):\n    out = []\n    for x in xs:\n        y = abs(x)\n"
+                                             "        if y == 1:\n            continue\n        if x != 3:\n"
+                                             "            out.append(y)\n    return out\n",
+}
+
+# Builtins the function rebinds: the call is not the builtin the meaning names.
+SHADOWED_BUILTINS = {
+    "parameter": "def f(xs, len):\n    out = []\n    for x in xs:\n        out.append(len(x))\n    return out\n",
+    "local": "def f(xs):\n    str = repr\n    out = []\n    for x in xs:\n        out.append(str(x))\n    return out\n",
+    "import": "def f(xs):\n    from operator import neg as abs\n    out = []\n    for x in xs:\n        out.append(abs(x))\n"
+              "    return out\n",
+    "the function's own name": "def max(xs):\n    best = 0\n    for x in xs:\n        best = max(best, x)\n    return best\n",
+}
+
+# `a op= e` onto a start that may be mutable or shared.
+IN_PLACE_FOLDS = {
+    "list start": "def f(xs):\n    a = []\n    for x in xs:\n        a += x\n    return a\n",
+    "start shared with the caller": "def f(acc, xs):\n    a = acc\n    for x in xs:\n        a += [x]\n    return a\n",
+    "start is the iterated list": "def f(xs):\n    a = xs\n    for x in xs:\n        a += [x]\n    return a\n",
 }
 
 
@@ -208,9 +237,104 @@ def test_names_rebound_or_unreachable_after_the_loop_do_not_block_a_match(case):
     assert len(loop_shapes.find(function(NOT_READ_AFTER_THE_LOOP[case]))) == 1
 
 
+@pytest.mark.parametrize("case", sorted(DUPLICATED_LOCALS))
+def test_a_local_read_in_several_places_is_not_inlined(case):
+    [reason] = refused(DUPLICATED_LOCALS[case])
+    assert "read in 2 places" in reason, reason
+
+
+def test_inlining_a_local_twice_can_change_the_result():
+    # Before the fix this loop was matched with f = p = list(x): the meaning evaluates list(x) twice, and
+    # the second call finds the iterator used up.
+    namespace = {}
+    exec(DUPLICATED_LOCALS["list of an iterator, tested then appended"], namespace)  # our own fixture
+    assert namespace["f"]([iter([1])]) == [[1]]
+    xs = [iter([1])]
+    assert [list(x) for x in xs if list(x)] == [[]]   # the claimed meaning evaluates list(x) twice
+
+
+def test_a_plain_name_or_constant_may_still_be_read_twice():
+    source = ("def f(xs):\n    out = []\n    for x in xs:\n        k = 3\n        y = x\n        if y > k:\n"
+              "            out.append(y + k)\n    return out\n")
+    [match] = loop_shapes.find(function(source))
+    assert match["shape"] == "filter" and match["parts"] == {"f": "x + 3", "p": "x > 3"}
+
+
+@pytest.mark.parametrize("case", sorted(SHADOWED_BUILTINS))
+def test_a_builtin_the_function_rebinds_is_refused(case):
+    [reason] = refused(SHADOWED_BUILTINS[case])
+    assert "may not call the builtin" in reason and "bound in this function" in reason, reason
+
+
+def test_a_rebound_builtin_changes_what_the_loop_computes():
+    namespace = {}
+    exec(SHADOWED_BUILTINS["parameter"], namespace)  # our own fixture, not repository code
+    assert namespace["f"](["ab"], lambda v: 0) == [0] != [len(x) for x in ["ab"]]
+
+
+def test_builtins_rebound_in_the_module_are_refused_when_the_module_is_given():
+    module = ast.parse("len = custom_len\n\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(len(x))\n"
+                       "    return out\n")
+    [match] = loop_shapes.find(module.body[1])   # without the module there is no telling
+    assert any("builtins called in the body" in a for a in match["assumptions"])
+    assert loop_shapes.find(module.body[1], module=module) == []
+    star = ast.parse("from helpers import *\n\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(len(x))\n"
+                     "    return out\n")
+    reasons = []
+    assert loop_shapes.find(star.body[1], module=star, refusals=reasons) == []
+    assert "import *" in reasons[0]["reason"]
+    other = ast.parse("def g(len):\n    return len\n\ndef f(xs):\n    out = []\n    for x in xs:\n"
+                      "        out.append(len(x))\n    return out\n")
+    assert len(loop_shapes.find(other.body[1], module=other)) == 1   # another function's parameter is not module scope
+
+
+@pytest.mark.parametrize("case", sorted(IN_PLACE_FOLDS))
+def test_an_in_place_fold_from_a_start_that_may_be_mutable_is_refused(case):
+    [reason] = refused(IN_PLACE_FOLDS[case])
+    assert "in place" in reason, reason
+
+
+def test_an_in_place_fold_differs_from_its_claimed_fold_on_lists():
+    import functools
+    namespace = {}
+    exec(IN_PLACE_FOLDS["list start"], namespace)  # our own fixture, not repository code
+    assert namespace["f"](["ab", "c"]) == ["a", "b", "c"]
+    with pytest.raises(TypeError):   # the claimed meaning: reduce with g = a + x
+        functools.reduce(lambda a, x: a + x, ["ab", "c"], [])
+    exec(IN_PLACE_FOLDS["start shared with the caller"], namespace)
+    caller = []
+    namespace["f"](caller, [1])
+    assert caller == [1]   # the loop changed the caller's list; the fold a + [x] would not
+
+
+def test_an_in_place_fold_from_an_immutable_literal_is_still_matched():
+    for start in ("''", "()", "0", "-1", "'a' * 2", "(1, 'b')"):
+        source = f"def f(xs):\n    a = {start}\n    for x in xs:\n        a += x\n    return a\n"
+        assert [m["shape"] for m in loop_shapes.find(function(source))] == (["sum"] if start == "0" else ["fold"]), start
+
+
+def test_loops_in_nested_functions_are_left_to_their_own_function():
+    source = ("def f(xs):\n    def g(ys):\n        if ys:\n            out = []\n            for y in ys:\n"
+              "                out.append(y)\n            return out\n        return []\n    return g(xs)\n")
+    outer = function(source)
+    assert loop_shapes.find(outer) == []   # before the fix: matched, though it is g's loop, not f's
+    reasons = []
+    loop_shapes.find(outer, refusals=reasons)
+    assert reasons == []   # not examined at all, as for a loop at the top of g's body
+    [match] = loop_shapes.find(outer.body[0])
+    assert match["shape"] == "map"
+
+
+def test_calls_to_builtins_list_the_builtins_assumption():
+    [match] = loop_shapes.find(function(FIXTURES["sum"][0]))
+    assert any("builtins called in the body" in a and "__len__" in a for a in match["assumptions"])
+    [match] = loop_shapes.find(function(FIXTURES["map"][0]))
+    assert not any("builtins called in the body" in a for a in match["assumptions"])
+
+
 def test_inlined_parts_say_what_the_theorem_is_about():
     [match] = loop_shapes.find(function(FIXTURES["filter:continue+if"][0]))
-    assert match["parts"] == {"f": "abs(x)", "p": "not abs(x) == 1 and x != 3"}
+    assert match["parts"] == {"f": "x", "p": "not abs(x) == 1 and x != 3"}
     assert any("raises no exception" in a for a in match["assumptions"])
     [match] = loop_shapes.find(function(FIXTURES["search:break"][0]))
     assert match["parts"] == {"p": "x > 1", "f": "x * x", "d": "None"}
