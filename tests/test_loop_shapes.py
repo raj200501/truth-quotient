@@ -2263,6 +2263,11 @@ NAMESPACE_WRITERS = {
     "an attribute of the module object": "import sys\nsys.modules[__name__].len = lambda v: 0\n\n",
     "exec": "exec('len = lambda v: 0')\n\n",
     "globals() passed on": "def install(names):\n    names['len'] = lambda v: 0\n\ninstall(globals())\n\n",
+    # Third review (R1-R4): the module's locals() at module level, a function's __globals__, a frame's f_globals.
+    "an item of the module's locals() (R1)": "locals()['len'] = lambda v: 0\n\n",
+    "the module's locals().update (R2)": "locals().update(len=lambda v: 0)\n\n",
+    "a function's __globals__ (R3)": "def _g():\n    pass\n\n_g.__globals__['len'] = lambda v: 0\n\n",
+    "a frame's f_globals (R4)": "import sys\nsys._getframe().f_globals['len'] = lambda v: 0\n\n",
 }
 
 
@@ -2340,6 +2345,10 @@ MODULE_FUNCTIONS = {
                      "        out.append(requests.get(u).status_code)\n    return out\n", "requests.get"),
     "a module the function imports": ("def f(xs):\n    import os.path\n    out = []\n    for x in xs:\n"
                                       "        out.append(os.path.split(x))\n    return out\n", "os.path.split"),
+    # Third review (S3): an import inside a `try` at module level binds the name too.
+    "os imported in a try (S3)": ("try:\n    import os\nexcept ImportError:\n    pass\n\ndef f(pairs):\n    out = []\n"
+                                  "    for src, dst in pairs:\n        out.append(os.replace(src, dst))\n    return out\n",
+                                  "os.replace"),
 }
 
 
@@ -2485,6 +2494,11 @@ ACCEPTED_ON_REVIEW = {
         "def f(items):\n    def key(item):\n        name = item.lower()\n        return name\n    names = []\n"
         "    for item in items:\n        name = item.strip()\n        names.append(name)\n    return sorted(names, key=key)\n",
         "f", "all", None, [list(t) for n in range(4) for t in itertools.product([" b", "A ", "c"], repeat=n)]),
+    # Third review (OR2): adding a key already seen changes nothing, so the add may follow the test for every item.
+    "OR2 a dedup that adds each key after the test": (
+        "def f(xs):\n    seen = set()\n    out = []\n    for x in xs:\n        if x % 3 not in seen:\n"
+        "            out.append(x)\n        seen.add(x % 3)\n    return out\n", "f", "all", None,
+        [list(t) for n in range(5) for t in itertools.product((1, 2, 4, 5, 6), repeat=n)]),
 }
 
 
@@ -2497,9 +2511,454 @@ def test_a_loop_refused_before_the_review_is_matched_and_computes_its_claim(case
         if modes == "module" and "module" not in options:
             continue   # without the module there is no telling a method from a function that rebinds max
         [match] = loop_shapes.find(target, **options)
-    loop, claimed_by = {}, {"functools": functools}
+    loop, claimed_by = {}, {"functools": functools, "_first_by_key": _first_by_key}
     exec(source, loop)  # our own fixture, not repository code
     exec(rewrite(source, [match]), claimed_by)
     call = call or (lambda namespace, xs: namespace[name](xs))
     for xs in inputs:
         assert outcome(lambda v: call(loop, v), xs) == outcome(lambda v: call(claimed_by, v), xs), (case, xs)
+
+
+# Review of the port, round 3: more loops matched with a claim the loop does not satisfy, though every listed
+# assumption holds. Each test here fails on the recognizer before this round. The first kind: code that runs after
+# the loop and reads what it leaves (A1-A7), where the search stopped at a `return` that does not end it.
+READ_AFTER_AN_EXIT = {   # source, the name, the arguments, what calling f gives (the name's value shows in it)
+    "a continue before the return (A1)": (
+        "def f(yss):\n    seen = []\n    x = None\n    for ys in yss:\n        seen.append(x)\n        out = []\n"
+        "        for x in ys:\n            out.append(x * 2)\n        if len(out) < 2:\n            continue\n"
+        "        return seen, out\n    return seen, None\n", "x", ([[1], [5, 6]],), ([None, 1], [10, 12])),
+    "a break before the return (A2)": (
+        "def f(yss):\n    x = None\n    for ys in yss:\n        out = []\n        for x in ys:\n"
+        "            out.append(x + 1)\n        if len(out) < 3:\n            break\n        return out\n    return x\n",
+        "x", ([[1, 2]],), 2),
+    "a handler that catches what follows the loop (A3)": (
+        "def f(xs, s):\n    out = []\n    x = None\n    try:\n        for x in xs:\n            out.append(x * 2)\n"
+        "        n = int(s)\n        return out, n\n    except ValueError:\n        pass\n    return out, x\n",
+        "x", ([1, 2, 3], "z"), ([2, 4, 6], 3)),
+    "a with that may suppress what follows the loop (A4)": (
+        "import contextlib\ndef f(xs, s):\n    out = []\n    x = None\n    with contextlib.suppress(ValueError):\n"
+        "        for x in xs:\n            out.append(x * 2)\n        n = int(s)\n        return out, n\n    return out, x\n",
+        "x", ([1, 2, 3], "z"), ([2, 4, 6], 3)),
+    "a finally that continues (A5)": (
+        "def f(yss):\n    seen = []\n    x = None\n    for ys in yss:\n        seen.append(x)\n        try:\n"
+        "            out = []\n            for x in ys:\n                out.append(x - 1)\n            return out\n"
+        "        finally:\n            continue\n    return seen\n", "x", ([[1, 2], [3]],), [None, 2]),
+    "a while loop's counter, continued before the return (A6)": (
+        "def f(xss):\n    seen = []\n    i = None\n    for xs in xss:\n        seen.append(i)\n        out = []\n"
+        "        i = 0\n        while i < len(xs):\n            out.append(xs[i] * 2)\n            i += 1\n"
+        "        if len(out) < 2:\n            continue\n        return seen, out\n    return seen, None\n",
+        "i", ([[1], [5, 6]],), ([None, 1], [10, 12])),
+    "the function's frame read after the loop (A7)": (
+        "import sys\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(x * 2)\n"
+        "    return out, sys._getframe().f_locals.get('x')\n", "x", ([1, 2],), ([2, 4], 2)),
+    "a frame taken before the loop, read after it (A7)": (
+        "import inspect\ndef f(xs):\n    frame = inspect.currentframe()\n    out = []\n    for x in xs:\n"
+        "        out.append(x * 2)\n    return out, frame.f_locals['x']\n", "x", ([1, 2],), ([2, 4], 2)),
+}
+
+
+@pytest.mark.parametrize("case", sorted(READ_AFTER_AN_EXIT))
+def test_a_name_read_after_a_return_that_does_not_end_the_function_is_refused(case):
+    source, name, arguments, gives = READ_AFTER_AN_EXIT[case]
+    for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+        assert refused(source, **options) == [f"`{name}` is set by the loop and may be read after it, where it holds "
+                                              "a value the theorem does not describe"]
+    assert run(source, *arguments) == gives   # the value left in the name shows; the claim says nothing of it
+
+
+def test_every_match_assumes_no_code_outside_the_function_reads_its_frame():
+    # What the function's own code reads after the loop is checked (A7); a tracer, a debugger or a library that
+    # reads its caller's locals cannot be seen, so every match says it assumes there is none.
+    for shape, (source, _meaning) in FIXTURES.items():
+        [match] = loop_shapes.find(function(source))
+        assert loop_shapes.ASSUMPTIONS["frames"] in match["assumptions"], shape
+
+
+def named(source, name, mode):
+    """find()'s matches and refusals for the function `name` in `source`, given nothing, the module's bindings,
+    or the module."""
+    module = ast.parse(source)
+    target = next(n for n in ast.walk(module) if isinstance(n, ast.FunctionDef) and n.name == name)
+    options = {"none": {}, "bindings": {"bindings": loop_shapes.module_bindings(module)}, "module": {"module": module}}
+    reasons = []
+    found = loop_shapes.find(target, refusals=reasons, **options[mode])
+    return found, [r["reason"] for r in reasons]
+
+
+# str.join and bytes.join called unbound, `str.join(sep, it)`: the iterator is the second argument (B1, B2).
+UNBOUND_JOINS = {
+    "str.join (B1)": ("def f(xs, it):\n    out = []\n    for x in xs:\n        y = str.join(',', it)\n"
+                      "        if x in it:\n            out.append(x)\n    return out\n", ["a", "b", "c"], "str.join(',', it)"),
+    "bytes.join (B2)": ("def f(xs, it):\n    out = []\n    for x in xs:\n        y = bytes.join(b'', it)\n"
+                        "        if x in it:\n            out.append(x)\n    return out\n", [b"a", b"b"], "bytes.join(b'', it)"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(UNBOUND_JOINS))
+def test_a_join_called_unbound_uses_up_its_second_argument(case):
+    source, items, call = UNBOUND_JOINS[case]
+    for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+        assert refused(source, **options) == [f"the claim never evaluates the local `y`, so it leaves out `{call}`, where "
+                                              f"`{call}` may change state (join() uses up an iterator)"]
+    claimed = (lambda it: [x for x in items if x in it])(iter(items))   # the filter, with the local left out
+    assert run(source, items, iter(items)) == [] != claimed == items
+
+
+def test_a_path_joined_from_the_item_is_not_an_iterator_used_up():
+    # os.path.join(cur, part) takes two arguments too, but they are paths: the fold below stays matched (it is
+    # distlib's resolve() in pip), and the loop computes its claim.
+    source = ("import os\ndef f(path, links):\n    cur = '/'\n    for part in path.split('/'):\n        if part in ('', '.'):\n"
+              "            continue\n        cur = links.get(os.path.join(cur, part), os.path.join(cur, part))\n    return cur\n")
+    loop, claimed_by = {}, {"functools": functools}
+    exec(source, loop)  # our own fixture, not repository code
+    for mode in ("none", "bindings", "module"):
+        [match], _ = named(source, "f", mode)
+        assert match["parts"]["g"] == "links.get(os.path.join(cur, part), os.path.join(cur, part))"
+    exec(rewrite(source, [match]), claimed_by)
+    for path in ("a/./b", "/a//c", "", "b/a", "./a/b/c"):
+        for links in ({}, {"/a": "/z", "/z/b": "/q"}):
+            assert loop["f"](path, links) == claimed_by["f"](path, links), (path, links)
+
+
+TWICE = "class Twice(list):\n    def append(self, v):\n        super().append(v)\n        super().append(v)\n\n"
+GROUP_BY_PARITY = "    d = collections.defaultdict(list)\n    for x in xs:\n        d[x % 2].append(x)\n    return dict(d)\n"
+
+
+def nested(body):
+    return "".join("    " + line + "\n" if line else "\n" for line in body.splitlines())
+
+
+# The defaultdict or its factory, `list`, rebound where the function sees them (C1-C4): each list it makes for a
+# missing key is then a Twice, whose append adds the value twice. Given the module, find() refuses; without it the
+# claim lists the assumption that fails ("builtins", and "modules" or "defaultdict").
+FACTORY_REBOUND = {   # source, the function that calls f, the reason given the module, whether it can run here
+    "list bound in the module (C1)": (
+        "import collections\n" + TWICE + "list = Twice\n\ndef f(xs):\n" + GROUP_BY_PARITY, "f",
+        "`collections.defaultdict(list)` may not pass the builtin `list`: `list` is bound in the module", True),
+    "list bound in an enclosing function (C2)": (
+        "import collections\n" + TWICE + "def outer(xs):\n    list = Twice\n\n    def f(xs):\n" + nested(GROUP_BY_PARITY)
+        + "    return f(xs)\n", "outer",
+        "`collections.defaultdict(list)` may not pass the builtin `list`: `list` is bound in an enclosing function", True),
+    "defaultdict bound in an enclosing function (C3)": (
+        "from collections import defaultdict\nimport collections\n" + TWICE + "def outer(xs):\n"
+        "    def defaultdict(factory):\n        return collections.defaultdict(Twice)\n\n    def f(xs):\n"
+        "        d = defaultdict(list)\n        for x in xs:\n            d[x % 2].append(x)\n        return dict(d)\n"
+        "    return f(xs)\n", "outer",
+        "`defaultdict(list)` may not be collections.defaultdict: `defaultdict` is bound in an enclosing function", True),
+    "the builtins module through print.__self__ (C4)": (
+        "import collections\n" + TWICE + "print.__self__.list = Twice\n\ndef f(xs):\n" + GROUP_BY_PARITY, "f",
+        "`collections.defaultdict(list)` may not be collections.defaultdict: the module's `print.__self__.list` may bind "
+        "`collections`", False),
+    "builtins.__dict__.update (C4)": (
+        "import builtins\nimport collections\n" + TWICE + "builtins.__dict__.update(list=Twice)\n\ndef f(xs):\n"
+        + GROUP_BY_PARITY, "f", "`collections.defaultdict(list)` may not be collections.defaultdict: the module's "
+        "`builtins.__dict__.update(list=Twice)` may bind `collections`", False),
+    "exec in the builtins module (C4)": (
+        "import builtins\nimport collections\n" + TWICE + "builtins.exec('list = Twice')\n\ndef f(xs):\n" + GROUP_BY_PARITY,
+        "f", "`collections.defaultdict(list)` may not be collections.defaultdict: the module's "
+        "`builtins.exec('list = Twice')` may bind `collections`", False),
+    "the module's __dict__ updated (C4)": (
+        "import collections\nimport sys\n" + TWICE + "sys.modules[__name__].__dict__.update(list=Twice)\n\ndef f(xs):\n"
+        + GROUP_BY_PARITY, "f", "`collections.defaultdict(list)` may not be collections.defaultdict: the module's "
+        "`sys.modules[__name__].__dict__.update(list=Twice)` may bind `collections`", True),
+    "the module's locals() written (C4)": (
+        "import collections\n" + TWICE + "locals()['list'] = Twice\n\ndef f(xs):\n" + GROUP_BY_PARITY, "f",
+        "`collections.defaultdict(list)` may not be collections.defaultdict: the module's `locals()` may bind "
+        "`collections`", True),
+}
+
+
+@pytest.mark.parametrize("case", sorted(FACTORY_REBOUND))
+def test_a_defaultdict_whose_factory_may_not_be_the_builtin_list_is_refused_or_says_so(case, monkeypatch):
+    source, caller, why, runnable = FACTORY_REBOUND[case]
+    assert named(source, "f", "module") == ([], [why])
+    for mode, starts in (("none", "defaultdict"), ("bindings", "modules")):
+        [match], _ = named(source, "f", mode)
+        assert {loop_shapes.ASSUMPTIONS["builtins"], loop_shapes.ASSUMPTIONS[starts]} <= set(match["assumptions"]), mode
+    if runnable:   # (the others would rebind list in the builtins module of the test process)
+        fixture = types.ModuleType("fixture_factory")
+        monkeypatch.setitem(sys.modules, "fixture_factory", fixture)
+        exec(source, fixture.__dict__)  # our own fixture, not repository code
+        assert getattr(fixture, caller)([1, 2, 3]) == {1: [1, 1, 3, 3], 0: [2, 2]} != {1: [1, 3], 0: [2]}
+
+
+# A builtin or a module name bound in an enclosing function: given the module, find() sees it.
+ENCLOSING_REBINDINGS = {   # source, the reason given the module, what outer() gives, what the claim said
+    "a builtin bound by an enclosing function": (
+        "def outer(xs):\n    len = lambda v: 0\n\n    def f(xs):\n        out = []\n        for x in xs:\n"
+        "            out.append(len(x))\n        return out\n    return f(xs)\n",
+        "`len(...)` may not call the builtin: `len` is bound in an enclosing function", ["ab", "c"], [0, 0], [2, 1]),
+    "a builtin an enclosing function's parameter binds": (
+        "def outer(xs, len=lambda v: 0):\n    def f(xs):\n        out = []\n        for x in xs:\n"
+        "            out.append(len(x))\n        return out\n    return f(xs)\n",
+        "`len(...)` may not call the builtin: `len` is bound in an enclosing function", ["ab", "c"], [0, 0], [2, 1]),
+    "a module name an enclosing function imports again": (
+        "import json\n\ndef outer(xs):\n    import pickle as json\n\n    def f(xs):\n        out = []\n        for x in xs:\n"
+        "            out.append(json.dumps(x))\n        return out\n    return f(xs)\n",
+        "`json.dumps` may not be the standard-library json.dumps: `json` is bound in an enclosing function", [1, "a"],
+        [pickle.dumps(1), pickle.dumps("a")], ["1", '"a"']),
+}
+
+
+@pytest.mark.parametrize("case", sorted(ENCLOSING_REBINDINGS))
+def test_a_name_an_enclosing_function_binds_is_refused_when_the_module_is_given(case):
+    source, why, xs, gives, claimed = ENCLOSING_REBINDINGS[case]
+    assert named(source, "f", "module") == ([], [why])
+    for mode in ("none", "bindings"):   # without the module there is no telling: assumed, and said so
+        [match], _ = named(source, "f", mode)
+        assert {loop_shapes.ASSUMPTIONS["builtins"], loop_shapes.ASSUMPTIONS["modules"]} & set(match["assumptions"])
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["outer"](xs) == gives != claimed
+
+
+@pytest.mark.parametrize("case", sorted(ENCLOSING_REBINDINGS))
+def test_an_enclosing_function_is_found_for_the_same_function_parsed_again(case):
+    # The differential test found this: given the function from one parse of a source and the module from
+    # another, find() looked for the functions around it by node identity, found none, and matched. It finds the
+    # function in the module by its kind, name and position, so a second parse of the same source counts.
+    source, why = ENCLOSING_REBINDINGS[case][:2]
+    target = next(n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == "f")
+    reasons = []
+    assert loop_shapes.find(target, module=ast.parse(source), refusals=reasons) == []
+    assert [r["reason"] for r in reasons] == [why]
+
+
+def test_a_module_that_does_not_hold_the_function_is_an_error():
+    # The functions around one, and whether it is a method, come from the module: a module that does not hold
+    # the function would hide them, so find() says so rather than guess.
+    function = ast.parse("def f(xs):\n    out = []\n    for x in xs:\n        out.append(len(x))\n    return out\n").body[0]
+    with pytest.raises(ValueError, match="does not hold the function `f`"):
+        loop_shapes.find(function, module=ast.parse("def g():\n    pass\n"))
+
+
+def test_a_method_does_not_see_the_names_of_its_class_body():
+    # A class body's names are not visible in its methods: `len` below is the builtin.
+    source = ("class Table:\n    len = staticmethod(lambda v: 0)\n\n    def f(self, xs):\n        out = []\n"
+              "        for x in xs:\n            out.append(len(x))\n        return out\n")
+    [match], _ = named(source, "f", "module")
+    assert match["parts"] == {"f": "len(x)"}
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["Table"]().f(["ab", "c"]) == [2, 1]
+
+
+# A `finally` or a `with` around a returning search that may raise after the `return` (D1-D3): the exception
+# replaces what the claim says calling the function returns.
+RETURN_RAISED_OVER = {   # source, the reason, what calling f([1]) raises
+    "a finally that calls a function (D1)": (
+        "def release():\n    raise RuntimeError('lock not held')\n\ndef f(xs):\n    try:\n        for x in xs:\n"
+        "            if x > 0:\n                return True\n        return False\n    finally:\n        release()\n",
+        "the `finally` of a `try` around the loop runs `release()` after the `return`: it may raise, which would "
+        "replace what the loop returns", RuntimeError),
+    "a finally that exits (D2)": (
+        "import sys\ndef f(xs):\n    try:\n        for x in xs:\n            if x > 0:\n                return True\n"
+        "        return False\n    finally:\n        sys.exit(0)\n",
+        "the `finally` of a `try` around the loop runs `sys.exit(0)` after the `return`: it may raise, which would "
+        "replace what the loop returns", SystemExit),
+    "a with whose exit raises (D3)": (
+        "class Closing:\n    def __enter__(self):\n        return self\n\n    def __exit__(self, *exc):\n"
+        "        raise RuntimeError('exit')\n\ndef f(xs):\n    with Closing():\n        for x in xs:\n            if x > 0:\n"
+        "                return True\n        return False\n",
+        "the loop is inside a `with`: its context manager's exit runs after the `return` and may raise, which would "
+        "replace what the loop returns", RuntimeError),
+}
+
+
+@pytest.mark.parametrize("case", sorted(RETURN_RAISED_OVER))
+def test_a_search_whose_return_code_after_it_may_raise_over_is_refused(case):
+    source, why, raises = RETURN_RAISED_OVER[case]
+    for mode in ("none", "bindings", "module"):
+        assert named(source, "f", mode) == ([], [why]), mode
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    with pytest.raises(raises):
+        namespace["f"]([1])   # the claim said it returns True
+
+
+def test_a_search_in_a_try_whose_finally_only_prints_constants_assumes_the_output_raises_nothing(capsys):
+    source = ("def f(xs):\n    try:\n        for x in xs:\n            if x > 1:\n                return x * 10\n"
+              "        return None\n    finally:\n        print('done')\n")
+    [match] = loop_shapes.find(function(source))
+    assert loop_shapes.ASSUMPTIONS["output"] in match["assumptions"]
+    assert refused(source.replace("print('done')", "print(len(xs))")) == [
+        "the `finally` of a `try` around the loop runs `print(len(xs))` after the `return`: it may raise, which would "
+        "replace what the loop returns"]
+    assert refused(source.replace("def f(xs):", "def f(xs, print=print):")) == [
+        "`print(...)` in the `finally` may not call the builtin: `print` is bound in this function"]
+
+
+FLIP = ("class Flip:\n    def __init__(self):\n        self.n = 0\n\n    def __bool__(self):\n        self.n += 1\n"
+        "        return self.n % 2 == 1\n\n")
+
+
+def test_a_truth_test_or_a_hash_in_the_body_lists_the_operators_assumption():
+    # Review items E1, E2: `y = 1 if x else 0`, read by the test and kept, is copied into p and f, which tests x
+    # twice where the loop tests it once. That holds only if the truth test runs no code with effects; with a
+    # Flip, whose truth alternates, the loop keeps [1, 1] and the claim [0, 0]. Hashing (`{x}`) is the same.
+    filtered = "def f(xs):\n    out = []\n    for x in xs:\n        y = 1 if x else 0\n        if y:\n            out.append(y)\n    return out\n"
+    for source, parts in [(filtered, {"f": "1 if x else 0", "p": "1 if x else 0"}),
+                          (filtered.replace("out = []", "out = set()").replace("out.append", "out.add"),
+                           {"f": "1 if x else 0", "p": "1 if x else 0"}),
+                          ("def f(xs):\n    out = []\n    for x in xs:\n        out.append({x})\n    return out\n", {"f": "{x}"}),
+                          ("def f(xs):\n    out = []\n    for x in xs:\n        out.append({x: 0})\n    return out\n",
+                           {"f": "{x: 0}"})]:
+        [match] = loop_shapes.find(function(source))
+        assert match["parts"] == parts and loop_shapes.ASSUMPTIONS["operators"] in match["assumptions"], source
+    namespace = {}
+    exec(FLIP + filtered, namespace)  # our own fixture, not repository code
+    flip = namespace["Flip"]
+    assert namespace["f"]([flip(), flip()]) == [1, 1]
+    assert [(1 if x else 0) for x in [flip(), flip()] if (1 if x else 0)] == [0, 0]   # the claim
+
+
+# `a = a or x` before `a += ...` (P1, P2): from then on `a` may hold the item itself, which `+=` changes in place.
+IN_PLACE_AFTER_A_REBINDING = {   # source, the arguments (L is the item twice, or the item and `ref`)
+    "a += x (P1)": ("def f(xs):\n    a = 0\n    for x in xs:\n        a = a or x\n        a += x\n    return a\n", "a += x"),
+    "a += [len(ref)] (P2)": ("def f(xs, ref):\n    a = 0\n    for x in xs:\n        a = a or x\n        a += [len(ref)]\n"
+                             "    return a\n", "a += [len(ref)]"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(IN_PLACE_AFTER_A_REBINDING))
+def test_an_in_place_fold_after_a_binding_that_may_hold_the_item_is_refused(case):
+    source, step = IN_PLACE_AFTER_A_REBINDING[case]
+    for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+        assert refused(source, **options) == [
+            f"`a = a or x` may leave `a` holding an object with in-place operators, or one another name holds, which "
+            f"`{step}` would then change in place: an in-place fold is accepted only while every value it holds is "
+            "immutable"]
+    # The loop changes the item itself; the claimed fold, g = (a or x) + ..., builds new lists and leaves it be.
+    item = [1]
+    if case == "a += x (P1)":
+        assert run(source, [item, item]) == [1, 1, 1, 1] == item
+        item = [1]
+        assert functools.reduce(lambda a, x: (a or x) + x, [item, item], 0) == [1, 1, 1] and item == [1]
+    else:
+        assert run(source, [item, [9]], item) == [1, 1, 2] == item
+        item = [1]
+        assert functools.reduce(lambda a, x: (a or x) + [len(item)], [item, [9]], 0) == [1, 1, 1] and item == [1]
+
+
+def test_an_in_place_fold_whose_other_bindings_keep_it_immutable_is_still_matched():
+    # Every value `a` holds is a new number, string or tuple: `+=` changes nothing in place.
+    for start, steps, xs in [("0", "a += x\n        a = a * 2", [1, 2, 3]), ("0", "a = a + x\n        a -= 1", [1, 2]),
+                             ("1", "a *= len(x)", ["ab", "c", ""]), ("()", "a = a + (x,)\n        a += (x,)", [1, 2]),
+                             ("''", "a += x\n        a = str(a)", ["ab", "c", "d"])]:
+        source = f"def f(xs):\n    a = {start}\n    for x in xs:\n        {steps}\n    return a\n"
+        [match] = loop_shapes.find(function(source))
+        claimed_by = {"functools": functools}
+        exec(rewrite(source, [match]), claimed_by)  # our own fixture, not repository code
+        assert run(source, xs) == claimed_by["f"](xs), steps
+
+
+# Two updates of one name merged into one step (M1-M5): `t = t + len(d); t = d[x] + t` read as
+# `t = d[x] + (t + len(d))` evaluates the first update after `d[x]`, which may insert a key. The merged step must
+# read the name before anything else the second update evaluates.
+MERGED_OUT_OF_ORDER = {   # source, the arguments, what the loop gives, the claimed step g(acc, x) and its start
+    "M1": ("def f(xs, counts):\n    total = 0\n    for x in xs:\n        total = total + len(counts)\n"
+           "        total = counts[x] + total\n    return total\n", "total + len(counts)",
+           fresh([1, 2], lambda: collections.defaultdict(int)), 1, lambda counts: lambda t, x: counts[x] + (t + len(counts)), 0),
+    "M2": ("def f(xs, table):\n    a = 0\n    for x in xs:\n        a += table[x]\n        a = len(table) + a\n    return a\n",
+           "a + table[x]", fresh([1, 2], lambda: collections.defaultdict(int)), 3,
+           lambda table: lambda a, x: len(table) + (a + table[x]), 0),
+    "M3": ("def f(xs, it):\n    n = 0\n    for x in xs:\n        n = n + (x in it)\n        n = (x in it) * 10 + n\n"
+           "    return n\n", "n + (x in it)", fresh([1, 2, 3], lambda: iter([1, 2, 3, 4, 5, 6])), 1,
+           lambda it: lambda n, x: (x in it) * 10 + (n + (x in it)), 0),
+    "M4": ("def f(xs, counts, total):\n    for x in xs:\n        total = total + len(counts)\n"
+           "        total = max(counts[x], total)\n    return total\n", "total + len(counts)",
+           fresh([1, 2], lambda: collections.defaultdict(int), 0), 1,
+           lambda counts, total: lambda t, x: max(counts[x], t + len(counts)), None),
+    "M5": ("def f(xs, table):\n    a = []\n    for x in xs:\n        a = a + [len(table)]\n        a = [table[x]] + a\n"
+           "    return a\n", "a + [len(table)]", fresh([1, 2], lambda: collections.defaultdict(int)), [0, 0, 0, 1],
+           lambda table: lambda a, x: [table[x]] + (a + [len(table)]), []),
+}
+
+
+@pytest.mark.parametrize("case", sorted(MERGED_OUT_OF_ORDER))
+def test_updates_merged_into_one_step_that_would_reorder_what_changes_state_are_refused(case):
+    source, earlier, arguments, loop_gives, step, start = MERGED_OUT_OF_ORDER[case]
+    for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+        [reason] = refused(source, **options)
+        assert reason.startswith("merged into `") and f"the update before it, `{earlier}`, would be evaluated where that " \
+            "update reads" in reason, reason
+    assert run(source, *arguments()) == loop_gives
+    xs, *rest = arguments()
+    assert functools.reduce(step(*rest), xs, rest[-1] if start is None else start) != loop_gives   # the claim
+
+
+def test_updates_merged_into_one_step_that_read_the_name_first_are_still_matched():
+    # `t = t + len(d); t = t + d[x]`: the second update reads `t` before `d[x]`, so the merged step evaluates the
+    # first update where the loop does.
+    source = ("def f(xs, counts):\n    total = 0\n    for x in xs:\n        total = total + len(counts)\n"
+              "        total = total + counts[x]\n    return total\n")
+    [match] = loop_shapes.find(function(source))
+    assert match["parts"] == {"g": "total + len(counts) + counts[x]", "init": "0"}
+    claimed_by = {"functools": functools}
+    exec(rewrite(source, [match]), claimed_by)  # our own fixture, not repository code
+    for xs in ([], [1], [1, 2, 1], [3, 0, 3]):
+        for table in ({}, {1: 4}):
+            states = [(f(xs, counts), dict(counts)) for f, counts in
+                      ((lambda *a: run(source, *a), collections.defaultdict(int, table)),
+                       (claimed_by["f"], collections.defaultdict(int, table)))]
+            assert states[0] == states[1], (xs, table, states)
+
+
+def test_a_while_loop_whose_claim_names_a_rebound_range_is_refused_when_the_module_is_given():
+    # The claim reads the loop as `for i in range(n)`, the builtin range, which the module rebinds (S1).
+    source = ("range = lambda n: [0]\n\ndef f(n):\n    t = 0\n    i = 0\n    while i < n:\n        t = t + i\n"
+              "        i += 1\n    return t\n")
+    assert named(source, "f", "module") == ([], ["the claim iterates `range(n)`, and `range` here may not be the "
+                                                 "builtin: `range` is bound in the module"])
+    [match], _ = named(source, "f", "none")   # the claim's range is the builtin: the loop never called the module's
+    assert run(source, 3) == 3 == sum(builtins.range(3))
+
+
+def test_a_slice_is_no_key():
+    # `d[x:x + 1] = x` assigns to a slice (S2): no dict build, and no claim with a key that is not an expression.
+    for source in ("def f(xs):\n    d = {}\n    for x in xs:\n        d[x:x + 1] = x\n    return d\n",
+                   "def f(xs):\n    d = collections.defaultdict(list)\n    for x in xs:\n        d[x:, 0].append(x)\n"
+                   "    return d\n"):
+        for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+            refused(source, **options)
+
+
+def test_module_bindings_include_imports_inside_if_and_try_at_module_level():
+    module = ast.parse("try:\n    import simplejson as json\nexcept ImportError:\n    import json\nif True:\n"
+                       "    from os import path\n\ndef g():\n    import re\n")
+    assert loop_shapes.module_bindings(module) == {"json": "json", "path": "os.path"}
+
+
+def test_a_module_that_only_reads_its_locals_still_gets_its_builtins():
+    source = "HERE = locals().get('__name__')\nKNOWN = 'len' in locals()\n\n" + LEN_MAP
+    module = ast.parse(source)
+    [match] = loop_shapes.find(module.body[-1], module=module)
+    assert match["parts"] == {"f": "len(x)"}
+
+
+def test_a_local_moved_past_an_in_test_stays_refused():
+    # Review item OR1, refused on purpose: `name = x.strip(); if x in allowed: out.append(name)` claims
+    # [x.strip() for x in xs if x in allowed], which strips after the test. `in` may run a generator's code, and
+    # no listed assumption says that code leaves x alone: here it changes the bytearray x before the claim strips it.
+    source = ("def f(xs, allowed):\n    out = []\n    for x in xs:\n        name = x.strip()\n        if x in allowed:\n"
+              "            out.append(name)\n    return out\n")
+    for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+        [reason] = refused(source, **options)
+        assert reason.startswith("the claim evaluates the local `name` = `x.strip()` where it is read, not where the "
+                                 "loop sets it, while `x in allowed` may change state"), reason
+
+    def allowed(x):
+        x.extend(b" !")
+        yield x
+
+    x = bytearray(b" a ")
+    assert run(source, [x], allowed(x)) == [bytearray(b"a")]
+    x = bytearray(b" a ")
+    assert [x.strip() for x in [x] if x in allowed(x)] == [bytearray(b"a  !")]   # the claim
+
+
+def test_a_dedup_that_adds_before_the_test_or_appends_every_item_is_not_a_dedup():
+    for body in ("        seen.add(x % 3)\n        if x % 3 not in seen:\n            out.append(x)\n",
+                 "        if x % 3 not in seen:\n            seen.add(x % 3)\n        out.append(x)\n"):
+        source = "def f(xs):\n    seen = set()\n    out = []\n    for x in xs:\n" + body + "    return out\n"
+        assert [m["shape"] for m in loop_shapes.find(function(source))] == [], body
