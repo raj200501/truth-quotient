@@ -2,6 +2,7 @@ Path-containment check (security track)
 
 Property: path containment at open(): the opened file lies under the function's base directory (lexical POSIX path model)
 Scope: 1 Python file(s), whole snapshot
+Excluded from the snapshot (tool output): data/cache/security-check/
 Lean: checked
 
 PROVED      app/files.py:7 read_upload -> open(_tq_resolved) (line 12)

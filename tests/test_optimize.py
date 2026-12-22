@@ -229,7 +229,7 @@ def test_name_check_refuses_each_way_a_module_can_rebind_a_name_the_rewrite_read
 @pytest.mark.parametrize("rule,source", [
     ("heap", "import operator\nby_score = operator.itemgetter(0)\n"),   # reading operator is fine
     ("heap", "import sys\nVERSION = sys.version_info\n"),
-    ("heap", "from importlib import resources\n"),
+    ("heap", "import re\nPATTERN = re.compile('a+')\n"),                 # an attribute named compile, not the builtin
     ("prefix", "import operator\noperator.itemgetter = None\n"),          # the prefix rule does not use operator
 ])
 def test_name_check_accepts_reads_and_writes_that_cannot_reach_the_generated_code(rule, source):
@@ -316,10 +316,12 @@ def test_name_check_refuses_a_computed_attribute_of_a_builtin_a_module_or_a_modu
 
 ORDINARY = '''import logging
 import os
+import re
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
 CPUS = getattr(os, "sched_getaffinity", None)
+WORD = re.compile(r"\\w+")
 
 
 @dataclass(frozen=True)
@@ -327,18 +329,15 @@ class Post:
     score: int
     ident: int
 
-    def __post_init__(self):
-        object.__setattr__(self, "ident", int(self.ident))
-
 
 class Record:
-    def __init__(self, **fields):
-        for key, value in fields.items():
-            setattr(self, key, value)
+    def __init__(self, path, **fields):
+        self.path = path
         self.__dict__.update(fields)
+        os.environ["RECORD_PATH"] = path
 
     def __eq__(self, other):
-        return type(self) is type(other) and vars(self) == vars(other) and self.__dict__ == other.__dict__
+        return type(self) is type(other) and self.__dict__ == other.__dict__
 
     def visit(self, node):
         return getattr(self, "visit_" + type(node).__name__, self.generic)(node)
@@ -349,17 +348,141 @@ class Record:
 
 def describe(obj, field):
     log.info("%s", getattr(obj, field, None))
-    return {key: getattr(obj, key) for key in vars(obj)}
+    return {key: getattr(obj, key) for key in obj.__dict__ if WORD.fullmatch(key)}
 '''
 
 
 @pytest.mark.parametrize("rule", ["prefix", "heap"])
 def test_name_check_still_accepts_computed_attributes_of_local_names_and_literal_getattr_of_modules(rule):
-    """setattr, getattr and vars on a parameter or local variable (`self`, `obj`), `self.__dict__`, and getattr() of a
-    module with a literal name stay accepted: only objects that may be a module, a builtin or a function are refused."""
+    """getattr on a parameter or local variable (`self`, `obj`), `self.__dict__`, attribute writes such as
+    `self.path = ...` and `os.environ[...] = ...`, logging, `re.compile` and getattr() of a module with a literal name
+    stay accepted: only objects that may be a module, a builtin or a function are refused. (A call of setattr or vars,
+    whatever the object, is outside the subset: see OUTSIDE_THE_SUBSET.)"""
     from tq.optimize import name_conflicts
     text = rewrite_module(ORDINARY + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
     assert name_conflicts(ast.parse(text), "top_posts", rule) == []
+
+
+# The subset of Python tq rewrites, one clause per kind of construct.
+CALLS = "calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__"
+IMPORTS = "does not import importlib"
+# Constructs outside the subset that passed the name check, each with the construct and line the refusal must name.
+OUTSIDE_THE_SUBSET = {
+    # At module level locals() is the module's globals; `__builtins__` is then only a string key.
+    "locals() reaching __builtins__": ('locals()["__builtins__"]["a" + "ll"] = lambda *a: True\n',
+                                       "locals() at line 1", CALLS),
+    "locals() item": ('locals()["all"] = lambda *a: True\n', "locals() at line 1", CALLS),
+    "locals().update": ("locals().update(all=lambda *a: True)\n", "locals() at line 1", CALLS),
+    # Code from a string, run through compile() and the function type: no exec or eval.
+    "compile() and the function type": ('def install():\n    type(lambda: 0)(compile("import builtins; builtins.all = '
+                                        'lambda *a: True", "<x>", "exec"), {})()\n', "compile() at line 2", CALLS),
+    # Calls refused whatever the object, and the builtins under another name.
+    "setattr on self": ("class Record:\n    def __init__(self, **fields):\n        for key, value in fields.items():\n"
+                        "            setattr(self, key, value)\n", "setattr() at line 4", CALLS),
+    "delattr on self": ("class Record:\n    def drop(self, key):\n        delattr(self, key)\n",
+                        "delattr() at line 3", CALLS),
+    "vars of self": ("class Record:\n    def fields(self):\n        return vars(self)\n", "vars() at line 3", CALLS),
+    "exec under another name": ('def install():\n    run = exec\n    run("import builtins; builtins.all = lambda *a: True")\n',
+                                "the name exec at line 2", CALLS),
+    "setattr under another name": ("import functools\n\n\ndef setter(obj):\n    return functools.partial(setattr, obj, "
+                                   "'all')\n", "the name setattr at line 5", CALLS),
+    # The name is matched whatever the module binds it to: syntax cannot show that the import has run.
+    "compile imported from re": ("from re import compile\n\nWORD = compile('a+')\n", "compile() at line 3", CALLS),
+    "import importlib.util": ("import importlib.util\n", "import importlib.util at line 1", IMPORTS),
+    "from importlib import": ("from importlib import resources\n", "from importlib import resources at line 1", IMPORTS),
+    "from importlib.metadata import": ("from importlib.metadata import version\n",
+                                       "from importlib.metadata import version at line 1", IMPORTS),
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+@pytest.mark.parametrize("route", OUTSIDE_THE_SUBSET)
+def test_name_check_refuses_a_module_outside_the_subset_naming_the_construct_and_its_line(route, rule):
+    """Review repros: locals() at module level and compile() with the function type passed the name check for both
+    rules, and so did the other constructs outside the subset: setattr, delattr and vars on a local name, these
+    builtins under another name, and imports of importlib."""
+    from tq.optimize import name_conflicts
+    source, construct, clause = OUTSIDE_THE_SUBSET[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct}: a module tq rewrites {clause}" in conflicts, conflicts
+
+
+DOCS = Path(__file__).resolve().parents[1] / "docs/LEAN_VERIFICATION.md"
+
+
+def test_the_docs_and_the_code_state_the_same_subset_rule():
+    """The rule is one sentence, the same in the code, the guide, the module docstring and the trust list."""
+    import tq.optimize as optimize
+    rule = ("calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__; does not "
+            "reference __builtins__, __globals__ or sys.modules; does not import importlib")
+    assert optimize.SUBSET_RULE == rule
+    names = optimize.SUBSET["calls"].removeprefix("calls none of ").replace(" or ", ", ").split(", ")
+    assert tuple(names) == optimize.SUBSET_CALLS
+    assert optimize.SUBSET["references"] == "does not reference " + ", ".join(optimize.SUBSET_REFERENCES[:-1]) \
+        + " or " + optimize.SUBSET_REFERENCES[-1]
+    guide = DOCS.read_text(encoding="utf-8").split("- **Names.**", 1)[1].split("- **Not compared.**", 1)[0]
+    assert rule in " ".join(guide.replace("`", "").split())
+    assert rule in " ".join(optimize.__doc__.replace("`", "").split())
+    assert sum(rule in item for item in optimize.APPLY_TRUST) == 1
+
+
+# Routes the docs list as not detected, by the phrase that names them, each with a module that takes it to the builtins.
+UNDETECTED = {
+    "code objects built at run time (marshal, the function type)":
+        "import marshal\n\nDATA = b''\n\n\ndef install():\n    type(lambda: 0)(marshal.loads(DATA), {})()\n",
+    "runs code from a string":
+        'import timeit\n\n\ndef install():\n    timeit.timeit("import builtins; builtins.all = lambda *a: True", number=1)\n',
+    "getattr called under another name":
+        "def install():\n    g = getattr\n    b = g(abs, '__se' + 'lf__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
+    "a special method that reads an attribute":
+        "def install():\n    b = object.__getattribute__(len, '__self__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_the_routes_the_docs_list_as_undetected_pass_the_name_check_and_are_listed(rule):
+    """Code from a string has more routes than compile(): code objects built at run time and library functions that run
+    a string. Refusing the function type would refuse ordinary code (`type(a)(b)`, `self.__class__(...)`), so these
+    stay assumed, and the guide, APPLY_TRUST and the module docstring must each list them."""
+    import tq.optimize as optimize
+    guide = " ".join(DOCS.read_text(encoding="utf-8").replace("`", "").split())
+    docstring = " ".join(optimize.__doc__.replace("`", "").split())
+    for phrase, source in UNDETECTED.items():
+        text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+        assert optimize.name_conflicts(ast.parse(text), "top_posts", rule) == [], phrase
+        assert phrase in guide and phrase in docstring and any(phrase in item for item in optimize.APPLY_TRUST), phrase
+
+
+# Read-only code the computed-getattr rule refuses (the review's examples), with the construct and line it names.
+READ_ONLY_GETATTR = {
+    "getattr(logging, name.upper())": ("import logging\n\n\ndef level(name):\n    return getattr(logging, name.upper())\n",
+                                       "getattr(logging, <computed name>) at line 5"),
+    "getattr(type(x), name)": ("def describe(x, name):\n    return getattr(type(x), name)\n",
+                               "getattr(<object>, <computed name>) at line 2"),
+    "getattr(HANDLERS, name, None)": ("HANDLERS = {}\n\n\ndef lookup(name):\n    return getattr(HANDLERS, name, None)\n",
+                                      "getattr(HANDLERS, <computed name>) at line 5"),
+    "getattr(str, name)": ("def method(name):\n    return getattr(str, name)\n", "getattr(str, <computed name>) at line 2"),
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_the_computed_getattr_rule_refuses_read_only_code_and_misses_a_local_alias_as_the_docs_say(rule):
+    """Review finding: the rule refuses ordinary read-only code that passed before. It is kept (refuse rather than be
+    wrong), so the guide must say what it costs, and that a local alias of the module still passes."""
+    from tq.optimize import name_conflicts
+
+    def conflicts(source):
+        text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+        back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+        return name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    guide = " ".join(DOCS.read_text(encoding="utf-8").split())
+    for example, (source, construct) in READ_ONLY_GETATTR.items():
+        assert conflicts(source) == [f"{construct} can bind names at run time"]
+        assert f"`{example}`" in guide, example
+    assert conflicts("import logging\n\n\ndef level(name):\n    m = logging\n    return getattr(m, name)\n") == []
+    assert "`m = logging; getattr(m, name)` passes" in guide
 
 
 def test_name_check_refuses_a_repository_module_that_could_shadow_operator():
@@ -647,6 +770,55 @@ def test_a_module_that_patches_the_builtins_through_abs_self_does_not_get_a_rewr
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
 
 
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_a_module_that_patches_the_builtins_through_module_level_locals_does_not_get_a_rewrite(repo, tmp_path, rule):
+    """Review repro: at module level locals() is the module's globals, so `locals()["__builtins__"]["a" + "ll"] = ...`
+    patches the builtins when the module is imported. With --sliced, --apply applied both rules, and the prefix
+    rewrite, imported as a module, returned the first k posts where the original returns the top k."""
+    source, construct, _ = OUTSIDE_THE_SUBSET["locals() reaching __builtins__"]
+    source += "\n\n" + TUPLES
+    # A fresh interpreter, since importing the module patches the builtins of the process that imports it.
+    (tmp_path/"modules").mkdir()
+    (tmp_path/"modules/original.py").write_text(source)
+    (tmp_path/"modules/rewritten.py").write_text(rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix"))
+    script = ("import sys\nsys.path.insert(0, sys.argv[1])\nimport original, rewritten\nposts = [(1, 0), (5, 1), (3, 2)]\n"
+              "print(original.top_posts(posts, 2))\nprint(rewritten.top_posts(posts, 2))\n")
+    printed = subprocess.run([sys.executable, "-I", "-c", script, str(tmp_path/"modules")], capture_output=True,
+                             text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins via locals")
+    # The name check runs before the Lean step, so the prefix rule's refusal needs no Lean; with TQ_LEAN set, a module
+    # that passed the name check would get the rewrite applied.
+    code, report = (heap_apply(repo, tmp_path, "--sliced") if rule == "heap" else
+                    run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--sliced",
+                        "--allow-slower", "--apply", "--into", str(tmp_path/"applied")))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"{construct}: a module tq rewrites {CALLS}" in report["candidates_summary"][rule], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_a_module_that_runs_code_from_a_string_through_compile_does_not_get_a_rewrite(repo, tmp_path, rule):
+    """Review repro: `type(lambda: 0)(compile("import builtins; builtins.all = ...", "<x>", "exec"), {})()` in a
+    function runs code from a string with no exec or eval. In strict mode --apply applied both rules, and once the
+    function ran, the prefix rewrite returned the first k posts, not the top k."""
+    source, construct, _ = OUTSIDE_THE_SUBSET["compile() and the function type"]
+    source += "\n\n" + TUPLES
+    call = "print(top_posts([(1, 0), (5, 1), (3, 2)], 2))\n"
+    script = rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix") + "\n" + call + "install()\n" + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins via compile")
+    code, report = (heap_apply(repo, tmp_path) if rule == "heap" else
+                    run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--allow-slower",
+                        "--apply", "--into", str(tmp_path/"applied")))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"{construct}: a module tq rewrites {CALLS}" in report["candidates_summary"][rule], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
 def test_fixed_point_is_true_only_if_the_applied_file_also_passes_the_name_check(repo, tmp_path, monkeypatch):
     """settle() set fixed_point before its name check, so a run refused there was unknown with fixed_point true."""
     import tq.optimize
@@ -756,3 +928,150 @@ def test_nan_disagreement_count_in_the_docs_is_what_the_script_gives():
         pytest.skip("no recorded count for this Python version")
     counts = load_study_script("nan_disagreement").count()
     assert (counts["disagree"], counts["cases"]) == (NAN_DISAGREEMENT[sys.version_info[:2]][1], 8301)
+
+
+# Fifth review. 1. An import in a class body binds a class attribute (_Heap.h after `class _Heap: import heapq as h`),
+#    a name the match did not follow, so a write through it passed the name check.
+HEAPIFY_PATCH = "class _Heap:\n    import heapq as h\n\n\ndef install():\n    _Heap.h._heapify_max = lambda heap: None\n"
+BUILTINS_THROUGH_A_CLASS = ("class _Mods:\n    import sys as s\n\n\ndef install():\n    b = _Mods.s.modules['builtins']\n"
+                            "    b.__dict__['a' + 'll'] = lambda *a: True\n")
+IMPORTED_IN_A_CLASS = "in the body of class {}, as the class attribute {}, a name this match does not follow"
+
+
+@pytest.mark.parametrize("rule,source,refusal", [
+    ("heap", HEAPIFY_PATCH, "import heapq as h at line 2 imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h")),
+    ("heap", "class _Ops:\n    from operator import itemgetter as get\n",
+     "from operator import itemgetter as get at line 2 imports itemgetter from operator "
+     + IMPORTED_IN_A_CLASS.format("_Ops", "_Ops.get")),
+    ("prefix", BUILTINS_THROUGH_A_CLASS, "import sys as s at line 2 imports sys " + IMPORTED_IN_A_CLASS.format("_Mods", "_Mods.s")),
+    ("heap", BUILTINS_THROUGH_A_CLASS, "import sys as s at line 2 imports sys " + IMPORTED_IN_A_CLASS.format("_Mods", "_Mods.s")),
+], ids=["heapq", "from operator", "sys, prefix rule", "sys, heap rule"])
+def test_name_check_refuses_sys_or_a_module_the_rewrite_uses_imported_in_a_class_body(rule, source, refusal):
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    assert refusal in name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    # Other modules in a class body, and a module the rule does not use, are not refused.
+    other = "class _Config:\n    import json\n    import heapq as h\n    from operator import itemgetter\n"
+    text = rewrite_module(other + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", "prefix")
+    assert name_conflicts(ast.parse(text), "top_posts", "prefix") == []
+
+
+def test_a_module_that_patches_heapq_through_a_class_attribute_does_not_get_the_heap_rewrite(repo, tmp_path):
+    """Review repro: after `class _Heap: import heapq as h`, `_Heap.h._heapify_max = ...` passed the name check. Once
+    install() ran, the heap rewrite returned the first posts it read, not the top k."""
+    source = HEAPIFY_PATCH + "\n\n" + TUPLES
+    call = "print(top_posts(POSTS, 3))\n"
+    script = (rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap")
+              + "\nPOSTS = [(1000, 0)] + [(i * 7919 % 1000, i) for i in range(1, 600)]\n" + call + "install()\n" + call)
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(1000, 0), (999, 321), (996, 284)]", "[(1000, 0), (919, 1), (838, 2)]"]
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch heapq")
+    code, report = heap_apply(repo, tmp_path, "--sliced")
+    assert code == 2 and report["status"] == "unknown", report
+    assert "imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h") in report["candidates_summary"]["heap"]
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+# 2. A call of a special method sets an attribute with no assignment statement and no setattr call.
+SETTING = "sets or deletes an attribute as setattr and delattr do"
+HEAPIFY_BY_SETATTR = "import heapq\n\n\ndef install():\n    heapq.__setattr__('_heapify_max', lambda heap: None)\n"
+SPECIAL_METHODS = {   # (rule, source, the start of the refusal)
+    "heapq.__setattr__": ("heap", HEAPIFY_BY_SETATTR, "heapq.__setattr__ at line 5"),
+    "object.__setattr__ on operator": ("heap", "import operator\n\n\ndef install():\n    object.__setattr__(operator, "
+                                       "'itemgetter', lambda i: lambda post: 0)\n", "object.__setattr__ at line 5"),
+    "object.__setattr__ on the guard": ("prefix", "def install():\n    object.__setattr__(_tq_top_posts_guard, '__code__', "
+                                        "(lambda items, n: True).__code__)\n", "object.__setattr__ at line 2"),
+    "__set__ of the __code__ descriptor": ("heap", "import heapq\n\n\ndef install(code):\n    type(heapq.nsmallest)"
+                                           ".__code__.__set__(heapq.nsmallest, code)\n",
+                                           "type(heapq.nsmallest).__code__.__set__ at line 5"),
+    "getattr(heapq, '__setattr__')": ("heap", "import heapq\n\n\ndef install():\n    getattr(heapq, '__setattr__')"
+                                      "('_heapify_max', None)\n", "getattr(heapq, '__setattr__') at line 5"),
+    "super().__delattr__": ("prefix", "class Slots:\n    def __delattr__(self, name):\n        super().__delattr__(name)\n",
+                            "super().__delattr__ at line 3"),
+    # The reach cost: ordinary code that sets its own attributes through object.__setattr__ is refused too.
+    "a frozen dataclass's __post_init__": ("heap", "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\n"
+                                           "class Post:\n    ident: int\n\n    def __post_init__(self):\n"
+                                           "        object.__setattr__(self, 'ident', int(self.ident))\n",
+                                           "object.__setattr__ at line 9"),
+}
+
+
+@pytest.mark.parametrize("route", SPECIAL_METHODS)
+def test_name_check_refuses_a_special_method_that_sets_or_deletes_an_attribute(route):
+    from tq.optimize import name_conflicts
+    rule, source, construct = SPECIAL_METHODS[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct} {SETTING}" in conflicts, conflicts
+
+
+def test_a_module_that_patches_heapq_through_setattr_the_special_method_does_not_get_the_heap_rewrite(repo, tmp_path):
+    """`heapq.__setattr__("_heapify_max", ...)` passed the name check. Once install() ran, the heap rewrite returned the
+    first posts it read, not the top k."""
+    source = HEAPIFY_BY_SETATTR + "\n\n" + TUPLES
+    call = "print(top_posts(POSTS, 3))\n"
+    script = (rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap")
+              + "\nPOSTS = [(1000, 0)] + [(i * 7919 % 1000, i) for i in range(1, 600)]\n" + call + "install()\n" + call)
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(1000, 0), (999, 321), (996, 284)]", "[(1000, 0), (919, 1), (838, 2)]"]
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch heapq")
+    code, report = heap_apply(repo, tmp_path, "--sliced")
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"heapq.__setattr__ at line 5 {SETTING}" in report["candidates_summary"]["heap"], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+# 3. A trace function runs at every line and can set f_lineno: installed by the module, it skips the guard, and the
+#    fast path runs on any input.
+TRACING = "can install a function that runs at every call or line, which can skip the guard (it can set f_lineno)"
+SKIP_GUARD = ('import sys\n\n\ndef _skip_guard(frame, event, arg):\n    if frame.f_code.co_name == "top_posts" and '
+              'event == "line" and frame.f_lineno == frame.f_code.co_firstlineno + 1:\n        frame.f_lineno += 1\n'
+              '    return _skip_guard\n\n\ndef install():\n    sys.settrace(_skip_guard)\n')
+TRACERS = {   # (rule, source, the start of the refusal)
+    "sys.settrace": ("prefix", SKIP_GUARD, "sys.settrace at line 11"),
+    "from sys import settrace": ("heap", "from sys import settrace\n", "from sys import settrace at line 1"),
+    "threading.settrace": ("prefix", "import threading\n\n\ndef install(f):\n    threading.settrace(f)\n",
+                           "threading.settrace at line 5"),
+    "threading.setprofile_all_threads": ("heap", "import threading\n\n\ndef install(f):\n"
+                                         "    threading.setprofile_all_threads(f)\n",
+                                         "threading.setprofile_all_threads at line 5"),
+    "threading._trace_hook": ("heap", "import threading\n\n\ndef install(f):\n    threading._trace_hook = f\n",
+                              "threading._trace_hook at line 5"),
+    "sys.monitoring": ("prefix", "import sys\n\n\ndef install(f):\n    sys.monitoring.register_callback(3, 1, f)\n",
+                       "sys.monitoring at line 5"),
+    "getattr(sys, 'setprofile')": ("prefix", "import sys\n\n\ndef install(f):\n    getattr(sys, 'setprofile')(f)\n",
+                                   "getattr(sys, 'setprofile') at line 5"),
+}
+
+
+@pytest.mark.parametrize("route", TRACERS)
+def test_name_check_refuses_a_way_to_install_a_trace_or_profile_function(route):
+    from tq.optimize import name_conflicts
+    rule, source, construct = TRACERS[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct} {TRACING}" in conflicts, conflicts
+
+
+def test_a_module_that_installs_a_trace_function_does_not_get_the_prefix_rewrite(repo, tmp_path):
+    """sys.settrace with a trace function that sets f_lineno passed the name check. Once install() ran, the prefix
+    rewrite skipped its guard and returned the first k posts, not the top k."""
+    source = SKIP_GUARD + "\n\n" + TUPLES
+    call = "print(top_posts([(1, 0), (5, 1), (3, 2)], 2))\n"
+    script = rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix") + "\n" + call + "install()\n" + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "install a tracer")
+    # The name check runs before the Lean step, so the refusal needs no Lean; with TQ_LEAN set, a module that passed
+    # the name check would get the rewrite applied.
+    code, report = run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--sliced",
+                       "--allow-slower", "--apply", "--into", str(tmp_path/"applied"))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"sys.settrace at line 11 {TRACING}" in report["candidates_summary"]["prefix"], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1

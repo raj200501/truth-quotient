@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, claude/confident-volta-7a68vz]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 

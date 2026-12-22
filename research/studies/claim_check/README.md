@@ -30,8 +30,5 @@ which the new version does something else?
 ## Decisions fixed before the run
 
 The kill criteria in [`PLAN.md`](PLAN.md) decide what is published: if fewer than 40% of pilot pull
-requests reach a verdict, only the funnel is published (KC1); if fewer than 70% of tier-A
-counterexamples survive blind adjudication, no rate is published (KC2); if fewer than 8 adjudicated
-counterexamples turn up in merged tier-A pull requests, Claim Check is presented as a feature of the
-holdout product rather than a product of its own (KC3). Counterexamples go to maintainers as "the claim
+requests reach a verdict, only the funnel is published (KC1); if fewer than 70% of tier-A counterexamples survive blind adjudication, or maintainers reject 3 of the first 8 reported to them, no rate is published (KC2); if fewer than 8 adjudicated counterexamples turn up in merged tier-A pull requests, or review bots on those pull requests had already flagged half of them, Claim Check is presented as a feature of the holdout product rather than a product of its own (KC3). Counterexamples go to maintainers as "the claim
 is contradicted on this input", with the repro script, never publicly before they can answer.

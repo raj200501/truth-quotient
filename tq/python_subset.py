@@ -102,6 +102,8 @@ class SourceView:
                 self.modules[name] = ast.parse(self.read(name),filename=name)
             except (SyntaxError,ValueError) as exc:
                 raise Unsupported(f"Cannot parse {name}: {exc}") from exc
+            except RecursionError as exc:   # Python 3.11's parser gives up on deep nesting that 3.12 and later parse
+                raise Unsupported(f"Cannot parse {name}: expressions nested too deeply for this Python's parser") from exc
         self.used.add(name)
         return self.modules[name]
 

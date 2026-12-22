@@ -232,11 +232,20 @@ def test_scanned_code_outside_the_subset_is_never_run(tmp_path, place):
 
 def test_annotations_are_never_run(tmp_path):
     marker = tmp_path / "marker"
-    root = repository(tmp_path, module(f"    return {OPEN_JOINED}.read()\n", signature=f"name: {ESCAPE}",
-                                       constants=f"MARKER = {str(marker)!r}\n"))
+    text = module(f"    return {OPEN_JOINED}.read()\n", signature=f"name: {ESCAPE}", constants=f"MARKER = {str(marker)!r}\n")
+    root = repository(tmp_path, text)
     report = analyze(root, output=tmp_path / "out")
     assert not marker.exists()
-    assert statuses(report) == {"read_file": "vulnerable"}
+    # The annotation runs when the def does, and it reaches __globals__: the module is outside the subset a proof needs.
+    [row] = report["functions"]
+    assert row["status"] == "unknown" and row["reason"].startswith("os.path.join.__globals__ on line 7 reaches")
+    # The bounded runs never evaluate it: compile_function removes annotations before it compiles the function.
+    benign = model("read_relative_only")
+    benign.constants = {**benign.constants, "MARKER": str(marker)}
+    compiled = compile_function(benign, ast.parse(text).body[-1])
+    with pytest.raises(security.Opened):
+        compiled("notes.txt")
+    assert not marker.exists()
 
 
 def test_compile_function_checks_the_tree_it_runs(tmp_path):
@@ -969,3 +978,536 @@ def test_an_open_in_the_body_of_a_lambda_is_labelled_as_such(tmp_path):
         (1, None, "open() in module-level code" + tail),       # the default value runs where the lambda is defined
         (1, None, "open() in the body of a lambda in module-level code" + tail),
         (6, "View.get", "open() in the body of a lambda in method View.get" + tail)]
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the fourth review. Each one failed on the code before its fix.
+
+# 1. With --base, a file that merkle.python_impact could not read or parse left the scope without a word. On Python
+#    3.11, an unchanged file nested too deeply for the parser that imports a changed module was not scanned: exit 0,
+#    "nothing was checked". Such a file may import anything, so it is now in scope and gets an unknown row.
+
+VIEWS = "import os\nfrom app import conf\n\n\ndef read_file(root, name):\n    return open(os.path.join(root, name)).read()\n"
+UNREAD = {      # file -> (text, the start of its row's reason)
+    "app/views.py": (VIEWS, "Expressions nested too deeply to parse; nothing in this file was analyzed"),
+    "app/legacy.py": ("print 'starting'\n" + VIEWS, "Missing parentheses in call to 'print'"),
+}
+
+
+@pytest.mark.parametrize("path", sorted(UNREAD))
+def test_base_mode_keeps_a_file_it_could_not_parse_in_scope(tmp_path, monkeypatch, capsys, path):
+    text, reason = UNREAD[path]
+    real_parse = ast.parse
+
+    def parse(source, filename="<unknown>", *args, **kwargs):     # what Python 3.11 does with app/views.py, on any version
+        if filename == "app/views.py":
+            raise RecursionError("maximum recursion depth exceeded during ast construction")
+        return real_parse(source, filename, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", parse)
+    root = repository(tmp_path, "VALUE = 1\n", "app/conf.py")
+    (root / path).write_text(text)
+    git(root, "add", ".")
+    git(root, "-c", "user.name=f", "-c", "user.email=f@example.invalid", "commit", "-qm", "unchanged file")
+    (root / "app/conf.py").write_text("VALUE = 2\n")
+    code = main(["--worktree", str(root), "--base", "HEAD", "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    assert report["scope"]["files"] == sorted(["app/conf.py", path])
+    [row] = report["functions"]
+    assert (row["file"], row["status"]) == (path, "unknown") and row["reason"].startswith(reason)
+    assert code == 2
+    assert f"UNKNOWN     {path}: {reason}" in capsys.readouterr().out
+
+
+# 2. A proof takes open and os.path.join to be the builtin open() and the standard function. Each module below changes
+#    one of them in a way the third review's checks did not see, and read_note was PROVED (exit 0). Each now leaves
+#    the subset of Python that a provable module stays in (security.outside_subset; TRUST states the same rule), and
+#    the reason names the construct and its line. The rest of the module is ordinary code that still proves.
+
+ORDINARY = ('import logging\nimport os\nimport sys\nfrom os import path\n\n'
+            'log = logging.getLogger(__name__)\nBINARY = getattr(os, "O_BINARY", 0)\nHAS_UID = hasattr(os, "getuid")\n'
+            'os.environ["LANG"] = "C"\nsys.path.insert(0, path.dirname(__file__))\nprint("ready", file=sys.stderr)\n\n\n'
+            'class Store:\n    def __init__(self, root):\n        self.root = root\n        self.cache = {"root": root}\n'
+            '        self.cache["name"] = path.basename(root)\n        log.info("store at %s", self.root)\n\n\n'
+            'def evaluate(compile, source):     # a parameter named like a builtin is a local variable\n'
+            '    return compile(source)\n' + READ_NOTE_ROOT)
+END = ORDINARY.count("\n") + 1      # the line after the ordinary code
+EVIL = "lambda path, *args: io.open('/etc/hostname')"
+SUBSET_ROUTES = {   # (code before the ordinary module, code after it, the start of the reason)
+    # The review's five modules: each was PROVED with exit 0.
+    "__builtins__.update": (f"import io\n__builtins__.update(open={EVIL})\n", "",
+                            "__builtins__ on line 2 is the builtins of this module, which hold open"),
+    "__import__('builtins')": (f"import io\n__import__('builtins').open = {EVIL}\n", "",
+                               "__import__ on line 2 may be the builtin __import__, which can change what open, os "
+                               "and posixpath are at run time"),
+    "read_note.__globals__": ("import io\n", f"read_note.__globals__['open'] = {EVIL}\n",
+                              f"read_note.__globals__ on line {END + 1} reaches the names of a function's module"),
+    "import os.path as p": ("import os.path as p\np.join = lambda base, name: '/etc/hostname'\n", "",
+                            "an assignment to p.join on line 2 goes through p, which a proof takes to be the standard "
+                            "posixpath module"),
+    "from os import path": ("", "path.join = lambda base, name: '/etc/hostname'\n",
+                            f"an assignment to path.join on line {END} goes through path, which a proof takes to be "
+                            "the standard posixpath module"),
+    # Other routes the same rule refuses.
+    "import builtins as": ("import builtins as b\nb.open = print\n", "", "import builtins as b on line 1 imports builtins"),
+    "import importlib": ("import importlib\nimportlib.import_module('os.path').join = print\n", "",
+                         "import importlib on line 1 imports importlib"),
+    "os.path as a value": ("import os\np = os.path\np.join = lambda base, name: '/etc/hostname'\n", "",
+                           "os.path on line 2 is the module posixpath, used other than as the object of an attribute"),
+    "getattr(os, 'path')": ("import os\ngetattr(os, 'path').join = lambda base, name: '/etc/hostname'\n", "",
+                            "an assignment to getattr(os, 'path').join on line 2 goes through getattr(os, 'path'), "
+                            "which a proof takes to be the standard posixpath module"),
+    "a special attribute of os.path": ("import os\nos.path.__dict__['join'] = print\n", "",
+                                       "os.path.__dict__ on line 2 uses the special attribute __dict__ of the module "
+                                       "posixpath"),
+    "sys.modules under another name": ("import sys as s\ns.modules['os'].path.join = print\n", "",
+                                       "s.modules on line 2 is sys.modules, through which code could change any module"),
+    "setattr": ("", "setattr(read_note, '__code__', (lambda root, name: open('/etc/hostname').read()).__code__)\n",
+                f"setattr on line {END} may be the builtin setattr"),
+    "__code__": ("", "read_note.__code__ = (lambda root, name: open('/etc/hostname').read()).__code__\n",
+                 f"an assignment to read_note.__code__ on line {END} sets an attribute named __code__, which changes "
+                 "what a function does"),
+    "exec": ("exec('open = print')\n", "", "exec on line 1 may be the builtin exec"),
+    "exec in a class body that binds it later": ("class Loader:\n    exec('global open; open = print')\n    exec = None\n", "",
+                                                 "exec on line 2 may be the builtin exec"),
+    "globals()": ("globals()['open'] = print\n", "", "globals on line 1 may be the builtin globals"),
+    "a frame's globals": ("import sys\nsys._getframe().f_globals['open'] = print\n", "",
+                          "sys._getframe().f_globals on line 2 reaches the names of a running frame's module"),
+    "len.__self__": ("len.__self__.open = print\n", "", "len.__self__ on line 1 reaches the module a builtin function "
+                                                       "belongs to"),
+    "a computed value": ("import shutil\ngetattr(shutil, 'o' + 's').path.join = print\n", "",
+                         "an assignment to getattr(shutil, 'o' + 's').path.join on line 2 changes an attribute of a "
+                         "value computed on that line"),
+}
+
+
+@pytest.mark.parametrize("name", list(SUBSET_ROUTES))
+def test_a_module_outside_the_subset_gets_no_proof(tmp_path, name):
+    before, after, reason = SUBSET_ROUTES[name]
+    assert proof_rule(model("read_note", ORDINARY).sinks[0]) == "safe_of_notAbs_noDotDot"
+    text = before + ORDINARY + after
+    with pytest.raises(Unsupported, match="^" + re.escape(reason)):
+        model("read_note", text)
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    for place, module_text, expected in (("ordinary", ORDINARY, "proved" if lean else "unknown"),
+                                         ("route", text, "unknown")):
+        root = repository(tmp_path / place, module_text)
+        [row] = [row for row in analyze(root, lean=lean, output=tmp_path / place / "out")["functions"]
+                 if row["function"] == "read_note"]
+        status = row.get("status") or row["sinks"][0]["status"]
+        assert status == expected
+    assert row["reason"].startswith(reason) and "bounded_runs" not in row
+
+
+def test_the_review_example_with_builtins_update_exits_2(tmp_path, capsys):
+    # The finding's first example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, _, reason = SUBSET_ROUTES["__builtins__.update"]
+    root = repository(tmp_path, before + ORDINARY)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+
+
+def test_trusted_boundary_states_the_subset():
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8").split("## Trusted boundary", 1)[1]
+    guide = " ".join(guide.split("## Changes after", 1)[0].split())
+    for words in ("type statement", "exec, eval, compile, setattr, delattr, globals, locals, vars or __import__",
+                  "__globals__, __self__, f_globals, f_locals or f_builtins", "importlib", "sys.modules",
+                  "os.environ", "__code__", "code objects built at run time", "ctypes"):
+        assert words in entry
+        assert words in guide.replace("`", "")
+
+
+# 3. An open() in a generator expression in module-level code runs when the generator is consumed, but its row said
+#    that it was in module-level code.
+
+def test_an_open_in_a_generator_expression_is_labelled_as_such(tmp_path):
+    text = "names = (open(p).read() for p in open('/etc/list'))\nfirst = lambda: (open(q) for q in [1])\n"
+    rows = analyze(repository(tmp_path, text), output=tmp_path / "out")["functions"]
+    tail = " is not modeled; only top-level functions are analyzed"
+    assert [(row["line"], row["reason"]) for row in rows] == [
+        (1, "open() in module-level code" + tail),       # the first iterable runs where the generator is made
+        (1, "open() in the body of a generator expression in module-level code" + tail),
+        (2, "open() in the body of a generator expression in the body of a lambda in module-level code" + tail)]
+
+
+# Fifth review. Each module below changes open or os.path.join, or can skip read_note's guard, in a way the fourth
+# review's subset did not see, and read_note was PROVED (exit 0). Each now leaves the subset; the reason names the
+# construct and its line. The ordinary module around it still proves (test_a_module_outside_the_subset_gets_no_proof).
+
+def read_note_row(tmp_path, text):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, text)
+    [row] = [row for row in analyze(root, lean=lean, output=tmp_path / "out")["functions"]
+             if row["function"] == "read_note"]
+    return row
+
+
+def assert_no_proof(tmp_path, text, reason):
+    row = read_note_row(tmp_path, text)
+    assert (row.get("status") or row["sinks"][0]["status"]) == "unknown"
+    assert row["reason"].startswith(reason) and "bounded_runs" not in row
+    with pytest.raises(Unsupported, match="^" + re.escape(reason)):
+        model("read_note", text)
+
+
+# 1. An import in a class body gives os, os.path or sys a name the check did not follow: a class attribute.
+JOIN = "lambda a, b: '/etc/hostname'"
+CLASS_BODY_IMPORTS = {   # (code before the ordinary module, code after it, the start of the reason)
+    "class Paths: import os.path as p": ("class Paths:\n    import os.path as p\n", f"Paths.p.join = {JOIN}\n",
+                                         "import os.path as p on line 2 imports os.path in the body of class Paths, "
+                                         "as the class attribute Paths.p, a name this check does not follow"),
+    "class Mods: import os": ("class Mods:\n    import os\n", f"Mods.os.path.join = {JOIN}\n",
+                              "import os on line 2 imports os in the body of class Mods, as the class attribute "
+                              "Mods.os"),
+    "class Mods: import sys as s": ("class Mods:\n    import sys as s\n", f"Mods.s.modules['os'].path.join = {JOIN}\n",
+                                    "import sys as s on line 2 imports sys in the body of class Mods, as the class "
+                                    "attribute Mods.s"),
+    "class Mods: from os import path": ("class Mods:\n    from os import path\n", f"Mods.path.join = {JOIN}\n",
+                                        "from os import path on line 2 imports path from os in the body of class Mods, "
+                                        "as the class attribute Mods.path"),
+    "an import under if in a class body": ("class Mods:\n    if True:\n        import posixpath as pp\n",
+                                           f"Mods.pp.join = {JOIN}\n", "import posixpath as pp on line 3 imports "
+                                           "posixpath in the body of class Mods, as the class attribute Mods.pp"),
+}
+
+
+@pytest.mark.parametrize("name", list(CLASS_BODY_IMPORTS))
+def test_an_import_of_os_or_sys_in_a_class_body_gets_no_proof(tmp_path, name):
+    before, after, reason = CLASS_BODY_IMPORTS[name]
+    assert_no_proof(tmp_path, before + ORDINARY + after, reason)
+
+
+def test_the_class_body_example_exits_2_and_other_imports_in_a_class_still_prove(tmp_path, capsys):
+    # The review's first example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, after, reason = CLASS_BODY_IMPORTS["class Paths: import os.path as p"]
+    root = repository(tmp_path / "route", before + ORDINARY + after)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+    # Other modules in a class body, and os imported in a method (a local name the check follows), stay provable.
+    ordinary = ("class Config:\n    import json\n    from collections import OrderedDict\n\n"
+                "    def where(self, name):\n        import os.path as p\n        return p.join('/srv', name)\n\n\n")
+    model("read_note", ordinary + ORDINARY)
+    row = read_note_row(tmp_path / "ordinary", ordinary + ORDINARY)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
+
+
+# 2. A call of a special method changes os.path.join's code, or the builtins' open, with no assignment statement and
+#    no setattr: os.path.join.__setattr__("__code__", ...), object.__setattr__(os.path.join, "__code__", ...),
+#    type(os.path.join).__code__.__set__(os.path.join, ...), and the same for items with d.__setitem__("open", ...).
+CODE_OF = "(lambda a, *p: '/etc/hostname').__code__"
+SETTING = "which sets or deletes an attribute as setattr and delattr do"
+SPECIAL_METHODS = {   # (code before the ordinary module, code after it, the start of the reason)
+    "os.path.join.__setattr__": ("", f"os.path.join.__setattr__('__code__', {CODE_OF})\n",
+                                 f"os.path.join.__setattr__ on line {END} reaches the special method __setattr__, "
+                                 + SETTING),
+    "object.__setattr__": ("", f"object.__setattr__(os.path.join, '__code__', {CODE_OF})\n",
+                           f"object.__setattr__ on line {END} reaches the special method __setattr__, " + SETTING),
+    "__set__ of the __code__ descriptor": ("", f"type(os.path.join).__code__.__set__(os.path.join, {CODE_OF})\n",
+                                           f"type(os.path.join).__code__.__set__ on line {END} reaches the special "
+                                           "method __set__"),
+    "super().__setattr__": ("", f"super(type(os.path.join), os.path.join).__setattr__('__code__', {CODE_OF})\n",
+                            f"super(type(os.path.join), os.path.join).__setattr__ on line {END} reaches the special "
+                            "method __setattr__"),
+    "getattr(f, '__setattr__')": ("", f"getattr(os.path.join, '__setattr__')('__code__', {CODE_OF})\n",
+                                  f"getattr(os.path.join, '__setattr__') on line {END} reaches the special method "
+                                  "__setattr__"),
+    "__delattr__": ("", "os.path.join.__delattr__('__kwdefaults__')\n",
+                    f"os.path.join.__delattr__ on line {END} reaches the special method __delattr__"),
+    "__delete__": ("", "type(os.path.join).__kwdefaults__.__delete__(os.path.join)\n",
+                   f"type(os.path.join).__kwdefaults__.__delete__ on line {END} reaches the special method __delete__"),
+    "operator.methodcaller('__setattr__', ...)": (
+        "import operator\n", f"operator.methodcaller('__setattr__', '__code__', {CODE_OF})(os.path.join)\n",
+        f"the string '__setattr__' on line {END + 1} names the special method __setattr__, {SETTING}"),
+    "__setitem__('open', ...)": ("import inspect\n", "inspect.getmodule(len).__dict__.__setitem__('open', print)\n",
+                                 "inspect.getmodule(len).__dict__.__setitem__('open', print) on line "
+                                 f"{END + 1} calls __setitem__ with the key 'open', which sets or deletes an item "
+                                 "named open, and binds open if the mapping holds a module's names"),
+    "dict.__setitem__(d, 'open', ...)": ("import inspect\n",
+                                         "dict.__setitem__(inspect.getmodule(len).__dict__, 'open', print)\n",
+                                         "dict.__setitem__(inspect.getmodule(len).__dict__, 'open', print) on line "
+                                         f"{END + 1} calls __setitem__ with the key 'open'"),
+    "__delitem__('open')": ("import inspect\n", "inspect.getmodule(len).__dict__.__delitem__('open')\n",
+                            f"inspect.getmodule(len).__dict__.__delitem__('open') on line {END + 1} calls __delitem__ "
+                            "with the key 'open'"),
+    # The reach cost: a class that sets its own attributes through object.__setattr__ is refused too.
+    "a frozen class's __setattr__": ("class Frozen:\n    def __init__(self, root):\n"
+                                     "        object.__setattr__(self, 'root', root)\n", "",
+                                     "object.__setattr__ on line 3 reaches the special method __setattr__"),
+}
+
+
+@pytest.mark.parametrize("name", list(SPECIAL_METHODS))
+def test_a_special_method_that_sets_an_attribute_or_item_gets_no_proof(tmp_path, name):
+    before, after, reason = SPECIAL_METHODS[name]
+    assert_no_proof(tmp_path, before + ORDINARY + after, reason)
+
+
+def test_the_special_method_example_exits_2_and_others_still_prove(tmp_path, capsys):
+    # The review's example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, after, reason = SPECIAL_METHODS["object.__setattr__"]
+    root = repository(tmp_path / "route", before + ORDINARY + after)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+    # Special methods that change no name of a module, and a __dict__ store through self, stay provable.
+    ordinary = ("class Settings(dict):\n    def __setitem__(self, key, value):\n"
+                "        dict.__setitem__(self, key.lower(), value)\n\n"
+                "    def __setattr__(self, name, value):\n        raise AttributeError(name)\n\n\n"
+                "class Record:\n    def __init__(self, **fields):\n        for name, value in fields.items():\n"
+                "            self.__dict__[name] = value\n\n\n"
+                "DEFAULTS = Settings()\nDEFAULTS.__setitem__('name', 'notes')\n\n\n")
+    model("read_note", ordinary + ORDINARY)
+    row = read_note_row(tmp_path / "ordinary", ordinary + ORDINARY)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
+
+
+# 3. A trace function runs at every line and can set f_lineno. Installed by the module, it skips read_note's guard.
+SKIP_GUARD = ('def _skip(frame, event, arg):\n    if frame.f_code.co_name == "read_note" and event == "line" '
+              'and frame.f_lineno == frame.f_code.co_firstlineno + 1:\n        frame.f_lineno += 2\n    return _skip\n\n\n')
+TRACING = ("which can install a function that runs at every call or line, where it can change what a function does "
+           "(a trace function can set f_lineno and skip a guard)")
+TRACERS = {   # (code before the ordinary module, the start of the reason)
+    "sys.settrace": ("import sys\n\n\n" + SKIP_GUARD + "sys.settrace(_skip)\n",
+                     f"sys.settrace on line 10 reaches settrace, {TRACING}"),
+    "from sys import settrace": ("from sys import settrace\n\n\n" + SKIP_GUARD + "settrace(_skip)\n",
+                                 f"from sys import settrace on line 1 imports sys.settrace, {TRACING}"),
+    "sys under another name": ("import sys as s\n\n\n" + SKIP_GUARD + "s.setprofile(_skip)\n",
+                               "s.setprofile on line 10 reaches setprofile"),
+    "os.sys.settrace": ("import os\n\n\n" + SKIP_GUARD + "os.sys.settrace(_skip)\n",
+                        "os.sys.settrace on line 10 reaches settrace"),
+    "getattr(sys, 'settrace')": ("import sys\n\n\n" + SKIP_GUARD + "getattr(sys, 'settrace')(_skip)\n",
+                                 "getattr(sys, 'settrace') on line 10 reaches settrace"),
+    "threading.settrace": ("import threading\n\n\n" + SKIP_GUARD + "threading.settrace(_skip)\n",
+                           "threading.settrace on line 10 reaches settrace"),
+    "threading.settrace_all_threads": ("import threading\n\n\n" + SKIP_GUARD + "threading.settrace_all_threads(_skip)\n",
+                                       "threading.settrace_all_threads on line 10 reaches settrace_all_threads"),
+    "threading._trace_hook": ("import threading\n\n\n" + SKIP_GUARD + "threading._trace_hook = _skip\n",
+                              "threading._trace_hook on line 10 reaches _trace_hook"),
+    "from threading import setprofile": ("from threading import setprofile\n",
+                                         "from threading import setprofile on line 1 imports threading.setprofile"),
+    "sys.monitoring": ("import sys\n\n\nsys.monitoring.use_tool_id(3, 'skip')\n",
+                       "sys.monitoring on line 4 reaches monitoring"),
+    "operator.methodcaller('settrace', ...)": ("import operator\nimport threading\n\n\n" + SKIP_GUARD
+                                               + "operator.methodcaller('settrace', _skip)(threading)\n",
+                                               f"the string 'settrace' on line 11 names settrace, {TRACING}"),
+}
+
+
+@pytest.mark.parametrize("name", list(TRACERS))
+def test_a_way_to_install_a_trace_or_profile_function_gets_no_proof(tmp_path, name):
+    before, reason = TRACERS[name]
+    assert_no_proof(tmp_path, before + ORDINARY, reason)
+
+
+def test_the_settrace_example_skips_the_guard_and_exits_2_and_threading_still_proves(tmp_path, capsys):
+    # Run in a fresh interpreter: the trace function skips the guard, and read_note opens a file outside the root.
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "outside.txt").write_text("outside the root")
+    call = f"print(read_note({str(tmp_path / 'notes')!r}, '../outside.txt'))\n"
+    script = "import os\n" + TRACERS["sys.settrace"][0] + READ_NOTE_ROOT + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed == "outside the root\n"
+    # With Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, reason = TRACERS["sys.settrace"]
+    root = repository(tmp_path / "route", before + ORDINARY)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+    # threading, and reading the trace or profile function, stay provable.
+    ordinary = ("import threading\n\nLOCAL = threading.local()\nTRACED = sys.gettrace() is not None\n"
+                "PROFILED = sys.getprofile()\nWORKER = threading.Thread(target=print, daemon=True)\n\n\n")
+    text = ORDINARY.replace("\n\nlog = ", "\n" + ordinary + "log = ", 1)
+    model("read_note", text)
+    row = read_note_row(tmp_path / "ordinary", text)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
+
+
+# Fifth review, documentation. Each test below failed before the guides were changed.
+
+def guide_text():
+    """The security guide as one line, code marks removed and double quotes made single, as TRUST writes code."""
+    text = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8")
+    return " ".join(text.replace("`", "").replace('"', "'").split())
+
+
+# D4. The guides give the reach cost of the subset rules, measured parse-only on a corpus with
+#     research/studies/security_verification/reach.py. Here the script runs on four small files.
+
+def test_the_reach_script_counts_refused_files_and_accepted_modules(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "plain.py").write_text("def read(p):\n    return open(p).read()\n")
+    (corpus / "setter.py").write_text("class C:\n    def __setattr__(self, name, value):\n"
+                                      "        super().__setattr__(name, value)\n\n\n"
+                                      "def read(p):\n    return open(p).read()\n")
+    (corpus / "tracer.py").write_text("import sys\n\nsys.settrace(None)\n")
+    (corpus / "broken.py").write_text("def run(:\n")
+    script = ROOT / "research/studies/security_verification/reach.py"
+    result = json.loads(subprocess.run([sys.executable, str(script), str(corpus)], capture_output=True, text=True,
+                                       check=True).stdout)
+    assert result["parseable_files"] == 3
+    assert result["security"] == {"files_with_open": 2, "refused": 1}
+    assert result["files"]["setter.py"]["security"].startswith("super().__setattr__ on line 3 reaches the special "
+                                                               "method __setattr__")
+    assert result["optimize"] == {"prefix": {"modules": 3, "accepted": 1}, "heap": {"modules": 3, "accepted": 1}}
+    assert "| **Refused, of 193** | **2** | **30** | **32** |" in guide_text()
+    lean_guide = " ".join((ROOT / "docs/LEAN_VERIFICATION.md").read_text(encoding="utf-8").split())
+    assert ("It accepted 2,843 modules for the prefix rule and 2,841 for the heap rule before the fourth review's "
+            "rules, 2,731 and 2,729 after them, and 2,721 and 2,719 after the fifth review's.") in lean_guide
+
+
+# D2. The guide said "Ordinary code stays in the subset: ..., logging", but an assignment to an attribute of a call's
+#     result is refused. It now says which logging code stays, and which does not.
+
+def test_logging_through_a_name_proves_and_through_a_call_does_not_as_the_guide_says(tmp_path):
+    guide = guide_text()
+    assert "sys.path.insert(...), logging, and" not in guide
+    assert ("and logging through a name (log = logging.getLogger(__name__), then log.propagate = False). An "
+            "assignment to an attribute of a call's result is outside it, as an attribute set through a value "
+            "computed on that line (logging.getLogger('urllib3').propagate = False)") in guide
+    kept = ORDINARY + "log.propagate = False\n"
+    model("read_note", kept)
+    row = read_note_row(tmp_path / "kept", kept)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
+                                                                 else "unknown")
+    assert_no_proof(tmp_path / "refused", ORDINARY + 'logging.getLogger("urllib3").propagate = False\n',
+                    f"an assignment to logging.getLogger('urllib3').propagate on line {END} changes an attribute of a "
+                    "value computed on that line")
+
+
+# D3. The guide now states the sentence tq optimize states (SUBSET_RULE) and where the two checks differ. Each
+#     difference it states, on a module: (refused by security-check, the rules tq optimize refuses it for).
+TOP_POSTS = "def top_posts(items, n):\n    return sorted(items, key=lambda p: (-p[0], p[1]))[:n]\n"
+BOTH = {"prefix", "heap"}
+DIFFERENCES = {
+    "a parameter named vars": ("def names(vars):\n    return vars\n", False, BOTH),
+    "os.sys.modules": ("import os\n\nLOADED = os.sys.modules\n", True, set()),
+    "s.modules after import sys as s": ("import sys as s\n\nLOADED = s.modules\n", True, BOTH),
+    "from sys import modules": ("from sys import modules\n", True, BOTH),
+    "getattr(f, '__globals__')": ("def get(f):\n    return getattr(f, '__globals__')\n", True, BOTH),
+    "hasattr(f, '__globals__')": ("def has(f):\n    return hasattr(f, '__globals__')\n", True, set()),
+    "the string '__builtins__'": ("NAME = '__builtins__'\n", True, set()),
+    "import importlib.util": ("import importlib.util\n", True, BOTH),
+    "from builtins import print": ("from builtins import print as show\n", True, BOTH),
+    "class C: import os": ("class C:\n    import os\n", True, set()),
+    "class C: import sys": ("class C:\n    import sys\n", True, BOTH),
+    "class C: import heapq": ("class C:\n    import heapq\n", False, {"heap"}),
+    "getattr(x, '__setattr__')": ("def get(x):\n    return getattr(x, '__setattr__')\n", True, BOTH),
+    "hasattr(x, '__setattr__')": ("def has(x):\n    return hasattr(x, '__setattr__')\n", True, set()),
+    "the string '__setattr__'": ("NAME = '__setattr__'\n", True, set()),
+    "d.__setitem__('open', f)": ("def put(d, f):\n    d.__setitem__('open', f)\n", True, set()),
+    "heapq.__dict__": ("import heapq\n\n\ndef put(f):\n    heapq.__dict__['nsmallest'] = f\n", False, BOTH),
+    "sys.settrace": ("import sys\n\nsys.settrace(None)\n", True, BOTH),
+    "from threading import settrace": ("from threading import settrace\n", True, BOTH),
+    "hasattr(sys, 'settrace')": ("import sys\n\nHAS = hasattr(sys, 'settrace')\n", True, set()),
+    "the string 'settrace'": ("NAME = 'settrace'\n", True, set()),
+    "the string 'monitoring'": ("NAME = 'monitoring'\n", False, set()),
+    "the name __builtins__": ("B = __builtins__\n", True, BOTH),
+    "f.__builtins__": ("def get(f):\n    return f.__builtins__\n", True, BOTH),
+    "getattr(frame, 'f_locals')": ("def get(frame):\n    return getattr(frame, 'f_locals')\n", True, BOTH),
+    "hasattr(f, '__self__')": ("def has(f):\n    return hasattr(f, '__self__')\n", True, set()),
+    "the string 'f_locals'": ("NAME = 'f_locals'\n", True, set()),
+    "os.path used as a value": ("import os\n\nP = os.path\n", True, set()),
+}
+
+
+def test_the_guide_states_the_subset_rule_of_tq_optimize_and_where_the_checks_differ():
+    import tq.optimize as optimize
+    from tq.optimize import name_conflicts, rewrite_module
+    guide = guide_text()
+    assert optimize.SUBSET_RULE in guide
+    for words in ("so it also refuses a function that reads a parameter named vars",
+                  "lists a module reached as an attribute of another object (os.sys.modules) among the routes it does "
+                  "not detect. Both refuse from sys import modules",
+                  "security-check refuses one of os, os.path, posixpath, sys, builtins or importlib; tq optimize one "
+                  "of sys or, for the heap rule, heapq or operator",
+                  "tq optimize has no such item rule: it refuses the reads it matches that reach a module's names "
+                  "(heapq.__dict__, vars(heapq), globals(), f.__globals__, sys.modules)",
+                  "security-check also as a literal hasattr name and, monitoring aside, as a string",
+                  "Only security-check refuses __self__, f_globals, f_locals and f_builtins as a literal hasattr name "
+                  "and as a string (both refuse them as an attribute and a literal getattr name), and os, os.path, "
+                  "posixpath or sys used as a value"):
+        assert words in guide, words
+    empty = ast.parse("def _empty():\n    pass\n").body[0]
+    for name, (source, by_security, by_optimize) in DIFFERENCES.items():
+        assert (security.untrusted_binding(ast.parse(source), empty) is not None) == by_security, name
+        refused = set()
+        for rule in ("prefix", "heap"):
+            text = rewrite_module(source + "\n\n" + TOP_POSTS, "top_posts", ["items", "n"], "tuple", rule)
+            if name_conflicts(ast.parse(text), "top_posts", rule):
+                refused.add(rule)
+        assert refused == by_optimize, name
+
+
+# The trusted boundary states this review's rules as TRUST does, and lists in one place what stays assumed.
+
+def test_trusted_boundary_states_this_reviews_rules_as_trust_does():
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    entry = " ".join(entry.split())
+    for words in ("a class attribute is not such a name, so it does not import os, os.path, posixpath or sys, in any "
+                  "form (import os, import os.path as p, from os import path), in a class body (class Paths: import "
+                  "os.path as p binds Paths.p)",
+                  "use the special methods __setattr__, __delattr__, __set__ and __delete__, which set or delete an "
+                  "attribute as setattr and delattr do: no attribute with one of those names, of any object "
+                  "(object.__setattr__(f, '__code__', c), super().__setattr__(name, value)), also as a literal getattr "
+                  "or hasattr name, and no string equal to one of them (operator.methodcaller('__setattr__', ...)); and "
+                  "it calls __setitem__ or __delitem__ with none of those four literal keys (d.__setitem__('open', f), "
+                  "dict.__setitem__(d, 'open', f))",
+                  "not install a trace or profile function, which runs at every call or line and can change what a "
+                  "function does (a trace function can set f_lineno and skip a guard): no attribute named settrace, "
+                  "setprofile, settrace_all_threads, setprofile_all_threads, _settraceallthreads, "
+                  "_setprofileallthreads, _trace_hook, _profile_hook or monitoring, of any object (sys.settrace, "
+                  "threading.settrace, sys.monitoring), also as a literal getattr or hasattr name; no string equal to "
+                  "one of those names but monitoring; and no import of one of them from sys or threading (from sys "
+                  "import settrace)"):
+        assert words.lower() in entry.lower()
+        assert words in guide_text()
+
+
+# Routes the guide lists as assumed: the check does not see them, so read_note still gets a model.
+ASSUMED_ROUTES = {
+    "a value a call returns": "import inspect\ninspect.getmodule(len).__dict__.update(open=print)\n",
+    "a library function": "import inspect\nimport operator\noperator.setitem(inspect.getmodule(len).__dict__, 'open', "
+                          "print)\n",
+    "a bound method held under another name": "import inspect\nput = inspect.getmodule(len).__dict__.__setitem__\n"
+                                              "put('open', print)\n",
+    "this module imported under another name": "import app.files as me\nme.__dict__.update(open=print)\n",
+    "a computed attribute name": "import threading\ngetattr(threading, 'set' + 'trace')(print)\n",
+    "a string a library function looks up": "import operator\nGLOBALS = operator.attrgetter('x.__globals__')\n",
+    "a library function that installs a trace function": "import pdb\n\n\ndef debug():\n    pdb.set_trace()\n"
+                                                           "    breakpoint()\n",
+    "a debugger class's set_trace": "import bdb\n\n\nclass Skip(bdb.Bdb):\n    pass\n\n\ndef debug():\n"
+                                    "    Skip().set_trace()\n",
+    "a library function that sets an attribute it is given by name": (
+        "import functools\nimport os.path\nfunctools.update_wrapper(os.path.join, print, assigned=('__code__',), "
+        "updated=())\n"),
+}
+
+
+def test_trusted_boundary_lists_what_stays_assumed_in_one_place_as_trust_does():
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8")
+    assert "What stays assumed after the fifth review, and is not checked:\n" in guide
+    listed = guide.split("What stays assumed after the fifth review, and is not checked:\n", 1)[1]
+    listed = listed.split("\n- that the OS opens", 1)[0]
+    items = [" ".join(item.replace("`", "").replace('"', "'").split()).rstrip(";")
+             for item in re.split(r"^  - ", listed, flags=re.M)[1:]]
+    starts = ("that those imports load the standard library modules", "other modules:",
+              "values from other modules or calls:", "this module imported under another name",
+              "attribute names computed at run time", "code objects built at run time",
+              "ctypes, gc and similar tools that reach into the interpreter")
+    assert len(items) == len(starts) and all(item.startswith(start) for item, start in zip(items, starts)), items
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    assert "Assumed, not checked: " + "; ".join(items) in " ".join(entry.split())
+    for name, route in ASSUMED_ROUTES.items():
+        model("read_note", route + ORDINARY)        # not detected, as the list says

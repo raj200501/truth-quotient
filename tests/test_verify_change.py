@@ -4,13 +4,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 from tq.merkle import snapshot_commit, snapshot_worktree
 from tq.python_subset import (PREFIX, REFERENCE, SORT_PREFIX, SourceView, Unsupported, extract)
-from tq.verify_change import (check_certificate, compile_wrapper, find_lean, infer_shortcut,
+from tq.verify_change import (check_certificate, compile_wrapper, find_lean, infer_shortcut, main,
                              source_proof, verify, wrapper_source)
 
 
@@ -201,3 +202,85 @@ def test_changed_module_initialization_is_an_explicit_unknown_obligation(tmp_pat
     assert verify(args)==2
     report = json.loads((args.output/"report.json").read_text())
     assert any(row.get("scope")=="module_initialization" and row["status"]=="unknown" for row in report["functions"])
+
+
+# An affected file whose function is nested too deeply crashed `tq verify-change` with RecursionError (3.12 and later
+# parse it, and comparing the function recursed), and on 3.11, whose parser gives up, the file left the candidates
+# without a word. Either way it now gets an unknown row with the reason. "parser" makes the parser give up on any
+# version.
+DEEP = ("from .ranking import rank_key\ndef top_posts(posts, k):\n    total = " + " + ".join(["1"] * 3000)
+        + "\n    ordered = sorted(posts, key=rank_key)\n    return ordered[:k]\n")
+
+
+@pytest.mark.parametrize("parser", ["real", "parser gives up"])
+def test_a_function_nested_too_deeply_gets_an_unknown_row(tmp_path, monkeypatch, capsys, parser):
+    root = tmp_path/"repo"
+    (root/"app").mkdir(parents=True)
+    (root/"app/__init__.py").write_text("")
+    (root/"app/ranking.py").write_text(KEY)
+    (root/"app/feed.py").write_text(DEEP)
+    git(root,"init","-q")
+    git(root,"add",".")
+    git(root,"-c","user.name=TQ fixture","-c","user.email=fixture@example.invalid","commit","-qm","baseline")
+    (root/"app/ranking.py").write_text(KEY.replace("(", "(  # unchanged behaviour\n        ", 1))
+    if parser == "parser gives up":
+        real_parse = ast.parse
+
+        def parse(source, filename="<unknown>", *args, **kwargs):     # what Python 3.11 does with app/feed.py
+            if filename == "app/feed.py":
+                raise RecursionError("maximum recursion depth exceeded during ast construction")
+            return real_parse(source, filename, *args, **kwargs)
+
+        monkeypatch.setattr(ast, "parse", parse)
+    output = tmp_path/"results"
+    assert main(["--base","HEAD","--worktree",str(root),"--output",str(output),"--lean",str(tmp_path/"no-lean"),
+                 "--rounds","1"]) == 2
+    report = json.loads((output/"report.json").read_text())
+    [row] = [row for row in report["functions"] if row["path"] == "app/feed.py"]
+    if parser == "real" and sys.version_info >= (3, 12):
+        assert (row["function"], row["reason"]) == ("top_posts", "Expressions nested too deeply to analyze")
+    else:
+        assert "function" not in row
+        assert row["reason"] == "Cannot parse app/feed.py: expressions nested too deeply for this Python's parser"
+    assert row["status"] == "unknown" and report["status"] == "unknown"
+
+
+# Fifth review, D1. A Python file in the working tree that cannot be read or parsed counts as affected wherever it
+# is, so a run without --file gives it an unknown row and exits 2, and --file limits the run to the named files. The
+# guide did not say so.
+def test_an_unparseable_file_anywhere_gets_an_unknown_row_unless_file_names_the_files(tmp_path):
+    guide = " ".join((Path(__file__).resolve().parents[1]/"docs/LEAN_VERIFICATION.md").read_text(encoding="utf-8").split())
+    assert ("A Python file in the working tree (tracked, or untracked and not ignored by Git) that cannot be read or "
+            "parsed counts as affected, since it may import a changed file, so a run without `--file` gives it an "
+            "`unknown` row and exits 2 (status `partial` if another row is proved, `unknown` if none is). `--file` "
+            "limits the run to the named files") in guide
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    if not lean:
+        pytest.skip("Set TQ_LEAN for actual source-to-proof integration")
+    root = tmp_path/"repo"
+    (root/"app").mkdir(parents=True)
+    (root/"tools").mkdir()
+    (root/"app/__init__.py").write_text("")
+    (root/"app/ranking.py").write_text(KEY)
+    (root/"app/feed.py").write_text(REFERENCE_SOURCE)
+    (root/"tools/broken.py").write_text("def run(:\n")      # unrelated to the change, and unparseable
+    git(root,"init","-q")
+    git(root,"add",".")
+    git(root,"-c","user.name=TQ fixture","-c","user.email=fixture@example.invalid","commit","-qm","baseline")
+    (root/"app/feed.py").write_text("from .ranking import rank_key\ndef top_posts(posts,k):\n"
+                                    "    return sorted(posts,key=rank_key)[:k]\n")
+    workload = tmp_path/"workload.json"
+    workload.write_text(json.dumps({"cases":[{"posts":[{"score":s,"id":i} for i,s in enumerate([8,10,1,5])],"k":2}]}))
+    reports = {}
+    for name,files in (("all",None),("named",["app/feed.py"])):
+        args = SimpleNamespace(base="HEAD",worktree=root,output=tmp_path/name,workload=workload,file=files,
+                               function=None,lean=lean,rounds=1,check=None)
+        reports[name] = (verify(args),json.loads((tmp_path/name/"report.json").read_text()))
+    code,report = reports["all"]
+    rows = {row["path"]:row for row in report["functions"]}
+    assert code == 2 and report["status"] == "partial"
+    assert rows["tools/broken.py"]["status"] == "unknown"
+    assert rows["tools/broken.py"]["reason"].startswith("Cannot parse tools/broken.py")
+    assert rows["app/feed.py"]["status"] == "proven_in_extracted_model"
+    code,report = reports["named"]
+    assert code == 0 and [row["path"] for row in report["functions"]] == ["app/feed.py"]

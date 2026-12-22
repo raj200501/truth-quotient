@@ -37,18 +37,27 @@ rest of the AST lowering.
 The guard and the fast path read builtins (`len`, `type`, `all`, ...), `heapq`
 and helper names through the target module's globals when they run, and the
 heap guard imports `operator.itemgetter`, while tq checks them with the real
-builtins and modules. So tq refuses a module that binds one of those names as a
-module global (at module level, or from a function or class that declares it
-`global`), or that contains one of the forms `name_conflicts` matches: a star
-import, an import of or from `builtins`, a listed form of dynamic access
-(`globals()`, `sys.modules`, `importlib.import_module`, `__globals__`,
-`__self__`, a computed attribute of a module-global, imported or builtin name,
-...), or an attribute write that could patch one of those names or modules. The
-match is syntactic and reads only the target module. Other modules, and routes
-the match does not follow (an alias held by a local name or made by assignment,
-a module reached through another object, a library function that looks a name
-up from a string, a special method such as `__setattr__` called directly), are
-assumed not to patch builtins, `heapq`, `operator` or the target module's names.
+builtins and modules. So tq rewrites only a module in this subset of Python
+(`SUBSET_RULE`): a module that calls none of exec, eval, compile, setattr,
+delattr, globals, locals, vars or __import__; does not reference __builtins__,
+__globals__ or sys.modules; does not import importlib. It also refuses a module that binds one of the names the
+generated code reads as a module global (at module level, or from a function or
+class that declares it `global`), or that contains another form
+`name_conflicts` matches: a star import, an import of or from `builtins`, an
+import of `sys` or of a module the generated code uses in a class body (`class
+C: import heapq as h`), a listed form of dynamic access (`__self__`, `f_globals`, a computed attribute of
+a module-global, imported or builtin name, ...), a special method that sets or
+deletes an attribute (`__setattr__`, `__delattr__`, `__set__` or `__delete__`, of
+any object), a way to install a trace or profile function (`sys.settrace`,
+`threading.settrace`, `sys.monitoring`, ...), which can skip the guard, or an
+attribute write that could patch one of those names or modules. The match is
+syntactic and reads only the target module. Other modules, and routes the match
+does not follow (an alias held by a local name or made by assignment, a module
+reached through another object, a library function that looks a name up, runs
+code from a string or installs a trace function, code objects built at run time
+(marshal, the function type), `getattr` called under another name, a special
+method that reads an attribute called directly), are assumed not to patch
+builtins, `heapq`, `operator` or the target module's names, or to skip the guard.
 
 With `--apply`, the rewrite lands in a new Git worktree on a new branch.
 Uncommitted changes to tracked files (including newly added ones) are first
@@ -90,6 +99,14 @@ RULES = ("prefix", "heap")
 # Below this many posts heapq.nsmallest did not beat sorted()[:k] in our timings (crossover between 100
 # and 1,000 posts on CPython 3.13); the guard falls back to the original there. It changes speed only.
 HEAP_MIN_N = 512
+# The subset of Python a module must stay in to be rewritten: one clause per kind of construct, each matched by
+# subset_violations.
+SUBSET = {"calls": "calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__",
+          "references": "does not reference __builtins__, __globals__ or sys.modules",
+          "imports": "does not import importlib"}
+SUBSET_RULE = "; ".join(SUBSET.values())
+SUBSET_CALLS = ("exec", "eval", "compile", "setattr", "delattr", "globals", "locals", "vars", "__import__")
+SUBSET_REFERENCES = ("__builtins__", "__globals__", "sys.modules")
 APPLY_TRUST = [
     "Template recognition is trusted: the rewritten function is accepted only if its guard helper is (by AST) the "
     "generated one, its fast branch lowers to the rule's expression, and the remaining body lowers to the reference",
@@ -98,14 +115,20 @@ APPLY_TRUST = [
     "Outside each guard the original body runs, so behavior there is the original behavior; exceptions raised inside "
     "the original body are unchanged",
     "The guard and the fast path read builtins, heapq and helper names through the module's globals when they run, "
-    "and the heap guard imports operator.itemgetter. tq refuses a module that binds one of those names as a module "
-    "global (from any scope), or that contains a form name_conflicts matches by syntax: a star import, an import of "
-    "or from builtins, a listed form of dynamic access (globals(), sys.modules or importlib.import_module through an "
-    "imported name, __globals__, __self__, a computed attribute of a module-global, imported or builtin name, ...), "
-    "or an attribute write that could patch one of those names or modules. Other modules are not read, and routes "
-    "the match does not follow (an alias held by a local name or made by assignment, a module reached through another "
-    "object, a library function that looks a name up from a string, a special method such as __setattr__ called "
-    "directly) are not detected: both are assumed not to patch builtins, heapq, operator or this module's names",
+    "and the heap guard imports operator.itemgetter. tq rewrites only a module in this subset of Python: a module "
+    f"that {SUBSET_RULE}. It also refuses a module that binds a name the generated code reads as a module global "
+    "(from any scope), or that contains another form name_conflicts matches by syntax: a star import, an import of "
+    "or from builtins, an import of sys or of a module the generated code uses in a class body (class C: import "
+    "heapq as h), a listed form of dynamic access (__self__, f_globals, a computed attribute of a module-global, "
+    "imported or builtin name, ...), a special method that sets or deletes an attribute (__setattr__, __delattr__, "
+    "__set__ or __delete__, of any object), a way to install a trace or profile function (sys.settrace, "
+    "threading.settrace, sys.monitoring, ...), which can skip the guard, or an attribute write that could patch one "
+    "of those names or modules. Other modules are not read, and routes the match does not follow (an alias held by a "
+    "local name or made by assignment, a module reached through another object, a library function that looks a "
+    "name up, runs code from a string or installs a trace function, code objects built at run time (marshal, the "
+    "function type), getattr called under another name, a special method that reads an attribute called directly) "
+    "are not detected: both are assumed not to patch builtins, heapq, operator or this module's names, or to skip "
+    "the guard",
     "Time, memory and recursion depth are not compared: the guard runs before the fast path or the original body",
 ]
 HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "
@@ -127,6 +150,14 @@ MODULE_LOOKUPS = {"sys": ("modules",), "importlib": ("import_module", "__import_
 # Attributes, of any object, that hold a namespace: a function's or a frame's globals, a module's or frame's builtins,
 # and a builtin function's module (`abs.__self__` is the builtins module, reached with no import).
 NAMESPACE_ATTRIBUTES = ("__builtins__", "__globals__", "__self__", "f_builtins", "f_globals", "f_locals")
+# Special methods, of any object, that set or delete an attribute, as setattr and delattr do (special_reads).
+SETTERS = ("__setattr__", "__delattr__", "__set__", "__delete__")
+# Names in sys and threading that install a trace or profile function (assigned, for threading's _trace_hook and
+# _profile_hook), and sys.monitoring, which registers such functions too (special_reads). A trace function runs at
+# every line and can set f_lineno, which skips the guard: the fast path then runs on any input.
+TRACERS = ("settrace", "setprofile", "settrace_all_threads", "setprofile_all_threads", "_settraceallthreads",
+           "_setprofileallthreads", "_trace_hook", "_profile_hook", "monitoring")
+TRACING = "can install a function that runs at every call or line, which can skip the guard (it can set f_lineno)"
 
 
 def git(root, *args, check=True, input=None):
@@ -436,6 +467,81 @@ def namespace_reads(tree, roots):
     return found
 
 
+def class_body_imports(tree, modules):
+    """(line, statement, module, class, attribute) for each import, in any form, of one of `modules` or a submodule of
+    it in a class body (`class C: import heapq as h`): the class attribute it binds (C.h) is a name that neither
+    `module_names` nor `namespace_roots` follows."""
+    found = []
+    for owner in ast.walk(tree):
+        stack = list(owner.body) if isinstance(owner, ast.ClassDef) else []
+        while stack:
+            node = stack.pop()
+            if isinstance(node, ast.Import):
+                found += [(node.lineno, ast.unparse(node), alias.name, owner.name,
+                           alias.asname or alias.name.split(".")[0])
+                          for alias in node.names if alias.name.split(".")[0] in modules][:1]
+            elif isinstance(node, ast.ImportFrom):
+                if not node.level and (node.module or "").split(".")[0] in modules:
+                    found.append((node.lineno, ast.unparse(node), f"{node.names[0].name} from {node.module}",
+                                  owner.name, node.names[0].asname or node.names[0].name))
+            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                stack.extend(ast.iter_child_nodes(node))
+    return sorted(found)
+
+
+def special_reads(tree):
+    """(line, what, effect) for each use, by syntax, of a special method that sets or deletes an attribute, or of a
+    way to install a trace or profile function.
+
+    Matched: an attribute in SETTERS or TRACERS of any object (`heapq.__setattr__`, `object.__setattr__`,
+    `super().__setattr__`, `type(f).__code__.__set__`, `sys.settrace`, `threading.settrace`, `sys.monitoring`), also
+    as `getattr(x, "<name>")` with that literal name; and `from sys import` or `from threading import` of a name in
+    TRACERS.
+    """
+    found = []
+    for node in ast.walk(tree):
+        name = None
+        if isinstance(node, ast.Attribute):
+            name = node.attr
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
+              and len(node.args) > 1 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
+            name = node.args[1].value
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module in ("sys", "threading"):
+            found += [(node.lineno, ast.unparse(node), TRACING) for alias in node.names if alias.name in TRACERS][:1]
+        if name in SETTERS:
+            found.append((node.lineno, ast.unparse(node), "sets or deletes an attribute as setattr and delattr do"))
+        elif name in TRACERS:
+            found.append((node.lineno, ast.unparse(node), TRACING))
+    return found
+
+
+def subset_violations(tree, found):
+    """(line, construct, clause of SUBSET_RULE) for each construct of the module outside the subset, in line order.
+
+    calls: every read of a name in SUBSET_CALLS, called (`compile(...)`) or not (`run = exec`, `partial(setattr, x)`),
+    whatever the module binds that name to: the match is by name, not by binding, so a read after `from re import
+    compile` (a module-level binding syntax cannot show has run) and a read of a parameter named `vars` both count. An
+    attribute of that name (`re.compile`, `model.eval`) is not such a read.
+    references: the constructs of SUBSET_REFERENCES among `found`, the dynamic access _Scan and namespace_reads match:
+    the name `__builtins__`; an attribute named `__builtins__` or `__globals__` of any object, also as getattr with
+    that literal name; and `sys.modules`.
+    imports: an import statement of importlib or of a submodule of it (`from importlib import resources`).
+    """
+    outside = [(number, what, SUBSET["references"]) for number, what in found if what in SUBSET_REFERENCES]
+    called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in SUBSET_CALLS:
+            outside.append((node.lineno, f"{node.id}()" if id(node) in called else f"the name {node.id}",
+                            SUBSET["calls"]))
+        elif isinstance(node, ast.Import):
+            outside += [(node.lineno, f"import {alias.name}", SUBSET["imports"]) for alias in node.names
+                        if alias.name.split(".")[0] == "importlib"]
+        elif isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").split(".")[0] == "importlib":
+            outside.append((node.lineno, f"from {node.module} import {', '.join(a.name for a in node.names)}",
+                            SUBSET["imports"]))
+    return sorted(set(outside))
+
+
 def name_conflicts(module, function, rule, local_top=None, at=str):
     """Why a global name the generated code reads could, in this module, differ from what tq checked; [] if none.
 
@@ -444,15 +550,17 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     as a module global (by def, class, assignment, del, import, ... at module level, or
     from any scope through a `global` declaration), and every other name they read (the
     guard, heapq, rank helpers) must have exactly one such binding. Also refused, by
-    syntax: star imports; imports of or from the builtins module; dynamic access as
-    _Scan and `namespace_reads` match it; and attribute writes through any object of a
-    name the code reads (`x.len`, `x.itemgetter`), of any attribute of a name it reads
-    or of a name bound to a module it uses (`heapq`, `operator`), of a function's
-    internals, or of a computed name (`setattr(x, name, ...)`, `vars(x)`, `x.__dict__`)
-    on an object that starts with a name in `namespace_roots` (module-global, imported
-    in any scope, or a builtin's) or with no name. Only this module is read; `local_top`,
-    if given, says whether a repository module could shadow a standard-library one.
-    `at` formats line numbers.
+    syntax: a module outside SUBSET_RULE (`subset_violations`); star imports; imports of
+    or from the builtins module; imports of sys or of a module the generated code uses in
+    a class body (`class_body_imports`); special methods that set or delete an attribute,
+    and ways to install a trace or profile function (`special_reads`); other dynamic access as _Scan and `namespace_reads`
+    match it; and attribute writes through any object of a name the code reads (`x.len`,
+    `x.itemgetter`), of any attribute of a name it reads or of a name bound to a module it
+    uses (`heapq`, `operator`), of a function's internals, or of a computed name
+    (`setattr(x, name, ...)`, `vars(x)`, `x.__dict__`) on an object that starts with a
+    name in `namespace_roots` (module-global, imported in any scope, or a builtin's) or
+    with no name. Only this module is read; `local_top`, if given, says whether a
+    repository module could shadow a standard-library one. `at` formats line numbers.
     """
     reads = generated_reads(module, function, rule)
     modules = GENERATED_MODULES[rule]
@@ -477,7 +585,19 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
             problems.append(f"line {at(node.lineno)} imports from the builtins module, which tq refuses like "
                             "importing it")
     dynamic = [(number, what) for number, what, _ in scan.dynamic] + namespace_reads(module, roots)
-    problems += [f"{what} at line {at(number)} can bind names at run time" for number, what in dynamic]
+    outside = subset_violations(module, dynamic)
+    problems += [f"{what} at line {at(number)}: a module tq rewrites {clause}" for number, what, clause in outside]
+    # A construct both match is reported once, under the subset rule (_Scan's "setattr() with a computed object and
+    # name" is the subset's "setattr()" on the same line).
+    subset = {(number, what) for number, what, _ in outside}
+    problems += [f"{what} at line {at(number)} can bind names at run time" for number, what in dynamic
+                 if (number, what.split()[0]) not in subset]
+    problems += [f"{what} at line {at(number)} {effect}" for number, what, effect in special_reads(module)]
+    # sys and the modules the generated code uses, imported in a class body: the class attribute bound there (C.h after
+    # `class C: import heapq as h`) is a name the matches above and below do not follow.
+    problems += [f"{statement} at line {at(number)} imports {source} in the body of class {owner}, as the class "
+                 f"attribute {owner}.{attribute}, a name this match does not follow"
+                 for number, statement, source, owner, attribute in class_body_imports(module, ("sys", *modules))]
     # Writes through a module the generated code uses, under any name an import binds to it, or of an attribute it
     # reads from one, through any object: `op.itemgetter = ...` patches operator for every module. A computed name
     # (attribute None) on an object that may be a module, a builtin or a function reaches a namespace: `vars(sys)`
