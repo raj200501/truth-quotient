@@ -1,0 +1,1118 @@
+{
+ "repos": [
+  {
+   "iterates": {
+    "call": 4,
+    "dict_view": 2,
+    "local_name": 11,
+    "other": 3,
+    "parameter": 5,
+    "range": 1,
+    "while_counter": 1,
+    "while_state": 1,
+    "while_true": 1
+   },
+   "loops_per_function": {
+    "1": 21,
+    "2": 4
+   },
+   "plain_examples": {
+    "build_list": [
+     "requests/src/requests/cookies.py:172 in remove_cookie_by_name"
+    ],
+    "build_mapping": [
+     "requests/src/requests/utils.py:560 in _parse_content_type_header"
+    ],
+    "check": [
+     "requests/tests/test_lowlevel.py:357 in test_fragment_not_sent_with_request"
+    ],
+    "early_exit": [
+     "requests/src/requests/utils.py:853 in should_bypass_proxies",
+     "requests/src/requests/utils.py:903 in select_proxy",
+     "requests/src/requests/utils.py:989 in parse_header_links"
+    ],
+    "effects_only": [
+     "requests/src/requests/sessions.py:102 in merge_setting"
+    ],
+    "generator": [
+     "requests/src/requests/utils.py:604 in stream_decode_response_unicode",
+     "requests/src/requests/utils.py:628 in iter_slices"
+    ],
+    "other": []
+   },
+   "plain_shapes": {
+    "build_list": 1,
+    "build_mapping": 1,
+    "check": 1,
+    "early_exit": 3,
+    "effects_only": 1,
+    "generator": 2
+   },
+   "production_shapes": {
+    "build_list": 2,
+    "build_mapping": 3,
+    "early_exit": 7,
+    "effects_only": 7,
+    "generator": 2,
+    "other": 2,
+    "plain:build_list": 1,
+    "plain:build_mapping": 1,
+    "plain:early_exit": 3,
+    "plain:effects_only": 1,
+    "plain:generator": 2
+   },
+   "repo": "requests",
+   "shapes": {
+    "build_list": 2,
+    "build_list:map": 2,
+    "build_mapping": 3,
+    "check": 3,
+    "early_exit": 8,
+    "effects_only": 9,
+    "generator": 2,
+    "other": 2
+   },
+   "stats": {
+    "functions": 146,
+    "functions_all_loops_plain": 6,
+    "functions_one_shape": 24,
+    "loops": 29,
+    "test_functions": 66,
+    "test_with_loop": 6,
+    "with_loop": 25
+   },
+   "tags": {
+    "async": 0,
+    "else": 0,
+    "nested": 2,
+    "plain": 9,
+    "try": 4
+   }
+  },
+  {
+   "iterates": {
+    "call": 1,
+    "dict_view": 1,
+    "enumerate": 1,
+    "local_name": 3,
+    "other": 10,
+    "range": 2,
+    "sorted": 1,
+    "while_state": 3,
+    "while_true": 1
+   },
+   "loops_per_function": {
+    "1": 13,
+    "2": 5
+   },
+   "plain_examples": {
+    "build_list": [
+     "flask/src/flask/cli.py:1073 in routes_command"
+    ],
+    "check": [
+     "flask/tests/test_basic.py:1123 in test_error_handler_after_processor_error"
+    ],
+    "early_exit": [
+     "flask/src/flask/cli.py:105 in _called_with_wrong_args",
+     "flask/src/flask/logging.py:38 in has_level_handler"
+    ],
+    "effects_only": [
+     "flask/src/flask/cli.py:757 in load_dotenv",
+     "flask/tests/conftest.py:63 in test_apps"
+    ],
+    "fold": [],
+    "generator": [
+     "flask/src/flask/debughelpers.py:109 in _dump_loader_info",
+     "flask/src/flask/debughelpers.py:116 in _dump_loader_info",
+     "flask/tests/type_check/typing_route.py:53 in hello_generator"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 1,
+    "check": 1,
+    "early_exit": 2,
+    "effects_only": 2,
+    "generator": 3
+   },
+   "production_shapes": {
+    "build_list": 3,
+    "early_exit": 5,
+    "effects_only": 3,
+    "fold": 1,
+    "generator": 2,
+    "plain:build_list": 1,
+    "plain:early_exit": 2,
+    "plain:effects_only": 1,
+    "plain:generator": 2
+   },
+   "repo": "flask",
+   "shapes": {
+    "build_list": 4,
+    "build_list:map": 4,
+    "check": 3,
+    "early_exit": 5,
+    "effects_only": 7,
+    "fold": 1,
+    "generator": 3
+   },
+   "stats": {
+    "functions": 519,
+    "functions_all_loops_plain": 6,
+    "functions_one_shape": 16,
+    "loops": 23,
+    "test_functions": 419,
+    "test_with_loop": 9,
+    "with_loop": 18
+   },
+   "tags": {
+    "async": 0,
+    "else": 0,
+    "nested": 2,
+    "plain": 9,
+    "try": 1
+   }
+  },
+  {
+   "iterates": {
+    "call": 13,
+    "dict_view": 5,
+    "local_name": 5,
+    "other": 3,
+    "parameter": 3,
+    "while_state": 1,
+    "while_true": 1
+   },
+   "loops_per_function": {
+    "1": 24,
+    "2": 2,
+    "3": 1
+   },
+   "plain_examples": {
+    "build_list": [
+     "httpx/httpx/_main.py:196 in format_certificate",
+     "httpx/httpx/_main.py:199 in format_certificate",
+     "httpx/httpx/_main.py:201 in format_certificate"
+    ],
+    "build_mapping": [
+     "httpx/httpx/_utils.py:40 in get_environment_proxies"
+    ],
+    "check": [
+     "httpx/tests/models/test_cookies.py:86 in test_cookies_can_be_a_list_of_tuples"
+    ],
+    "early_exit": [
+     "httpx/httpx/_models.py:120 in _parse_header_links",
+     "httpx/httpx/_multipart.py:64 in get_multipart_boundary_from_content_type"
+    ],
+    "effects_only": [],
+    "fold": [],
+    "generator": [
+     "httpx/tests/test_wsgi.py:27 in application_factory"
+    ],
+    "other": []
+   },
+   "plain_shapes": {
+    "build_list": 4,
+    "build_mapping": 1,
+    "check": 1,
+    "early_exit": 2,
+    "generator": 1
+   },
+   "production_shapes": {
+    "build_list": 6,
+    "build_mapping": 2,
+    "early_exit": 5,
+    "fold": 1,
+    "generator": 1,
+    "other": 1,
+    "plain:build_list": 4,
+    "plain:build_mapping": 1,
+    "plain:early_exit": 2
+   },
+   "repo": "httpx",
+   "shapes": {
+    "build_list": 6,
+    "build_list:filter": 4,
+    "build_list:map": 2,
+    "build_mapping": 2,
+    "check": 4,
+    "early_exit": 5,
+    "effects_only": 2,
+    "fold": 8,
+    "generator": 3,
+    "other": 1
+   },
+   "stats": {
+    "functions": 524,
+    "functions_all_loops_plain": 5,
+    "functions_one_shape": 26,
+    "loops": 31,
+    "test_functions": 457,
+    "test_with_loop": 15,
+    "with_loop": 27
+   },
+   "tags": {
+    "async": 0,
+    "else": 0,
+    "nested": 3,
+    "plain": 9,
+    "try": 2
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 6,
+    "call": 29,
+    "dict_view": 10,
+    "enumerate": 9,
+    "local_name": 31,
+    "other": 16,
+    "parameter": 13,
+    "range": 5,
+    "sorted": 1,
+    "while_state": 5,
+    "while_true": 1
+   },
+   "loops_per_function": {
+    "1": 71,
+    "2": 17,
+    "3": 7
+   },
+   "plain_examples": {
+    "build_list": [
+     "lektor/lektor/types/multi.py:12 in _reflow_and_split_labels",
+     "lektor/lektor/types/multi.py:13 in _reflow_and_split_labels",
+     "lektor/lektor/utils.py:872 in build_url"
+    ],
+    "build_mapping": [
+     "lektor/lektor/editor.py:94 in make_editor_session",
+     "lektor/lektor/i18n.py:55 in get_i18n_block",
+     "lektor/lektor/utils.py:889 in process_extra_flags"
+    ],
+    "check": [
+     "lektor/tests/imagetools/test_image_info.py:128 in test_get_image_info_fp_deprecated",
+     "lektor/tests/test_cli.py:123 in test_project_info",
+     "lektor/tests/test_pluginsystem.py:373 in test_cli_integration"
+    ],
+    "early_exit": [
+     "lektor/lektor/environment/config.py:77 in update_config_from_ini",
+     "lektor/lektor/sourcesearch.py:16 in _find_info",
+     "lektor/lektor/videotools.py:266 in get_video_info"
+    ],
+    "effects_only": [
+     "lektor/tests/test_watcher.py:38 in run_in_thread"
+    ],
+    "fold": [
+     "lektor/lektor/datamodel.py:539 in datamodel_from_data"
+    ],
+    "generator": [
+     "lektor/lektor/admin/modules/api.py:463 in publish_build",
+     "lektor/lektor/admin/modules/livereload.py:29 in events",
+     "lektor/lektor/datamodel.py:226 in _iter_all_fields"
+    ],
+    "other": [
+     "lektor/tests/test_publisher.py:185 in test_Command_triggers_no_warnings"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 3,
+    "build_mapping": 3,
+    "check": 4,
+    "early_exit": 3,
+    "effects_only": 1,
+    "fold": 1,
+    "generator": 8,
+    "other": 1
+   },
+   "production_shapes": {
+    "build_list": 13,
+    "build_mapping": 18,
+    "check": 1,
+    "early_exit": 19,
+    "effects_only": 14,
+    "fold": 2,
+    "generator": 18,
+    "plain:build_list": 3,
+    "plain:build_mapping": 3,
+    "plain:early_exit": 3,
+    "plain:fold": 1,
+    "plain:generator": 8
+   },
+   "repo": "lektor",
+   "shapes": {
+    "build_list": 15,
+    "build_list:filter": 7,
+    "build_list:map": 8,
+    "build_mapping": 18,
+    "check": 9,
+    "early_exit": 20,
+    "effects_only": 39,
+    "fold": 4,
+    "generator": 20,
+    "other": 1
+   },
+   "stats": {
+    "functions": 930,
+    "functions_all_loops_plain": 20,
+    "functions_one_shape": 89,
+    "loops": 126,
+    "test_functions": 682,
+    "test_with_loop": 33,
+    "with_loop": 95
+   },
+   "tags": {
+    "async": 0,
+    "else": 1,
+    "nested": 11,
+    "plain": 24,
+    "try": 7
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 1,
+    "call": 20,
+    "dict_view": 1,
+    "enumerate": 7,
+    "local_name": 21,
+    "other": 3,
+    "parameter": 3,
+    "range": 23,
+    "while_counter": 4,
+    "while_state": 4,
+    "while_true": 1,
+    "zip": 3
+   },
+   "loops_per_function": {
+    "1": 56,
+    "2": 6,
+    "3": 2,
+    "4+": 3
+   },
+   "plain_examples": {
+    "build_list": [
+     "rich/rich/cells.py:343 in chop_cells"
+    ],
+    "build_mapping": [
+     "rich/rich/_ratio.py:67 in ratio_resolve",
+     "rich/tests/test_live.py:42 in test_growing_display",
+     "rich/tests/test_live.py:58 in test_growing_display_transient"
+    ],
+    "check": [
+     "rich/tests/test_padding.py:59 in test_rich_console",
+     "rich/tests/test_traceback.py:157 in test_nested_exception",
+     "rich/tests/test_traceback.py:184 in test_caused_exception"
+    ],
+    "early_exit": [
+     "rich/rich/_pick.py:11 in pick_bool",
+     "rich/rich/_ratio.py:57 in ratio_resolve",
+     "rich/rich/cells.py:69 in get_character_cell_size"
+    ],
+    "effects_only": [],
+    "fold": [
+     "rich/rich/_unicode_data/__init__.py:46 in _parse_version"
+    ],
+    "generator": [
+     "rich/rich/_loop.py:14 in loop_first",
+     "rich/rich/_loop.py:25 in loop_last",
+     "rich/rich/_loop.py:39 in loop_first_last"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 1,
+    "build_mapping": 7,
+    "check": 3,
+    "early_exit": 8,
+    "fold": 1,
+    "generator": 3
+   },
+   "production_shapes": {
+    "build_list": 7,
+    "build_mapping": 4,
+    "early_exit": 13,
+    "effects_only": 15,
+    "fold": 7,
+    "generator": 10,
+    "plain:build_list": 1,
+    "plain:build_mapping": 1,
+    "plain:early_exit": 7,
+    "plain:fold": 1,
+    "plain:generator": 3
+   },
+   "repo": "rich",
+   "shapes": {
+    "build_list": 7,
+    "build_list:filter": 4,
+    "build_list:map": 3,
+    "build_mapping": 13,
+    "check": 17,
+    "early_exit": 16,
+    "effects_only": 21,
+    "fold": 7,
+    "generator": 10
+   },
+   "stats": {
+    "functions": 835,
+    "functions_all_loops_plain": 20,
+    "functions_one_shape": 62,
+    "loops": 91,
+    "test_functions": 716,
+    "test_with_loop": 30,
+    "with_loop": 67
+   },
+   "tags": {
+    "async": 0,
+    "else": 2,
+    "nested": 7,
+    "plain": 23,
+    "try": 3
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 6,
+    "call": 35,
+    "dict_view": 3,
+    "enumerate": 5,
+    "local_name": 44,
+    "other": 9,
+    "parameter": 17,
+    "range": 4,
+    "reversed": 2,
+    "while_counter": 5,
+    "while_state": 4,
+    "while_true": 4,
+    "zip": 2
+   },
+   "loops_per_function": {
+    "1": 64,
+    "2": 19,
+    "3": 7,
+    "4+": 3
+   },
+   "plain_examples": {
+    "build_list": [
+     "reddit/r2/r2/controllers/reddit_base.py:505 in get_browser_langs",
+     "reddit/r2/r2/lib/comment_tree.py:99 in _calculate_qa_comment_scores",
+     "reddit/r2/r2/lib/comment_tree.py:108 in _calculate_qa_comment_scores"
+    ],
+    "build_mapping": [
+     "reddit/r2/r2/lib/cache_poisoning.py:62 in cache_headers_valid",
+     "reddit/r2/r2/lib/cache_poisoning.py:63 in cache_headers_valid",
+     "reddit/r2/r2/lib/comment_tree.py:52 in add_comments"
+    ],
+    "check": [],
+    "early_exit": [
+     "reddit/r2/r2/lib/cache_poisoning.py:56 in cache_headers_valid",
+     "reddit/r2/r2/lib/contrib/ipaddress.py:206 in _find_address_range",
+     "reddit/r2/r2/lib/contrib/ipaddress.py:225 in _get_prefix_length"
+    ],
+    "effects_only": [
+     "reddit/r2/r2/lib/ratelimit.py:139 in record_usage_multi",
+     "reddit/r2/r2/lib/validator/preferences.py:119 in filter_prefs"
+    ],
+    "fold": [
+     "reddit/r2/r2/lib/filters.py:332 in keep_space",
+     "reddit/r2/r2/lib/language.py:177 in symbology"
+    ],
+    "generator": [
+     "reddit/r2/r2/lib/db/operators.py:95 in op_iter",
+     "reddit/r2/r2/lib/migrate/mr_domains.py:89 in time_listings",
+     "reddit/r2/r2/lib/sitemaps/data.py:62 in _read_subreddit_etl_from_s3"
+    ],
+    "other": [
+     "reddit/r2/r2/lib/eventcollector.py:70 in parse_agent"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 7,
+    "build_mapping": 10,
+    "early_exit": 7,
+    "effects_only": 2,
+    "fold": 2,
+    "generator": 3,
+    "other": 1
+   },
+   "production_shapes": {
+    "build_list": 26,
+    "build_mapping": 34,
+    "check": 1,
+    "early_exit": 14,
+    "effects_only": 34,
+    "fold": 9,
+    "generator": 13,
+    "other": 3,
+    "plain:build_list": 7,
+    "plain:build_mapping": 10,
+    "plain:early_exit": 7,
+    "plain:effects_only": 2,
+    "plain:fold": 2,
+    "plain:generator": 3,
+    "plain:other": 1
+   },
+   "repo": "reddit",
+   "shapes": {
+    "build_list": 26,
+    "build_list:filter": 12,
+    "build_list:map": 14,
+    "build_mapping": 36,
+    "build_mapping:group_by": 6,
+    "check": 1,
+    "early_exit": 14,
+    "effects_only": 38,
+    "fold": 9,
+    "generator": 13,
+    "other": 3
+   },
+   "stats": {
+    "functions": 528,
+    "functions_all_loops_plain": 15,
+    "functions_one_shape": 75,
+    "loops": 140,
+    "test_functions": 7,
+    "test_with_loop": 4,
+    "unparseable_files": 62,
+    "with_loop": 93
+   },
+   "tags": {
+    "async": 0,
+    "else": 0,
+    "nested": 25,
+    "plain": 32,
+    "try": 9
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 5,
+    "call": 28,
+    "dict_view": 20,
+    "local_name": 26,
+    "other": 19,
+    "parameter": 11,
+    "range": 5,
+    "reversed": 1,
+    "sorted": 3,
+    "while_counter": 4,
+    "while_state": 14,
+    "while_true": 4
+   },
+   "loops_per_function": {
+    "1": 99,
+    "2": 11,
+    "3": 2,
+    "4+": 3
+   },
+   "plain_examples": {
+    "build_list": [
+     "scrapy/conftest.py:247 in _interleave_evenly",
+     "scrapy/scrapy/commands/complete.py:61 in _positional_args",
+     "scrapy/scrapy/http/cookies.py:145 in potential_domain_matches"
+    ],
+    "build_mapping": [
+     "scrapy/scrapy/extensions/httpcache.py:439 in parse_cachecontrol"
+    ],
+    "check": [
+     "scrapy/scrapy/utils/_download_handlers.py:71 in wrap_twisted_exceptions",
+     "scrapy/tests/test_downloaderslotssettings.py:83 in test_delay"
+    ],
+    "early_exit": [
+     "scrapy/scrapy/cmdline.py:95 in _pop_command_name",
+     "scrapy/scrapy/http/request/__init__.py:589 in _find_method",
+     "scrapy/scrapy/linkextractors/lxmlhtml.py:65 in _has_extension"
+    ],
+    "effects_only": [
+     "scrapy/scrapy/utils/misc.py:218 in set_environ"
+    ],
+    "fold": [
+     "scrapy/scrapy/core/downloader/handlers/http11.py:718 in _tunnel_request_data",
+     "scrapy/scrapy/downloadermiddlewares/stats.py:31 in get_header_size",
+     "scrapy/scrapy/utils/_engine.py:39 in format_engine_status"
+    ],
+    "generator": [
+     "scrapy/scrapy/commands/complete.py:101 in _iter_candidates",
+     "scrapy/scrapy/commands/complete.py:104 in _iter_candidates",
+     "scrapy/scrapy/core/_scraper.py:62 in _set_parent_id"
+    ],
+    "other": [
+     "scrapy/scrapy/downloadermiddlewares/stats.py:29 in get_header_size",
+     "scrapy/tests/test_downloadermiddleware_cookies.py:262 in _local_host_params"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 6,
+    "build_mapping": 1,
+    "check": 2,
+    "early_exit": 5,
+    "effects_only": 1,
+    "fold": 6,
+    "generator": 8,
+    "other": 2
+   },
+   "production_shapes": {
+    "build_list": 14,
+    "build_mapping": 10,
+    "check": 3,
+    "early_exit": 17,
+    "effects_only": 7,
+    "fold": 11,
+    "generator": 25,
+    "other": 1,
+    "plain:build_list": 4,
+    "plain:build_mapping": 1,
+    "plain:check": 1,
+    "plain:early_exit": 3,
+    "plain:effects_only": 1,
+    "plain:fold": 5,
+    "plain:generator": 6,
+    "plain:other": 1
+   },
+   "repo": "scrapy",
+   "shapes": {
+    "build_list": 18,
+    "build_list:filter": 8,
+    "build_list:map": 10,
+    "build_mapping": 14,
+    "check": 7,
+    "early_exit": 23,
+    "effects_only": 28,
+    "fold": 13,
+    "generator": 31,
+    "other": 6
+   },
+   "stats": {
+    "functions": 1114,
+    "functions_all_loops_plain": 21,
+    "functions_one_shape": 106,
+    "loops": 140,
+    "test_functions": 701,
+    "test_with_loop": 42,
+    "with_loop": 115
+   },
+   "tags": {
+    "async": 2,
+    "else": 0,
+    "nested": 17,
+    "plain": 31,
+    "try": 12
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 27,
+    "call": 16,
+    "dict_view": 27,
+    "local_name": 65,
+    "other": 32,
+    "parameter": 30,
+    "range": 8,
+    "sorted": 2,
+    "while_state": 3
+   },
+   "loops_per_function": {
+    "1": 114,
+    "2": 32,
+    "3": 3,
+    "4+": 3
+   },
+   "plain_examples": {
+    "build_list": [
+     "poetry/src/poetry/json/__init__.py:51 in validate_object",
+     "poetry/src/poetry/puzzle/provider.py:86 in _expand_package_extras",
+     "poetry/src/poetry/puzzle/provider.py:94 in _expand_package_extras"
+    ],
+    "build_mapping": [
+     "poetry/src/poetry/console/commands/show.py:34 in reverse_deps",
+     "poetry/src/poetry/installation/uninstaller.py:351 in uninstall_distribution",
+     "poetry/src/poetry/puzzle/solver.py:402 in aggregate_package_nodes"
+    ],
+    "check": [
+     "poetry/tests/console/test_application.py:158 in test_application_verify_source_cache_flag",
+     "poetry/tests/console/test_application.py:190 in test_application_verify_cache_flag_at_install",
+     "poetry/tests/console/test_application_command_not_found.py:44 in test_application_command_not_found_messages"
+    ],
+    "early_exit": [
+     "poetry/src/poetry/config/config.py:69 in build_config_setting_validator",
+     "poetry/src/poetry/utils/helpers.py:209 in _get_win_folder_with_ctypes",
+     "poetry/src/poetry/utils/helpers.py:267 in get_highest_priority_hash_type"
+    ],
+    "effects_only": [
+     "poetry/src/poetry/puzzle/solver.py:406 in aggregate_package_nodes",
+     "poetry/tests/conftest.py:360 in isolate_environ"
+    ],
+    "fold": [],
+    "generator": [],
+    "other": [
+     "poetry/src/poetry/puzzle/solver.py:430 in calculate_markers",
+     "poetry/src/poetry/puzzle/solver.py:438 in calculate_markers",
+     "poetry/tests/config/test_config.py:112 in generate_environment_variable_tests"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 5,
+    "build_mapping": 25,
+    "check": 13,
+    "early_exit": 13,
+    "effects_only": 2,
+    "other": 3
+   },
+   "production_shapes": {
+    "build_list": 3,
+    "build_mapping": 16,
+    "early_exit": 6,
+    "effects_only": 11,
+    "fold": 4,
+    "other": 3,
+    "plain:build_list": 3,
+    "plain:build_mapping": 6,
+    "plain:early_exit": 4,
+    "plain:effects_only": 1,
+    "plain:other": 2
+   },
+   "repo": "poetry",
+   "shapes": {
+    "build_list": 14,
+    "build_list:filter": 5,
+    "build_list:map": 9,
+    "build_mapping": 45,
+    "build_mapping:group_by": 5,
+    "check": 44,
+    "early_exit": 24,
+    "effects_only": 65,
+    "fold": 8,
+    "generator": 5,
+    "other": 5
+   },
+   "stats": {
+    "functions": 2038,
+    "functions_all_loops_plain": 43,
+    "functions_one_shape": 133,
+    "loops": 210,
+    "test_functions": 1957,
+    "test_with_loop": 131,
+    "with_loop": 152
+   },
+   "tags": {
+    "async": 0,
+    "else": 3,
+    "nested": 27,
+    "plain": 61,
+    "try": 4
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 11,
+    "call": 35,
+    "dict_view": 18,
+    "enumerate": 11,
+    "local_name": 45,
+    "other": 22,
+    "parameter": 34,
+    "range": 19,
+    "reversed": 2,
+    "sorted": 5,
+    "while_counter": 3,
+    "while_state": 10,
+    "while_true": 10,
+    "zip": 2
+   },
+   "loops_per_function": {
+    "1": 133,
+    "2": 24,
+    "3": 7,
+    "4+": 5
+   },
+   "plain_examples": {
+    "build_list": [
+     "mitmproxy/mitmproxy/addons/export.py:80 in curl_command",
+     "mitmproxy/mitmproxy/addons/export.py:113 in httpie_command",
+     "mitmproxy/mitmproxy/contentviews/_utils.py:91 in merge_repeated_keys"
+    ],
+    "build_mapping": [
+     "mitmproxy/mitmproxy/net/http/headers.py:25 in parse_content_type",
+     "mitmproxy/mitmproxy/tools/console/palettes.py:128 in gen_gradient",
+     "mitmproxy/mitmproxy/tools/console/palettes.py:134 in gen_rgb_gradient"
+    ],
+    "check": [
+     "mitmproxy/test/mitmproxy/contentviews/test__view_zip.py:31 in test_view_zip"
+    ],
+    "early_exit": [
+     "mitmproxy/examples/contrib/xss_scanner.py:97 in find_unclaimed_URLs",
+     "mitmproxy/examples/contrib/xss_scanner.py:289 in inside_quote",
+     "mitmproxy/mitmproxy/addons/tlsconfig.py:126 in alpn_select_callback"
+    ],
+    "effects_only": [
+     "mitmproxy/mitmproxy/io/compat.py:51 in convert_015_016",
+     "mitmproxy/mitmproxy/io/compat.py:402 in convert_18_19",
+     "mitmproxy/mitmproxy/io/compat.py:408 in convert_18_19"
+    ],
+    "fold": [
+     "mitmproxy/examples/contrib/link_expander.py:29 in response",
+     "mitmproxy/mitmproxy/io/tnetstring.py:233 in split",
+     "mitmproxy/mitmproxy/tools/console/common.py:748 in format_flow"
+    ],
+    "generator": [
+     "mitmproxy/mitmproxy/contentviews/base.py:128 in format_text",
+     "mitmproxy/mitmproxy/net/http/http1/assemble.py:39 in assemble_body",
+     "mitmproxy/mitmproxy/net/http/http1/assemble.py:51 in assemble_body"
+    ],
+    "other": []
+   },
+   "plain_shapes": {
+    "build_list": 11,
+    "build_mapping": 8,
+    "check": 1,
+    "early_exit": 13,
+    "effects_only": 6,
+    "fold": 5,
+    "generator": 5
+   },
+   "production_shapes": {
+    "build_list": 38,
+    "build_mapping": 18,
+    "check": 5,
+    "early_exit": 34,
+    "effects_only": 25,
+    "fold": 15,
+    "generator": 14,
+    "plain:build_list": 10,
+    "plain:build_mapping": 3,
+    "plain:early_exit": 12,
+    "plain:effects_only": 4,
+    "plain:fold": 4,
+    "plain:generator": 3
+   },
+   "repo": "mitmproxy",
+   "shapes": {
+    "build_list": 47,
+    "build_list:filter": 19,
+    "build_list:map": 28,
+    "build_mapping": 24,
+    "check": 31,
+    "early_exit": 40,
+    "effects_only": 37,
+    "fold": 17,
+    "generator": 16,
+    "other": 15
+   },
+   "stats": {
+    "functions": 1348,
+    "functions_all_loops_plain": 36,
+    "functions_one_shape": 154,
+    "loops": 227,
+    "test_functions": 819,
+    "test_with_loop": 57,
+    "with_loop": 169
+   },
+   "tags": {
+    "async": 0,
+    "else": 3,
+    "nested": 19,
+    "plain": 49,
+    "try": 17
+   }
+  },
+  {
+   "iterates": {
+    "attribute": 23,
+    "call": 123,
+    "dict_view": 42,
+    "enumerate": 19,
+    "local_name": 141,
+    "other": 31,
+    "parameter": 92,
+    "range": 30,
+    "sorted": 6,
+    "while_counter": 6,
+    "while_state": 39,
+    "while_true": 21,
+    "zip": 5
+   },
+   "loops_per_function": {
+    "1": 290,
+    "2": 73,
+    "3": 16,
+    "4+": 19
+   },
+   "plain_examples": {
+    "build_list": [
+     "pip/src/pip/_internal/commands/list.py:364 in format_for_columns",
+     "pip/src/pip/_internal/commands/list.py:391 in format_for_json",
+     "pip/src/pip/_internal/operations/install/wheel.py:165 in message_about_scripts_not_on_PATH"
+    ],
+    "build_mapping": [
+     "pip/src/pip/_internal/commands/install.py:277 in _reify_lazy_imports",
+     "pip/src/pip/_internal/operations/build/build_tracker.py:34 in update_env_context_manager",
+     "pip/src/pip/_internal/req/req_file.py:194 in handle_requirement_line"
+    ],
+    "check": [
+     "pip/tests/functional/test_freeze.py:189 in test_freeze_with_invalid_names",
+     "pip/tests/functional/test_freeze.py:200 in test_freeze_with_invalid_names",
+     "pip/tests/functional/test_help.py:154 in test_help_command_colors"
+    ],
+    "early_exit": [
+     "pip/src/pip/_internal/cli/autocompletion.py:37 in autocomplete",
+     "pip/src/pip/_internal/cli/autocompletion.py:152 in get_path_completion_type",
+     "pip/src/pip/_internal/index/collector.py:57 in _match_vcs_scheme"
+    ],
+    "effects_only": [
+     "pip/src/pip/_internal/operations/install/wheel.py:324 in get_console_script_specs",
+     "pip/src/pip/_internal/operations/install/wheel.py:338 in get_console_script_specs",
+     "pip/src/pip/_internal/utils/logging.py:83 in capture_logging"
+    ],
+    "fold": [
+     "pip/src/pip/_internal/cli/autocompletion.py:80 in autocomplete",
+     "pip/src/pip/_internal/cli/autocompletion.py:121 in autocomplete",
+     "pip/src/pip/_internal/metadata/base.py:85 in _convert_installed_files_path"
+    ],
+    "generator": [
+     "pip/src/pip/_internal/cli/progress_bars.py:69 in _rich_download_progress_bar",
+     "pip/src/pip/_internal/commands/install.py:207 in _referenced_modules",
+     "pip/src/pip/_internal/operations/freeze.py:146 in freeze"
+    ],
+    "other": [
+     "pip/src/pip/_vendor/packaging/_manylinux.py:266 in platform_tags"
+    ]
+   },
+   "plain_shapes": {
+    "build_list": 17,
+    "build_mapping": 24,
+    "check": 14,
+    "early_exit": 27,
+    "effects_only": 8,
+    "fold": 13,
+    "generator": 33,
+    "other": 1
+   },
+   "production_shapes": {
+    "build_list": 61,
+    "build_mapping": 66,
+    "check": 9,
+    "early_exit": 125,
+    "effects_only": 67,
+    "fold": 37,
+    "generator": 114,
+    "other": 5,
+    "plain:build_list": 15,
+    "plain:build_mapping": 17,
+    "plain:early_exit": 26,
+    "plain:effects_only": 6,
+    "plain:fold": 13,
+    "plain:generator": 33,
+    "plain:other": 1
+   },
+   "repo": "pip",
+   "shapes": {
+    "build_list": 74,
+    "build_list:filter": 32,
+    "build_list:map": 42,
+    "build_mapping": 77,
+    "build_mapping:group_by": 2,
+    "check": 43,
+    "early_exit": 127,
+    "effects_only": 95,
+    "fold": 39,
+    "generator": 116,
+    "other": 7
+   },
+   "stats": {
+    "functions": 3189,
+    "functions_all_loops_plain": 85,
+    "functions_one_shape": 360,
+    "loops": 578,
+    "test_functions": 1734,
+    "test_with_loop": 75,
+    "with_loop": 398
+   },
+   "tags": {
+    "async": 0,
+    "else": 11,
+    "nested": 66,
+    "plain": 137,
+    "try": 49
+   }
+  }
+ ],
+ "totals": {
+  "iterates": {
+   "attribute": 79,
+   "call": 304,
+   "dict_view": 129,
+   "enumerate": 52,
+   "local_name": 392,
+   "other": 148,
+   "parameter": 208,
+   "range": 97,
+   "reversed": 5,
+   "sorted": 18,
+   "while_counter": 23,
+   "while_state": 84,
+   "while_true": 44,
+   "zip": 12
+  },
+  "loops_per_function": {
+   "1": 885,
+   "2": 193,
+   "3": 45,
+   "4+": 36
+  },
+  "plain_shapes": {
+   "build_list": 56,
+   "build_mapping": 80,
+   "check": 40,
+   "early_exit": 83,
+   "effects_only": 23,
+   "fold": 28,
+   "generator": 66,
+   "other": 8
+  },
+  "production_shapes": {
+   "build_list": 173,
+   "build_mapping": 171,
+   "check": 19,
+   "early_exit": 245,
+   "effects_only": 183,
+   "fold": 87,
+   "generator": 199,
+   "other": 15,
+   "plain:build_list": 49,
+   "plain:build_mapping": 43,
+   "plain:check": 1,
+   "plain:early_exit": 69,
+   "plain:effects_only": 16,
+   "plain:fold": 26,
+   "plain:generator": 60,
+   "plain:other": 5
+  },
+  "shapes": {
+   "build_list": 213,
+   "build_list:filter": 91,
+   "build_list:map": 122,
+   "build_mapping": 232,
+   "build_mapping:group_by": 13,
+   "check": 162,
+   "early_exit": 282,
+   "effects_only": 341,
+   "fold": 106,
+   "generator": 219,
+   "other": 40
+  },
+  "stats": {
+   "functions": 11171,
+   "functions_all_loops_plain": 257,
+   "functions_one_shape": 1045,
+   "loops": 1595,
+   "test_functions": 7558,
+   "test_with_loop": 402,
+   "unparseable_files": 62,
+   "with_loop": 1159
+  },
+  "tags": {
+   "async": 2,
+   "else": 20,
+   "nested": 179,
+   "plain": 384,
+   "try": 108
+  }
+ }
+}
