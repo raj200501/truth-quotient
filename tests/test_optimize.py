@@ -716,6 +716,52 @@ def test_a_module_that_patches_the_builtins_through_abs_self_does_not_get_a_rewr
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
 
 
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_a_module_that_patches_the_builtins_through_module_level_locals_does_not_get_a_rewrite(repo, tmp_path, rule):
+    """Review repro: at module level locals() is the module's globals, so `locals()["__builtins__"]["a" + "ll"] = ...`
+    patches the builtins when the module is imported. With --sliced, --apply applied both rules, and the prefix
+    rewrite, imported as a module, returned the first k posts where the original returns the top k."""
+    source, construct, _ = OUTSIDE_THE_SUBSET["locals() reaching __builtins__"]
+    source += "\n\n" + TUPLES
+    # A fresh interpreter, since importing the module patches the builtins of the process that imports it.
+    (tmp_path/"modules").mkdir()
+    (tmp_path/"modules/original.py").write_text(source)
+    (tmp_path/"modules/rewritten.py").write_text(rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix"))
+    script = ("import sys\nsys.path.insert(0, sys.argv[1])\nimport original, rewritten\nposts = [(1, 0), (5, 1), (3, 2)]\n"
+              "print(original.top_posts(posts, 2))\nprint(rewritten.top_posts(posts, 2))\n")
+    printed = subprocess.run([sys.executable, "-I", "-c", script, str(tmp_path/"modules")], capture_output=True,
+                             text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins via locals")
+    # The name check runs before the Lean step, so the prefix rule's refusal needs no Lean.
+    code, report = (heap_apply(repo, tmp_path, "--sliced") if rule == "heap" else
+                    run(repo, tmp_path/"out", None, "--rule", "prefix", "--sliced", "--allow-slower", "--apply",
+                        "--into", str(tmp_path/"applied")))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"{construct}: a module tq rewrites {CALLS}" in report["candidates_summary"][rule], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_a_module_that_runs_code_from_a_string_through_compile_does_not_get_a_rewrite(repo, tmp_path, rule):
+    """Review repro: `type(lambda: 0)(compile("import builtins; builtins.all = ...", "<x>", "exec"), {})()` in a
+    function runs code from a string with no exec or eval. In strict mode --apply applied both rules, and once the
+    function ran, the prefix rewrite returned the first k posts, not the top k."""
+    source, construct, _ = OUTSIDE_THE_SUBSET["compile() and the function type"]
+    source += "\n\n" + TUPLES
+    call = "print(top_posts([(1, 0), (5, 1), (3, 2)], 2))\n"
+    script = rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix") + "\n" + call + "install()\n" + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins via compile")
+    code, report = (heap_apply(repo, tmp_path) if rule == "heap" else
+                    run(repo, tmp_path/"out", None, "--rule", "prefix", "--allow-slower", "--apply",
+                        "--into", str(tmp_path/"applied")))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"{construct}: a module tq rewrites {CALLS}" in report["candidates_summary"][rule], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
 
 
 def test_fixed_point_is_true_only_if_the_applied_file_also_passes_the_name_check(repo, tmp_path, monkeypatch):
