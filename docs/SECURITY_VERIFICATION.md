@@ -98,7 +98,7 @@ code you would run yourself.
   applies. Unknown never means safe. Outside top-level functions, the row names the scope that runs the call:
   decorators, default values, annotations, base classes and class keywords run in the enclosing scope (a method's
   decorator in the class body, a class keyword in module-level code), and only a definition's body runs in its own
-  scope.
+  scope. An `open()` in the body of a lambda runs when the lambda is called, and its row says that it is in a lambda.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
 the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled
@@ -251,6 +251,14 @@ A third review found four more points. Each item has a regression test in
   checked", and `--function inner`, for a function `inner` defined inside a top-level function `outer`, was reported
   as matching nothing. NAME now selects every `open()` call in the body of a definition whose name or dotted path is
   NAME, at any depth, and this guide's sentence on `--function` says exactly that.
+- Output: a row without a line printed `file:: reason`; it now prints `file: reason`. A `--function` name defined in
+  a file too deep to search for `open()` outside top-level functions got, besides that file's row, a second row
+  saying that it matched nothing; the names are now collected without recursion, so that row no longer appears.
+  Under `--function`, such a file's row is now reported only when NAME selects a definition outside its top-level
+  functions, so a scan whose selected functions are elsewhere no longer exits 2 because of it. When a file could not
+  be read, the "matches nothing" row now says that the file may define the name. An `open()` in the body of a
+  lambda was labelled module-level code (or the code of the enclosing definition); its row now says that it is in a
+  lambda.
 
 ## Extending it
 

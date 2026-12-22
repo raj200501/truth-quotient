@@ -1079,24 +1079,32 @@ def unmodeled_opens(tree, path, functions=None):
     defined inside other blocks, and module-level code. Top-level functions get their own
     row in analyze(), which covers functions nested inside them. Only the body of a definition
     runs in its own scope: an open() in a decorator, default value, annotation, base class or
-    class keyword runs in the enclosing scope, and is reported for that scope.
+    class keyword runs in the enclosing scope, and is reported for that scope. An open() in the
+    body of a lambda runs when the lambda is called, and its row says it is in a lambda.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     rows = []
 
-    def visit(node, chain):
+    def visit(node, chain, in_lambda=False):
         if id(node) in top:
             return
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             inner = chain + [node]
             body = {id(s) for s in node.body}
             for child in ast.iter_child_nodes(node):
-                visit(child, inner if id(child) in body else chain)
+                if id(child) in body:
+                    visit(child, inner)
+                else:
+                    visit(child, chain, in_lambda)
+            return
+        if isinstance(node, ast.Lambda):
+            visit(node.args, chain, in_lambda)      # default values run where the lambda is defined
+            visit(node.body, chain, True)
             return
         if is_open_call(node):
-            rows.append(unmodeled_row(path, node, chain))
+            rows.append(unmodeled_row(path, node, chain, in_lambda))
         for child in ast.iter_child_nodes(node):
-            visit(child, chain)
+            visit(child, chain, in_lambda)
 
     visit(tree, [])
     if functions:
@@ -1104,7 +1112,7 @@ def unmodeled_opens(tree, path, functions=None):
     return rows
 
 
-def unmodeled_row(path, call, chain):
+def unmodeled_row(path, call, chain, in_lambda=False):
     name = ".".join(n.name for n in chain) or None
     if not chain:
         where = "module-level code"
@@ -1114,6 +1122,8 @@ def unmodeled_row(path, call, chain):
         where = f"method {name}"
     else:
         where = f"function {name}, which is not defined at the top level of the module"
+    if in_lambda:
+        where = f"the body of a lambda in {where}"
     return {"file": path, "function": name, "line": call.lineno, "status": "unknown",
             "reason": f"open() in {where} is not modeled; only top-level functions are analyzed"}
 
@@ -1131,6 +1141,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     output.mkdir(parents=True, exist_ok=True)
     rows, declarations, names, fixes = [], [], [], {}
     defined = set()     # the dotted path of every definition at any depth: what a --function NAME can match
+    unread = 0          # files that could not be parsed: --function cannot tell what they define
     for path in selected:
         try:
             raw = view.read(path)
@@ -1140,9 +1151,11 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
             # Python 3.11's parser gives up on deep nesting that 3.12 and later parse (and the reader then refuses).
             rows.append({"file": path, "function": None, "status": "unknown",
                          "reason": "Expressions nested too deeply to parse; nothing in this file was analyzed"})
+            unread += 1
             continue
         except (Unsupported, SyntaxError, UnicodeDecodeError, ValueError) as exc:
             rows.append({"file": path, "function": None, "status": "unknown", "reason": str(exc) or type(exc).__name__})
+            unread += 1
             continue
         file_rows = []
         for node in tree.body:
@@ -1197,10 +1210,14 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
         try:
             unmodeled = unmodeled_opens(tree, path, functions)
         except RecursionError:
-            # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that.
-            rows.append({"file": path, "function": None, "status": "unknown",
-                         "reason": "Expressions nested too deeply to search this file for open() outside top-level "
-                                   "functions; any such call was not analyzed"})
+            # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that. Under
+            # --function, its rows can matter only if NAME selects a definition outside the top-level functions.
+            outside = ast.Module(body=[n for n in tree.body if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))],
+                                 type_ignores=[])
+            if not functions or any(selects(functions, name) for name, _ in definitions(outside)):
+                rows.append({"file": path, "function": None, "status": "unknown",
+                             "reason": "Expressions nested too deeply to search this file for open() outside top-level "
+                                       "functions; any such call was not analyzed"})
         else:
             file_rows += unmodeled
         rows += sorted(file_rows, key=lambda r: r["line"])
@@ -1210,10 +1227,13 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                                "or in the tool's output directory)"})
     for name in sorted(set(functions or ())):
         if not any(selects([name], d) for d in defined):
+            found = (f"No function in the scanned files that could be read matches this name; {unread} "
+                     f"{'file' if unread == 1 else 'files'} could not be read and may define it" if unread
+                     else "No function in the scanned files matches this name")
             rows.append({"file": None, "function": name, "status": "unknown",
-                         "reason": "No function in the scanned files matches this name (--function NAME selects the "
-                                   "open() calls in the body of every function, method or class, at any depth, whose "
-                                   "name or dotted path, such as Class.method or outer.inner, is NAME)"})
+                         "reason": found + " (--function NAME selects the open() calls in the body of every function, "
+                                   "method or class, at any depth, whose name or dotted path, such as Class.method or "
+                                   "outer.inner, is NAME)"})
     proof_path = output / "Proof.lean"
     proof_path.write_text(lean_file(declarations, names), encoding="utf-8")
     check = check_lean(proof_path, lean, names) if names else {"status": "checked", "theorems": {}}
@@ -1318,8 +1338,10 @@ def render(report):
              f"Lean: {report['lean'].get('status')}" + (f" ({report['lean'].get('reason')})" if report['lean'].get('reason') else ""),
              ""]
     for row in report["functions"]:
-        head = (f"{row['file']}:{row.get('line', '')} {row['function'] or ''}".rstrip() if row["file"]
-                else f"--function {row['function']}")
+        if row["file"]:
+            head = row["file"] + (f":{row['line']}" if row.get("line") else "") + (f" {row['function']}" if row["function"] else "")
+        else:
+            head = f"--function {row['function']}"
         if "sinks" not in row:
             lines.append(f"UNKNOWN     {head}: {row['reason']}")
             continue

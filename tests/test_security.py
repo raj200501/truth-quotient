@@ -903,3 +903,64 @@ def test_a_nested_function_with_no_open_is_found_and_has_nothing_to_check(tmp_pa
     for name in ("quiet", "helper.quiet"):
         assert main(["--worktree", str(root), "--function", name, "--output", str(tmp_path / name)]) == 0
         assert "No open() call in the functions selected by --function: nothing was checked." in capsys.readouterr().out
+
+
+# 4. Output. A row without a line printed "file:: reason". A --function name defined in a file too deep to search got
+#    a second row saying that it matched nothing, and that file's row came back whatever --function selected, so the
+#    scan exited 2. The "matches nothing" row did not say that a file that could not be read may define the name. An
+#    open() in the body of a lambda was labelled module-level code.
+
+def test_a_row_without_a_line_prints_one_colon(tmp_path, capsys):
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/broken.py").write_text("def broken(:\n")
+    assert main(["--worktree", str(root), "--file", "app/broken.py", "--file", "app/missing.py",
+                 "--output", str(tmp_path / "out")]) == 2
+    out = capsys.readouterr().out
+    assert "\nUNKNOWN     app/broken.py: invalid syntax" in out
+    assert "\nUNKNOWN     app/missing.py: Not scanned" in out
+    assert "app/broken.py::" not in out and "app/missing.py::" not in out
+
+
+def test_function_filter_and_a_file_too_deep_to_search(tmp_path, monkeypatch):
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/views.py").write_text("class View:\n    def get(self, name):\n        return open(name)\n")
+    walk = security.unmodeled_opens
+
+    def too_deep(tree, path, functions=None):   # what an expression nested ~3,000 deep does to this walk, on any version
+        if path == "app/views.py":
+            raise RecursionError("maximum recursion depth exceeded")
+        return walk(tree, path, functions)
+
+    monkeypatch.setattr(security, "unmodeled_opens", too_deep)
+    # get is in the file that could not be searched: that file's row says so, and no second row says get matches nothing.
+    rows = analyze(root, functions=["get"], output=tmp_path / "get")["functions"]
+    assert [(row["file"], row["function"]) for row in rows] == [("app/views.py", None)]
+    assert "nested too deeply to search this file" in rows[0]["reason"]
+    # read_file is elsewhere, and nothing --function selects can be in that file: it has no row.
+    rows = analyze(root, functions=["read_file"], output=tmp_path / "read")["functions"]
+    assert [(row["file"], row["function"]) for row in rows] == [("app/files.py", "read_file")]
+    # Without --function the file still gets its row.
+    rows = analyze(root, output=tmp_path / "all")["functions"]
+    assert [(row["file"], row["function"]) for row in rows] == [("app/files.py", "read_file"), ("app/views.py", None)]
+
+
+def test_a_function_filter_does_not_claim_a_file_that_could_not_be_read_lacks_the_name(tmp_path):
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/views.py").write_text("class View:\n    def get(self, name:\n        return open(name)\n")
+    rows = analyze(root, functions=["get"], output=tmp_path / "out")["functions"]
+    assert [(row["file"], row["function"], row["status"]) for row in rows] == [("app/views.py", None, "unknown"),
+                                                                              (None, "get", "unknown")]
+    assert rows[1]["reason"].startswith("No function in the scanned files that could be read matches this name; "
+                                        "1 file could not be read and may define it (--function NAME selects")
+
+
+def test_an_open_in_the_body_of_a_lambda_is_labelled_as_such(tmp_path):
+    text = ("handler = lambda name, mode=open('/etc/modes').read(): open(name)\n\n\n"
+            "class View:\n    def get(self, name):\n        read = lambda: open(name)\n        return read()\n")
+    root = repository(tmp_path, text)
+    rows = analyze(root, output=tmp_path / "out")["functions"]
+    tail = " is not modeled; only top-level functions are analyzed"
+    assert [(row["line"], row["function"], row["reason"]) for row in rows] == [
+        (1, None, "open() in module-level code" + tail),       # the default value runs where the lambda is defined
+        (1, None, "open() in the body of a lambda in module-level code" + tail),
+        (6, "View.get", "open() in the body of a lambda in method View.get" + tail)]
