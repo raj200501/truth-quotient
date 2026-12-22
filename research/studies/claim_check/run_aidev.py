@@ -12,13 +12,30 @@ PR_SECONDS from the start of its fetch; functions not reached by then are
 recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
 the file name their Run line gives.  Re-running resumes.
 
-Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.parquet]
+Dependencies (PLAN.md, Procedure, "Dependencies"; --install auto, the default).  The runner first makes
+one bare virtual environment for the checker (Hypothesis at the version the published validations ran
+with, nothing else) and runs itself again inside it, so that the sandbox sees the standard library, the
+checker's own packages and, for each pull request, only what that pull request's repository declares.
+For each pull request it copies the files of the base commit and installs what they declare by the
+GitHub Action's rule (tq/claimcheck/action.py, install_command: a requirements file, else the
+dependencies in pyproject.toml, else the project itself) with `pip install --target` into a fresh
+directory, with a 15-minute limit.  The install runs third-party build code, so it runs as a user id
+that nothing else uses (when the runner is root) and with an environment that holds no credentials:
+PATH, HOME, the proxy address and its certificate only.  The installed packages are imported only inside
+the sandbox (no network, unprivileged user), through engine.INSTALLED and an extra path; the runner
+never imports them, and .pth files in that directory are never run.  A pull request's 15 minutes for
+checks start when its install ends.  --install none checks with stand-ins for every package outside
+the standard library, as the dev run of 13 Dec did.
+
+Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
 """
 import argparse
 import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import traceback
@@ -31,6 +48,10 @@ sys.path.insert(0, ROOT)
 MAX_FUNCTIONS = 25
 PR_SECONDS = 900
 BUDGET = {"max_examples": 300, "seconds": 10.0, "call_timeout": 1.0}
+ENGINE_PACKAGES = ("hypothesis==6.173.2",)   # the version the published validations ran with
+INSTALL_UID = 50000                          # no account uses this id: the install's files belong to nobody else
+PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy")
+INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?|testing)/|(?:^|/)test_[^/]*\.py$|_test\.py$|(?:^|/)conftest\.py$")
 PERF = re.compile(r"(^perf(\(.+?\))?!?:)|\b(optimi[sz](e|ed|es|ation)|speed ?up|faster)\b", re.I)
 REFACTOR = re.compile(r"(^(refactor|style|cleanup)(\(.+?\))?!?:)|\b(refactor(ing|ed)?|no (functional|behaviou?r(al)?) changes?|"
@@ -47,7 +68,109 @@ def pick(results_order, limit):
     return set(ranked[:limit])
 
 
-def run_pr(row, work, repro_dir):
+def engine_environment(work):
+    """The checker's bare virtual environment (made once, then reused): the path of its python."""
+    venv = os.path.join(work, "engine-venv")
+    python = os.path.join(venv, "bin", "python")
+    if not os.path.exists(os.path.join(venv, "ready")):
+        shutil.rmtree(venv, ignore_errors=True)
+        subprocess.run([sys.executable, "-m", "venv", venv], check=True)
+        subprocess.run([python, "-m", "pip", "install", "-q", "--disable-pip-version-check", *ENGINE_PACKAGES], check=True)
+        open(os.path.join(venv, "ready"), "w").close()
+    return python
+
+
+def certificate_copy(folder):
+    """A copy, readable by the install's user, of the certificate the proxy's TLS needs (None if there is none)."""
+    for name in ("PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+        source = os.environ.get(name)
+        if source and os.path.isfile(source):
+            target = os.path.join(folder, "ca.crt")
+            shutil.copyfile(source, target)
+            os.chmod(target, 0o644)
+            return target
+    return None
+
+
+def hand_over(path, uid):
+    """Give `path` and everything under it to `uid`, so the install can write there and nowhere else."""
+    for folder, dirs, files in os.walk(path):
+        for name in [folder, *(os.path.join(folder, d) for d in dirs), *(os.path.join(folder, f) for f in files)]:
+            os.lchown(name, uid, uid)
+
+
+def install(pr, work, setting):
+    """Install what the pull request's repository declares at its base commit, by the Action's rule, into a
+    fresh directory.  Returns (the directory, or None when nothing was installed; a record for the output)."""
+    from tq.claimcheck import action
+    started = time.monotonic()
+    info = {"setting": setting}
+    if setting == "none":
+        info["status"] = "off"
+        return None, info
+    root = os.path.join(work, "install")
+    shutil.rmtree(root, ignore_errors=True)
+    site, home = os.path.join(root, "site"), os.path.join(root, "home")
+    os.makedirs(site)
+    os.makedirs(home)
+    os.chmod(root, 0o755)
+    # Check the base commit out once, so that git fetches its files in one batch (the clone has no file
+    # contents until they are read), then take a copy without .git, as the Action does (no LFS downloads).
+    # The 15 minutes cover the checkout, the copy and the install together.
+    try:
+        checkout = subprocess.run(["git", "-C", pr.dir, "-c", "advice.detachedHead=false", "-c", "filter.lfs.smudge=",
+                                   "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false",
+                                   "checkout", "-q", "--detach", pr.base], capture_output=True, timeout=action.INSTALL_SECONDS,
+                                  env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="true", GIT_LFS_SKIP_SMUDGE="1"))
+        base, why = (action.base_files(pr.dir, pr.base) if checkout.returncode == 0
+                     else (None, checkout.stderr.decode("utf-8", "replace").strip()[-200:]))
+    except subprocess.TimeoutExpired:
+        base, why = None, "the checkout of the base commit took longer than the install's limit"
+    if base is None:
+        info.update(status="copy_failed", reason=why, seconds=round(time.monotonic() - started, 1))
+        return None, info
+    try:
+        declared = action.install_command("auto", base)
+        if declared is None:
+            info.update(status="nothing_declared", seconds=round(time.monotonic() - started, 1))
+            return None, info
+        options = [c for c in declared[4:] if c != action.PIP_QUIET]
+        info["command"] = action.scrub("pip install " + " ".join(options))
+        command = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                   "--no-input", "--target", site, *options]
+        environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": home, "LANG": "C.UTF-8", "TMPDIR": home,
+                       **{name: os.environ[name] for name in PROXY_VARIABLES if name in os.environ}}
+        certificate = certificate_copy(root)
+        if certificate:
+            environment.update(PIP_CERT=certificate, SSL_CERT_FILE=certificate, REQUESTS_CA_BUNDLE=certificate)
+        if options[-1:] == ["."]:
+            environment.update(action.pretend_version(base))
+        if os.getuid() == 0:
+            for path in (site, home, base):
+                hand_over(path, INSTALL_UID)
+            command = ["setpriv", f"--reuid={INSTALL_UID}", f"--regid={INSTALL_UID}", "--clear-groups", "--", *command]
+            info["user"] = f"uid {INSTALL_UID}"
+        else:
+            info["user"] = "the runner's own (not root)"
+        try:
+            left = max(1.0, action.INSTALL_SECONDS - (time.monotonic() - started))
+            done = subprocess.run(command, cwd=base, env=environment, capture_output=True, text=True, timeout=left)
+        except subprocess.TimeoutExpired:
+            info.update(status="timed_out", seconds=round(time.monotonic() - started, 1))
+            return None, info
+        info["seconds"] = round(time.monotonic() - started, 1)
+        if done.returncode != 0:
+            info.update(status="failed", reason=action.failure_line((done.stdout or "") + (done.stderr or "")))
+            return None, info
+        info["status"] = "installed"
+        info["packages"] = sorted(name for name in os.listdir(site) if name.endswith((".dist-info", ".egg-info")))[:200]
+        return site, info
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def run_pr(row, work, repro_dir, setting="none", pr=None):
+    """One output record for one pull request (`pr`: an already fetched PullRequest, for tests)."""
     from tq.claimcheck import engine, functions
     from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
@@ -56,12 +179,18 @@ def run_pr(row, work, repro_dir):
     record = {"id": int(row["id"]), "agent": row["agent"], "merged": bool(row["merged"]), "repo": row["owner_repo"],
               "number": int(row["number"]), "url": row["html_url"], "title": row["title"], "claim": claim_type(row["title"]),
               "tier": row.get("tier"), "claim_snippet": row.get("claim_snippet")}
-    pr = PullRequest(owner, repo, int(row["number"]), work, commits=int(row["n_commits"] or 1)).fetch()
+    pr = pr or PullRequest(owner, repo, int(row["number"]), work, commits=int(row["n_commits"] or 1)).fetch()
     if pr.error:
         record.update(status="unavailable", reason=pr.error, seconds=round(time.monotonic() - started, 1))
         pr.remove()
         return record
     try:
+        try:
+            site, record["install"] = install(pr, work, setting)
+        except Exception:
+            site, record["install"] = None, {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
+        started += record["install"].get("seconds", 0)   # the 15 minutes for checks start when the install ends
+        packages = {"real_packages": engine.INSTALLED, "extra_paths": [site] if site else []} if setting != "none" else {}
         old_tree, new_tree = pr.trees()
         changed = pr.changed_files()
         expected = set(row["modified_py"] if row["modified_py"] is not None else [])
@@ -96,7 +225,8 @@ def run_pr(row, work, repro_dir):
                 results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent"})
                 continue
             try:
-                result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=sources, claim=row["title"])
+                result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=sources, claim=row["title"],
+                                             **packages)
             except Exception:
                 result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:]}
             repro = result.pop("repro", None)
@@ -116,8 +246,20 @@ def run_pr(row, work, repro_dir):
         record["reason"] = traceback.format_exc()[-800:]
     finally:
         pr.remove()
-    record["seconds"] = round(time.monotonic() - started, 1)
+        shutil.rmtree(os.path.join(work, "install"), ignore_errors=True)
+    record["seconds"] = round(time.monotonic() - started + record.get("install", {}).get("seconds", 0), 1)
     return record
+
+
+def read_frame(path):
+    """{id: row} from the frame (JSON lines; a parquet file needs pandas)."""
+    if path.endswith(".jsonl"):
+        with open(path) as handle:
+            rows = [json.loads(line) for line in handle if line.strip()]
+    else:
+        import pandas as pd
+        rows = pd.read_parquet(path).to_dict("records")
+    return {int(row["id"]): row for row in rows}
 
 
 def main():
@@ -127,9 +269,14 @@ def main():
     parser.add_argument("--frame", default=os.path.join(HERE, "data", "claim_frame.jsonl"))
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--work", default="/tmp/claimcheck-prs")
+    parser.add_argument("--install", choices=("auto", "none"), default="auto",
+                        help="install each repository's declared dependencies (auto, the plan's procedure) or use stand-ins (none)")
     args = parser.parse_args()
-    import pandas as pd
-    frame = (pd.read_json(args.frame, lines=True) if args.frame.endswith(".jsonl") else pd.read_parquet(args.frame)).set_index("id", drop=False)
+    os.makedirs(args.work, exist_ok=True)
+    if args.install == "auto" and not os.environ.get(INSIDE):
+        python = engine_environment(os.path.abspath(args.work))
+        os.execve(python, [python, os.path.abspath(__file__), *sys.argv[1:]], {**os.environ, INSIDE: "1"})
+    frame = read_frame(args.frame)
     ids = [int(line) for line in open(args.ids) if line.strip()]
     done = set()
     if os.path.exists(args.out):
@@ -138,13 +285,12 @@ def main():
                 done.add(json.loads(line)["id"])
             except (ValueError, KeyError):
                 pass
-    todo = [i for i in ids if i not in done and i in frame.index]
+    todo = [i for i in ids if i not in done and i in frame]
     repro_dir = os.path.join(os.path.dirname(os.path.abspath(args.out)), "repros")
     os.makedirs(repro_dir, exist_ok=True)
-    os.makedirs(args.work, exist_ok=True)
     print(f"{len(ids)} ids, {len(done)} done, {len(todo)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as executor, open(args.out, "a") as out:
-        futures = {executor.submit(run_pr, frame.loc[i].to_dict(), os.path.join(args.work, f"w{n % args.workers}"), repro_dir): i
+        futures = {executor.submit(run_pr, frame[i], os.path.join(args.work, f"w{n % args.workers}"), repro_dir, args.install): i
                    for n, i in enumerate(todo)}
         for count, future in enumerate(as_completed(futures), 1):
             try:
@@ -154,8 +300,8 @@ def main():
             out.write(json.dumps(record, default=str) + "\n")
             out.flush()
             found = sum(f.get("status") == "counterexample" for f in record.get("functions", []))
-            print(f"[{count}/{len(todo)}] {record['id']} {record.get('status')} functions={len(record.get('functions', []))} "
-                  f"counterexamples={found} {record.get('seconds')}s", flush=True)
+            print(f"[{count}/{len(todo)}] {record['id']} {record.get('status')} install={record.get('install', {}).get('status')} "
+                  f"functions={len(record.get('functions', []))} counterexamples={found} {record.get('seconds')}s", flush=True)
 
 
 if __name__ == "__main__":

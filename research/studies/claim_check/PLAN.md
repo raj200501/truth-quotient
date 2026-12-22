@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 19 of 14 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft begun 13 Dec 2026; revision 20 of 22 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -356,6 +356,23 @@ is in [`dev_notes.md`](dev_notes.md)):*
   checker treats that failure as its own, so what the statement binds becomes a stand-in and the inputs
   that need it are set aside (the function is unknown if every input does).*
 
+*Revision 20, 22 Dec 2026, how the runner carries out Dependencies (no pull request run; no rule for
+grading changed):*
+- *The runner makes one bare virtual environment for the checker (Hypothesis at the version the validations
+  ran with, nothing else) and runs inside it, so that the sandbox sees no package that the machine happens
+  to have and the repository does not declare.*
+- *Each repository's declared dependencies are installed with `pip install --target` into a fresh directory
+  for each pull request, by the Action's rule, from a copy of the base commit's files. The install runs
+  third-party build code, so it runs as a user id nothing else uses and with an environment that holds no
+  credentials (the proxy address and its certificate only). The packages are imported only inside the
+  sandbox; the runner never imports them. The checkout, the copy and the install share the 15-minute limit.*
+- *A pull request's 15 minutes for checks start when its install ends (revision 19 counted from the start
+  of its fetch, which would have let a slow install use up the checks' time).*
+- *Each record keeps the install's status (installed, nothing declared, failed, timed out, copy failed), its
+  command, its time and the installed distributions. A test on an owned fixture checks that a declared
+  package then runs for real in the sandbox and the install's environment holds no credentials
+  (`tests/test_pilot_runner.py`).*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -394,8 +411,8 @@ every changed top-level function and method of every modified non-test Python fi
 functions that read a module-level name the change altered ("affected"; at most 10 per file, the rest
 counted as uncovered). At most 25 functions per pull request: the modified and renamed ones first (a
 fixed hash picks 25 when there are more), then affected ones in file and name order in the places
-left. A pull request has 15 minutes from the start of its fetch; a function not reached by then is
-recorded as unknown ("PR time budget spent").
+left. A pull request has 15 minutes for checks, from the end of its dependency install; a function not
+reached by then is recorded as unknown ("PR time budget spent").
 
 Per function, the search runs these phases in order and stops at the first difference that repeats
 on fresh copies of both versions (a hang is the exception; see below):
