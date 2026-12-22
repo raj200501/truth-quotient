@@ -45,12 +45,14 @@ shown):
 | Two accumulators, dedup, flat map | 5.3% | 4.6% |
 | Existing accumulators, branches, chained updates | 12.1% | 7.8% |
 | Contradicted existing accumulators dropped | 12.1% | 7.5% |
-| **One soundness gate for every match** (current recognizer) | **9.5%** (3,982) | **5.2%** (57) |
+| One soundness gate for every match | 9.5% (3,982) | 5.2% (57) |
+| Second review: effects kept in order, outputs, returns | 9.5% (3,970) | 4.9% (54) |
+| **Third review and the replay of both reviews** (current recognizer) | **9.5%** (3,963) | **4.9%** (54) |
 
-*Every row but the last was measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)
+*Every row above the gate's was measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)
 and the [gate](#one-gate-for-every-match-22-dec), which refuse some of the matches those rows count and accept a
-few loops they do not; see the status note below. The last row is the current recognizer, measured with
-`recognize.py` and `agent_prs.py` on the same repositories and row groups.*
+few loops they do not; see the status note below. The last three rows were measured with `recognize.py` and
+`agent_prs.py` on the same repositories and row groups; the last is the current recognizer.*
 
 **What was learned.**
 
@@ -92,8 +94,8 @@ and none matching the five Lean-proved idioms.*
 > (12.1%) matches, with their breakdowns by agent, shape and PR title. The gate refuses loops those
 > versions matched, and its one-pass reading of a body accepts a few they did not (a local set after the
 > last write, an output inside an `if` that writes), so none of these counts is a bound for the current
-> recognizer. The current recognizer's totals are the last row of the summary table: 57 of 1,092 production
-> loops in the ten repositories and 3,982 of 41,889 agent-added loops (9.5%), in `results/recognized.json` and
+> recognizer. The current recognizer's totals are the last row of the summary table: 54 of 1,092 production
+> loops in the ten repositories and 3,963 of 41,889 agent-added loops (9.5%), in `results/recognized.json` and
 > `results/agent_prs.json`. The per-step sections below keep their earlier counts, and the provenance counts
 > (77 of 108 and 163 of 195 confirmed) were also measured before the gate.
 

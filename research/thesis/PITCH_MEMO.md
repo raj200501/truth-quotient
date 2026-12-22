@@ -87,16 +87,16 @@ and a capability-stratified test of an outcome-blind AI reviewer on natural codi
 
 *Added after the rest of this memo was written; it changes none of the memo's numbers.*
 
-AI coding agents label pull requests "refactor" and write "no behavior change". Claim Check, open source and free in
-CI, runs the old and the new version of each changed Python function side by side in a sandbox. It answers with one
+AI coding agents label pull requests "refactor" and write "no behavior change". Claim Check, free in CI (no
+open-source license chosen yet), runs the old and the new version of each changed Python function side by side in a sandbox. It answers with one
 of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
 - a reproduced counterexample;
 - "no difference on N inputs", only if those inputs ran at least one changed line of each version that has one
   (the report gives how many);
 - "not checked", with the reason.
 
-- **Evidence, on trusted code only.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 wrong labels corrected), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones. It has not been run on real agent pull requests. That
-  study is planned, with kill criteria fixed in advance. If fewer than 8 adjudicated counterexamples turn up in merged
+- **Evidence, on trusted code only.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). It has not been run on real agent pull requests. That
+  study is planned, with kill criteria written in advance in a draft plan that is frozen before the main sample runs. If fewer than 8 adjudicated counterexamples turn up in merged
   pull requests that state the claim outright, or if review bots had already flagged half of them, Claim Check is
   presented as a feature of the holdout, not a product of its own (KC3 in
   [the study plan](../studies/claim_check/PLAN.md)).
@@ -131,11 +131,12 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
 (applies a rewrite into a git worktree), generic loop shapes proved in Lean (map, filter, search, fold, dict, set and
 group builds, dedup and others) with contracts for common library calls, `tq scope` (what else a change touches, and which other local worktrees are editing it) and `tq security-check`
 (path traversal at `open()`: a proof or an exploit). Each was measured on real code, and the numbers are small:
-- **Loop shapes:** 3,982 of the 41,889 loops agents added in a 49,708-PR sample of AIDev match a proved shape (9.5%;
+- **Loop shapes:** 3,963 of the 41,889 loops agents added in a 49,708-PR sample of AIDev match a proved shape (9.5%;
   parse only). Every match passes one soundness gate (no state carried between items, no read of loop state after
   the loop, no visible aliasing or rebinding), which refused 1,071 of the 5,053 loops the recognizer matched before
-  it. Library-call contracts are documented behaviour taken as assumptions, not proofs.
-- **`tq optimize`:** 0 of 191,468 unmodified functions in 22 repositories qualified. Its 3.16x speedup on a
+  it; three reviews and a seeded differential test that runs every match against its claim then took it from 3,982
+  to 3,963 (refusing some loops and accepting a few others soundly). Library-call contracts are documented behaviour taken as assumptions, not proofs.
+- **`tq optimize`:** in strict mode, 0 of 191,468 unmodified top-level functions in 22 repositories qualified (no sliced-mode scan). Its 3.16x speedup on a
   hand-adapted copy of PostHog code comes from a `heapq` rewrite that rests on `heapq`'s documented contract and
   differential tests, not on a Lean proof; it was measured once, on one machine, on a synthetic workload, and the
   real function passes a dict view, which the rewrite's guard rejects, so at the real call site the original code
@@ -151,40 +152,46 @@ program, and the rounds found real failures on code written to fool the tools: p
 rewrites that changed a result, loop claims that dropped an effect, counterexamples that were not. Each became a
 refusal or a fix with a test that fails on the code before it, and what remains is listed as assumed
 (`tq security-check` lists the changes after each of its reviews in [its guide](../../docs/SECURITY_VERIFICATION.md);
-Claim Check's [hunt](../studies/claim_check/hunt/README.md) is 340 pairs written to fool it). CI runs every test
+Claim Check's [hunt](../studies/claim_check/hunt/README.md) is 340 pairs written to fool it; the loop recognizer has a
+seeded differential test that runs every match against what its claim says, on 2,600 generated loops with adversarial
+variants, and it caught a hole in one of the fixes before that fix was committed). CI runs every test
 with Lean on Python 3.12 and 3.13 on each push, re-checking the Lean proofs the tools cite, and a skipped test fails
 the build. For a technical buyer that is the pitch in one line: the tool says what it cannot check instead of
 guessing, and we publish where it was wrong.
 
 **What we pitch, in this order.**
-1. **The primitive: a typed verdict for each claim an agent makes about its change.** A counterexample with a
-   one-file repro; a proof with its assumptions listed; "no difference on N inputs" with the changed lines those
-   inputs ran; or "not checked" with the reason. Others' pages (13 Dec) give no false-positive rate; ours are
-   published: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites written to fool it.
+1. **The primitive: a typed verdict on an agent's claim that its change keeps behavior, for each changed Python
+   function the checker can run.** A counterexample with a one-file repro; "no difference on N inputs" with the
+   changed lines those inputs ran; or "not checked" with the reason. For changes in a proved class, the research lane
+   can add a proof with its assumptions listed. Others' pages (13 Dec) give no false-positive rate; ours are
+   published: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites written to fool it (56 of them got a tier-B flag, which the comment
+   folds away).
 2. **The wedge:** Claim Check in CI, free, useful on day one (above).
 3. **The business:** the holdout's measurement of what an AI-approval lane lets through (below).
 4. **The research option: proof coverage as a measured number.** We report the share of agent-written loops a proof
    reaches on agent PRs, not on chosen examples, and we publish it when it falls: reading accumulators as the code
-   builds them took it from 5.3% to 12.1%, and the soundness gate took it back to 9.5%. For investors who follow
+   builds them took it from 5.3% to 12.1%, and the soundness gate and three reviews took it back to 9.5%. For investors who follow
    formal verification of AI-written code, this is a number to track, not a promise.
 5. **Data, still a hypothesis:** each contradicted claim is a task with a mechanical check (two versions, an input,
-   a script that exits 1), the kind of verifiable reward the 2025–26 money for RL environments pays for. Nothing is
-   built; customer code stays the customer's.
+   a script that exits 1), the kind of verifiable reward RL-environment buyers pay $200–2,000 a task for (ECONOMICS
+   §7). Only contradicted claims on public code could be offered: customer code stays the customer's, and licensing
+   the failures our audits find would bring about $0.13M a year (below). Nothing is built.
 
-**The evidence still missing.** No real agent pull request has been checked. The study runner does what the plan
+**The evidence still missing.** No real agent pull request has been measured: 8 were run once to debug the engine,
+and a false tier-A counterexample there changed a grading rule ([notes](../studies/claim_check/dev_notes.md)). The study runner does what the plan
 says about dependencies: it installs what each repository declares, from wheels only, so no package's build code
 runs, into a folder of its own for each pull request, as a user id nothing else uses and with no credentials in its
 environment, and the packages are imported only inside the sandbox ([plan](../studies/claim_check/PLAN.md),
 revision 21). A rehearsal of the whole run on made-up repositories changed no grading rule and fixed what it found:
 the reach criterion is now computed exactly (KC1 fires if fewer than 24 of the 60 pull requests reach a verdict),
 and 31 of 33 widely used packages, numpy, pandas, scipy and scikit-learn among them, now import inside the sandbox.
-The 60-PR pilot runs code from 60 public repositories inside that sandbox, and its kill criteria were fixed in
-advance. It has not been run. Its result decides whether Claim Check
+The 60-PR pilot runs code from 60 public repositories inside that sandbox, and its kill criteria were written in
+advance in that plan. It has not been run. It tests reach (KC1); the main sample after it decides whether Claim Check
 is a product or a feature of the holdout (KC3); maintainers hear about any counterexample before it is published.
 
 ## The product and its demo
 
-**Wedge A, the first paid product.** The measurement product sits beside any approver, holds no write scope and never approves,
+**Product A, the first paid product** (wedge A in the thesis documents). The measurement product sits beside any approver, holds no write scope and never approves,
 blocks or merges. It runs self-hosted inside the buyer's perimeter under the buyer's own read-only token and keeps no
 code or comment text.
 - Day 1: an approval ledger from review metadata: each approval and the account that cast it. Spotting an agent that
@@ -207,14 +214,14 @@ code or comment text.
   `checks:write` and a feasibility spike that has not run. Realized escapes are never promised.
 
 **The prototype** ([`mainprise/`](../../mainprise/)) implements the measurement layer: read-only GitHub calls, no code
-or comment text kept, no word starting "certif", no rate without units; 36 tests pass. It reads one repository per
+or comment text kept, no word starting "certif", no rate without units; 48 tests pass. It reads one repository per
 call, so an organisation-wide backfill is untested. The demo replays public data (the microsoft organisation's merged
 agent PRs, Oct–Dec 2025, treated as if an AI-approval lane had admitted them; 10% simulated holdout): 131 of 1,368 lane
 PRs designated, 9 escapes on a stand-in audit label, 68.7 per 1,000 lane PRs in audit units (95% interval 31.9–126.4).
 85.7% of those PRs had a human approval, and Copilot's reviewer approved none of the 679 it reviewed, so this is not an
 approver's escape rate. No organisation has run it.
 
-**Wedge B, the venture story.** The same randomizer assigns work between agent products, models or effort settings,
+**Product B, the venture story** (wedge B in the thesis documents). The same randomizer assigns work between agent products, models or effort settings,
 graded by outcomes such as cost per merged PR with no revert or follow-up fix. Its budget would be agent spend. Wedge
 B is unsized; the only figure for one buyer's agent spend, about $1–1.5M a year, is a guess by a role-played buyer in
 our red team, not a real buyer's number, and it is the buyer's spend, not our revenue.
@@ -227,7 +234,7 @@ our red team, not a real buyer's number, and it is the buyer's spend, not our re
   use each agent as well as a quality gap (L-E13-2). A quarter-long 50/50 trial detects about a 5-point merge-rate
   difference (L-E13-4). The product explains about 6% of failure-report variance, the repository about a third
   (L-E4-1).
-- Wedge B is unsized, and its budget owner is usually not wedge A's. The first trial would run inside a wedge-A pilot;
+- Product B is unsized, and its budget owner is usually not product A's. The first trial would run inside a product-A pilot;
   if fewer than 2 of the first 3 pilots have a dispatch hook and an agent-spend owner willing to randomize, it stays a
   story.
 
@@ -242,7 +249,7 @@ our red team, not a real buyer's number, and it is the buyer's spend, not our re
 | Behavior-diff checks on PRs | Graphify, doppeldiff, RealDiff | Check one PR at a time for its author. Their pages (13 Dec 2026) give no false-positive rate and do not measure what a lane lets through |
 | Engineering analytics | Jellyfish, Swarmia, Faros, LinearB, DX | Measure AI-only review, reverts and incidents, mostly at company level; no randomized holdout. Adding one would be a feature for them (note 15) |
 | In-house designs | PagerDuty, Rootly, Rewind | Sampled checks of their own lanes, planned (PagerDuty), proposed (Rootly) or of bot comments (Rewind), run by the lane owner: a demand signal and a build-it-yourself risk (note 15) |
-| Experiments, agent routing (wedge B) | Faros Time Machine, Statsig, GitHub Agent HQ | AI-graded replay, production experiments, several agents per task (note 15 §3). Not randomized dispatch of coding-agent tasks graded by post-merge outcomes, by a party that sells no agent; GitHub sells Copilot |
+| Experiments, agent routing (product B) | Faros Time Machine, Statsig, GitHub Agent HQ | AI-graded replay, production experiments, several agents per task (note 15 §3). Not randomized dispatch of coding-agent tasks graded by post-merge outcomes, by a party that sells no agent; GitHub sells Copilot |
 
 In searches of 9–10 Dec 2026 we found no product that runs a randomized holdout of AI-approved PRs graded by
 post-merge outcomes, run by someone other than the lane owner; searches cannot prove absence. SF Data's essay, about verifiers for
@@ -264,10 +271,10 @@ unless another source is named).
   shipped defect at about $870, excluding CI-catchable ones (L-E14-6). The fee must be paid by the measurement and the
   evidence, not by saved review hours.
 - **Market.** Measured: 32 of 11,097 public owners had 500+ agent PRs in Jan–Mar 2026; only one, GitHub itself, reached
-  the 5,000 a quarter that defines our buyer, and private organisations are invisible (ECONOMICS §1.2). ECONOMICS does not model wedge A at
+  the 5,000 a quarter that defines our buyer, and private organisations are invisible (ECONOMICS §1.2). ECONOMICS does not model product A at
   its own prices; our rough check, at $25–60k a year, gives about $16–38M (2027) to $63–150M (2029) serviceable at ECONOMICS's central
-  assumptions, none of them sourced (ECONOMICS's low and high cases span about 1,000-fold). Wedge B is unsized. $100M
-  ARR needs wedge B.
+  assumptions, none of them sourced (ECONOMICS's low and high cases span about 1,000-fold). Product B is unsized. $100M
+  ARR needs product B.
 - **Moat, honestly.** The methods are classical: role-played red-team seats estimate GitHub could build this in 20–28
   engineer-weeks, and a buyer could build its own for about $16k. No network effect in this data (L-E8-5, L-E12-3, L-E12-4). What compounds
   is the buyer's own randomized record: a quarter not held out cannot be backfilled. It belongs to the buyer, so it
@@ -294,7 +301,7 @@ developer tooling or GRC, and a security and platform engineer.
   recommends Auto-approve, "not Auto-merge, for repositories in scope of an audit" (note 14).
 - GitHub or Dash0 could ship a holdout first (K7).
 - Demand is untested. K1: under 3 of 20 qualified leaders sign a $10k+ paid pilot by 23 Feb 2027. K4: SOC 2 firms do
-  not value independent re-review. For wedge B: nobody owns agent spend, it is under $250k a year, or the first pilots
+  not value independent re-review. For product B: nobody owns agent spend, it is under $250k a year, or the first pilots
   lack a dispatch hook.
 
 ## The ask

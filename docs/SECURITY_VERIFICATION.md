@@ -1,6 +1,6 @@
 # Security track: find or disprove path traversal with Lean-checked results
 
-*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and three follow-up reviews (the
+*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and four follow-up reviews (the
 fixes are listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions →
 obligations → Lean → change added to the worktree), with a stated safety property in place of a reference
 implementation. Not run on agent-written changes or production code, and not summarised in RESULTS.md.*
@@ -153,9 +153,9 @@ The [saved demo run](../research/studies/security_verification/results/) scans
 [`fixture/app/files.py`](../research/studies/security_verification/fixture/app/files.py): 3 proved, 5 vulnerable, 1
 unknown. All 5 fixes were proved, applied and rescanned: 8 proved, 0 vulnerable, 1 unknown (a loop). The run was
 regenerated with Lean 4.19.0 after the first review's fixes. The counts and the Lean proof files are the same as
-before them; the fixes now also resolve the base. A rerun after the follow-up review's fixes gave the same counts,
-proof files, Lean log and fixes, byte for byte; only the reports differ (see the study's README). The exploits
-include three common mistakes:
+before them; the fixes now also resolve the base. Reruns after each later review's fixes, the fifth's included, gave
+the same counts, proof files, Lean log and fixes, byte for byte; only the reports changed, and the saved reports are
+from the run after the fifth review (see the study's README). The exploits include three common mistakes:
 
 | Code | Exploit found by execution |
 |---|---|

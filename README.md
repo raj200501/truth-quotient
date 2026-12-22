@@ -1,11 +1,15 @@
 # Mainprise
 
+*Mainprise tells teams that let AI approve code how many failures get through, measured from a verifiable
+random holdout. Claim Check, below, is the free wedge. Research prototype: not yet measured on real agent pull
+requests, and no customers.*
+
 **AI coding agents label their pull requests "refactor" and write "no behavior change". Claim Check runs the old and
-the new version of each changed Python function it can call side by side, in a sandbox, and hands the reviewer an input on which
-that claim is false, with a one-file script that reproduces it.**
+the new version of each changed Python function it can call side by side, in a sandbox, and, when it finds a difference, hands the reviewer an
+input on which that claim is false, with a one-file script that reproduces it.**
 
 One agent-style pull request from the [demo](docs/claim_check/demo.py), "refactor: modernize helpers (no behavior
-change)", rewrites six helpers the way coding agents often do. This is the comment Claim Check posts on it
+change)", which we wrote for the demo, rewrites six helpers with common modernizations. This is the comment Claim Check posts on it
 ([as text](docs/claim_check/output/comment.md)):
 
 ![Claim Check's pull-request comment: the claim is contradicted for 4 of 6 changed functions, each with the call, the old result and the new result](docs/claim_check/comment.png)
@@ -30,14 +34,14 @@ python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
 ```
 
 **How far to trust it** (trusted code only; all three re-run at engine commit `901d8c8`, the first again at `7c64735` with the same verdicts; [details](docs/CLAIM_CHECK.md#validation)):
-- **Planted changes in 80 standard-library functions** (drawn at random, then screened to functions it can run): it caught 242 of 318 (76.1%), 178 of them at tier A, and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
-- **340 old/new pairs written to fool it** (11 wrong labels corrected; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
-- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers, between them, approved all 108, that one included. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
-- **Not yet measured on real agent pull requests.** That study is planned, with its kill criteria fixed in advance
-  ([plan](research/studies/claim_check/README.md)), and has not been run.
+- **Planted changes in 80 standard-library functions** (drawn at random, then screened to functions it can run): it caught 242 of 318 (76.1%), 178 of them at tier A (the grade that fails the check by default), and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
+- **340 old/new pairs written to fool it** (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, and 2 written as different do not; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
+- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers of the same model, between them, approved all 108, that one included; their one request for changes, on a refactor that disclosed its change, found a difference Claim Check missed. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
+- **Not yet measured on real agent pull requests.** That study is planned, with its kill criteria written in advance
+  in a draft plan that is frozen before the main sample runs ([plan](research/studies/claim_check/README.md)), and has not been run.
 
 ```sh
-pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth-quotient"
+pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth-quotient"   # Claim Check needs Python 3.12+
 python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior change"
 ```
 
@@ -51,8 +55,8 @@ requests (Graphify's hosted check, doppeldiff for JavaScript, RealDiff on existi
 lacks is in [the guide](docs/CLAIM_CHECK.md#prior-art-and-similar-tools).
 
 **Why it leads to Mainprise.** The check alone is not a moat. What it opens is a record, kept per pull request, of
-whether agents' own claims hold. Teams that let agents merge with no human review then need the number Mainprise
-sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches many
+whether agents' own claims hold. Teams that let agents merge with no human review would then, we expect (demand is untested),
+need the number Mainprise sells: escaped failures per 1,000 AI-approved pull requests, from a verifiable random holdout. Claim Check catches many
 of the changes it can exercise, not all (86.1% of the planted standard-library changes whose changed line ran in an
 input it compared). What it misses or cannot check (no difference found, not checked) is where the lane's risk lives, and that is what the holdout
 measures. Each contradicted claim is also a task with a mechanical check (two versions, an input, a script
@@ -60,8 +64,8 @@ that exits 1). We think that could become training and evaluation data for codin
 nothing is built.
 
 **At a glance.**
-- **Wedge:** Claim Check, open source, free in CI. Built and validated on trusted code; no customer has run it.
-- **Next evidence:** a 60-PR pilot on real agent pull requests, with kill criteria fixed in advance. Its runner is
+- **Wedge:** Claim Check, free in CI (no open-source license chosen yet). Built and validated on trusted code; no customer has run it.
+- **Next evidence:** a 60-PR pilot on real agent pull requests, with kill criteria written in advance. Its runner is
   built and rehearsed end to end on made-up repositories (each repository's declared dependencies install from wheels
   into a folder of its own; 31 of 33 widely used packages import inside the sandbox); it has not been run.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
@@ -77,7 +81,7 @@ nothing is built.
 - **Ask:** introductions to such teams and to SOC 2 audit firms; three paid shadow pilots (fewer than three signed by
   23 Feb 2027 fires kill criterion K1); a seed conversation after our 8 Mar 2027 decision memo, only if no kill
   criterion now open has fired by then ([FINAL_THESIS](research/thesis/FINAL_THESIS.md) §9).
-- **Kill criteria already fired:** K9, because none of 32 public organisations could show, with a holdout of 10%
+- **Kill criteria already fired** (tests set in advance that stop or change the plan): K9, because none of 32 public organisations could show, with a holdout of 10%
   or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 agent PRs in label units (so we sell
   estimates, not certificates); and K8's network test (E12), because pooling organisations gave no earlier drift
   warning (so we make no network claims).
@@ -166,7 +170,7 @@ meets a budget. A vocabulary guard refuses any word starting "certif" and redact
 wording in user-supplied text. Reports and default ledger exports pool human approvers. Individual ledger or per-PR account exports require
 `--include-human-accounts`. Raw input metadata still contains identities; see the [pilot security notes](docs/PILOT_SECURITY.md).
 
-The demo is a replay on public data: the merged agent PRs of the microsoft organisation in AIDev, Oct–Dec 2025,
+The example report is a replay on public data (unlike `mainprise demo`, which is synthetic): the merged agent PRs of the microsoft organisation in AIDev, Oct–Dec 2025,
 treated as if an AI-approval lane had admitted them, with a 10% simulated holdout and fixed public demo seeds. Of 1,368
 lane PRs, 131 were designated; a stand-in audit label found 9 escapes, 68.7 per 1,000 lane PRs in audit units (95%
 interval 31.9 to 126.4). 85.7% of those 1,368 PRs had a human approval, and Copilot's reviewer approved none of the
@@ -258,19 +262,19 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   proof about a real agent pull request, it is not summarised in RESULTS.md, and the pitch does not lead with it. Measured on real code, it
   reaches little so far:
   - **`tq optimize`** applies a rewrite into a git worktree: a Lean-proved prefix rule, and a heap rule that rests on
-    `heapq`'s documented contract and differential tests, not on a proof. Across 22 public repositories, 0 of 191,468
-    unmodified functions qualified; hand-adapted copies of real code passed end to end, and the two Lean-proved
+    `heapq`'s documented contract and differential tests, not on a proof. Across 22 public repositories, the strict-mode extractor accepted 0 of 191,468 unmodified top-level functions (no sliced-mode scan); hand-adapted copies of real code passed end to end, and the two Lean-proved
     rewrites were slower than the code they replaced ([study](research/studies/optimize_in_the_wild/README.md)).
   - **Loop shapes** (`tq/loop_shapes.py`): generic loop shapes (map, filter, search, fold, dict/set/group builds,
     dedup and others) proved in Lean, plus contracts for common library calls, which are documented behaviour taken as
     assumptions, not proofs. Every match passes one soundness gate (no state carried between items, no read of loop
-    state after the loop, no visible aliasing or rebinding). With it they match 3,982 of the 41,889 loops agents added
-    in a 49,708-PR sample of AIDev (9.5%; parse only; 5,053 before the gate). Most of the gain over earlier shapes
+    state after the loop, no visible aliasing or rebinding), and three reviews by separate agents, with a seeded
+    differential test that runs every match against its claim, closed the holes they found. They match 3,963 of the
+    41,889 loops agents added in a 49,708-PR sample of AIDev (9.5%; parse only; 5,053 before the gate). Most of the gain over earlier shapes
     comes from accumulators that already hold a value, which are assumed to be built-in containers unless their
     binding is in view. The track is paused ([study](research/studies/loop_shapes/README.md)).
   - **`tq scope`**: for each changed function, what else reads it, which other worktrees of the same clone and one
-    upstream ref change it too, and whether the record `tq optimize` wrote for it (a certificate for the prefix rule, a
-    check record for the heap rule) is still current ([guide](docs/SCOPE.md)).
+    upstream ref change it too, and whether the record `tq optimize` wrote for it (`certificate.json` for the prefix rule,
+    `check-record.json` for the heap rule) is still current ([guide](docs/SCOPE.md)).
   - An exploratory check of the top-k boundary in AnTT, the proof checker of Anthropic's research-preview language
     Rattle ([study](research/studies/rattle_port/README.md)).
 
@@ -284,8 +288,7 @@ guards, no input makes `open()` reach a path outside the base directory in a lex
 means running the extracted function found an input that escapes; Lean also checks that this input passes the guards
 and escapes in the model, and a guarded fix is proved, in the same model, to keep the path inside the base before it
 is offered or applied with `--apply`. **Unknown** means anything else, and never means safe. On an owned
-fixture of eight functions it found all 5 known vulnerabilities, proved the 3 safe functions and all 5 fixes, and
-reported a loop as unknown. A proof also needs the module to keep to a stated subset of Python, with no visible way
+fixture of nine functions it found all 5 known vulnerabilities, proved the 3 safe functions and all 5 fixes, and reported the ninth, a loop, as unknown. A proof also needs the module to keep to a stated subset of Python, with no visible way
 to rebind `open` or `os.path` in it; outside that subset the result is unknown. It has not been run on real codebases. The trusted boundary (AST reader, lexical path model,
 no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md).
 
@@ -294,7 +297,8 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 - **Checked inside this program, not by an outside party.** Most Study E results, D9 and E13 have a separate check
   named in their RESULTS.md headings, and the D5/D8 harness-text check has one named in the notes under D5 and D8: a
   re-implementation or audit by a different AI agent in this program, working from the code and data. D1 and the D5
-  trace view were computed once. Each claim's status is in [`EVIDENCE_LEDGER.md`](research/thesis/EVIDENCE_LEDGER.md).
+  trace view were computed once. Each research claim's status is in [`EVIDENCE_LEDGER.md`](research/thesis/EVIDENCE_LEDGER.md); Claim Check's numbers are
+  checked in its [guide](docs/CLAIM_CHECK.md#validation) instead.
   The answer keys for D5, D8 and D9 and the reviewers' raw outputs are kept outside this repository, and the reviewer
   model family is not named. D9's per-run scores are committed
   (`research/studies/D_deployed_agents/results/judge_ranking.json`); D5's and D8's results
@@ -339,8 +343,8 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
-| `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of `tq optimize` records (certificates and check records) per function |
-| `tq/loop_shapes.py`, `tq/lean/LoopShapes.lean`, `research/studies/loop_shapes/` | Eight generic loop shapes proved in Lean, contracts for common library calls, and their measured reach on real and agent-written loops |
+| `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of `tq optimize` records (`certificate.json` and `check-record.json`) per function |
+| `tq/loop_shapes.py`, `tq/lean/*Shapes.lean`, `research/studies/loop_shapes/` | Generic loop shapes (map, filter, search, fold, dict, set and group-by builds, deduplication and others) proved in Lean, contracts for common library calls, and their measured reach on real and agent-written loops |
 | `research/studies/rattle_port/` | Exploratory: the top-k boundary checked in AnTT, the proof checker of Anthropic's research-preview language Rattle |
 | `tq/security.py`, `tq/lean/PathSafety.lean.inc` | Security track: path-traversal exploits, or Lean proofs in a lexical path model, and fixes proved in that model (`tq security-check`) |
 | `docs/SECURITY_VERIFICATION.md` | Guide to the security track |
@@ -355,7 +359,7 @@ python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
 python -m pytest -q                          # 441 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
                                              # (with tq optimize and tq scope: 490 passed with TQ_LEAN set, Python 3.13, 16 Dec 2026)
-                                             # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
+                                             # (Claim Check needs Python 3.12+; on 3.11 its three test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
 # the Claim Check demo: builds a small repository with one agent-style PR and checks it

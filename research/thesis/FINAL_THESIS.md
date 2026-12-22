@@ -6,7 +6,7 @@ in [`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md) (such as L-E10-2), a [landscape no
 revenue. Study E's lane results are exploratory replays (RESULTS.md marks E7, E7b and E9 pre-registered); in all of
 Study E a "failure" is one a human reported in review. No post-merge outcome has been measured (E15 is pre-registered,
 not run). The red-team seats and judging memos cited here are internal role-play exercises, not interviews with buyers
-or investors. Claim Check, the free open-source check that README.md and PITCH_MEMO.md (13 Dec 2026) call the
+or investors. Claim Check, the free check that README.md and PITCH_MEMO.md (13 Dec 2026) call the
 wedge, came after this thesis and is not covered here.*
 
 ## 1. The thesis in three sentences
@@ -212,7 +212,7 @@ needs a loop and is untested at that scale.
 **The prototype in [`mainprise/`](../../mainprise/) today** implements the measurement layer: the commit-reveal
 holdout and verifier; a 30-day revert, fix-forward and red-main label from PR metadata; exact and anytime-valid
 intervals; the approval ledger; and the Running Fix. It makes read-only GitHub calls, keeps no code or comment text,
-refuses any word starting "certif" and prints no rate without units. Its 36 tests pass. The demo replays public data
+refuses any word starting "certif" and prints no rate without units. Its 48 tests pass. The demo replays public data
 (the microsoft organisation's merged agent PRs, AIDev Oct–Dec 2025, treated as if an AI-approval lane had admitted
 them; 10% simulated holdout): 131 of 1,368 lane PRs designated, 9 escapes on a stand-in audit label, 68.7 per 1,000
 lane PRs in audit units (95% interval 31.9–126.4). 85.7% of those PRs had a human approval, and Copilot's reviewer
@@ -401,7 +401,7 @@ pilots.
 
 Compute and data stay at $0.
 
-- 14 Dec – 4 Jan: run E15 (14–21 Dec); pre-register X7 (it runs once April–November 2026 public data are
+- 14 Dec – 4 Jan: run E15 (planned 14–21 Dec; not run by 22 Dec); pre-register X7 (it runs once April–November 2026 public data are
   reachable); set the budget unit. X11 count and `checks:write` spike (28 Dec – 4 Jan). A security packet for pilots
   (first version done 22 Dec: [`docs/PILOT_SECURITY.md`](../../docs/PILOT_SECURITY.md); human logins are now pooled in
   the ledger export). An organisation-wide fetcher loop with rate-limit handling. List 40 targets

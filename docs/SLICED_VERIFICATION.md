@@ -179,9 +179,9 @@ flips, and iterators over ints, strings or bytes), with a `defaultdict` the body
 
 Coverage on real code is in
 [`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md); the track is paused, and its
-summary is at the top of that README. With the gate, the recognizer matches 3,982 of 41,889 agent-added
-loops in a sample of agent PRs (9.5%; 5,053 before the gate) and 57 of 1,092 production loops in ten
-repositories (5.2%; 82 before). The README's per-step counts were measured before the gate.
+summary is at the top of that README. With the gate and the fixes of its second and third reviews, the recognizer
+matches 3,963 of 41,889 agent-added loops in a sample of agent PRs (9.5%; 3,982 with the gate alone, 5,053 before
+it) and 54 of 1,092 production loops in ten repositories (4.9%; 57 with the gate alone, 82 before). The README's per-step counts were measured before the gate.
 
 ## What it does not fix
 
