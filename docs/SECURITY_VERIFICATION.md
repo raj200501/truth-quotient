@@ -201,6 +201,9 @@ Lean proves theorems about a segment-list model of paths. The following are trus
        of an attribute whose name does not start with `__` (`sys.__stdin__`, `sys.__stdout__` and `sys.__stderr__`
        aside): `os.path.join`, `sys.stdout = ...`, or `getattr(os, "name")` and `hasattr(os, "name")` with a literal
        name; not as a value (`p = os.path`, `f(os)`);
+     - a class attribute is not such a name, so it does not import `os`, `os.path`, `posixpath` or `sys`, in any form
+       (`import os`, `import os.path as p`, `from os import path`), in a class body
+       (`class Paths: import os.path as p` binds `Paths.p`);
      - it assigns to or deletes nothing through `os`, `os.path` or `posixpath`, except items of `os.environ` and
        `os.environb`;
      - it assigns to or deletes an attribute only through a name, or attributes and items of a name

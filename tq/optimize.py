@@ -43,8 +43,9 @@ delattr, globals, locals, vars or __import__; does not reference __builtins__,
 __globals__ or sys.modules; does not import importlib. It also refuses a module that binds one of the names the
 generated code reads as a module global (at module level, or from a function or
 class that declares it `global`), or that contains another form
-`name_conflicts` matches: a star import, an import of or from `builtins`, a
-listed form of dynamic access (`__self__`, `f_globals`, a computed attribute of
+`name_conflicts` matches: a star import, an import of or from `builtins`, an
+import of `sys` or of a module the generated code uses in a class body (`class
+C: import heapq as h`), a listed form of dynamic access (`__self__`, `f_globals`, a computed attribute of
 a module-global, imported or builtin name, ...), or an attribute write that
 could patch one of those names or modules. The match is syntactic and reads only
 the target module. Other modules, and routes the match does not follow (an alias
@@ -113,7 +114,8 @@ APPLY_TRUST = [
     "and the heap guard imports operator.itemgetter. tq rewrites only a module in this subset of Python: a module "
     f"that {SUBSET_RULE}. It also refuses a module that binds a name the generated code reads as a module global "
     "(from any scope), or that contains another form name_conflicts matches by syntax: a star import, an import of "
-    "or from builtins, a listed form of dynamic access (__self__, f_globals, a computed attribute of a module-global, "
+    "or from builtins, an import of sys or of a module the generated code uses in a class body (class C: import "
+    "heapq as h), a listed form of dynamic access (__self__, f_globals, a computed attribute of a module-global, "
     "imported or builtin name, ...), or an attribute write that could patch one of those names or modules. Other "
     "modules are not read, and routes the match does not follow (an alias held by a local name or made by assignment, "
     "a module reached through another object, a library function that looks a name up or runs code from a string, "
@@ -450,6 +452,28 @@ def namespace_reads(tree, roots):
     return found
 
 
+def class_body_imports(tree, modules):
+    """(line, statement, module, class, attribute) for each import, in any form, of one of `modules` or a submodule of
+    it in a class body (`class C: import heapq as h`): the class attribute it binds (C.h) is a name that neither
+    `module_names` nor `namespace_roots` follows."""
+    found = []
+    for owner in ast.walk(tree):
+        stack = list(owner.body) if isinstance(owner, ast.ClassDef) else []
+        while stack:
+            node = stack.pop()
+            if isinstance(node, ast.Import):
+                found += [(node.lineno, ast.unparse(node), alias.name, owner.name,
+                           alias.asname or alias.name.split(".")[0])
+                          for alias in node.names if alias.name.split(".")[0] in modules][:1]
+            elif isinstance(node, ast.ImportFrom):
+                if not node.level and (node.module or "").split(".")[0] in modules:
+                    found.append((node.lineno, ast.unparse(node), f"{node.names[0].name} from {node.module}",
+                                  owner.name, node.names[0].asname or node.names[0].name))
+            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                stack.extend(ast.iter_child_nodes(node))
+    return sorted(found)
+
+
 def subset_violations(tree, found):
     """(line, construct, clause of SUBSET_RULE) for each construct of the module outside the subset, in line order.
 
@@ -486,7 +510,8 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     from any scope through a `global` declaration), and every other name they read (the
     guard, heapq, rank helpers) must have exactly one such binding. Also refused, by
     syntax: a module outside SUBSET_RULE (`subset_violations`); star imports; imports of
-    or from the builtins module; other dynamic access as _Scan and `namespace_reads`
+    or from the builtins module; imports of sys or of a module the generated code uses in
+    a class body (`class_body_imports`); other dynamic access as _Scan and `namespace_reads`
     match it; and attribute writes through any object of a name the code reads (`x.len`,
     `x.itemgetter`), of any attribute of a name it reads or of a name bound to a module it
     uses (`heapq`, `operator`), of a function's internals, or of a computed name
@@ -525,6 +550,11 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     subset = {(number, what) for number, what, _ in outside}
     problems += [f"{what} at line {at(number)} can bind names at run time" for number, what in dynamic
                  if (number, what.split()[0]) not in subset]
+    # sys and the modules the generated code uses, imported in a class body: the class attribute bound there (C.h after
+    # `class C: import heapq as h`) is a name the matches above and below do not follow.
+    problems += [f"{statement} at line {at(number)} imports {source} in the body of class {owner}, as the class "
+                 f"attribute {owner}.{attribute}, a name this match does not follow"
+                 for number, statement, source, owner, attribute in class_body_imports(module, ("sys", *modules))]
     # Writes through a module the generated code uses, under any name an import binds to it, or of an attribute it
     # reads from one, through any object: `op.itemgetter = ...` patches operator for every module. A computed name
     # (attribute None) on an object that may be a module, a builtin or a function reaches a namespace: `vars(sys)`

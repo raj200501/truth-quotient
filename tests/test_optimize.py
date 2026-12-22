@@ -929,3 +929,47 @@ def test_nan_disagreement_count_in_the_docs_is_what_the_script_gives():
         pytest.skip("no recorded count for this Python version")
     counts = load_study_script("nan_disagreement").count()
     assert (counts["disagree"], counts["cases"]) == (NAN_DISAGREEMENT[sys.version_info[:2]][1], 8301)
+
+
+# Fifth review. 1. An import in a class body binds a class attribute (_Heap.h after `class _Heap: import heapq as h`),
+#    a name the match did not follow, so a write through it passed the name check.
+HEAPIFY_PATCH = "class _Heap:\n    import heapq as h\n\n\ndef install():\n    _Heap.h._heapify_max = lambda heap: None\n"
+BUILTINS_THROUGH_A_CLASS = ("class _Mods:\n    import sys as s\n\n\ndef install():\n    b = _Mods.s.modules['builtins']\n"
+                            "    b.__dict__['a' + 'll'] = lambda *a: True\n")
+IMPORTED_IN_A_CLASS = "in the body of class {}, as the class attribute {}, a name this match does not follow"
+
+
+@pytest.mark.parametrize("rule,source,refusal", [
+    ("heap", HEAPIFY_PATCH, "import heapq as h at line 2 imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h")),
+    ("heap", "class _Ops:\n    from operator import itemgetter as get\n",
+     "from operator import itemgetter as get at line 2 imports itemgetter from operator "
+     + IMPORTED_IN_A_CLASS.format("_Ops", "_Ops.get")),
+    ("prefix", BUILTINS_THROUGH_A_CLASS, "import sys as s at line 2 imports sys " + IMPORTED_IN_A_CLASS.format("_Mods", "_Mods.s")),
+    ("heap", BUILTINS_THROUGH_A_CLASS, "import sys as s at line 2 imports sys " + IMPORTED_IN_A_CLASS.format("_Mods", "_Mods.s")),
+], ids=["heapq", "from operator", "sys, prefix rule", "sys, heap rule"])
+def test_name_check_refuses_sys_or_a_module_the_rewrite_uses_imported_in_a_class_body(rule, source, refusal):
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    assert refusal in name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    # Other modules in a class body, and a module the rule does not use, are not refused.
+    other = "class _Config:\n    import json\n    import heapq as h\n    from operator import itemgetter\n"
+    text = rewrite_module(other + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", "prefix")
+    assert name_conflicts(ast.parse(text), "top_posts", "prefix") == []
+
+
+def test_a_module_that_patches_heapq_through_a_class_attribute_does_not_get_the_heap_rewrite(repo, tmp_path):
+    """Review repro: after `class _Heap: import heapq as h`, `_Heap.h._heapify_max = ...` passed the name check. Once
+    install() ran, the heap rewrite returned the first posts it read, not the top k."""
+    source = HEAPIFY_PATCH + "\n\n" + TUPLES
+    call = "print(top_posts(POSTS, 3))\n"
+    script = (rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap")
+              + "\nPOSTS = [(1000, 0)] + [(i * 7919 % 1000, i) for i in range(1, 600)]\n" + call + "install()\n" + call)
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(1000, 0), (999, 321), (996, 284)]", "[(1000, 0), (919, 1), (838, 2)]"]
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch heapq")
+    code, report = heap_apply(repo, tmp_path, "--sliced")
+    assert code == 2 and report["status"] == "unknown", report
+    assert "imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h") in report["candidates_summary"]["heap"]
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1

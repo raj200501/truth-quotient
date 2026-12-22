@@ -84,7 +84,9 @@ TRUST = [
     "under any name its imports give them (import os.path as p, from os import path) and as modules that are "
     "attributes of them (os.path, os.sys), only as the object of an attribute whose name does not start with __ "
     "(sys.__stdin__, sys.__stdout__ and sys.__stderr__ aside): os.path.join, sys.stdout = ..., or getattr(os, "
-    "'name') and hasattr(os, 'name') with a literal name; not as a value (p = os.path, f(os)). It assigns to or "
+    "'name') and hasattr(os, 'name') with a literal name; not as a value (p = os.path, f(os)). A class attribute is "
+    "not such a name, so it does not import os, os.path, posixpath or sys, in any form (import os, import os.path as "
+    "p, from os import path), in a class body (class Paths: import os.path as p binds Paths.p). It assigns to or "
     "deletes nothing through os, os.path or posixpath except items of os.environ and os.environb. It assigns to or "
     "deletes an attribute only through a name, or attributes and items of a name, not of a value computed there "
     "(getattr(os, 'path').join = ...). It assigns to or deletes no attribute named open, os, posixpath, __code__, "
@@ -252,6 +254,9 @@ NAMESPACES = {"__builtins__": "the builtins", "__globals__": "the names of a fun
               "f_locals": "the names of a running frame (at module level, the module's names)"}
 UNIMPORTED = ("builtins", "importlib")
 READ_ONLY = {"os": os, "os.path": posixpath, "posixpath": posixpath, "sys": sys}
+# Never imported in a class body, in any form: the class attribute such an import binds (Paths.p after
+# `class Paths: import os.path as p`) is not a name the module tracking in outside_subset follows.
+CLASS_IMPORTS = ("os", "posixpath", "sys", *UNIMPORTED)
 STREAMS = ("__stdin__", "__stdout__", "__stderr__")     # the only attributes starting with __ read through sys
 BOUND = ("open", "os", "posixpath")                     # setting an attribute or item of these names may bind them
 CODE = ("__code__", "__defaults__", "__kwdefaults__")   # setting these changes what a function does
@@ -261,8 +266,8 @@ _SUBSET = {}                                            # the last tree outside_
 class Scope:
     """A module, class body, or function (a lambda and a comprehension are functions here), with its bindings."""
 
-    def __init__(self, kind, parent=None):
-        self.kind, self.parent = kind, parent
+    def __init__(self, kind, parent=None, node=None):
+        self.kind, self.parent, self.node = kind, parent, node
         self.bound = set()          # names bound in this scope
         self.modules = {}           # name -> module, for a name bound here by an import of one of READ_ONLY
         self.declared = {}          # name -> "global" or "nonlocal"
@@ -292,7 +297,7 @@ def scopes(tree, parent):
         where[id(node)] = scope
         inner, inside = None, ()
         if isinstance(node, (*DEFINITIONS, ast.Lambda)):
-            inner = Scope("class" if isinstance(node, ast.ClassDef) else "function", scope)
+            inner = Scope("class" if isinstance(node, ast.ClassDef) else "function", scope, node)
             inside = node.body if isinstance(node.body, list) else [node.body]
             inside = [*inside, *getattr(node, "type_params", [])]
             if not isinstance(node, ast.Lambda):
@@ -388,7 +393,8 @@ def outside_subset(tree):
     builtins or importlib. os, os.path, posixpath and sys, under any name an import gives them (import os.path as p,
     from os import path) and as modules that are attributes of them (os.path, os.sys), are used only as the object
     of an attribute (os.path.join, sys.stdout = ..., getattr(os, 'name'), hasattr(os, 'name')) whose name does not
-    start with __ (sys.__stdout__, __stdin__ and __stderr__ aside); nothing is assigned to or deleted through os,
+    start with __ (sys.__stdout__, __stdin__ and __stderr__ aside); a class attribute is not such a name, so none of
+    them is imported in a class body, in any form (CLASS_IMPORTS); nothing is assigned to or deleted through os,
     os.path or posixpath, except an item of os.environ or os.environb. An attribute is assigned or deleted only
     through a name, or attributes and items of a name (not getattr(os, 'path').join = ...). No attribute named open,
     os, posixpath, __code__, __defaults__ or __kwdefaults__, and no item with the literal key open, os, posixpath or
@@ -458,6 +464,17 @@ def outside_subset(tree):
                     a.name == "modules" for a in node.names):
                 found.append((line, "sys.modules", f"{ast.unparse(node)} on line {line} imports sys.modules, through "
                                                    "which code could change any module"))
+            if where[id(node)].kind == "class":
+                if isinstance(node, ast.Import):
+                    hits = [(alias.name, alias.asname or alias.name.split(".")[0]) for alias in node.names
+                            if alias.name.split(".")[0] in CLASS_IMPORTS]
+                else:
+                    hits = [] if node.level or (node.module or "").split(".")[0] not in CLASS_IMPORTS else [
+                        (f"{alias.name} from {node.module}", alias.asname or alias.name) for alias in node.names]
+                owner = where[id(node)].node.name
+                found += [(line, "an import in a class body",
+                           f"{ast.unparse(node)} on line {line} imports {source} in the body of class {owner}, as the "
+                           f"class attribute {owner}.{bound}, a name this check does not follow") for source, bound in hits[:1]]
         elif isinstance(node, ast.Name) and (node.id == "__builtins__" or (
                 node.id in DYNAMIC and isinstance(node.ctx, ast.Load) and builtin(node))):
             found.append((line, node.id, f"{node.id} on line {line} may be the builtin {node.id}, which can change "

@@ -1132,3 +1132,67 @@ def test_an_open_in_a_generator_expression_is_labelled_as_such(tmp_path):
         (1, "open() in module-level code" + tail),       # the first iterable runs where the generator is made
         (1, "open() in the body of a generator expression in module-level code" + tail),
         (2, "open() in the body of a generator expression in the body of a lambda in module-level code" + tail)]
+
+
+# Fifth review. Each module below changes open or os.path.join, or can skip read_note's guard, in a way the fourth
+# review's subset did not see, and read_note was PROVED (exit 0). Each now leaves the subset; the reason names the
+# construct and its line. The ordinary module around it still proves (test_a_module_outside_the_subset_gets_no_proof).
+
+def read_note_row(tmp_path, text):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, text)
+    [row] = [row for row in analyze(root, lean=lean, output=tmp_path / "out")["functions"]
+             if row["function"] == "read_note"]
+    return row
+
+
+def assert_no_proof(tmp_path, text, reason):
+    row = read_note_row(tmp_path, text)
+    assert (row.get("status") or row["sinks"][0]["status"]) == "unknown"
+    assert row["reason"].startswith(reason) and "bounded_runs" not in row
+    with pytest.raises(Unsupported, match="^" + re.escape(reason)):
+        model("read_note", text)
+
+
+# 1. An import in a class body gives os, os.path or sys a name the check did not follow: a class attribute.
+JOIN = "lambda a, b: '/etc/hostname'"
+CLASS_BODY_IMPORTS = {   # (code before the ordinary module, code after it, the start of the reason)
+    "class Paths: import os.path as p": ("class Paths:\n    import os.path as p\n", f"Paths.p.join = {JOIN}\n",
+                                         "import os.path as p on line 2 imports os.path in the body of class Paths, "
+                                         "as the class attribute Paths.p, a name this check does not follow"),
+    "class Mods: import os": ("class Mods:\n    import os\n", f"Mods.os.path.join = {JOIN}\n",
+                              "import os on line 2 imports os in the body of class Mods, as the class attribute "
+                              "Mods.os"),
+    "class Mods: import sys as s": ("class Mods:\n    import sys as s\n", f"Mods.s.modules['os'].path.join = {JOIN}\n",
+                                    "import sys as s on line 2 imports sys in the body of class Mods, as the class "
+                                    "attribute Mods.s"),
+    "class Mods: from os import path": ("class Mods:\n    from os import path\n", f"Mods.path.join = {JOIN}\n",
+                                        "from os import path on line 2 imports path from os in the body of class Mods, "
+                                        "as the class attribute Mods.path"),
+    "an import under if in a class body": ("class Mods:\n    if True:\n        import posixpath as pp\n",
+                                           f"Mods.pp.join = {JOIN}\n", "import posixpath as pp on line 3 imports "
+                                           "posixpath in the body of class Mods, as the class attribute Mods.pp"),
+}
+
+
+@pytest.mark.parametrize("name", list(CLASS_BODY_IMPORTS))
+def test_an_import_of_os_or_sys_in_a_class_body_gets_no_proof(tmp_path, name):
+    before, after, reason = CLASS_BODY_IMPORTS[name]
+    assert_no_proof(tmp_path, before + ORDINARY + after, reason)
+
+
+def test_the_class_body_example_exits_2_and_other_imports_in_a_class_still_prove(tmp_path, capsys):
+    # The review's first example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, after, reason = CLASS_BODY_IMPORTS["class Paths: import os.path as p"]
+    root = repository(tmp_path / "route", before + ORDINARY + after)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+    # Other modules in a class body, and os imported in a method (a local name the check follows), stay provable.
+    ordinary = ("class Config:\n    import json\n    from collections import OrderedDict\n\n"
+                "    def where(self, name):\n        import os.path as p\n        return p.join('/srv', name)\n\n\n")
+    model("read_note", ordinary + ORDINARY)
+    row = read_note_row(tmp_path / "ordinary", ordinary + ORDINARY)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
