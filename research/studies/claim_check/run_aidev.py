@@ -30,6 +30,12 @@ files in those directories are never run.  A pull request's 15 minutes for
 checks start when its install ends.  --install none checks with stand-ins for every package outside
 the standard library, as the dev run of 13 Dec did.
 
+The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
+without a network and with no_new_privs, and that user can read the work folder.  Every record names the
+engine commit, Python and Hypothesis it was made with.  A pull request that a crash of the runner cut
+short is not recorded, so running again takes it up again.  summarize.py turns the records into the
+funnel and the pilot's reach rule (KC1).
+
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
 """
 import argparse
@@ -43,6 +49,7 @@ import sys
 import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -52,6 +59,7 @@ MAX_FUNCTIONS = 25
 PR_SECONDS = 900
 BUDGET = {"max_examples": 300, "seconds": 10.0, "call_timeout": 1.0}
 ENGINE_PACKAGES = ("hypothesis==6.173.2",)   # the version the published validations ran with
+FETCH_TRIES = 3                              # a pull request is "unavailable" only after this many failed fetches
 INSTALL_UID = 50000                          # no account uses this id: the install's files belong to nobody else
 PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy")
 INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
@@ -268,7 +276,13 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
     record = {"id": int(row["id"]), "agent": row["agent"], "merged": bool(row["merged"]), "repo": row["owner_repo"],
               "number": int(row["number"]), "url": row["html_url"], "title": row["title"], "claim": claim_type(row["title"]),
               "tier": row.get("tier"), "claim_snippet": row.get("claim_snippet")}
-    pr = pr or PullRequest(owner, repo, int(row["number"]), work, commits=int(row["n_commits"] or 1)).fetch()
+    for attempt in range(0 if pr else FETCH_TRIES):
+        time.sleep(5 * attempt)
+        pr = PullRequest(owner, repo, int(row["number"]), work, commits=int(row["n_commits"] or 1)).fetch()
+        if not pr.error:
+            break
+        if attempt + 1 < FETCH_TRIES:
+            pr.remove()
     if pr.error:
         record.update(status="unavailable", reason=pr.error, seconds=round(time.monotonic() - started, 1))
         pr.remove()
@@ -319,7 +333,8 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
             except Exception:
                 result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:]}
             repro = result.pop("repro", None)
-            result.pop("load", None)
+            load = result.pop("load", None) or {}
+            result["stand_ins"] = sorted({name for side in load.values() for name in (side or {}).get("stubbed", [])})
             if repro:
                 folder = os.path.join(repro_dir, str(record["id"]))
                 os.makedirs(folder, exist_ok=True)
@@ -338,6 +353,46 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
         shutil.rmtree(os.path.join(work, "install"), ignore_errors=True)
     record["seconds"] = round(time.monotonic() - started + record.get("install", {}).get("seconds", 0), 1)
     return record
+
+
+def provenance():
+    """What the run was made with; stored in every record."""
+    def git(*args):
+        done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
+        return done.stdout.strip() if done.returncode == 0 else None
+    import hypothesis
+    dirty = git("status", "--porcelain", "--untracked-files=no", "--", "tq/claimcheck", os.path.relpath(__file__, ROOT))
+    return {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
+            "python": sys.version.split()[0], "hypothesis": hypothesis.__version__}
+
+
+def unsafe(work):
+    """Why packages from public repositories must not run here, or None.  Compiled code in a package is beyond the
+    sandbox's audit hook, so the unprivileged user and the private network have to be in force."""
+    from tq.claimcheck import cli, sandbox
+    layers = sandbox.isolation()
+    if not cli.isolated(layers):
+        return f"the sandbox is not isolated on this machine (run as root on Linux): {layers}"
+    probe = os.path.join(work, "readable")
+    with open(probe, "w") as handle:
+        handle.write("yes")
+    os.chmod(probe, 0o644)
+    out, _ = sandbox.run(["-c", f"print(open({probe!r}).read())"], b"", 20)
+    os.remove(probe)
+    if (out or b"").strip() != b"yes":
+        return f"the sandbox's unprivileged user cannot read {work}; pass --work a folder every user can enter"
+    return None
+
+
+def run_one(row, work, repro_dir, setting, made_with):
+    """run_pr in a folder of the pull request's own.  Pull requests that run at the same time must not share
+    one: each starts by clearing the install folder."""
+    folder = os.path.join(work, f"pr{int(row['id'])}")
+    os.makedirs(folder, exist_ok=True)
+    try:
+        return {**run_pr(row, folder, repro_dir, setting), "made_with": made_with}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def read_frame(path):
@@ -374,18 +429,28 @@ def main():
                 done.add(json.loads(line)["id"])
             except (ValueError, KeyError):
                 pass
-    todo = [i for i in ids if i not in done and i in frame]
+    missing = [i for i in ids if i not in frame]
+    if missing:
+        sys.exit(f"{len(missing)} ids are not in the frame: {missing[:5]}")
+    made_with = provenance()
+    why = unsafe(os.path.abspath(args.work)) if args.install == "auto" else None
+    if why:
+        sys.exit(f"refusing to run: {why}")
+    todo = [i for i in ids if i not in done]
     repro_dir = os.path.join(os.path.dirname(os.path.abspath(args.out)), "repros")
     os.makedirs(repro_dir, exist_ok=True)
     print(f"{len(ids)} ids, {len(done)} done, {len(todo)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as executor, open(args.out, "a") as out:
-        futures = {executor.submit(run_pr, frame[i], os.path.join(args.work, f"w{n % args.workers}"), repro_dir, args.install): i
-                   for n, i in enumerate(todo)}
+        futures = {executor.submit(run_one, frame[i], os.path.abspath(args.work), repro_dir, args.install, made_with): i
+                   for i in todo}
         for count, future in enumerate(as_completed(futures), 1):
             try:
                 record = future.result()
+            except BrokenProcessPool:
+                sys.exit("a worker process died; pull requests not recorded yet run when this command is run again")
             except Exception:
-                record = {"id": futures[future], "status": "error", "reason": traceback.format_exc()[-800:]}
+                record = {"id": futures[future], "status": "error", "reason": traceback.format_exc()[-800:],
+                          "made_with": made_with}
             out.write(json.dumps(record, default=str) + "\n")
             out.flush()
             found = sum(f.get("status") == "counterexample" for f in record.get("functions", []))
