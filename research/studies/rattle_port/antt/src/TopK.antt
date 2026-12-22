@@ -8,15 +8,14 @@
 --
 -- where B xs k says the first k items are sorted and each outranks every later item.
 -- The Lean version lives in tq/lean/TopK.lean (guardB_facts, guardB_necessary).
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌≤◌
+from Prim.Native.Nat use min, ℕ
 from native.List use
-    Perm-length-eq, drop, length, length-take, mem_of_mem-take, take, take-append-drop, take-length,
-    take-take, take_of_length-le
+    Perm-length-eq, drop, length, length-take, take, take-append-drop, take-length, take-take
 from std.List use append-nil, List, Mem, Pairwise, Perm, Pairwise-append, Pairwise-cons, [], mem-append,
-    mem-append_left, mem-append_right, mem-cons_of_mem, mem-cons_self, not-mem-nil, perm-append_left_iff,
+    mem-cons_of_mem, mem-cons_self, not-mem-nil, perm-append_left_iff,
     perm-cons, eq-or-mem_of_mem-cons, ◌++◌, ◌∷◌
 use std.List.Perm
-from std.Logic use ◌↔◌, ◌⊎◌, inl, inr
+from std.Logic use ◌↔◌
 use std.Logic.Or
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -64,7 +63,6 @@ mod Order {A : Type 0} (le : A → A → Type 0)
   -- starts with p.
   pub starts-with : (p t s : List A) → Perm s (p ++ t) → Sorted s → Sorted p → Separated p t
       → take (length p) s ≡ p
-  unfolding take length
   starts-with [] t s q hs hp sep = refl
   starts-with (a ∷ p') t [] q hs hp sep =
       absurd (not-mem-nil (Perm.subset (Perm.symm q) a mem-cons_self))
