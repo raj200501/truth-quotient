@@ -39,7 +39,7 @@ def main(argv=None):
     shutil.copytree(HERE / "fixture", repo)
     git(repo, "init", "-q")
     git(repo, "add", ".")
-    git(repo, "-c", "user.name=TQ fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
+    git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
     before = analyze(repo, lean=lean, output=args.output / "1-scan", apply=True)
     after = analyze(repo, lean=lean, output=args.output / "2-rescan")
     summary = {"scan": before["summary"], "applied_fixes": before["applied_fixes"], "rescan": after["summary"],

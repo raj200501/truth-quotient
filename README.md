@@ -272,10 +272,11 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 ### (c) Lean-checked security verification (prototype, same loop)
 
 The same Merkle → functions → Lean → worktree loop, aimed at one vulnerability class: path traversal at `open()`.
-`tq security-check` gives each sink one of three results. **Proved** means Lean checks that, under the code's own
-guards, no input opens a file outside the base directory. **Vulnerable** means running the extracted function found an
-input that escapes; Lean also checks that this input passes the guards and escapes in the model, and a guarded fix is
-proved before it is offered or applied with `--apply`. **Unknown** means anything outside the subset. On an owned
+`tq security-check` gives each sink one of three results. **Proved** means Lean checks that, under the code's modeled
+guards, no input makes `open()` reach a path outside the base directory in a lexical POSIX path model. **Vulnerable**
+means running the extracted function found an input that escapes; Lean also checks that this input passes the guards
+and escapes in the model, and a guarded fix is proved, in the same model, to keep the path inside the base before it
+is offered or applied with `--apply`. **Unknown** means anything else, and never means safe. On an owned
 fixture of eight functions it found all 5 known vulnerabilities, proved the 3 safe functions and all 5 fixes, and
 reported a loop as unknown. It has not been run on real codebases. The trusted boundary (AST reader, lexical path model,
 no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md).

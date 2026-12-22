@@ -1,18 +1,19 @@
 # Security track: find or disprove path traversal with Lean-checked results
 
-*Research prototype, added 12 Dec 2026. It reuses the Lean verification track's loop (Merkle snapshot → affected
-functions → obligations → Lean → change added to the worktree), with a stated safety property in place of a reference
-implementation. Not run on agent-written changes or production code, and not summarised in RESULTS.md.*
+*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review (the fixes are listed at the
+end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions → obligations → Lean →
+change added to the worktree), with a stated safety property in place of a reference implementation. Not run on
+agent-written changes or production code, and not summarised in RESULTS.md.*
 
 ## The loop
 
 | Step | Optimization track (`tq verify-change`) | Security track (`tq security-check`) |
 |---|---|---|
-| Snapshot | Merkle diff of the baseline commit and the worktree | Same with `--base`; without it, the whole snapshot (a new codebase) |
-| Functions | Changed and affected sort/take functions | Functions containing `open(...)`, in changed and affected files |
-| Specification | The baseline is the reference: prove the candidate equivalent | A safety property: the file `open` reaches lies under the function's base directory |
-| Search | Falsify conditions on small inputs | Run the extracted function on 1,560 bounded inputs; an input that opens a file outside the base is an exploit |
-| Lean | Conditional equivalence and an operation minimum | A containment theorem under the code's own guards, or a theorem that the exploit input passes the guards and escapes |
+| Snapshot | Merkle diff of the baseline commit and the worktree | Same with `--base`; without it, the whole snapshot (a new codebase). Only the tool's own output directory (`data/cache/security-check/`, and `--output` when it is inside the worktree) is left out. Untracked files that Git ignores are not in the snapshot |
+| Functions | Changed and affected sort/take functions | Top-level functions containing `open(...)` in the scanned files. Every other `open(...)` call in those files is reported unknown (see below) |
+| Specification | The baseline is the reference: prove the candidate equivalent | A safety property: the file `open` reaches lies under the function's base directory, in a lexical POSIX path model |
+| Search | Falsify conditions on small inputs | Run the extracted function on 1,405 distinct bounded inputs (1,560 generated strings before duplicates are removed); an input for which the function calls `open()` with a path outside the base is an exploit |
+| Lean | Conditional equivalence and an operation minimum | A containment theorem under the code's own modeled guards, or a theorem that the exploit input passes those guards and escapes |
 | Back to the worktree | `Guard.py`, with fallback to the reference | A guarded fix, re-analysed and proved before it is offered; `--apply` writes it |
 
 ```sh
@@ -22,35 +23,105 @@ tq security-check --worktree /path/to/checkout --apply          # write proved f
 python research/studies/security_verification/run_demo.py --lean "$(command -v lean)"
 ```
 
-Exit 1 if any exploit was found, 2 if anything is unknown (or Lean did not check the file), 0 if every modeled sink
-was proved. Artifacts go to `data/cache/security-check/latest/`: `report.txt`, `report.json`, `Proof.lean`,
-`lean-check.log` and `fixes.patch` (one combined diff per file).
+Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the
+scan could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool,
+including a failure to load the Lean backend, also exits 2, not 1, with the message on standard error. Exit 0
+therefore means that every `open()` call in scope was proved, or that there was none; in the second case the report
+says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is reported
+unknown. Artifacts go to `data/cache/security-check/latest/` under the current directory unless `--output` is given:
+`report.txt`, `report.json`, `Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of
+them, and files patched by `--apply`, are written as UTF-8.
 
-## Each sink gets one of three results
+## Safety
+
+`tq security-check` runs functions extracted from the repository it scans, in its own process. Repository modules
+are parsed, never imported. Before a function runs, `check_function` in [`tq/security.py`](../tq/security.py) checks
+its whole body against an explicit list of the constructs the reader models:
+
+- statements: assignment to one name, `if`, `raise`, `return`, expression statements, and `with open(...) as name`
+  (the reader also requires every `if` in the function body to be `if ...: raise ...`, with no `else`);
+- expressions: names (none starting with `__`), constants, f-strings without format specs, `+`, `not`, `and`, `or`,
+  comparisons, `os.sep` and `posixpath.sep`;
+- calls: `open`, `len`, `str`, `ValueError`, `PermissionError`, `FileNotFoundError` and `Exception`; `join`,
+  `normpath`, `realpath`, `abspath` and `isabs` from `os.path` or `posixpath`; the string method `startswith`; and
+  `read`, `readline`, `readlines` or `write` on the object `open()` returns.
+
+Anything else makes the function unknown, with the construct and its line in the reason, and the function is not
+run. That covers loops, comprehensions, lambdas, nested functions, classes, `try`, imports, subscripts, every other
+attribute (including all attributes starting with `_`), star-arguments, and the operators other than `+` (`*`, `**`
+and `%` can allocate without bound). Async functions, decorators, default arguments, keyword-only arguments, `*args`,
+`**kwargs` and type parameters are refused. Annotations are removed before the function is compiled, so they never run. `compile_function` repeats the check on
+the exact tree it compiles.
+
+A function that passes runs once per bounded input, against a stub `os` (posixpath, with `realpath` and `abspath`
+mapped to `normpath`) and an `open` that records the path and raises before any file is opened. The tests check
+that code reaching the real `os` module from the positions the reader used to skip (expression statements, guard
+tests, `raise` arguments, `return` expressions, `with` items, annotations) is never run.
+
+This is not an OS sandbox: there is no separate process, user, file-system or network isolation. Run the scan only on
+code you would run yourself.
+
+## Each `open()` call gets one of three results
 
 - **Proved.** Lean checks `Contained base (normalize (evalVal j v base u))` for every untrusted input `u`, taking the
-  code's modeled guards as hypotheses. With a base parameter the theorem holds for every clean absolute base. Three
-  proof rules exist ([`tq/lean/PathSafety.lean.inc`](../tq/lean/PathSafety.lean.inc)):
+  code's modeled guards as hypotheses. With a base parameter the theorem holds for every clean absolute base. In
+  addition, at least one bounded run must have reached `open()` and agreed with the model. Three proof rules exist
+  ([`tq/lean/PathSafety.lean.inc`](../tq/lean/PathSafety.lean.inc)):
   - `safe_of_notAbs_noDotDot`: `os.path.join` with checks that the input is relative and has no `..` segment;
   - `safe_of_noDotDot_concat`: `base + "/" + name` (or an f-string) with a `..` check. A leading `/` only adds an
     empty segment;
   - `safe_of_sepPrefix_norm`: a separator-aware prefix check, `startswith(base + os.sep)` or
-    `startswith(os.path.join(base, ""))`, on the *normalized* path.
-- **Vulnerable.** Executing the extracted function on bounded inputs opened a file outside the base. Lean also checks,
-  by `decide`, that this input passes every modeled guard and that the model's opened path leaves the base.
-- **Unknown.** The function is outside the subset (loops, other calls, several `open`s, unmodeled arguments), the model
-  and execution disagree, or neither a proof rule nor a bounded counterexample applies. Unknown never means safe.
+    `startswith(os.path.join(base, ""))`, on the *normalized* path. In the model, `normpath`, `realpath` or
+    `abspath` of the base is the base (a clean base is already normal).
+- **Vulnerable.** On a bounded input, the extracted function called `open()` with a path outside the base (the
+  recording `open` raises before anything is opened). When Lean runs,
+  it also checks, by `decide`, that this input passes every modeled guard and that the model's opened path leaves
+  the base; the report's `lean` field says whether it did.
+- **Unknown.** Anything else: the function is outside the subset (see Safety; also several `open`s in one function,
+  unmodeled arguments, one argument used as both the base and the input, a base that is neither a parameter nor a
+  module-level string constant bound once); the `open()` call is not in a top-level function (methods, class
+  bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded
+  run reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample applies.
+  Unknown never means safe.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
-the report. Dropping a hypothesis can only weaken what a proof assumes, and exploits always come from running the real
-code with all of its guards.
+the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled
+disjuncts are kept; if no disjunct is modeled, the whole test is dropped. Dropping a hypothesis can only weaken what a
+proof assumes, and exploits always come from running the real code with all of its guards.
+
+The bounded runs also cross-check the reader. On every run that reaches `open()`, the opened path must equal the
+model's, and the modeled guards must accept the input (dropped guards can only make the code reject more, so this
+holds whether or not guards were dropped). Any disagreement makes the result unknown. If no run reaches `open()`
+(every run was rejected, raised an error or returned), nothing was compared, and the result is unknown rather than
+proved. The report row of each function that ran gives `bounded_runs`, `inconclusive_runs` and `compared_runs`.
+
+## Fixes
+
+For a vulnerable sink the tool inserts three lines before the sink statement and opens the resolved path:
+
+```python
+_tq_resolved = os.path.realpath(<path passed to open>)
+if not _tq_resolved.startswith(os.path.join(os.path.realpath(<base>), '')):
+    raise PermissionError('path escapes the base directory')
+```
+
+Both sides are resolved, so a base directory that is itself a symlink keeps working; a test runs the patched
+functions on a real temporary directory whose base is a symlink, and checks that a file inside is read and that
+`../secret.txt` is rejected. The fixed function is re-analysed, run on the bounded inputs, and proved in Lean before
+it is offered. `--apply` writes it only when Lean checked the whole proof file, and the edited text must parse to
+exactly the function that was proved; nothing outside the sink statement is re-printed.
+
+What the proof covers: in the lexical model, the opened path stays inside the base. It does not show that the fixed
+function behaves like the original on other inputs. For example, the fix opens the resolved path instead of the
+original one, and rejects a path inside the base that resolves through a symlink to a file outside it.
 
 ## What the fixture shows
 
 The [saved demo run](../research/studies/security_verification/results/) scans
 [`fixture/app/files.py`](../research/studies/security_verification/fixture/app/files.py): 3 proved, 5 vulnerable, 1
-unknown. All 5 fixes were proved, applied and rescanned: 8 proved, 0 vulnerable, 1 unknown (a loop). The exploits
-include three common mistakes:
+unknown. All 5 fixes were proved, applied and rescanned: 8 proved, 0 vulnerable, 1 unknown (a loop). The run was
+regenerated with Lean 4.19.0 after the fixes listed at the end. The counts and the Lean proof files are the same as
+before them; the fixes now also resolve the base. The exploits include three common mistakes:
 
 | Code | Exploit found by execution |
 |---|---|
@@ -58,22 +129,55 @@ include three common mistakes:
 | `path = join(UPLOADS, name); if not path.startswith(join(UPLOADS, "")): raise` | `name='..'`: the check runs on the unnormalized path |
 | `if ".." in name: raise` then `open(os.path.join(UPLOADS, name))` | `name='/.'` opens `/`: `os.path.join` discards the base for an absolute input |
 
+The fixture and its ground truth were written together with the tool, and the input alphabet includes the base's
+last segment followed by `2` so that the sibling-directory case is reachable. This is a demonstration on an owned
+fixture, not an evaluation.
+
 ## Trusted boundary
 
 Lean proves theorems about a segment-list model of paths. The following are trusted, not proved:
 
 - the AST reader, and the correspondence between `os.path.join`, `normpath`, `realpath`, `str.startswith` and the
-  model. A differential run on every bounded input compares the model's opened path and guard decisions with the
-  executed code, and any disagreement makes the result unknown;
+  model. The differential run on every bounded input that reaches `open()` compares the model's opened path and guard
+  decisions with the executed code, and any disagreement makes the result unknown;
+- POSIX paths only: the model and the bounded runs use `posixpath`. Windows paths (`ntpath`: drive letters,
+  backslash separators) are outside the model, and the proofs say nothing about them;
 - that the OS opens the lexical normalization of the path. Symlinks, hard links, mounts, case-insensitive file
-  systems and time-of-check/time-of-use races are outside the model. The proposed fix uses `realpath`, which also
-  resolves symlinks at check time, but the model treats it as `normpath`;
-- that a base parameter is a clean absolute path. A constant base is checked;
-- coverage: only `open()` sinks and only path containment. Other vulnerability classes and whole-application security
-  are not assessed, and the report always says so.
+  systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
+  base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
+- that a base parameter is a clean absolute path. A constant base must be a module-level string literal that is bound
+  nowhere else in the module, and it is checked to be clean; rebinding it from another module or dynamically
+  (monkeypatching, `globals()`, `setattr`) is not detected;
+- coverage: only calls to the builtin `open()` and only path containment. Other file APIs (`io.open`, `os.open`,
+  `pathlib.Path.open` and so on), other vulnerability classes and whole-application security are not assessed.
+  `report.json` lists this boundary under `trusted`; `report.txt` states the property and that whole-application
+  security is not assessed.
 
-The fix re-prints nothing outside the sink statement: it inserts a three-line guard and renames the argument, and the
-edited text must parse to exactly the function that was proved.
+Theorem names are built from the file path and function name, start with a letter, and get a numeric suffix when two
+would otherwise be the same, so one bad name cannot make Lean reject the whole file.
+
+## Changes after the 22 Dec 2026 review
+
+Each item has a regression test in [`tests/test_security.py`](../tests/test_security.py) that failed before the
+change.
+
+- The scan ran code it had not checked: expression statements, `with` bodies and items, `return` expressions,
+  dropped guard tests, `raise` arguments and annotations were not validated, and the restricted builtins could be
+  escaped. `check_function` now checks the whole function first (see Safety).
+- `if <modeled> or <unmodeled>: raise` crashed the scan; the unmodeled disjunct is now dropped.
+- The synthesized fix compared the resolved path with the unresolved base, so a symlinked base directory rejected
+  every file; the fix now resolves the base too.
+- `open()` calls in methods, class bodies, nested functions and module-level code were skipped silently, and the
+  snapshot left out the scanned repository's `data/` directory. Both are now reported or scanned.
+- A proof was emitted when no bounded run reached `open()`, and the check that the modeled guards accept every
+  opened input was skipped whenever a guard had been dropped. Both are fixed.
+- Also fixed: this guide said 1,560 bounded inputs (1,405 distinct inputs run); the trusted boundary did not say
+  POSIX only; the tool read its Lean library and wrote its artifacts and `--apply` edits in the locale's encoding;
+  theorem names could start with a digit or collide; a module name rebound after its string assignment was still
+  used as a constant base; one argument could serve as both the base and the input; a deeply nested expression
+  crashed the scan; a `--file` that could not be scanned was dropped without a word; a scan with no `open()` call
+  said nothing; a proof downgraded because Lean did not check it carried no reason; an error inside the tool
+  exited 1, the code for an exploit.
 
 ## Extending it
 
@@ -81,5 +185,5 @@ A new vulnerability class needs four parts: a property in Lean, the reader's low
 model, proof rules for the guards people write, and a bounded input generator that can reach the bug. Classes with
 small models suit this best: injection where the question is whether a parameterizing call or sanitizer runs first,
 an authorization check before every write, bounds and arithmetic in parsers, and constant-time comparison. The main
-cost is the reader. Most real functions will be unknown until it covers loops, helper calls and framework entry
-points.
+cost is the reader. Most real functions will be unknown until it covers loops, helper calls, methods, decorators
+and framework entry points.

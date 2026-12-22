@@ -1,4 +1,4 @@
-"""Fixture."""
+"""Intentionally vulnerable test fixture for tq security-check: never import, run or deploy it."""
 import os
 
 UPLOADS = "/srv/data"
