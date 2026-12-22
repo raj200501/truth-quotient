@@ -2,7 +2,8 @@
 
 A repository declares one dependency, a local wheel built here, and a pull request changes what a function
 that calls it returns.  With the plan's install step the package runs for real inside the sandbox and the
-change is a counterexample; with stand-ins only, the input needs a stand-in and nothing is claimed.
+change is a counterexample; with stand-ins only, the input needs a stand-in and nothing is claimed.  The
+install takes named requirements from wheels only, so no package's build code runs outside the sandbox.
 """
 import importlib.util
 import os
@@ -58,9 +59,11 @@ def fixture_pr():
     repo = os.path.join(parent, "repo")
     os.makedirs(os.path.join(repo, "vendor"))
     os.makedirs(os.path.join(repo, "pkg"))
-    name = os.path.basename(wheel(os.path.join(repo, "vendor")))
+    wheel(os.path.join(repo, "vendor"))
     with open(os.path.join(repo, "requirements.txt"), "w") as handle:
-        handle.write(f"./vendor/{name}\n")
+        # a local folder of wheels, a named requirement, and lines that would need a build or another index
+        handle.write("--find-links vendor\ntinydep-cc==1.0\n-e .\n./vendor/tinydep\ngit+https://example.invalid/x.git\n"
+                     "--index-url https://example.invalid/simple\n")
     with open(os.path.join(repo, "pkg", "__init__.py"), "w") as handle:
         handle.write("")
     module = os.path.join(repo, "pkg", "mod.py")
@@ -97,7 +100,9 @@ def test_the_declared_dependency_runs_for_real_and_the_change_is_found(fixture_p
     assert record["status"] == "done", record
     install = record["install"]
     assert install["status"] == "installed", install
-    assert install["command"].startswith("pip install -r requirements.txt")
+    assert install["declared_in"] == "requirements.txt" and install["requirements"] == 1
+    assert install["left_out"] == ["-e .", "./vendor/tinydep", "git+https://example.invalid/x.git",
+                                   "--index-url https://example.invalid/simple"]
     assert any(name.startswith("tinydep_cc-1.0") for name in install["packages"])
     if os.getuid() == 0:
         assert install["user"] == f"uid {runner.INSTALL_UID}"
@@ -135,8 +140,41 @@ def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     pr.dir, pr.base, pr.head = copy, base, head
     work = os.path.join(parent, "work-env")
     os.makedirs(work)
-    site, info = runner.install(pr, work, "auto")
+    sites, info = runner.install(pr, work, "auto")
     assert info["status"] == "installed", info
     assert "secret-value" not in " ".join(seen["env"].values())
     assert set(seen["env"]) <= {"PATH", "HOME", "LANG", "TMPDIR", "PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
                                 *runner.PROXY_VARIABLES}
+
+
+def test_requirements_are_read_only_inside_the_copy(tmp_path):
+    runner = load_runner()
+    (tmp_path / "req").mkdir()
+    (tmp_path / "wheels").mkdir()
+    (tmp_path / "requirements.txt").write_text("-r req/base.txt\n--find-links wheels\n--find-links ../outside\n"
+                                               "-r ../../etc/passwd\nflask==3.0 --hash=sha256:aa\n")
+    (tmp_path / "req" / "base.txt").write_text("numpy ; python_version > '3'\n./vendored\n")
+    requirements, links, left_out = runner.read_requirements(str(tmp_path), "requirements.txt")
+    assert requirements == ["numpy ; python_version > '3'", "flask==3.0"]
+    assert links == [os.path.realpath(tmp_path / "wheels")]
+    assert left_out == ["./vendored", "--find-links ../outside", "-r ./../../etc/passwd"]
+
+
+def test_a_project_that_declares_its_dependencies_only_through_its_build_gets_nothing_installed(fixture_pr):
+    """setup.py would have to run to learn the dependencies; the runner does not run it."""
+    runner = load_runner()
+    parent, repo, base, head = fixture_pr
+    os.remove(os.path.join(repo, "requirements.txt"))
+    with open(os.path.join(repo, "setup.py"), "w") as handle:
+        handle.write("raise SystemExit('setup.py must not run')\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "setup.py only")
+    from tq.claimcheck.prsource import PullRequest
+    copy = os.path.join(parent, "clone-build")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", repo, copy], check=True)
+    pr = PullRequest("owner", "repo", 1, parent)
+    pr.dir, pr.base, pr.head = copy, git(repo, "rev-parse", "HEAD"), head
+    work = os.path.join(parent, "work-build")
+    os.makedirs(work)
+    sites, info = runner.install(pr, work, "auto")
+    assert sites == [] and info["status"] == "build_only", info

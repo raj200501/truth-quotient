@@ -157,8 +157,9 @@ So the proof lane is research. It is not the pitch's lead, and no claim of "veri
    built; customer code stays the customer's.
 
 **The evidence still missing.** No real agent pull request has been checked. The study runner now does what the
-plan says about dependencies: it installs what each repository declares as a user id nothing else uses, with no
-credentials in its environment, and the packages are imported only inside the sandbox ([plan](../studies/claim_check/PLAN.md),
+plan says about dependencies: it installs what each repository declares, from wheels only, so no package's build code
+runs, as a user id nothing else uses and with no credentials in its environment, and the packages are imported only
+inside the sandbox ([plan](../studies/claim_check/PLAN.md),
 revision 20; tested on an owned fixture). The 60-PR pilot runs code from 60 public repositories inside that
 sandbox, and its kill criteria were fixed in advance. It has not been run. Its result decides whether Claim Check
 is a product or a feature of the holdout (KC3); maintainers hear about any counterexample before it is published.
