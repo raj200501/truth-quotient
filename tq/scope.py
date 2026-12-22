@@ -15,23 +15,32 @@ reports:
   names and imports, direct and transitive, with the tests among them, kept apart
   from *possible* callers that only call a method of the same name on an object
   whose type is unknown.
-- **Proof status**: the equality label of a `tq optimize` rewrite only for a
-  function with a current certificate that the change does not edit.
+- **Rewrite status**: the equality label of a `tq optimize` rewrite, only for a
+  function whose record is current and that the change does not edit. The
+  record is certificate.json for the Lean-proved prefix rule and
+  check-record.json for the heap rule, which has no Lean proof.
 - **Concurrent changes**: other worktrees of this local clone, and new commits
   on one --upstream ref, that edit the same code, code it reads, or code that
   reads it.
 
 Resolution is static and incomplete. Python can reach code through getattr,
 registries, monkey-patching and C extensions, and some static shapes are not
-followed either: super() calls, attribute chains through `import a.b`, imports
-inside try or if blocks, a later top-level assignment to a name a def binds.
-docs/SCOPE.md lists these gaps; the report does not mark where they occur.
-Files that cannot be parsed are listed as not analysed.
+followed either: super() calls, attribute chains through `import a.b`, a later
+top-level assignment to a name a def binds. An import inside a try or if block
+is not followed; the name it binds is listed as unresolved. docs/SCOPE.md lists
+these gaps; the report does not mark where they occur. Files that cannot be
+parsed are listed as not analysed.
 
-A `tq optimize` certificate records its function's slice; `--check-certificate`
+The analysis reads code without running it, with one exception: to tell
+whether a function with a tq optimize guard is the generated template, it calls
+optimize.recognize(), whose extractor can run that function's fallback body or
+fast branch, and the rank helpers they call, on small inputs (docs/SCOPE.md,
+"Code it runs").
+
+A `tq optimize` record holds its function's slice; `--check-certificate`
 re-hashes that slice and the files around it (`Index.certificate_slice`), so an
-edit elsewhere in the repository does not make the certificate stale, and an
-edit inside it names what changed.
+edit elsewhere in the repository does not make the record stale, and an edit
+inside it names what changed.
 """
 from __future__ import annotations
 
@@ -47,12 +56,15 @@ import sys
 
 from .merkle import compare, digest, list_worktrees, snapshot_commit, snapshot_worktree
 
-SCHEMA = "tq-scope-v2"
-SLICE_FORMAT = "tq-slice-v2"
+SCHEMA = "tq-scope-v3"
+SLICE_FORMAT = "tq-slice-v3"
 # Versions on which the canonical AST form was compared: the same code gives the same hash on each.
 CANONICAL_PYTHONS = ("3.11", "3.12", "3.13")
-BUILTINS = frozenset(dir(builtins)) | {"__name__", "__file__", "__doc__", "__spec__", "__package__", "__path__",
-                                       "__builtins__", "__loader__", "__annotations__", "__dict__"}
+# Builtins of every version above: 3.13 adds two names, which 3.11 and 3.12 would otherwise list as undefined, so
+# the same code would get another slice hash there.
+BUILTINS = frozenset(dir(builtins)) | {"PythonFinalizationError", "_IncompleteInputError"} | {
+    "__name__", "__file__", "__doc__", "__spec__", "__package__", "__path__", "__builtins__", "__loader__",
+    "__annotations__", "__dict__"}
 DYNAMIC = {"getattr", "setattr", "globals", "locals", "vars", "exec", "eval", "__import__", "import_module"}
 # Channels through which a change that preserves values can still reach its callers.
 UNMODELED_CHANNELS = ["running time and memory", "object identity of the result", "exceptions outside the checked domain",
@@ -87,12 +99,14 @@ def _text_pieces(values):
 
 
 def _canonical(tree):
-    """Tokens of an AST with no positions, no field whose value is None or an empty list, and f-string text
-    pieces merged.
+    """Tokens of an AST with no positions, no field whose value is None or an empty list, f-string text pieces
+    merged, and text (identifiers and str constants) given by its code points.
 
     ast.dump gives different text for the same code on Python 3.11, 3.12 (adds type_params and empty format-spec
-    pieces) and 3.13 (omits empty fields), so it is not hashed. Built with an explicit stack: deep expressions do
-    not recurse.
+    pieces) and 3.13 (omits empty fields), so it is not hashed. Nor is repr() of text: it escapes the characters
+    that the running Python's Unicode database does not call printable, and 3.11, 3.12 and 3.13 have Unicode 14.0,
+    15.0 and 15.1 ('\\U0001f6dc' is escaped on 3.11 only). Built with an explicit stack: deep expressions do not
+    recurse.
     """
     tokens, stack = [], [tree]
     while stack:
@@ -112,6 +126,8 @@ def _canonical(tree):
             tokens.append("[")
             stack.append(_Mark("]"))
             stack.extend(reversed(item))
+        elif isinstance(item, str):
+            tokens.append("str:" + item.encode("utf-8", "surrogatepass").hex())
         else:
             tokens.append(f"{type(item).__name__}:{item!r}")
     return tokens
@@ -158,34 +174,76 @@ class Node:
     guard: str | None = None                         # helper of a leading `if _tq_<f>_...(...)` (top-level functions)
 
 
-def _local_names(function):
-    args = function.args
-    local = {a.arg for a in args.posonlyargs + args.args + args.kwonlyargs}
-    local |= {a.arg for a in (args.vararg, args.kwarg) if a}
-    declared_global = set()
-    for node in ast.walk(function):
-        if node is function:
-            continue
-        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            local.add(node.id)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            local.add(node.name)
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            local |= {(a.asname or a.name).split(".")[0] for a in node.names}
-        elif isinstance(node, ast.arg):
-            local.add(node.arg)
-        elif isinstance(node, ast.ExceptHandler) and node.name:
-            local.add(node.name)
-        elif isinstance(node, (ast.Global, ast.Nonlocal)):
-            declared_global |= set(node.names)
-    return local - declared_global
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
-def _reads(node, local, in_method):
+def _parts(node):
+    """A def, lambda or comprehension as (parts evaluated where it stands, parts evaluated in the scope it opens)."""
+    if isinstance(node, _FUNCTIONS):
+        args = node.args
+        here = [*args.defaults, *(d for d in args.kw_defaults if d is not None)]
+        if isinstance(node, ast.Lambda):
+            return here, [node.body]
+        parameters = [*args.posonlyargs, *args.args, args.vararg, *args.kwonlyargs, args.kwarg]
+        here += [*node.decorator_list, *getattr(node, "type_params", []),
+                 *(p.annotation for p in parameters if p is not None and p.annotation is not None)]
+        return here + ([node.returns] if node.returns else []), node.body
+    first, *rest = node.generators
+    inner = [first.target, *first.ifs, *(part for g in rest for part in (g.target, g.iter, *g.ifs))]
+    return [first.iter], inner + ([node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt])
+
+
+def _bound(node):
+    """(names the scope of a def, lambda or comprehension binds, names it declares global).
+
+    A def or lambda binds its parameters, a comprehension its loop targets. Scopes nested in it bind their own
+    names, except that `:=` inside a comprehension binds in the function around it; a class inside it binds
+    class attributes, not names of the function.
+    """
+    bound, declared = set(), set()
+    if isinstance(node, _FUNCTIONS):
+        args = node.args
+        bound |= {p.arg for p in (*args.posonlyargs, *args.args, args.vararg, *args.kwonlyargs, args.kwarg) if p}
+    stack = list(_parts(node)[1])
+    while stack:
+        child = stack.pop()
+        if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            bound.add(child.id)
+        elif isinstance(child, (ast.Import, ast.ImportFrom)):
+            bound |= {(a.asname or a.name).split(".")[0] for a in child.names}
+        elif isinstance(child, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and child.name:
+            bound.add(child.name)
+        elif isinstance(child, ast.MatchMapping) and child.rest:
+            bound.add(child.rest)
+        elif isinstance(child, ast.Global):
+            declared |= set(child.names)
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(child.name)
+        if isinstance(child, ast.ClassDef):
+            stack += [*child.bases, *child.keywords, *child.decorator_list]
+        elif isinstance(child, _FUNCTIONS):
+            stack += _parts(child)[0]
+        elif isinstance(child, _COMPREHENSIONS):
+            stack += [part for g in child.generators for part in (g.iter, *g.ifs)]
+            stack += [child.key, child.value] if isinstance(child, ast.DictComp) else [child.elt]
+        else:
+            stack.extend(ast.iter_child_nodes(child))
+    return bound - declared, declared
+
+
+def _reads(node, in_method):
     """Free names (builtins are dropped later, and only where the module does not bind the name), attribute
-    reads, self/cls attributes, called method names and dynamic access."""
+    reads, self/cls attributes, called method names and dynamic access.
+
+    A name is free where no def, lambda or comprehension around the read binds it, so a comprehension variable or
+    a lambda parameter does not hide a module name that the function reads elsewhere. A class body binds nothing
+    here: it falls back to the module's names, so reads in it stay free.
+    """
     names, attrs, self_attrs, called, dynamic = set(), set(), set(), set(), set()
-    for child in ast.walk(node):
+    work = [(node, frozenset())]
+    while work:
+        child, local = work.pop()
         if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id not in local:
             names.add(child.id)
         elif isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name):
@@ -201,6 +259,13 @@ def _reads(node, local, in_method):
                     dynamic.add("import_module")
             elif isinstance(child.func, ast.Name) and child.func.id in DYNAMIC:
                 dynamic.add(child.func.id)
+        if isinstance(child, (*_FUNCTIONS, *_COMPREHENSIONS)):
+            here, inner = _parts(child)
+            bound, declared = _bound(child)
+            work += [(part, local) for part in here]
+            work += [(part, (local - declared) | bound) for part in inner]
+        else:
+            work += [(part, local) for part in ast.iter_child_nodes(child)]
     return names, attrs, self_attrs, called, dynamic
 
 
@@ -223,6 +288,31 @@ class Module:
     error: str | None = None     # why the file is not in the graph ("does not parse: ..."), else None
     error_kind: str | None = None
     error_line: int | None = None
+    block_imports: set = field(default_factory=set)   # names an import inside a try, if or other block binds
+
+
+def _import_base(statement, package):
+    """The module a `from ... import` statement reads, with relative imports resolved; None above the root."""
+    if not statement.level:
+        return statement.module
+    parts = package.split(".") if package else []
+    keep = len(parts) - statement.level + 1
+    return ".".join(parts[:keep] + ([statement.module] if statement.module else [])) if keep >= 0 else None
+
+
+def _block_imports(statement, package):
+    """(names, star-import sources) of the imports inside a module-level block (try, if, with, for, ...), not
+    counting those inside a def, lambda or class in it. They are not followed."""
+    names, star, stack = set(), [], [statement]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names |= {(a.asname or a.name).split(".")[0] for a in node.names if a.name != "*"}
+            if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+                star.append(_import_base(node, package) or "")
+        elif not isinstance(node, (*_FUNCTIONS, ast.ClassDef)):
+            stack.extend(ast.iter_child_nodes(node))
+    return names, star
 
 
 def parse_module(path, name, raw):
@@ -240,18 +330,13 @@ def parse_module(path, name, raw):
 def _parse_module(path, name, raw):
     tree = ast.parse(raw, filename=path)
     package = name if path.endswith("__init__.py") else name.rpartition(".")[0]
-    nodes, bindings, star = {}, {}, []
+    nodes, bindings, star, block_imports = {}, {}, [], set()
     init_statements = []
 
     def add_function(fn, qualname, kind, owner=None):
-        local = _local_names(fn)
-        names, attrs, self_attrs, called, dynamic = _reads(fn, local, kind == "method")
-        decorators = set()
-        for d in fn.decorator_list:
-            dn, da, _, _, _ = _reads(d, set(), False)
-            decorators |= dn
-            attrs |= da
-        nodes[qualname] = Node(f"{path}::{qualname}", kind, fn.lineno, _hash(fn), names | decorators, attrs,
+        # Decorators, defaults and annotations are read where the def stands; the body sees the parameters.
+        names, attrs, self_attrs, called, dynamic = _reads(fn, kind == "method")
+        nodes[qualname] = Node(f"{path}::{qualname}", kind, fn.lineno, _hash(fn), names, attrs,
                                self_attrs, called, dynamic, owner, _guard_call(fn) if kind == "function" else None)
 
     for stmt in tree.body:
@@ -262,7 +347,7 @@ def _parse_module(path, name, raw):
             header = ast.ClassDef(name=stmt.name, bases=stmt.bases, keywords=stmt.keywords,
                                   decorator_list=stmt.decorator_list, type_params=getattr(stmt, "type_params", []),
                                   body=[s for s in stmt.body if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))])
-            names, attrs, _, called, dynamic = _reads(header, set(), False)
+            names, attrs, _, called, dynamic = _reads(header, False)
             # Two nodes per class: the body (bases, decorators, class attributes), which every method reads, and
             # the class as a whole, which reads the body and the special methods (code that uses the class runs
             # them). Other methods count only for code that names them.
@@ -284,12 +369,7 @@ def _parse_module(path, name, raw):
                         top = alias.name.split(".")[0]
                         bindings[top] = ("import", top, None)
             elif isinstance(stmt, ast.ImportFrom):
-                if stmt.level:
-                    parts = package.split(".") if package else []
-                    keep = len(parts) - stmt.level + 1
-                    base = ".".join(parts[:keep] + ([stmt.module] if stmt.module else [])) if keep >= 0 else None
-                else:
-                    base = stmt.module
+                base = _import_base(stmt, package)
                 for alias in stmt.names:
                     if alias.name == "*":
                         star.append(base or "")
@@ -301,10 +381,13 @@ def _parse_module(path, name, raw):
                         bindings.setdefault(child.id, ("assign",))
                     elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         bindings.setdefault(child.name, ("assign",))
+                imported, starred = _block_imports(stmt, package)
+                block_imports |= imported
+                star += starred
     module_body = ast.Module(body=init_statements, type_ignores=[])
-    names, attrs, _, called, dynamic = _reads(module_body, set(), False)
+    names, attrs, _, called, dynamic = _reads(module_body, False)
     nodes["<module>"] = Node(f"{path}::<module>", "module", 1, _hash(module_body), names, attrs, set(), called, dynamic)
-    return Module(path, name, nodes, bindings, star)
+    return Module(path, name, nodes, bindings, star, block_imports=block_imports)
 
 
 def module_names(paths):
@@ -385,8 +468,12 @@ class Index:
         return self.module(path).nodes.get(qualname)
 
     # -- resolution ---------------------------------------------------------
-    def _symbol(self, module_name, attr, seen):
-        """Resolve module_name.attr to ("node", id) | ("external", name) | ("unresolved", why)."""
+    def _symbol(self, module_name, attr, seen, notes=None):
+        """Resolve module_name.attr to ("node", id) | ("external", name) | ("unresolved", why).
+
+        Also adds to `notes` the reason when the module may rebind attr through an import inside a block. A file
+        that is not analysed is named with the kind of failure only: parser messages differ between Python
+        versions, and the reason is part of the slice hash (the full message is under not_analysed)."""
         if (module_name, attr) in seen:
             return ("unresolved", f"import cycle at {module_name}.{attr}")
         seen = seen | {(module_name, attr)}
@@ -395,7 +482,7 @@ class Index:
             if path:
                 module = self.module(path)
                 if module.error:
-                    return ("unresolved", f"{module_name}: {path} {module.error}")
+                    return ("unresolved", f"{module_name}: {path} {module.error_kind}")
                 return ("node", f"{path}::<module>")
             if module_name in self.ambiguous:
                 return ("unresolved", f"ambiguous module {module_name}")
@@ -410,19 +497,24 @@ class Index:
             return ("external", f"{module_name}.{attr}")
         module = self.module(path)
         if module.error:
-            return ("unresolved", f"{module_name}.{attr}: {path} {module.error}")
+            return ("unresolved", f"{module_name}.{attr}: {path} {module.error_kind}")
         binding = module.bindings.get(attr)
+        blocked = f"{module_name}.{attr} is imported inside a block (try, if, ...) in {path}, which is not followed"
         if binding is None:
             if submodule:
                 return ("node", f"{submodule}::<module>")
+            if attr in module.block_imports:
+                return ("unresolved", blocked)
             if module.star:
                 return ("unresolved", f"{attr} may come from a star import in {path}")
             return ("unresolved", f"{module_name} has no top-level {attr}")
+        if attr in module.block_imports and notes is not None:
+            notes.add(blocked)
         if binding[0] == "def":
             return ("node", f"{path}::{binding[1]}")
         if binding[0] == "assign":
             return ("node", f"{path}::<module>")
-        return self._symbol(binding[1], binding[2], seen)
+        return self._symbol(binding[1], binding[2], seen, notes)
 
     def _is_submodule(self, module_name, attr):
         """True when `from module_name import attr` imports a repository submodule, not a name."""
@@ -440,8 +532,8 @@ class Index:
             if path is None:
                 return True
             other = self.module(path)
-            if other.error or name in other.bindings or (other.star and (depth >= 8 or
-                                                                        self._star_may_bind(other, name, depth + 1))):
+            if other.error or name in other.bindings or name in other.block_imports or (
+                    other.star and (depth >= 8 or self._star_may_bind(other, name, depth + 1))):
                 return True
         return False
 
@@ -489,6 +581,11 @@ class Index:
         module_attrs = {}
         for name in node.names:
             binding = module.bindings.get(name)
+            if name in module.block_imports:
+                # Not followed, and not the builtin of the same name either (`try: from .r import key as min`).
+                unresolved.add(f"{name} is imported inside a block (try, if, ...) in {path}, which is not followed")
+                if binding is None:
+                    continue
             if binding is None:
                 if name in BUILTINS or name in DYNAMIC:
                     # A builtin, unless a star import may rebind it. The module's own bindings came first, so
@@ -508,10 +605,10 @@ class Index:
             elif self._is_submodule(binding[1], binding[2]):
                 module_attrs[name] = f"{binding[1]}.{binding[2]}"   # from pkg import submodule
             else:
-                take(self._symbol(binding[1], binding[2], frozenset()))
+                take(self._symbol(binding[1], binding[2], frozenset(), unresolved))
         for base, attr in node.attrs:
             if base in module_attrs:
-                take(self._symbol(module_attrs[base], attr, frozenset()))
+                take(self._symbol(module_attrs[base], attr, frozenset(), unresolved))
         for name, target in module_attrs.items():
             if not any(base == name for base, _ in node.attrs):
                 take(self._symbol(target, None, frozenset()))
@@ -588,7 +685,8 @@ class Index:
             return "bytes " + hashlib.sha256(raw).hexdigest()
 
     def certificate_slice(self, node_id, read_files=()):
-        """The slice of a function a certificate covers, plus what can change its result without changing a member.
+        """The slice of a function a tq optimize record covers, plus what can change its result without changing a
+        member.
 
         For each file that holds a member: its import-time code (module-level statements, class bodies,
         decorators, signatures), where a later top-level rebinding such as `rank_key = other` shows. For each
@@ -673,18 +771,26 @@ class Index:
 def changed_nodes(before: Index, after: Index, paths):
     """Node-level changes between two trees for the given .py paths.
 
-    A file that cannot be parsed on either side is one row ("does not parse", or "could not be analysed"):
-    its nodes are not compared, so they are not reported as removed or added.
+    A file whose worktree copy cannot be parsed (or that is deleted, and could not be parsed at the base) is one
+    row ("does not parse", or "could not be analysed"): its nodes are not compared, so they are not reported as
+    removed or added. A file that could not be parsed at the base but parses now is analysed as it is now: each
+    of its nodes is a row, "not compared" with the base, with the reason.
     """
     rows = []
     for path in sorted(p for p in paths if p.endswith(".py")):
         sides = [("base", before.module(path) if path in before.paths else None),
                  ("worktree", after.module(path) if path in after.paths else None)]
         broken = [(side, module) for side, module in sides if module is not None and module.error]
-        if broken:
+        current = sides[1][1]
+        if broken and (current is None or current.error):
             rows.append({"node": path, "change": broken[-1][1].error_kind, "kind": "file",
                          "line": broken[-1][1].error_line or 1,
                          "reason": "; ".join(f"{side}: {module.error}" for side, module in broken)})
+            continue
+        if broken:
+            rows += [{"node": f"{path}::{qualname}", "change": "not compared", "kind": node.kind, "line": node.line,
+                      "reason": f"base: {broken[0][1].error}"}
+                     for qualname, node in sorted(current.nodes.items()) if not qualname.endswith(".<body>")]
             continue
         old = sides[0][1].nodes if sides[0][1] else {}
         new = sides[1][1].nodes if sides[1][1] else {}
@@ -701,22 +807,23 @@ def changed_nodes(before: Index, after: Index, paths):
 
 
 def _check_certificates(root, snapshot, paths):
-    """check_certificate and optimize.recognize() for each certificate given with --certificate."""
+    """check_certificate and optimize.recognize() for each tq optimize record given with --certificate
+    (certificate.json for the prefix rule, check-record.json for the heap rule)."""
     checks = []
     for path in paths:
         try:
-            certificate = json.loads(Path(path).read_text())
-            node = certificate["slice"]["node"]
+            record = json.loads(Path(path).read_text())
+            node = record["slice"]["node"]
             result = check_certificate(Path(path), root)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            checks.append({"certificate": str(path), "node": None, "rule": None, "status": "unknown",
-                           "reasons": [f"cannot check this certificate: {type(exc).__name__}: {exc}"],
+            checks.append({"record": str(path), "node": None, "rule": None, "basis": None, "status": "unknown",
+                           "reasons": [f"cannot check this record: {type(exc).__name__}: {exc}"],
                            "recognized": None})
             continue
         file, _, function = node.partition("::")
-        checks.append({"certificate": str(path), "node": node, "rule": certificate.get("rule"),
+        checks.append({"record": str(path), "node": node, "rule": record.get("rule"), "basis": record.get("basis"),
                        "status": result["status"], "reasons": result["reasons"],
-                       "recognized": _recognized(root, snapshot, file, function, certificate.get("mode") == "sliced")})
+                       "recognized": _recognized(root, snapshot, file, function, record.get("mode") == "sliced")})
     return checks
 
 
@@ -731,35 +838,36 @@ def _recognized(root, snapshot, path, function, sliced=True):
     return template["rule"] if template else None
 
 
-def proof_status(after, node_id, checks, edited, recognized=None):
-    """The equality label only for a function with a current certificate, recognized as the generated template,
-    that this change does not edit: the certificate compares the rewrite with the function's own fallback body,
-    not with the version before the change."""
+def rewrite_status(after, node_id, checks, edited, recognized=None):
+    """The equality label only for a function with a current tq optimize record, recognized as the generated
+    template, that this change does not edit: the record compares the rewrite with the function's own fallback
+    body, not with the version before the change. The label carries the record's basis: a Lean proof for the
+    prefix rule, heapq's documented contract and differential tests for the heap rule."""
     node = after.node(node_id)
     mine = [c for c in checks if c["node"] == node_id]
     if node is None or not node.guard:
         if not mine:
             return {"kind": "none", "meaning": "no proof or check recorded; every caller may see a change"}
-        return {"kind": "none", "meaning": "the function has no tq optimize guard in this worktree, so the certificate "
+        return {"kind": "none", "meaning": "the function has no tq optimize guard in this worktree, so the record "
                                            "does not describe it; every caller may see a change",
-                "reasons": [f"certificate {c['certificate']} is {c['status']}" for c in mine]}
+                "reasons": [f"record {c['record']} is {c['status']}" for c in mine]}
     for check in mine:
         if check["status"] == "current" and check["recognized"] and check["recognized"] == check["rule"] \
                 and not edited:
-            return {"kind": REWRITE, "rule": check["rule"], "certificate": check["certificate"],
+            return {"kind": REWRITE, "rule": check["rule"], "basis": check.get("basis"), "record": check["record"],
                     "meaning": VALUES_EQUAL, "unmodeled_channels": UNMODELED_CHANNELS}
     reasons = []
     if edited:
-        reasons.append("this change edits the function; a certificate compares the guarded rewrite with its own "
+        reasons.append("this change edits the function; a record compares the guarded rewrite with its own "
                        "fallback body, not with the code before this change")
     if not mine:
-        reasons.append("no tq optimize certificate for this function was given (--certificate)")
+        reasons.append("no tq optimize record for this function was given (--certificate)")
     for check in mine:
         if check["status"] != "current":
-            reasons.append(f"certificate {check['certificate']} is {check['status']}"
+            reasons.append(f"record {check['record']} is {check['status']}"
                            + (f": {'; '.join(check['reasons'])}" if check["reasons"] else ""))
         if check["recognized"] != check["rule"]:
-            reasons.append(f"optimize.recognize() finds {check['recognized'] or 'no'} template, the certificate "
+            reasons.append(f"optimize.recognize() finds {check['recognized'] or 'no'} template, the record "
                            f"says {check['rule']}")
     template = mine[0]["recognized"] if mine else recognized
     return {"kind": UNVERIFIED, "guard": node.guard,
@@ -842,7 +950,7 @@ def concurrent_changes(root, ours, upstream, exclusions):
     return [{k: v for k, v in s.items() if k != "rows"} | {"changed_nodes": len(s["rows"])} for s in sources], overlaps
 
 
-def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificates=()):
+def scope(root: Path, base: str, upstream: str | None, exclusions=(), records=()):
     """The full report; every list in it is complete (report.md shortens them, report.json does not)."""
     commit = _git(root, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
     before_snapshot = snapshot_commit(root, commit, exclusions)
@@ -855,7 +963,7 @@ def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificat
     if rows:
         for path in after.paths:      # the whole graph is read anyway; this makes not_analysed complete
             after.module(path)
-    checks = _check_certificates(root, after_snapshot, certificates)
+    checks = _check_certificates(root, after_snapshot, records)
     edited = {row["node"] for row in rows}
     out = []
     for row in rows:
@@ -867,7 +975,7 @@ def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificat
                                 "module_level": [], "tests": [], "test_count": 0,
                                 "note": "Not analysed: its nodes, what they read and what reads them are unknown"},
                      "possible_callers": {"count": 0, "nodes": []},
-                     "proof_status": {"kind": "none", "meaning": "the file was not analysed"}}
+                     "rewrite_status": {"kind": "none", "meaning": "the file was not analysed"}}
             out.append(entry)
             continue
         if row["change"] == "removed":
@@ -882,8 +990,8 @@ def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificat
                                 "module_level": [], "tests": [], "test_count": 0, "still_named_by": readers,
                                 "note": "Removed: readers that still name it now fail to resolve"},
                      "possible_callers": {"count": 0, "nodes": []},
-                     "proof_status": {"kind": "none", "meaning": "no proof or check recorded; every caller may "
-                                                                 "see a change"}}
+                     "rewrite_status": {"kind": "none", "meaning": "no proof or check recorded; every caller may "
+                                                                   "see a change"}}
         else:
             local = after.slice(node_id)
             before_hash = before.slice(node_id)["hash"] if row["change"] == "modified" else None
@@ -896,13 +1004,13 @@ def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificat
             recognized = None
             if node is not None and node.guard and not any(c["node"] == node_id for c in checks):
                 recognized = _recognized(root, after_snapshot, *node_id.split("::", 1))
-            entry["proof_status"] = proof_status(after, node_id, checks, True, recognized)
+            entry["rewrite_status"] = rewrite_status(after, node_id, checks, True, recognized)
         out.append(entry)
     for check in checks:
         if check["node"]:
             touched = check["node"] in edited or check["node"].partition("::")[0] in edited
             check["edited_by_this_change"] = touched
-            check["proof_status"] = proof_status(after, check["node"], checks, touched)
+            check["rewrite_status"] = rewrite_status(after, check["node"], checks, touched)
     # Code whose own text is unchanged but whose local scope changed through something it reads.
     reached = {}
     for entry in out:
@@ -917,7 +1025,7 @@ def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificat
             "unmodeled_files": [p for p in paths if not p.endswith(".py")],
             "not_analysed": not_analysed,
             "changes": out, "indirectly_affected": {"count": len(reached), "nodes": dict(sorted(reached.items()))},
-            "certificates": checks,
+            "records": checks,
             "concurrent": {"sources": sources, "overlaps": overlaps,
                            "seen": "other worktrees of this local clone, and --upstream if given; not other clones, "
                                    "unpushed work elsewhere, other branches or open pull requests"},
@@ -925,9 +1033,10 @@ def scope(root: Path, base: str, upstream: str | None, exclusions=(), certificat
                        "getattr, registries, decorators that replace functions, monkey-patching, C extensions and "
                        "attributes of objects of unknown type are not edges; the last are listed as possible callers.",
                        "Known gaps that are not marked where they occur: super() calls, attribute chains through "
-                       "`import a.b`, imports inside try or if blocks, a later top-level assignment to a name a def "
-                       "binds, base classes taken in sorted order rather than method resolution order, and class "
-                       "attributes that name a class taken as base classes (docs/SCOPE.md).",
+                       "`import a.b`, a later top-level assignment to a name a def binds, base classes taken in sorted "
+                       "order rather than method resolution order, and class attributes that name a class taken as "
+                       "base classes (docs/SCOPE.md). An import inside a try, if or other block is not followed; the "
+                       "names it binds are listed as unresolved.",
                        "Third-party and standard-library code is listed by name, not hashed; a version change there "
                        "does not change a slice hash.",
                        "A slice hash covers code, not data, configuration or environment."]}
@@ -938,7 +1047,11 @@ def _cut(items, limit):
 
 
 def _kind(change):
-    return f"file that {change['change']}" if change["kind"] == "file" else f"{change['change']} {change['kind']}"
+    if change["kind"] == "file":
+        return f"file that {change['change']}"
+    if change["change"] == "not compared":
+        return f"{change['kind']} not compared with the base"
+    return f"{change['change']} {change['kind']}"
 
 
 def markdown(report, limit):
@@ -948,13 +1061,13 @@ def markdown(report, limit):
     if not changes:
         lines += ["No Python function, method, class or module-level code changed.", ""]
     else:
-        lines += ["| Change | Kind | Local scope (reads) | Global scope (read by) | Tests reached | Proof | Concurrent |",
+        lines += ["| Change | Kind | Local scope (reads) | Global scope (read by) | Tests reached | Rewrite | Concurrent |",
                   "|---|---|---|---|---|---|---|"]
         for c in changes:
             conflicts = sum(o["change"] == c["node"] for o in report["concurrent"]["overlaps"])
             g = c["global"]
-            proof = c["proof_status"]
-            label = f"tq optimize ({proof['rule']})" if proof["kind"] == REWRITE else proof["kind"]
+            status = c["rewrite_status"]
+            label = f"tq optimize ({status['rule']})" if status["kind"] == REWRITE else status["kind"]
             lines.append(f"| `{c['node']}` | {_kind(c)} | {len(c['local']['members'])} nodes, "
                          f"{len(c['local']['external'])} external, {len(c['local']['unresolved'])} unresolved | "
                          f"{len(g['direct'])} direct, {g['transitive_count']} transitive"
@@ -968,6 +1081,9 @@ def markdown(report, limit):
             lines += [f"Not analysed ({c['reason']}): its nodes, what they read and what reads them are unknown.", ""]
             lines += _overlap_lines(overlaps, limit)
             continue
+        if c["change"] == "not compared":
+            lines += [f"The base copy of the file was not analysed ({c['reason']}), so this is the code as it is in the "
+                      "worktree, not compared with the base.", ""]
         local = c["local"]
         state = ("unchanged" if local["before_hash"] == local["after_hash"] else
                  f"`{(local['before_hash'] or 'none')[:12]}` → `{(local['after_hash'] or 'none')[:12]}`")
@@ -1005,17 +1121,17 @@ def markdown(report, limit):
         if c["possible_callers"]["count"]:
             lines.append(f"- possible callers by method name only: {c['possible_callers']['count']} "
                          f"(e.g. {', '.join(f'`{n}`' for n in c['possible_callers']['nodes'][:3])})")
-        lines += [""] + _proof_lines(c["proof_status"])
+        lines += [""] + _status_lines(c["rewrite_status"])
         lines += [""] + _overlap_lines(overlaps, limit) if overlaps else [""]
-    if report["certificates"]:
-        lines += ["## Certificates given", ""]
-        for check in report["certificates"]:
-            lines += [f"### `{check['node'] or check['certificate']}`", "",
-                      f"`{check['certificate']}`: {check['status']}"
+    if report["records"]:
+        lines += ["## tq optimize records given (--certificate)", ""]
+        for check in report["records"]:
+            lines += [f"### `{check['node'] or check['record']}`", "",
+                      f"`{check['record']}`: {check['status']}"
                       + (f"; edited by this change" if check.get("edited_by_this_change") else ""), ""]
             lines += [f"- {reason}" for reason in check["reasons"]]
-            if check.get("proof_status"):
-                lines += [""] + _proof_lines(check["proof_status"])
+            if check.get("rewrite_status"):
+                lines += [""] + _status_lines(check["rewrite_status"])
             lines.append("")
     if report["not_analysed"]:
         lines += ["## Files not analysed", "", "They are not in the graph: code they hold and the edges through them "
@@ -1050,36 +1166,37 @@ def _overlap_lines(overlaps, limit):
     return lines + [""]
 
 
-def _proof_lines(proof):
-    if proof["kind"] == REWRITE:
-        lines = [f"**Proof status**: {REWRITE} ({proof['rule']} rule): {proof['meaning']}. "
-                 f"Certificate: `{proof['certificate']}`."]
-        return lines + ["Callers can still observe: " + "; ".join(proof["unmodeled_channels"]) + "."]
-    if proof["kind"] == UNVERIFIED:
-        return ([f"**Proof status**: {UNVERIFIED} (`{proof['guard']}`, template {proof['template']}): "
-                 f"{proof['meaning']}."] + [f"- {reason}" for reason in proof["reasons"]])
-    return [f"**Proof status**: {proof['kind']}: {proof['meaning']}."] + [f"- {r}" for r in proof.get("reasons", [])]
+def _status_lines(status):
+    if status["kind"] == REWRITE:
+        lines = [f"**Rewrite status**: {REWRITE} ({status['rule']} rule): {status['meaning']}. "
+                 + (f"Basis: {status['basis']}. " if status.get("basis") else "") + f"Record: `{status['record']}`."]
+        return lines + ["Callers can still observe: " + "; ".join(status["unmodeled_channels"]) + "."]
+    if status["kind"] == UNVERIFIED:
+        return ([f"**Rewrite status**: {UNVERIFIED} (`{status['guard']}`, template {status['template']}): "
+                 f"{status['meaning']}."] + [f"- {reason}" for reason in status["reasons"]])
+    return [f"**Rewrite status**: {status['kind']}: {status['meaning']}."] + [f"- {r}" for r in status.get("reasons", [])]
 
 
 def check_certificate(path: Path, worktree: Path | None):
-    """Per-function freshness: re-hash the slice of the function the certificate covers, and the files around it
-    (Index.certificate_slice). "unknown" when the slice was recorded in another format, or on a Python version
-    where the canonical form was not compared and the hashes differ."""
-    certificate = json.loads(path.read_text())
-    recorded = certificate.get("slice")
+    """Per-function freshness of a tq optimize record (certificate.json for the prefix rule, check-record.json for
+    the heap rule): re-hash the slice of the function the record covers, and the files around it
+    (Index.certificate_slice). "unknown" when the slice was recorded in another format, or when the hashes differ
+    and the difference may come from this Python rather than the code."""
+    record = json.loads(path.read_text())
+    recorded = record.get("slice")
     if not recorded:
-        return {"status": "unknown", "reasons": ["certificate records no slice (made before tq scope)"]}
+        return {"status": "unknown", "reasons": ["the record has no slice (made before tq scope)"]}
     if recorded.get("format") != SLICE_FORMAT:
         return {"status": "unknown", "node": recorded.get("node"),
-                "reasons": [f"the slice was recorded in format {recorded.get('format', 'tq-slice-v1')}, whose node "
-                            f"hashes differ between Python versions; this tq scope reads {SLICE_FORMAT}. Run tq "
-                            "optimize again to record a new slice"]}
+                "reasons": [f"the slice was recorded in format {recorded.get('format', 'tq-slice-v1')}; this tq scope "
+                            f"reads {SLICE_FORMAT}, which hashes and resolves code differently, so the two cannot be "
+                            "compared. Run tq optimize again to record a new slice"]}
     if worktree is None:
-        worktree = Path(certificate["applied"]["worktree"])
+        worktree = Path(record["applied"]["worktree"])
         if not worktree.is_dir():
-            raise ValueError(f"The certificate's applied worktree {worktree} no longer exists; pass --worktree")
+            raise ValueError(f"The record's applied worktree {worktree} no longer exists; pass --worktree")
     root = Path(_git(worktree, "rev-parse", "--show-toplevel"))
-    observed = snapshot_worktree(root, tuple(certificate.get("exclusions", ())))
+    observed = snapshot_worktree(root, tuple(record.get("exclusions", ())))
     index = Index(root, list(observed.files))
     current = index.certificate_slice(recorded["node"], recorded.get("read_files", ()))
     old, new = recorded["members"], current["members"]
@@ -1102,7 +1219,7 @@ def check_certificate(path: Path, worktree: Path | None):
     limited = [path for path, module in broken.items() if module.error_kind == "could not be analysed"]
     unparsed = [path for path, module in broken.items() if module.error_kind == "does not parse"]
     if status == "stale" and limited:
-        # The file was analysed when the certificate was made; a recursion or memory limit here says nothing about
+        # The file was analysed when the record was made; a recursion or memory limit here says nothing about
         # whether its code changed.
         status = "unknown"
         reasons.append(f"{', '.join(limited)} could not be analysed with Python {here}, so whether that code changed "
@@ -1115,10 +1232,12 @@ def check_certificate(path: Path, worktree: Path | None):
                        + ", so the difference may come from the Python version")
     return {"status": status, "node": recorded["node"], "slice_hash": current["hash"], "reasons": reasons,
             "worktree": str(root),
-            "interpretation": "Freshness of the static slice of the function the certificate covers, the import-time "
-                              "code of the files that hold it, and the other files the extractor read. Other edits do "
-                              "not count; edits reached only dynamically, or through a gap docs/SCOPE.md lists, are not "
-                              "seen"}
+            "interpretation": "Freshness of the static slice of the function the record covers (a certificate for "
+                              "the Lean-proved prefix rule, a check record for the heap rule, which has no Lean proof), "
+                              "the import-time code of the files that hold it, and the other files the extractor read. "
+                              "Only whether that code changed is checked, not the proof or the checks behind the record. "
+                              "Other edits do not count; edits reached only dynamically, or through a gap "
+                              "docs/SCOPE.md lists, are not seen"}
 
 
 def main(argv=None):
@@ -1130,9 +1249,10 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=25,
                         help="Most items report.md lists per section (report.json and the analysis use all of them)")
     parser.add_argument("--certificate", type=Path, action="append", default=[],
-                        help="A tq optimize certificate.json to check against this worktree (repeatable); without "
-                             "one, no function is reported as a verified rewrite")
-    parser.add_argument("--check-certificate", type=Path, help="Check a tq optimize certificate's slice freshness")
+                        help="A tq optimize record (certificate.json or check-record.json) to check against this "
+                             "worktree (repeatable); without one, no function is reported as a checked rewrite")
+    parser.add_argument("--check-certificate", type=Path,
+                        help="Check the slice freshness of a tq optimize record (certificate.json or check-record.json)")
     args = parser.parse_args(argv)
     try:
         if args.check_certificate:

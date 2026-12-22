@@ -189,12 +189,66 @@ def test_shadowed_all_would_make_the_prefix_guard_vacuous_so_it_is_refused(repo,
     ("heap", "def later():\n    global heapq\n    heapq = None\n", "heapq needs exactly one binding but has 2"),
     ("heap", "def later():\n    global _tq_top_posts_heap_guard\n    _tq_top_posts_heap_guard = None\n",
      "_tq_top_posts_heap_guard needs exactly one binding but has 2"),
+    # Writes to the modules the heap rule uses: the guard imports operator.itemgetter, the fast path reads heapq.
+    ("heap", "import operator\noperator.itemgetter = None\n", "(operator.itemgetter) could patch"),
+    ("heap", "def patch():\n    import operator as op\n    op.attrgetter = None\n", "(op.attrgetter) could patch"),
+    ("heap", "def patch():\n    import operator\n    vars(operator)['itemgetter'] = None\n",
+     "(operator.<computed name>) could patch"),
+    ("heap", "def patch():\n    import heapq as h\n    h._heapify_max = None\n", "(h._heapify_max) could patch"),
+    ("heap", "def patch(target):\n    setattr(target, 'itemgetter', None)\n", "(target.itemgetter) could patch"),
+    ("heap", "def patch(target):\n    target.nsmallest = None\n", "(target.nsmallest) could patch"),
+    # Routes to the builtins without `import builtins`, each followed by a write the attribute rule alone allows.
+    ("prefix", "from builtins import __dict__ as _bd\n_bd['all'] = None\n", "line 1 imports from the builtins module"),
+    ("prefix", "def patch():\n    import sys as s\n    b = s.modules['builtins']\n    vars(b)['a' + 'll'] = None\n",
+     "sys.modules at line 3"),
+    ("prefix", "def patch():\n    from sys import modules\n    b = modules['builtins']\n"
+               "    setattr(b, 'a' + 'll', None)\n", "sys.modules at line 2"),
+    ("prefix", "def patch():\n    import sys\n    b = getattr(sys, 'modules')['builtins']\n    vars(b)['all'] = None\n",
+     "sys.modules at line 3"),
+    ("prefix", "def patch():\n    import importlib\n    b = importlib.import_module('builtins')\n"
+               "    b.__dict__.update(all=None)\n", "importlib.import_module at line 3"),
+    ("heap", "def patch():\n    from importlib import import_module as load\n    b = load('builtins')\n"
+             "    vars(b)['len'] = None\n", "importlib.import_module at line"),
+    ("prefix", "def patch():\n    import importlib as il\n    b = il.__import__('builtins')\n"
+               "    vars(b)['all'] = None\n", "importlib.__import__ at line 3"),
+    # Namespace attributes: a function's globals, a module's builtins, a frame's globals, builtins or locals.
+    ("prefix", "def patch():\n    top_posts.__globals__['all'] = None\n", "__globals__ at line 2"),
+    ("prefix", "def patch(f):\n    getattr(f, '__globals__')['all'] = None\n", "__globals__ at line 2"),
+    ("prefix", "def patch():\n    import os\n    os.__builtins__['all'] = None\n", "__builtins__ at line 3"),
+    ("heap", "def patch():\n    import sys\n    sys._getframe(0).f_globals['len'] = None\n", "f_globals at line"),
+    ("heap", "def patch(frame):\n    frame.f_builtins['len'] = None\n", "f_builtins at line"),
+    ("prefix", "def patch(frame):\n    frame.f_locals['all'] = None\n", "f_locals at line 2"),
 ])
 def test_name_check_refuses_each_way_a_module_can_rebind_a_name_the_rewrite_reads(rule, source, fragment):
     from tq.optimize import name_conflicts
     text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
     conflicts = name_conflicts(ast.parse(text), "top_posts", rule)
     assert any(fragment in conflict for conflict in conflicts), conflicts
+
+
+@pytest.mark.parametrize("rule,source", [
+    ("heap", "import operator\nby_score = operator.itemgetter(0)\n"),   # reading operator is fine
+    ("heap", "import sys\nVERSION = sys.version_info\n"),
+    ("heap", "from importlib import resources\n"),
+    ("prefix", "import operator\noperator.itemgetter = None\n"),          # the prefix rule does not use operator
+])
+def test_name_check_accepts_reads_and_writes_that_cannot_reach_the_generated_code(rule, source):
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    assert name_conflicts(ast.parse(text), "top_posts", rule) == []
+
+
+def test_attribute_name_rule_also_refuses_ordinary_attribute_writes_as_documented():
+    """Syntax cannot show that `self` is not the builtins module, so any write of a name the code reads is refused."""
+    from tq.optimize import name_conflicts
+    node = "class Node:\n    def __init__(self, kind):\n        self.type = kind\n        self.map = {}\n"
+
+    def conflicts(rule):
+        text = rewrite_module(node + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+        return " ".join(name_conflicts(ast.parse(text), "top_posts", rule))
+    heap, prefix = conflicts("heap"), conflicts("prefix")
+    assert "(self.type)" in heap and "(self.map)" in heap             # the heap guard reads type and map
+    assert "(self.type)" in prefix and "(self.map)" not in prefix     # the prefix guard reads type, not map
 
 
 @pytest.mark.parametrize("source", [
@@ -402,7 +456,7 @@ def test_apply_commits_tracked_changes_only_and_never_an_untracked_env_file(repo
     (repo/"NOTES.md").write_text("uncommitted but tracked\n")
     git(repo, "add", "NOTES.md")
     code, report = heap_apply(repo, tmp_path)
-    assert code == 0 and report["status"] == "applied", report
+    assert code == 0 and report["status"] == "applied" and report["fixed_point"] is True, report
     applied = report["applied"]
     assert applied["carried_over_uncommitted"] == {"added": ["NOTES.md"], "deleted": [], "modified": []}
     assert applied["untracked_not_carried_over"] == [".env"]
@@ -443,6 +497,80 @@ def test_a_failed_apply_removes_the_worktree_and_branch_it_made(repo, tmp_path, 
     report = json.loads((tmp_path/"out/report.json").read_text())
     assert report["status"] == "unknown" and report["removed"]["worktree_removed"], report
     assert report["removed"]["branch_deleted"] and not report["removed"]["errors"], report
+
+
+LENIENT_ITEMGETTER = "def _lenient(index):\n    return lambda post: 0\n"   # every score and ID reads as the int 0
+
+
+@pytest.mark.parametrize("patch,mode", [
+    ("import operator\n\n\n" + LENIENT_ITEMGETTER + "\n\noperator.itemgetter = _lenient\n", ["--sliced"]),
+    (LENIENT_ITEMGETTER + "\n\ndef patch_operator():\n    import operator\n    operator.itemgetter = _lenient\n", []),
+])
+def test_a_module_that_patches_operator_itemgetter_does_not_get_the_heap_rewrite(repo, tmp_path, monkeypatch,
+                                                                                  patch, mode):
+    """Review repro: the heap guard imports operator.itemgetter, but writes to operator were not refused. --apply
+    committed the rewrite, which, once the module patched operator, returned another top-k on NaN scores."""
+    import operator
+    source = patch + "\n\n" + TUPLES
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch operator")
+    code, report = heap_apply(repo, tmp_path, *mode)
+    assert code == 2 and report["status"] == "unknown", report
+    assert "(operator.itemgetter) could patch" in report["candidates_summary"]["heap"], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+    # What the rewritten module would do once it patched operator: the guard admits NaN scores.
+    monkeypatch.setattr(operator, "itemgetter", operator.itemgetter)   # restored when the test ends
+    module = run_module(rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap"))
+    module.get("patch_operator", lambda: None)()
+    posts = [(float("nan") if i % 5 == 0 else i % 7, i) for i in range(600)]
+    assert repr(module["top_posts"](posts, 3)) != repr(sorted(posts, key=lambda p: (-p[0], p[1]))[:3])
+
+
+def test_fixed_point_is_true_only_if_the_applied_file_also_passes_the_name_check(repo, tmp_path, monkeypatch):
+    """settle() set fixed_point before its name check, so a run refused there was unknown with fixed_point true."""
+    import tq.optimize
+    real, applied = tq.optimize.name_conflicts, (tmp_path/"applied").resolve()
+
+    def refused_on_the_applied_tree(module, function, rule, local_top=None, at=str):
+        if local_top is not None and local_top.__self__.root == applied:   # settle()'s check of the applied tree
+            return ["simulated conflict"]
+        return real(module, function, rule, local_top, at)
+    monkeypatch.setattr(tq.optimize, "name_conflicts", refused_on_the_applied_tree)
+    code, report = heap_apply(repo, tmp_path)
+    assert code == 2 and report["status"] == "unknown" and report["fixed_point"] is False, report
+    assert report["reason"] == "Applied source fails the name check: simulated conflict"
+    assert report["removed"]["worktree_removed"] and report["removed"]["branch_deleted"], report
+
+
+# The heap guard's docstring as tq optimize generated it before the fixes of 22 Dec 2026 (commit 88c0489).
+HEAP_DOCSTRING_BEFORE_22_DEC = f'''    """Generated by `tq optimize`. True when heapq.nsmallest(k, posts, key=...) equals
+    sorted(posts, key=...)[:k] by its documented contract and is worth calling: k is an int
+    with 0 <= k < len(posts), len(posts) >= {HEAP_MIN_N}, and every score and ID is a plain int,
+    so the rank keys are totally ordered. Do not edit; the certificate binds it."""
+'''
+
+
+def test_a_heap_rewrite_made_before_22_dec_is_reported_unknown_and_not_rewritten_again(repo, tmp_path):
+    """Recognition compares the guard's whole AST, docstring included, and the 22 Dec fixes changed the heap guard's
+    docstring. A run on an earlier heap rewrite is therefore unknown, not already_optimized, and rewrites nothing."""
+    text = rewrite_module(POSTS, "top_posts", ["posts", "k"], "mapping", "heap")
+    guard = next(n for n in ast.parse(text).body if getattr(n, "name", "") == guard_name("top_posts", "heap"))
+    docstring = guard.body[0]
+    lines = text.splitlines(keepends=True)
+    earlier = ("".join(lines[:docstring.lineno - 1]) + HEAP_DOCSTRING_BEFORE_22_DEC
+               + "".join(lines[docstring.end_lineno:]))
+    view = view_of(tmp_path/"unit", {"feed/__init__.py": "", "feed/ranking.py": RANKING, "feed/posts.py": earlier})
+    assert recognize(view, "feed/posts.py", "top_posts") is None
+    assert recognize(_Overlay(view, "feed/posts.py", text.encode()), "feed/posts.py", "top_posts")["rule"] == "heap"
+    (repo/"feed/posts.py").write_text(earlier)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "heap rewrite, 15 Dec")
+    for mode in ([], ["--sliced"]):
+        code, report = run(repo, tmp_path/f"out{len(mode)}", None, *mode, "--apply", "--into",
+                           str(tmp_path/"applied"))
+        assert code == 2 and report["status"] == "unknown", report
+        assert report["reason"].startswith("Outside the supported subset"), report
+    assert (repo/"feed/posts.py").read_text() == earlier and not (tmp_path/"applied").exists()
+    assert len(git(repo, "worktree", "list").splitlines()) == 1 and git(repo, "branch", "--list", "tq/*") == ""
 
 
 def test_heap_rule_output_is_labelled_as_checked_not_proved(repo, tmp_path, capsys):

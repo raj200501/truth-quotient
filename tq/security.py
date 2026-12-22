@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 import difflib
 import itertools
 import json
+import os
 from pathlib import Path
 import posixpath
 import re
@@ -68,8 +69,9 @@ TRUST = [
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
     "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments). A constant base must "
-    "be a module-level string literal bound nowhere else in the module, and is checked to be clean; rebinding it "
-    "from another module or dynamically (monkeypatching, globals(), setattr) is not detected",
+    "be a module-level string literal bound nowhere else in the module, in a module without a star import "
+    "(from x import *, which may bind any name), and is checked to be clean; rebinding it from another module or "
+    "dynamically (monkeypatching, globals(), setattr) is not detected",
     "Only path containment at the builtin open() is covered: other sinks, other vulnerability classes, and "
     "whole-application security are not assessed",
     "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"]
@@ -127,8 +129,9 @@ class Model:
 class Reader:
     """Lower one function into path values, guards and open() sinks."""
 
-    def __init__(self, node, constants):
+    def __init__(self, node, constants, star=None):
         self.node, self.constants = node, constants
+        self.star = star        # the module's `from x import *`, if any: then it has no constants
         self.arguments = [a.arg for a in node.args.posonlyargs + node.args.args]
         self.env = {}           # local name -> ("base",) | ("user",) | ("path", "raw"/"norm")
         self.base = None        # ("param", name) | ("const", value)
@@ -150,6 +153,9 @@ class Reader:
                 return self.bind_base(("const", self.constants[node.id]), node)
             if node.id in self.arguments:
                 return ("param", node.id)
+            if self.star is not None:
+                self.fail(f"Unknown name {node.id}: {ast.unparse(self.star)} on line {self.star.lineno} may rebind "
+                          "any module name, so no module name is used as a constant", node)
             self.fail(f"Unknown name {node.id}: not an argument, a local, or a module-level string constant "
                       "bound once", node)
         call = dotted(node.func) if isinstance(node, ast.Call) else None
@@ -326,7 +332,8 @@ class Reader:
 
 
 def module_bindings(tree):
-    """How many times each name is bound anywhere in the module (any scope, any binding form)."""
+    """How many times each name is bound anywhere in the module (any scope, any binding form but a star import,
+    which binds names the module does not list; module_constants refuses those modules)."""
     counts = Counter()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
@@ -348,8 +355,11 @@ def module_constants(tree):
     """Module-level names assigned a string literal and bound nowhere else in the module.
 
     A name that is also rebound (a later assignment, `global`, an import, a loop target, ...)
-    has a runtime value the model does not know, so it is not a constant.
+    has a runtime value the model does not know, so it is not a constant. A star import
+    (`from x import *`) may bind any name, so a module with one has no constants.
     """
+    if star_import(tree) is not None:
+        return {}
     bindings = module_bindings(tree)
     out = {}
     for node in tree.body:
@@ -358,6 +368,12 @@ def module_constants(tree):
                 and bindings[node.targets[0].id] == 1):
             out[node.targets[0].id] = node.value.value
     return out
+
+
+def star_import(tree):
+    """The module's first `from x import *` (Python allows it only at module level), or None."""
+    stars = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names)]
+    return min(stars, key=lambda n: n.lineno, default=None)
 
 
 def has_open(node):
@@ -370,14 +386,15 @@ def extract(tree, path, node, source_text):
             or args.kwonlyargs or args.defaults):
         raise Unsupported("Only undecorated functions with plain positional arguments are modeled")
     constants = module_constants(tree)
-    reader = Reader(node, constants).read()
+    reader = Reader(node, constants, star_import(tree)).read()
+    # The whole def, not only the body: an open() in an annotation runs when the def statement runs.
+    stray = [n for n in ast.walk(node) if is_open_call(n) and all(n is not c for c in reader.sink_calls)]
+    if stray:
+        raise Unsupported(f"open() call outside the modeled statements (line {stray[0].lineno})")
     if not reader.sinks:
         raise Unsupported("open() call outside the modeled statements")
     if len(reader.sinks) > 1:
         raise Unsupported("More than one open() in a function is not modeled yet")
-    stray = [n for s in node.body for n in ast.walk(s) if is_open_call(n) and all(n is not c for c in reader.sink_calls)]
-    if stray:
-        raise Unsupported(f"open() call outside the modeled statements (line {stray[0].lineno})")
     if reader.user is None or reader.base is None:
         raise Unsupported("No untrusted argument joined onto a base directory")
     kind, value = reader.base
@@ -866,14 +883,24 @@ def same_function(text, name, node):
 def exclusions(root, output):
     """Paths the snapshot leaves out: the tool's own output directory, and --output when it lies in the worktree.
 
-    Nothing else is excluded, so code under data/ in the scanned repository is scanned.
+    Nothing else is excluded, so code under data/ in the scanned repository is scanned. An --output in the
+    worktree (or the worktree itself) that holds tracked files is refused: the scan would leave those files
+    out, and the artifacts could overwrite them.
     """
     out = [OUTPUT_DIR]
     try:
         relative = Path(output).resolve().relative_to(root)
     except ValueError:
-        relative = None
-    if relative is not None and relative.parts:
+        return tuple(out)
+    listed = subprocess.run(["git", "--literal-pathspecs", "-C", str(root), "ls-files", "--cached", "-z", "--",
+                             relative.as_posix()], capture_output=True, check=True).stdout
+    tracked = [os.fsdecode(p) for p in listed.split(b"\0") if p]
+    if tracked:
+        more = f" and {len(tracked) - 1} more" if len(tracked) > 1 else ""
+        raise ValueError(f"--output {output} is inside the worktree and holds tracked files ({tracked[0]}{more}). "
+                         "The scan leaves --output out of the snapshot, so they would not be checked, and the "
+                         "artifacts could overwrite them; choose a directory that holds no tracked files")
+    if relative.parts:
         out.append(relative.as_posix() + "/")
     return tuple(dict.fromkeys(out))
 
@@ -897,32 +924,43 @@ def scope(root, base_ref, files, excluded=(OUTPUT_DIR,)):
     return after, changes, scanned, [p for p in selected if p not in scanned]
 
 
+def selects(functions, name):
+    """Whether a --function filter selects the definition with this dotted name (by full name or by last part)."""
+    return name in functions or name.rsplit(".", 1)[-1] in functions
+
+
 def unmodeled_opens(tree, path, functions=None):
-    """Unknown rows for the open() calls that the per-function analysis does not reach.
+    """Unknown rows for the open() calls that the per-function analysis does not reach, and the
+    dotted names of the definitions the walk passed (for --function).
 
     That is every open() outside a top-level function: in methods, class bodies, functions
     defined inside other blocks, and module-level code. Top-level functions get their own
-    row in analyze(), which covers functions nested inside them.
+    row in analyze(), which covers functions nested inside them. Only the body of a definition
+    runs in its own scope: an open() in a decorator, default value, annotation, base class or
+    class keyword runs in the enclosing scope, and is reported for that scope.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    rows = []
+    rows, names = [], set()
 
     def visit(node, chain):
+        if id(node) in top:
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            inner = chain + [node]
+            names.add(".".join(n.name for n in inner))
+            body = {id(s) for s in node.body}
+            for child in ast.iter_child_nodes(node):
+                visit(child, inner if id(child) in body else chain)
+            return
+        if is_open_call(node):
+            rows.append(unmodeled_row(path, node, chain))
         for child in ast.iter_child_nodes(node):
-            if id(child) in top:
-                continue
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                visit(child, chain + [child])
-                continue
-            if is_open_call(child):
-                rows.append(unmodeled_row(path, child, chain))
             visit(child, chain)
 
     visit(tree, [])
     if functions:
-        rows = [r for r in rows if r["function"] and (r["function"] in functions
-                                                      or r["function"].rsplit(".", 1)[-1] in functions)]
-    return rows
+        rows = [r for r in rows if r["function"] and selects(functions, r["function"])]
+    return rows, names
 
 
 def unmodeled_row(path, call, chain):
@@ -951,6 +989,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     view = SourceView(root, snapshot)
     output.mkdir(parents=True, exist_ok=True)
     rows, declarations, names, fixes = [], [], [], {}
+    defined = set()     # what --function can select: top-level functions, and the definitions outside them
     for path in selected:
         try:
             raw = view.read(path)
@@ -1013,12 +1052,28 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     fixes.setdefault(path, []).append((model, sink, entry["fix"]))
                 row["sinks"].append(entry)
             file_rows.append(row)
-        file_rows += unmodeled_opens(tree, path, functions)
+        defined.update(n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+        try:
+            unmodeled, inner = unmodeled_opens(tree, path, functions)
+        except RecursionError:
+            # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that.
+            rows.append({"file": path, "function": None, "status": "unknown",
+                         "reason": "Expressions nested too deeply to search this file for open() outside top-level "
+                                   "functions; any such call was not analyzed"})
+        else:
+            file_rows += unmodeled
+            defined |= inner
         rows += sorted(file_rows, key=lambda r: r["line"])
     for path in missing:
         rows.append({"file": path, "function": None, "status": "unknown",
                      "reason": "Not scanned: not a Python file in the snapshot (missing, ignored by Git, "
                                "or in the tool's output directory)"})
+    for name in sorted(set(functions or ())):
+        if not any(selects([name], d) for d in defined):
+            rows.append({"file": None, "function": name, "status": "unknown",
+                         "reason": "No function in the scanned files matches this name (--function selects top-level "
+                                   "functions by name, and methods, classes and other functions outside them by "
+                                   "name or by dotted name such as Class.method)"})
     proof_path = output / "Proof.lean"
     proof_path.write_text(lean_file(declarations, names), encoding="utf-8")
     check = check_lean(proof_path, lean, names) if names else {"status": "checked", "theorems": {}}
@@ -1062,7 +1117,7 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     report = {"property": "path containment at open(): the opened file lies under the function's base directory "
                           "(lexical POSIX path model)",
               "scope": {"worktree_root": snapshot.root, "base": base_ref, "changes": changes, "files": selected,
-                        "excluded": list(excluded)},
+                        "functions": functions, "excluded": list(excluded)},
               "functions": rows, "lean": check, "applied_fixes": applied, "trusted": TRUST,
               "summary": {s: statuses.count(s) for s in ("proved", "vulnerable", "unknown")},
               "whole_application_secure": False}
@@ -1116,11 +1171,15 @@ def propose_fix(model, sink, text, declarations, names):
 def render(report):
     lines = ["Path-containment check (security track)", "",
              f"Property: {report['property']}", f"Scope: {len(report['scope']['files'])} Python file(s)"
-             + (f", changed since {report['scope']['base']}" if report['scope']['base'] else ", whole snapshot"),
+             + (f", changed since {report['scope']['base']}" if report['scope']['base'] else ", whole snapshot")
+             + (f"; --function {', '.join(report['scope']['functions'])}" if report["scope"].get("functions") else ""),
+             *([f"Excluded from the snapshot (tool output): {', '.join(report['scope']['excluded'])}"]
+               if report["scope"].get("excluded") else []),
              f"Lean: {report['lean'].get('status')}" + (f" ({report['lean'].get('reason')})" if report['lean'].get('reason') else ""),
              ""]
     for row in report["functions"]:
-        head = f"{row['file']}:{row.get('line', '')} {row['function'] or ''}".rstrip()
+        head = (f"{row['file']}:{row.get('line', '')} {row['function'] or ''}".rstrip() if row["file"]
+                else f"--function {row['function']}")
         if "sinks" not in row:
             lines.append(f"UNKNOWN     {head}: {row['reason']}")
             continue
@@ -1141,7 +1200,8 @@ def render(report):
                 text += f"\n            unmodeled guards (dropped from the proof): {e['unmodeled_guards']}"
             lines.append(text)
     if not report["functions"]:
-        lines.append("No open() call in the scanned files: nothing was checked.")
+        where = "the functions selected by --function" if report["scope"].get("functions") else "the scanned files"
+        lines.append(f"No open() call in {where}: nothing was checked.")
     s = report["summary"]
     lines += ["", f"proved {s['proved']}, vulnerable {s['vulnerable']}, unknown {s['unknown']}",
               "Whole-application security: not assessed (always false).",
@@ -1164,7 +1224,7 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true", help="Write proved fixes into the worktree")
     args = parser.parse_args(argv)
     # Exit 1 means "an exploit was found", so no failure may leave this function as an exception
-    # (an uncaught exception also exits with status 1): every failure to run the scan exits 2.
+    # (an uncaught exception also exits with status 1): every failure to run the scan or to show its result exits 2.
     try:
         from .verify_change import find_lean
         report = analyze(args.worktree, args.base, args.file, args.function, find_lean(args.lean), args.output, args.apply)
@@ -1175,8 +1235,15 @@ def main(argv=None):
         traceback.print_exc()
         print("tq security-check: internal error; nothing was checked", file=sys.stderr)
         return 2
-    print(render(report), end="")
-    print(f"Artifacts: {args.output}")
+    try:
+        text = render(report) + f"Artifacts: {args.output}\n"
+        encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+        # A file name the terminal's encoding cannot show is printed with backslash escapes, not an error.
+        print(text.encode(encoding, "backslashreplace").decode(encoding), end="")
+    except Exception as exc:  # noqa: BLE001 - the scan ran and wrote its artifacts; only the printing failed
+        print(f"tq security-check: could not print the report ({exc}); see {args.output / 'report.txt'}",
+              file=sys.stderr)
+        return 2
     s = report["summary"]
     return 1 if s["vulnerable"] else 2 if s["unknown"] else 0
 
