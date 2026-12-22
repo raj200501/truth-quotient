@@ -258,7 +258,7 @@ as are file and network I/O, time and tensor code.
   They are set aside before matching, their arguments must be pure, and the match lists them as
   effects, with the assumption that they change nothing the loop reads.
 
-57 loop-shape tests pass, among them four contract fixtures (a JSON map, a regex filter, a logged
+54 loop-shape tests pass (with Lean), among them four contract fixtures (a JSON map, a regex filter, a logged
 search, a path fold) checked against their theorem's meaning on all small inputs, and three new
 near misses (an unknown call inside `print`, `json` bound to another module, a file read).
 
