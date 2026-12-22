@@ -42,10 +42,12 @@ shown):
 | Two accumulators, dedup, flat map | 5.3% | 4.6% |
 | Existing accumulators, branches, chained updates | 12.1% | 7.8% |
 | Contradicted existing accumulators dropped | 12.1% | 7.5% |
+| **One soundness gate for every match** (current recognizer) | **9.5%** (3,982) | **5.2%** (57) |
 
-*All of these shares were measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)
-and the [gate](#one-gate-for-every-match-22-dec), which refuse some of the matches they count and accept a
-few loops they do not; see the status note below. The "one loop in eight" below rests on them.*
+*Every row but the last was measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)
+and the [gate](#one-gate-for-every-match-22-dec), which refuse some of the matches those rows count and accept a
+few loops they do not; see the status note below. The last row is the current recognizer, measured with
+`recognize.py` and `agent_prs.py` on the same repositories and row groups.*
 
 **What was learned.**
 
@@ -64,8 +66,8 @@ few loops they do not; see the status note below. The "one loop in eight" below 
 **What a match is, and is not.** A match proves that one loop computes a stated list function,
 under stated assumptions. It is not a ranking certificate, it is not lowered into
 `tq verify-change` (whose IR is sort/take), and it says nothing about escaped failures, which is
-what Mainprise measures. It is a reviewer aid: about one agent-written loop in eight gets an exact,
-checked description.
+what Mainprise measures. It is a reviewer aid: with the gate, about one agent-written loop in ten gets an
+exact, checked description.
 
 **If the track resumes.** In order of expected reach: contracts for more library calls (the largest
 remaining blocker after effects); lowering recognized loops into the `verify-change` IR so a match
@@ -87,8 +89,10 @@ and none matching the five Lean-proved idioms.*
 > (12.1%) matches, with their breakdowns by agent, shape and PR title. The gate refuses loops those
 > versions matched, and its one-pass reading of a body accepts a few they did not (a local set after the
 > last write, an output inside an `if` that writes), so none of these counts is a bound for the current
-> recognizer. They are to be re-measured with `recognize.py` and `agent_prs.py`; until then this README
-> gives no new ones.
+> recognizer. The current recognizer's totals are the last row of the summary table: 57 of 1,092 production
+> loops in the ten repositories and 3,982 of 41,889 agent-added loops (9.5%), in `results/recognized.json` and
+> `results/agent_prs.json`. The per-step sections below keep their earlier counts, and the provenance counts
+> (77 of 108 and 163 of 195 confirmed) were also measured before the gate.
 
 **Question.** What do those loops compute, by shape? A shape such as "search a list" or "fold to a
 value" could be proved once in Lean, as the five take idioms in `tq/lean/LoopIdioms.lean` were, and

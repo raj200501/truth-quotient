@@ -3,37 +3,37 @@
  "perf_titled": {
   "loops": 1984,
   "prs": 116,
-  "recognized": 221
+  "recognized": 186
  },
  "production_by_agent": {
   "Claude_Code": {
    "loops": 22604,
-   "recognized": 2806
+   "recognized": 2208
   },
   "Copilot": {
    "loops": 5514,
-   "recognized": 593
+   "recognized": 482
   },
   "Cursor": {
    "loops": 4317,
-   "recognized": 610
+   "recognized": 514
   },
   "Devin": {
    "loops": 2142,
-   "recognized": 216
+   "recognized": 166
   },
   "Google_Jules": {
    "loops": 1396,
-   "recognized": 91
+   "recognized": 79
   },
   "OpenAI_Codex": {
    "loops": 5916,
-   "recognized": 737
+   "recognized": 533
   }
  },
  "production_existing_evidence": {
-  "assumed": 2479,
-  "confirmed": 161
+  "assumed": 1910,
+  "confirmed": 124
  },
  "production_loops_added": 41889,
  "production_plain": {
@@ -51,22 +51,22 @@
  },
  "production_recognized": {
   "all": 3,
-  "any": 88,
-  "count": 18,
+  "any": 84,
+  "count": 15,
   "dedup": 45,
-  "dict": 717,
-  "filter": 634,
-  "flat": 340,
-  "fold": 504,
-  "group": 270,
-  "map": 1483,
-  "pair": 95,
-  "search": 601,
-  "set": 237,
-  "sum": 18
+  "dict": 588,
+  "filter": 433,
+  "flat": 304,
+  "fold": 149,
+  "group": 251,
+  "map": 1359,
+  "pair": 45,
+  "search": 513,
+  "set": 178,
+  "sum": 15
  },
- "production_recognized_with_contracts": 366,
- "production_recognized_with_effects": 45,
+ "production_recognized_with_contracts": 244,
+ "production_recognized_with_effects": 21,
  "production_shapes": {
   "build_list": 12323,
   "build_list:filter": 5049,

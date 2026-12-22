@@ -65,7 +65,7 @@ nothing is built.
   built and tested on an owned fixture (it installs each repository's declared dependencies as the plan says); it has
   not been run.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
-  small: about 12% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
+  small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;
@@ -260,10 +260,11 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
     rewrites were slower than the code they replaced ([study](research/studies/optimize_in_the_wild/README.md)).
   - **Loop shapes** (`tq/loop_shapes.py`): generic loop shapes (map, filter, search, fold, dict/set/group builds,
     dedup and others) proved in Lean, plus contracts for common library calls, which are documented behaviour taken as
-    assumptions, not proofs. They match 5,053 of the 41,889 loops agents added in a 49,708-PR sample of AIDev (12.1%;
-    parse only). Most of the gain over earlier counts comes from accumulators that already hold a value, which are
-    assumed to be built-in containers: confirmed from whole files for 84% of a sample, and only assumed in the
-    snippet count. The track is paused ([study](research/studies/loop_shapes/README.md)).
+    assumptions, not proofs. Every match passes one soundness gate (no state carried between items, no read of loop
+    state after the loop, no visible aliasing or rebinding). With it they match 3,982 of the 41,889 loops agents added
+    in a 49,708-PR sample of AIDev (9.5%; parse only; 5,053 before the gate). Most of the gain over earlier shapes
+    comes from accumulators that already hold a value, which are assumed to be built-in containers unless their
+    binding is in view. The track is paused ([study](research/studies/loop_shapes/README.md)).
   - **`tq scope`**: for each changed function, what else reads it, which other worktrees of the same clone and one
     upstream ref change it too, and whether the record `tq optimize` wrote for it (a certificate for the prefix rule, a
     check record for the heap rule) is still current ([guide](docs/SCOPE.md)).

@@ -150,10 +150,9 @@ module docstring gives the exact rules.
 
 Coverage on real code is in
 [`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md); the track is paused, and its
-summary is at the top of that README. On a sample of agent PRs, the recognizer matched 12.1% of
-agent-added loops, but that count and the others there were measured before these refusals and the gate
-were added. The gate refuses loops they counted, and its one-pass reading of a body accepts a few they did
-not, so none of them is a bound for the current recognizer; all of them are to be re-measured.
+summary is at the top of that README. With the gate, the recognizer matches 3,982 of 41,889 agent-added
+loops in a sample of agent PRs (9.5%; 5,053 before the gate) and 57 of 1,092 production loops in ten
+repositories (5.2%; 82 before). The README's per-step counts were measured before the gate.
 
 ## What it does not fix
 
