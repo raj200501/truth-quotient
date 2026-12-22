@@ -4,6 +4,14 @@
 ([`../sliced_extraction/`](../sliced_extraction/README.md)), which found 1,159 functions with loops
 and none matching the five Lean-proved idioms.*
 
+> **Status of the counts.** Every coverage count in this study was measured with an earlier version of
+> the recognizer, before the [soundness fixes and the rules where they meet the contracts](#soundness-fixes-and-the-current-rules-22-dec):
+> the ten repositories' 22, 31 and 38 production matches, and the agent pull requests' 1,382 (3.3%) and
+> 1,636 (3.9%) matches, with their breakdowns by agent, shape and PR title. The recognizer now matches a
+> subset of what the version with contracts matched, so 38 of 1,092 and 1,636 of 41,889 are upper bounds.
+> The counts are being re-measured with `recognize.py` and `agent_prs.py`; until then this README gives no
+> new ones.
+
 **Question.** What do those loops compute, by shape? A shape such as "search a list" or "fold to a
 value" could be proved once in Lean, as the five take idioms in `tq/lean/LoopIdioms.lean` were, and
 then cover every loop of that shape. Which shapes would cover the most?
@@ -11,7 +19,7 @@ then cover every loop of that shape. Which shapes would cover the most?
 **Data.** The same ten repositories at the same commits as the sliced study (requests, flask, httpx,
 lektor, rich, reddit, scrapy, poetry, mitmproxy, pip). The population matches it exactly:
 11,171 top-level functions, 1,159 with a loop, 1,595 loops in all.
-402 of the functions with loops are in test files; the rest are "production".
+402 of the functions with loops are in test files; the rest are "production". 333 of the 1,092 production loops are in vendored (`pip/_vendor`) or `contrib` directories ([details](#soundness-fixes-and-the-current-rules-22-dec)).
 
 **Method.** [`shapes.py`](shapes.py) parses each tracked `.py` file and never imports or runs it.
 It gives each loop one shape, by the first rule that matches (rules in the file's docstring), and
@@ -58,7 +66,7 @@ method named `get` or `split` counts as pure on any object.
 
 - **No single shape dominates.** Searches (early exit) are the largest group of production loops,
   22%; generators, effect loops, list builds and mapping builds are each about
-  18%-17%; folds 8%.
+  16-18%; folds 8%.
 - **The bodies are the ceiling, not the shapes.** Only 25% of production loops are
   plain. In the other 75%, the body calls code the proof language does not model, so a
   proof of the loop's shape would still leave that call as an assumption or an unknown, as the
@@ -75,7 +83,7 @@ method named `get` or `split` counts as pure on any object.
 
 ## Recommendation
 
-1. Prove the three pure shapes once each in `tq/lean/LoopIdioms.lean`, as generic theorems over a
+1. Prove the three pure shapes once each in Lean (they are now in `tq/lean/LoopShapes.lean`), as generic theorems over a
    step function, and lower matching loops to them. Expected reach: about
    13% of production loops in these repositories,
    before the body's own expressions are checked.
@@ -107,11 +115,11 @@ statement: local assignments (`y = e`) are inlined into the expressions that use
 statements before the loop, provided nothing in between mentions it. Searches may `break` after
 setting a variable (`v = d` before the loop) or put their default in a `for ... else`. Inlining
 moves evaluation, so every match now also assumes that the body's expressions raise no exception.
-44 tests pass, among them seven widened fixtures, each run against its theorem's meaning on all
-small inputs, and eleven near misses.
+44 tests passed at that point, among them seven widened fixtures, each run against its theorem's meaning on all
+small inputs, and ten near misses.
 
 [`recognize.py`](recognize.py) runs it on the ten repositories
-([`results/recognized.json`](results/recognized.json)):
+([`results/recognized.json`](results/recognized.json); measured before the [soundness fixes](#soundness-fixes-and-the-current-rules-22-dec)):
 
 | Shape | Production loops recognized (first pass) | After widening |
 |---|---:|---:|
@@ -146,7 +154,7 @@ recognizer took production matches from 2.0% to 2.8%. The eight shapes, even wid
 reach a small share of real loops: most of what is left combines several of them in one loop.
 Next candidates by size: `while` loops (31 plain target loops), `extend` and
 multi-accumulator loops. Recognized loops are not yet lowered into `tq verify-change`: the sort/take
-IR cannot express their bodies, so a match is reported, not certified.
+IR cannot express their bodies, so a match is reported and not checked further.
 
 ## Agent pull requests (AIDev, 22 Dec)
 
@@ -167,7 +175,8 @@ and the "plain" tag from `shapes.py`, and is checked by `tq/loop_shapes.py`. A l
 PR's commits is counted once. 4,216 snippets (about 8%) did not parse, mostly
 loops cut off at a hunk's edge, and are left out. Test files are left out of the tables.
 
-**Results** ([`results/agent_prs.json`](results/agent_prs.json)).
+**Results** ([`results/agent_prs.json`](results/agent_prs.json); measured before the soundness fixes, see the
+status note at the top).
 
 - 8,119 of the 49,708 sampled PRs (16%) change a
   Python file; 3,056 (6.1%) add a loop outside test files,
@@ -243,7 +252,9 @@ would unblock 591 more loops, output contracts for `print` and logging 772, both
 (9.3% of the non-plain loops). `await` (881 loops) is the largest blocker left and is out of scope,
 as are file and network I/O, time and tensor code.
 
-**What the recognizer now accepts** ([`tq/loop_shapes.py`](../../../tq/loop_shapes.py)):
+**What the contracts cover** ([`tq/loop_shapes.py`](../../../tq/loop_shapes.py)), as first written; how
+contract calls and outputs are checked since the merge with the soundness fixes is in
+[the current rules](#soundness-fixes-and-the-current-rules-22-dec):
 
 - **Value contracts.** `json.loads` and `json.dumps`; `re.search`, `match`, `fullmatch`, `sub`,
   `findall` and `split`, with `group`, `start`, `end` and `span` on their matches; `os.path.join`,
@@ -258,11 +269,12 @@ as are file and network I/O, time and tensor code.
   They are set aside before matching, their arguments must be pure, and the match lists them as
   effects, with the assumption that they change nothing the loop reads.
 
-54 loop-shape tests pass (with Lean), among them four contract fixtures (a JSON map, a regex filter, a logged
-search, a path fold) checked against their theorem's meaning on all small inputs, and three new
-near misses (an unknown call inside `print`, `json` bound to another module, a file read).
+The contracts came with four fixtures (a JSON map, a regex filter, a logged search, a path fold), each
+checked against its theorem's meaning on all small inputs, and three near misses (an unknown call
+inside `print`, `json` bound to another module, a file read).
 
-**Effect on coverage.**
+**Effect on coverage** (measured before the soundness fixes; upper bounds for the current recognizer, see
+the status note at the top).
 
 | Population | Recognized before | With contracts |
 |---|---:|---:|
@@ -511,3 +523,93 @@ up across a function, branches, chained `+=`), not from new mathematics. Much of
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
 may also have effects (`flow.kill()` before `break`). One label per loop, by rule order. The
 hand check covers 24 loops, before the final rule change.
+
+## Soundness fixes and the current rules (22 Dec)
+
+An independent review ran the widened recognizer on probe loops and found matches whose stated meaning
+was false. The fixes were made on a branch of their own, alongside the contracts above, and then merged
+with them; where the two meet, contract calls and output statements now pass the same checks as the rest
+of the body. This section describes the recognizer as it is now; the docstring of
+[`tq/loop_shapes.py`](../../../tq/loop_shapes.py) states the exact rules.
+
+**What a match may contain.** A loop body may call the builtins and the string and collection methods
+from before, and the library functions with a value contract (above). `getattr`, `hasattr` and `type`
+are accepted only with the arguments their contracts describe: two or three, two, and one (with three,
+`type` creates a new class on every call). Keyword arguments are accepted by `sorted`, `min`, `max`,
+`round`, `int` and `str`, where `key=` must be None or one of the modelled builtins, and by the contract
+functions that list them (`indent=` and the like for `json.dumps`; `flags=`, `count=` and `maxsplit=` for
+`re`), which take plain values. A hook, a default function or a `re.sub` replacement function would run
+code that no contract describes. Output statements are set aside before matching, inlined with the
+locals set before them, and listed as the match's effects: each says what is written for the item, not
+when or how often.
+
+**What is refused.** A loop that fits a shape is still refused when:
+
+- a local, a `continue` guard, a part or an output statement reads a name that the loop body sets: state
+  carried from one item to the next. Skipping consecutive duplicates (`if x == prev: continue`, then
+  `prev = x` and `out.append(x)`) was reported as `filterLoop_eq` with `p = not x == prev`; on `[1, 1, 2]`
+  the loop gives `[1, 2]` and that meaning gives `[1, 1, 2]`. A running sum appended (map), a
+  running-total early return (search) and a carried counter (count) were wrong in the same way. An output
+  that reads such a name was listed as an effect that writes something else: `print(prev, x)` before
+  `prev = x` writes the previous item, not `prev` as it was before the loop;
+- an output is called on the loop variable or on a name the body sets: `log.info(...)` for each `log` in
+  the items may not be a logger, and may change what the loop reads;
+- a search's default after the loop reads the loop variable or a name the body sets, as
+  `return bool(value)` does: it is not a constant, and on empty input the name it reads may be unbound;
+- the loop variable or a local may be read after the loop, since the theorems describe only the result;
+- inlining would copy a local into more than one place, output statements included, unless its value is
+  a plain name or constant: for `y = list(x)` then `if y: out.append(y)`, the loop gives `[[1]]` on one
+  iterator and the stated meaning gives `[[]]`;
+- an in-place fold (`a += e`) starts from anything but an immutable literal: from `[]`, `+=` accepts a
+  string where `+` raises, and a start shared with the caller is changed;
+- a builtin it calls, prints with or passes as `key=` is rebound in the function (a parameter, local,
+  import, loop variable or the function's own name), or in the module (also by `import *`) when find()
+  is given the module;
+- a contract call `m.f(...)` goes through a name `m` that the function binds (a parameter, a local, an
+  import inside the function) or, when find() is given the module, that the module binds by more than
+  the import `module_bindings()` records (an assignment, a definition, a nested import, a `global`
+  rebinding in another function) or may bind by `import *`;
+- a call passes a keyword argument or a function that the rules above do not accept.
+
+A loop with an output statement after the `return` or `break` that leaves it is not matched: that
+output never runs. Each match lists its assumptions: builtins it calls are the real ones and run no user
+code with effects; module names in its contract calls are the standard-library modules (a rebinding in
+an enclosing function, or in the module when find() was not given it, is not seen); a receiver named
+`logger`, `log` and the like is a logger; the sum shape's values are integers.
+`find(function, bindings=None, module=None, refusals=None)` leaves nested functions, lambdas and classes
+out entirely and can report why it refused a loop that fits a shape. [`recognize.py`](recognize.py)
+passes each file's module. [`agent_prs.py`](agent_prs.py) has only a diff snippet, so it passes neither
+bindings nor the module, and the module names in its matches stay assumptions.
+
+**Effect on the counts above.** Every count in this study, from the ten repositories and from agent pull
+requests, was measured before these fixes and before the rules where they meet the contracts. None was
+re-run here: the scans need the repositories and the AIDev data, which are not in this checkout. They are
+being re-measured. Working with the repositories, the review found four published matches of the kinds
+now refused: `rich/_pick.py:11` and its copy in `pip/_vendor` (the default `bool(value)` reads the loop
+variable), mitmproxy's `net/http/cookies.py:61` (the default `(s[start:i + 1], i + 1)` reads it), and
+distlib's `is_string_sequence` in `pip/_vendor` (`assert i is not None` reads it after the loop). The new
+rules refuse each of these loops as the review and the published parts describe them (checked on
+reproductions, not on the repositories). For the recognizer without contracts, that left at most 27 of
+the 1,092 production loops (2.5%, against 2.8%). With contracts, the 38 counted above are an upper bound.
+The other new refusals were not checked against the published matches, so the true counts may be lower.
+
+**Vendored code.** By the review's count, 311 of the 1,092 production loops are in `pip/_vendor` (copies
+of other libraries) and 22 in reddit's and mitmproxy's `contrib` directories: 333 (30%). 9 of the 31
+widened matches are in that code, and 4 of them are copies of matches already counted in requests and
+rich. Outside it, 22 of 759 production loops matched (2.9%) before these fixes, and at most 20 (2.6%)
+after, for the recognizer without contracts.
+
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 124 tests. Each refusal
+has its own test, with the false meaning shown on a small input where it can be run, next to cases that
+must still match. Each rule where contracts and outputs meet the refusals has tests that run a loop the
+first merge of the two branches matched and show what that match got wrong, or that the reason for
+refusing it holds. Three fixtures read a local twice and are now refusal cases: `search:let` and
+`filter:continue+if` from the widened recognizer, and the contract fixture "regex filter", which kept its
+match in `m` for both the test and the result. The fixtures now read their local once, or write both calls
+out. A self-check generates 600 small loops, replaces each match by what its theorem names (a
+comprehension, `sum`, `functools.reduce`, `next`, `any` or `all`) and compares the two on small inputs; it
+fails on the recognizer from before the soundness fixes. A second batch of 900 adds `json.dumps`, `len`,
+string methods, `print` and `logger.info`, and also checks that every line the loop writes is what one of
+the listed effects gives for the item the loop is on; it fails on the first merge, which listed outputs
+that read loop state as written. The Lean check of the eight theorems runs when `TQ_LEAN` names Lean
+4.19.0 and is skipped otherwise.

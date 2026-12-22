@@ -103,8 +103,38 @@ the same 22 repositories at the same commits: 11,171 top-level functions.
 
 `tq/lean/LoopShapes.lean` and `tq/loop_shapes.py` (22 Dec 2026) add eight shapes proved once for
 every loop body: map, filter, count, sum, fold, search, `any` and `all`. They are recognized and
-reported with their assumptions, not yet lowered into the IR. Coverage on real code is in
-[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md).
+reported with their assumptions, not yet lowered into the IR. The sum theorem is over integers.
+
+A loop body may call a short list of builtins and string or collection methods, and library functions
+with a value contract (`json.loads`, `re.search`, `os.path.join` ..., and `getattr`, `hasattr` and `type`
+with the arguments their contracts describe). `print` and logging statements may sit in the body under an
+output contract: they are set aside before matching and listed as the match's effects, as functions of
+the item. Like the `heapq.nsmallest` contract above, each contract is documented behaviour taken as an
+assumption, and the match lists it.
+
+A theorem applies only if the body is a function of the current item, and it describes only the loop's
+result. `find(function, bindings=None, module=None, refusals=None)` therefore refuses a loop that fits a
+shape when a local, guard, part or output statement reads state the body carries from one item to the
+next, or an output is called on something the loop sets; when a search's default after the loop reads
+the loop variable or a name the body sets; when the loop variable or a local may be read after the loop;
+when inlining would copy a local into more than one place, output statements included, and its value is
+not a plain name or constant; when an in-place fold (`a += e`) starts from anything but an immutable
+literal; when a builtin it calls, prints with or passes as `key=` is bound in the function, or in
+`module` (also by `import *`) when that is given; when a contract call `m.f(...)` goes through a name `m`
+bound in the function or, given `module`, bound there by more than its import; and when a call passes a
+keyword argument its contract does not cover or a function for the call to run (a `key=` other than a
+modelled builtin, a JSON hook, a `re.sub` replacement function). `bindings` maps names to the
+standard-library modules the module's imports bind (`module_bindings`); with neither `bindings` nor
+`module`, as for a diff snippet, module names are assumed to be those modules and the contract says so.
+Builtins and module names rebound where find() cannot see are listed as assumptions. Loops inside nested
+functions, lambdas and classes are left out; pass the nested function itself. Refused loops are appended
+to `refusals` with the reason. The module docstring gives the exact rules.
+
+Coverage on real code is in
+[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md). Those counts were measured
+before these refusals were added. The counts with contracts (38 of 1,092 production loops in ten
+repositories, 1,636 of 41,889 loops added in agent pull requests) are upper bounds for the current
+recognizer; all of them are being re-measured.
 
 ## What it does not fix
 

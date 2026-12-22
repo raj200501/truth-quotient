@@ -100,6 +100,11 @@ def analyse(snippet, offset):
         if isinstance(s, shapes.LOOPS) and s.lineno == offset + 2:
             loop = s
     kind, sub = shapes.shape(loop)
+    # The snippet is the loop, up to five lines above it and a `return` right after it, wrapped in a function, so
+    # find() gets neither bindings nor the module. Not known here: the file's imports (a module name in a contract
+    # call is assumed to be the standard-library module, and the contract text says so); what the module binds at
+    # top level (a builtin or module name rebound there is not seen, and the assumptions name it); and the rest of
+    # the real function (names it binds outside the snippet, and reads of the loop's names after the snippet).
     recognized = [m for m in loop_shapes.find(function) if m["line"] == loop.lineno]
     return {"key": ast.dump(loop), "shape": kind, "sub": sub, "plain": shapes.plain(loop, shapes.local_names(function)),
             "while": isinstance(loop, ast.While),

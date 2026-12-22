@@ -1,26 +1,98 @@
-"""Recognize the generic loop shapes proved in tq/lean/LoopShapes.lean.
+"""Recognize the generic loop shapes proved in tq/lean/LoopShapes.lean, DictShapes.lean, MultiShapes.lean
+and WhileShapes.lean.
 
 Each shape is a fixed statement pattern inside one function body: an
 accumulator set before a `for` loop (with no statement between that mentions
 it) and changed by one statement in the loop, or a `for` loop that leaves at
-the first match, by `return` or by setting a variable and `break`. Before
-matching, the loop body is normalized to one statement: local assignments
-(`y = e`) are inlined into the expressions that use them, and `if c: continue`
-guards join the filter condition as `not c`.
+the first match, by `return` or by setting a variable and `break`. The
+accumulator may be a list, a number, a dict, a set or a group-by dict, and it
+may already hold a value before the loop (a parameter, a prefilled list); a
+loop may also update two accumulators that do not read each other, or keep the
+first item of each key with a `seen` set. A counting `while` loop
+(`i = 0; while i < len(xs): ...; i += 1`) is first rewritten as the `for` loop
+it equals. Before matching, output statements (`print(...)`,
+`logger.info(...)`) are set aside, and the loop body is normalized to one
+statement: an if/elif whose branches each write the accumulator becomes one
+write, several appends to one list one flat map and several updates of one
+name one fold step, local assignments (`y = e`) are inlined into the
+expressions and output statements that use them, and `if c: continue` guards
+join the filter condition as `not c`. A loop with an output statement after the
+`return` or `break` that leaves it (code that never runs) is not matched. Only
+the function's own loops are examined: loops inside nested functions, lambdas
+and classes are left out (pass the nested function to find() to check its
+loops).
+
 The body expressions are kept as source text: the Lean theorems hold for
-every body, so they need no translation, but the theorem applies only if the
-body behaves as a function of the loop variable. Each match lists what that
-takes as assumptions. Anything else is not matched. Matching is syntactic and
-trusted, like the rest of the lowerer.
+every body, so they need no translation, but a theorem applies only if the
+body behaves as a function of the loop variable, and it describes only the
+loop's result. In the parts, as in the effects, the loop variable stands for
+the item and every other name for its value from before the loop. A loop that
+fits a shape is still refused when:
+
+- a local, a `continue` guard, a part or an output statement reads a name that
+  the loop body sets, or the accumulator: state carried from one item to the
+  next, such as `prev` in a "skip repeats" loop, which inlining would read as
+  its value from before the loop. The fold step `a = g(a, x)` may read its own
+  accumulator, and locals set earlier in the same iteration are inlined first,
+  so reading them is allowed. An output statement that reads such a name would
+  be listed as an effect that writes something else, so it is refused too, as
+  is one whose receiver (`logger` ...) is the loop variable or a name the body
+  sets, which may not be a logger at all;
+- a search's default (`return d` after the loop, or in its `else`) reads the
+  loop variable or a name the body sets: it is then not a constant, and on
+  empty input it may be unbound;
+- the loop variable or a name the body sets (other than the accumulator or the
+  search result) may be read after the loop: by later code up to a `return`,
+  by the handlers, `else` or `finally` of an enclosing `try`, by an enclosing
+  loop's next pass, or at any time by a nested function, lambda or generator
+  expression. A later `for`, `with` or comprehension that binds the name first
+  does not count as reading it;
+- inlining would copy a local's value into more than one place, output
+  statements included, and the value is not a plain name or constant: the
+  loop evaluates it once per item;
+- a fold `a op= e` starts from anything but an immutable literal (a constant,
+  an f-string, or a tuple or arithmetic of those): on a list, set or dict the
+  operator changes the start in place, which the caller or the iterated list
+  may share, and `list += iterable` accepts what `list + iterable` rejects;
+- a bare name it reads as a builtin is bound in the function: a call to `len`,
+  `str`, `getattr` ..., a `key=len` passed to `sorted`, `min` or `max`, or an
+  output `print(...)`. Bound means as a parameter, local, import, loop
+  variable or the function's own name; or, when find() is given the module,
+  at module level or possibly by `import *`;
+- a contract call `m.f(...)` goes through a module name `m` that is bound in
+  the function (an import inside the function included), or, when find() is
+  given the module, that the module binds by anything but the import
+  module_bindings() records (an assignment, `def`, `class`, a nested import,
+  a `global` rebinding in another function) or may bind by `import *`;
+- an expression calls anything but the builtins, string and collection
+  methods and library functions below, passes `*` or `**` arguments, or
+  contains a lambda, comprehension, `:=`, `await` or `yield`. Keyword
+  arguments are accepted only by `sorted`, `min`, `max`, `round`, `int` and
+  `str`, where a `key=` must be None or one of the builtins below, and by the
+  library functions whose contracts list them (`indent=` for json.dumps,
+  `flags=` for re ...), which take plain values, never a hook, a class or a
+  default function. re.sub's replacement must be a string literal, since a
+  function there runs code the contract does not describe. getattr, hasattr
+  and type are accepted only with the arguments their contracts describe:
+  two or three, two, and one (with three, type creates a new class on every
+  call).
 
 Contracts widen what a body may call. A value contract treats a library
-function (json.loads, re.search, os.path.join ...) as a function of its
-arguments, as its documentation describes. An output contract lets a body
-print or log: the call writes a line and changes nothing the loop reads, so
-the value theorem still holds, and the match lists the lines it writes. A
-module function is accepted only when the module's imports bind its name to
-that standard-library module; without the imports (a diff snippet), that
-binding is listed as an assumption. Contracts are assumptions, not proofs.
+function (json.loads, re.search, os.path.join ...) or a builtin (getattr,
+hasattr, type) as a function of its arguments, as its documentation describes.
+An output contract lets a body print or log: the call writes a line and
+changes nothing the loop reads, so the value theorem still holds, and the
+match lists the calls as its effects. A module function is accepted only when
+the module's imports bind its name to that standard-library module; without
+the imports (a diff snippet), that binding is listed as an assumption.
+Contracts are assumptions, not proofs.
+
+Each match lists what the theorem still takes as assumptions, the contracts it
+relies on and its effects: the output calls after inlining, as functions of
+the item. They say what each line written is, not when or how often it is
+written. Anything else is not matched; find() can report why a loop that fits
+a shape was refused. Matching is syntactic and trusted, like the rest of the
+lowerer.
 
 This module only recognizes; nothing here imports or runs repository code.
 """
@@ -28,6 +100,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
 
 LEAN_FILE = "LoopShapes.lean"
 DICT_LEAN_FILE = "DictShapes.lean"
@@ -66,6 +139,8 @@ def theorem_name(shape):
     if shape in MULTI_THEOREMS:
         return MULTI_THEOREMS[shape]
     return ("DictShapes." + DICT_THEOREMS[shape]) if shape in DICT_THEOREMS else ("LoopShapes." + THEOREMS[shape])
+
+
 MEANS = {
     "map": "acc equals [f(x) for x in xs]", "filter": "acc equals [f(x) for x in xs if p(x)]",
     "count": "n equals the number of x in xs with p(x)", "sum": "t equals 0 + f(x1) + f(x2) + ..., which is sum(f(x) for x in xs) for integers",
@@ -80,6 +155,7 @@ MEANS = {
 }
 PURE_CALLS = {"len", "range", "abs", "min", "max", "int", "str", "float", "bool", "tuple", "isinstance", "ord", "chr",
               "repr", "round", "divmod", "sorted", "sum", "any", "all", "list", "set", "frozenset", "dict"}
+KEYWORD_CALLS = {"sorted", "min", "max", "round", "int", "str"}   # the builtins that may take keyword arguments
 PURE_METHODS = {"startswith", "endswith", "strip", "lstrip", "rstrip", "lower", "upper", "split", "join",
                 "replace", "find", "rfind", "get", "keys", "values", "items", "count", "index", "format",
                 "partition", "rpartition", "casefold", "isdigit", "isalpha", "isspace", "isalnum", "isupper",
@@ -115,6 +191,19 @@ MATCH_METHODS = {"group", "groups", "groupdict", "start", "end", "span"}
 OUTPUT_FUNCTIONS = {"print"}
 OUTPUT_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical"}
 OUTPUT_RECEIVERS = {"logger", "log", "logging", "_logger", "LOGGER", "LOG", "_log"}
+VALUE_BUILTINS = PURE_CALLS | set(BUILTIN_CONTRACTS)   # the builtins a body expression may call
+# Every bare name the recognizer reads as a builtin; each goes through the check for names the code rebinds.
+BUILTIN_NAMES = VALUE_BUILTINS | OUTPUT_FUNCTIONS
+KEY_CALLS = {"sorted", "min", "max"}   # builtins that call the function passed as `key=`
+# The positional arguments each builtin contract describes: (fewest, most).
+CONTRACT_ARITY = {"getattr": (2, 3), "hasattr": (2, 2), "type": (1, 1)}
+# The keyword arguments a value contract covers. All take plain values: no hook, class or default function.
+CONTRACT_KEYWORDS = {
+    ("json", "dumps"): {"indent", "sort_keys", "ensure_ascii", "separators", "skipkeys", "allow_nan",
+                        "check_circular"},
+    ("re", "search"): {"flags"}, ("re", "match"): {"flags"}, ("re", "fullmatch"): {"flags"},
+    ("re", "findall"): {"flags"}, ("re", "split"): {"maxsplit", "flags"}, ("re", "sub"): {"count", "flags"},
+}
 ASSUMPTIONS = {
     "operators": "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)",
     "attributes": "attribute reads in the body run no code (no properties or __getattr__ with effects)",
@@ -122,7 +211,8 @@ ASSUMPTIONS = {
     "iterable": "iterating xs yields a finite list of items and has no effects",
     "raises": "evaluating the body's expressions raises no exception",
     "match_methods": "group, start, end and span are called on re.Match objects",
-    "output": "print and logging calls in the body write output and change nothing the loop reads",
+    "output": "print and logging calls in the body write output and change nothing the loop reads (receivers "
+              "named logger, log ... are loggers)",
     "keys": "keys are hashable and their __eq__ and __hash__ agree, as for builtin values",
     "existing": "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the "
                 "loop, and nothing else changes it during the loop (aliasing)",
@@ -131,7 +221,20 @@ ASSUMPTIONS = {
     # floats with compensated summation: for ten 0.1s the loop gives 0.9999999999999999 and sum() gives 1.0.
     "integers": "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ "
                 "rounds differently from the loop, so the two can differ)",
+    # find() refuses builtins rebound in the function, and in the module when it is given the module.
+    "builtins": "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an "
+                "enclosing function, in the builtins module, or in the module when find() was not given it; "
+                "and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an "
+                "iterator consumes it)",
+    # find() refuses module names bound in the function, and those the module rebinds when it is given the module.
+    "modules": "the module names in contract calls (json, re, os.path ...) are the standard-library modules their "
+               "imports bind: not rebound in an enclosing function, or in the module when find() was not given "
+               "it, and not replaced, nor their functions, while the program runs",
 }
+
+
+class _Refused(Exception):
+    """The loop fits a shape, but its theorem cannot be applied; the message says why."""
 
 
 def module_bindings(module):
@@ -171,49 +274,232 @@ def _uses(node, name):
     return any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
 
 
-def _pure(node, bound, bindings=None, contracts=None):
+def _short(node):
+    text = ast.unparse(node)
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_DEFERRED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.GeneratorExp)   # may run later
+_FRAME_READERS = {"locals", "vars", "dir", "eval", "exec"}   # can read every local name
+_LOOPS = (ast.For, ast.AsyncFor, ast.While)
+_TRIES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _bound(targets):
+    return {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+
+
+def _reads(node, names, skip=frozenset()):
+    """The names among `names` that running `node` may read.
+
+    Counts loads, deletes and `name op= ...`, also inside nested functions, lambdas and comprehensions,
+    and every name if `node` calls locals(), vars(), dir(), eval() or exec(). Inside a comprehension,
+    a lambda or function, a `for` body, a `with` body or an `except` body, the names they bind first
+    are not counted. Nodes whose id is in `skip` are left out.
+    """
+    names, found = set(names), set()
+
+    def visit(n, hidden):
+        if id(n) in skip:
+            return
+        if isinstance(n, ast.Name):
+            if n.id in names and n.id not in hidden and not isinstance(n.ctx, ast.Store):
+                found.add(n.id)
+            return
+        if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name) and n.target.id not in hidden:
+            found.update(names & {n.target.id})
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FRAME_READERS:
+            found.update(names - hidden)
+        elif isinstance(n, (ast.Global, ast.Nonlocal)):
+            found.update(names.intersection(n.names) - hidden)
+        if isinstance(n, _COMPREHENSIONS):
+            inner = hidden | _bound(g.target for g in n.generators)
+            for k, generator in enumerate(n.generators):
+                visit(generator.iter, hidden if k == 0 else inner)   # the first iterable runs outside
+                visit(generator.target, inner)
+                for condition in generator.ifs:
+                    visit(condition, inner)
+            for part in ((n.key, n.value) if isinstance(n, ast.DictComp) else (n.elt,)):
+                visit(part, inner)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            a = n.args
+            params = {p.arg for p in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if p}
+            body = {id(s) for s in (n.body if isinstance(n.body, list) else [n.body])}
+            for child in ast.iter_child_nodes(n):
+                visit(child, hidden | params if id(child) in body else hidden)
+        elif isinstance(n, (ast.For, ast.AsyncFor)):
+            for child in [n.target, n.iter] + n.orelse:
+                visit(child, hidden)
+            for statement in n.body:
+                visit(statement, hidden | _bound([n.target]))
+        elif isinstance(n, (ast.With, ast.AsyncWith)):
+            for item in n.items:
+                visit(item, hidden)
+            for statement in n.body:
+                visit(statement, hidden | _bound(i.optional_vars for i in n.items if i.optional_vars is not None))
+        elif isinstance(n, ast.ExceptHandler):
+            if n.type is not None:
+                visit(n.type, hidden)
+            for statement in n.body:
+                visit(statement, hidden | ({n.name} if n.name else set()))
+        else:
+            for child in ast.iter_child_nodes(n):
+                visit(child, hidden)
+
+    visit(node, frozenset())
+    return found
+
+
+def _sub_blocks(statement):
+    """The statement lists directly inside a compound statement."""
+    blocks = [getattr(statement, field, None) for field in ("body", "orelse", "finalbody")]
+    blocks += [h.body for h in getattr(statement, "handlers", ())] + [c.body for c in getattr(statement, "cases", ())]
+    return [b for b in blocks if isinstance(b, list) and b and isinstance(b[0], ast.stmt)]
+
+
+def _path(block, target):
+    """[(block, index), ...] from `block` down to the statement `target`, outside nested scopes; or None."""
+    for index, statement in enumerate(block):
+        if statement is target:
+            return [(block, index)]
+        if not isinstance(statement, _SCOPES):
+            for inner in _sub_blocks(statement):
+                found = _path(inner, target)
+                if found:
+                    return [(block, index)] + found
+    return None
+
+
+def _read_after(function, loop, names):
+    """The names among `names` that code running after `loop` may read while they hold the loop's values.
+
+    This over-approximates and never under-counts: it takes every nested function, lambda and generator
+    expression in the function (they may run later); the loop's `else`; the rest of each enclosing block
+    up to a `return`; the handlers, `else` and `finally` of each enclosing `try`; and the whole of each
+    enclosing loop, whose next iteration runs again. A later `for`, `with` or comprehension that binds a
+    name first does not count as reading it.
+    """
+    found = set()
+    for n in ast.walk(function):
+        if n is not function and isinstance(n, _DEFERRED):
+            found |= _reads(n, names)
+    path = _path(function.body, loop)
+    if path is None:
+        raise _Refused("the loop is inside a nested function: what runs after it was not checked")
+    for statement in loop.orelse:
+        found |= _reads(statement, names)
+    ended = bool(loop.orelse) and isinstance(loop.orelse[-1], ast.Return)
+    for depth in range(len(path) - 1, -1, -1):
+        block, index = path[depth]
+        statement = block[index]
+        if statement is not loop:
+            if isinstance(statement, _TRIES):
+                for part in statement.handlers + statement.orelse + statement.finalbody:
+                    found |= _reads(part, names)
+            elif isinstance(statement, _LOOPS) and path[depth + 1][0] is statement.body and not ended:
+                found |= _reads(statement, names, skip=frozenset(id(s) for s in loop.body))
+        if not ended:
+            for later in block[index + 1:]:
+                found |= _reads(later, names)
+                if isinstance(later, ast.Return):
+                    ended = True
+                    break
+    return found
+
+
+def _pure(node, names, contracts):
     """A body expression the theorems can treat as a function of the loop variables.
 
-    Returns the set of assumption keys it needs, or None if it is not pure enough. Contracts
-    used are added to `contracts` (a set of texts) when given.
+    `names` says what the names the expression calls may mean here (_Names). Returns the set of assumption
+    keys the expression needs; raises _Refused, with the reason, if it is not pure enough. Contracts used are
+    added to `contracts` (a set of texts).
     """
     needs = set()
-    contracts = set() if contracts is None else contracts
     for n in ast.walk(node):
         if isinstance(n, (ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr, ast.Lambda, ast.ListComp,
                           ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.Starred)):
-            return None
+            raise _Refused(f"`{_short(n)}` is outside what the theorems model")
         if isinstance(n, ast.Call):
-            if any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
-                return None
-            f = n.func
-            if isinstance(f, ast.Name) and f.id not in bound and (f.id in PURE_CALLS or f.id in BUILTIN_CONTRACTS):
-                if n.keywords and f.id not in {"sorted", "min", "max", "round", "int", "str"}:
-                    return None
-                if f.id in BUILTIN_CONTRACTS:
-                    contracts.add(BUILTIN_CONTRACTS[f.id])
-                    needs.add("attributes")
-                continue
-            if isinstance(f, ast.Attribute):
-                module, assumed = _module_of(f.value, bindings)
-                if module and (module, f.attr) in VALUE_CONTRACTS:
-                    contracts.add(VALUE_CONTRACTS[(module, f.attr)] + (
-                        f" (assuming `{module}` is the standard-library module)" if assumed else ""))
-                    continue
-                if n.keywords:
-                    return None
-                if f.attr in PURE_METHODS:
-                    needs.add("methods")
-                    continue
-                if f.attr in MATCH_METHODS:
-                    needs.add("match_methods")
-                    continue
-            return None
+            needs |= _call(n, names, contracts)
         if isinstance(n, ast.Attribute):
             needs.add("attributes")
         if isinstance(n, (ast.BinOp, ast.Compare, ast.UnaryOp, ast.BoolOp, ast.Subscript, ast.JoinedStr)):
             needs.add("operators")
     return needs
+
+
+def _call(call, names, contracts):
+    """The assumption keys one call needs; raises _Refused if the recognizer does not model it.
+
+    Only the call itself is checked: its arguments, keyword values included, are expressions that _pure
+    walks like any other.
+    """
+    if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
+        raise _Refused(f"`{_short(call)}` passes `*` or `**` arguments")
+    f = call.func
+    if isinstance(f, ast.Name) and f.id in VALUE_BUILTINS:
+        if f.id in names.rebound:
+            raise _Refused(f"`{f.id}(...)` may not call the builtin: {names.rebound[f.id]}")
+        if call.keywords and f.id not in KEYWORD_CALLS:
+            raise _Refused(f"`{_short(call)}` passes keyword arguments")
+        for keyword in call.keywords:
+            if keyword.arg == "key" and f.id in KEY_CALLS:
+                _key_function(keyword.value, names)
+        if f.id not in BUILTIN_CONTRACTS:
+            return {"builtins"}
+        fewest, most = CONTRACT_ARITY[f.id]
+        if not fewest <= len(call.args) <= most:
+            raise _Refused(f"`{_short(call)}` passes {len(call.args)} argument{'' if len(call.args) == 1 else 's'}: "
+                           f"the contract for {f.id} covers "
+                           + (f"{fewest} or {most}" if fewest < most else f"{fewest}")
+                           + (" (with three, type creates a new class on every call)" if f.id == "type" else ""))
+        contracts.add(BUILTIN_CONTRACTS[f.id])
+        return {"builtins", "attributes"}
+    if isinstance(f, ast.Attribute):
+        module, assumed = _module_of(f.value, names.bindings)
+        if module and (module, f.attr) in VALUE_CONTRACTS:
+            problem = names.module_name(_head(f.value))
+            if problem:
+                raise _Refused(f"`{_short(f)}` may not be the standard-library {module}.{f.attr}: {problem}")
+            covered = CONTRACT_KEYWORDS.get((module, f.attr), set())
+            for keyword in call.keywords:
+                if keyword.arg not in covered:
+                    raise _Refused(f"`{_short(call)}` passes `{keyword.arg}=`, which the contract for "
+                                   f"{module}.{f.attr} does not cover")
+            if (module, f.attr) == ("re", "sub") and len(call.args) > 1 \
+                    and not isinstance(call.args[1], ast.JoinedStr) \
+                    and not (isinstance(call.args[1], ast.Constant) and isinstance(call.args[1].value, str)):
+                raise _Refused(f"`{_short(call)}`: the replacement `{_short(call.args[1])}` may be a function, "
+                               "which runs code the contract for re.sub does not describe")
+            contracts.add(VALUE_CONTRACTS[(module, f.attr)] + (
+                f" (assuming `{module}` is the standard-library module)" if assumed else ""))
+            return {"modules"}
+        if call.keywords:
+            raise _Refused(f"`{_short(call)}` passes keyword arguments")
+        if f.attr in PURE_METHODS:
+            return {"methods"}
+        if f.attr in MATCH_METHODS:
+            return {"match_methods"}
+    raise _Refused(f"`{_short(f)}` is not one of the builtins, methods or library functions the recognizer models")
+
+
+def _key_function(value, names):
+    """Raises _Refused unless `key=value` passes None or one of the builtins the recognizer models."""
+    if isinstance(value, ast.Constant) and value.value is None:
+        return
+    if not (isinstance(value, ast.Name) and value.id in PURE_CALLS):
+        raise _Refused(f"`key={_short(value)}` passes a function the recognizer does not model")
+    if value.id in names.rebound:
+        raise _Refused(f"`key={value.id}` may not pass the builtin: {names.rebound[value.id]}")
+
+
+def _head(node):
+    """The name an attribute chain starts from: `os` for os.path."""
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return node.id
 
 
 def _output_call(statement):
@@ -227,6 +513,108 @@ def _output_call(statement):
             and f.value.id in OUTPUT_RECEIVERS:
         return statement.value
     return None
+
+
+def _scope_names(statements, params=()):
+    """The names one scope binds, and whether it has `from ... import *`.
+
+    Counts assignments, deletions, `for`/`with`/`except`/`match` targets, imports, `def` and `class`
+    names, `global` and `nonlocal` names, and `:=` inside comprehensions; not names that only nested
+    functions, lambdas, classes or comprehensions bind for themselves.
+    """
+    names, star, stack = set(params), False, list(statements)
+    while stack:
+        n = stack.pop()
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            names.add(n.id)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            for alias in n.names:
+                if alias.name == "*":
+                    star = True
+                else:
+                    names.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(n, (ast.Global, ast.Nonlocal)):
+            names.update(n.names)
+        elif isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and n.name:
+            names.add(n.name)
+        elif isinstance(n, ast.MatchMapping) and n.rest:
+            names.add(n.rest)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(n.name)
+            body = {id(s) for s in n.body}   # decorators, defaults and bases run in this scope; the body does not
+            stack.extend(c for c in ast.iter_child_nodes(n) if id(c) not in body)
+        elif isinstance(n, ast.Lambda):
+            stack.append(n.args)
+        elif isinstance(n, _COMPREHENSIONS):
+            names.update(w.target.id for w in ast.walk(n) if isinstance(w, ast.NamedExpr))
+            stack.append(n.generators[0].iter)
+        else:
+            stack.extend(ast.iter_child_nodes(n))
+    return names, star
+
+
+@functools.lru_cache(maxsize=4)
+def _module_scope(module):
+    """What a module binds: (every name, whether it has `import *`, the names bound other than by the top-level
+    imports module_bindings() records). A `global` declaration anywhere counts as binding its names."""
+    names, star = _scope_names(module.body)
+    rebinders = {name for n in ast.walk(module) if isinstance(n, ast.Global) for name in n.names}
+    others = [s for s in module.body if not isinstance(s, (ast.Import, ast.ImportFrom))]
+    return frozenset(names | rebinders), star, frozenset(_scope_names(others)[0] | rebinders)
+
+
+class _Names:
+    """What the bare names a loop body calls may mean inside one function; find() makes one per function.
+
+    `rebound` maps each name in BUILTIN_NAMES that may not be the builtin to the reason; `bindings` maps
+    names to the standard-library modules the imports bind them to (None: imports unknown); module_name()
+    says why a module name in a contract call may not be the module its import binds.
+    """
+
+    def __init__(self, function, bindings, module):
+        a = function.args
+        params = [p.arg for p in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if p]
+        names, _star = _scope_names(function.body, params)
+        # The function's own name: bound in the module for a top-level function (a method's is not, but
+        # without the enclosing code there is no telling which this is).
+        self.local = names | {function.name}
+        self.bindings = module_bindings(module) if bindings is None and module is not None else bindings
+        self.rebound = {n: f"`{n}` is bound in this function" for n in sorted(self.local & BUILTIN_NAMES)}
+        self.star, self.module_names = False, frozenset()
+        if module is not None:
+            names, self.star, self.module_names = _module_scope(module)
+            for n in sorted(names & BUILTIN_NAMES):
+                self.rebound.setdefault(n, f"`{n}` is bound in the module")
+            for n in sorted(BUILTIN_NAMES if self.star else ()):
+                self.rebound.setdefault(n, f"the module's `from ... import *` may bind `{n}`")
+
+    def module_name(self, name):
+        """Why the module name `name` may not be the module its import binds here, or None."""
+        if name in self.local:
+            return f"`{name}` is bound in this function"
+        if self.star:
+            return f"the module's `from ... import *` may bind `{name}`"
+        if name in self.module_names:
+            return f"the module binds `{name}` by more than its import"
+        return None
+
+
+def _plain(node):
+    """A name, or a constant (a negative number included): copying it does not repeat any work."""
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        node = node.operand
+    return isinstance(node, (ast.Name, ast.Constant))
+
+
+def _immutable(node):
+    """A literal whose value cannot be changed in place: a constant, an f-string, or a tuple or arithmetic of those."""
+    if isinstance(node, (ast.Constant, ast.JoinedStr)):
+        return True
+    if isinstance(node, ast.UnaryOp):
+        return _immutable(node.operand)
+    if isinstance(node, ast.BinOp):
+        return _immutable(node.left) and _immutable(node.right)
+    return isinstance(node, ast.Tuple) and all(_immutable(e) for e in node.elts)
 
 
 def _target_names(target):
@@ -261,50 +649,67 @@ def _stored(statement):
 def _normalize(loop):
     """The loop with its body reduced to one statement, or None.
 
-    Allowed before the last statement: `y = e` (inlined below it) and `if c: continue`
-    (joined to the last statement's guard as `not c`). Returns (loop, let values, guards).
+    Output statements are set aside, both those directly in the body and those in the body of its last
+    statement when that is an `if`; each is inlined with the locals set before it in the same pass. The
+    other statements are rewritten first: an if/elif whose branches write one accumulator into one write,
+    the group-by guard into `setdefault`, and several appends or updates of one accumulator that end the
+    body into one (_fold_branches, _fold_group_guard, _merge_appends, _merge_updates). Allowed before the
+    last remaining statement: `y = e` (inlined below it) and `if c: continue` (joined to the last
+    statement's guard as `not c`). Returns (loop, locals, conditions, outputs): the reduced loop, each local
+    as (name, value after inlining, number of places inlining copies it to, output statements included),
+    each `continue` condition `c` after inlining, and each output as (the call as written, after inlining).
     """
     variables = set(_target_names(loop.target))
-    lets, guards, values, outputs = {}, [], [], []
-    body = []
+    lets, locals_, conditions, outputs = {}, [], [], []   # lets: name -> its current entry in locals_
+
+    def inline(node):
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in lets:
+                lets[n.id][2] += 1
+        return _Inline({name: entry[1] for name, entry in lets.items()}).visit(copy.deepcopy(node))
+
+    kept = [statement for statement in loop.body if _output_call(statement) is None]
+    if not kept:
+        return None
+    rewritten = _merge_updates(_merge_appends(_fold_group_guard([_fold_branches(s) for s in kept])))
+    # The rewrites keep one statement for each statement but the last few, which they may merge into one.
+    standing = {id(kept[j]): rewritten[j] for j in range(len(rewritten) - 1)}
+    first_merged, last = kept[len(rewritten) - 1], None
     for statement in loop.body:
         call = _output_call(statement)
         if call is not None:
-            outputs.append(_Inline(lets).visit(copy.deepcopy(call)))
-        else:
-            body.append(statement)
-    if not body:
-        return None
-    body = [_fold_branches(st) for st in body]
-    body = _fold_group_guard(body)
-    body = _merge_appends(body)
-    body = _merge_updates(body)
-    *prefix, last = body
-    for statement in prefix:
-        assigned = _name_assign(statement)
-        if assigned and assigned[0] not in variables:
-            value = _Inline(lets).visit(copy.deepcopy(assigned[1]))
-            lets[assigned[0]] = value
-            values.append(value)
-        elif (isinstance(statement, ast.If) and not statement.orelse and len(statement.body) == 1
-              and isinstance(statement.body[0], ast.Continue)):
-            guards.append(ast.UnaryOp(op=ast.Not(), operand=_Inline(lets).visit(copy.deepcopy(statement.test))))
-        else:
-            return None
-    if set(lets) & _stored(last):
-        return None
-    last = _Inline(lets).visit(copy.deepcopy(last))
-    if isinstance(last, ast.If) and not last.orelse:
-        kept = []
-        for statement in last.body:
-            call = _output_call(statement)
-            if call is not None:
-                outputs.append(call)
+            outputs.append((call, inline(call)))
+        elif id(statement) in standing:
+            statement = standing[id(statement)]
+            assigned = _name_assign(statement)
+            if assigned and assigned[0] not in variables:
+                entry = [assigned[0], inline(assigned[1]), 0]
+                lets[assigned[0]] = entry
+                locals_.append(entry)
+            elif (isinstance(statement, ast.If) and not statement.orelse and len(statement.body) == 1
+                  and isinstance(statement.body[0], ast.Continue)):
+                conditions.append(inline(statement.test))
             else:
-                kept.append(statement)
-        if not kept:
-            return None
-        last.body = kept
+                return None
+        elif statement is first_merged:
+            written = rewritten[-1]
+            if set(lets) & _stored(written):
+                return None
+            last = inline(written)
+            if isinstance(last, ast.If) and not last.orelse:
+                body, left = [], False
+                for original, inlined in zip(written.body, last.body):
+                    if _output_call(original) is not None:
+                        if left:   # after the `return` or `break`: it never runs
+                            return None
+                        outputs.append((original.value, inlined.value))
+                    else:
+                        body.append(inlined)
+                        left = left or isinstance(inlined, (ast.Return, ast.Break, ast.Continue))
+                if not body:
+                    return None
+                last.body = body
+    guards = [ast.UnaryOp(op=ast.Not(), operand=c) for c in conditions]
     if guards:
         if isinstance(last, ast.If) and not last.orelse:
             last = ast.If(test=ast.BoolOp(op=ast.And(), values=guards + [last.test]), body=last.body, orelse=[])
@@ -312,7 +717,7 @@ def _normalize(loop):
             last = ast.If(test=guards[0] if len(guards) == 1 else ast.BoolOp(op=ast.And(), values=guards),
                           body=[last], orelse=[])
     reduced = ast.For(target=loop.target, iter=loop.iter, body=[last], orelse=loop.orelse, lineno=loop.lineno)
-    return reduced, values, outputs
+    return reduced, [tuple(entry) for entry in locals_], conditions, outputs
 
 
 def _write_kind(statement):
@@ -505,7 +910,8 @@ def _dedup(block, index, loop):
 
 
 def _split_pair(loop):
-    """A body ending in two writes to different accumulators, neither reading the other: two loops, or None."""
+    """A body ending in two writes to different accumulators, neither reading the other: ((loop, name), (loop, name))
+    for the two loops with one write each, or None."""
     body = [st for st in loop.body]
     if len(body) < 2:
         return None
@@ -517,7 +923,7 @@ def _split_pair(loop):
         return None
     make = lambda st: ast.For(target=loop.target, iter=loop.iter, body=body[:-2] + [st], orelse=[],
                               lineno=loop.lineno, type_comment=None)
-    return make(first), make(second)
+    return (make(first), a), (make(second), b)
 
 
 def _fold_group_guard(body):
@@ -577,8 +983,9 @@ def _lower_while(block, index):
     """`i = 0; while i < len(xs): ...; i += 1` as an equivalent `for` loop, or None.
 
     Returns (for loop, which WhileShapes theorems the rewrite rests on). The body must end with
-    `i += 1`, write neither `i` nor the bound elsewhere, have no `continue`, and `i` must not be
-    read after the loop. If the body reads `i` only as `xs[i]`, the loop becomes `for item in xs`.
+    `i += 1`, write neither `i` nor the bound elsewhere, and have no `continue`; that `i` is not read
+    after the loop is checked with every other name the loop sets. If the body reads `i` only as
+    `xs[i]`, the loop becomes `for item in xs`.
     """
     loop = block[index]
     if not isinstance(loop, ast.While) or loop.orelse or len(loop.body) < 2:
@@ -600,8 +1007,6 @@ def _lower_while(block, index):
         return None
     init = _earlier(block, index, i)
     if init is None or not (isinstance(init[1], ast.Constant) and init[1].value == 0 and type(init[1].value) is int):
-        return None
-    if any(_uses(later, i) for later in block[index + 1:]):
         return None
     protected = {i} | ({xs} if xs else set()) | ({bound.id} if isinstance(bound, ast.Name) else set())
     for node in _own(body):
@@ -901,124 +1306,220 @@ def _break_search(loop, block, index):
     return "search", {"p": body.test, "f": found, "d": init[1]}
 
 
-def _match(block, i, candidate, lowered_by, bindings, single_only=False):
-    """Match one `for` loop (already lowered from `while` if needed) to a shape, or None."""
-    if not _simple_for(candidate):
-        return None
-    normalized = _normalize(candidate)
+def _no_carried_state(node, state, what):
+    read = sorted(_reads(node, state))
+    if read:
+        raise _Refused(f"{what} reads `{read[0]}`, which the loop body sets: state carried from one item "
+                       "to the next")
+
+
+def _check(function, original, loop, normalized, shape, parts, own, claimed, start, names, contracts):
+    """The assumption keys a loop that fits `shape` needs; raises _Refused if its theorem does not apply.
+
+    `original` is the loop as written (a `for`, or the `while` it was lowered from), `loop` the `for` loop
+    that was matched, `normalized` what _normalize returned for it, `parts` the reduced loop's parts, `own`
+    the accumulator or the variable a break search sets (None for a search that returns), `claimed` every
+    accumulator the loop's matches describe, `start` the accumulator's value before the loop where it is
+    visible, and `names` what the names the body calls may mean here. Contracts the loop relies on are added
+    to `contracts`.
+    """
+    _reduced, locals_, conditions, outputs = normalized
+    variables = set(_target_names(loop.target))   # what the parts read as the item
+    assigned = {n.id for s in original.body for n in ast.walk(s) if isinstance(n, ast.Name)
+                and not isinstance(n.ctx, ast.Load)}
+    if isinstance(original, ast.For):
+        assigned |= set(_target_names(original.target))
+    # What the body sets: names it assigns, and the accumulators it appends to. Inlining reads each of them
+    # as it was before the loop, so a local, guard or part that reads one is not a function of the item.
+    state = (assigned | set(claimed)) - variables
+    for name, value, _copies in locals_:
+        _no_carried_state(value, state, f"the local `{name}`")
+    for condition in conditions:
+        _no_carried_state(condition, state, "an `if ...: continue` guard")
+    for written, call in outputs:
+        # An effect is listed like a part, as a function of the item, so it may read only what a part may read.
+        # Its receiver must not be anything the loop sets, the accumulator included: that may not be a logger.
+        receiver = written.func.value.id if isinstance(written.func, ast.Attribute) else None
+        if receiver in variables | state:
+            raise _Refused(f"the output `{_short(written)}` is called on `{receiver}`, which the loop sets: it may "
+                           "not be a logger")
+        read = sorted(_reads(call, state))
+        if read:
+            raise _Refused(f"the output `{_short(written)}` reads `{read[0]}`, which the loop body sets: listed as an "
+                           f"effect, it would read `{read[0]}` as it was before the loop")
+    for key in ("p", "f", "g", "k", "v"):
+        if parts.get(key) is not None:
+            # The fold step reads its own accumulator by definition: a = g(a, x).
+            own_read = {own} if key == "g" and shape == "fold" else set()
+            _no_carried_state(parts[key], state - own_read, f"the part {key}")
+    if own is None and parts.get("d") is not None:
+        # `return d` runs after the loop, so d is a constant only if it reads nothing the loop sets.
+        read = sorted(_reads(parts["d"], variables | state))
+        if read:
+            raise _Refused(f"the default `{_short(parts['d'])}` runs after the loop and reads `{read[0]}`, which "
+                           "the loop sets: it is not a constant, and on empty input it may be unbound")
+    for name, value, copies in locals_:
+        # The loop evaluates `y = e` once per item; inlining puts e in every place that reads y.
+        if copies > 1 and not _plain(value):
+            raise _Refused(f"the local `{name}` is read in {copies} places: inlining would evaluate "
+                           f"`{_short(value)}` {copies} times where the loop evaluates it once")
+    in_place = [n for s in original.body for n in ast.walk(s)
+                if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name) and n.target.id == own]
+    if shape == "fold" and in_place and not (start is not None and _immutable(start)):
+        # On a list, set or dict, `a += e` changes the object in place (an object the caller or the loop's
+        # own iterable may share), and list += accepts any iterable where list + does not.
+        raise _Refused(f"`{_short(in_place[0])}` may change its starting value "
+                       f"`{_short(start) if start is not None else own}` in place: an in-place fold is accepted "
+                       "only from an immutable literal")
+    needs = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set())
+    for _name, value, _copies in locals_:
+        needs |= _pure(value, names, contracts)
+    for key, expr in parts.items():
+        # `init` is evaluated once, before the loop, so the theorem takes its value as given.
+        if expr is not None and key != "init":
+            needs |= _pure(expr, names, contracts)
+    for written, call in outputs:
+        # An output call writes a line and changes nothing the loop reads; what it writes must be pure.
+        if isinstance(call.func, ast.Name):
+            if call.func.id in names.rebound:
+                raise _Refused(f"`{call.func.id}(...)` may not call the builtin: {names.rebound[call.func.id]}")
+            needs.add("builtins")
+        for argument in call.args + [k.value for k in call.keywords]:
+            needs |= _pure(argument, names, contracts)
+        needs.add("output")
+    # The theorem describes the result only. The loop variables and the locals keep their last values after
+    # the loop, which no theorem describes, so the loop is refused if anything may read them.
+    live = sorted(_read_after(function, original, assigned - set(claimed)))
+    if live:
+        raise _Refused(f"`{live[0]}` is set by the loop and may be read after it, where it holds a value "
+                       "the theorem does not describe")
+    return needs
+
+
+def _blocks(function):
+    """The statement lists of `function`, outermost first, leaving out nested functions, lambdas and classes."""
+    blocks, queue = [], [function.body]
+    while queue:
+        block = queue.pop(0)
+        blocks.append(block)
+        for statement in block:
+            if not isinstance(statement, _SCOPES):
+                queue.extend(_sub_blocks(statement))
+    return blocks
+
+
+def _match(function, block, i, original, loop, lowered_by, names, single_only=False, claimed=None):
+    """The match for one `for` loop (lowered from `while` if need be) that fits a single shape, or None.
+
+    Raises _Refused if it fits a shape whose theorem does not apply. With `single_only`, only the
+    accumulator shapes are tried (one half of a loop that updates two accumulators).
+    """
+    normalized = _normalize(loop)
     if normalized is None:
         return None
-    statement, let_values, outputs = normalized
-    found = None
+    statement = normalized[0]
+    found, existing, own, start = None, False, None, None
     if not statement.orelse:
         name = _accumulator_name(statement)
         init = _earlier(block, i, name) if name else None
         if init is not None:
             found = _accumulator(init, statement) or _mapping(init, statement)
         if found is None and name:
-            found = _existing(name, statement, _earlier(block, i, name))
-            if found is not None:
-                found = (found[0], found[1], "existing")
-        if found is None and not single_only:
+            found = _existing(name, statement, init)
+            existing = found is not None
+        if found is not None:
+            own, start = name, (init[1] if init is not None else None)
+        elif not single_only:
             found = _break_search(statement, block, i)
+            if found is not None:
+                own, start = _name_assign(statement.body[0].body[0])[0], found[1]["d"]
     if found is None and not single_only and (statement.orelse or i + 1 < len(block)):
         found = _search(statement, block[i + 1] if i + 1 < len(block) else None)
     if found is None:
         return None
-    shape, parts = found[0], found[1]
-    return _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings, existing=len(found) > 2)
+    shape, parts = found
+    return _finish(function, original, loop, normalized, shape, parts, own,
+                   claimed if claimed is not None else ([own] if own else []), start, lowered_by, names, existing)
 
 
-def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings, existing=False):
-    variables = set(_target_names(statement.target))
-    needs = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()) | (
-        {"keys"} if shape in DICT_THEOREMS or shape == "dedup" else set()) | ({"while_bound"} if lowered_by else set()) | (
-        {"existing"} if existing else set())
-    used = set()
-    for value in let_values:
-        if _pure(value, variables, bindings, used) is None:
-            return None
-    effects = []
-    for call in outputs:
-        if any(_pure(a, variables, bindings, used) is None for a in call.args + [k.value for k in call.keywords]):
-            return None
-        effects.append(ast.unparse(call))
-    if effects:
-        needs.add("output")
-    for key, expr in parts.items():
-        # `init` is evaluated once, before the loop, so the theorem takes its value as given.
-        if expr is None or key == "init":
-            continue
-        pure = _pure(expr, variables, bindings, used)
-        if pure is None:
-            return None
-        needs |= pure
+def _finish(function, original, loop, normalized, shape, parts, own, claimed, start, lowered_by, names, existing=False):
+    """The match for a loop that fits `shape`, once _check has passed it; raises _Refused otherwise."""
+    contracts = set()
+    try:
+        needs = _check(function, original, loop, normalized, shape, parts, own, claimed, start, names, contracts)
+    except _Refused as refused:
+        raise _Refused(refused.args[0], shape) from None
+    needs |= ({"keys"} if shape in DICT_THEOREMS or shape == "dedup" else set()) | (
+        {"while_bound"} if lowered_by else set()) | ({"existing"} if existing else set())
+    statement, _locals, _conditions, outputs = normalized
     guarded = parts.get("p") is not None and (shape in DICT_THEOREMS or shape == "flat" or (existing and shape == "fold"))
     return {
-        "line": statement.lineno, "shape": shape,
+        "line": statement.lineno, "shape": shape, "result": own,
         "theorem": "TruthQuotient." + (EXISTING_THEOREMS[shape] if existing else theorem_name(shape)),
         "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if guarded else None,
         "existing_accumulator": existing,
-        "means": EXISTING_MEANS[shape] if existing else MEANS[shape], "iterates": ast.unparse(statement.iter),
+        # foldl_guard: a guarded step over xs is the unguarded step over the items that pass the guard.
+        "means": (EXISTING_MEANS[shape] if existing else MEANS[shape]) + (
+            ", counting only the x in xs with p(x)" if guarded else ""), "iterates": ast.unparse(statement.iter),
         "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
         "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
-        "contracts": sorted(used), "effects": effects,
+        "contracts": sorted(contracts), "effects": [ast.unparse(call) for _written, call in outputs],
         "lowered_from_while": ["TruthQuotient." + WHILE_THEOREMS[k] for k in lowered_by],
     }
 
 
-def find(function, bindings=None):
+def _loop_matches(function, block, i, original, loop, lowered_by, names):
+    """The matches for one loop: one shape, a dedup, or two independent accumulators. Raises _Refused."""
+    match = _match(function, block, i, original, loop, lowered_by, names)
+    if match is not None:
+        return [match]
+    dedup = _dedup(block, i, loop)
+    if dedup is not None:
+        parts, out, seen = dedup
+        outputs = [(call, call) for call in map(_output_call, loop.body) if call is not None]
+        match = _finish(function, original, loop, (loop, [], [], outputs), "dedup", parts, None, [out, seen], None,
+                        lowered_by, names)
+        match["also_proves"] = ["TruthQuotient." + t for t in DEDUP_THEOREMS]
+        return [match]
+    split = _split_pair(loop)
+    if split is not None:
+        claimed = [name for _half, name in split]
+        halves = [_match(function, block, i, original, half, lowered_by, names, single_only=True, claimed=claimed)
+                  for half, _name in split]
+        if all(halves):
+            for half in halves:
+                half["pair_theorem"] = "TruthQuotient." + PAIR_THEOREM
+            return halves
+    return []
+
+
+def find(function, bindings=None, module=None, refusals=None):
     """All recognized loops in one function, outermost statement lists first.
 
     `bindings` maps local names to the standard-library modules they import (module_bindings);
-    None means the imports are unknown, and module names are then assumed to mean those modules.
-    A loop that updates two independent accumulators gives two matches on the same line, each
-    with `pair_theorem` set.
+    None means the imports are unknown, and module names are then assumed to mean those modules,
+    which the contract text says. Loops inside nested functions, lambdas and classes are left out;
+    pass the nested function itself to check them. `module`, if given, is the parsed module that holds
+    `function`: builtins and module names it rebinds are then refused too, and `bindings`, if not given,
+    are read from its imports. If `refusals` is a list, each loop that fits a shape but is refused gets
+    an entry {"line", "shape", "reason"} in it. A loop that updates two independent accumulators gives
+    two matches on the same line, each with `pair_theorem` set.
     """
-    matches = []
-    blocks = [function.body]
-    for n in ast.walk(function):
-        if n is not function and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-            continue
-        for field in ("body", "orelse", "finalbody"):
-            block = getattr(n, field, None)
-            if n is not function and isinstance(block, list) and block and isinstance(block[0], ast.stmt):
-                blocks.append(block)
-        if isinstance(n, ast.Try):
-            blocks.extend(h.body for h in n.handlers)
-    seen = set()
-    for block in blocks:
+    matches, names = [], _Names(function, bindings, module)
+    for block in _blocks(function):
         for i, original in enumerate(block):
-            if id(original) in seen:
-                continue
-            lowered_by = []
-            candidate = original
+            loop, lowered_by = original, []
             if isinstance(original, ast.While):
                 lowered = _lower_while(block, i)
                 if lowered is None:
                     continue
-                candidate, lowered_by = lowered
-            if not _simple_for(candidate):
+                loop, lowered_by = lowered
+            if not _simple_for(loop):
                 continue
-            match = _match(block, i, candidate, lowered_by, bindings)
-            if match is None:
-                dedup = _dedup(block, i, candidate)
-                if dedup is not None:
-                    parts, _out, _seen = dedup
-                    outputs = [_output_call(st) for st in candidate.body if _output_call(st) is not None]
-                    match = _finish(candidate, "dedup", parts, [], outputs, lowered_by, bindings)
-                    if match is not None:
-                        match["also_proves"] = ["TruthQuotient." + t for t in DEDUP_THEOREMS]
-            if match is not None:
-                seen.add(id(original))
-                matches.append(match)
-                continue
-            split = _split_pair(candidate)
-            if split is not None:
-                halves = [_match(block, i, half, lowered_by, bindings, single_only=True) for half in split]
-                if all(halves):
-                    seen.add(id(original))
-                    for half in halves:
-                        half["pair_theorem"] = "TruthQuotient." + PAIR_THEOREM
-                        matches.append(half)
+            try:
+                matches.extend(_loop_matches(function, block, i, original, loop, lowered_by, names))
+            except _Refused as refused:
+                if refusals is not None:
+                    refusals.append({"line": original.lineno, "shape": refused.args[1] if len(refused.args) > 1
+                                     else None, "reason": refused.args[0]})
     return matches
