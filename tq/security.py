@@ -102,12 +102,18 @@ TRUST = [
     "_profile_hook or monitoring, of any object (sys.settrace, threading.settrace, sys.monitoring), also as a literal "
     "getattr or hasattr name; no string equal to one of those names but monitoring; and no import of one of them from "
     "sys or threading (from sys import settrace). "
-    "Assumed, not checked: that those imports load the standard library modules, and that nothing "
-    "changes these names or objects from another module (including code another module runs for this one, such as "
-    "a string it evaluates), through a value this module gets from another module (shutil.os.path.join = ..., or "
-    "this module imported under another name), through a value a call returns, through an attribute name computed "
-    "at run time (getattr(f, name)), with code objects built at run time, or with ctypes, gc and similar tools that "
-    "reach into the interpreter",
+    "Assumed, not checked: that those imports load the standard library modules; other modules: that no other "
+    "module changes these names or objects or runs code for this one (a string it evaluates), and that no other "
+    "module, and no library or builtin function this module calls (pdb.set_trace(), breakpoint()), installs a trace "
+    "or profile function; values from other modules or calls: that nothing changes these names or objects through a value this "
+    "module gets from another module or from a call (shutil.os.path.join = ..., "
+    "inspect.getmodule(len).__dict__.update(open=f), operator.setitem(inspect.getmodule(len).__dict__, 'open', f)), "
+    "or through a bound method held under another name (put = inspect.getmodule(len).__dict__.__setitem__, then "
+    "put('open', f)); this module imported under another name (import app.files as me, then "
+    "me.__dict__.update(open=f)); attribute names computed at run time (getattr(f, name), getattr(threading, 'set' + "
+    "'trace')), and strings other than the refused names that a library function looks up "
+    "(operator.attrgetter('x.__globals__')); code objects built at run time (marshal, the function type); ctypes, gc "
+    "and similar tools that reach into the interpreter",
     "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: "
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
@@ -220,9 +226,11 @@ def untrusted_binding(tree, function):
     bind any name; a `global` declaration of one of these names anywhere in the module; an assignment
     to, or deletion of, an attribute through the names os, posixpath, builtins or __builtins__, or an item
     through builtins or __builtins__, anywhere in the module; and, when none of these is found, the first
-    place where the module leaves the subset of Python a proof needs (outside_subset). Not detected (TRUST):
-    changes made from another module, through a value from another module or a call, through an attribute
-    name computed at run time, with code objects built at run time, or through ctypes, gc and the like.
+    place where the module leaves the subset of Python a proof needs (outside_subset). Not detected (TRUST
+    lists what stays assumed): changes made from another module, or a trace function another module or a
+    library function installs (pdb.set_trace()), through a value from another module or a call, through this
+    module imported under another name, through an attribute name computed at run time, with code objects
+    built at run time, or through ctypes, gc and the like.
     """
     arguments = function.args
     parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,

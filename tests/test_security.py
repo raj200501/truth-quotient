@@ -1443,3 +1443,61 @@ def test_the_guide_states_the_subset_rule_of_tq_optimize_and_where_the_checks_di
             if name_conflicts(ast.parse(text), "top_posts", rule):
                 refused.add(rule)
         assert refused == by_optimize, name
+
+
+# The trusted boundary states this review's rules as TRUST does, and lists in one place what stays assumed.
+
+def test_trusted_boundary_states_this_reviews_rules_as_trust_does():
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    entry = " ".join(entry.split())
+    for words in ("a class attribute is not such a name, so it does not import os, os.path, posixpath or sys, in any "
+                  "form (import os, import os.path as p, from os import path), in a class body (class Paths: import "
+                  "os.path as p binds Paths.p)",
+                  "use the special methods __setattr__, __delattr__, __set__ and __delete__, which set or delete an "
+                  "attribute as setattr and delattr do: no attribute with one of those names, of any object "
+                  "(object.__setattr__(f, '__code__', c), super().__setattr__(name, value)), also as a literal getattr "
+                  "or hasattr name, and no string equal to one of them (operator.methodcaller('__setattr__', ...)); and "
+                  "it calls __setitem__ or __delitem__ with none of those four literal keys (d.__setitem__('open', f), "
+                  "dict.__setitem__(d, 'open', f))",
+                  "not install a trace or profile function, which runs at every call or line and can change what a "
+                  "function does (a trace function can set f_lineno and skip a guard): no attribute named settrace, "
+                  "setprofile, settrace_all_threads, setprofile_all_threads, _settraceallthreads, "
+                  "_setprofileallthreads, _trace_hook, _profile_hook or monitoring, of any object (sys.settrace, "
+                  "threading.settrace, sys.monitoring), also as a literal getattr or hasattr name; no string equal to "
+                  "one of those names but monitoring; and no import of one of them from sys or threading (from sys "
+                  "import settrace)"):
+        assert words.lower() in entry.lower()
+        assert words in guide_text()
+
+
+# Routes the guide lists as assumed: the check does not see them, so read_note still gets a model.
+ASSUMED_ROUTES = {
+    "a value a call returns": "import inspect\ninspect.getmodule(len).__dict__.update(open=print)\n",
+    "a library function": "import inspect\nimport operator\noperator.setitem(inspect.getmodule(len).__dict__, 'open', "
+                          "print)\n",
+    "a bound method held under another name": "import inspect\nput = inspect.getmodule(len).__dict__.__setitem__\n"
+                                              "put('open', print)\n",
+    "this module imported under another name": "import app.files as me\nme.__dict__.update(open=print)\n",
+    "a computed attribute name": "import threading\ngetattr(threading, 'set' + 'trace')(print)\n",
+    "a string a library function looks up": "import operator\nGLOBALS = operator.attrgetter('x.__globals__')\n",
+    "a library function that installs a trace function": "import pdb\n\n\ndef debug():\n    pdb.set_trace()\n"
+                                                           "    breakpoint()\n",
+}
+
+
+def test_trusted_boundary_lists_what_stays_assumed_in_one_place_as_trust_does():
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8")
+    assert "What stays assumed after the fifth review, and is not checked:\n" in guide
+    listed = guide.split("What stays assumed after the fifth review, and is not checked:\n", 1)[1]
+    listed = listed.split("\n- that the OS opens", 1)[0]
+    items = [" ".join(item.replace("`", "").replace('"', "'").split()).rstrip(";")
+             for item in re.split(r"^  - ", listed, flags=re.M)[1:]]
+    starts = ("that those imports load the standard library modules", "other modules:",
+              "values from other modules or calls:", "this module imported under another name",
+              "attribute names computed at run time", "code objects built at run time",
+              "ctypes, gc and similar tools that reach into the interpreter")
+    assert len(items) == len(starts) and all(item.startswith(start) for item, start in zip(items, starts)), items
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    assert "Assumed, not checked: " + "; ".join(items) in " ".join(entry.split())
+    for name, route in ASSUMED_ROUTES.items():
+        model("read_note", route + ORDINARY)        # not detected, as the list says

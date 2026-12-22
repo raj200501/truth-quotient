@@ -268,12 +268,20 @@ Lean proves theorems about a segment-list model of paths. The following are trus
   a string (both refuse them as an attribute and a literal `getattr` name), and `os`, `os.path`, `posixpath` or `sys`
   used as a value.
 
-  What is assumed: that those imports load the standard library modules, and that nothing changes these names or
-  objects from another module (including code another module runs for this one, such as a string it evaluates),
-  through a value this module gets from another module (`shutil.os.path.join = ...`, or this module imported under
-  another name), through a value a call returns, through an attribute name computed at run time
-  (`getattr(f, name)`), with code objects built at run time, or with `ctypes`, `gc` and similar tools that reach
-  into the interpreter;
+  What stays assumed after the fifth review, and is not checked:
+  - that those imports load the standard library modules;
+  - other modules: that no other module changes these names or objects or runs code for this one (a string it
+    evaluates), and that no other module, and no library or builtin function this module calls
+    (`pdb.set_trace()`, `breakpoint()`), installs a trace or profile function;
+  - values from other modules or calls: that nothing changes these names or objects through a value this module gets
+    from another module or from a call (`shutil.os.path.join = ...`, `inspect.getmodule(len).__dict__.update(open=f)`,
+    `operator.setitem(inspect.getmodule(len).__dict__, "open", f)`), or through a bound method held under another
+    name (`put = inspect.getmodule(len).__dict__.__setitem__`, then `put("open", f)`);
+  - this module imported under another name (`import app.files as me`, then `me.__dict__.update(open=f)`);
+  - attribute names computed at run time (`getattr(f, name)`, `getattr(threading, "set" + "trace")`), and strings
+    other than the refused names that a library function looks up (`operator.attrgetter("x.__globals__")`);
+  - code objects built at run time (marshal, the function type);
+  - `ctypes`, `gc` and similar tools that reach into the interpreter;
 - that the OS opens the lexical normalization of the path. Symlinks, hard links, mounts, case-insensitive file
   systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
   base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
