@@ -84,6 +84,56 @@ method named `get` or `split` counts as pure on any object.
 3. Treat calls inside loop bodies like `heapq.nsmallest`: accept a documented contract for common
    library calls, listed as an assumption. That, more than new shapes, decides coverage.
 
+## Follow-up: the three shapes proved and matched (22 Dec)
+
+[`tq/lean/LoopShapes.lean`](../../../tq/lean/LoopShapes.lean) proves eight generic theorems, each
+once for every list and every loop body: map, filter, count, sum, general fold, search with a
+default, `any` and `all`. Each Python shape is modeled as a fold over an explicit state, with early
+exit kept in the state, and proved equal to `List.map`, `List.filter`, `List.foldl`, `List.find?`,
+`List.any` or `List.all`. Lean 4.19.0 checks all eight with only `propext` and `Quot.sound` (the
+general fold needs no axiom).
+
+[`tq/loop_shapes.py`](../../../tq/loop_shapes.py) recognizes the exact Python forms: an accumulator
+set just before a `for` loop whose body is one statement, or a `for` loop with one `if ...: return`
+followed by a `return`. Body expressions may call only a short list of builtins and string or
+collection methods; each match lists what it assumes about the body (operators behave as on builtin
+values, attribute reads run no code, the methods are the builtin ones, iteration has no effects).
+Tests: [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) checks each shape, seven near
+misses, and runs every recognized fixture against its theorem's meaning on all small inputs.
+
+[`recognize.py`](recognize.py) runs it on the ten repositories
+([`results/recognized.json`](results/recognized.json)):
+
+| Shape | Production loops recognized |
+|---|---:|
+| search | 13 |
+| filter | 3 |
+| fold | 3 |
+| any | 2 |
+| sum | 1 |
+| **Total** | **22** of 1,092 (2.0%) |
+
+Of the 144 plain production loops of the target shapes, 17 are recognized
+(12%). Why the others were missed:
+
+| Reason | Loops |
+|---|---:|
+| The body has more than one statement | 40 |
+| A `while` loop | 31 |
+| The accumulator is not set just before the loop, or other | 26 |
+| A search not followed by a plain `return` | 12 |
+| `break` instead of `return` | 10 |
+| A `for ... else` | 7 |
+| A nested loop | 1 |
+
+**Reading.** The proofs were the easy part; matching real code is the hard part. About 2% of
+production loops match the strict forms. The largest gains would come from bodies with local
+assignments before the append or return (`y = f(x); acc.append(y)`), from searches that `break`
+into a variable, and from accumulators set a few statements earlier. Each is a recognizer change,
+not a new theorem. `while` loops need their own models. Recognized loops are not yet lowered into
+`tq verify-change`: the sort/take IR cannot express their bodies, so a match is reported, not
+certified.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"

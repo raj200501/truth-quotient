@@ -99,6 +99,13 @@ the same 22 repositories at the same commits: 11,171 top-level functions.
 | Contain a loop | 1,159 | 10.4% |
 | Match one of the five proved idioms | 0 | 0% |
 
+## Generic loop shapes
+
+`tq/lean/LoopShapes.lean` and `tq/loop_shapes.py` (22 Dec 2026) add eight shapes proved once for
+every loop body: map, filter, count, sum, fold, search, `any` and `all`. They are recognized and
+reported with their assumptions, not yet lowered into the IR. Coverage on real code is in
+[`research/studies/loop_shapes/`](../research/studies/loop_shapes/README.md).
+
 ## What it does not fix
 
 - **The proof language is still narrow.** It covers sort/take ranking over score/ID posts. Passing the

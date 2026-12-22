@@ -1,0 +1,301 @@
+{
+ "repos": [
+  {
+   "examples": {},
+   "functions_with_a_match": 0,
+   "production": {},
+   "production_assumptions": {},
+   "repo": "requests",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "body has more than one statement": 3,
+    "break instead of return": 1
+   }
+  },
+  {
+   "examples": {},
+   "functions_with_a_match": 0,
+   "production": {},
+   "production_assumptions": {},
+   "repo": "flask",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "body has more than one statement": 1,
+    "while loop": 2
+   }
+  },
+  {
+   "examples": {},
+   "functions_with_a_match": 5,
+   "production": {},
+   "production_assumptions": {},
+   "repo": "httpx",
+   "tests": {
+    "fold": 5
+   },
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 4,
+    "body has more than one statement": 1,
+    "search without a plain return after it": 1
+   }
+  },
+  {
+   "examples": {
+    "search": [
+     "lektor/lektor/packages.py:31 {'p': 'pkg.lower() in choices', 'f': \"{'name': pkg, 'version': version}\", 'd': 'None'}",
+     "lektor/lektor/sourcesearch.py:16 {'p': \"info['alt'] == alt and info['lang'] == lang\", 'f': 'info', 'd': 'None'}"
+    ]
+   },
+   "functions_with_a_match": 2,
+   "production": {
+    "search": 2
+   },
+   "production_assumptions": {
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "iterating xs yields a finite list of items and has no effects": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
+    "the string and collection methods called in the body are the builtin ones": 1
+   },
+   "repo": "lektor",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 2,
+    "body has more than one statement": 2,
+    "for-else": 1,
+    "nested loop": 1,
+    "recognized": 1
+   }
+  },
+  {
+   "examples": {
+    "any": [
+     "rich/rich/_inspect.py:269 {'p': 'type_name in fully_qualified_types_names'}"
+    ],
+    "search": [
+     "rich/rich/_pick.py:11 {'p': 'value is not None', 'f': 'value', 'd': 'bool(value)'}"
+    ]
+   },
+   "functions_with_a_match": 2,
+   "production": {
+    "any": 1,
+    "search": 1
+   },
+   "production_assumptions": {
+    "iterating xs yields a finite list of items and has no effects": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
+   },
+   "repo": "rich",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "body has more than one statement": 4,
+    "for-else": 1,
+    "recognized": 1,
+    "while loop": 3
+   }
+  },
+  {
+   "examples": {
+    "filter": [
+     "reddit/r2/r2/lib/comment_tree.py:99 {'f': 'comment.parent_id', 'p': 'comment.author_id in responder_ids and comment.parent_id'}"
+    ],
+    "fold": [
+     "reddit/r2/r2/lib/filters.py:332 {'g': \"text.replace(i, '&#%02d;' % ord(i))\", 'init': 'websafe(text)'}"
+    ],
+    "search": [
+     "reddit/r2/r2/lib/contrib/ipaddress.py:225 {'p': 'number1 >> i == number2 >> i', 'f': 'bits - i', 'd': '0'}",
+     "reddit/r2/r2/lib/cssfilter.py:391 {'p': 'identifier.startswith(prefix)', 'f': 'identifier[len(prefix):]', 'd': 'identifier'}"
+    ]
+   },
+   "functions_with_a_match": 4,
+   "production": {
+    "filter": 1,
+    "fold": 1,
+    "search": 2
+   },
+   "production_assumptions": {
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
+    "iterating xs yields a finite list of items and has no effects": 4,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
+    "the string and collection methods called in the body are the builtin ones": 2
+   },
+   "repo": "reddit",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 2,
+    "body has more than one statement": 5,
+    "break instead of return": 1,
+    "recognized": 4,
+    "search without a plain return after it": 1,
+    "while loop": 3
+   }
+  },
+  {
+   "examples": {
+    "fold": [
+     "scrapy/scrapy/utils/_engine.py:39 {'g': \"s + f'{test:<47} : {result}\\\\n'\", 'init': \"'Execution engine status\\\\n\\\\n'\"}"
+    ],
+    "search": [
+     "scrapy/scrapy/utils/trackref.py:87 {'p': 'cls.__name__ == class_name', 'f': 'wdict.keys()', 'd': '()'}"
+    ]
+   },
+   "functions_with_a_match": 3,
+   "production": {
+    "fold": 1,
+    "search": 1
+   },
+   "production_assumptions": {
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "iterating xs yields a finite list of items and has no effects": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
+    "the string and collection methods called in the body are the builtin ones": 1
+   },
+   "repo": "scrapy",
+   "tests": {
+    "fold": 1
+   },
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 2,
+    "body has more than one statement": 2,
+    "recognized": 1,
+    "search without a plain return after it": 2,
+    "while loop": 5
+   }
+  },
+  {
+   "examples": {
+    "search": [
+     "poetry/src/poetry/utils/helpers.py:276 {'p': 'available_hash_type in hash_types', 'f': 'available_hash_type', 'd': 'None'}"
+    ]
+   },
+   "functions_with_a_match": 2,
+   "production": {
+    "search": 1
+   },
+   "production_assumptions": {
+    "iterating xs yields a finite list of items and has no effects": 1,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1
+   },
+   "repo": "poetry",
+   "tests": {
+    "search": 1
+   },
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 2,
+    "body has more than one statement": 1,
+    "break instead of return": 1,
+    "recognized": 1,
+    "search without a plain return after it": 1,
+    "while loop": 1
+   }
+  },
+  {
+   "examples": {
+    "filter": [
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:47 {'f': 'block', 'p': \"block.block_type.name == 'extension'\"}",
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:51 {'f': 'block', 'p': \"block.body.label._name_ == 'comment'\"}"
+    ],
+    "search": [
+     "mitmproxy/mitmproxy/net/http/cookies.py:61 {'p': 's[i] in term', 'f': '(s[start:i], i)', 'd': '(s[start:i + 1], i + 1)'}",
+     "mitmproxy/mitmproxy/utils/human.py:62 {'p': 'secs >= limit', 'f': 'formatter.format(secs)', 'd': \"f'{secs * 1000:.0f}ms'\"}"
+    ],
+    "sum": [
+     "mitmproxy/mitmproxy/tools/console/common.py:748 {'f': 'len(message.content)'}"
+    ]
+   },
+   "functions_with_a_match": 4,
+   "production": {
+    "filter": 2,
+    "search": 2,
+    "sum": 1
+   },
+   "production_assumptions": {
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
+    "iterating xs yields a finite list of items and has no effects": 5,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
+    "the string and collection methods called in the body are the builtin ones": 1
+   },
+   "repo": "mitmproxy",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 7,
+    "body has more than one statement": 6,
+    "break instead of return": 1,
+    "for-else": 2,
+    "recognized": 5,
+    "search without a plain return after it": 3,
+    "while loop": 2
+   }
+  },
+  {
+   "examples": {
+    "any": [
+     "pip/src/pip/_vendor/rich/_inspect.py:269 {'p': 'type_name in fully_qualified_types_names'}"
+    ],
+    "fold": [
+     "pip/src/pip/_vendor/packaging/tags.py:304 {'g': 'tag_count * len(parts)', 'init': '1'}"
+    ],
+    "search": [
+     "pip/src/pip/_internal/index/collector.py:57 {'p': \"url.lower().startswith(scheme) and url[len(scheme)] in '+:'\", 'f': 'scheme', 'd': 'None'}",
+     "pip/src/pip/_vendor/pygments/filters/__init__.py:26 {'p': 'name == filtername', 'f': 'cls', 'd': 'None'}",
+     "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}",
+     "pip/src/pip/_vendor/rich/_pick.py:14 {'p': 'value is not None', 'f': 'value', 'd': 'bool(value)'}"
+    ]
+   },
+   "functions_with_a_match": 6,
+   "production": {
+    "any": 1,
+    "fold": 1,
+    "search": 4
+   },
+   "production_assumptions": {
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "iterating xs yields a finite list of items and has no effects": 6,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 6,
+    "the string and collection methods called in the body are the builtin ones": 1
+   },
+   "repo": "pip",
+   "tests": {},
+   "unrecognized_plain_targets": {
+    "accumulator not set just before, or other": 7,
+    "body has more than one statement": 15,
+    "break instead of return": 6,
+    "for-else": 3,
+    "recognized": 4,
+    "search without a plain return after it": 4,
+    "while loop": 15
+   }
+  }
+ ],
+ "totals": {
+  "functions": {
+   "with_a_match": 28
+  },
+  "production": {
+   "any": 2,
+   "filter": 3,
+   "fold": 3,
+   "search": 13,
+   "sum": 1
+  },
+  "production_assumptions": {
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 10,
+   "iterating xs yields a finite list of items and has no effects": 22,
+   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 21,
+   "the string and collection methods called in the body are the builtin ones": 6
+  },
+  "tests": {
+   "fold": 6,
+   "search": 1
+  },
+  "unrecognized_plain_targets": {
+   "accumulator not set just before, or other": 26,
+   "body has more than one statement": 40,
+   "break instead of return": 10,
+   "for-else": 7,
+   "nested loop": 1,
+   "recognized": 17,
+   "search without a plain return after it": 12,
+   "while loop": 31
+  }
+ }
+}
