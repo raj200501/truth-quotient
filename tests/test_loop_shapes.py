@@ -523,6 +523,13 @@ def test_keywords_a_contract_covers_and_builtin_keys_are_still_matched():
               "    return out\n")
     [match] = loop_shapes.find(function(source), bindings(source))
     assert match["shape"] == "map" and len(match["contracts"]) == 2
+    # A near miss in the base and in fix-loops ("keyword argument"); the co-founder's branch removed it when sorted()
+    # came to accept keywords. reverse= takes a plain value, and the match computes its meaning.
+    source = "def f(xs):\n    out = []\n    for x in xs:\n        out.append(sorted(x, reverse=True))\n    return out\n"
+    [match] = loop_shapes.find(function(source))
+    assert match["shape"] == "map" and match["parts"] == {"f": "sorted(x, reverse=True)"}
+    for xs in ([], [[2, 1, 3]], [[1], [3, 2], []]):
+        assert run(source, xs) == [sorted(x, reverse=True) for x in xs]
 
 
 def test_a_contract_value_kept_for_an_output_and_the_result_is_refused():
