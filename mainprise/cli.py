@@ -178,8 +178,13 @@ def cmd_label(a) -> int:
 
 
 def cmd_ledger(a) -> int:
+    if a.approvers and not a.include_human_accounts:
+        print("--approvers exports individual accounts; add --include-human-accounts for an explicitly "
+              "authorised local export", file=sys.stderr)
+        return 2
     prs = read_jsonl(a.prs)
-    L = ledger.build_ledger(prs, _ai_list(a.ai_reviewers))
+    L = ledger.build_ledger(prs, _ai_list(a.ai_reviewers),
+                            include_human_accounts=a.include_human_accounts)
     _dump_json(a.out, L)
     if a.approvers:
         _dump_json(a.approvers, ledger.approvers_by_pr(prs))
@@ -218,11 +223,22 @@ def cmd_report(a) -> int:
     return 0
 
 
+def cmd_demo(a) -> int:
+    from .demo import build_demo
+    print(json.dumps(build_demo(a.output), sort_keys=True))
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m mainprise", description=(
         "Measure what an AI-approval lane lets through: verifiable random holdout, metadata outcome labels, "
         "approval ledger and the Running Fix report. Read-only: never approves, never gates a merge."))
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("demo", help="offline synthetic reviewer demo; no credentials or research data")
+    s.add_argument("--output", default="data/cache/mainprise/reviewer-demo",
+                   help="new directory for HTML, report and verifiable fixture inputs; must not exist")
+    s.set_defaults(fn=cmd_demo)
 
     s = sub.add_parser("commit-seed", help="draw a period seed; print its commitment and configuration hash")
     s.add_argument("--period", required=True)
@@ -266,7 +282,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--prs", required=True)
     s.add_argument("--ai-reviewers", help="file with one AI reviewer account per line")
     s.add_argument("--out", required=True, help="ledger JSON")
-    s.add_argument("--approvers", help="also write PR key -> approving accounts JSON")
+    s.add_argument("--include-human-accounts", action="store_true",
+                   help="opt in to individual human logins in the local ledger; pooled by default")
+    s.add_argument("--approvers", help="also write PR key -> approving accounts JSON; requires "
+                                      "--include-human-accounts")
     s.set_defaults(fn=cmd_ledger)
 
     s = sub.add_parser("report", help="write the Running Fix (Markdown)")

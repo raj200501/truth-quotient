@@ -1,0 +1,536 @@
+{
+ "sentry": {
+  "exit": 2,
+  "status": "unknown",
+  "reason": "Outside the supported subset (sliced mode): Dynamic namespace access (__import__()) at src/sentry/__init__.py:64 could rebind the modeled functions",
+  "stderr": "",
+  "proof": null,
+  "coverage": null,
+  "validation": null,
+  "speed": null,
+  "commit": null,
+  "rule": null,
+  "candidates": null,
+  "assumptions": [],
+  "second_pass": null,
+  "files_in_repo": 24077
+ },
+ "posthog": {
+  "exit": 0,
+  "status": "applied",
+  "reason": null,
+  "stderr": "",
+  "proof": null,
+  "coverage": null,
+  "validation": {
+   "small_inputs": 14685,
+   "stress_inputs": 162,
+   "workload": 12,
+   "outside_domain": 14,
+   "fast_path_taken": 114
+  },
+  "speed": {
+   "workload_ns_reference": 11686448,
+   "workload_ns_rewritten": 3695713,
+   "speedup": 3.1621633027993723,
+   "role": "Wall-clock is separate evidence; no proof here is about wall-clock time"
+  },
+  "commit": "4012e9b5abad7bfc796e86ecbc7330a1214b17be",
+  "rule": "heap",
+  "candidates": {
+   "prefix": "checked, 0.67x",
+   "heap": "checked, 3.16x"
+  },
+  "assumptions": [
+   [
+    "library_contract",
+    "posthog/models/top_extensions.py",
+    24,
+    null
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/__init__.py",
+    3,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    4,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    5,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    6,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    7,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    8,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    9,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    10,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    11,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    12,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    13,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    14,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    15,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    16,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    17,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    18,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    19,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    22,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    23,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    24,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    25,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    26,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    27,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    28,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    29,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    30,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    31,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    32,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    33,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    34,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    35,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    36,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    37,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    38,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    39,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    40,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    41,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    42,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    43,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    44,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    45,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    46,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    47,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    48,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    49,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    50,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    51,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    52,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    53,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    54,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    55,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    56,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    57,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    58,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    59,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    60,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    61,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    62,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    63,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    64,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    65,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    66,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    67,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    68,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    69,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    70,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    71,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    72,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    73,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    74,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    75,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    76,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    77,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    78,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    79,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    80,
+    "local-import"
+   ],
+   [
+    "unmodeled_import_time_code",
+    "posthog/models/__init__.py",
+    89,
+    "local-import"
+   ]
+  ],
+  "second_pass": "already_optimized",
+  "files_in_repo": 79233
+ },
+ "reddit": {
+  "exit": 2,
+  "status": "checked_not_applied",
+  "reason": "No checked rewrite was faster than the original on this workload (--allow-slower overrides)",
+  "stderr": "",
+  "proof": null,
+  "coverage": null,
+  "validation": null,
+  "speed": null,
+  "commit": null,
+  "rule": null,
+  "candidates": {
+   "prefix": "checked, 0.24x",
+   "heap": "checked, 0.78x"
+  },
+  "assumptions": [],
+  "second_pass": null,
+  "files_in_repo": 1357
+ }
+}

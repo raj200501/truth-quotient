@@ -36,7 +36,7 @@ THEOREMS = {
 }
 MEANS = {
     "map": "acc equals [f(x) for x in xs]", "filter": "acc equals [f(x) for x in xs if p(x)]",
-    "count": "n equals the number of x in xs with p(x)", "sum": "t equals sum(f(x) for x in xs)",
+    "count": "n equals the number of x in xs with p(x)", "sum": "t equals 0 + f(x1) + f(x2) + ..., which is sum(f(x) for x in xs) for integers",
     "fold": "a equals functools.reduce(g, xs, init)", "search": "returns f(x) for the first x with p(x), else d",
     "any": "returns any(p(x) for x in xs)", "all": "returns all(p(x) for x in xs)",
 }
@@ -85,6 +85,10 @@ ASSUMPTIONS = {
     "raises": "evaluating the body's expressions raises no exception",
     "match_methods": "group, start, end and span are called on re.Match objects",
     "output": "print and logging calls in the body write output and change nothing the loop reads",
+    # sumLoop_eq is over Int. On floats the loop rounds after every addition, while sum() in Python 3.12+ adds
+    # floats with compensated summation: for ten 0.1s the loop gives 0.9999999999999999 and sum() gives 1.0.
+    "integers": "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ "
+                "rounds differently from the loop, so the two can differ)",
 }
 
 
@@ -414,7 +418,7 @@ def find(function, bindings=None):
                 continue
             shape, parts = found
             variables = set(_target_names(statement.target))
-            needs, ok, used = {"iterable", "raises"}, True, set()
+            needs, ok, used = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()), True, set()
             for value in let_values:
                 if _pure(value, variables, bindings, used) is None:
                     ok = False

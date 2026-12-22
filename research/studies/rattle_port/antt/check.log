@@ -1,0 +1,8 @@
+src/PostOrder.antt: 10 declaration(s) admitted, 0 rejected, 0 with holes
+antt-project.json: 1 library checked together: 3 module(s), 22 declaration(s) admitted, 0 not, in 1.47 s
+tq.TopK.Order.exact:
+-- it rests on 1348 other items; items that took an answer from native code: 108; axioms: none
+passed
+tq.PostOrder.exact-posts:
+-- it rests on 1688 other items; items that took an answer from native code: 162; axioms: none
+passed

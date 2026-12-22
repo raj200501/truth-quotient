@@ -1,0 +1,23 @@
+{
+ "scan": {
+  "proved": 3,
+  "vulnerable": 5,
+  "unknown": 1
+ },
+ "applied_fixes": [
+  "app/files.py:read_relative_only",
+  "app/files.py:read_log",
+  "app/files.py:read_avatar",
+  "app/files.py:read_report",
+  "app/files.py:read_upload"
+ ],
+ "rescan": {
+  "proved": 8,
+  "vulnerable": 0,
+  "unknown": 1
+ },
+ "lean": [
+  "checked",
+  "checked"
+ ]
+}

@@ -1,0 +1,55 @@
+-- The order of tq posts: higher score first, then lower ID. As in tq/lean/TopK.lean:
+--     Before a b = a.score > b.score ∨ (a.score = b.score ∧ a.id ≤ b.id)
+-- This file proves that it meets the four conditions of `TopK.Order`, and so states the exact
+-- boundary of the top-k shortcut for real posts.
+from Prim.Native.Nat use ℕ, ◌≤◌
+from native.Int use linear, ℤ, ℤ_set, ◌<◌ as ◌<ℤ◌, <_prop
+from native.Bridge use le_prop
+from native.List use take
+from std.List use List, Perm
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Path use ap₂, refl, ◌≡◌
+use tq.TopK.Order
+
+-- A post is a (score, id) pair.
+abbrev pub Post : Type 0
+Post = ℤ × ℕ
+
+abbrev pub Before : Post → Post → Type 0
+Before a b = (b.0 <ℤ a.0) ⊎ ((a.0 ≡ b.0) × (a.1 ≤ b.1))
+
+pub sum-prop : {P Q : Type 0} → IsProp P → IsProp Q → (P → Q → ⊥) → IsProp (P ⊎ Q)
+sum-prop pP pQ d (inl p) (inl p') = λ i. inl (pP p p' i)
+sum-prop pP pQ d (inr q) (inr q') = λ i. inr (pQ q q' i)
+sum-prop pP pQ d (inl p) (inr q) = absurd (d p q)
+sum-prop pP pQ d (inr q) (inl p) = absurd (d p q)
+
+pub Post-set : IsSet Post
+Post-set = hlevel (ℤ_set)
+
+pub Before-prop : (a b : Post) → IsProp (Before a b)
+Before-prop a b =
+    sum-prop <_prop (λ u v i. (ℤ_set a.0 b.0 u.0 v.0 i, le_prop u.1 v.1 i))
+        (λ lt e. absurd (omega (linear, lt, e.0)))
+
+pub Before-refl : (a : Post) → Before a a
+Before-refl a = inr (refl, omega)
+
+pub Before-antisymm : (a b : Post) → Before a b → Before b a → a ≡ b
+Before-antisymm a b (inl h) (inl k) = absurd (omega (linear, h, k))
+Before-antisymm a b (inl h) (inr k) = absurd (omega (linear, h, k.0))
+Before-antisymm a b (inr h) (inl k) = absurd (omega (linear, h.0, k))
+Before-antisymm a b (inr h) (inr k) = ap₂ (λ s i. (s, i)) h.0 (omega (h.1, k.1))
+
+-- Sorted and B for posts: the module's definitions, at this order.
+abbrev pub Sorted : List Post → Type 0
+Sorted = Order.Sorted Before Before-prop Post-set Before-refl Before-antisymm
+
+abbrev pub B : List Post → ℕ → Type 0
+B = Order.B Before Before-prop Post-set Before-refl Before-antisymm
+
+-- The exact boundary for posts: for every sorted order s of the posts xs,
+-- the first k of s are the first k of xs exactly when condition B holds.
+pub exact-posts : (k : ℕ) (xs s : List Post) → Perm xs s → Sorted s
+    → (take k s ≡ take k xs) ↔ B xs k
+exact-posts = Order.exact Before Before-prop Post-set Before-refl Before-antisymm

@@ -1,0 +1,69 @@
+{
+ "sentry": {
+  "exit": 0,
+  "status": "applied",
+  "reason": null,
+  "stderr": "",
+  "proof": "checked",
+  "coverage": {
+   "accepted": 8,
+   "total": 12,
+   "fraction": 0.6666666666666666
+  },
+  "validation": {
+   "small_inputs": 14685,
+   "workload": 12,
+   "outside_domain": 8,
+   "fast_path_taken": 3317
+  },
+  "speed": {
+   "workload_ns_reference": 3150182,
+   "workload_ns_rewritten": 14326036,
+   "speedup": 0.21989210434262435,
+   "role": "Wall-clock is separate evidence; the proof is about the operation-count model only"
+  },
+  "commit": "15cba83fae6ba55c698cae34cd32aa32abe28bdb",
+  "second_pass": "already_optimized",
+  "files_in_repo": 24077
+ },
+ "posthog": {
+  "exit": 0,
+  "status": "applied",
+  "reason": null,
+  "stderr": "",
+  "proof": "checked",
+  "coverage": {
+   "accepted": 0,
+   "total": 12,
+   "fraction": 0.0
+  },
+  "validation": {
+   "small_inputs": 14685,
+   "workload": 12,
+   "outside_domain": 8,
+   "fast_path_taken": 3309
+  },
+  "speed": {
+   "workload_ns_reference": 9857327,
+   "workload_ns_rewritten": 14334701,
+   "speedup": 0.68765488614456,
+   "role": "Wall-clock is separate evidence; the proof is about the operation-count model only"
+  },
+  "commit": "e5f652a40825c9e23d22c062cc9a5c7f8300c496",
+  "second_pass": "already_optimized",
+  "files_in_repo": 79233
+ },
+ "reddit": {
+  "exit": 2,
+  "status": "unknown",
+  "reason": "Outside the supported subset: Module-level Import is outside the pure subset: r2/r2/__init__.py:33",
+  "stderr": "",
+  "proof": null,
+  "coverage": null,
+  "validation": null,
+  "speed": null,
+  "commit": null,
+  "second_pass": null,
+  "files_in_repo": 1357
+ }
+}

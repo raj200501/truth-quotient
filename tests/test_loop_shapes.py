@@ -171,3 +171,20 @@ def test_loop_shape_lemmas_are_kernel_checked(tmp_path):
     audit = backend.check_proof(copied, lean, names)
     assert audit["status"] == "checked", audit
     assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}
+
+
+def test_the_sum_shape_assumes_integers_because_float_sums_round_differently():
+    # sumLoop_eq is over Int. On floats the loop and sum() really differ in Python 3.12+ (compensated summation),
+    # so a recognized sum loop must say that it assumes integers rather than claim sum() outright.
+    [match] = loop_shapes.find(function(FIXTURES["sum"][0]))
+    assert match["shape"] == "sum"
+    assert any("integers" in a and "float" in a for a in match["assumptions"])
+    assert "for integers" in match["means"]
+    namespace = {}
+    exec(FIXTURES["sum"][0], namespace)  # our own fixture, not repository code
+    loop, builtin = namespace["f"]([0.1] * 10), sum(abs(x) for x in [0.1] * 10)
+    import sys
+    if sys.version_info >= (3, 12):
+        assert loop != builtin   # 0.9999999999999999 against 1.0
+    [count] = loop_shapes.find(function(FIXTURES["count"][0]))
+    assert not any("integers" in a for a in count["assumptions"])

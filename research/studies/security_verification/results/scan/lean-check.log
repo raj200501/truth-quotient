@@ -1,0 +1,13 @@
+'TruthQuotient.PathSafety.app_files__read_upload_open0_escapes' does not depend on any axioms
+'TruthQuotient.PathSafety.app_files__read_upload_fixed_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_report_open0_escapes' does not depend on any axioms
+'TruthQuotient.PathSafety.app_files__read_report_fixed_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_avatar_open0_escapes' does not depend on any axioms
+'TruthQuotient.PathSafety.app_files__read_avatar_fixed_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_note_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_export_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_log_open0_escapes' does not depend on any axioms
+'TruthQuotient.PathSafety.app_files__read_log_fixed_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained' depends on axioms: [propext, Quot.sound]
+'TruthQuotient.PathSafety.app_files__read_relative_only_open0_escapes' does not depend on any axioms
+'TruthQuotient.PathSafety.app_files__read_relative_only_fixed_open0_contained' depends on axioms: [propext, Quot.sound]

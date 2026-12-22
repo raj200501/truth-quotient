@@ -1,0 +1,323 @@
+{
+ "property": "path containment at open(): the opened file lies under the function's base directory",
+ "scope": {
+  "worktree_root": "3b1539ebd7fad10177d0c824bc50c3e9c57bddd2830f4f05c8ce4be2290bfe00",
+  "base": null,
+  "changes": null,
+  "files": [
+   "app/files.py"
+  ]
+ },
+ "functions": [
+  {
+   "file": "app/files.py",
+   "function": "read_upload",
+   "line": 7,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 12,
+     "call": "open(_tq_resolved)",
+     "value": "norm",
+     "join": "posix",
+     "guards": [
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_upload_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_report",
+   "line": 16,
+   "base": "parameter root",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 23,
+     "call": "open(_tq_resolved)",
+     "value": "norm",
+     "join": "posix",
+     "guards": [
+      [
+       "strPrefix",
+       "norm"
+      ],
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_report_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_avatar",
+   "line": 26,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 33,
+     "call": "open(_tq_resolved, 'rb')",
+     "value": "norm",
+     "join": "posix",
+     "guards": [
+      [
+       "sepPrefix",
+       "raw"
+      ],
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_avatar_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_note",
+   "line": 36,
+   "base": "parameter root",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 39,
+     "call": "open(os.path.join(root, name))",
+     "value": "raw",
+     "join": "posix",
+     "guards": [
+      [
+       "notAbs",
+       null
+      ],
+      [
+       "noDotDot",
+       null
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_note_open0_contained",
+     "rule": "safe_of_notAbs_noDotDot",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_export",
+   "line": 42,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 46,
+     "call": "open(full)",
+     "value": "norm",
+     "join": "concat",
+     "guards": [
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_export_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_log",
+   "line": 49,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 55,
+     "call": "open(_tq_resolved)",
+     "value": "norm",
+     "join": "concat",
+     "guards": [
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [
+      "len(name) > 64"
+     ],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_log_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_concat_safe",
+   "line": 58,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 61,
+     "call": "open(UPLOADS + '/' + name)",
+     "value": "raw",
+     "join": "concat",
+     "guards": [
+      [
+       "noDotDot",
+       null
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained",
+     "rule": "safe_of_noDotDot_concat",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "read_relative_only",
+   "line": 64,
+   "base": "/srv/data",
+   "untrusted_argument": "name",
+   "bounded_runs": 1405,
+   "inconclusive_runs": 0,
+   "sinks": [
+    {
+     "line": 70,
+     "call": "open(_tq_resolved)",
+     "value": "norm",
+     "join": "posix",
+     "guards": [
+      [
+       "noDotDot",
+       null
+      ],
+      [
+       "sepPrefix",
+       "norm"
+      ]
+     ],
+     "unmodeled_guards": [],
+     "status": "proved",
+     "theorem": "TruthQuotient.PathSafety.app_files__read_relative_only_open0_contained",
+     "rule": "safe_of_sepPrefix_norm",
+     "lean": "checked"
+    }
+   ]
+  },
+  {
+   "file": "app/files.py",
+   "function": "loop_reader",
+   "line": 73,
+   "status": "unknown",
+   "reason": "Unsupported statement For (line 74)"
+  }
+ ],
+ "lean": {
+  "status": "checked",
+  "file_sha256": "ef6cf6075e66e02c2fef99b68a943735dd4696c320f07ab14449b2277a4f6ea9",
+  "approved_axioms": [
+   "Classical.choice",
+   "Quot.sound",
+   "propext"
+  ],
+  "theorems": {
+   "TruthQuotient.PathSafety.app_files__read_upload_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_report_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_avatar_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_note_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_export_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_log_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ],
+   "TruthQuotient.PathSafety.app_files__read_relative_only_open0_contained": [
+    "propext",
+    "Quot.sound"
+   ]
+  },
+  "toolchain": "4.19.0",
+  "version": "Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)",
+  "lean_binary_sha256": "92c3d35b5bfaa5e0fea413a775d504cf46cd95e1345df61c2274f76779e7e023",
+  "exit_code": 0
+ },
+ "applied_fixes": [],
+ "trusted": [
+  "The Python AST reader and the correspondence between os.path.join/normpath/realpath, str.startswith and the Lean segment model are trusted, not proved; a differential run compares them on every bounded input",
+  "The opened file is the lexical normalization of the path passed to open: symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside the model",
+  "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments); a constant base is checked",
+  "Only path containment at open() is covered: other sinks, other vulnerability classes, and whole-application security are not assessed",
+  "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"
+ ],
+ "summary": {
+  "proved": 8,
+  "vulnerable": 0,
+  "unknown": 1
+ },
+ "whole_application_secure": false
+}

@@ -1,0 +1,28 @@
+Path-containment check (security track)
+
+Property: path containment at open(): the opened file lies under the function's base directory
+Scope: 1 Python file(s), whole snapshot
+Lean: checked
+
+PROVED      app/files.py:7 read_upload -> open(_tq_resolved) (line 12)
+            TruthQuotient.PathSafety.app_files__read_upload_open0_contained via safe_of_sepPrefix_norm
+PROVED      app/files.py:16 read_report -> open(_tq_resolved) (line 23)
+            TruthQuotient.PathSafety.app_files__read_report_open0_contained via safe_of_sepPrefix_norm
+PROVED      app/files.py:26 read_avatar -> open(_tq_resolved, 'rb') (line 33)
+            TruthQuotient.PathSafety.app_files__read_avatar_open0_contained via safe_of_sepPrefix_norm
+PROVED      app/files.py:36 read_note -> open(os.path.join(root, name)) (line 39)
+            TruthQuotient.PathSafety.app_files__read_note_open0_contained via safe_of_notAbs_noDotDot
+PROVED      app/files.py:42 read_export -> open(full) (line 46)
+            TruthQuotient.PathSafety.app_files__read_export_open0_contained via safe_of_sepPrefix_norm
+PROVED      app/files.py:49 read_log -> open(_tq_resolved) (line 55)
+            TruthQuotient.PathSafety.app_files__read_log_open0_contained via safe_of_sepPrefix_norm
+            unmodeled guards (dropped from the proof): ['len(name) > 64']
+PROVED      app/files.py:58 read_concat_safe -> open(UPLOADS + '/' + name) (line 61)
+            TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained via safe_of_noDotDot_concat
+PROVED      app/files.py:64 read_relative_only -> open(_tq_resolved) (line 70)
+            TruthQuotient.PathSafety.app_files__read_relative_only_open0_contained via safe_of_sepPrefix_norm
+UNKNOWN     app/files.py:73 loop_reader: Unsupported statement For (line 74)
+
+proved 8, vulnerable 0, unknown 1
+Whole-application security: not assessed (always false).
+Applied fixes: none

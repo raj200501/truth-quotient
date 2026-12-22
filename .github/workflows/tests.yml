@@ -1,0 +1,63 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    name: Full suite (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install -e ".[mainprise,claimcheck,test]"
+      - name: Run tests (the Lean tests skip without Lean)
+        run: python -m pytest -q
+
+  mainprise-311:
+    name: Mainprise on Python 3.11, installed demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: python -m pip install -e ".[mainprise,test]"
+      - name: Run tests (Claim Check needs Python 3.12+, so its tests skip here)
+        run: python -m pytest -q
+      - name: Build and install wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip install --force-reinstall --no-deps "$RUNNER_TEMP"/wheels/*.whl
+      - name: Run installed demo outside checkout
+        working-directory: /tmp
+        run: mainprise demo --output "$RUNNER_TEMP/mainprise-reviewer-demo"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mainprise-synthetic-reviewer-demo
+          path: ${{ runner.temp }}/mainprise-reviewer-demo
+          retention-days: 14

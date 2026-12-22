@@ -155,9 +155,8 @@ The [`mainprise/`](mainprise/) prototype implements the measurement layer:
 
 What it never does: cast an approval, block a PR, or gate or perform a merge; keep code or comment bodies; say a lane
 meets a budget. A vocabulary guard refuses any word starting "certif" and redacts guarantee, safety and "within budget"
-wording in user-supplied text. Reports pool human approvers; the ledger file, which stays inside the buyer's perimeter,
-still lists approvals per account, human logins included, until a planned change pools them
-([NEXT_EXPERIMENTS](research/thesis/NEXT_EXPERIMENTS.md) §2.6).
+wording in user-supplied text. Reports and default ledger exports pool human approvers. Individual ledger or per-PR account exports require
+`--include-human-accounts`. Raw input metadata still contains identities; see the [pilot security notes](docs/PILOT_SECURITY.md).
 
 The demo is a replay on public data: the merged agent PRs of the microsoft organisation in AIDev, Oct–Dec 2025,
 treated as if an AI-approval lane had admitted them, with a 10% simulated holdout and fixed public demo seeds. Of 1,368
@@ -195,7 +194,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 | Stand-ins for the approval lanes buyers run | No organisation could show, with a holdout of 10% or less, that a 20% stand-in approver lane stays under 5 escapes per 1,000 of its agent PRs in label units (0 of 32; exploratory). The stand-ins rank PRs by signals known before review; they are not real approvers. | [E14][e14] |
 | A machine-checked proof (narrow transformations) | Not measured on agent work. Lean checks conditional equivalence and an operation-count minimum for a restricted Python sort/take subset, on hand-written models and an owned Git fixture. | [Lean guide](docs/LEAN_VERIFICATION.md) |
 
-## Three tracks in this repository
+## Tracks in this repository
 
 ### Claim Check: mechanical checks of agents' "no behavior change" claims
 
@@ -236,12 +235,25 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   tq certify top-k
   tq certify sort-prefix
   tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py --function top_posts --require-optimality
+  tq optimize --worktree /path/to/checkout --file feed/posts.py --function top_posts --sliced --apply
+  tq scope --worktree /path/to/checkout --upstream origin/main   # local and global scope of each change
   python research/studies/change_verification/run_demo.py --lean "$(command -v lean)"
   python research/studies/operation_optimality/run_demo.py --lean "$(command -v lean)"
   ```
 - **Status.** Research prototype, built by co-founder anirudhs1010. It has not been run on agent-written changes or production
   PRs, it is not summarised in RESULTS.md, and the pitch documents do not draw on it. The full guide, with the grammar,
   cost model, artifacts and exit codes, is [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
+
+### (c) Lean-checked security verification (prototype, same loop)
+
+The same Merkle → functions → Lean → worktree loop, aimed at one vulnerability class: path traversal at `open()`.
+`tq security-check` gives each sink one of three results. **Proved** means Lean checks that, under the code's own
+guards, no input opens a file outside the base directory. **Vulnerable** means running the extracted function found an
+input that escapes; Lean also checks that this input passes the guards and escapes in the model, and a guarded fix is
+proved before it is offered or applied with `--apply`. **Unknown** means anything outside the subset. On an owned
+fixture of eight functions it found all 5 known vulnerabilities, proved the 3 safe functions and all 5 fixes, and
+reported a loop as unknown. It has not been run on real codebases. The trusted boundary (AST reader, lexical path model,
+no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERIFICATION.md).
 
 ## Status and limits
 
@@ -290,8 +302,11 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 | `research/studies/claim_check/` | Claim Check validation and the planned agent-PR study |
 | `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/`, `tq/cli.py` | Say-do measurement reference implementation (`python -m tq --help`; the same command also runs the Lean track's `certify` and `verify-change`) |
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
-| `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
+| `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
+| `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of certificates per function |
+| `tq/security.py`, `tq/lean/PathSafety.lean.inc` | Security track: path-traversal exploits or Lean proofs, and proved fixes (`tq security-check`) |
+| `docs/SECURITY_VERIFICATION.md` | Guide to the security track |
 | `docs/TQ_SPEC.md` | Original say-do specification (historical) |
 | `tests/` | Tests for all of the above |
 
@@ -301,6 +316,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
 python -m pytest -q                          # 441 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
+                                             # (with tq optimize and tq scope: 490 passed with TQ_LEAN set, Python 3.13, 16 Dec 2026)
                                              # (Claim Check needs Python 3.12+; on 3.11 its two test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
