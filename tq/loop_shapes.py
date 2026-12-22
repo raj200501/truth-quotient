@@ -13,6 +13,15 @@ body behaves as a function of the loop variable. Each match lists what that
 takes as assumptions. Anything else is not matched. Matching is syntactic and
 trusted, like the rest of the lowerer.
 
+Contracts widen what a body may call. A value contract treats a library
+function (json.loads, re.search, os.path.join ...) as a function of its
+arguments, as its documentation describes. An output contract lets a body
+print or log: the call writes a line and changes nothing the loop reads, so
+the value theorem still holds, and the match lists the lines it writes. A
+module function is accepted only when the module's imports bind its name to
+that standard-library module; without the imports (a diff snippet), that
+binding is listed as an assumption. Contracts are assumptions, not proofs.
+
 This module only recognizes; nothing here imports or runs repository code.
 """
 from __future__ import annotations
@@ -35,44 +44,143 @@ PURE_CALLS = {"len", "abs", "min", "max", "int", "str", "float", "bool", "tuple"
               "repr", "round", "divmod", "sorted", "sum", "any", "all", "list", "set", "frozenset", "dict"}
 PURE_METHODS = {"startswith", "endswith", "strip", "lstrip", "rstrip", "lower", "upper", "split", "join",
                 "replace", "find", "rfind", "get", "keys", "values", "items", "count", "index", "format",
-                "partition", "rpartition", "casefold", "isdigit", "isalpha", "isspace"}
+                "partition", "rpartition", "casefold", "isdigit", "isalpha", "isspace", "isalnum", "isupper",
+                "islower", "title", "capitalize", "zfill", "ljust", "rjust", "center", "removeprefix",
+                "removesuffix", "splitlines", "rsplit", "encode", "decode"}
+# Value contracts: (module, function) -> what the contract says. Documented behaviour, assumed, not proved.
+VALUE_CONTRACTS = {
+    ("json", "loads"): "json.loads returns the value its JSON text denotes, or raises",
+    ("json", "dumps"): "json.dumps returns the JSON text of a value built from dicts, lists, strings, numbers, booleans and None",
+    ("re", "search"): "re.search returns the first match of a pattern in a string, or None",
+    ("re", "match"): "re.match returns a match at the start of a string, or None",
+    ("re", "fullmatch"): "re.fullmatch returns a match of the whole string, or None",
+    ("re", "sub"): "re.sub returns the string with matches replaced",
+    ("re", "findall"): "re.findall returns the list of all non-overlapping matches",
+    ("re", "split"): "re.split returns the string split by the pattern",
+    ("os.path", "join"): "os.path.join joins path strings",
+    ("os.path", "basename"): "os.path.basename returns a path string's last part",
+    ("os.path", "dirname"): "os.path.dirname returns a path string's directory part",
+    ("os.path", "splitext"): "os.path.splitext splits a path string at its extension",
+    ("os.path", "normpath"): "os.path.normpath normalizes a path string without touching the file system",
+    ("fnmatch", "fnmatch"): "fnmatch.fnmatch tests a name against a shell pattern",
+    ("math", "sqrt"): "math.sqrt", ("math", "floor"): "math.floor", ("math", "ceil"): "math.ceil",
+    ("math", "isnan"): "math.isnan", ("math", "isinf"): "math.isinf", ("math", "log"): "math.log",
+}
+BUILTIN_CONTRACTS = {
+    "getattr": "getattr reads an attribute (attribute reads run no code)",
+    "hasattr": "hasattr tests for an attribute (attribute reads run no code)",
+    "type": "type returns a value's class",
+}
+MUTATING_METHODS = {"append", "extend", "insert", "add", "update", "setdefault", "pop", "remove", "discard",
+                    "clear", "sort", "reverse"}
+MATCH_METHODS = {"group", "groups", "groupdict", "start", "end", "span"}
+OUTPUT_FUNCTIONS = {"print"}
+OUTPUT_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical"}
+OUTPUT_RECEIVERS = {"logger", "log", "logging", "_logger", "LOGGER", "LOG", "_log"}
 ASSUMPTIONS = {
     "operators": "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)",
     "attributes": "attribute reads in the body run no code (no properties or __getattr__ with effects)",
     "methods": "the string and collection methods called in the body are the builtin ones",
     "iterable": "iterating xs yields a finite list of items and has no effects",
     "raises": "evaluating the body's expressions raises no exception",
+    "match_methods": "group, start, end and span are called on re.Match objects",
+    "output": "print and logging calls in the body write output and change nothing the loop reads",
 }
+
+
+def module_bindings(module):
+    """Local names that a module's imports bind to standard-library modules: {"json": "json", "osp": "os.path"}."""
+    bound = {}
+    for node in module.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    bound[alias.asname] = alias.name
+                else:
+                    bound[alias.name.split(".")[0]] = alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return bound
+
+
+def _module_of(node, bindings):
+    """The dotted module a callee's receiver names, as bindings resolve it, and whether that was assumed."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None, False
+    parts.append(node.id)
+    head, rest = parts[-1], list(reversed(parts[:-1]))
+    if bindings is None:
+        return ".".join([head] + rest), True
+    if head not in bindings:
+        return None, False
+    return ".".join([bindings[head]] + rest), False
 
 
 def _uses(node, name):
     return any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
 
 
-def _pure(node, bound):
+def _pure(node, bound, bindings=None, contracts=None):
     """A body expression the theorems can treat as a function of the loop variables.
 
-    Returns the set of assumption keys it needs, or None if it is not pure enough.
+    Returns the set of assumption keys it needs, or None if it is not pure enough. Contracts
+    used are added to `contracts` (a set of texts) when given.
     """
     needs = set()
+    contracts = set() if contracts is None else contracts
     for n in ast.walk(node):
         if isinstance(n, (ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr, ast.Lambda, ast.ListComp,
                           ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.Starred)):
             return None
         if isinstance(n, ast.Call):
-            if n.keywords or any(isinstance(a, ast.Starred) for a in n.args):
+            if any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
                 return None
-            if isinstance(n.func, ast.Name) and n.func.id in PURE_CALLS and n.func.id not in bound:
+            f = n.func
+            if isinstance(f, ast.Name) and f.id not in bound and (f.id in PURE_CALLS or f.id in BUILTIN_CONTRACTS):
+                if n.keywords and f.id not in {"sorted", "min", "max", "round", "int", "str"}:
+                    return None
+                if f.id in BUILTIN_CONTRACTS:
+                    contracts.add(BUILTIN_CONTRACTS[f.id])
+                    needs.add("attributes")
                 continue
-            if isinstance(n.func, ast.Attribute) and n.func.attr in PURE_METHODS:
-                needs.add("methods")
-                continue
+            if isinstance(f, ast.Attribute):
+                module, assumed = _module_of(f.value, bindings)
+                if module and (module, f.attr) in VALUE_CONTRACTS:
+                    contracts.add(VALUE_CONTRACTS[(module, f.attr)] + (
+                        f" (assuming `{module}` is the standard-library module)" if assumed else ""))
+                    continue
+                if n.keywords:
+                    return None
+                if f.attr in PURE_METHODS:
+                    needs.add("methods")
+                    continue
+                if f.attr in MATCH_METHODS:
+                    needs.add("match_methods")
+                    continue
             return None
         if isinstance(n, ast.Attribute):
             needs.add("attributes")
-        if isinstance(n, (ast.BinOp, ast.Compare, ast.UnaryOp, ast.BoolOp, ast.Subscript)):
+        if isinstance(n, (ast.BinOp, ast.Compare, ast.UnaryOp, ast.BoolOp, ast.Subscript, ast.JoinedStr)):
             needs.add("operators")
     return needs
+
+
+def _output_call(statement):
+    """`print(...)` or `logger.info(...)` as a statement: the call, else None."""
+    if not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)):
+        return None
+    f = statement.value.func
+    if isinstance(f, ast.Name) and f.id in OUTPUT_FUNCTIONS:
+        return statement.value
+    if isinstance(f, ast.Attribute) and f.attr in OUTPUT_METHODS and isinstance(f.value, ast.Name) \
+            and f.value.id in OUTPUT_RECEIVERS:
+        return statement.value
+    return None
 
 
 def _target_names(target):
@@ -101,7 +209,7 @@ class _Inline(ast.NodeTransformer):
 def _stored(statement):
     return {n.id for n in ast.walk(statement) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)} | {
         n.func.value.id for n in ast.walk(statement) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-        and isinstance(n.func.value, ast.Name)}
+        and isinstance(n.func.value, ast.Name) and n.func.attr in MUTATING_METHODS}
 
 
 def _normalize(loop):
@@ -111,8 +219,17 @@ def _normalize(loop):
     (joined to the last statement's guard as `not c`). Returns (loop, let values, guards).
     """
     variables = set(_target_names(loop.target))
-    lets, guards, values = {}, [], []
-    *prefix, last = loop.body
+    lets, guards, values, outputs = {}, [], [], []
+    body = []
+    for statement in loop.body:
+        call = _output_call(statement)
+        if call is not None:
+            outputs.append(_Inline(lets).visit(copy.deepcopy(call)))
+        else:
+            body.append(statement)
+    if not body:
+        return None
+    *prefix, last = body
     for statement in prefix:
         assigned = _name_assign(statement)
         if assigned and assigned[0] not in variables:
@@ -127,6 +244,17 @@ def _normalize(loop):
     if set(lets) & _stored(last):
         return None
     last = _Inline(lets).visit(copy.deepcopy(last))
+    if isinstance(last, ast.If) and not last.orelse:
+        kept = []
+        for statement in last.body:
+            call = _output_call(statement)
+            if call is not None:
+                outputs.append(call)
+            else:
+                kept.append(statement)
+        if not kept:
+            return None
+        last.body = kept
     if guards:
         if isinstance(last, ast.If) and not last.orelse:
             last = ast.If(test=ast.BoolOp(op=ast.And(), values=guards + [last.test]), body=last.body, orelse=[])
@@ -134,7 +262,7 @@ def _normalize(loop):
             last = ast.If(test=guards[0] if len(guards) == 1 else ast.BoolOp(op=ast.And(), values=guards),
                           body=[last], orelse=[])
     reduced = ast.For(target=loop.target, iter=loop.iter, body=[last], orelse=loop.orelse, lineno=loop.lineno)
-    return reduced, values, guards
+    return reduced, values, outputs
 
 
 def _earlier(block, index, name):
@@ -246,8 +374,12 @@ def _break_search(loop, block, index):
     return "search", {"p": body.test, "f": found, "d": init[1]}
 
 
-def find(function):
-    """All recognized loops in one function, outermost statement lists first."""
+def find(function, bindings=None):
+    """All recognized loops in one function, outermost statement lists first.
+
+    `bindings` maps local names to the standard-library modules they import (module_bindings);
+    None means the imports are unknown, and module names are then assumed to mean those modules.
+    """
     matches = []
     blocks = [function.body]
     for n in ast.walk(function):
@@ -267,7 +399,7 @@ def find(function):
             normalized = _normalize(original)
             if normalized is None:
                 continue
-            statement, let_values, _guards = normalized
+            statement, let_values, outputs = normalized
             found = None
             if not statement.orelse:
                 name = _accumulator_name(statement)
@@ -282,15 +414,23 @@ def find(function):
                 continue
             shape, parts = found
             variables = set(_target_names(statement.target))
-            needs, ok = {"iterable", "raises"}, True
+            needs, ok, used = {"iterable", "raises"}, True, set()
             for value in let_values:
-                if _pure(value, variables) is None:
+                if _pure(value, variables, bindings, used) is None:
                     ok = False
+            effects = []
+            for call in outputs:
+                pure_args = [_pure(a, variables, bindings, used) for a in call.args + [k.value for k in call.keywords]]
+                if any(p is None for p in pure_args):
+                    ok = False
+                effects.append(ast.unparse(call))
+            if effects:
+                needs.add("output")
             for key, expr in parts.items():
                 # `init` is evaluated once, before the loop, so the theorem takes its value as given.
                 if expr is None or key == "init":
                     continue
-                pure = _pure(expr, variables)
+                pure = _pure(expr, variables, bindings, used)
                 if pure is None:
                     ok = False
                     break
@@ -303,5 +443,6 @@ def find(function):
                 "means": MEANS[shape], "iterates": ast.unparse(statement.iter),
                 "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
                 "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
+                "contracts": sorted(used), "effects": effects,
             })
     return matches

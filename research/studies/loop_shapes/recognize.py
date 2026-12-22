@@ -38,10 +38,13 @@ def scan(root):
         for node in module.body:
             if not isinstance(node, ast.FunctionDef):
                 continue
-            matches = loop_shapes.find(node)
+            matches = loop_shapes.find(node, loop_shapes.module_bindings(module))
             functions += bool(matches)
             for m in matches:
                 (tests if is_test(path) else production)[m["shape"]] += 1
+                if not is_test(path):
+                    production["with_contracts"] += bool(m["contracts"])
+                    production["with_effects"] += bool(m["effects"])
                 if not is_test(path):
                     for a in m["assumptions"]:
                         assumptions[a] += 1
@@ -69,7 +72,7 @@ def misses(root):
         for node in module.body:
             if not isinstance(node, ast.FunctionDef):
                 continue
-            found = {m["line"] for m in loop_shapes.find(node)}
+            found = {m["line"] for m in loop_shapes.find(node, loop_shapes.module_bindings(module))}
             local = shapes.local_names(node)
             parents = {id(c): p for p in ast.walk(node) for c in ast.iter_child_nodes(p)}
             for loop in ast.walk(node):

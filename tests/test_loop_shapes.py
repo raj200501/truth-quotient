@@ -55,12 +55,19 @@ NEAR_MISSES = {
     "let rebinds accumulator": "def f(xs):\n    out = []\n    for x in xs:\n        out = [x]\n        out.append(x)\n    return out\n",
     "accumulator used in between": "def f(xs):\n    out = []\n    out.append(0)\n    for x in xs:\n        out.append(x)\n    return out\n",
     "break search reads its result": "def f(xs):\n    hit = 0\n    for x in xs:\n        if x > hit:\n            hit = x\n            break\n    return hit\n",
-    "keyword argument": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(sorted(x, reverse=True))\n    return out\n",
+    "output call with unknown argument": "def f(xs):\n    out = []\n    for x in xs:\n        print(describe(x))\n        out.append(x)\n    return out\n",
+    "json under another binding": "import mylib as json\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(json.loads(x))\n    return out\n",
+    "file read in body": "def f(paths):\n    out = []\n    for p in paths:\n        out.append(p.read_text())\n    return out\n",
+    "lambda argument": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(sorted(x, key=lambda y: -y))\n    return out\n",
 }
 
 
 def function(source):
-    return ast.parse(source).body[0]
+    return [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)][0]
+
+
+def bindings(source):
+    return loop_shapes.module_bindings(ast.parse(source))
 
 
 @pytest.mark.parametrize("shape", sorted(FIXTURES))
@@ -84,7 +91,52 @@ def test_recognized_loop_computes_its_theorem_on_small_inputs(shape):
 
 @pytest.mark.parametrize("reason", sorted(NEAR_MISSES))
 def test_near_misses_are_not_recognized(reason):
-    assert loop_shapes.find(function(NEAR_MISSES[reason])) == []
+    source = NEAR_MISSES[reason]
+    assert loop_shapes.find(function(source), bindings(source)) == []
+
+
+CONTRACT_FIXTURES = {
+    "json map": ("import json\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(json.loads(x))\n    return out\n",
+                 lambda xs: [__import__("json").loads(x) for x in xs], ['"1"', "[2]", '{"a": 3}', "null"]),
+    "regex filter": ("import re\ndef f(xs):\n    out = []\n    for x in xs:\n        m = re.match(r'(\\d+)-', x)\n"
+                     "        if m:\n            out.append(m.group(1))\n    return out\n",
+                     lambda xs: [__import__("re").match(r"(\d+)-", x).group(1) for x in xs if __import__("re").match(r"(\d+)-", x)],
+                     ["12-a", "x-1", "7-", "", "3"]),
+    "logged search": ("import logging\nlogger = logging.getLogger(__name__)\ndef f(xs):\n    for x in xs:\n"
+                      "        logger.debug('checking %s', x)\n        if x.startswith('b'):\n            print('found', x)\n"
+                      "            return x.upper()\n    return None\n",
+                      lambda xs: next((x.upper() for x in xs if x.startswith("b")), None), ["a", "b1", "bb", "c"]),
+    "path join fold": ("import os.path\ndef f(xs):\n    path = 'root'\n    for x in xs:\n        path = os.path.join(path, x)\n    return path\n",
+                       lambda xs: __import__("functools").reduce(__import__("os").path.join, xs, "root"), ["a", "b", "c d"]),
+}
+
+
+@pytest.mark.parametrize("name", sorted(CONTRACT_FIXTURES))
+def test_contract_fixtures_match_and_compute_their_theorem(name, capsys):
+    source, meaning, items = CONTRACT_FIXTURES[name]
+    [match] = loop_shapes.find(function(source), bindings(source))
+    assert match["contracts"] or match["effects"]
+    namespace = {"__name__": "fixture"}
+    exec(source, namespace)  # our own fixture, not repository code
+    for n in range(4):
+        for xs in itertools.product(items, repeat=n):
+            assert namespace["f"](list(xs)) == meaning(list(xs)), (name, xs)
+
+
+def test_output_calls_are_listed_as_effects_and_assumed_harmless():
+    source = CONTRACT_FIXTURES["logged search"][0]
+    [match] = loop_shapes.find(function(source), bindings(source))
+    assert match["shape"] == "search" and match["parts"]["p"] == "x.startswith('b')"
+    assert match["effects"] == ["logger.debug('checking %s', x)", "print('found', x)"]
+    assert any("print and logging" in a for a in match["assumptions"])
+
+
+def test_without_imports_module_bindings_become_assumptions():
+    source = CONTRACT_FIXTURES["json map"][0]
+    [match] = loop_shapes.find(function(source))
+    assert any("assuming `json` is the standard-library module" in c for c in match["contracts"])
+    [match] = loop_shapes.find(function(source), bindings(source))
+    assert not any("assuming" in c for c in match["contracts"])
 
 
 def test_inlined_parts_say_what_the_theorem_is_about():

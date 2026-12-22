@@ -12,7 +12,9 @@
    "functions_with_a_match": 2,
    "production": {
     "filter": 1,
-    "search": 1
+    "search": 1,
+    "with_contracts": 0,
+    "with_effects": 0
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
@@ -56,19 +58,29 @@
   },
   {
    "examples": {
+    "any": [
+     "lektor/lektor/environment/__init__.py:154 {'p': 'fnmatch.fnmatch(filename, pat)'}"
+    ],
+    "fold": [
+     "lektor/lektor/datamodel.py:545 {'g': 'getattr(node, item)', 'init': 'parent'}"
+    ],
     "search": [
      "lektor/lektor/packages.py:31 {'p': 'pkg.lower() in choices', 'f': \"{'name': pkg, 'version': version}\", 'd': 'None'}",
      "lektor/lektor/sourcesearch.py:16 {'p': \"info['alt'] == alt and info['lang'] == lang\", 'f': 'info', 'd': 'None'}"
     ]
    },
-   "functions_with_a_match": 2,
+   "functions_with_a_match": 4,
    "production": {
-    "search": 2
+    "any": 1,
+    "fold": 1,
+    "search": 2,
+    "with_contracts": 2,
+    "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
-    "evaluating the body's expressions raises no exception": 2,
-    "iterating xs yields a finite list of items and has no effects": 2,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
+    "evaluating the body's expressions raises no exception": 4,
+    "iterating xs yields a finite list of items and has no effects": 4,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
     "the string and collection methods called in the body are the builtin ones": 1
    },
@@ -94,7 +106,9 @@
    "functions_with_a_match": 2,
    "production": {
     "any": 1,
-    "search": 1
+    "search": 1,
+    "with_contracts": 0,
+    "with_effects": 0
    },
    "production_assumptions": {
     "evaluating the body's expressions raises no exception": 2,
@@ -127,7 +141,9 @@
    "production": {
     "filter": 1,
     "fold": 1,
-    "search": 2
+    "search": 2,
+    "with_contracts": 0,
+    "with_effects": 0
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
@@ -153,24 +169,28 @@
      "scrapy/scrapy/utils/_engine.py:39 {'g': \"s + f'{test:<47} : {result}\\\\n'\", 'init': \"'Execution engine status\\\\n\\\\n'\"}"
     ],
     "search": [
+     "scrapy/scrapy/utils/_download_handlers.py:94 {'p': 'isinstance(result, StopDownload)', 'f': 'result', 'd': 'None'}",
      "scrapy/scrapy/utils/trackref.py:87 {'p': 'cls.__name__ == class_name', 'f': 'wdict.keys()', 'd': '()'}"
     ]
    },
-   "functions_with_a_match": 4,
+   "functions_with_a_match": 6,
    "production": {
     "fold": 1,
-    "search": 1
+    "search": 2,
+    "with_contracts": 0,
+    "with_effects": 1
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
-    "evaluating the body's expressions raises no exception": 2,
-    "iterating xs yields a finite list of items and has no effects": 2,
+    "evaluating the body's expressions raises no exception": 3,
+    "iterating xs yields a finite list of items and has no effects": 3,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
+    "print and logging calls in the body write output and change nothing the loop reads": 1,
     "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "scrapy",
    "tests": {
-    "fold": 1,
+    "fold": 2,
     "search": 1
    },
    "unrecognized_plain_targets": {
@@ -190,7 +210,9 @@
    },
    "functions_with_a_match": 4,
    "production": {
-    "search": 2
+    "search": 2,
+    "with_contracts": 0,
+    "with_effects": 0
    },
    "production_assumptions": {
     "evaluating the body's expressions raises no exception": 2,
@@ -229,7 +251,9 @@
    "production": {
     "filter": 2,
     "search": 4,
-    "sum": 1
+    "sum": 1,
+    "with_contracts": 0,
+    "with_effects": 0
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 5,
@@ -253,13 +277,17 @@
   {
    "examples": {
     "any": [
+     "pip/src/pip/_internal/req/req_install.py:878 {'p': 'getattr(req, option, None)'}",
      "pip/src/pip/_vendor/rich/_inspect.py:269 {'p': 'type_name in fully_qualified_types_names'}"
     ],
     "filter": [
+     "pip/src/pip/_vendor/pyproject_hooks/_in_process/_in_process.py:224 {'f': 'path', 'p': \"re.match('[^/\\\\\\\\\\\\\\\\]+-[^/\\\\\\\\\\\\\\\\]+\\\\\\\\.dist-info/', path)\"}",
      "pip/src/pip/_vendor/requests/cookies.py:172 {'f': '(cookie.domain, cookie.path, cookie.name)', 'p': 'not cookie.name != name and (not (domain is not None and domain != cookie.domain)) and (not (path is not None and path != cookie.path))'}"
     ],
     "fold": [
-     "pip/src/pip/_vendor/packaging/tags.py:304 {'g': 'tag_count * len(parts)', 'init': '1'}"
+     "pip/src/pip/_vendor/distlib/util.py:686 {'g': 'getattr(result, p)', 'init': 'getattr(mod, parts.pop(0))'}",
+     "pip/src/pip/_vendor/packaging/tags.py:304 {'g': 'tag_count * len(parts)', 'init': '1'}",
+     "pip/src/pip/_vendor/pygments/token.py:115 {'g': 'getattr(node, item)', 'init': 'Token'}"
     ],
     "search": [
      "pip/src/pip/_internal/cli/autocompletion.py:37 {'p': 'word in subcommands', 'f': 'word', 'd': 'None'}",
@@ -269,17 +297,19 @@
      "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}"
     ]
    },
-   "functions_with_a_match": 11,
+   "functions_with_a_match": 15,
    "production": {
-    "any": 1,
-    "filter": 1,
-    "fold": 1,
-    "search": 7
+    "any": 2,
+    "filter": 2,
+    "fold": 3,
+    "search": 7,
+    "with_contracts": 4,
+    "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
-    "evaluating the body's expressions raises no exception": 10,
-    "iterating xs yields a finite list of items and has no effects": 10,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 6,
+    "evaluating the body's expressions raises no exception": 14,
+    "iterating xs yields a finite list of items and has no effects": 14,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 10,
     "the string and collection methods called in the body are the builtin ones": 1
    },
@@ -300,24 +330,27 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 40
+   "with_a_match": 48
   },
   "production": {
-   "any": 2,
-   "filter": 5,
-   "fold": 3,
-   "search": 20,
-   "sum": 1
+   "any": 4,
+   "filter": 6,
+   "fold": 6,
+   "search": 21,
+   "sum": 1,
+   "with_contracts": 6,
+   "with_effects": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 13,
-   "evaluating the body's expressions raises no exception": 31,
-   "iterating xs yields a finite list of items and has no effects": 31,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 19,
+   "evaluating the body's expressions raises no exception": 38,
+   "iterating xs yields a finite list of items and has no effects": 38,
    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 30,
+   "print and logging calls in the body write output and change nothing the loop reads": 1,
    "the string and collection methods called in the body are the builtin ones": 6
   },
   "tests": {
-   "fold": 6,
+   "fold": 7,
    "search": 4
   },
   "unrecognized_plain_targets": {
