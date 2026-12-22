@@ -335,7 +335,7 @@ The new shapes add 234 dict builds, 133 group-bys and 59 set builds among agent 
 | Devin | 2,142 | 87 (4.1%) |
 | Google Jules | 1,396 | 37 (2.7%) |
 
-Performance-titled PRs: PF2,062 of 1,984 loops (4.3%).
+Performance-titled PRs: 85 of 1,984 loops (4.3%).
 
 **Checking.** In a random sample of 10 dict, set and group-by matches from Copilot's row group, all
 10 had the right shape and parts (the `if k not in d` idiom, filtered set builds, inner loops of
