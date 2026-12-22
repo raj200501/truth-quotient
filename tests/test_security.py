@@ -495,6 +495,18 @@ def test_a_scan_with_no_open_call_says_nothing_was_checked(tmp_path, capsys):
     assert "nothing was checked" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("failure", ["internal error", "backend import fails"])
+def test_a_scan_that_cannot_run_exits_2_not_1(tmp_path, monkeypatch, capsys, failure):
+    # Exit 1 means "an exploit was found"; an uncaught exception would also exit 1.
+    root = repository(tmp_path)
+    if failure == "internal error":
+        monkeypatch.setattr(security, "analyze", lambda *args, **kwargs: {}["boom"])
+    else:
+        monkeypatch.setitem(sys.modules, "tq.verify_change", None)   # the import of find_lean fails
+    assert main(["--worktree", str(root), "--output", str(tmp_path / "out")]) == 2
+    assert "tq security-check:" in capsys.readouterr().err
+
+
 # 5. The differential check must not be vacuous.
 
 NEVER_COMPARED = {

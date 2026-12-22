@@ -24,11 +24,13 @@ python research/studies/security_verification/run_demo.py --lean "$(command -v l
 ```
 
 Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the
-scan could not run (for example, the worktree is not a Git repository); otherwise 0. Exit 0 therefore means that every `open()` call in scope was proved, or that there was none; in the
-second case the report says that nothing was checked. A file named with `--file` that is not a Python file in the
-snapshot is reported unknown. Artifacts go to `data/cache/security-check/latest/` under the current directory
-unless `--output` is given: `report.txt`, `report.json`, `Proof.lean`, `lean-check.log` and `fixes.patch` (one
-combined diff per file). All of them, and files patched by `--apply`, are written as UTF-8.
+scan could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool,
+including a failure to load the Lean backend, also exits 2, not 1, with the message on standard error. Exit 0
+therefore means that every `open()` call in scope was proved, or that there was none; in the second case the report
+says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is reported
+unknown. Artifacts go to `data/cache/security-check/latest/` under the current directory unless `--output` is given:
+`report.txt`, `report.json`, `Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of
+them, and files patched by `--apply`, are written as UTF-8.
 
 ## Safety
 
@@ -174,7 +176,8 @@ change.
   theorem names could start with a digit or collide; a module name rebound after its string assignment was still
   used as a constant base; one argument could serve as both the base and the input; a deeply nested expression
   crashed the scan; a `--file` that could not be scanned was dropped without a word; a scan with no `open()` call
-  said nothing; a proof downgraded because Lean did not check it carried no reason.
+  said nothing; a proof downgraded because Lean did not check it carried no reason; an error inside the tool
+  exited 1, the code for an exploit.
 
 ## Extending it
 

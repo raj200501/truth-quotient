@@ -47,6 +47,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import traceback
 from types import SimpleNamespace
 
 from . import certify as backend
@@ -1157,11 +1158,17 @@ def main(argv=None):
     parser.add_argument("--lean")
     parser.add_argument("--apply", action="store_true", help="Write proved fixes into the worktree")
     args = parser.parse_args(argv)
-    from .verify_change import find_lean
+    # Exit 1 means "an exploit was found", so no failure may leave this function as an exception
+    # (an uncaught exception also exits with status 1): every failure to run the scan exits 2.
     try:
+        from .verify_change import find_lean
         report = analyze(args.worktree, args.base, args.file, args.function, find_lean(args.lean), args.output, args.apply)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"tq security-check: {exc}", file=sys.stderr)
+        return 2
+    except Exception:  # noqa: BLE001 - an internal error; the traceback goes to stderr
+        traceback.print_exc()
+        print("tq security-check: internal error; nothing was checked", file=sys.stderr)
         return 2
     print(render(report), end="")
     print(f"Artifacts: {args.output}")
