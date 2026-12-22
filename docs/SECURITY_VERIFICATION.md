@@ -287,6 +287,11 @@ named.
   possibly importing a changed file: it stays in scope, with the files that import it, and gets an unknown row with
   the reason (see the paragraph on `--base` near the top). Also tested in
   [`tests/test_merkle.py`](../tests/test_merkle.py).
+- `tq verify-change` (the optimization track), which picks its files with the same import scan, crashed with an
+  uncaught `RecursionError` when an affected file held a function nested too deeply (about 3,000 terms): Python 3.12
+  and later parse it, and comparing the old and new function recursed. On 3.11, whose parser gives up, the file left
+  the candidates without a word. The function, or on 3.11 the file, now gets an unknown row with the reason. Tested
+  in [`tests/test_verify_change.py`](../tests/test_verify_change.py).
 
 ## Extending it
 
