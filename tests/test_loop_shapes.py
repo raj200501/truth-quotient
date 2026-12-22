@@ -1361,6 +1361,22 @@ def test_holes_in_the_newer_shapes_are_refused_by_the_gate(case):
         assert loop_gives != claimed_before
 
 
+def test_a_continue_branch_that_skips_a_later_write_is_not_folded_into_one_write():
+    # Before the fix `else: continue` counted as a silent branch wherever it stood, and this loop was matched as
+    # a flat map with g = `list([x] if x > 0 else []) + [-x]`: the later append was claimed for skipped items too.
+    source = ("def f(xs):\n    out = []\n    for x in xs:\n        if x > 0:\n            out.append(x)\n"
+              "        else:\n            continue\n        out.append(-x)\n    return out\n")
+    assert loop_shapes.find(function(source)) == []
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    xs = [1, -2, 3]
+    assert namespace["f"](xs) == [1, -1, 3, -3] != [y for x in xs for y in ([x] if x > 0 else []) + [-x]]
+    # As the body's last statement, `continue` skips nothing: there it is still a silent branch.
+    last = source.replace("        out.append(-x)\n", "").replace("    for x in xs:\n", "    for x in xs:\n        out.append(-x)\n")
+    [match] = loop_shapes.find(function(last))
+    assert match["shape"] == "flat" and match["parts"]["g"] == "[-x] + list([x] if x > 0 else [])"
+
+
 def test_a_position_indexed_while_loop_assumes_its_list_is_a_sequence():
     # Hole 6: `xs[i]` became the item of `for xs_item in xs`. On a dict the loop reads the values and iterating
     # gives the keys; the match now lists the assumption that fails there.
