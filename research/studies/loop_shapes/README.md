@@ -229,6 +229,69 @@ the loops) and Copilot. Loops are counted where an agent added the header; chang
 existing loop are not counted. Snippets see a few lines of context, which undercounts accumulators set
 further up and "plain" loops. Test files are judged by path.
 
+## Contracts for library calls (22 Dec)
+
+**Which calls block loops.** [`blocking_calls.py`](blocking_calls.py) lists, for each agent-added loop
+that is not plain, the calls that stop it (AIDev row groups 0, 12 and 44: Codex, Claude Code and
+Copilot; 15,562 non-plain loops; [`results/blocking_calls.json`](results/blocking_calls.json)).
+String and collection methods are allowed on any receiver here, because an accumulator set above the
+snippet's window would otherwise look non-local; that alone makes 2,063
+of them plain. The most common blockers: `print()` 1216, `await` 881, `getattr()` 386, `logger.warning` 358, `.exists` 325, `logger.info` 318, `.to` 297, `logger.debug` 286, `.group` 254, `json.loads` 247, `hasattr()` 246, `time.sleep` 233.
+
+A simulation on those blocking sets chose the contracts: value contracts for pure library functions
+would unblock 591 more loops, output contracts for `print` and logging 772, both together 1,449
+(9.3% of the non-plain loops). `await` (881 loops) is the largest blocker left and is out of scope,
+as are file and network I/O, time and tensor code.
+
+**What the recognizer now accepts** ([`tq/loop_shapes.py`](../../../tq/loop_shapes.py)):
+
+- **Value contracts.** `json.loads` and `json.dumps`; `re.search`, `match`, `fullmatch`, `sub`,
+  `findall` and `split`, with `group`, `start`, `end` and `span` on their matches; `os.path.join`,
+  `basename`, `dirname`, `splitext` and `normpath`; `fnmatch.fnmatch`; a few `math` functions;
+  `getattr`, `hasattr` and `type`; more string methods, and keyword arguments to `sorted`, `min`,
+  `max`, `round`, `int` and `str`. Each contract is the function's documented behaviour, listed with
+  the match as an assumption. A module function counts only if the module's imports bind its name to
+  that standard-library module (`import mylib as json` does not count). Without the imports, as in
+  a diff snippet, the binding is listed as assumed.
+- **Output contracts.** `print(...)` and `logger.info(...)`-style statements (receivers `logger`,
+  `log`, `logging` and the like) may sit in a loop body, also inside the `if` of a filter or search.
+  They are set aside before matching, their arguments must be pure, and the match lists them as
+  effects, with the assumption that they change nothing the loop reads.
+
+54 loop-shape tests pass (with Lean), among them four contract fixtures (a JSON map, a regex filter, a logged
+search, a path fold) checked against their theorem's meaning on all small inputs, and three new
+near misses (an unknown call inside `print`, `json` bound to another module, a file read).
+
+**Effect on coverage.**
+
+| Population | Recognized before | With contracts |
+|---|---:|---:|
+| Agent-added production loops (41,889) | 1,382 (3.3%) | **1,636 (3.9%)** |
+| Ten repositories, production loops (1,092) | 31 (2.8%) | **38 (3.5%)** |
+
+Of the agent-loop matches, 151 use a value contract and
+21 carry output effects. By agent:
+
+| Agent | Loops added | Recognized |
+|---|---:|---:|
+| Claude Code | 22,604 | 909 (4.0%) |
+| OpenAI Codex | 5,916 | 277 (4.7%) |
+| Copilot | 5,514 | 165 (3.0%) |
+| Cursor | 4,317 | 192 (4.4%) |
+| Devin | 2,142 | 60 (2.8%) |
+| Google Jules | 1,396 | 33 (2.4%) |
+
+Performance-titled PRs: 57 of 1,984 loops
+(2.9%).
+
+**Reading.** Contracts unblock many loops but add few matches: 9.3% of non-plain loops become
+plain, yet recognized loops rise by under a fifth (from 3.3% to 3.9%). Most loops that only
+printed or logged were effect loops, not searches or list builds, so they have no value shape to
+match. The share of agent-added loops that a value theorem can speak to stays in single digits.
+That confirms the earlier recommendation, now with contracts in place: the loop-shape track has
+reached the point where each step buys little. Its matches are equivalence claims about loops, not
+ranking certificates and not escape rates.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
