@@ -2609,6 +2609,8 @@ def check_quick(old, new, name, call_timeout=0.5):
 def test_numpy_runs_for_real_in_the_sandbox():
     # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refuses: every function that
     # needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable already.
+    # The confirmation run is a process of its own: on Python 3.12 numpy could not be imported there, because the
+    # hook refused ctypes, and the counterexample was dropped as one that did not reproduce.
     pytest.importorskip("numpy")
     old = """
     import numpy as np
