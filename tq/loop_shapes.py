@@ -9,9 +9,16 @@ matching, the loop body is normalized to one statement: local assignments
 guards join the filter condition as `not c`.
 The body expressions are kept as source text: the Lean theorems hold for
 every body, so they need no translation, but the theorem applies only if the
-body behaves as a function of the loop variable. Each match lists what that
-takes as assumptions. Anything else is not matched. Matching is syntactic and
-trusted, like the rest of the lowerer.
+body behaves as a function of the loop variable. A loop that fits a shape is
+still refused when a local, a `continue` guard or a part reads a name that the
+loop body sets, or the accumulator (state carried from one item to the next,
+such as `prev` in a "skip repeats" loop), because inlining would read that
+name's value from before the loop. The one exception is the fold step
+`a = g(a, x)`, which reads its own accumulator by definition. Locals set
+earlier in the same iteration are inlined first, so reading them is allowed.
+Each match lists what the theorem still takes as assumptions. Anything else is
+not matched; find() can report why a loop that fits a shape was refused.
+Matching is syntactic and trusted, like the rest of the lowerer.
 
 This module only recognizes; nothing here imports or runs repository code.
 """
@@ -49,29 +56,44 @@ ASSUMPTIONS = {
 }
 
 
+class _Refused(Exception):
+    """The loop fits a shape, but its theorem cannot be applied; the message says why."""
+
+
 def _uses(node, name):
     return any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
+
+
+def _short(node):
+    text = ast.unparse(node)
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def _reads(node, names):
+    """The names among `names` that evaluating `node` reads (loads and deletes)."""
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and n.id in names
+            and not isinstance(n.ctx, ast.Store)}
 
 
 def _pure(node, bound):
     """A body expression the theorems can treat as a function of the loop variables.
 
-    Returns the set of assumption keys it needs, or None if it is not pure enough.
+    Returns the set of assumption keys it needs; raises _Refused if it is not pure enough.
     """
     needs = set()
     for n in ast.walk(node):
         if isinstance(n, (ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr, ast.Lambda, ast.ListComp,
                           ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.Starred)):
-            return None
+            raise _Refused(f"`{_short(n)}` is outside what the theorems model")
         if isinstance(n, ast.Call):
             if n.keywords or any(isinstance(a, ast.Starred) for a in n.args):
-                return None
+                raise _Refused(f"`{_short(n)}` passes keyword or starred arguments")
             if isinstance(n.func, ast.Name) and n.func.id in PURE_CALLS and n.func.id not in bound:
                 continue
             if isinstance(n.func, ast.Attribute) and n.func.attr in PURE_METHODS:
                 needs.add("methods")
                 continue
-            return None
+            raise _Refused(f"`{_short(n.func)}` is not one of the builtins or methods the recognizer models")
         if isinstance(n, ast.Attribute):
             needs.add("attributes")
         if isinstance(n, (ast.BinOp, ast.Compare, ast.UnaryOp, ast.BoolOp, ast.Subscript)):
@@ -112,25 +134,28 @@ def _normalize(loop):
     """The loop with its body reduced to one statement, or None.
 
     Allowed before the last statement: `y = e` (inlined below it) and `if c: continue`
-    (joined to the last statement's guard as `not c`). Returns (loop, let values, guards).
+    (joined to the last statement's guard as `not c`). Returns (loop, locals, conditions): the
+    reduced loop, each local as (name, value after inlining), and each `continue` condition `c`
+    after inlining.
     """
     variables = set(_target_names(loop.target))
-    lets, guards, values = {}, [], []
+    lets, locals_, conditions = {}, [], []
     *prefix, last = loop.body
     for statement in prefix:
         assigned = _name_assign(statement)
         if assigned and assigned[0] not in variables:
             value = _Inline(lets).visit(copy.deepcopy(assigned[1]))
             lets[assigned[0]] = value
-            values.append(value)
+            locals_.append((assigned[0], value))
         elif (isinstance(statement, ast.If) and not statement.orelse and len(statement.body) == 1
               and isinstance(statement.body[0], ast.Continue)):
-            guards.append(ast.UnaryOp(op=ast.Not(), operand=_Inline(lets).visit(copy.deepcopy(statement.test))))
+            conditions.append(_Inline(lets).visit(copy.deepcopy(statement.test)))
         else:
             return None
     if set(lets) & _stored(last):
         return None
     last = _Inline(lets).visit(copy.deepcopy(last))
+    guards = [ast.UnaryOp(op=ast.Not(), operand=c) for c in conditions]
     if guards:
         if isinstance(last, ast.If) and not last.orelse:
             last = ast.If(test=ast.BoolOp(op=ast.And(), values=guards + [last.test]), body=last.body, orelse=[])
@@ -138,7 +163,7 @@ def _normalize(loop):
             last = ast.If(test=guards[0] if len(guards) == 1 else ast.BoolOp(op=ast.And(), values=guards),
                           body=[last], orelse=[])
     reduced = ast.For(target=loop.target, iter=loop.iter, body=[last], orelse=loop.orelse, lineno=loop.lineno)
-    return reduced, values, guards
+    return reduced, locals_, conditions
 
 
 def _earlier(block, index, name):
@@ -250,8 +275,65 @@ def _break_search(loop, block, index):
     return "search", {"p": body.test, "f": found, "d": init[1]}
 
 
-def find(function):
-    """All recognized loops in one function, outermost statement lists first."""
+def _match(statement, block, index):
+    """(shape, parts, the name the loop leaves its result in or None) for a reduced loop, or None."""
+    if not statement.orelse:
+        name = _accumulator_name(statement)
+        init = _earlier(block, index, name) if name else None
+        found = _accumulator(init, statement) if init is not None else None
+        if found is not None:
+            return (*found, name)
+        found = _break_search(statement, block, index)
+        if found is not None:
+            return (*found, _name_assign(statement.body[0].body[0])[0])
+    if statement.orelse or index + 1 < len(block):
+        found = _search(statement, block[index + 1] if index + 1 < len(block) else None)
+        if found is not None:
+            return (*found, None)
+    return None
+
+
+def _no_carried_state(node, state, what):
+    read = sorted(_reads(node, state))
+    if read:
+        raise _Refused(f"{what} reads `{read[0]}`, which the loop body sets: state carried from one item "
+                       "to the next")
+
+
+def _check(loop, locals_, conditions, shape, parts, result):
+    """The assumption keys a loop that fits `shape` needs; raises _Refused if its theorem does not apply.
+
+    `loop` is the original loop, `parts` the reduced loop's parts, `result` the accumulator or search result.
+    """
+    variables = set(_target_names(loop.target))
+    # What the body sets: names it assigns, and the accumulator it appends to. Inlining reads each of them
+    # as it was before the loop, so a local, guard or part that reads one is not a function of the item.
+    state = {n.id for s in loop.body for n in ast.walk(s) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
+    state |= {result} if result else set()
+    for name, value in locals_:
+        _no_carried_state(value, state, f"the local `{name}`")
+    for condition in conditions:
+        _no_carried_state(condition, state, "an `if ...: continue` guard")
+    for key in ("p", "f", "g"):
+        if parts.get(key) is not None:
+            # The fold step reads its own accumulator by definition: a = g(a, x).
+            _no_carried_state(parts[key], state - ({result} if key == "g" else set()), f"the part {key}")
+    needs = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set())
+    for _name, value in locals_:
+        _pure(value, variables)
+    for key, expr in parts.items():
+        # `init` is evaluated once, before the loop, so the theorem takes its value as given.
+        if expr is not None and key != "init":
+            needs |= _pure(expr, variables)
+    return needs
+
+
+def find(function, refusals=None):
+    """All recognized loops in one function, outermost statement lists first.
+
+    If `refusals` is a list, each loop that fits a shape but is refused gets an entry
+    {"line", "shape", "reason"} in it.
+    """
     matches = []
     blocks = [function.body]
     for n in ast.walk(function):
@@ -271,37 +353,18 @@ def find(function):
             normalized = _normalize(original)
             if normalized is None:
                 continue
-            statement, let_values, _guards = normalized
-            found = None
-            if not statement.orelse:
-                name = _accumulator_name(statement)
-                init = _earlier(block, i, name) if name else None
-                if init is not None:
-                    found = _accumulator(init, statement)
-                if found is None:
-                    found = _break_search(statement, block, i)
-            if found is None and (statement.orelse or i + 1 < len(block)):
-                found = _search(statement, block[i + 1] if i + 1 < len(block) else None)
+            statement, locals_, conditions = normalized
+            found = _match(statement, block, i)
             if found is None:
                 continue
-            shape, parts = found
-            variables = set(_target_names(statement.target))
-            needs, ok = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()), True
-            for value in let_values:
-                if _pure(value, variables) is None:
-                    ok = False
-            for key, expr in parts.items():
-                # `init` is evaluated once, before the loop, so the theorem takes its value as given.
-                if expr is None or key == "init":
-                    continue
-                pure = _pure(expr, variables)
-                if pure is None:
-                    ok = False
-                    break
-                needs |= pure
-            if not ok:
-                continue
+            shape, parts, result = found
             seen.add(id(original))
+            try:
+                needs = _check(original, locals_, conditions, shape, parts, result)
+            except _Refused as refused:
+                if refusals is not None:
+                    refusals.append({"line": statement.lineno, "shape": shape, "reason": str(refused)})
+                continue
             matches.append({
                 "line": statement.lineno, "shape": shape, "theorem": "TruthQuotient.LoopShapes." + THEOREMS[shape],
                 "means": MEANS[shape], "iterates": ast.unparse(statement.iter),

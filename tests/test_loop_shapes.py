@@ -58,9 +58,39 @@ NEAR_MISSES = {
     "keyword argument": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(sorted(x, reverse=True))\n    return out\n",
 }
 
+# Loops whose local or `continue` guard reads state carried from the previous item. Before the fix each was
+# matched with the meaning below, which treats the carried name as its value from before the loop; the input
+# shows that meaning is false.
+CARRIED_STATE = {
+    "skip consecutive duplicates": (
+        "def f(xs):\n    out = []\n    prev = None\n    for x in xs:\n        if x == prev:\n            continue\n"
+        "        prev = x\n        out.append(x)\n    return out\n",
+        lambda xs: [x for x in xs if not x == None], [1, 1, 2]),  # noqa: E711 (the claimed p was `not x == prev`)
+    "running sum appended": (
+        "def f(xs):\n    out = []\n    total = 0\n    for x in xs:\n        total = total + x\n        out.append(total)\n"
+        "    return out\n",
+        lambda xs: [0 + x for x in xs], [1, 2]),
+    "running total search": (
+        "def f(xs):\n    total = 0\n    for x in xs:\n        total = total + x\n        if total > 2:\n            return x\n"
+        "    return None\n",
+        lambda xs: next((x for x in xs if 0 + x > 2), None), [2, 2]),
+    "carried counter": (
+        "def f(xs):\n    n = 0\n    i = 0\n    for x in xs:\n        i = i + 1\n        if x > i:\n            n += 1\n"
+        "    return n\n",
+        lambda xs: len([x for x in xs if x > 0 + 1]), [2, 2]),
+}
+
 
 def function(source):
     return ast.parse(source).body[0]
+
+
+def refused(source, **options):
+    """Assert that the recognizer matches nothing in `source`, and return why it refused each loop."""
+    assert loop_shapes.find(function(source), **options) == []
+    reasons = []
+    loop_shapes.find(function(source), refusals=reasons, **options)
+    return [r["reason"] for r in reasons]
 
 
 @pytest.mark.parametrize("shape", sorted(FIXTURES))
@@ -85,6 +115,26 @@ def test_recognized_loop_computes_its_theorem_on_small_inputs(shape):
 @pytest.mark.parametrize("reason", sorted(NEAR_MISSES))
 def test_near_misses_are_not_recognized(reason):
     assert loop_shapes.find(function(NEAR_MISSES[reason])) == []
+
+
+@pytest.mark.parametrize("case", sorted(CARRIED_STATE))
+def test_state_carried_between_items_is_refused(case):
+    source, claimed_before_the_fix, xs = CARRIED_STATE[case]
+    [reason] = refused(source)
+    assert "state carried from one item to the next" in reason, reason
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["f"](list(xs)) != claimed_before_the_fix(list(xs))
+
+
+def test_locals_set_earlier_in_the_same_iteration_are_still_inlined():
+    # `z = y - 1` reads `y`, which the body sets, but earlier in the same iteration: inlining gives x * 3 - 1.
+    [match] = loop_shapes.find(function(FIXTURES["map:let"][0]))
+    assert match["parts"] == {"f": "x * 3 - 1"}
+    source = ("def f(xs):\n    out = []\n    for x in xs:\n        if y > 0:\n            continue\n        y = x\n"
+              "        out.append(y)\n    return out\n")
+    [reason] = refused(source)   # the guard reads the previous item's y
+    assert "`y`" in reason
 
 
 def test_inlined_parts_say_what_the_theorem_is_about():
