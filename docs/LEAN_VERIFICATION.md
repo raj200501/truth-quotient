@@ -45,12 +45,12 @@ python research/studies/operation_optimality/run_demo.py
 
 #### Apply a checked rewrite to a worktree (`tq optimize`)
 
-`tq optimize` closes the loop: snapshot → checked rewrite → measured choice → new worktree. It takes one function in the current checkout (uncommitted state included) as its own reference. If the function lowers to `take(sort(posts), k)`, it builds one candidate per rule, checks each, measures each on the workload, and applies the fastest, **only if it beats the original**. Every rewrite keeps the original body as the fallback behind a generated guard.
+`tq optimize` closes the loop: snapshot → checked rewrite → measured choice → new worktree. It takes one function in the current checkout (uncommitted state included) as its own reference. If the function lowers to `take(sort(posts), k)`, it builds one candidate per rule, checks each, measures each on the workload, and applies the fastest, **only if it measured faster than the original** (by any margin: there is no noise threshold). Every rewrite keeps the original body as the fallback behind a generated guard.
 
-| Rule | Fast path | Why it is equal to the original | Guard cost | Optimality |
-|---|---|---|---|---|
-| `prefix` | `posts[:k]` | Lean: `optimized_guarded_equivalent` under condition B | O(n) in Python (domain check and condition B) | Lean-checked minimum `min(k, n)` in the operation-count model |
-| `heap` | `heapq.nsmallest(k, posts, key=...)` | The documented heapq contract; sliced extraction lowers it to the same IR and runs it on every small input | O(1) for `k`, then two C-level type scans | Not claimed: the Lean cost model has no heap operation |
+| Rule | Fast path | Why it is equal to the original | Guard cost | Optimality | Record |
+|---|---|---|---|---|---|
+| `prefix` | `posts[:k]` | Lean: `optimized_guarded_equivalent` under condition B, for the IR lowered from the source. The guard's agreement with condition B is checked by tests, not proved | O(n) in Python (domain check and condition B) | Lean-checked minimum `min(k, n)` in the operation-count model | `certificate.json` |
+| `heap` | `heapq.nsmallest(k, posts, key=...)` | No Lean proof. The documented heapq contract, plus differential tests; sliced extraction lowers the fast path to the same IR and runs it on every small input | O(1) for `k`, then two C-level type scans | Not claimed: the Lean cost model has no heap operation | `check-record.json` |
 
 ```python
 def top_posts(posts, k):
@@ -68,33 +68,47 @@ tq optimize --file feed/posts.py --function top_posts --rule prefix --allow-slow
 
 - **Options.**
   - `--rule auto` (the default) checks both rules. `--rule prefix` or `--rule heap` checks only that one.
-  - The `prefix` rule needs Lean. The `heap` rule does not.
+  - The `prefix` rule needs Lean. The `heap` rule does not, because it has no Lean proof.
   - `--sliced` uses sliced extraction ([SLICED_VERIFICATION.md](SLICED_VERIFICATION.md)), so modules with import-time code are accepted. Their import-time statements are reported as assumptions, located by line in the rewritten file.
   - `--allow-slower` applies the fastest checked rewrite even if the original is faster.
-- **Why the heap guard checks types.** On NaN scores, `heapq.nsmallest` and `sorted(...)[:k]` disagree in 3,054 of 8,199 small cases. So the heap guard admits only lists whose scores and IDs are plain ints. A test confirms that a guard checking only `k` is rejected.
-- **Behaviour.** Outside each guard the original body runs. The rewrite therefore never raises where the original did not, and never returns anything different.
+- **Why the heap guard checks types.** On NaN scores, `heapq.nsmallest` and `sorted(...)[:k]` disagree in 3,214 of 8,301 small cases: 1 to 4 posts, scores NaN, 0 or 1, every ID order, every `k < n` ([`nan_disagreement.py`](../research/studies/optimize_in_the_wild/nan_disagreement.py), CPython 3.13.18). So the heap guard admits only lists whose scores and IDs are plain ints. A test confirms that a guard checking only `k` is rejected. (This page said 3,054 of 8,199 before 22 Dec 2026. No script for that count was kept, so it is not reproducible from the repository.)
+- **What the rewrite's equality rests on.** Outside each guard the original body runs unchanged. Inside it, the fast path returns what the original would return, under these assumptions:
+  - **Prefix rule.** Lean proves the rewrite of the IR under condition B. The AST lowering from Python to that IR, the template recognition, and the generated guard's agreement with condition B are trusted, or checked by tests; none of them is proved.
+  - **Heap rule.** There is no Lean proof. Equality rests on the documented heapq contract (`nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k]` when the keys are totally ordered) and on the differential tests below.
+  - **Names.** The guard and the fast path read builtins (`len`, `type`, `all`, `set`, ...), `heapq`, `operator` and helper names through the module's globals when they run, but tq checks them with the real builtins. So tq refuses, as `unknown` with the names and lines, a module that:
+    - binds one of those builtins as a module global: at module level (`def`, `class`, assignment, `del`, import, `for`, `with`, `except ... as`, ...), or in a function or class body that declares it `global`. A local variable, parameter or class attribute of the same name is not a module global and is not refused;
+    - does not bind `heapq` (heap rule), the guard and each rank helper exactly once;
+    - star-imports, imports the builtins module, or uses dynamic namespace access (`globals()`, `vars()`, `exec()`, `eval()`, `__import__()`, `reload()`, `sys.modules`, `__builtins__`);
+    - writes or deletes an attribute that could reach one of those names: `x.len = ...` or `setattr(x, "len", ...)`, any attribute of a name the code reads (`heapq.nsmallest = ...`), a function's `__code__`, `__defaults__` or `__kwdefaults__`, or a computed attribute name (`setattr(x, name, ...)`, `vars(x)`, `x.__dict__`) on a module-level object.
+    For the heap rule it also refuses when a repository module named `heapq` or `operator` could shadow the standard-library one. Only the target module is read: another module that patches builtins, `heapq`, `operator` or this module's names is not detected, and is assumed not to exist.
+  - **Not compared.** Time, memory and recursion depth. The guard, and on the heap fast path `heapq.nsmallest`, are Python-level calls, so the rewrite can need more stack depth than the original; near the recursion limit it can raise `RecursionError` where the original would not. Once a list passes the heap guard's length and `k` checks, the guard reads each post's score and ID by item access before either path runs, so for posts whose item access has side effects, those side effects can happen more often than in the original.
+  - The rewritten function matched the original's values and exceptions on every input listed below. That is test evidence; it does not show that the rewrite never raises where the original did not.
 - **Checks before anything is written.**
   - The rewritten text must match its own template, recognised by AST:
     - the guard helper equals the generated one for its rule;
     - the fast branch lowers to the rule's expression;
     - the remaining body lowers to the reference.
+  - The name check above, on the rewritten file. It runs before the Lean step and before any test.
   - Each guard must agree with its stated condition on 14,685 small inputs, 162 stress inputs (512–1,024 posts, heavy ties, sorted, reversed and shuffled orders) and every workload case.
   - The rewritten function must match the original's values and exceptions on all of those inputs, and on 14 inputs outside the domain: NaN, floats, mixed ID types, and negative, float and `None` values of `k`.
 - **`--apply`.**
   - Runs `git worktree add -b tq/optimize-<function>-<root>` next to the checkout (or at `--into` and `--branch`), at `HEAD`. An existing path or branch is reported, not overwritten.
-  - Copies any uncommitted changes into the new worktree and commits them as `tq: carry over uncommitted worktree state`. It checks that the new tree's Merkle root equals the observed one, so the parent commit is exactly the reference that was checked.
-  - Commits the single-file rewrite with `TQ-Rule`, `TQ-Baseline-Root`, `TQ-Candidate-Root` and `TQ-Proof-Artifacts-SHA256` trailers.
+  - Carries over uncommitted changes to tracked files only: the files in the Git index, including newly added ones. They are committed in the new worktree as `tq: carry over uncommitted changes to tracked files`. tq checks that the new tree's Merkle root equals the root of the observed tracked files (`TQ-Baseline-Root`), so the parent commit holds the checked function and every file the checks read.
+  - Untracked files (a `.env`, scratch output) are never copied or committed. The report lists the untracked files that are not ignored under `applied.untracked_not_carried_over`. If the checks read an untracked file, `--apply` refuses (`unknown`, with `untracked_inputs`) and suggests `git add` or `--in-place`.
+  - Commits the single-file rewrite with `TQ-Rule`, `TQ-Basis`, `TQ-Baseline-Root` and `TQ-Candidate-Root` trailers. `TQ-Basis` states what equality rests on. Only a `prefix` commit also has `TQ-Proof-Artifacts-SHA256`, the hash of its Lean artifact hashes; the heap rule has no proof artifacts, so its commit has no such trailer.
+  - If any step fails once the worktree is requested, `git worktree add` included, tq removes the new worktree, deletes the new branch, and records what it removed under `removed` in the report.
   - The user's checkout is not touched.
-- **Fixed point.** A second pass over the applied tree must recognise the template and report `already_optimized`. Otherwise the run is `unknown`.
-- **Freshness per function.** The certificate records the function's slice (see [SCOPE.md](SCOPE.md)). `tq scope --check-certificate` reports it stale only when code inside that slice changes, and names that code.
-- **Speed is measured, not assumed.**
-  - **Prefix rule: slower everywhere we measured.** Its guard scans the list in Python, which costs more than CPython's sort (0.22×–0.67×).
-  - **Heap rule: faster on unordered input with at least 512 posts.** We measured 3.16× on PostHog's top-extensions code with counter-like data, and 4.26× on a fixture of 2,000–100,000 random posts.
-  - **Heap rule: slower on input that is already sorted** (0.78× on database-ordered Reddit data). Sorting already-sorted data takes linear time.
+- **Fixed point.** Before reporting `applied`, tq reads the applied file again: it must recognise its own template there and pass the name check (`fixed_point: true`). Otherwise the run is `unknown`. A later run on a function that is already a tq rewrite reports `already_optimized` only if its module still passes the name check, and `unknown` if not.
+- **Freshness per function.** The record (`certificate.json` for the prefix rule, `check-record.json` for the heap rule) holds the function's slice (see [SCOPE.md](SCOPE.md)). `tq scope --check-certificate` accepts either file. It reports the record stale only when code inside that slice changes, and names that code.
+- **Speed is measured, not assumed.** The numbers below come from the [exploratory study](../research/studies/optimize_in_the_wild/README.md): one run each, on one machine, before the fixes of 22 Dec 2026, not repeated after them.
+  - **Prefix rule: slower everywhere we measured.** Its guard scans the list in Python, which costs more than CPython's sort (0.22×–0.69× in the study's two runs).
+  - **Heap rule: faster on unordered input with at least 512 posts, in one run.** It measured 3.16× on a hand-adapted copy of PostHog's top-extensions code: rewritten into the supported subset, with (count, extension ID) pairs, extension names interned to integers, and a list as input. The workload was synthetic: 12 unordered lists of 10 to 10,000 posts. Only the six lists of 1,000 or 10,000 posts are long enough for the fast path, and the three 10,000-post lists take most of the total time. The rewrite was committed on a local branch of a local clone, not proposed upstream, and the heap rule has no Lean proof. The real PostHog function passes `extensions.items()`, a dict view, which the guard rejects, so at that call site the original body would run.
+  - This page earlier also gave 4.26× on a fixture of 2,000–100,000 random posts. No script or result file for that number is in the repository, so it is not reproducible from the repository.
+  - **Heap rule: slower on input that is already sorted** (0.78× on the hand-adapted Reddit case, with a synthetic workload ordered as a database `ORDER BY` returns it). Sorting already-sorted data takes linear time.
   - The choice is made per workload, so the workload should look like production data.
 - **Exit codes.** 0 for `checked` (dry run), `applied` or `already_optimized`. 2 for everything else: `no_rule`, `unknown`, and `checked_not_applied` (checked, but not faster).
 - **Not yet covered.** `verify-change` does not lower the guarded template, so running it on the applied commit reports `unknown` for that function. Extending the Lean IR with a guarded node would let it re-prove the applied commit independently. A Lean lower bound for heap selection (every correct top-k must read every key) is also open.
-- **On real code.** See [the exploratory study on 22 public repositories](../research/studies/optimize_in_the_wild/README.md). In strict mode the extractor accepted none of 191,468 top-level functions. With sliced mode and the heap rule, hand-adapted PostHog code got a 3.16× faster rewrite, committed inside the real repository.
+- **On real code.** See [the exploratory study on 22 public repositories](../research/studies/optimize_in_the_wild/README.md). In strict mode the extractor accepted none of 191,468 top-level functions. With sliced mode and the heap rule, a hand-adapted copy of PostHog code got a rewrite measured at 3.16× on a synthetic workload, committed on a local branch of a local clone of the PostHog repository (one run, before the fixes of 22 Dec 2026; see the caveats under "Speed"). The heap rule has no Lean proof.
 
 #### Verify actual code changes
 

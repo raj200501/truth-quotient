@@ -180,7 +180,7 @@ def test_optimize_certificate_goes_stale_only_when_its_slice_changes(repo, tmp_p
                      "--allow-slower", "--sliced", "--rounds", "1", "--workload", str(tmp_path/"wl.json"),
                      "--apply", "--into", str(tmp_path/"applied"), "--output", str(tmp_path/"out")])
     assert code == 0
-    certificate = tmp_path/"out/certificate.json"
+    certificate = tmp_path/"out/check-record.json"   # heap rule: no Lean proof, so no certificate
     assert "feed/ranking.py::rank_key" in json.loads(certificate.read_text())["slice"]["members"]
     edit(tmp_path/"applied", "feed/other.py", "x + 1", "x + 2")
     assert check_certificate(certificate, None)["status"] == "current"
