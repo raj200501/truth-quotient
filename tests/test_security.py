@@ -89,10 +89,10 @@ def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=True).stdout.decode().strip()
 
 
-def repository(tmp_path, text=FILES):
+def repository(tmp_path, text=FILES, path="app/files.py"):
     root = tmp_path / "repo"
-    (root / "app").mkdir(parents=True)
-    (root / "app/files.py").write_text(text)
+    (root / path).parent.mkdir(parents=True)
+    (root / path).write_text(text)
     git(root, "init", "-q")
     git(root, "add", ".")
     git(root, "-c", "user.name=f", "-c", "user.email=f@example.invalid", "commit", "-qm", "base")
@@ -581,3 +581,114 @@ def test_theorem_names_are_distinct_lean_identifiers(tmp_path):
     assert all(re.fullmatch(r"TruthQuotient\.PathSafety\.[A-Za-z][A-Za-z0-9_]*", n) for n in names)
     if lean:
         assert report["lean"]["status"] == "checked"
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the follow-up review. Each one failed on the code before its fix.
+
+READ_NOTE = module('    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+                   f"    return {OPEN_JOINED}.read()\n")
+READ_ANY = module(f"    return {OPEN_JOINED}.read()\n")     # vulnerable: an absolute name replaces the base
+
+
+def test_deep_nesting_outside_top_level_functions_costs_only_that_file(tmp_path):
+    # The walk for open() outside top-level functions recursed once per nesting level, outside any try:
+    # one such file stopped the whole scan with an internal error, and every other file's rows were lost.
+    terms = " + ".join(["1"] * 3000)
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/limits.py").write_text(f"LIMIT = {terms}\n")
+    (root / "app/views.py").write_text(f"class View:\n    def get(self):\n        return {terms}\n")
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    rows = {row["file"]: row for row in report["functions"]}
+    assert code == 1
+    assert rows["app/files.py"]["sinks"][0]["status"] == "vulnerable"
+    for path in ("app/limits.py", "app/views.py"):
+        assert rows[path]["status"] == "unknown" and "nested too deeply" in rows[path]["reason"]
+
+
+def test_a_report_the_terminal_cannot_encode_is_printed_with_escapes(tmp_path):
+    # print(render(report)) sat after main's try block: a UnicodeEncodeError exited 1, the code for an exploit.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, READ_NOTE, path="app/données.py")
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "ascii", "PYTHONPATH": str(ROOT)}
+    done = subprocess.run([sys.executable, "-m", "tq.cli", "security-check", "--worktree", str(root),
+                           "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []),
+                          cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == (0 if lean else 2), done.stderr    # proved with Lean; unknown without it
+    assert "app/donn\\xe9es.py" in done.stdout
+
+
+def test_an_error_while_printing_the_report_exits_2(tmp_path, monkeypatch, capsys):
+    class Closed:
+        encoding = "utf-8"
+
+        def write(self, text):
+            raise OSError("stdout is closed")
+
+        def flush(self):
+            pass
+
+    root = repository(tmp_path, READ_ANY)
+    monkeypatch.setattr(sys, "stdout", Closed())
+    assert main(["--worktree", str(root), "--output", str(tmp_path / "out")]) == 2
+    assert "could not print the report" in capsys.readouterr().err
+
+
+def test_an_output_directory_that_holds_tracked_files_is_refused(tmp_path, capsys):
+    # The snapshot leaves --output out, so --output app used to drop app/ from the scan: exit 0, nothing checked.
+    root = repository(tmp_path, READ_ANY)
+    source = (root / "app/files.py").read_bytes()
+    for output in (root / "app", root):
+        assert main(["--worktree", str(root), "--output", str(output)]) == 2
+        assert "holds tracked files (app/files.py)" in capsys.readouterr().err
+    assert sorted(p.name for p in (root / "app").iterdir()) == ["files.py"]
+    assert (root / "app/files.py").read_bytes() == source
+
+
+def test_report_txt_lists_the_paths_left_out_of_the_snapshot(tmp_path):
+    root = repository(tmp_path, READ_ANY)
+    assert main(["--worktree", str(root), "--output", str(root / "scan-output")]) == 1
+    assert "data/cache/security-check/, scan-output/" in (root / "scan-output/report.txt").read_text()
+
+
+def test_a_function_filter_that_matches_nothing_is_unknown(tmp_path, capsys):
+    # It used to print "No open() call in the scanned files: nothing was checked." and exit 0.
+    root = repository(tmp_path, READ_ANY + "\n\ndef add(a, b):\n    return a + b\n")
+    assert main(["--worktree", str(root), "--function", "no_such_function", "--output", str(tmp_path / "out")]) == 2
+    out = capsys.readouterr().out
+    assert "UNKNOWN     --function no_such_function: No function in the scanned files matches" in out
+    assert "nothing was checked" not in out
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    assert [(row["function"], row["status"]) for row in report["functions"]] == [("no_such_function", "unknown")]
+    # A name that matches a function with no open() leaves nothing to check, and says so.
+    assert main(["--worktree", str(root), "--function", "add", "--output", str(tmp_path / "add")]) == 0
+    assert "No open() call in the functions selected by --function: nothing was checked." in capsys.readouterr().out
+
+
+def test_a_star_import_may_rebind_a_constant_base():
+    # The proof would be about "/srv/data" while `from settings import *` may set UPLOADS to anything.
+    text = module('    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+                  f"    return {OPEN_JOINED}.read()\n", constants="from settings import *\n")
+    assert security.module_constants(ast.parse(text)) == {}
+    with pytest.raises(Unsupported, match=r"Unknown name UPLOADS: from settings import \* on line 4 may rebind"):
+        model("read_file", text)
+
+
+def test_open_in_a_definition_header_is_reported_for_the_scope_that_runs_it(tmp_path):
+    # Class bases and keywords, and a method's decorators and defaults, run in the enclosing scope.
+    text = ("class A(metaclass=type(open('/m'))):\n    @staticmethod\n    def m(name, x=open('/d')):\n"
+            "        return open(name)\n")
+    root = repository(tmp_path, text)
+    rows = analyze(root, output=tmp_path / "out")["functions"]
+    assert [(row["line"], row["function"]) for row in rows] == [(1, None), (3, "A"), (4, "A.m")]
+    assert ["module-level code" in rows[0]["reason"], "the body of class A" in rows[1]["reason"],
+            "method A.m" in rows[2]["reason"]] == [True, True, True]
+
+
+def test_open_in_an_annotation_of_a_top_level_function_is_not_skipped(tmp_path):
+    # The annotation runs when the def statement runs; the function's row used to cover only its body.
+    root = repository(tmp_path, module(f"    return {OPEN_JOINED}.read()\n", signature="name: open('/etc/x')"))
+    [row] = analyze(root, output=tmp_path / "out")["functions"]
+    assert row["status"] == "unknown" and row["reason"] == "open() call outside the modeled statements (line 6)"
+    assert "bounded_runs" not in row
