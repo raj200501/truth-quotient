@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -493,9 +494,16 @@ def test_importing_the_study_runner_runs_nothing(tmp_path, monkeypatch):
     assert sum(n >= HEAP_MIN_N for n in sizes) == 6   # the docs say six of the 12 lists can take the fast path
 
 
+# The count depends on CPython's sort and heapq, so the docs give it per version, each with a recorded result.
+NAN_DISAGREEMENT = {(3, 13): ("results/nan_disagreement.json", 3214), (3, 12): ("results/nan_disagreement_py312.json", 2490)}
+
+
 @pytest.mark.skipif(__import__("platform").python_implementation() != "CPython", reason="count is CPython's")
 def test_nan_disagreement_count_in_the_docs_is_what_the_script_gives():
+    for name, disagree in NAN_DISAGREEMENT.values():
+        recorded = json.loads((STUDY / name).read_text())
+        assert (recorded["disagree"], recorded["cases"], recorded["implementation"]) == (disagree, 8301, "CPython")
+    if sys.version_info[:2] not in NAN_DISAGREEMENT:
+        pytest.skip("no recorded count for this Python version")
     counts = load_study_script("nan_disagreement").count()
-    assert (counts["disagree"], counts["cases"]) == (3214, 8301)
-    recorded = json.loads((STUDY / "results/nan_disagreement.json").read_text())
-    assert (recorded["disagree"], recorded["cases"]) == (3214, 8301)
+    assert (counts["disagree"], counts["cases"]) == (NAN_DISAGREEMENT[sys.version_info[:2]][1], 8301)

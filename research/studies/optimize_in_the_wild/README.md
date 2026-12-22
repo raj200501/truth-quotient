@@ -133,7 +133,8 @@ What the second run shows:
   checked, and it is correctly left alone, because sorting already-sorted rows takes linear time.
 - **The heap rule needs its type guard.** On NaN scores, `heapq.nsmallest` and `sorted(...)[:k]` disagree in 3,214 of
   8,301 small cases: 1 to 4 posts, scores NaN, 0 or 1, every ID order, every `k < n` (`nan_disagreement.py`,
-  `results/nan_disagreement.json`, CPython 3.13.18). This README said 3,054 of 8,199 before 22 Dec 2026; no script for
+  `results/nan_disagreement.json`, CPython 3.13.18). The count depends on the Python version: 2,490 of the same 8,301
+  on CPython 3.12.3 (`results/nan_disagreement_py312.json`). This README said 3,054 of 8,199 before 22 Dec 2026; no script for
   that count was kept, so it is not reproducible from the repository.
 - **A bug this found (fixed).** A rerun on an unchanged repository crashed when its default branch name already
   existed. It is now reported as `unknown`, with the reason.
