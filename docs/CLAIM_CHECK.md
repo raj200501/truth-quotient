@@ -228,7 +228,8 @@ the pull request adds at its root (a `json.py`, say) cannot stand in for one the
 ## Validation
 
 Three measurements on trusted code only (the Python standard library, code written for the tests, and
-refactors that agents wrote for the trial); the study on real agent pull requests is planned and has not been run.
+refactors that agents wrote for the trial); the study on real agent pull requests stopped at its
+pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../research/studies/claim_check/README.md#pilot-result)).
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
@@ -280,7 +281,8 @@ refactors that agents wrote for the trial); the study on real agent pull request
   compared.
 - **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
   function that needs one to run is unknown. matplotlib (it needs a folder it can write) and polars (it changes
-  the process's environment on import) are two that cannot. The GitHub Action installs what the base branch declares, so
+  the process's environment on import) are two that cannot, and PyTorch failed to import properly in 6 of the 60 pilot
+  pull requests. The GitHub Action installs what the base branch declares, so
   a package that only the pull request adds is a stand-in, unless it is already installed in the Python
   that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings

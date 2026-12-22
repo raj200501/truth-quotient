@@ -1,8 +1,9 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 21 of 22 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft begun 13 Dec 2026; revision 22 of 22 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
+main sample is not run and this plan was never frozen. As drafted: it becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
-run. No pull request from the pilot or main sample has been run at the time of writing.*
+run. Every revision up to 21 was written before any pull request from the pilot or main sample was run.*
 
 *Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
 run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
@@ -401,6 +402,16 @@ for grading changed):*
   pull request cut short by a crash of the runner is not recorded and runs again.*
 - *Each record names the engine commit, whether it had uncommitted changes, Python and Hypothesis, and, per
   function, the stand-ins (the plan asked for these; the runner dropped them).*
+
+*Revision 22, 22 Dec 2026, after the pilot (no rule changed):*
+- *Between revision 21 and the pilot the engine changed once: the confirmation run loads ctypes before the audit hook,
+  without which numpy could not be imported there on Python 3.12. The three validations were run again on that engine,
+  with Python 3.13.18 and Hypothesis 6.173.2. The hunt and the refactor trial gave every published verdict. The
+  standard-library run gave 924 of 925 on the machine that ran the pilot, and all 925 in a second run elsewhere; the
+  one that differs is a planted change to `glob.iglob` that shows only where the root folder holds a hidden file.*
+- *The pilot ran once, with engine `4b5c912`. 19 of 60 pull requests reached a verdict (31.7%), below the 24 KC1 needs. KC1
+  fires: the funnel is published ([`README.md`](README.md), [`results/pilot_summary.json`](results/pilot_summary.json)),
+  no rate of contradicted claims is, and the study stops. KC2 and KC3 are not reached.*
 
 ## Question
 

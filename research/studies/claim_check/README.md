@@ -1,10 +1,9 @@
 # Claim Check study: are agents' "no behavior change" claims true?
 
-**Status: planned, not run.** The engine is built and validated on trusted code
-([`docs/CLAIM_CHECK.md`](../../../docs/CLAIM_CHECK.md)); no agent pull request has been checked for
-any reported number. The engine was run once on the 8 development pull requests, for debugging only
-([`dev_notes.md`](dev_notes.md)). Running the study means fetching and executing code from public
-repositories, in the sandbox the engine provides, and waits for that step to be approved.
+**Status: stopped at the pilot, 22 Dec 2026.** 19 of the 60 pilot pull requests reached a verdict (31.7%); the plan
+needed 24 (40%), so KC1 fires: the funnel below is published, no rate of contradicted claims is, and the main sample is
+not run. The engine is validated on trusted code ([`docs/CLAIM_CHECK.md`](../../../docs/CLAIM_CHECK.md)); before the pilot
+it was run once on the 8 development pull requests, for debugging only ([`dev_notes.md`](dev_notes.md)).
 
 ## Question
 
@@ -13,6 +12,48 @@ Among AI-agent pull requests that claim to preserve behavior ("refactor", "no fu
 changed function handled (it returned, or rejected the input with an error it raises on purpose) and on
 which the new version does something else?
 
+## Pilot result
+
+One run, 22 Dec 2026, engine `4b5c912` from a clean checkout, Python 3.13.18, Hypothesis 6.173.2, dependencies installed
+as the plan says, in the isolated sandbox. All 60 pull requests have a record. Counts:
+[`results/pilot_summary.json`](results/pilot_summary.json), made by [`summarize.py`](summarize.py).
+
+| Stage | All | Tier A claims (explicit statement) | Tier B claims |
+|---|---|---|---|
+| Drawn | 60 | 30 | 30 |
+| Fetched | 59 | 30 | 29 |
+| Has a changed function to check | 51 | 26 | 25 |
+| At least one function compared | 21 | 8 | 13 |
+| **Reaches a verdict (KC1)** | **19** | **6** | **13** |
+
+The readings of the rule that `summarize.py` reports beside it do not change the result: 19 of the 51 with a function to
+check (37.3%), 19 of 60 with 50 inputs instead of 200, 21 of 60 with any number of inputs and any lines.
+
+**What stopped the other 41.** This breakdown was made after the run and is not in the plan. Each pull request is
+counted once, under the most common outcome among its functions.
+
+| Main blocker | Pull requests |
+|---|---|
+| Not comparable, with a stand-in for a missing package among the code it loads | 15 |
+| No changed function to check | 8 |
+| The old version raised on every generated input | 6 |
+| Async functions, which are not run | 3 |
+| The signature or the kind of method changed | 3 |
+| Other | 3 |
+| The checker failed or ran out of time | 2 |
+| Repository no longer public | 1 |
+
+- **The checker's own failures do not explain the result.** In one pull request 3 functions failed with too many open
+  files, and in another the only function ran out of time. If both had reached a verdict, the count would be 21.
+- **PyTorch could not be imported properly in the sandbox** in 6 pull requests, 4 of which reached no verdict. The
+  check of widely used packages before the pilot (plan, revision 21) did not bring this up.
+- **Differences found are not findings yet.** `pilot_summary.json` counts pull requests with a counterexample, as part
+  of the funnel. None has been adjudicated: nobody has checked whether the change was intended or stated. Those counts
+  are not a rate of false claims and must not be quoted as one.
+
+A better engine would need its validations run again, a revised plan and a fresh pilot draw: these 60 pull requests have
+been seen.
+
 ## Files
 
 | File | What |
@@ -20,8 +61,9 @@ which the new version does something else?
 | [`PLAN.md`](PLAN.md) | The analysis plan: frame, outcomes, estimands, blind adjudication, kill criteria. It becomes `PREREG.md`, frozen, in a commit made before any main-sample pull request is run. |
 | [`claims.py`](claims.py), [`frame_aidev.py`](frame_aidev.py) | Which AIDev pull requests claim unchanged behavior (frame rules version 2): 1,895 pull requests in 654 repositories, 193 with an explicit statement in the description (tier A). |
 | [`data/`](data/) | The frame summary and the fixed, disjoint draws: 8 development pull requests (never in a reported number), a 60-pull-request pilot, the main order. |
-| [`run_aidev.py`](run_aidev.py) | Fetches each pull request with git, installs the dependencies its repository declares at the base commit (named requirements, from wheels only, so no package's build code runs outside the sandbox; as a user id nothing else uses, with no credentials in its environment; plan revision 20), and runs the engine on it with those packages imported only inside the sandbox. Each record keeps the install's status and, per function, which packages ran for real. Tested on an owned fixture (`tests/test_pilot_runner.py`); not yet run on the pilot or main sample, which run code from public repositories. |
+| [`run_aidev.py`](run_aidev.py) | Fetches each pull request with git, installs the dependencies its repository declares at the base commit (named requirements, from wheels only, so no package's build code runs outside the sandbox; as a user id nothing else uses, with no credentials in its environment; plan revision 20), and runs the engine on it with those packages imported only inside the sandbox. Each record keeps the install's status and, per function, which packages ran for real. Tested on an owned fixture (`tests/test_pilot_runner.py`) and run on the pilot; the main sample is not run (KC1). |
 | [`summarize.py`](summarize.py) | Turns the runner's records into the funnel and the pilot's reach rule (KC1). Its output is counts only and can be committed; the records and repro scripts embed the projects' code and stay outside the repository. |
+| [`results/pilot_summary.json`](results/pilot_summary.json) | The pilot's counts, from `summarize.py`. |
 | [`dev_notes.md`](dev_notes.md) | What the one run on the development pull requests showed and what changed because of it (no rates). |
 | [`validate_stdlib.py`](validate_stdlib.py), [`results/stdlib_validation.json`](results/stdlib_validation.json) | Engine validation on the standard library: recall on planted changes, false positives on behavior-preserving rewrites and on a function compared with itself. |
 | [`hunt/`](hunt/README.md) | The adversarial hunt: 340 synthetic old/new pairs written to fool the checker, its verdicts, and the label corrections. |
