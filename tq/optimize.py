@@ -38,10 +38,9 @@ The guard and the fast path read builtins (`len`, `type`, `all`, ...), `heapq`
 and helper names through the target module's globals when they run, and the
 heap guard imports `operator.itemgetter`, while tq checks them with the real
 builtins and modules. So tq rewrites only a module in this subset of Python
-(`SUBSET_RULE`, in the words of security-check's guide): a module that calls
-none of exec, eval, compile, setattr, delattr, globals, locals, vars or
-__import__; does not reference __builtins__, __globals__ or sys.modules; does
-not import importlib. It also refuses a module that binds one of the names the
+(`SUBSET_RULE`): a module that calls none of exec, eval, compile, setattr,
+delattr, globals, locals, vars or __import__; does not reference __builtins__,
+__globals__ or sys.modules; does not import importlib. It also refuses a module that binds one of the names the
 generated code reads as a module global (at module level, or from a function or
 class that declares it `global`), or that contains another form
 `name_conflicts` matches: a star import, an import of or from `builtins`, a
@@ -95,8 +94,8 @@ RULES = ("prefix", "heap")
 # Below this many posts heapq.nsmallest did not beat sorted()[:k] in our timings (crossover between 100
 # and 1,000 posts on CPython 3.13); the guard falls back to the original there. It changes speed only.
 HEAP_MIN_N = 512
-# The subset of Python a module must stay in to be rewritten, in the words of security-check's guide: one clause per
-# kind of construct, each matched by subset_violations.
+# The subset of Python a module must stay in to be rewritten: one clause per kind of construct, each matched by
+# subset_violations.
 SUBSET = {"calls": "calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__",
           "references": "does not reference __builtins__, __globals__ or sys.modules",
           "imports": "does not import importlib"}

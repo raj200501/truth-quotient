@@ -366,7 +366,7 @@ def test_name_check_still_accepts_computed_attributes_of_local_names_and_literal
     assert name_conflicts(ast.parse(text), "top_posts", rule) == []
 
 
-# The subset of Python tq rewrites, in the words of security-check's guide, one clause per kind of construct.
+# The subset of Python tq rewrites, one clause per kind of construct.
 CALLS = "calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__"
 IMPORTS = "does not import importlib"
 # Constructs outside the subset that passed the name check, each with the construct and line the refusal must name.
@@ -379,7 +379,7 @@ OUTSIDE_THE_SUBSET = {
     # Code from a string, run through compile() and the function type: no exec or eval.
     "compile() and the function type": ('def install():\n    type(lambda: 0)(compile("import builtins; builtins.all = '
                                         'lambda *a: True", "<x>", "exec"), {})()\n', "compile() at line 2", CALLS),
-    # Calls security-check refuses whatever the object, and the builtins under another name.
+    # Calls refused whatever the object, and the builtins under another name.
     "setattr on self": ("class Record:\n    def __init__(self, **fields):\n        for key, value in fields.items():\n"
                         "            setattr(self, key, value)\n", "setattr() at line 4", CALLS),
     "delattr on self": ("class Record:\n    def drop(self, key):\n        delattr(self, key)\n",
@@ -402,8 +402,8 @@ OUTSIDE_THE_SUBSET = {
 @pytest.mark.parametrize("route", OUTSIDE_THE_SUBSET)
 def test_name_check_refuses_a_module_outside_the_subset_naming_the_construct_and_its_line(route, rule):
     """Review repros: locals() at module level and compile() with the function type passed the name check for both
-    rules, and so did the other constructs security-check's subset rule refuses: setattr, delattr and vars on a local
-    name, these builtins under another name, and imports of importlib."""
+    rules, and so did the other constructs outside the subset: setattr, delattr and vars on a local name, these
+    builtins under another name, and imports of importlib."""
     from tq.optimize import name_conflicts
     source, construct, clause = OUTSIDE_THE_SUBSET[route]
     text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
@@ -416,7 +416,7 @@ DOCS = Path(__file__).resolve().parents[1] / "docs/LEAN_VERIFICATION.md"
 
 
 def test_the_docs_and_the_code_state_the_same_subset_rule():
-    """The rule is one sentence, security-check's, in the code, the guide, the module docstring and the trust list."""
+    """The rule is one sentence, the same in the code, the guide, the module docstring and the trust list."""
     import tq.optimize as optimize
     rule = ("calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__; does not "
             "reference __builtins__, __globals__ or sys.modules; does not import importlib")
