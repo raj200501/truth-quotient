@@ -80,17 +80,25 @@ tq optimize --file feed/posts.py --function top_posts --rule prefix --allow-slow
     - **Imports.** A star import (`from m import *`), or an import of or from the builtins module (`import builtins`, `from builtins import ...`).
     - **Dynamic access.**
       - A call of `globals()`, `vars()` with no argument, `exec()`, `eval()`, `__import__()`, `reload()` or `importlib.reload()`, or the name `__builtins__`.
-      - An attribute named `__builtins__`, `__globals__`, `f_builtins`, `f_globals` or `f_locals`, of any object.
+      - An attribute named `__builtins__`, `__globals__`, `__self__`, `f_builtins`, `f_globals` or `f_locals`, of any object. A builtin function's `__self__` is the builtins module, so `vars(abs.__self__)['all'] = ...` needs no import.
       - `sys.modules`, `importlib.import_module` or `importlib.__import__`: as an attribute of `sys` or `importlib`, or of a name an import statement binds to one of them (`import sys as s; s.modules`), or imported by name (`from sys import modules`).
       - The attributes in the two items above are also matched as `getattr(x, "<name>")` with that literal name, under the same condition on `x`.
+      - `getattr(x, name)` with a computed name, or with the name `"__dict__"`, where `x` may hold a module, a builtin or a function (defined below): `getattr(abs, name)`, `getattr(top_posts, name)`.
     - **Attribute writes.** A write or delete of an attribute (`x.a = ...`, `del x.a`, `setattr(x, "a", ...)`, `delattr(x, "a")`) where:
       - the attribute has the name of a global the generated code reads (the builtins above, the name the fast path uses for `heapq`, the guard, a rank helper), or is `nsmallest` or `itemgetter` (heap rule), whatever `x` is. Syntax cannot show that `x` is not the builtins module, so this also refuses ordinary code in any class of the module: `self.type = kind` refuses both rules, and `self.map = {}` refuses the heap rule;
       - `x` starts with a name the generated code reads (`heapq.nsmallest = ...`) or, for the heap rule, with `heapq`, `operator` or a name an import statement binds to one of them (`import operator as op; op.itemgetter = ...`), whatever the attribute;
       - the attribute is `__code__`, `__defaults__` or `__kwdefaults__`, of any object;
-      - the attribute name is computed (`setattr(x, name, ...)`, `vars(x)`, any use of `x.__dict__`) and `x` starts with a module-global name or does not start with a name (`f().__dict__`).
+      - the attribute name is computed (`setattr(x, name, ...)`, `delattr(x, name)`, `vars(x)`, any use of `x.__dict__`) and `x` may hold a module, a builtin or a function.
+
+      `x` *may hold a module, a builtin or a function* when it starts with a module-global name, a name an import statement binds in any scope (`import sys` inside a function), or the name of a builtin (`abs`, `object`; also where a local variable has that name), or when it does not start with a name (`f().__dict__`, `d[k].__dict__`). A name bound only inside a function, class body, lambda or comprehension, and not by an import (a parameter, a local variable, a class attribute), is not refused: `getattr(self, name)`, `setattr(self, key, value)`, `vars(self)` and `self.__dict__` pass.
     - **Shadowing modules.** For the heap rule, a repository module named `heapq` or `operator` that could shadow the standard-library one.
 
-    Not detected, and assumed not to happen: another module that patches builtins, `heapq`, `operator` or this module's names; and, in this module, a route the forms above do not match, such as an alias made by assignment (`s = sys; s.modules`), a module reached through another object (`os.sys.modules`), `vars(sys)` or `sys.__dict__` where `sys` is bound only inside a function, or a computed attribute name (`getattr(sys, name)`).
+    Not detected, and assumed not to happen: another module that patches builtins, `heapq`, `operator` or this module's names; and, in this module, any route the forms above do not match. Known routes of that kind:
+    - an alias held by such a local name: a parameter or local variable that holds a module, a builtin or a function, or an object reached through one (`self.m`), used with a computed attribute name (`def patch(m): vars(m)[name] = ...`, called with `heapq`); and an alias of `sys` or `importlib` made by assignment (`s = sys; s.modules`);
+    - a module reached as an attribute of another object (`os.sys.modules`);
+    - a function that looks up an attribute, a module or a namespace from a string or an object (`operator.attrgetter("__self__")(len)`, `inspect.getmodule(len)`, `pkgutil.resolve_name("builtins")`, `gc.get_referrers(len)`), and `ctypes`;
+    - `getattr`, `setattr`, `delattr` or `vars` called under another name (`f = setattr`, `map(setattr, ...)`);
+    - a special method called directly, which does what `setattr` or `getattr` does (`heapq.__setattr__("nsmallest", f)`, `object.__getattribute__(len, "__self__")`).
   - **Not compared.** Time, memory and recursion depth. The guard, and on the heap fast path `heapq.nsmallest`, are Python-level calls, so the rewrite can need more stack depth than the original; near the recursion limit it can raise `RecursionError` where the original would not. Once a list passes the heap guard's length and `k` checks, the guard reads each post's score and ID by item access before either path runs, so for posts whose item access has side effects, those side effects can happen more often than in the original.
   - The rewritten function matched the original's values and exceptions on every input listed below. That is test evidence; it does not show that the rewrite never raises where the original did not.
 - **Checks before anything is written.**

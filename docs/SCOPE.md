@@ -205,6 +205,10 @@ The first version reported 62,670 transitive readers for the same edit. Almost a
 counted every method as read. Distances 1–3 are what a reviewer reads. The deeper numbers mostly measure how connected
 the codebase is.
 
+The fixes of 22 Dec 2026 made parsing slower: timed file by file in turn with the code before them, on Python 3.13
+over the 540 files of its standard library (seven runs; the timing script is not committed), `parse_module`, which
+parses, hashes and reads the names of one file, took 12–15% longer (median 14%, about 0.8 s on a pass of 5.5 s).
+
 ## Limits
 
 - **Resolution is static.** These are not edges:
