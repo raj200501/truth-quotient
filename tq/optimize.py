@@ -41,10 +41,13 @@ builtins and modules. So tq refuses a module that binds one of those names as a
 module global (at module level, or from a function or class that declares it
 `global`), or that contains one of the forms `name_conflicts` matches: a star
 import, an import of or from `builtins`, a listed form of dynamic access
-(`globals()`, `sys.modules`, `importlib.import_module`, `__globals__`, ...), or
-an attribute write that could patch one of those names or modules. The match is
-syntactic and reads only the target module. Other modules, and routes the match
-does not follow (an alias made by assignment, a computed attribute name), are
+(`globals()`, `sys.modules`, `importlib.import_module`, `__globals__`,
+`__self__`, a computed attribute of a module-global, imported or builtin name,
+...), or an attribute write that could patch one of those names or modules. The
+match is syntactic and reads only the target module. Other modules, and routes
+the match does not follow (an alias held by a local name or made by assignment,
+a module reached through another object, a library function that looks a name
+up from a string, a special method such as `__setattr__` called directly), are
 assumed not to patch builtins, `heapq`, `operator` or the target module's names.
 
 With `--apply`, the rewrite lands in a new Git worktree on a new branch.
@@ -78,8 +81,8 @@ import sys
 from . import certify as backend
 from .merkle import _tree, compare, snapshot_commit, snapshot_worktree
 from .optimality import B, certify_optimum
-from .python_subset import (FUNCTION_INTERNALS, PREFIX, REFERENCE, SourceView, Unsupported, _Scan, ast_digest, extract,
-                            free_names)
+from .python_subset import (FUNCTION_INTERNALS, PREFIX, REFERENCE, SourceView, Unsupported, _Scan, _root, ast_digest,
+                            extract, free_names)
 from .verify_change import TRUST, TRUST_SLICED, find_lean, toolkit_hashes
 
 SCHEMA = "tq-optimize-v3"
@@ -98,9 +101,11 @@ APPLY_TRUST = [
     "and the heap guard imports operator.itemgetter. tq refuses a module that binds one of those names as a module "
     "global (from any scope), or that contains a form name_conflicts matches by syntax: a star import, an import of "
     "or from builtins, a listed form of dynamic access (globals(), sys.modules or importlib.import_module through an "
-    "imported name, __globals__, ...), or an attribute write that could patch one of those names or modules. Other "
-    "modules are not read, and routes the match does not follow (an alias made by assignment, a computed attribute "
-    "name) are not detected: both are assumed not to patch builtins, heapq, operator or this module's names",
+    "imported name, __globals__, __self__, a computed attribute of a module-global, imported or builtin name, ...), "
+    "or an attribute write that could patch one of those names or modules. Other modules are not read, and routes "
+    "the match does not follow (an alias held by a local name or made by assignment, a module reached through another "
+    "object, a library function that looks a name up from a string, a special method such as __setattr__ called "
+    "directly) are not detected: both are assumed not to patch builtins, heapq, operator or this module's names",
     "Time, memory and recursion depth are not compared: the guard runs before the fast path or the original body",
 ]
 HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "
@@ -119,8 +124,9 @@ GENERATED_MODULES = {"prefix": {}, "heap": {"heapq": ("nsmallest",), "operator":
 BUILTIN_MODULES = ("builtins", "__builtin__")
 # Module attributes that return any loaded module, the builtins included, at run time.
 MODULE_LOOKUPS = {"sys": ("modules",), "importlib": ("import_module", "__import__")}
-# Attributes, of any object, that hold a namespace: a function's or a frame's globals, a module's or frame's builtins.
-NAMESPACE_ATTRIBUTES = ("__builtins__", "__globals__", "f_builtins", "f_globals", "f_locals")
+# Attributes, of any object, that hold a namespace: a function's or a frame's globals, a module's or frame's builtins,
+# and a builtin function's module (`abs.__self__` is the builtins module, reached with no import).
+NAMESPACE_ATTRIBUTES = ("__builtins__", "__globals__", "__self__", "f_builtins", "f_globals", "f_locals")
 
 
 def git(root, *args, check=True, input=None):
@@ -377,13 +383,28 @@ def module_names(tree, modules):
     return names
 
 
-def namespace_reads(tree):
+def namespace_roots(tree, scan):
+    """Names that may hold a module, a builtin or a function of this module: objects whose attributes reach a namespace.
+
+    Every module-global name (`scan.sites`), every name an import statement binds in any scope, and the name of every
+    builtin, wherever it is read. A name bound only inside a function, class body, lambda or comprehension, and not
+    by an import (a parameter such as `self`, a local variable), is not one of them: an alias held that way is not
+    detected.
+    """
+    imported = {(alias.asname or alias.name).split(".")[0] for node in ast.walk(tree)
+                if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
+    return set(scan.sites) | imported | set(vars(builtins))
+
+
+def namespace_reads(tree, roots):
     """(line, what) for each read, by syntax, of a lookup that reaches any module or a namespace at run time.
 
     Matched: an attribute in MODULE_LOOKUPS (`s.modules`, `importlib.import_module`) of a name that `module_names`
     binds to its module, as `m.attribute` or `getattr(m, "attribute")`; the same names imported with `from sys import
-    modules` or `from importlib import import_module`; and an attribute in NAMESPACE_ATTRIBUTES of any object, as
-    `x.attribute` or `getattr(x, "attribute")`. Not matched: a computed attribute name, `vars(m)` or `m.__dict__`.
+    modules` or `from importlib import import_module`; an attribute in NAMESPACE_ATTRIBUTES of any object, as
+    `x.attribute` or `getattr(x, "attribute")`; and `getattr(x, name)` with a computed name or the name "__dict__",
+    where `x` starts with one of `roots` or does not start with a name. `vars(x)` and `x.__dict__` are matched with
+    the attribute writes in name_conflicts.
     """
     names = module_names(tree, MODULE_LOOKUPS)
 
@@ -398,10 +419,15 @@ def namespace_reads(tree):
         what = None
         if isinstance(node, ast.Attribute):
             what = lookup(node.value, node.attr)
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
-              and len(node.args) > 1 and isinstance(node.args[1], ast.Constant)
-              and isinstance(node.args[1].value, str)):
-            what = lookup(node.args[0], node.args[1].value)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr":
+            target = node.args[0] if node.args and not isinstance(node.args[0], ast.Starred) else None
+            name = node.args[1] if len(node.args) > 1 else None
+            literal = name.value if isinstance(name, ast.Constant) and isinstance(name.value, str) else None
+            root = _root(target)    # None for no target, a starred one, or one that does not start with a name
+            if literal is not None and literal != "__dict__":
+                what = lookup(target, literal)
+            elif root is None or root in roots:
+                what = f"getattr({root or '<object>'}, {repr(literal) if literal else '<computed name>'})"
         elif isinstance(node, ast.ImportFrom) and not node.level and node.module in MODULE_LOOKUPS:
             what = next((f"{node.module}.{alias.name}" for alias in node.names
                          if alias.name in MODULE_LOOKUPS[node.module]), None)
@@ -422,14 +448,17 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     _Scan and `namespace_reads` match it; and attribute writes through any object of a
     name the code reads (`x.len`, `x.itemgetter`), of any attribute of a name it reads
     or of a name bound to a module it uses (`heapq`, `operator`), of a function's
-    internals, or of a computed name on a module-level or unnamed object, as check_slice
-    does for a slice. Only this module is read; `local_top`, if given, says whether a
-    repository module could shadow a standard-library one. `at` formats line numbers.
+    internals, or of a computed name (`setattr(x, name, ...)`, `vars(x)`, `x.__dict__`)
+    on an object that starts with a name in `namespace_roots` (module-global, imported
+    in any scope, or a builtin's) or with no name. Only this module is read; `local_top`,
+    if given, says whether a repository module could shadow a standard-library one.
+    `at` formats line numbers.
     """
     reads = generated_reads(module, function, rule)
     modules = GENERATED_MODULES[rule]
     scan = _Scan()
     scan.visit(module)
+    roots = namespace_roots(module, scan)
     problems = []
     for name in sorted(reads):
         sites = scan.sites.get(name, [])
@@ -447,15 +476,17 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
         elif isinstance(node, ast.ImportFrom) and not node.level and node.module in BUILTIN_MODULES:
             problems.append(f"line {at(node.lineno)} imports from the builtins module, which tq refuses like "
                             "importing it")
-    dynamic = [(number, what) for number, what, _ in scan.dynamic] + namespace_reads(module)
+    dynamic = [(number, what) for number, what, _ in scan.dynamic] + namespace_reads(module, roots)
     problems += [f"{what} at line {at(number)} can bind names at run time" for number, what in dynamic]
     # Writes through a module the generated code uses, under any name an import binds to it, or of an attribute it
-    # reads from one, through any object: `op.itemgetter = ...` patches operator for every module.
+    # reads from one, through any object: `op.itemgetter = ...` patches operator for every module. A computed name
+    # (attribute None) on an object that may be a module, a builtin or a function reaches a namespace: `vars(sys)`
+    # with sys imported in a function, `abs.__self__.__dict__` (the builtins module), `f().__dict__`.
     patched = set().union(*module_names(module, modules).values())
     attributes = {name for names in modules.values() for name in names}
     for number, root, attribute in scan.stores:
         if (root in reads or root in patched or attribute in reads or attribute in attributes
-                or attribute in FUNCTION_INTERNALS or (attribute is None and (root is None or root in scan.sites))):
+                or attribute in FUNCTION_INTERNALS or (attribute is None and (root is None or root in roots))):
             problems.append(f"the attribute write at line {at(number)} ({root or '<object>'}."
                             f"{attribute or '<computed name>'}) could patch a name or module the generated code reads")
     if local_top:
