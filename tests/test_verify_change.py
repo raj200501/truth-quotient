@@ -245,13 +245,15 @@ def test_a_function_nested_too_deeply_gets_an_unknown_row(tmp_path, monkeypatch,
     assert row["status"] == "unknown" and report["status"] == "unknown"
 
 
-# Fifth review, D1. A Python file that cannot be read or parsed counts as affected wherever it is, so a run without
-# --file gives it an unknown row and exits 2, and --file limits the run to the named files. The guide did not say so.
+# Fifth review, D1. A Python file in the working tree that cannot be read or parsed counts as affected wherever it
+# is, so a run without --file gives it an unknown row and exits 2, and --file limits the run to the named files. The
+# guide did not say so.
 def test_an_unparseable_file_anywhere_gets_an_unknown_row_unless_file_names_the_files(tmp_path):
     guide = " ".join((Path(__file__).resolve().parents[1]/"docs/LEAN_VERIFICATION.md").read_text(encoding="utf-8").split())
-    assert ("A Python file anywhere in the repository that cannot be read or parsed counts as affected, since it may "
-            "import a changed file, so a run without `--file` gives it an `unknown` row and exits 2 (status `partial` "
-            "if another row is proved, `unknown` if none is). `--file` limits the run to the named files") in guide
+    assert ("A Python file in the working tree (tracked, or untracked and not ignored by Git) that cannot be read or "
+            "parsed counts as affected, since it may import a changed file, so a run without `--file` gives it an "
+            "`unknown` row and exits 2 (status `partial` if another row is proved, `unknown` if none is). `--file` "
+            "limits the run to the named files") in guide
     lean = find_lean(os.environ.get("TQ_LEAN"))
     if not lean:
         pytest.skip("Set TQ_LEAN for actual source-to-proof integration")

@@ -150,7 +150,7 @@ tq verify-change --base HEAD --worktree /path/to/checkout --file feed/posts.py
 tq verify-change --check data/cache/verify-change/latest/certificate.json --worktree /path/to/checkout
 ```
 
-Omit `--file` to inspect all changed and statically affected Python files, or add `--function name` to select an entrypoint. A Python file anywhere in the repository that cannot be read or parsed counts as affected, since it may import a changed file, so a run without `--file` gives it an `unknown` row and exits 2 (status `partial` if another row is proved, `unknown` if none is). `--file` limits the run to the named files, each of which must be changed or affected. `--base` can be any available commit; the candidate is the current working tree, including uncommitted changes. `--workload` accepts the same score/ID JSON format documented below. The command does not import or execute arbitrary repository modules.
+Omit `--file` to inspect all changed and statically affected Python files, or add `--function name` to select an entrypoint. A Python file in the working tree (tracked, or untracked and not ignored by Git) that cannot be read or parsed counts as affected, since it may import a changed file, so a run without `--file` gives it an `unknown` row and exits 2 (status `partial` if another row is proved, `unknown` if none is). `--file` limits the run to the named files, each of which must be changed or affected. `--base` can be any available commit; the candidate is the current working tree, including uncommitted changes. `--workload` accepts the same score/ID JSON format documented below. The command does not import or execute arbitrary repository modules.
 
 For example, it can discover this transformation directly from Python source:
 

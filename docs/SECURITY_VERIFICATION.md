@@ -462,8 +462,9 @@ and four points in the documentation (D1 to D4). Each item has a regression test
   `threading.setprofile_all_threads` and the private names that do the same are now outside the subset in both tools,
   as attributes of any object and imported from `sys` or `threading`.
 - D1. The `tq verify-change` paragraph of [LEAN_VERIFICATION.md](LEAN_VERIFICATION.md) now says that a Python file
-  that cannot be read or parsed, anywhere in the repository, gives a run without `--file` an unknown row and exit 2,
-  and that `--file` limits the run to the named files ([`tests/test_verify_change.py`](../tests/test_verify_change.py)).
+  in the working tree (tracked, or untracked and not ignored by Git) that cannot be read or parsed gives a run
+  without `--file` an unknown row and exit 2, and that `--file` limits the run to the named files
+  ([`tests/test_verify_change.py`](../tests/test_verify_change.py)).
 - D2. "Ordinary code stays in the subset: ..., logging" was too broad, since
   `logging.getLogger("urllib3").propagate = False` is refused. The sentence now gives the logging code that stays.
 - D3. The subset rule that `tq optimize` states is now in this guide, with each place where the two tools' checks
