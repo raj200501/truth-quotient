@@ -61,8 +61,8 @@ jobs:
         env:
           TQ_FAIL_ON_SKIP: "1"
         run: python -m pytest -q -rs --deselect "$ROOT_TEST"
-      - name: Run the sandbox isolation test as root
-        run: sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider "$ROOT_TEST"
+      - name: Run the sandbox isolation test and the pilot runner's tests as root
+        run: sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider "$ROOT_TEST" tests/test_pilot_runner.py
 
   mainprise-311:
     name: Mainprise on Python 3.11, installed demo

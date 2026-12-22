@@ -279,7 +279,8 @@ refactors that agents wrote for the trial); the study on real agent pull request
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared.
 - **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
-  function that needs one to run is unknown. The GitHub Action installs what the base branch declares, so
+  function that needs one to run is unknown. matplotlib (it needs a folder it can write) and polars (it changes
+  the process's environment on import) are two that cannot. The GitHub Action installs what the base branch declares, so
   a package that only the pull request adds is a stand-in, unless it is already installed in the Python
   that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings

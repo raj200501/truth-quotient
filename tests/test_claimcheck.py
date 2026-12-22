@@ -2606,6 +2606,21 @@ def check_quick(old, new, name, call_timeout=0.5):
                                budget={"max_examples": 60, "seconds": 3, "call_timeout": call_timeout}, confirm=False)
 
 
+def test_numpy_runs_for_real_in_the_sandbox():
+    # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refuses: every function that
+    # needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable already.
+    pytest.importorskip("numpy")
+    old = """
+    import numpy as np
+
+    def total(xs: list[int]) -> int:
+        return int(np.array([x % 100 for x in xs], dtype=np.int64).sum())
+    """
+    result = check(old, old.replace(".sum())", ".sum()) + 1"), "total", real_packages=engine.INSTALLED)
+    assert result["packages"]["failed"] == {} and result["packages"]["used"] == ["numpy"], result
+    assert result["status"] == "counterexample", result
+
+
 def test_a_hang_whose_run_looked_at_a_stand_in_is_still_reported():
     # Every run looks at a stand-in (numpy is not installed for the check), so the hang carries both caveats;
     # it used to be dropped, and the verdict was "no difference".

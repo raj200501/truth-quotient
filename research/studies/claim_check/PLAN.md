@@ -1,6 +1,6 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 20 of 22 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
+*Draft begun 13 Dec 2026; revision 21 of 22 Dec 2026. Not frozen. It becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
 run. No pull request from the pilot or main sample has been run at the time of writing.*
 
@@ -380,6 +380,28 @@ grading changed):*
   are left out, that a `setup.py` is never run, and that the install's environment holds no credentials
   (`tests/test_pilot_runner.py`).*
 
+*Revision 21, 22 Dec 2026, from a rehearsal of the whole run on made-up repositories (no pull request run; no rule
+for grading changed):*
+- *KC1 is stated exactly, and [`summarize.py`](summarize.py) computes it. The denominator is all 60 drawn pull
+  requests, those that cannot be fetched included. A pull request reaches a verdict when at least one of its
+  functions does: with a counterexample of either tier, or with no difference on at least 200 compared inputs that
+  ran at least 60% of the changed lines of each version that has any. So KC1 fires below 24 of 60. A function with
+  few distinct inputs (no parameters, say) cannot reach 200, and counts as not reached; the summary shows the
+  share under other readings beside it. Before, the plan did not say how functions add up to a pull request, which
+  pull requests the share is of, or which tiers count.*
+- *numpy, pandas, scipy and scikit-learn can be imported in the sandbox. numpy and scikit-learn set environment
+  variables while they are imported, which the audit hook refuses, so they and all that import them were stand-ins
+  whatever the install did. The sandbox's environment now holds those variables, at the values the packages set.
+  Of 33 widely used packages (chosen for that, not from the sample), 31 import; matplotlib (it needs a folder it
+  can write) and polars (it changes the environment every time) stay stand-ins.*
+- *Each pull request runs in a folder of its own. Pull requests checked at the same time could share one, and each
+  begins by clearing the folder's installed packages, so one could lose its packages during its checks.*
+- *The runner refuses to start unless the sandbox has its unprivileged user, private network and no_new_privs, and
+  that user can read the work folder. A fetch is tried three times before a pull request counts as unavailable. A
+  pull request cut short by a crash of the runner is not recorded and runs again.*
+- *Each record names the engine commit, whether it had uncommitted changes, Python and Hypothesis, and, per
+  function, the stand-ins (the plan asked for these; the runner dropped them).*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -567,9 +589,9 @@ output. A 20% random subset is also checked by a person before publication, and 
 
 ## Kill criteria and decisions fixed in advance
 
-- **KC1 reach (pilot).** If fewer than 40% of pilot pull requests reach a verdict (a counterexample,
-  or no difference with at least 200 completed inputs and at least 60% of changed lines run by compared
-  inputs in both versions), the study publishes the funnel as a measurement of the engine's reach and stops; no rate
+- **KC1 reach (pilot).** If fewer than 40% of the 60 pilot pull requests (fewer than 24) have a function that
+  reaches a verdict (a counterexample of either tier, or no difference with at least 200 compared inputs and at
+  least 60% of the changed lines of each version run by them; revision 21, [`summarize.py`](summarize.py)), the study publishes the funnel as a measurement of the engine's reach and stops; no rate
   of contradicted claims is published.
 - **KC2 precision.** If fewer than 70% of tier-A counterexamples are confirmed by adjudication, or if
   maintainers reject 3 of the first 8 counterexamples reported to them, no rate is published until

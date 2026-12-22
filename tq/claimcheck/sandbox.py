@@ -59,10 +59,16 @@ def _limits(cpu_seconds, memory_mb, drop):
 TZ = "XST+3:30"   # local time 3h30 behind UTC, no daylight saving: code that mixes local time and UTC shows it
 
 
+# Variables that numpy (OpenBLAS) and scikit-learn (OpenMP) set for themselves on import when they are missing,
+# with the values they set.  The audit hook refuses a change to the process's environment, so without these the
+# packages, and all that import them, could only be stand-ins.
+SET_ON_IMPORT = {"OPENBLAS_MAIN_FREE": "1", "GOTOBLAS_MAIN_FREE": "1", "KMP_DUPLICATE_LIB_OK": "True", "KMP_INIT_AT_FORK": "FALSE"}
+
+
 def environment(hash_seed, path=()):
     env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": TZ,
            "PYTHONHASHSEED": str(hash_seed), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
-           "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+           "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8", **SET_ON_IMPORT}
     if path:   # directories a repro script also searches for installed packages (see repro.py)
         env["CLAIMCHECK_PATH"] = os.pathsep.join(path)
     return env
