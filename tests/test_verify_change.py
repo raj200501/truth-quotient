@@ -243,3 +243,42 @@ def test_a_function_nested_too_deeply_gets_an_unknown_row(tmp_path, monkeypatch,
         assert "function" not in row
         assert row["reason"] == "Cannot parse app/feed.py: expressions nested too deeply for this Python's parser"
     assert row["status"] == "unknown" and report["status"] == "unknown"
+
+
+# Fifth review, D1. A Python file that cannot be read or parsed counts as affected wherever it is, so a run without
+# --file gives it an unknown row and exits 2, and --file limits the run to the named files. The guide did not say so.
+def test_an_unparseable_file_anywhere_gets_an_unknown_row_unless_file_names_the_files(tmp_path):
+    guide = " ".join((Path(__file__).resolve().parents[1]/"docs/LEAN_VERIFICATION.md").read_text(encoding="utf-8").split())
+    assert ("A Python file anywhere in the repository that cannot be read or parsed counts as affected, since it may "
+            "import a changed file, so a run without `--file` gives it an `unknown` row and exits 2 (status `partial` "
+            "if another row is proved, `unknown` if none is). `--file` limits the run to the named files") in guide
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    if not lean:
+        pytest.skip("Set TQ_LEAN for actual source-to-proof integration")
+    root = tmp_path/"repo"
+    (root/"app").mkdir(parents=True)
+    (root/"tools").mkdir()
+    (root/"app/__init__.py").write_text("")
+    (root/"app/ranking.py").write_text(KEY)
+    (root/"app/feed.py").write_text(REFERENCE_SOURCE)
+    (root/"tools/broken.py").write_text("def run(:\n")      # unrelated to the change, and unparseable
+    git(root,"init","-q")
+    git(root,"add",".")
+    git(root,"-c","user.name=TQ fixture","-c","user.email=fixture@example.invalid","commit","-qm","baseline")
+    (root/"app/feed.py").write_text("from .ranking import rank_key\ndef top_posts(posts,k):\n"
+                                    "    return sorted(posts,key=rank_key)[:k]\n")
+    workload = tmp_path/"workload.json"
+    workload.write_text(json.dumps({"cases":[{"posts":[{"score":s,"id":i} for i,s in enumerate([8,10,1,5])],"k":2}]}))
+    reports = {}
+    for name,files in (("all",None),("named",["app/feed.py"])):
+        args = SimpleNamespace(base="HEAD",worktree=root,output=tmp_path/name,workload=workload,file=files,
+                               function=None,lean=lean,rounds=1,check=None)
+        reports[name] = (verify(args),json.loads((tmp_path/name/"report.json").read_text()))
+    code,report = reports["all"]
+    rows = {row["path"]:row for row in report["functions"]}
+    assert code == 2 and report["status"] == "partial"
+    assert rows["tools/broken.py"]["status"] == "unknown"
+    assert rows["tools/broken.py"]["reason"].startswith("Cannot parse tools/broken.py")
+    assert rows["app/feed.py"]["status"] == "proven_in_extracted_model"
+    code,report = reports["named"]
+    assert code == 0 and [row["path"] for row in report["functions"]] == ["app/feed.py"]
