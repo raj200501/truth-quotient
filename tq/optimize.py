@@ -1,4 +1,4 @@
-"""Close the loop: snapshot -> proved rewrite -> measured choice -> new worktree.
+"""Close the loop: snapshot -> checked rewrite -> measured choice -> new worktree.
 
 `tq optimize` takes one function in the current worktree (dirty state included)
 as its own reference. When that function lowers to `take(sort(posts), k)`, it
@@ -15,38 +15,54 @@ Every rewrite keeps the original body as the fallback behind a generated guard:
 Rules:
 
 - `prefix` (`_tq_<f>_guard`, fast path `posts[:k]`): the synthesized minimum.
-  Lean checks equivalence under condition B and the minimum operation count in
-  the declared cost model (`optimality.certify_optimum`). The guard scans the
-  whole list in Python; the in-the-wild study found it slower than CPython's
-  sort on every workload tried.
+  Lean checks, for the source-derived IR, equivalence under condition B and the
+  minimum operation count in the declared cost model
+  (`optimality.certify_optimum`). The guard's agreement with condition B is
+  checked by tests, not proved. The guard scans the whole list in Python; the
+  in-the-wild study found it slower than CPython's sort on every workload tried.
 - `heap` (`_tq_<f>_heap_guard`, fast path `heapq.nsmallest(k, posts, key=...)`):
-  equal to `sorted(posts, key=...)[:k]` by the documented heapq contract, which
-  sliced extraction lowers to the same IR (an assumption, also run on every
-  small input). The guard admits only plain-int scores and IDs, so rank keys are
-  totally ordered (NaN or mixed types make the two disagree), and lists with at
-  least HEAP_MIN_N posts and k < n. Its checks run in C, not per element in
-  Python. No optimality claim is made in the Lean cost model, which has no heap
-  operation.
+  no Lean proof. It rests on the documented heapq contract
+  (`nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k]`), which sliced extraction
+  lowers to the same IR (an assumption, also run on every small input), and on
+  differential tests. The guard admits only plain-int scores and IDs, so rank
+  keys are totally ordered (NaN or mixed types make the two disagree), and lists
+  with at least HEAP_MIN_N posts and k < n. Its checks run in C, not per element
+  in Python. No optimality claim is made: the Lean cost model has no heap
+  operation. Its record is `check-record.json`, not a certificate.
 
 Outside each guard, the original body runs, so behavior there is the original's.
 Recognizing the exact templates (and nothing else) is a trusted step, like the
 rest of the AST lowering.
 
-With `--apply`, the rewrite lands in a new Git worktree on a new branch. Any
-uncommitted state is first carried over and committed there, so the branch's
-parent commit is exactly the reference that was checked. The user's own
-checkout is never modified unless `--in-place` is given. A second pass over the
-applied tree must recognize the template and stop: the loop's fixed point.
+The guard and the fast path read builtins (`len`, `type`, `all`, ...), `heapq`
+and helper names through the target module's globals when they run, while tq
+checks them with the real builtins. So tq refuses a module that binds one of
+those names in any scope, star-imports, imports the builtins module, uses
+dynamic namespace access, or writes one of those names as an attribute
+(`name_conflicts`). Only the target module is read: other modules are assumed
+not to patch builtins, `heapq`, `operator` or the target module's names.
+
+With `--apply`, the rewrite lands in a new Git worktree on a new branch.
+Uncommitted changes to tracked files (including newly added ones) are first
+carried over and committed there, so the branch's parent commit holds the
+checked function and every file the checks read. Untracked files are never
+copied or committed; if the checks read one, `--apply` refuses and names it. If
+any step after `git worktree add` fails, the new worktree and its branch are
+removed. The user's own checkout is never modified unless `--in-place` is given.
+A second pass over the applied tree must recognize the template and stop: the
+loop's fixed point.
 """
 from __future__ import annotations
 
 import argparse
 import __future__
 import ast
+import builtins
 import difflib
 import hashlib
 import importlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import random
 import re
@@ -55,12 +71,13 @@ import subprocess
 import sys
 
 from . import certify as backend
-from .merkle import compare, snapshot_commit, snapshot_worktree
+from .merkle import _tree, compare, snapshot_commit, snapshot_worktree
 from .optimality import B, certify_optimum
-from .python_subset import PREFIX, REFERENCE, SourceView, Unsupported, ast_digest, extract
-from .verify_change import TRUST, find_lean, toolkit_hashes
+from .python_subset import (FUNCTION_INTERNALS, PREFIX, REFERENCE, SourceView, Unsupported, _Scan, ast_digest, extract,
+                            free_names)
+from .verify_change import TRUST, TRUST_SLICED, find_lean, toolkit_hashes
 
-SCHEMA = "tq-optimize-v2"
+SCHEMA = "tq-optimize-v3"
 RULES = ("prefix", "heap")
 # Below this many posts heapq.nsmallest did not beat sorted()[:k] in our timings (crossover between 100
 # and 1,000 posts on CPython 3.13); the guard falls back to the original there. It changes speed only.
@@ -72,10 +89,21 @@ APPLY_TRUST = [
     "case; the prefix guard is not proved equal to the Lean guardB in Lean",
     "Outside each guard the original body runs, so behavior there is the original behavior; exceptions raised inside "
     "the original body are unchanged",
+    "The guard and the fast path read builtins, heapq and helper names through the module's globals when they run. "
+    "tq refuses a module that binds one of those names in any scope, star-imports, imports the builtins module, uses "
+    "dynamic namespace access or writes one of those names as an attribute. Other modules are not read: they are "
+    "assumed not to patch builtins, heapq, operator or this module's names",
+    "Time, memory and recursion depth are not compared: the guard runs before the fast path or the original body",
 ]
 HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "
               "totally ordered (Python documentation; the C implementation is not modeled). The guard admits only "
               "lists of posts whose score and ID are plain ints, so every key is a pair of ints")
+# What each rule's equality with the original rests on (report, record and the TQ-Basis commit trailer).
+BASIS = {"prefix": "Lean proof of the IR rewrite under condition B; guard and AST lowering checked by tests, not proved",
+         "heap": "heapq documentation contract and differential tests; no Lean proof"}
+# Only the prefix rule has Lean proof artifacts, so only its record is called a certificate.
+RECORD = {"prefix": "certificate.json", "heap": "check-record.json"}
+NAMES_REASON = "Names the generated code reads could resolve in this module to something other than what tq checked"
 
 
 def git(root, *args, check=True, input=None):
@@ -102,7 +130,8 @@ def guard_source(function, representation, rule="prefix"):
     """Generated by `tq optimize`. True when heapq.nsmallest(k, posts, key=...) equals
     sorted(posts, key=...)[:k] by its documented contract and is worth calling: k is an int
     with 0 <= k < len(posts), len(posts) >= {HEAP_MIN_N}, and every score and ID is a plain int,
-    so the rank keys are totally ordered. Do not edit; the certificate binds it."""
+    so the rank keys are totally ordered. No Lean proof covers this rule; tq checked it with
+    differential tests. Do not edit: tq optimize recognizes this helper by its AST."""
     if type(posts) is not list or type(k) is not int or k < 0 or k >= len(posts) or len(posts) < {HEAP_MIN_N}:
         return False
     from operator import itemgetter
@@ -194,7 +223,11 @@ def fast_expression(rule, arguments, key=None, heapq_name="heapq"):
 
 
 def _import_insertion_line(module, lines):
-    """0-based line after the module docstring and any `from __future__` imports."""
+    """0-based line after the module docstring and any `from __future__` imports.
+
+    Without either, the line after the leading comment block, so a shebang, a coding
+    cookie or a license header stays above the import.
+    """
     after = 0
     for node in module.body:
         docstring = (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
@@ -203,6 +236,12 @@ def _import_insertion_line(module, lines):
             after = node.end_lineno
         else:
             break
+    if not after:
+        for number, line in enumerate(lines):
+            if line.lstrip().startswith("#"):
+                after = number + 1
+            elif line.strip():
+                break
     return after
 
 
@@ -294,6 +333,60 @@ def _recognize(view, path, function):
             "assumptions": parts["fast"].assumptions + parts["fallback"].assumptions}
 
 
+def generated_reads(module, function, rule):
+    """Global names the generated guard and the rewritten function read when they run.
+
+    A name the guard binds with its own import statement (`itemgetter`) is local to it;
+    that statement reads `__import__` from the builtins.
+    """
+    guard = _function_node(module, guard_name(function, rule))
+    imported = {alias.asname or alias.name.split(".")[0] for node in ast.walk(guard)
+                if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
+    reads = (free_names(guard) - imported) | free_names(_function_node(module, function))
+    return (reads | {"__import__"}) if imported else reads
+
+
+def name_conflicts(module, function, rule, local_top=None, at=str):
+    """Why a global name the generated code reads could, in this module, differ from what tq checked; [] if none.
+
+    The guard and the fast path run in the module's namespace, but compile_rewritten
+    checks them with the real builtins. So every builtin they read must be unbound in
+    the module, in any scope (def, class, assignment, import, `global`, del, ...), and
+    every other name they read (the guard, heapq, rank helpers) must have exactly one
+    binding. Star imports, dynamic namespace access, importing the builtins module and
+    attribute writes that could reach those names are refused too, as check_slice does
+    for a slice. Only this module is read; `local_top`, if given, says whether a
+    repository module could shadow a standard-library one. `at` formats line numbers.
+    """
+    reads = generated_reads(module, function, rule)
+    scan = _Scan()
+    scan.visit(module)
+    problems = []
+    for name in sorted(reads):
+        sites = scan.sites.get(name, [])
+        where = ", ".join(at(number) for number in sites)
+        if name in vars(builtins):
+            if sites:
+                problems.append(f"{name} is bound at line {where}, so it would not be the builtin {name}")
+        elif len(sites) != 1:
+            problems.append(f"{name} needs exactly one binding but has {len(sites)}"
+                            + (f" (line {where})" if sites else ""))
+    for node in ast.walk(module):
+        if isinstance(node, ast.Import):
+            problems += [f"line {at(node.lineno)} imports the builtins module, so it can assign to builtins"
+                         for alias in node.names if alias.name in ("builtins", "__builtin__")]
+    problems += [f"{what} at line {at(number)} can bind names at run time" for number, what, _ in scan.dynamic]
+    for number, root, attribute in scan.stores:
+        if (root in reads or attribute in reads or attribute in FUNCTION_INTERNALS
+                or (attribute is None and (root is None or root in scan.sites))):
+            problems.append(f"the attribute write at line {at(number)} ({root or '<object>'}."
+                            f"{attribute or '<computed name>'}) could patch a name the generated code reads")
+    if rule == "heap" and local_top:
+        problems += [f"a repository module named {top} could shadow the standard-library {top}"
+                     for top in ("heapq", "operator") if local_top(top)]
+    return problems
+
+
 class _Overlay(SourceView):
     def __init__(self, base, path, raw, sliced=None):
         super().__init__(base.root, base.snapshot, base.commit,
@@ -319,19 +412,23 @@ def compile_rewritten(text, function, template):
 
     No repository import, initializer or other repository code runs; helpers come
     from the extractor's isolated executable source for the fallback body, and only
-    the standard-library heapq and operator modules can be imported.
+    the standard-library heapq and operator modules can be imported. The module text
+    must pass name_conflicts first: then every builtin the code reads is unbound in the
+    module, so the real builtin given here is also what the module itself would use.
     """
     module = ast.parse(text)
     rule = template["rule"]
+    conflicts = name_conflicts(module, function, rule)
+    if conflicts:
+        raise Unsupported(f"{NAMES_REASON}: {'; '.join(conflicts)}")
     captured = ast.parse(template["fallback"].executable_source)
     helpers = [n for n in captured.body if isinstance(n, ast.FunctionDef) and n.name != function]
     kept = helpers + [_function_node(module, guard_name(function, rule)), _function_node(module, function)]
-    builtins = {"sorted": sorted, "type": type, "list": list, "int": int, "dict": dict, "tuple": tuple, "set": set,
-                "len": len, "all": all, "min": min, "range": range, "map": map, "enumerate": enumerate,
-                "Exception": Exception, "__import__": _restricted_import}
-    namespace = {"__builtins__": builtins}
-    heapq_name = heapq_binding(module) or "heapq"
-    namespace[heapq_name] = importlib.import_module("heapq")
+    reads = set().union(*(free_names(node) for node in kept))
+    namespace = {"__builtins__": {**{name: vars(builtins)[name] for name in reads if name in vars(builtins)},
+                                  "__import__": _restricted_import}}
+    if rule == "heap":   # the prefix rule reads no heapq, so a module's own `heapq` name does not matter to it
+        namespace[heapq_binding(module) or "heapq"] = importlib.import_module("heapq")
     exec(compile(ast.Module(body=kept, type_ignores=[]), "<tq-optimize>", "exec",
                  flags=__future__.annotations.compiler_flag, dont_inherit=True), namespace)
     return namespace
@@ -414,6 +511,35 @@ def choose(candidates, allow_slower):
     return best if allow_slower or (best["speed"]["speedup"] or 0) > 1 else None
 
 
+def tracked_paths(root):
+    """Paths in the Git index: tracked files, including newly added ones."""
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "--cached", "-z"], capture_output=True,
+                            check=True).stdout
+    return {os.fsdecode(name) for name in listed.split(b"\0") if name}
+
+
+def tracked_part(snapshot, tracked):
+    """The snapshot restricted to tracked paths: what --apply carries over and commits."""
+    return _tree({p: h for p, h in snapshot.files.items() if p in tracked},
+                 {p: r for p, r in snapshot.unknown.items() if p in tracked})
+
+
+def remove_worktree(root, worktree, branch):
+    """Undo `git worktree add -b branch worktree`: remove the worktree, then the branch, whichever exists.
+
+    The caller checked that neither existed before, so both are this run's own.
+    """
+    def branch_exists():
+        return git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0
+    steps = []
+    if worktree.exists():
+        steps.append(git(root, "worktree", "remove", "--force", str(worktree), check=False))
+    if branch_exists():
+        steps.append(git(root, "branch", "-D", branch, check=False))
+    return {"worktree": str(worktree), "worktree_removed": not worktree.exists(), "branch": branch,
+            "branch_deleted": not branch_exists(), "errors": [p.stderr.strip() for p in steps if p.returncode]}
+
+
 def carry_over(source_root, source_snapshot, head_snapshot, destination):
     """Make the new worktree byte-identical (in the snapshot's scope) to the observed one."""
     changes = compare(head_snapshot, source_snapshot)
@@ -473,6 +599,18 @@ def build_candidate(rule, args, view, path, before, original, workload, output, 
     """Rewrite, recognize, and check one rule; measure it only if every check passed."""
     candidate = {"rule": rule, "status": "unknown"}
     try:
+        text = rewrite_module(original, args.function, before.arguments, before.representation, rule)
+        template = recognize(_Overlay(view, path, text.encode()), path, args.function)
+        if not template or template["rule"] != rule:
+            candidate["reason"] = "Rewritten source does not match its own template; refusing to apply"
+            return candidate
+        # Before any proof or test: they run in an isolated namespace, the module would not.
+        back = {new: old for old, new in line_map(original, text).items()}
+        conflicts = name_conflicts(ast.parse(text), args.function, rule, view.local_top,
+                                   lambda n: str(back[n]) if n in back else f"{n} of the rewritten file")
+        if conflicts:
+            candidate.update(name_conflicts=conflicts, reason=f"{NAMES_REASON}: {'; '.join(conflicts)}")
+            return candidate
         if rule == "prefix":
             lean = find_lean(args.lean)
             if not lean:
@@ -497,12 +635,8 @@ def build_candidate(rule, args, view, path, before, original, workload, output, 
             candidate["optimality"] = {"status": "not_claimed",
                                        "reason": "The Lean cost model has no heap operation; no lower bound is proved"}
             candidate["claim"] = ("equal to the original body by the heapq.nsmallest contract (sliced lowering to the "
-                                  "same IR, checked on every small input) when scores and IDs are plain ints")
-        text = rewrite_module(original, args.function, before.arguments, before.representation, rule)
-        template = recognize(_Overlay(view, path, text.encode()), path, args.function)
-        if not template or template["rule"] != rule:
-            candidate["reason"] = "Rewritten source does not match its own template; refusing to apply"
-            return candidate
+                                  "same IR, checked on every small input) when scores and IDs are plain ints; "
+                                  "no Lean proof")
         namespace = compile_rewritten(text, args.function, template)
         candidate["validation"] = differential_check(before.function, namespace[args.function],
                                                      namespace[guard_name(args.function, rule)],
@@ -516,6 +650,9 @@ def build_candidate(rule, args, view, path, before, original, workload, output, 
         candidate["rewrite"] = {"fast_path": ast.unparse(guarded.body[0].value),
                                 "guard": guard_name(args.function, rule), "guard_ast_sha256": template["guard_ast_sha256"],
                                 "rewritten_file_sha256": hashlib.sha256(text.encode()).hexdigest()}
+        # Every file the checks read; --apply commits tracked files only, so these must be tracked.
+        candidate["inputs_read"] = sorted({*before.dependencies, *template["fallback"].dependencies,
+                                           *template["fast"].dependencies})
         candidate.update(status="checked", text=text)
     except (Unsupported, SyntaxError) as exc:
         candidate["reason"] = str(exc)
@@ -541,8 +678,8 @@ def optimize(args):
 
     def finish(code):
         (output / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-        print(json.dumps({k: report.get(k) for k in ["status", "reason", "rule", "speed", "candidates_summary",
-                                                     "applied", "fixed_point", "report"]
+        print(json.dumps({k: report.get(k) for k in ["status", "reason", "rule", "basis", "speed", "candidates_summary",
+                                                     "applied", "removed", "fixed_point", "report"]
                           if report.get(k) is not None}, indent=2, default=str))
         return code
 
@@ -555,6 +692,12 @@ def optimize(args):
         return finish(2)
     existing = recognize(view, path, args.function)
     if existing:
+        conflicts = name_conflicts(view.module(path), args.function, existing["rule"], view.local_top)
+        if conflicts:
+            report.update(status="unknown", rule=existing["rule"], name_conflicts=conflicts,
+                          reason=f"Function is a tq-guarded rewrite ({existing['rule']} rule), but its module fails "
+                                 f"the name check: {'; '.join(conflicts)}")
+            return finish(2)
         report.update(status="already_optimized", fixed_point=True, rule=existing["rule"],
                       reason=f"Function is already a tq-guarded rewrite ({existing['rule']} rule); nothing to rewrite")
         return finish(0)
@@ -583,12 +726,14 @@ def optimize(args):
                       reason=("No checked rewrite was faster than the original on this workload (--allow-slower "
                               "overrides)") if checked else "No rule produced a checked rewrite")
         return finish(2)
-    text = selected["text"]
-    report.update(rule=selected["rule"], speed=selected["speed"], rewrite=selected["rewrite"],
+    text, rule = selected["text"], selected["rule"]
+    report.update(rule=rule, basis=BASIS[rule], speed=selected["speed"], rewrite=selected["rewrite"],
                   claim=selected["claim"], optimality=selected["optimality"],
-                  assumptions=selected["assumptions"], validation=selected["validation"])
-    if selected["rule"] == "heap":
-        report["trust_assumptions"] = report["trust_assumptions"] + [HEAP_TRUST]
+                  assumptions=selected["assumptions"], validation=selected["validation"],
+                  inputs_read=selected["inputs_read"])
+    # Recognizing the heap rule's fast path always uses sliced extraction.
+    report["trust_assumptions"] = (TRUST + (TRUST_SLICED if args.sliced or rule == "heap" else []) + APPLY_TRUST
+                                   + ([HEAP_TRUST] if rule == "heap" else []))
     diff = "".join(difflib.unified_diff(original.splitlines(keepends=True), text.splitlines(keepends=True),
                                         f"a/{path}", f"b/{path}"))
     (output / "optimize.patch").write_text(diff)
@@ -603,74 +748,109 @@ def optimize(args):
     if snapshot_worktree(root, exclusions).root != observed.root:
         report.update(status="unknown", reason="Worktree changed during analysis; nothing applied")
         return finish(2)
-    summary = (f"Checked for {path}:{args.function} ({selected['rule']} rule): {selected['claim']}; "
+    summary = (f"Checked for {path}:{args.function} ({rule} rule): {selected['claim']}; "
                f"original body is the fallback everywhere else. Measured {selected['speed']['speedup']:.2f}x "
                f"the original's speed on the workload.")
+
+    def settle(target_root, target_view):
+        """Fixed point: the same pass over the applied tree must recognize its own output and stop."""
+        again = recognize(target_view, path, args.function)
+        report["fixed_point"] = bool(again)
+        if not again:
+            report.update(status="unknown", reason="Applied source is not recognized on a second pass")
+            return 2
+        conflicts = name_conflicts(target_view.module(path), args.function, rule, target_view.local_top)
+        if conflicts:
+            report.update(status="unknown", name_conflicts=conflicts,
+                          reason=f"Applied source fails the name check: {'; '.join(conflicts)}")
+            return 2
+        report["status"] = "applied"
+        record = {key: report[key] for key in ["schema", "file", "function", "mode", "rule", "basis", "observed_root",
+                                               "rewrite", "claim", "assumptions", "artifact_hashes", "toolkit_hashes",
+                                               "applied", "trust_assumptions"]}
+        if rule == "prefix":
+            record["optimality_scope"] = selected["optimality"]["guard_scope"]
+        # Per-function freshness: `tq scope --check-certificate` re-hashes only this slice.
+        from .scope import Index
+        applied_tree = snapshot_worktree(target_root, exclusions)
+        index = Index(target_root, list(applied_tree.files))
+        record["slice"] = index.slice(f"{path}::{args.function}")
+        record["exclusions"] = list(exclusions)
+        report["slice_hash"] = record["slice"]["hash"]
+        (output / RECORD[rule]).write_text(json.dumps(record, indent=2, default=str) + "\n")
+        report["certificate" if rule == "prefix" else "check_record"] = str(output / RECORD[rule])
+        return 0
+
     if args.in_place:
-        (root / path).write_text(text)
+        (root / path).write_bytes(text.encode())
         applied_root = snapshot_worktree(root, exclusions)
         report["applied"] = {"mode": "in_place", "worktree": str(root), "root": applied_root.root,
                              "changes": compare(observed, applied_root)}
-        target_root, target_view = root, SourceView(root, applied_root, sliced=args.sliced)
-    else:
-        head = git(root, "rev-parse", "HEAD").stdout.strip()
-        tag = observed.root[:8]
-        branch = args.branch or f"tq/optimize-{args.function}-{tag}"
-        target_root = (args.into or root.parent / f"{root.name}-tq-{args.function}-{tag}").resolve()
-        if target_root.exists():
-            report.update(status="unknown", reason=f"Worktree path already exists: {target_root}; pass --into")
-            return finish(2)
-        if git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0:
-            report.update(status="unknown", reason=f"Branch {branch} already exists; pass --branch")
-            return finish(2)
-        git(root, "worktree", "add", "-q", "-b", branch, str(target_root), head)
-        carried = carry_over(root, observed, snapshot_commit(root, head, exclusions), target_root)
-        baseline = snapshot_worktree(target_root, exclusions)
-        if baseline.root != observed.root:
-            report.update(status="unknown", reason="New worktree did not reproduce the observed snapshot; nothing committed",
-                          applied={"mode": "worktree", "worktree": str(target_root), "branch": branch})
-            return finish(2)
+        return finish(settle(root, SourceView(root, applied_root, sliced=args.sliced)))
+
+    head = git(root, "rev-parse", "HEAD").stdout.strip()
+    tag = observed.root[:8]
+    branch = args.branch or f"tq/optimize-{args.function}-{tag}"
+    target_root = (args.into or root.parent / f"{root.name}-tq-{args.function}-{tag}").resolve()
+    if target_root.exists():
+        report.update(status="unknown", reason=f"Worktree path already exists: {target_root}; pass --into")
+        return finish(2)
+    if git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0:
+        report.update(status="unknown", reason=f"Branch {branch} already exists; pass --branch")
+        return finish(2)
+    # Only tracked files (the index, newly added files included) are carried over and committed: an
+    # untracked .env or scratch file must not land on a branch that may be pushed.
+    tracked = tracked_paths(root)
+    untracked = sorted(p for p in {*observed.files, *observed.unknown} if p not in tracked)
+    read = sorted(set(untracked) & set(selected["inputs_read"]))
+    if read:
+        report.update(status="unknown", untracked_inputs=read,
+                      reason=(f"The checks read untracked files, which --apply does not commit: {', '.join(read)}. "
+                              "Add them with git add, or use --in-place"))
+        return finish(2)
+    baseline = tracked_part(observed, tracked)
+
+    def into_worktree():
+        carried = carry_over(root, baseline, snapshot_commit(root, head, exclusions), target_root)
+        reproduced = snapshot_worktree(target_root, exclusions)
+        if reproduced.root != baseline.root:
+            report.update(status="unknown", reason="New worktree did not reproduce the observed tracked files; "
+                                                   "nothing committed")
+            return 2
         base_commit = head
         if any(carried.values()):
-            base_commit = commit(target_root, f"tq: carry over uncommitted worktree state\n\n"
-                                              f"TQ-Observed-Root: {observed.root}\n")
-        (target_root / path).write_text(text)
+            base_commit = commit(target_root, f"tq: carry over uncommitted changes to tracked files\n\n"
+                                              f"TQ-Baseline-Root: {baseline.root}\n")
+        (target_root / path).write_bytes(text.encode())
         applied_root = snapshot_worktree(target_root, exclusions)
-        changes = compare(baseline, applied_root)
+        changes = compare(reproduced, applied_root)
         if changes != {"added": [], "deleted": [], "modified": [path]}:
             report.update(status="unknown", reason=f"Unexpected changes in the new worktree: {changes}")
-            return finish(2)
-        certificate_digest = hashlib.sha256(json.dumps(report["artifact_hashes"], sort_keys=True).encode()).hexdigest()
-        message = (f"tq optimize: {selected['rule']} rewrite for {args.function}\n\n{summary}\n\n"
-                   f"TQ-Rule: {selected['rule']}\nTQ-Baseline-Root: {observed.root}\n"
-                   f"TQ-Candidate-Root: {applied_root.root}\nTQ-Proof-Artifacts-SHA256: {certificate_digest}\n")
+            return 2
+        trailers = [f"TQ-Rule: {rule}", f"TQ-Basis: {BASIS[rule]}", f"TQ-Baseline-Root: {baseline.root}",
+                    f"TQ-Candidate-Root: {applied_root.root}"]
+        if rule == "prefix":   # the heap rule has no proof artifacts to hash
+            digest = hashlib.sha256(json.dumps(report["artifact_hashes"], sort_keys=True).encode()).hexdigest()
+            trailers.append(f"TQ-Proof-Artifacts-SHA256: {digest}")
+        message = f"tq optimize: {rule} rewrite for {args.function}\n\n{summary}\n\n" + "\n".join(trailers) + "\n"
         applied_commit = commit(target_root, message, [path])
         report["applied"] = {"mode": "worktree", "worktree": str(target_root), "branch": branch,
-                             "base_commit": base_commit, "commit": applied_commit,
-                             "carried_over_uncommitted": carried, "root": applied_root.root}
-        target_view = SourceView(target_root, applied_root, sliced=args.sliced)
-    # Fixed point: the same pass over the applied tree must recognize its own output and stop.
-    again = recognize(target_view, path, args.function)
-    report["fixed_point"] = bool(again)
-    if not again:
-        report.update(status="unknown", reason="Applied source is not recognized on a second pass")
-        return finish(2)
-    report["status"] = "applied"
-    certificate = {key: report[key] for key in ["schema", "file", "function", "mode", "rule", "observed_root",
-                                                "rewrite", "claim", "assumptions", "artifact_hashes", "toolkit_hashes",
-                                                "applied", "trust_assumptions"]}
-    if selected["rule"] == "prefix":
-        certificate["optimality_scope"] = selected["optimality"]["guard_scope"]
-    # Per-function freshness: `tq scope --check-certificate` re-hashes only this slice.
-    from .scope import Index
-    applied_tree = snapshot_worktree(target_root, exclusions)
-    index = Index(target_root, list(applied_tree.files))
-    certificate["slice"] = index.slice(f"{path}::{args.function}")
-    certificate["exclusions"] = list(exclusions)
-    report["slice_hash"] = certificate["slice"]["hash"]
-    (output / "certificate.json").write_text(json.dumps(certificate, indent=2, default=str) + "\n")
-    report["certificate"] = str(output / "certificate.json")
-    return finish(0)
+                             "base_commit": base_commit, "commit": applied_commit, "carried_over_uncommitted": carried,
+                             "untracked_not_carried_over": untracked, "baseline_root": baseline.root,
+                             "root": applied_root.root}
+        return settle(target_root, SourceView(target_root, applied_root, sliced=args.sliced))
+
+    try:
+        git(root, "worktree", "add", "-q", "-b", branch, str(target_root), head)
+        code = into_worktree()
+    except BaseException as exc:
+        report.update(status="unknown", reason=f"--apply failed: {type(exc).__name__}: {exc}",
+                      removed=remove_worktree(root, target_root, branch))
+        (output / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+        raise
+    if code:   # nothing half-done stays behind: a rerun must not find this path or branch
+        report["removed"] = remove_worktree(root, target_root, branch)
+    return finish(code)
 
 
 def main(argv=None):
@@ -690,7 +870,8 @@ def main(argv=None):
                         help="Apply the fastest checked rewrite even if it is not faster than the original")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true",
-                      help="Commit the checked rewrite on a new branch in a new git worktree")
+                      help="Commit the checked rewrite on a new branch in a new git worktree; uncommitted changes to "
+                           "tracked files are carried over, untracked files are not")
     mode.add_argument("--in-place", action="store_true",
                       help="Write the checked rewrite into this checkout, uncommitted")
     parser.add_argument("--branch", help="Branch for --apply (default tq/optimize-<function>-<root>)")

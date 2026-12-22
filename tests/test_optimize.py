@@ -1,4 +1,5 @@
 """tq optimize: guarded rewrite, template recognition, differential checks, and the --apply loop."""
+import ast
 import json
 import os
 from pathlib import Path
@@ -123,6 +124,115 @@ def test_heap_rewrite_adds_one_import_and_reuses_an_existing_alias():
         rewrite_module("from x import heapq\n" + TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
 
 
+def test_heap_import_goes_below_a_shebang_coding_cookie_and_license_header():
+    header = "#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\n"
+    added = rewrite_module(header + TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
+    assert added.startswith(header + "\nimport heapq\n") and added.count("import heapq") == 1
+    ast.parse(added)
+    licensed = rewrite_module("# Licensed under the X license.\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
+    assert licensed.startswith("# Licensed under the X license.\n\nimport heapq\n")
+
+
+def run_module(text):
+    """Run rewritten module text the way an import would: in its own globals, with the real builtins."""
+    namespace = {"__name__": "rewritten"}
+    exec(compile(text, "<rewritten>", "exec"), namespace)
+    return namespace
+
+
+SHADOW_LEN = "def len(text, unit):\n    return 0\n\n\n" + TUPLES
+SHADOW_ALL = "def all(posts):\n    return list(posts)\n\n\n" + TUPLES
+
+
+def test_shadowed_len_would_break_the_heap_rewrite_so_apply_refuses(repo, tmp_path):
+    """Review repro: with a module-level len, --apply committed a heap rewrite that raised TypeError on every call."""
+    text = rewrite_module(SHADOW_LEN, "top_posts", ["items", "n"], "tuple", "heap")
+    with pytest.raises(TypeError):   # what the module itself would run
+        run_module(text)["top_posts"]([(i % 7, i) for i in range(HEAP_MIN_N + 88)], 3)
+    (repo/"feed/posts.py").write_text(SHADOW_LEN)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "len")
+    code, report = run(repo, tmp_path/"out", None, "--rule", "heap", "--allow-slower", "--apply",
+                       "--into", str(tmp_path/"applied"), "--workload", str(random_workload(tmp_path/"w.json")))
+    assert code == 2 and report["status"] == "unknown", report
+    assert "len is bound at line 1" in report["candidates_summary"]["heap"]
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_shadowed_all_would_make_the_prefix_guard_vacuous_so_it_is_refused(repo, tmp_path):
+    """Review repro: with a module-level all, the prefix rewrite passed every check run in tq's own namespace."""
+    text = rewrite_module(SHADOW_ALL, "top_posts", ["items", "n"], "tuple", "prefix")
+    assert run_module(text)["top_posts"]([(1, 0), (5, 1), (3, 2)], 2) == [(1, 0), (5, 1)]   # wrong top 2
+    _, _, text, overlay = rewritten(tmp_path/"unit", {"posts.py": SHADOW_ALL}, "posts.py", "tuple")
+    with pytest.raises(Unsupported, match="all is bound at line"):
+        compile_rewritten(text, "top_posts", recognize(overlay, "posts.py", "top_posts"))
+    # The name check runs before the Lean step, so this refusal needs no Lean.
+    (repo/"feed/posts.py").write_text(SHADOW_ALL)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "all")
+    code, report = run(repo, tmp_path/"out", None, "--rule", "prefix", "--allow-slower", "--apply",
+                       "--into", str(tmp_path/"applied"))
+    assert code == 2 and "all is bound at line 1" in report["candidates_summary"]["prefix"], report
+    assert not (tmp_path/"applied").exists()
+
+
+@pytest.mark.parametrize("rule,source,fragment", [
+    ("prefix", "from .ranking import min\n", "min is bound at line 1"),
+    ("heap", "class set:\n    pass\n", "set is bound at line"),
+    ("heap", "def reset():\n    global type\n    type = None\n", "type is bound at line"),
+    ("heap", "for map in ():\n    pass\n", "map is bound at line"),
+    ("heap", "try:\n    pass\nexcept ImportError as Exception:\n    pass\n", "Exception is bound at line"),
+    ("heap", "from os.path import *\n", "import * at line"),
+    ("heap", "import builtins\n", "imports the builtins module"),
+    ("heap", "def patch(target):\n    target.len = None\n", "(target.len) could patch"),
+    ("heap", "def patch():\n    globals()['len'] = None\n", "globals() at line"),
+    ("heap", "__builtins__ = {}\n", "__builtins__ at line"),
+    ("heap", "def later():\n    global heapq\n    heapq = None\n", "heapq needs exactly one binding but has 2"),
+    ("heap", "def later():\n    global _tq_top_posts_heap_guard\n    _tq_top_posts_heap_guard = None\n",
+     "_tq_top_posts_heap_guard needs exactly one binding but has 2"),
+])
+def test_name_check_refuses_each_way_a_module_can_rebind_a_name_the_rewrite_reads(rule, source, fragment):
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule)
+    assert any(fragment in conflict for conflict in conflicts), conflicts
+
+
+@pytest.mark.parametrize("source", [
+    "def other(xs):\n    len = 3\n    return xs\n",          # a local variable, not a module global
+    "class Box:\n    len = 3\n",                              # a class attribute
+    "def other(xs):\n    return [len for len in xs]\n",       # a comprehension variable
+])
+def test_name_check_ignores_bindings_that_are_not_module_globals(source):
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
+    assert name_conflicts(ast.parse(text), "top_posts", "heap") == []
+
+
+def test_name_check_refuses_a_repository_module_that_could_shadow_operator():
+    from tq.optimize import name_conflicts
+    text = rewrite_module(TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
+    conflicts = name_conflicts(ast.parse(text), "top_posts", "heap", local_top=lambda top: top == "operator")
+    assert conflicts == ["a repository module named operator could shadow the standard-library operator"]
+
+
+def test_existing_rewrite_in_a_module_that_now_shadows_a_builtin_is_not_reported_optimized(repo, tmp_path):
+    text = rewrite_module(TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
+    (repo/"feed/posts.py").write_text(text)
+    code, report = run(repo, tmp_path/"clean", None)
+    assert code == 0 and report["status"] == "already_optimized", report
+    (repo/"feed/posts.py").write_text(text + "\n\ndef len(text, unit):\n    return 0\n")
+    code, report = run(repo, tmp_path/"shadowed", None)
+    assert code == 2 and report["status"] == "unknown" and "len is bound at line" in report["reason"], report
+
+
+def test_prefix_rule_does_not_refuse_a_module_that_binds_the_name_heapq(tmp_path):
+    source = TUPLES + "\n\ndef heapq(items):\n    return items\n"
+    _, before, text, overlay = rewritten(tmp_path, {"posts.py": source}, "posts.py", "tuple")
+    namespace = compile_rewritten(text, "top_posts", recognize(overlay, "posts.py", "top_posts"))
+    counts = differential_check(before.function, namespace["top_posts"], namespace[guard_name("top_posts")],
+                                "tuple", backend.generated_workload())
+    assert counts["fast_path_taken"] > 0
+
+
 @pytest.mark.parametrize("rule", ["prefix", "heap"])
 def test_existing_guard_name_is_refused(rule):
     source = TUPLES + f"\n\ndef {guard_name('top_posts', rule)}(items, n):\n    return False\n"
@@ -178,20 +288,25 @@ def run(repo, output, lean, *extra):
 
 def test_apply_commits_in_new_worktree_and_reaches_fixed_point(repo, tmp_path, lean):
     (repo/"NOTES.md").write_text("uncommitted\n")
+    git(repo, "add", "NOTES.md")                                       # tracked, uncommitted: carried over
+    (repo/".env").write_text("API_KEY=placeholder-not-a-secret\n")    # untracked: never copied or committed
     original = (repo/"feed/posts.py").read_text()
     code, report = run(repo, tmp_path/"out", lean, "--rule", "prefix", "--allow-slower", "--apply", "--into", str(tmp_path/"applied"))
     assert code == 0 and report["status"] == "applied", report
     assert report["optimality"]["proof"]["status"] == "checked"
     applied = report["applied"]
     assert applied["carried_over_uncommitted"]["added"] == ["NOTES.md"]
+    assert applied["untracked_not_carried_over"] == [".env"] and not (tmp_path/"applied/.env").exists()
     # The user's checkout is untouched; the branch has carry-over commit, then the rewrite.
     assert (repo/"feed/posts.py").read_text() == original
     target = Path(applied["worktree"])
     assert git(target, "rev-parse", "HEAD") == applied["commit"]
     assert git(target, "rev-parse", "HEAD~1") == applied["base_commit"]
     assert git(target, "diff", "--name-only", "HEAD~1", "HEAD") == "feed/posts.py"
-    assert "TQ-Candidate-Root: " + applied["root"] in git(target, "log", "-1", "--format=%B")
-    assert (tmp_path/"out/certificate.json").is_file()
+    message = git(target, "log", "-1", "--format=%B")
+    assert "TQ-Candidate-Root: " + applied["root"] in message and "TQ-Proof-Artifacts-SHA256: " in message
+    assert "TQ-Basis: Lean proof" in message
+    assert (tmp_path/"out/certificate.json").is_file() and not (tmp_path/"out/check-record.json").exists()
     code, again = run(target, tmp_path/"again", lean, "--apply")
     assert code == 0 and again["status"] == "already_optimized"
 
@@ -238,6 +353,7 @@ def test_unrelated_symlinks_do_not_block_and_are_carried_as_links(repo, tmp_path
     git(repo, "add", ".")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "link")
     (repo/"LOCAL.md").symlink_to("AGENTS.md")           # uncommitted symlink to carry over
+    git(repo, "add", "LOCAL.md")                        # only tracked files are carried over
     code, report = run(repo, tmp_path/"out", lean, "--rule", "prefix", "--allow-slower", "--apply", "--into", str(tmp_path/"applied"))
     assert code == 0 and report["status"] == "applied", report
     assert report["unknown_inputs_outside_dependencies"] == 2
@@ -273,6 +389,78 @@ def test_heap_rule_in_sliced_mode_applies_without_lean_and_lists_located_assumpt
     assert "TQ-Rule: heap" in git(tmp_path/"applied", "log", "-1", "--format=%B")
     code, again = run(tmp_path/"applied", tmp_path/"again", None, "--sliced")
     assert code == 0 and again["status"] == "already_optimized" and again["rule"] == "heap"
+
+
+def heap_apply(repo, tmp_path, *extra):
+    return run(repo, tmp_path/"out", None, "--rule", "heap", "--allow-slower", "--apply", "--into",
+               str(tmp_path/"applied"), "--workload", str(random_workload(tmp_path/"w.json")), *extra)
+
+
+def test_apply_commits_tracked_changes_only_and_never_an_untracked_env_file(repo, tmp_path):
+    (repo/".env").write_text("API_KEY=placeholder-not-a-secret\n")
+    (repo/"NOTES.md").write_text("uncommitted but tracked\n")
+    git(repo, "add", "NOTES.md")
+    code, report = heap_apply(repo, tmp_path)
+    assert code == 0 and report["status"] == "applied", report
+    applied = report["applied"]
+    assert applied["carried_over_uncommitted"] == {"added": ["NOTES.md"], "deleted": [], "modified": []}
+    assert applied["untracked_not_carried_over"] == [".env"]
+    assert not (tmp_path/"applied/.env").exists()
+    assert ".env" not in git(tmp_path/"applied", "log", "--format=", "--name-only", "main..HEAD").split()
+    assert ".env" not in git(tmp_path/"applied", "ls-tree", "-r", "--name-only", "HEAD").split()
+    assert (repo/".env").read_text() == "API_KEY=placeholder-not-a-secret\n"   # the user's own file is left alone
+
+
+def test_apply_refuses_when_the_checks_read_an_untracked_file(repo, tmp_path):
+    (repo/"feed/scoring.py").write_text(RANKING)   # an untracked helper that the function now imports
+    (repo/"feed/posts.py").write_text(POSTS.replace("from .ranking import", "from .scoring import"))
+    code, report = heap_apply(repo, tmp_path)
+    assert code == 2 and report["untracked_inputs"] == ["feed/scoring.py"], report
+    assert not (tmp_path/"applied").exists() and git(repo, "branch", "--list", "tq/*") == ""
+    git(repo, "add", "feed/scoring.py")
+    code, report = heap_apply(repo, tmp_path)
+    assert code == 0 and report["applied"]["carried_over_uncommitted"] == {
+        "added": ["feed/scoring.py"], "deleted": [], "modified": ["feed/posts.py"]}, report
+
+
+@pytest.mark.parametrize("failure", ["worktree_mismatch", "commit_error"])
+def test_a_failed_apply_removes_the_worktree_and_branch_it_made(repo, tmp_path, monkeypatch, failure):
+    import tq.optimize
+    (repo/"feed/ranking.py").write_text(RANKING + "\n")   # a tracked change, so there is state to carry over
+    if failure == "worktree_mismatch":
+        monkeypatch.setattr(tq.optimize, "carry_over", lambda *a: {"added": [], "deleted": [], "modified": []})
+    else:
+        def commit(*a, **k):
+            raise subprocess.CalledProcessError(1, ["git", "commit"], stderr="simulated failure")
+        monkeypatch.setattr(tq.optimize, "commit", commit)
+    code = main(["--worktree", str(repo), "--file", "feed/posts.py", "--function", "top_posts", "--output",
+                 str(tmp_path/"out"), "--rounds", "1", "--rule", "heap", "--allow-slower", "--apply", "--into",
+                 str(tmp_path/"applied"), "--branch", "tq/doomed", "--workload", str(random_workload(tmp_path/"w.json"))])
+    assert code == 2
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+    assert git(repo, "branch", "--list", "tq/doomed") == ""
+    report = json.loads((tmp_path/"out/report.json").read_text())
+    assert report["status"] == "unknown" and report["removed"]["worktree_removed"], report
+    assert report["removed"]["branch_deleted"] and not report["removed"]["errors"], report
+
+
+def test_heap_rule_output_is_labelled_as_checked_not_proved(repo, tmp_path, capsys):
+    from tq.scope import check_certificate
+    code, report = heap_apply(repo, tmp_path)
+    assert code == 0 and report["status"] == "applied", report
+    assert (tmp_path/"out/check-record.json").is_file() and not (tmp_path/"out/certificate.json").exists()
+    message = git(tmp_path/"applied", "log", "-1", "--format=%B")
+    assert "TQ-Proof-Artifacts-SHA256" not in message   # it used to be sha256('{}'): a hash of no proof
+    assert "TQ-Basis: heapq documentation contract and differential tests; no Lean proof" in message
+    assert report["basis"] == "heapq documentation contract and differential tests; no Lean proof"
+    assert report["check_record"] == str(tmp_path/"out/check-record.json") and "certificate" not in report
+    assert check_certificate(tmp_path/"out/check-record.json", None)["status"] == "current"
+    applied = (tmp_path/"applied/feed/posts.py").read_text()
+    assert "No Lean proof covers this rule" in applied and "certificate" not in applied
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    usage = capsys.readouterr().out
+    assert "snapshot -> checked rewrite" in usage and "proved" not in usage
 
 
 def test_auto_without_lean_still_checks_the_heap_rule(repo, tmp_path, monkeypatch):
