@@ -1487,6 +1487,11 @@ ASSUMED_ROUTES = {
     "a string a library function looks up": "import operator\nGLOBALS = operator.attrgetter('x.__globals__')\n",
     "a library function that installs a trace function": "import pdb\n\n\ndef debug():\n    pdb.set_trace()\n"
                                                            "    breakpoint()\n",
+    "a debugger class's set_trace": "import bdb\n\n\nclass Skip(bdb.Bdb):\n    pass\n\n\ndef debug():\n"
+                                    "    Skip().set_trace()\n",
+    "a library function that sets an attribute it is given by name": (
+        "import functools\nimport os.path\nfunctools.update_wrapper(os.path.join, print, assigned=('__code__',), "
+        "updated=())\n"),
 }
 
 

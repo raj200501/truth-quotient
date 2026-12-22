@@ -257,7 +257,8 @@ Lean proves theorems about a segment-list model of paths. The following are trus
   - special methods: both refuse an attribute named `__setattr__`, `__delattr__`, `__set__` or `__delete__`, of any
     object, also as a literal `getattr` name; security-check also as a literal `hasattr` name and as a string, and it
     refuses `__setitem__` and `__delitem__` called with the literal key `"open"`, `"os"`, `"posixpath"` or
-    `"__builtins__"`. `tq optimize` has no such item rule: it refuses the reads it matches that reach a module's
+    `"__builtins__"` (any positional argument equal to one of them counts, so `state.__setitem__("door", "open")` is
+    refused too, although `state["door"] = "open"` proves). `tq optimize` has no such item rule: it refuses the reads it matches that reach a module's
     names (`heapq.__dict__`, `vars(heapq)`, `globals()`, `f.__globals__`, `sys.modules`);
   - trace and profile functions: both refuse the same names, as an attribute of any object, as a literal `getattr`
     name and imported from `sys` or `threading`; security-check also as a literal `hasattr` name and, `monitoring`
@@ -273,11 +274,15 @@ Lean proves theorems about a segment-list model of paths. The following are trus
   - that those imports load the standard library modules;
   - other modules: that no other module changes these names or objects or runs code for this one (a string it
     evaluates), and that no other module, and no library or builtin function this module calls
-    (`pdb.set_trace()`, `breakpoint()`), installs a trace or profile function;
+    (`pdb.set_trace()`, the `set_trace()` of a `bdb.Bdb` subclass, `breakpoint()` after `sys.breakpointhook` is set),
+    installs a trace or profile function;
   - values from other modules or calls: that nothing changes these names or objects through a value this module gets
     from another module or from a call (`shutil.os.path.join = ...`, `inspect.getmodule(len).__dict__.update(open=f)`,
     `operator.setitem(inspect.getmodule(len).__dict__, "open", f)`), or through a bound method held under another
-    name (`put = inspect.getmodule(len).__dict__.__setitem__`, then `put("open", f)`);
+    name (`put = inspect.getmodule(len).__dict__.__setitem__`, then `put("open", f)`), or through a library function
+    that sets an attribute or an item it is given by name (`functools.update_wrapper(os.path.join, f,
+    assigned=("__code__",))`, `functools.wraps`, `unittest.mock.patch("os.path.join", f)`, `patch.object`,
+    `patch.dict`);
   - this module imported under another name (`import app.files as me`, then `me.__dict__.update(open=f)`);
   - attribute names computed at run time (`getattr(f, name)`, `getattr(threading, "set" + "trace")`), and strings
     other than the refused names that a library function looks up (`operator.attrgetter("x.__globals__")`);
@@ -302,7 +307,7 @@ would otherwise be the same, so one bad name cannot make Lean reject the whole f
 ### Reach cost
 
 The subset refuses some ordinary code. [`reach.py`](../research/studies/security_verification/reach.py) measures
-how much, parse-only (no corpus code runs), on the 3,046 parseable Python files of the ten repositories of
+how much, parse-only (no corpus code runs) with Python 3.13, on the 3,046 parseable Python files of the ten repositories of
 [the sliced-extraction study](../research/studies/sliced_extraction/README.md) (requests, flask, httpx, lektor, rich,
 reddit, scrapy, poetry, mitmproxy and pip). 193 of them call the builtin `open()`. Files refused at module level, by
 the first reason given:
@@ -328,7 +333,8 @@ and a test that calls `f.__setattr__("flow", ...)`. A third file, a cached-prope
 `object.__setattr__(obj, name, value)`, was already refused, for `sys.modules`, and now gives the special method as
 its first reason. None of the 193 files imports `os`, `os.path`, `posixpath`, `sys`, `builtins` or `importlib` in a
 class body, uses one of the trace-function names, calls `__setitem__` or `__delitem__` with one of the four keys, or
-holds one of the strings the fifth review refuses.
+holds one of the strings the fifth review refuses. Python 3.12 gives the same counts, and so does 3.11, on which five
+mitmproxy files that need newer syntax do not parse (none of them calls `open()`).
 
 ## Changes after the 22 Dec 2026 review
 
