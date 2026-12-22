@@ -2,9 +2,13 @@
 import ast
 import functools
 import itertools
+import json
 import os
+import pickle
 import random
+import re
 import shutil
+import types
 
 import pytest
 
@@ -146,6 +150,11 @@ SHADOWED_BUILTINS = {
     "import": "def f(xs):\n    from operator import neg as abs\n    out = []\n    for x in xs:\n        out.append(abs(x))\n"
               "    return out\n",
     "the function's own name": "def max(xs):\n    best = 0\n    for x in xs:\n        best = max(best, x)\n    return best\n",
+    # The co-founder's check (a builtin named like the loop variable) and the output builtin, through the same rule.
+    "a contract builtin named by the loop variable": "def f(xs):\n    out = []\n    for type in xs:\n"
+                                                     "        out.append(type(type))\n    return out\n",
+    "print, a parameter": "def f(xs, print):\n    out = []\n    for x in xs:\n        print(x)\n        out.append(x)\n"
+                          "    return out\n",
 }
 
 # `a op= e` onto a start that may be mutable or shared.
@@ -276,6 +285,306 @@ def test_without_imports_module_bindings_become_assumptions():
     assert any("assuming `json` is the standard-library module" in c for c in match["contracts"])
     [match] = loop_shapes.find(function(source), bindings(source))
     assert not any("assuming" in c for c in match["contracts"])
+
+
+# Where the contracts for library calls and output statements meet the soundness refusals. The first merge of the
+# two branches matched every loop below; each test shows, by running it, that what the match said was wrong, or
+# that the reason for refusing it holds.
+
+def run(source, *arguments, **names):
+    """Call `f` from `source` (our own fixture), with `names` set in its module namespace first."""
+    namespace = {"__name__": "fixture"}
+    exec(source, namespace)  # our own fixture, not repository code
+    namespace.update(names)
+    return namespace["f"](*arguments)
+
+
+class Counter:
+    """Has an `info` method like a logger's, which changes what the loop reads."""
+
+    def __init__(self):
+        self.n = 0
+
+    def info(self, *arguments):
+        self.n += 1
+
+
+class Shouting:
+    """A stand-in for the json module whose loads is not json.loads."""
+
+    @staticmethod
+    def loads(text):
+        return text.upper()
+
+
+PRINT_REBOUND = "def f(xs, print):\n    out = []\n    for x in xs:\n        print(x)\n        out.append(len(x))\n    return out\n"
+
+
+def test_a_print_that_is_not_the_builtin_is_refused():
+    # Rule a: print, like every bare name read as a builtin, goes through the check for names the code rebinds.
+    # The match listed print(x) as an effect that changes nothing the loop reads; this print empties each item.
+    [reason] = refused(PRINT_REBOUND)
+    assert reason == "`print(...)` may not call the builtin: `print` is bound in this function"
+    assert run(PRINT_REBOUND, [[1, 2], [3]], list.clear) == [0, 0] != [len(x) for x in [[1, 2], [3]]]
+    source = "print = list.clear\n\n" + PRINT_REBOUND.replace("(xs, print)", "(xs)")
+    module = ast.parse(source)
+    [match] = loop_shapes.find(module.body[1])   # without the module there is no telling
+    assert match["effects"] == ["print(x)"]
+    assert any("builtins called in the body" in a for a in match["assumptions"])
+    reasons = []
+    assert loop_shapes.find(module.body[1], module=module, refusals=reasons) == []
+    assert reasons[0]["reason"] == "`print(...)` may not call the builtin: `print` is bound in the module"
+    assert run(source, [[1, 2], [3]]) == [0, 0]
+
+
+JSON_BOUND_IN_THE_FUNCTION = {
+    "a parameter": "import json\ndef f(xs, json):\n    out = []\n    for x in xs:\n        out.append(json.loads(x))\n"
+                   "    return out\n",
+    "an import inside the function": "import json\ndef f(xs):\n    import pickle as json\n    out = []\n    for x in xs:\n"
+                                     "        out.append(json.loads(x))\n    return out\n",
+}
+
+
+@pytest.mark.parametrize("case", sorted(JSON_BOUND_IN_THE_FUNCTION))
+def test_a_contract_call_through_a_name_the_function_binds_is_refused(case):
+    # Rule b: m.f(...) gets the contract for m only if m is not bound in the function, whether or not the
+    # module's imports are known.
+    source = JSON_BOUND_IN_THE_FUNCTION[case]
+    for options in ({}, {"bindings": bindings(source)}, {"module": ast.parse(source)}):
+        [reason] = refused(source, **options)
+        assert reason == "`json.loads` may not be the standard-library json.loads: `json` is bound in this function", options
+    if case == "a parameter":
+        assert run(source, ['"a"'], Shouting) == ['"A"'] != [json.loads(x) for x in ['"a"']]
+    else:
+        assert run(source, [pickle.dumps(1)]) == [1]
+        with pytest.raises(ValueError):   # the claimed meaning, with the standard-library json
+            [json.loads(x) for x in [pickle.dumps(1)]]
+
+
+JSON_MAP = "def f(xs):\n    out = []\n    for x in xs:\n        out.append(json.loads(x))\n    return out\n"
+# A module that imports json and then binds the name again, or may.
+JSON_REBOUND_IN_THE_MODULE = {
+    "assigned": ("import json\n\nclass Stripping:\n    @staticmethod\n    def loads(text):\n        return text.strip()\n\n"
+                 "json = Stripping()\n\n", "the module binds `json` by more than its import"),
+    "global in another function": ("import json\n\ndef configure(module):\n    global json\n    json = module\n\n",
+                                   "the module binds `json` by more than its import"),
+    "star import": ("import json\nfrom string import *\n\n", "the module's `from ... import *` may bind `json`"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(JSON_REBOUND_IN_THE_MODULE))
+def test_a_module_name_the_module_rebinds_is_refused_when_the_module_is_given(case):
+    # Rule b: given the module, m gets the contract only if the import module_bindings() records is all that
+    # binds m there. Without the module, the match lists that as an assumption.
+    head, why = JSON_REBOUND_IN_THE_MODULE[case]
+    source = head + JSON_MAP
+    module = ast.parse(source)
+    reasons = []
+    assert loop_shapes.find(module.body[-1], module=module, refusals=reasons) == []
+    assert reasons[0]["reason"] == f"`json.loads` may not be the standard-library json.loads: {why}"
+    [match] = loop_shapes.find(module.body[-1], bindings(source))
+    assert any("module names in contract calls" in a for a in match["assumptions"])
+    namespace = {"__name__": "fixture"}
+    exec(source, namespace)  # our own fixture, not repository code
+    if case == "global in another function":
+        namespace["configure"](types.SimpleNamespace(loads=str.strip))
+    if case != "star import":   # string's names do not include json; the refusal is for what a star import may bind
+        assert namespace["f"]([" 1 "]) == ["1"] != [json.loads(x) for x in [" 1 "]]
+
+
+# Output statements that read a name the loop sets: as written, the effect reads it as it was before the loop.
+OUTPUTS_READING_LOOP_STATE = {   # source, the name, what the loop prints for [1, 2, 3], what the effect said
+    "the previous item": ("def f(xs):\n    out = []\n    prev = None\n    for x in xs:\n        print(prev, x)\n"
+                          "        prev = x\n        out.append(x)\n    return out\n",
+                          "prev", ["None 1", "1 2", "2 3"], ["None 1", "None 2", "None 3"]),
+    "the accumulator": ("def f(xs):\n    out = []\n    for x in xs:\n        print(len(out))\n        out.append(x)\n"
+                        "    return out\n", "out", ["0", "1", "2"], ["0", "0", "0"]),
+    "a local set after it": ("def f(xs):\n    out = []\n    y = 0\n    for x in xs:\n        print(y)\n        y = x * 10\n"
+                             "        out.append(y)\n    return out\n", "y", ["0", "10", "20"], ["0", "0", "0"]),
+    "a running total": ("def f(xs):\n    t = 0\n    for x in xs:\n        t += x\n        print(t)\n    return t\n",
+                        "t", ["1", "3", "6"], ["0", "0", "0"]),
+    "the search result, set just before it": ("def f(xs):\n    v = None\n    for x in xs:\n        if x > 1:\n"
+                                              "            v = x * 10\n            print(v)\n            break\n"
+                                              "    return v\n", "v", ["20"], ["None"]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(OUTPUTS_READING_LOOP_STATE))
+def test_an_output_that_reads_loop_state_is_refused(case, capsys):
+    # Rule c: the effects list each output as a function of the item, like a part, so an output may read only
+    # what a part may read.
+    source, name, printed, claimed = OUTPUTS_READING_LOOP_STATE[case]
+    [reason] = refused(source)
+    assert reason.startswith("the output `") and reason.endswith(
+        f"reads `{name}`, which the loop body sets: listed as an effect, it would read `{name}` as it was before the "
+        "loop"), reason
+    run(source, [1, 2, 3])
+    assert capsys.readouterr().out.splitlines() == printed != claimed
+
+
+LOGGERS_THE_LOOP_SETS = {
+    "the loop variable": "def f(logs):\n    out = []\n    for log in logs:\n        log.info('seen')\n        out.append(log.n)\n"
+                         "    return out\n",
+    "a local": "def f(xs, registry):\n    out = []\n    for x in xs:\n        logger = registry[x]\n        logger.info('seen')\n"
+               "        out.append(registry[x].n)\n    return out\n",
+}
+
+
+def test_an_output_called_on_something_the_loop_sets_is_refused():
+    # Rule c: the output contract takes log.info(...) to be a logger's, which changes nothing the loop reads.
+    # A receiver the loop sets may be anything with an `info` method.
+    for case, source in LOGGERS_THE_LOOP_SETS.items():
+        [reason] = refused(source)
+        assert reason.endswith("which the loop sets: it may not be a logger"), (case, reason)
+    assert run(LOGGERS_THE_LOOP_SETS["the loop variable"], [Counter(), Counter()]) == [1, 1]
+    assert [log.n for log in [Counter(), Counter()]] == [0, 0]   # the meaning, had info changed nothing
+    assert run(LOGGERS_THE_LOOP_SETS["a local"], [7], {7: Counter()}) == [1]
+
+
+def test_outputs_are_inlined_with_the_locals_set_before_them(capsys):
+    # Rule c: an effect says what is written for the item, after inlining, like a part. Before, this one was
+    # listed as print('item', y), as if y kept its value from before the loop.
+    source = ("def f(xs):\n    out = []\n    y = None\n    for x in xs:\n        y = x + 1\n        print('item', y)\n"
+              "        out.append(x)\n    return out\n")
+    [match] = loop_shapes.find(function(source))
+    assert match["effects"] == ["print('item', x + 1)"] and match["parts"] == {"f": "x"}
+    assert run(source, [1, 2]) == [1, 2]
+    assert capsys.readouterr().out.splitlines() == ["item 2", "item 3"]
+
+
+def test_an_output_after_the_return_is_not_listed_as_an_effect(capsys):
+    # Rule c: this print never runs. Before, the match listed it as an effect.
+    source = ("def f(xs):\n    for x in xs:\n        if x > 1:\n            return x\n            print('found', x)\n"
+              "    return None\n")
+    assert loop_shapes.find(function(source)) == []
+    assert run(source, [1, 2, 3]) == 2 and capsys.readouterr().out == ""
+
+
+# Keyword and positional arguments that pass code for the call to run, or read loop state.
+ARGUMENTS_THAT_RUN_CODE = {
+    "a key function": ("def f(xs, rank):\n    out = []\n    for x in xs:\n        out.append(sorted(x, key=rank))\n"
+                       "    return out\n", "`key=rank` passes a function the recognizer does not model"),
+    "a key lambda": ("def f(xs):\n    out = []\n    for x in xs:\n        out.append(max(x, key=lambda v: -v))\n"
+                     "    return out\n", "`key=lambda v: -v` passes a function the recognizer does not model"),
+    "a json hook": ("import json\ndef f(xs, hook):\n    out = []\n    for x in xs:\n"
+                    "        out.append(json.loads(x, object_hook=hook))\n    return out\n",
+                    "`json.loads(x, object_hook=hook)` passes `object_hook=`, which the contract for json.loads "
+                    "does not cover"),
+    "a json default": ("import json\ndef f(xs, encode):\n    out = []\n    for x in xs:\n"
+                       "        out.append(json.dumps(x, default=encode))\n    return out\n",
+                       "`json.dumps(x, default=encode)` passes `default=`, which the contract for json.dumps does "
+                       "not cover"),
+    "a replacement function": ("import re\ndef f(xs, repl):\n    out = []\n    for x in xs:\n"
+                               "        out.append(re.sub('a', repl, x))\n    return out\n",
+                               "`re.sub('a', repl, x)`: the replacement `repl` may be a function, which runs code "
+                               "the contract for re.sub does not describe"),
+    "a rebound builtin as the key": ("def f(xs, len):\n    out = []\n    for x in xs:\n"
+                                     "        out.append(sorted(x, key=len))\n    return out\n",
+                                     "`key=len` may not pass the builtin: `len` is bound in this function"),
+    "a keyword that reads loop state": ("import json\ndef f(xs):\n    out = []\n    width = None\n    for x in xs:\n"
+                                        "        text = json.dumps(x, indent=width)\n        width = 2\n"
+                                        "        out.append(text)\n    return out\n",
+                                        "the local `text` reads `width`, which the loop body sets: state carried from "
+                                        "one item to the next"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(ARGUMENTS_THAT_RUN_CODE))
+def test_arguments_that_run_code_or_read_loop_state_are_refused(case):
+    # Rule d: a keyword argument is accepted only where a contract covers it, and its value, like every
+    # argument, must pass the purity, carried-state and rebound checks. A function passed to be called (key=,
+    # a hook, re.sub's replacement) makes the call run code no contract describes.
+    source, why = ARGUMENTS_THAT_RUN_CODE[case]
+    [reason] = refused(source, bindings=bindings(source))
+    assert reason == why
+    flip = itertools.cycle([0, 1, 1, 0]).__next__
+    shown = {   # each shows the claimed meaning, or the body as a function of the item, failing
+        "a key function": lambda: run(source, [[1, 2], [1, 2]], lambda v: flip()) == [[1, 2], [2, 1]],
+        "a key lambda": lambda: run(source, [[1, 2]]) == [1],
+        "a json hook": lambda: run(source, ['{"a": 1}'], sorted) == [["a"]] != [json.loads(x) for x in ['{"a": 1}']],
+        "a json default": lambda: run(source, [{1}], repr) == ['"{1}"'],
+        "a replacement function": lambda: run(source, ["a", "a"], lambda m: str(flip())) == ["0", "1"],
+        "a rebound builtin as the key": lambda: run(source, [["bb", "a", "ccc"]], lambda s: -s.__len__())
+        == [["ccc", "bb", "a"]] != [sorted(x, key=len) for x in [["bb", "a", "ccc"]]],
+        "a keyword that reads loop state": lambda: run(source, [[1], [1]]) == ["[1]", "[\n  1\n]"]
+        != [json.dumps(x, indent=None) for x in [[1], [1]]],
+    }
+    assert shown[case]()
+    if case == "a json default":
+        with pytest.raises(TypeError):   # the contract: json.dumps of dicts, lists, strings ... and nothing else
+            json.dumps({1})
+
+
+def test_keywords_a_contract_covers_and_builtin_keys_are_still_matched():
+    source = ("import json\nimport re\ndef f(xs):\n    out = []\n    for x in xs:\n"
+              "        out.append(json.dumps(sorted(x, key=len), indent=2) + re.sub('a', 'b', x[0], count=1))\n"
+              "    return out\n")
+    [match] = loop_shapes.find(function(source), bindings(source))
+    assert match["shape"] == "map" and len(match["contracts"]) == 2
+
+
+def test_a_contract_value_kept_for_an_output_and_the_result_is_refused():
+    # Rule e: an output is one more place that reads a local, so the duplicate-evaluation rule counts it. Before,
+    # this was matched with f = json.loads(x) and the effect print(d), as if d kept its value from before the loop.
+    source = ("import json\ndef f(xs):\n    out = []\n    d = None\n    for x in xs:\n        d = json.loads(x)\n"
+              "        print(d)\n        out.append(d)\n    return out\n")
+    [reason] = refused(source, bindings=bindings(source))
+    assert reason == ("the local `d` is read in 2 places: inlining would evaluate `json.loads(x)` 2 times where the "
+                      "loop evaluates it once")
+
+    class CountingJson:
+        def __init__(self):
+            self.calls = 0
+
+        def loads(self, text):
+            self.calls += 1
+            return json.loads(text)
+
+    in_the_loop, inlined = CountingJson(), CountingJson()
+    assert run(source, ["1", "[2]"], json=in_the_loop, print=lambda *a: None) == [1, [2]]
+    assert [(print(inlined.loads(x)), inlined.loads(x))[1] for x in ["1", "[2]"]] == [1, [2]]
+    assert (in_the_loop.calls, inlined.calls) == (2, 4)
+
+
+READ_AFTER_A_CONTRACT_OR_OUTPUT_LOOP = {
+    "a contract value": ("import json\ndef f(xs):\n    out = []\n    for x in xs:\n        d = json.loads(x)\n"
+                         "        out.append(d)\n    return out, d\n"),
+    "the item, after a printing loop": ("def f(xs):\n    out = []\n    for x in xs:\n        print(x)\n        out.append(x)\n"
+                                        "    print('last', x)\n    return out\n"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(READ_AFTER_A_CONTRACT_OR_OUTPUT_LOOP))
+def test_names_read_after_a_loop_with_contracts_or_outputs_are_refused(case):
+    # Rule e: the liveness rule applies to loops with contracts and outputs as to any other.
+    source = READ_AFTER_A_CONTRACT_OR_OUTPUT_LOOP[case]
+    [reason] = refused(source, bindings=bindings(source))
+    assert "may be read after it" in reason, reason
+
+
+CONTRACT_BUILTINS_WITH_OTHER_ARGUMENTS = {
+    "type with three arguments": ("type(x, (), {})", "`type(x, (), {})` passes 3 arguments: the contract for type covers 1 "
+                                  "(with three, type creates a new class on every call)"),
+    "getattr with one argument": ("getattr(x)", "`getattr(x)` passes 1 argument: the contract for getattr covers 2 or 3"),
+    "hasattr with three arguments": ("hasattr(x, 'real', 1)", "`hasattr(x, 'real', 1)` passes 3 arguments: the contract "
+                                     "for hasattr covers 2"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(CONTRACT_BUILTINS_WITH_OTHER_ARGUMENTS))
+def test_contract_builtins_are_matched_only_with_the_arguments_their_contracts_describe(case):
+    # Rule f: the contracts for getattr, hasattr and type describe two or three, two, and one argument.
+    call, why = CONTRACT_BUILTINS_WITH_OTHER_ARGUMENTS[case]
+    source = f"def f(xs):\n    out = []\n    for x in xs:\n        out.append({call})\n    return out\n"
+    [reason] = refused(source)
+    assert reason == why
+    if case == "type with three arguments":   # "type returns a value's class": here each call makes a new one
+        assert run(source, ["C"]) != [type(x, (), {}) for x in ["C"]]
+    else:
+        with pytest.raises(TypeError):
+            run(source, [1])
+    [match] = loop_shapes.find(function(source.replace(call, "type(x)")))
+    assert match["contracts"] == ["type returns a value's class"]
 
 
 @pytest.mark.parametrize("case", sorted(CARRIED_STATE))
@@ -423,12 +732,19 @@ def test_calls_to_builtins_list_the_builtins_assumption():
     assert not any("builtins called in the body" in a for a in match["assumptions"])
 
 
-def generated_loops(seed, count):
+def generated_loops(seed, count, contracts=False):
     """Small functions with one loop of a target shape, plus names carried between items, locals, `continue`
-    guards, defaults and reads after the loop: the cases the recognizer has to refuse or get right."""
+    guards, defaults and reads after the loop: the cases the recognizer has to refuse or get right.
+
+    With `contracts`, the module imports json, the expressions also call json.dumps, len and string methods,
+    and the body also has print and logger.info statements, in the body or in its last `if`.
+    """
     rng = random.Random(seed)
     exprs = ["x", "x + 1", "prev", "total + x", "abs(x)", "x * 2", "k", "y + 1", "3", "z - x", "-x", "len(str(x))"]
     conds = ["x == prev", "x < 0", "y > 1", "z == 0", "x % 2 == 0", "total > 3", "x > k", "not x"]
+    if contracts:
+        exprs += ["json.dumps(x)", "len(json.dumps([x, k]))", "str(x).zfill(3)", "json.dumps(y)", "str(prev).strip()"]
+        conds += ["json.dumps(x) == '1'", "str(x).startswith('-')", "len(json.dumps(z)) > 1"]
     shapes = {  # before the loop, the loop's last statement, after the loop
         "map": ("out = []", "out.append({e})", "return out"),
         "filter": ("out = []", "if {c}:\n    out.append({e})", "return out"),
@@ -446,6 +762,14 @@ def generated_loops(seed, count):
         body = [f"{rng.choice(['y', 'z', 'prev', 'total'])} = {rng.choice(exprs)}" if rng.random() < 0.6
                 else f"if {rng.choice(conds)}:\n    continue" for _ in range(rng.randint(0, 3))]
         last = last.format(e=rng.choice(exprs), c=rng.choice(conds))
+        if contracts:
+            outputs = [f"print({rng.choice(exprs)})", f"logger.info('%s', {rng.choice(exprs)})"]
+            for _ in range(rng.choice([0, 1, 1, 2])):
+                body.insert(rng.randint(0, len(body)), rng.choice(outputs))
+            if last.startswith("if ") and rng.random() < 0.4:   # first in the `if`, or after its first statement
+                parts = last.split("\n")
+                parts.insert(rng.choice([1, 2]), "    " + rng.choice(outputs))
+                last = "\n".join(parts)
         lines = rng.sample(["prev = 0", "total = 0", "y = 1", "k = 2", "z = 5"], rng.randint(0, 3))
         lines += [before.format(start=rng.choice(["()", "[]"])), "for x in xs:"] if before else ["for x in xs:"]
         lines += ["    " + line for statement in body + [last] for line in statement.split("\n")]
@@ -453,12 +777,13 @@ def generated_loops(seed, count):
             lines.append(f"q = {rng.choice(['x', 'y', 'total', '0'])}")
             after = after.replace("return {d}", "return {d}, q") if "{d}" in after else after + ", q"
         lines.append(after.format(d=rng.choice(["None", "-1", "x", "y", "k"])))
-        yield "def f(xs):\n" + "".join("    " + line + "\n" for line in lines)
+        yield ("import json\n\n" if contracts else "") + "def f(xs):\n" + "".join("    " + line + "\n" for line in lines)
 
 
 def rewrite(source, match):
     """`source` with the matched loop replaced by what its theorem says the loop computes."""
-    function = ast.parse(source).body[0]
+    module = ast.parse(source)
+    function = next(n for n in module.body if isinstance(n, ast.FunctionDef))
     loop = next(n for n in function.body if isinstance(n, ast.For) and n.lineno == match["line"])
     p, xs, shape = match["parts"], match["iterates"], match["shape"]
     breaks = isinstance(loop.body[-1], ast.If) and isinstance(loop.body[-1].body[-1], ast.Break)
@@ -471,7 +796,34 @@ def rewrite(source, match):
         "any": f"return any({p.get('p')} for x in {xs})", "all": f"return all({p.get('p')} for x in {xs})",
     }[shape]
     function.body[function.body.index(loop):function.body.index(loop) + 1] = ast.parse(meaning).body
-    return ast.unparse(function)
+    return ast.unparse(module)
+
+
+def said(source, match):
+    """`source` with the matched loop and what follows it replaced by code that returns, for every item, the
+    arguments each listed effect says is written for it: the effects as functions of the item."""
+    module = ast.parse(source)
+    function = next(n for n in module.body if isinstance(n, ast.FunctionDef))
+    loop = next(n for n in function.body if isinstance(n, ast.For) and n.lineno == match["line"])
+    lines = ["_said = []", f"for x in {match['iterates']}:", "    pass"]
+    for effect in match["effects"]:
+        arguments = "".join(ast.unparse(a) + ", " for a in ast.parse(effect, mode="eval").body.args)
+        lines += ["    try:", f"        _said.append((x, ({arguments})))", "    except Exception:", "        pass"]
+    function.body[function.body.index(loop):] = ast.parse("\n".join(lines + ["return _said"])).body
+    return ast.unparse(module)
+
+
+class Tracked(list):
+    """A list that notes each item its iterator gives out, so a test can tell which item a line was written for."""
+
+    def __init__(self, items, given):
+        super().__init__(items)
+        self.given = given
+
+    def __iter__(self):
+        for item in super().__iter__():
+            self.given.append(item)
+            yield item
 
 
 def outcome(f, xs):
@@ -485,19 +837,33 @@ def test_every_match_in_generated_loops_computes_what_its_theorem_says():
     # A self-check of the recognizer: replace each matched loop by the comprehension, sum, reduce, next, any
     # or all that its theorem names, and run both on small inputs. Before the soundness fixes this found
     # false matches (carried state, defaults and reads after the loop, in-place folds); now it finds none.
+    # The second batch adds library calls and output statements: there each line the loop writes must also
+    # be what one of the listed effects says is written for the item the loop is on.
     inputs = [xs for n in range(4) for xs in itertools.product((-1, 0, 1, 2, 3), repeat=n)]
-    matched = 0
-    for source in generated_loops(seed=7, count=600):
-        for match in loop_shapes.find(function(source)):
-            matched += 1
-            loop, meaning = {}, {"functools": functools}
+    matched, contracts, effects = {"plain": 0, "with contracts": 0}, 0, 0
+    batches = [("plain", source, {}) for source in generated_loops(seed=7, count=600)]
+    for i, source in enumerate(generated_loops(seed=11, count=900, contracts=True)):
+        batches.append(("with contracts", source, [{}, {"bindings": bindings(source)}, {"module": ast.parse(source)}][i % 3]))
+    for batch, source, options in batches:
+        for match in loop_shapes.find(function(source), **options):
+            matched[batch] += 1
+            contracts += bool(match["contracts"])
+            effects += bool(match["effects"])
+            loop, meaning, effect = {}, {"functools": functools}, {}
             exec(source, loop)  # our own generated code, not repository code
             exec(rewrite(source, match), meaning)
+            exec(said(source, match), effect)
             for xs in inputs:
-                expected = outcome(loop["f"], xs)
+                given, written = [], []
+                loop["print"] = lambda *arguments: written.append((given[-1], arguments))
+                loop["logger"] = types.SimpleNamespace(info=loop["print"])
+                expected = outcome(lambda items: loop["f"](Tracked(items, given)), xs)
                 if expected[0] == "returns":   # the theorems assume the body raises no exception
                     assert outcome(meaning["f"], xs) == expected, (source, match["parts"], xs)
-    assert matched >= 200
+                    claimed = effect["f"](list(xs))
+                    assert all(line in claimed for line in written), (source, match["effects"], xs, written)
+    assert matched["plain"] >= 200 and matched["with contracts"] >= 300, matched
+    assert contracts >= 100 and effects >= 200, (contracts, effects)
 
 
 def test_inlined_parts_say_what_the_theorem_is_about():
