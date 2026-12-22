@@ -263,7 +263,8 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
     match 1,636 of the 41,889 loops agents added in a 49,708-PR sample of AIDev (3.9%; parse only, counted before the
     22 Dec soundness fixes, which can only remove matches; [study](research/studies/loop_shapes/README.md)).
   - **`tq scope`**: for each changed function, what else reads it, which other worktrees of the same clone and one
-    upstream ref change it too, and whether a `tq optimize` certificate for it is still current ([guide](docs/SCOPE.md)).
+    upstream ref change it too, and whether the record `tq optimize` wrote for it (a certificate for the prefix rule, a
+    check record for the heap rule) is still current ([guide](docs/SCOPE.md)).
   - An exploratory check of the top-k boundary in AnTT, the proof checker of Anthropic's research-preview language
     Rattle ([study](research/studies/rattle_port/README.md)).
 
@@ -331,7 +332,7 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
-| `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of certificates per function |
+| `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of `tq optimize` records (certificates and check records) per function |
 | `tq/loop_shapes.py`, `tq/lean/LoopShapes.lean`, `research/studies/loop_shapes/` | Eight generic loop shapes proved in Lean, contracts for common library calls, and their measured reach on real and agent-written loops |
 | `research/studies/rattle_port/` | Exploratory: the top-k boundary checked in AnTT, the proof checker of Anthropic's research-preview language Rattle |
 | `tq/security.py`, `tq/lean/PathSafety.lean.inc` | Security track: path-traversal exploits, or Lean proofs in a lexical path model, and fixes proved in that model (`tq security-check`) |

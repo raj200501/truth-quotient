@@ -1,4 +1,4 @@
-"""tq scope: local slices, global readers, concurrent changes and per-function certificate freshness."""
+"""tq scope: local slices, global readers, concurrent changes and per-function freshness of tq optimize records."""
 import ast
 import json
 from pathlib import Path
@@ -190,7 +190,7 @@ def test_cli_writes_json_and_markdown(repo, tmp_path):
     edit(repo, "feed/posts.py", "[:k]", "[:k] or []")
     report, text = run_cli(repo, tmp_path/"out")
     assert "`feed/posts.py::top_posts` (modified function" in text and "test_handler" in text
-    assert report["schema"] == "tq-scope-v2"
+    assert report["schema"] == "tq-scope-v3"
 
 
 def test_optimize_certificate_goes_stale_only_when_its_slice_changes(repo, tmp_path):
@@ -220,7 +220,7 @@ def top(posts, k):
     return sorted(posts, key=rank_key)[:k]
 ''')
     report, text = run_cli(repo, tmp_path/"out")
-    proof = {c["node"]: c for c in report["changes"]}["feed/posts.py::top"]["proof_status"]
+    proof = {c["node"]: c for c in report["changes"]}["feed/posts.py::top"]["rewrite_status"]
     assert proof["kind"] == "guard pattern found, not verified" and proof["template"] == "not recognized"
     assert EQUAL not in text and "guard pattern found, not verified" in text
 
@@ -231,28 +231,34 @@ def test_equality_label_needs_a_current_certificate_and_an_untouched_function(re
     # certificate the label is not shown (the certificate compares the rewrite with its own fallback body).
     report, text = run_cli(applied, tmp_path/"review", "--base", "HEAD~1", "--certificate", str(certificate))
     row = {c["node"]: c for c in report["changes"]}["feed/posts.py::top_posts"]
-    assert row["change"] == "modified" and row["proof_status"]["kind"] == "guard pattern found, not verified"
-    assert any("this change edits the function" in r for r in row["proof_status"]["reasons"])
-    [check] = report["certificates"]
+    assert row["change"] == "modified" and row["rewrite_status"]["kind"] == "guard pattern found, not verified"
+    assert any("this change edits the function" in r for r in row["rewrite_status"]["reasons"])
+    [check] = report["records"]
     assert check["status"] == "current" and check["recognized"] == "heap" and check["edited_by_this_change"]
-    assert check["proof_status"]["kind"] != "tq optimize rewrite" and EQUAL not in text
+    assert check["rewrite_status"]["kind"] != "tq optimize rewrite" and EQUAL not in text
     # The same review without --certificate: the guard pattern alone is not enough either.
     report, _ = run_cli(applied, tmp_path/"bare", "--base", "HEAD~1")
-    assert {c["node"]: c for c in report["changes"]}["feed/posts.py::top_posts"]["proof_status"]["kind"] != \
+    assert {c["node"]: c for c in report["changes"]}["feed/posts.py::top_posts"]["rewrite_status"]["kind"] != \
         "tq optimize rewrite"
-    # A later change that does not touch the function the certificate covers or its slice: current, recognized,
+    # A later change that does not touch the function the record covers or its slice: current, recognized,
     # untouched.
     edit(applied, "feed/other.py", "x + 1", "x + 2")
     report, text = run_cli(applied, tmp_path/"later", "--certificate", str(certificate))
-    [check] = report["certificates"]
+    [check] = report["records"]
     assert check["status"] == "current" and not check["edited_by_this_change"]
-    assert check["proof_status"]["kind"] == "tq optimize rewrite" and check["proof_status"]["rule"] == "heap"
-    assert EQUAL in check["proof_status"]["meaning"] and EQUAL in text
-    # A change inside its slice makes the certificate stale, and the label goes.
+    status = check["rewrite_status"]
+    assert status["kind"] == "tq optimize rewrite" and status["rule"] == "heap" and status["record"] == str(certificate)
+    assert EQUAL in status["meaning"] and EQUAL in text
+    # The heap rule has no Lean proof: the report shows its basis and calls neither the record nor the status a
+    # certificate or a proof.
+    assert status["basis"] == "heapq documentation contract and differential tests; no Lean proof"
+    assert f"Basis: {status['basis']}. Record: `{certificate}`." in text and "| Rewrite |" in text
+    assert "**Rewrite status**" in text and "Proof" not in text and "Certificate" not in text
+    # A change inside its slice makes the record stale, and the label goes.
     edit(applied, "feed/ranking.py", "post['id'])", "-post['id'])")
     report, text = run_cli(applied, tmp_path/"inside", "--certificate", str(certificate))
-    [check] = report["certificates"]
-    assert check["status"] == "stale" and check["proof_status"]["kind"] == "guard pattern found, not verified"
+    [check] = report["records"]
+    assert check["status"] == "stale" and check["rewrite_status"]["kind"] == "guard pattern found, not verified"
     assert EQUAL not in text
 
 
@@ -264,6 +270,48 @@ def test_repository_names_that_shadow_builtins_are_edges(repo):
     s = index(repo).slice("feed/fmt.py::show")
     assert {"feed/fmt.py::format", "feed/ranking.py::rank_key"} <= set(s["members"])
     assert s["unresolved"] == []     # len and str are builtins: the module does not bind them
+
+
+def test_import_inside_a_block_is_unresolved_even_under_a_builtin_name(repo):
+    """The follow-up review's cases: `try: from .ranking import rank_key as min` and the same import under an `if`
+    were read as the builtins min and max, with nothing listed. The import is not followed, so the name is listed
+    as unresolved: read in the module, through another module's import, and through a star import."""
+    blocked = "{} is imported inside a block (try, if, ...) in {}, which is not followed"
+    (repo/"feed/a.py").write_text("try:\n    from .ranking import rank_key as min\nexcept ImportError:\n    pass\n\n\n"
+                                  "def f(p):\n    return min(p)\n")
+    (repo/"feed/b.py").write_text("import sys\nif sys.version_info >= (3, 0):\n    from .ranking import rank_key as max\n"
+                                  "\n\ndef f(p):\n    return max(p)\n")
+    (repo/"feed/c.py").write_text("from .a import min\nfrom .b import *\n\n\ndef f(p):\n    return min(p), max(p)\n")
+    # A def that an optional import may replace: the def is an edge, and the import is listed.
+    (repo/"feed/d.py").write_text("def rank_key(post):\n    return post['id']\n\n\ntry:\n    from ._speedups import "
+                                  "rank_key\nexcept ImportError:\n    pass\n")
+    (repo/"feed/e.py").write_text("from .d import rank_key\n\n\ndef f(p):\n    return rank_key(p)\n")
+    idx = index(repo)
+    assert idx.slice("feed/a.py::f")["unresolved"] == [blocked.format("min", "feed/a.py")]
+    assert idx.slice("feed/b.py::f")["unresolved"] == [blocked.format("max", "feed/b.py")]
+    assert idx.slice("feed/c.py::f")["unresolved"] == [blocked.format("feed.a.min", "feed/a.py"),
+                                                       "max may come from a star import"]
+    e = idx.slice("feed/e.py::f")
+    assert "feed/d.py::rank_key" in e["members"] and e["unresolved"] == [blocked.format("feed.d.rank_key", "feed/d.py")]
+
+
+def test_comprehension_variables_and_lambda_parameters_do_not_hide_module_names(repo):
+    """The follow-up review's case: `[rank_key for rank_key in posts]` made the function's other read of the
+    module's rank_key look local, so it was dropped with nothing listed. Comprehension variables, lambda parameters
+    and nested functions bind names in their own scope; a default is read where the def stands."""
+    (repo/"feed/c.py").write_text(
+        "from .ranking import rank_key\n\n\n"
+        "def by_comprehension(posts):\n    ids = [rank_key for rank_key in posts]\n    return sorted(posts, key=rank_key)\n\n\n"
+        "def by_lambda(posts):\n    first = lambda rank_key: rank_key[0]\n    return sorted(posts, key=rank_key)\n\n\n"
+        "def by_nested_def(posts):\n    def inner(rank_key):\n        return rank_key\n    return sorted(posts, key=rank_key)\n\n\n"
+        "def by_default(posts, rank_key=rank_key):\n    return sorted(posts, key=rank_key)\n\n\n"
+        "def only_local(posts):\n    return [rank_key for rank_key in posts], (lambda rank_key: rank_key)(1)\n")
+    idx = index(repo)
+    for name in ("by_comprehension", "by_lambda", "by_nested_def", "by_default"):
+        s = idx.slice(f"feed/c.py::{name}")
+        assert "feed/ranking.py::rank_key" in s["members"] and s["unresolved"] == [], name
+    only = idx.slice("feed/c.py::only_local")       # every read of rank_key is of the comprehension's or lambda's
+    assert list(only["members"]) == ["feed/c.py::only_local"] and only["unresolved"] == []
 
 
 def test_certificate_sees_a_key_function_imported_under_a_builtin_name(repo, tmp_path):
@@ -341,8 +389,11 @@ class C(Base, metaclass=Meta):
 
     def m(self):
         return super().m()
+
+
+LABEL = "\\U0001f6dc \\U0002ebf0 \\ud800"
 '''
-SAMPLE_HASH = "fd73d57a8258cd3cad117c4ae3fca49416b62e34999f16f110a8046d5fbe7289"
+SAMPLE_HASH = "ce6d6a9ccfd228f58dfb23b645b1273cc0c43bd64224be85756597450f63f866"
 
 
 def test_canonical_form_ignores_positions_and_empty_or_none_fields():
@@ -373,6 +424,34 @@ def test_slice_hash_is_the_same_on_every_installed_python():
     assert hashes == {SAMPLE_HASH}
 
 
+def test_record_made_on_one_python_is_current_on_the_others(repo, tmp_path):
+    """The follow-up review's case: a record made on 3.12 for a module with LABEL = '\\U0001f6dc' was stale on 3.11
+    with no change, because repr() escapes that character on 3.11 only. Also: a character only 3.13's Unicode
+    database knows, a builtin only 3.13 has, and an imported file whose parse error message differs by version.
+
+    The record is made with the Python running the tests and checked with each installed python3.11, 3.12, 3.13."""
+    interpreters = [p for p in (shutil.which(f"python3.{m}") for m in (11, 12, 13)) if p]
+    if len(interpreters) < 2:
+        pytest.skip("Needs at least two of python3.11, python3.12 and python3.13")
+    edit(repo, "feed/ranking.py", "WEIGHT = 1\n", "WEIGHT = 1\nLABEL = '\\U0001f6dc'\n")    # a module-level constant
+    edit(repo, "feed/ranking.py", "post['id'])", "post['id'], '\\U0002ebf0')")                # Unicode 15.1 only
+    (repo/"feed/broken.py").write_text("def f(x=1, y):\n    pass\n")       # 3.11 and 3.12 word this error differently
+    edit(repo, "feed/posts.py", "from .ranking import rank_key\n", "from .ranking import rank_key\nfrom . import broken\n")
+    edit(repo, "feed/posts.py", "    return sorted(",
+         "    if k is None:\n        raise PythonFinalizationError(broken.f)\n    return sorted(")
+    recorded = index(repo).certificate_slice("feed/posts.py::top_posts")
+    assert recorded["unresolved"] == ["feed.broken.f: feed/broken.py does not parse"]
+    path = tmp_path/"check-record.json"
+    path.write_text(json.dumps({"slice": recorded, "applied": {"worktree": str(repo)}}))
+    script = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+              "from tq.scope import check_certificate; result = check_certificate(Path(sys.argv[2]), None); "
+              "print(sys.version_info[:2], result['status'], result['reasons'])")
+    root = Path(__file__).resolve().parents[1]
+    checked = [subprocess.run([python, "-I", "-c", script, str(root), str(path)], capture_output=True, text=True,
+                              check=True).stdout.strip() for python in interpreters]
+    assert all(line.endswith(" current []") for line in checked), checked
+
+
 def test_certificate_from_an_older_slice_format_or_another_python_is_unknown(repo, tmp_path):
     recorded = index(repo).certificate_slice("feed/posts.py::top_posts")
     path = tmp_path/"certificate.json"
@@ -380,6 +459,10 @@ def test_certificate_from_an_older_slice_format_or_another_python_is_unknown(rep
     path.write_text(json.dumps({"slice": old, "applied": {"worktree": str(repo)}}))
     result = check_certificate(path, None)
     assert result["status"] == "unknown" and "format" in result["reasons"][0]
+    # tq-slice-v2 hashed text with repr() and resolved names differently: unknown too, not current or stale.
+    path.write_text(json.dumps({"slice": recorded | {"format": "tq-slice-v2"}, "applied": {"worktree": str(repo)}}))
+    result = check_certificate(path, None)
+    assert result["status"] == "unknown" and "tq-slice-v2" in result["reasons"][0]
     path.write_text(json.dumps({"slice": recorded | {"python": "3.99"}, "applied": {"worktree": str(repo)}}))
     assert check_certificate(path, None)["status"] == "current"      # same code: same hash on any version
     edit(repo, "feed/ranking.py", "WEIGHT = 1", "WEIGHT = 2")
@@ -463,3 +546,23 @@ def test_changed_file_that_does_not_parse_is_reported_as_such(repo, tmp_path):
     assert change["node"] == "feed/posts.py" and change["change"] == "does not parse"
     assert "line 4" in change["reason"] and "does not parse" in text
     assert report["not_analysed"] == {"feed/posts.py": change["reason"].removeprefix("worktree: ")}
+
+
+def test_file_that_did_not_parse_at_the_base_is_analysed_as_it_is_now(repo, tmp_path):
+    """The follow-up review's case: `return sorted((` committed in feed/posts.py, then fixed in the worktree, was one
+    "does not parse" row with no analysis. The worktree copy parses, so each of its nodes is analysed, marked as not
+    compared with the base."""
+    edit(repo, "feed/posts.py", "return sorted(", "return sorted((")
+    commit(repo, "broken")
+    edit(repo, "feed/posts.py", "return sorted((", "return sorted(")
+    report, text = run_cli(repo, tmp_path/"out")
+    changes = {c["node"]: c for c in report["changes"]}
+    assert set(changes) == {"feed/posts.py::<module>", "feed/posts.py::top_posts"}
+    top = changes["feed/posts.py::top_posts"]
+    assert top["change"] == "not compared" and top["reason"].startswith("base: does not parse") and "line 4" in top["reason"]
+    assert "feed/ranking.py::rank_key" in top["local"]["members"] and top["local"]["before_hash"] is None
+    readers = {item["node"] for item in top["global"]["transitive"]}
+    assert {"feed/service.py::Feed.build", "feed/service.py::handler", "tests/test_feed.py::test_handler"} <= readers
+    assert report["not_analysed"] == {}
+    assert "## `feed/posts.py::top_posts` (function not compared with the base, line 3)" in text
+    assert "The base copy of the file was not analysed (base: does not parse" in text
