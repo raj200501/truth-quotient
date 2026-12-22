@@ -176,6 +176,13 @@ def _cc_audit(event, args):
 
 
 if SANDBOXED:
+    # Loading ctypes for the first time opens the interpreter's own library, which the hook refuses, and numpy
+    # loads it.  In the search Hypothesis has loaded it before the hook is there; here nothing has.  (Python 3.13
+    # goes on without that library; on 3.12 the import fails, and numpy's with it.)
+    try:
+        import ctypes as _cc_ctypes
+    except ImportError:
+        pass
     _cc_sys.addaudithook(_cc_audit)
 """
 
