@@ -1249,7 +1249,16 @@ def test_a_special_method_that_sets_an_attribute_or_item_gets_no_proof(tmp_path,
     assert_no_proof(tmp_path, before + ORDINARY + after, reason)
 
 
-def test_special_methods_that_change_no_name_of_a_module_still_prove(tmp_path):
+def test_the_special_method_example_exits_2_and_others_still_prove(tmp_path, capsys):
+    # The review's example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, after, reason = SPECIAL_METHODS["object.__setattr__"]
+    root = repository(tmp_path / "route", before + ORDINARY + after)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+    # Special methods that change no name of a module, and a __dict__ store through self, stay provable.
     ordinary = ("class Settings(dict):\n    def __setitem__(self, key, value):\n"
                 "        dict.__setitem__(self, key.lower(), value)\n\n"
                 "    def __setattr__(self, name, value):\n        raise AttributeError(name)\n\n\n"
@@ -1257,9 +1266,8 @@ def test_special_methods_that_change_no_name_of_a_module_still_prove(tmp_path):
                 "            self.__dict__[name] = value\n\n\n"
                 "DEFAULTS = Settings()\nDEFAULTS.__setitem__('name', 'notes')\n\n\n")
     model("read_note", ordinary + ORDINARY)
-    row = read_note_row(tmp_path, ordinary + ORDINARY)
-    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
-                                                                 else "unknown")
+    row = read_note_row(tmp_path / "ordinary", ordinary + ORDINARY)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
 
 
 # 3. A trace function runs at every line and can set f_lineno. Installed by the module, it skips read_note's guard.
@@ -1300,7 +1308,7 @@ def test_a_way_to_install_a_trace_or_profile_function_gets_no_proof(tmp_path, na
     assert_no_proof(tmp_path, before + ORDINARY, reason)
 
 
-def test_the_settrace_example_skips_the_guard_and_exits_2(tmp_path, capsys):
+def test_the_settrace_example_skips_the_guard_and_exits_2_and_threading_still_proves(tmp_path, capsys):
     # Run in a fresh interpreter: the trace function skips the guard, and read_note opens a file outside the root.
     (tmp_path / "notes").mkdir()
     (tmp_path / "outside.txt").write_text("outside the root")
@@ -1316,16 +1324,13 @@ def test_the_settrace_example_skips_the_guard_and_exits_2(tmp_path, capsys):
     line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
     assert code == 2
     assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
-
-
-def test_threading_and_reading_the_trace_function_still_prove(tmp_path):
+    # threading, and reading the trace or profile function, stay provable.
     ordinary = ("import threading\n\nLOCAL = threading.local()\nTRACED = sys.gettrace() is not None\n"
                 "PROFILED = sys.getprofile()\nWORKER = threading.Thread(target=print, daemon=True)\n\n\n")
     text = ORDINARY.replace("\n\nlog = ", "\n" + ordinary + "log = ", 1)
     model("read_note", text)
-    row = read_note_row(tmp_path, text)
-    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
-                                                                 else "unknown")
+    row = read_note_row(tmp_path / "ordinary", text)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
 
 
 # Fifth review, documentation. Each test below failed before the guides were changed.
