@@ -791,22 +791,50 @@ def generated_loops(seed, count, contracts=False):
         yield ("import json\n\n" if contracts else "") + "def f(xs):\n" + "".join("    " + line + "\n" for line in lines)
 
 
-def rewrite(source, match):
-    """`source` with the matched loop replaced by what its theorem says the loop computes."""
+def meaning(match):
+    """Python statements that set the match's accumulators to what its theorem says they hold after the loop,
+    or, for a search, return what it says the loop returns."""
+    p = {key: f"({value})" for key, value in match["parts"].items()}
+    xs, x, r, shape, old = match["iterates"], match["item"], match["result"], match["shape"], match["existing_accumulator"]
+    kept = f"[{x} for {x} in {xs} if {p['p']}]" if "p" in p else f"list({xs})"   # the items that take part
+    before = f"list({r}) + " if old else ""
+    if shape in ("search", "any", "all"):
+        found = f"_r = next((({p.get('f')},) for {x} in {xs} if {p.get('p')}), None)\nif _r is not None:\n"
+        return {"search": found + (f"    {r} = _r[0]" if r else f"    return _r[0]\nreturn {p.get('d')}"),
+                "any": f"return any({p.get('p')} for {x} in {xs})",
+                "all": f"return all({p.get('p')} for {x} in {xs})"}[shape]
+    if shape == "dedup":
+        out, seen = match["accumulators"]
+        return f"{out}, {seen} = _first_by_key(list({xs}), lambda {x}: {p['k']}), {{{p['k']} for {x} in {xs}}}"
+    return f"{r} = " + {
+        "map": f"{before}[{p.get('f')} for {x} in {xs}]",
+        "filter": f"{before}[{p.get('f')} for {x} in {xs} if {p.get('p')}]",
+        "flat": f"{before}[_y for {x} in {kept} for _y in {p.get('g')}]",
+        "count": f"sum(1 for {x} in {xs} if {p.get('p')})",
+        "sum": f"functools.reduce(lambda _t, {x}: _t + {p.get('f')}, {xs}, 0)",
+        "fold": f"functools.reduce(lambda {r}, {x}: {p.get('g')}, {kept}, {r if old else p.get('init')})",
+        "dict": f"{{**({r} if {old} else {{}}), **{{{p.get('k')}: {p.get('v')} for {x} in {kept}}}}}",
+        "set": f"set({r} if {old} else ()) | {{{p.get('f')} for {x} in {kept}}}",
+        "group": f"_grouped_onto({r} if {old} else {{}}, [({p.get('k')}, {p.get('v')}) for {x} in {kept}])",
+    }[shape]
+
+
+def _grouped_onto(start, pairs):
+    """What a group-by loop leaves: the lists `start` holds, extended by each value under its key, in order."""
+    out = {key: list(values) for key, values in start.items()}
+    for key, value in pairs:
+        out.setdefault(key, []).append(value)
+    return out
+
+
+def rewrite(source, matches):
+    """`source` with the matched loop replaced by what the theorems of its matches (two for a split loop) say
+    it computes."""
     module = ast.parse(source)
     function = next(n for n in module.body if isinstance(n, ast.FunctionDef))
-    loop = next(n for n in function.body if isinstance(n, ast.For) and n.lineno == match["line"])
-    p, xs, shape, r = match["parts"], match["iterates"], match["shape"], match["result"]
-    breaks = isinstance(loop.body[-1], ast.If) and isinstance(loop.body[-1].body[-1], ast.Break)
-    first = f"_r = next((({p.get('f')},) for x in {xs} if {p.get('p')}), None)\nif _r is not None:\n"
-    meaning = {
-        "map": f"out = [{p.get('f')} for x in {xs}]", "filter": f"out = [{p.get('f')} for x in {xs} if {p.get('p')}]",
-        "count": f"n = sum(1 for x in {xs} if {p.get('p')})", "sum": f"t = sum({p.get('f')} for x in {xs})",
-        "fold": f"{r} = functools.reduce(lambda {r}, x: {p.get('g')}, [x for x in {xs} if {p.get('p', 'True')}], {r})",
-        "search": first + ("    v = _r[0]" if breaks else f"    return _r[0]\nreturn {p.get('d')}"),
-        "any": f"return any({p.get('p')} for x in {xs})", "all": f"return all({p.get('p')} for x in {xs})",
-    }[shape]
-    function.body[function.body.index(loop):function.body.index(loop) + 1] = ast.parse(meaning).body
+    loop = next(n for n in function.body if isinstance(n, (ast.For, ast.While)) and n.lineno == matches[0]["line"])
+    index = function.body.index(loop)
+    function.body[index:index + 1] = [s for match in matches for s in ast.parse(meaning(match)).body]
     return ast.unparse(module)
 
 
@@ -815,11 +843,12 @@ def said(source, match):
     arguments each listed effect says is written for it: the effects as functions of the item."""
     module = ast.parse(source)
     function = next(n for n in module.body if isinstance(n, ast.FunctionDef))
-    loop = next(n for n in function.body if isinstance(n, ast.For) and n.lineno == match["line"])
-    lines = ["_said = []", f"for x in {match['iterates']}:", "    pass"]
+    loop = next(n for n in function.body if isinstance(n, (ast.For, ast.While)) and n.lineno == match["line"])
+    lines = ["_said = []", f"for {match['item']} in {match['iterates']}:", "    pass"]
     for effect in match["effects"]:
         arguments = "".join(ast.unparse(a) + ", " for a in ast.parse(effect, mode="eval").body.args)
-        lines += ["    try:", f"        _said.append((x, ({arguments})))", "    except Exception:", "        pass"]
+        lines += ["    try:", f"        _said.append(({match['item']}, ({arguments})))", "    except Exception:",
+                  "        pass"]
     function.body[function.body.index(loop):] = ast.parse("\n".join(lines + ["return _said"])).body
     return ast.unparse(module)
 
@@ -866,13 +895,17 @@ def test_every_match_in_generated_loops_computes_what_its_theorem_says():
     for i, source in enumerate(generated_loops(seed=11, count=900, contracts=True)):
         batches.append(("with contracts", source, [{}, {"bindings": bindings(source)}, {"module": ast.parse(source)}][i % 3]))
     for batch, source, options in batches:
+        by_line = {}
         for match in loop_shapes.find(function(source), **options):
+            by_line.setdefault(match["line"], []).append(match)   # a split loop has two matches on its line
+        for matches in by_line.values():
+            match = matches[0]
             matched[batch] += 1
             contracts += bool(match["contracts"])
             effects += bool(match["effects"])
-            loop, meaning, effect = {}, {"functools": functools}, {}
+            loop, claimed_by, effect = {}, {"functools": functools}, {}
             exec(source, loop)  # our own generated code, not repository code
-            exec(rewrite(source, match), meaning)
+            exec(rewrite(source, matches), claimed_by)
             exec(said(source, match), effect)
             for xs in inputs:
                 given, written = [], []
@@ -880,7 +913,7 @@ def test_every_match_in_generated_loops_computes_what_its_theorem_says():
                 loop["logger"] = types.SimpleNamespace(info=loop["print"])
                 expected = outcome(tracked(loop["f"], given), xs)
                 if expected[0] == "returns":   # the theorems assume the body raises no exception
-                    assert outcome(meaning["f"], xs) == expected, (source, match["parts"], xs)
+                    assert outcome(claimed_by["f"], xs) == expected, (source, match["parts"], xs)
                     claimed = effect["f"](list(xs))
                     assert all(line in claimed for line in written), (source, match["effects"], xs, written)
     assert matched["plain"] >= 200 and matched["with contracts"] >= 300, matched
@@ -1228,3 +1261,309 @@ def test_every_theorem_the_recognizer_cites_is_kernel_checked(tmp_path):
         audit = backend.check_proof(copied, lean, names)
         assert audit["status"] == "checked", (filename, audit)
         assert set(audit["theorems"]) == {"TruthQuotient." + n for n in names}
+
+
+# The co-founder's dict, set, group-by, while, multi-accumulator and existing-accumulator shapes, each with a
+# hole the gate now closes: the source, a fragment of the reason, an input, what the loop gives on it, and
+# what the match before the fix claimed it gives (None where the claim was about another name, or the input
+# cannot be run).
+SHAPE_HOLES = {
+    # 1. A running total as the value: matched as a dict build with v = `t + x`.
+    "running total as a dict value": (
+        "def f(xs):\n    d = {}\n    t = 0\n    for x in xs:\n        t = t + x\n        d[x] = t\n    return d\n",
+        "reads `t`, the loop's other accumulator, which the loop body sets: state carried from one item to the next",
+        ([1, 2, 3],), {1: 1, 2: 3, 3: 6}, {1: 1, 2: 2, 3: 3}),
+    # 2. A counter carried between items as the key: matched as a group-by with k = `(n + 1) % 2`.
+    "group-by key from a carried counter": (
+        "def f(xs):\n    g = {}\n    n = 0\n    for x in xs:\n        n = n + 1\n        g.setdefault(n % 2, []).append(x)\n"
+        "    return g\n",
+        "reads `n`, the loop's other accumulator, which the loop body sets: state carried from one item to the next",
+        ([1, 2, 3],), {1: [1, 3], 0: [2]}, {1: [1, 2, 3]}),
+    # 3. A set build whose loop variable is read after the loop: the theorem says nothing about x.
+    "set build with the loop variable read after the loop": (
+        "def f(xs):\n    s = set()\n    for x in xs:\n        s.add(x)\n    return s, x\n",
+        "`x` is set by the loop and may be read after it", ([1, 2],), ({1, 2}, 2), None),
+    # 4. Carried state survives the while lowering: matched as a map with f = `prev + xs_item`.
+    "running state in a while loop": (
+        "def f(xs):\n    out = []\n    prev = 0\n    i = 0\n    while i < len(xs):\n        prev = prev + xs[i]\n"
+        "        out.append(prev)\n        i += 1\n    return out\n",
+        "reads `prev`, the loop's other accumulator, which the loop body sets: state carried from one item to the next",
+        ([1, 2, 3],), [1, 3, 6], [1, 2, 3]),
+    # 5. A bound that is not an int: the loop runs three times, range(2.5) raises TypeError.
+    "float bound of a while loop": (
+        "def f():\n    t = 0\n    i = 0\n    while i < 2.5:\n        t = t + i\n        i += 1\n    return t\n",
+        "the bound `2.5` is not an int", (), 3, "TypeError"),
+    # 7. The second accumulator reads the first: matched as a fold of b with g = `b + (a + x)`.
+    "second accumulator reads the first": (
+        "def f(xs):\n    a = 0\n    b = 0\n    for x in xs:\n        a = a + x\n        b = b + a\n    return b\n",
+        "the part g of `b` reads `a`, the loop's other accumulator", ([1, 2, 3],), 10, 6),
+    # 8. A flat map with a carried previous item: matched with g = `[prev] + [x]`.
+    "flat map with a carried previous item": (
+        "def f(xs):\n    out = []\n    prev = 0\n    for x in xs:\n        out.append(prev)\n        out.append(x)\n"
+        "        prev = x\n    return out\n",
+        "the part g reads `prev`, which the loop body sets: state carried from one item to the next",
+        ([1, 2, 3],), [0, 1, 1, 2, 2, 3], [0, 1, 0, 2, 0, 3]),
+    # Found while making the checks central. A second accumulator that reads the first's list.
+    "count of a list the loop builds": (
+        "def f(xs):\n    out = []\n    c = 0\n    for x in xs:\n        out.append(x)\n        c = c + len(out)\n"
+        "    return c\n",
+        "the part g of `c` reads `out`, the loop's other accumulator", ([1, 2, 3],), 6, 0),
+    # One local read by both writes of a split loop: each claimed part evaluated list(x) once more.
+    "a local read by both writes of a split loop": (
+        "def f(xs):\n    a = []\n    b = []\n    for x in xs:\n        y = list(x)\n        a.append(y)\n        b.append(y)\n"
+        "    return b\n",
+        "the local `y` is read in 2 places", ([iter([1])],), [[1]], [[]]),
+    # Two updates merged into one fold step that reads the first twice: `s = (s + list(x)) + (s + list(x))`.
+    "a chained update reading the step before it twice": (
+        "def f(xs):\n    s = []\n    for x in xs:\n        s = s + list(x)\n        s = s + s\n    return s\n",
+        "would evaluate `s + list(x)` 2 times", ([iter([1])],), [1, 1], [1]),
+    # The existing list is the iterable: the loop iterates the items it appends (matched as an existing filter).
+    "an existing list that is the iterable": (
+        "def f(xs):\n    out = xs\n    for x in xs:\n        if x > 100:\n            out.append(x - 50)\n    return out\n",
+        "`out` is `xs` before the loop, which the loop iterates", ([200],), [200, 150, 100], [200, 150]),
+    # A plain alias of an existing accumulator, read by the body.
+    "an existing list the body reads through another name": (
+        "def f(acc, xs):\n    alias = acc\n    for x in xs:\n        acc.append(len(alias))\n    return acc\n",
+        "`acc` may be the same object as `alias`", ([9], [1, 2]), [9, 1, 2], [9, 1, 1]),
+    # A group-by dict that holds one list under two keys: appending under one key changes the other.
+    "an existing group-by with one list under two keys": (
+        "def f(xs):\n    shared = []\n    g = {0: shared, 1: shared}\n    for x in xs:\n"
+        "        g.setdefault(x % 2, []).append(x)\n    return g\n",
+        "holds `shared` under two keys", ([1, 2],), {0: [1, 2], 1: [1, 2]}, {0: [2], 1: [1]}),
+    # A fold in place on a parameter: matched as an existing fold; `acc += [x]` changes the caller's list.
+    "an in-place fold on a parameter": (
+        "def f(acc, xs):\n    for x in xs:\n        acc += [x]\n    return acc\n",
+        "may change its starting value `acc` in place", ([], [1]), [1], None),
+    # `set` is a parameter: `set()` need not be an empty set (matched as a set build of exactly the items).
+    "a rebound set() as the empty set": (
+        "def f(xs, set):\n    s = set()\n    for x in xs:\n        s.add(x)\n    return s\n",
+        "`set()` may not call the builtin: `set` is bound in this function", ([1], lambda: {9}), {9, 1}, {1}),
+    # A loop variable declared global: code outside the function may read the last item.
+    "a global loop variable": (
+        "def f(xs):\n    global last\n    out = []\n    for last in xs:\n        out.append(last)\n    return out\n",
+        "`last` is set by the loop and declared global or nonlocal", ([1, 2],), [1, 2], None),
+    # An "existing" fold on a local that nothing sets before the loop: the claimed start is no value at all.
+    "an existing fold on a local set only after the loop": (
+        "def f(xs):\n    for x in xs:\n        t = t + x\n    t = 0\n    return t\n",
+        "`t` is a local that nothing sets before the loop", ([],), 0, None),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SHAPE_HOLES))
+def test_holes_in_the_newer_shapes_are_refused_by_the_gate(case):
+    source, fragment, arguments, loop_gives, claimed_before = SHAPE_HOLES[case]
+    [reason] = refused(source, module=ast.parse(source))
+    assert fragment in reason, reason
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["f"](*arguments) == loop_gives
+    if claimed_before is not None:
+        assert loop_gives != claimed_before
+
+
+def test_a_position_indexed_while_loop_assumes_its_list_is_a_sequence():
+    # Hole 6: `xs[i]` became the item of `for xs_item in xs`. On a dict the loop reads the values and iterating
+    # gives the keys; the match now lists the assumption that fails there.
+    source = ("def f(xs):\n    out = []\n    i = 0\n    while i < len(xs):\n        out.append(xs[i])\n        i += 1\n"
+              "    return out\n")
+    [match] = loop_shapes.find(function(source))
+    assert match["parts"] == {"f": "xs_item"}
+    assert loop_shapes.ASSUMPTIONS["sequence"] in match["assumptions"]
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["f"]({0: "a", 1: "b", 2: "c"}) == ["a", "b", "c"] != list({0: "a", 1: "b", 2: "c"})
+    # Where xs is visibly a dict, xs[i] looks up a key: the loop keeps its counter and claims what it does.
+    keyed = source.replace("    out = []\n", "    xs = dict(enumerate(xs))\n    out = []\n")
+    [match] = loop_shapes.find(function(keyed))
+    assert (match["iterates"], match["item"], match["parts"]) == ("range(len(xs))", "i", {"f": "xs[i]"})
+    assert loop_shapes.ASSUMPTIONS["sequence"] not in match["assumptions"]
+    assert match["lowered_from_while"] == ["TruthQuotient." + loop_shapes.WHILE_THEOREMS["range"]]
+
+
+def test_a_while_loop_in_another_loop_is_lowered_unless_its_counter_is_read_in_the_next_pass():
+    source = ("def f(rows):\n    total = 0\n    for row in rows:\n        out = []\n        i = 0\n"
+              "        while i < len(row):\n            out.append(row[i] * 2)\n            i += 1\n"
+              "        total += len(out)\n    return total\n")
+    [match] = loop_shapes.find(function(source))   # its own test reads i only after `i = 0` set it again
+    assert (match["shape"], match["iterates"], match["parts"]) == ("map", "row", {"f": "row_item * 2"})
+    [reason] = refused(source.replace("        out = []\n", "        print(i)\n        out = []\n"))
+    assert "`i` is set by the loop and may be read after it" in reason, reason
+
+
+def test_a_while_bound_held_by_a_name_is_assumed_to_be_an_int():
+    source = "def f(n):\n    t = 0\n    i = 0\n    while i < n:\n        t = t + i\n        i += 1\n    return t\n"
+    [match] = loop_shapes.find(function(source))
+    assert loop_shapes.ASSUMPTIONS["int_bound"] in match["assumptions"]
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["f"](2.5) == 3   # three passes, where range(2.5) raises TypeError
+    for constant in ("3", "len(xs)"):
+        [match] = loop_shapes.find(function(source.replace("(n)", "(xs)").replace("i < n", f"i < {constant}")))
+        assert loop_shapes.ASSUMPTIONS["int_bound"] not in match["assumptions"]
+
+
+def test_an_existing_accumulator_that_may_alias_what_the_body_reads_lists_the_assumption():
+    # Nothing shows whether `out` and `other` are one object: the match says it assumes they are not.
+    source = "def f(out, other, xs):\n    for x in xs:\n        out.append(len(other))\n    return out\n"
+    [match] = loop_shapes.find(function(source))
+    assert loop_shapes.ASSUMPTIONS["alias"] in match["assumptions"]
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    shared = []
+    assert namespace["f"](shared, shared, [1, 2]) == [0, 1] != [] + [len(shared[:0]) for _ in [1, 2]]
+    pair = "def f(a, b, xs):\n    for x in xs:\n        a.append(x)\n        b.add(x)\n    return a, b\n"
+    matches = loop_shapes.find(function(pair))
+    assert len(matches) == 2 and all(loop_shapes.ASSUMPTIONS["pair_alias"] in m["assumptions"] for m in matches)
+    group = "def f(g, xs):\n    for x in xs:\n        g.setdefault(x % 2, []).append(x)\n    return g\n"
+    [match] = loop_shapes.find(function(group))
+    assert loop_shapes.ASSUMPTIONS["group_lists"] in match["assumptions"]
+    # A fresh start needs no such assumption.
+    fresh = "def f(xs):\n    out = [0]\n    for x in xs:\n        out.append(x)\n    return out\n"
+    [match] = loop_shapes.find(function(fresh))
+    assert match["existing_accumulator"] and loop_shapes.ASSUMPTIONS["alias"] not in match["assumptions"]
+
+
+def test_a_call_named_dict_on_another_object_is_not_an_empty_dict():
+    # Before the fix `m.dict()` counted as `{}`: the match claimed the dict holds exactly the loop's keys.
+    source = "def f(m, xs):\n    d = m.dict()\n    for x in xs:\n        d[x] = x\n    return d\n"
+    [match] = loop_shapes.find(function(source))
+    assert match["existing_accumulator"] and loop_shapes.ASSUMPTIONS["alias"] in match["assumptions"]
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    assert namespace["f"](types.SimpleNamespace(dict=lambda: {5: 5}), [1]) == {5: 5, 1: 1}
+
+
+DEFAULTDICT_STARTS = {   # source, what find() is given, the reason fragment (None: matched, with the assumption)
+    "imports not given": ("def f(xs):\n    g = defaultdict(list)\n    for x in xs:\n        g[x % 2].append(x)\n"
+                          "    return g\n", "source only", None),
+    "bound in the function": ("def f(xs, defaultdict):\n    g = defaultdict(list)\n    for x in xs:\n"
+                              "        g[x % 2].append(x)\n    return g\n", "source only", "bound in this function"),
+    "imported from elsewhere": ("from mylib import defaultdict\n\ndef f(xs):\n    g = defaultdict(list)\n"
+                                "    for x in xs:\n        g[x % 2].append(x)\n    return g\n", "module",
+                                "do not bind it to collections.defaultdict"),
+    "list rebound": ("from collections import defaultdict\n\ndef f(xs, list):\n    g = defaultdict(list)\n"
+                     "    for x in xs:\n        g[x % 2].append(x)\n    return g\n", "module", "may not pass the builtin"),
+    "collections rebound": ("import collections\n\ndef f(xs):\n    collections = make()\n    g = collections.defaultdict(list)\n"
+                            "    for x in xs:\n        g[x % 2].append(x)\n    return g\n", "module", "bound in this function"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(DEFAULTDICT_STARTS))
+def test_a_defaultdict_start_must_be_collections_defaultdict(case):
+    source, given, fragment = DEFAULTDICT_STARTS[case]
+    options = {"module": ast.parse(source)} if given == "module" else {}
+    if fragment is None:
+        [match] = loop_shapes.find(function(source), **options)
+        assert loop_shapes.ASSUMPTIONS["defaultdict"] in match["assumptions"]
+    else:
+        [reason] = refused(source, **options)
+        assert fragment in reason, reason
+
+
+def test_every_match_comes_through_the_gate(monkeypatch):
+    # The checks sit in one place: patch the gate and every match, of every fixture, must carry its mark.
+    gate = loop_shapes._gate
+
+    def marked(*arguments):
+        return [dict(match, gated=True) for match in gate(*arguments)]
+    monkeypatch.setattr(loop_shapes, "_gate", marked)
+    tables = [FIXTURES, DICT_FIXTURES, WHILE_FIXTURES, MULTI_FIXTURES, EXISTING_FIXTURES, CONTRACT_FIXTURES]
+    sources = [entry[0] for table in tables for entry in table.values()]
+    matches = [m for source in sources for m in loop_shapes.find(function(source), bindings(source))]
+    assert len(matches) >= len(sources) and all(m.get("gated") for m in matches)
+
+
+FAMILIES = {  # before the loop, the loop's writes, what the function returns, the value passed as `acc` (if any)
+    "dict": (["d = {}"], ["d[{k}] = {e}"], "d", None),
+    "dict guarded": (["d = dict()"], ["if {c}:\n    d[{k}] = {e}"], "d", None),
+    "set": (["s = set()"], ["s.add({e})"], "s", None),
+    "group": (["g = {}"], ["g.setdefault({k}, []).append({e})"], "g", None),
+    "group defaultdict": (["g = defaultdict(list)"], ["g[{k}].append({e})"], "dict(g)", None),
+    "group guard": (["g = {}"], ["if {k} not in g:\n    g[{k}] = []", "g[{k}].append({e})"], "g", None),
+    "dedup": (["seen = set()", "out = []"], ["if {k} not in seen:\n    seen.add({k})\n    out.append(x)"],
+              "out, seen", None),
+    "dedup continue": (["out = []", "seen = set()"], ["if {k} in seen:\n    continue", "seen.add({k})", "out.append(x)"],
+                       "out, seen", None),
+    "flat": (["out = []"], ["out.append({e})", "if {c}:\n    out.append({e})"], "out", None),
+    "branches": (["out = []"], ["if {c}:\n    out.append({e})\nelif {c}:\n    {silent}\nelse:\n    out.append({e})"],
+                 "out", None),
+    "branch updates": (["t = 0"], ["if {c}:\n    t = t + {e}\nelif {c}:\n    {silent}\nelse:\n    t = t * 2"], "t", None),
+    "chained updates": (["s = 1"], ["s += {e}", "s = s * 2"], "s", None),
+    "two accumulators": (["a = []", "b = 0"], ["a.append({e})", "b = b + {e}"], "a, b", None),
+    "counter and list": (["out = []", "z = 0"], ["z = z + 1", "out.append({e})"], "out", None),
+    "existing list": ([], ["acc.append({e})"], "acc", "[9]"),
+    "existing set": ([], ["acc.add({e})"], "acc", "{9}"),
+    "existing dict": ([], ["acc[{k}] = {e}"], "acc", "{9: 9}"),
+    "existing group": ([], ["acc.setdefault({k}, []).append({e})"], "acc", "{9: [9], 0: [0]}"),
+    "existing fold": ([], ["acc = acc + {e}"], "acc", "5"),
+    "existing pair": (["b = []"], ["acc.add({e})", "b.append({e})"], "acc, b", "{9}"),
+    "existing aliased": (["alias = acc"], ["acc.append(len(alias))"], "acc", "[9]"),
+    "prefilled": (["out = [7]"], ["out.append({e})"], "out", None),
+    "outputs in writes": (["out = []"], ["if {c}:\n    out.append({e})\n    print({e})", "print({e})"], "out", None),
+    "writes and locals": (["out = []"], ["out.append({e})", "y = {e}", "out.append(y)"], "out", None),
+    "while over items": (["out = []"], ["out.append({e})"], "out", None),
+    "while over a dict": (["xs = dict(enumerate(xs))", "out = []"], ["out.append({e})"], "out", None),
+    "while to a bound": (["t = 0"], ["t = t + {e}"], "t", None),
+}
+
+
+def family_loops(seed, count):
+    """Small functions `f(xs, acc)` with one loop of the newer shape families (dict, set and group-by builds,
+    dedup, flat maps, branches folded into one write, chained updates, two accumulators, accumulators that
+    already hold a value, counting `while` loops), plus names carried between items, locals, `continue`
+    guards, output statements and reads after the loop. Yields (family, source, the start passed as `acc`)."""
+    rng = random.Random(seed)
+    exprs = ["x", "x + 1", "prev", "total + x", "x * 2", "y + 1", "-x", "k", "len(str(x))", "x % 3"]
+    keys = ["x % 3", "x", "prev", "y", "-x", "abs(x)", "x > 0", "total"]
+    conds = ["x > 0", "x == prev", "y > 1", "x % 2 == 0", "total > 3", "not x", "x < k"]
+    noise = ["y = {e}", "prev = x", "total = total + x", "if {c}:\n    continue", "print({e})"]
+    for _ in range(count):
+        family = rng.choice(sorted(FAMILIES))
+        before, writes, result, start = FAMILIES[family]
+        key = rng.choice(keys)   # one key per loop: the guard and the write of a group-by or a dedup agree
+        fill = lambda text: text.format(e=rng.choice(exprs + (["i"] if family.startswith("while") else [])),
+                                        k=key, c=rng.choice(conds), silent=rng.choice(["pass", "continue"]))
+        body = [fill(w) for w in writes]
+        for _ in range(rng.choice([0, 0, 1, 1, 2, 3])):
+            body.insert(rng.randint(0, len(body)), fill(rng.choice(noise)))
+        lines = rng.sample(["prev = 0", "total = 0", "y = 1", "k = 2"], rng.randint(0, 4)) + list(before)
+        if family.startswith("while"):
+            body = [re.sub(r"\bx\b", "xs[i]", b) for b in body] + ["i += 1"]
+            bound = rng.choice(["n", "3", "2.5", "len(xs)"]) if family == "while to a bound" else "len(xs)"
+            lines += ["n = len(xs)", "i = 0", f"while i < {bound}:"]
+        else:
+            lines.append("for x in xs:")
+        lines += ["    " + line for statement in body for line in statement.split("\n")]
+        if rng.random() < 0.25:
+            lines.append(f"q = {rng.choice(['x', 'y', 'prev', 'total', 'i', '0'])}")
+            result += ", q"
+        lines.append(f"return {result}")
+        yield family, ("from collections import defaultdict\n\n\ndef f(xs, acc):\n"
+                       + "".join("    " + line + "\n" for line in lines)), start
+
+
+def test_every_match_in_generated_loops_of_the_newer_shapes_computes_what_its_theorems_say():
+    # The same self-check for the newer shapes, through the one gate: each matched loop (both matches of a split
+    # loop together) is replaced by what its theorems say it computes, and both run on small inputs with a
+    # fresh accumulator, which the listed assumptions allow. Fixed seed; about two seconds.
+    inputs = [xs for n in range(4) for xs in itertools.product((-1, 0, 1, 2, 3), repeat=n)]
+    matched = {family: 0 for family in FAMILIES}
+    quiet = lambda *arguments: None   # noqa: E731
+    for family, source, start in family_loops(seed=5, count=1200):
+        by_line = {}
+        for match in loop_shapes.find(function(source), module=ast.parse(source)):
+            by_line.setdefault(match["line"], []).append(match)
+        for matches in by_line.values():
+            matched[family] += 1
+            loop, claimed_by = {"print": quiet}, {"functools": functools, "_grouped_onto": _grouped_onto,
+                                                  "_first_by_key": _first_by_key, "print": quiet}
+            exec(source, loop)  # our own generated code, not repository code
+            exec(rewrite(source, matches), claimed_by)
+            for xs in inputs:
+                expected = outcome(lambda items: loop["f"](items, eval(start) if start else None), xs)
+                if expected[0] == "returns":   # the theorems assume the body raises no exception
+                    got = outcome(lambda items: claimed_by["f"](items, eval(start) if start else None), xs)
+                    assert got == expected, (source, [m["parts"] for m in matches], xs)
+    refused_families = {"existing aliased"}   # visibly aliased: always refused
+    assert all(matched[f] == 0 for f in refused_families), matched
+    assert all(matched[f] >= 10 for f in FAMILIES if f not in refused_families), matched
