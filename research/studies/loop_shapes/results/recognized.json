@@ -61,6 +61,9 @@
     "any": [
      "lektor/lektor/environment/__init__.py:154 {'p': 'fnmatch.fnmatch(filename, pat)'}"
     ],
+    "dict": [
+     "lektor/lektor/i18n.py:43 {'k': 'lang', 'v': 'translations.get(lang, {}).get(key)', 'p': 'translations.get(lang, {}).get(key) is not None'}"
+    ],
     "fold": [
      "lektor/lektor/datamodel.py:545 {'g': 'getattr(node, item)', 'init': 'parent'}"
     ],
@@ -69,20 +72,22 @@
      "lektor/lektor/sourcesearch.py:16 {'p': \"info['alt'] == alt and info['lang'] == lang\", 'f': 'info', 'd': 'None'}"
     ]
    },
-   "functions_with_a_match": 4,
+   "functions_with_a_match": 5,
    "production": {
     "any": 1,
+    "dict": 1,
     "fold": 1,
     "search": 2,
     "with_contracts": 2,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
-    "evaluating the body's expressions raises no exception": 4,
-    "iterating xs yields a finite list of items and has no effects": 4,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
-    "the string and collection methods called in the body are the builtin ones": 1
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
+    "evaluating the body's expressions raises no exception": 5,
+    "iterating xs yields a finite list of items and has no effects": 5,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
+    "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "lektor",
    "tests": {},
@@ -126,30 +131,39 @@
   },
   {
    "examples": {
+    "dict": [
+     "reddit/r2/r2/lib/inventory.py:324 {'k': 'datestr', 'v': 'available', 'p': 'available < daily_request'}"
+    ],
     "filter": [
      "reddit/r2/r2/lib/comment_tree.py:99 {'f': 'comment.parent_id', 'p': 'comment.author_id in responder_ids and comment.parent_id'}"
     ],
     "fold": [
      "reddit/r2/r2/lib/filters.py:332 {'g': \"text.replace(i, '&#%02d;' % ord(i))\", 'init': 'websafe(text)'}"
     ],
+    "group": [
+     "reddit/r2/r2/lib/comment_tree.py:52 {'k': 'comment.link_id', 'v': 'comment'}"
+    ],
     "search": [
      "reddit/r2/r2/lib/contrib/ipaddress.py:225 {'p': 'number1 >> i == number2 >> i', 'f': 'bits - i', 'd': '0'}",
      "reddit/r2/r2/lib/cssfilter.py:391 {'p': 'identifier.startswith(prefix)', 'f': 'identifier[len(prefix):]', 'd': 'identifier'}"
     ]
    },
-   "functions_with_a_match": 4,
+   "functions_with_a_match": 6,
    "production": {
+    "dict": 1,
     "filter": 1,
     "fold": 1,
+    "group": 1,
     "search": 2,
     "with_contracts": 0,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
-    "evaluating the body's expressions raises no exception": 4,
-    "iterating xs yields a finite list of items and has no effects": 4,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
+    "evaluating the body's expressions raises no exception": 6,
+    "iterating xs yields a finite list of items and has no effects": 6,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 5,
     "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "reddit",
@@ -203,24 +217,31 @@
   },
   {
    "examples": {
+    "group": [
+     "poetry/src/poetry/puzzle/solver.py:423 {'k': 'info.depth', 'v': 'package'}"
+    ],
     "search": [
      "poetry/src/poetry/utils/helpers.py:209 {'p': 'ord(c) > 255', 'f': 'True', 'd': 'False'}",
      "poetry/src/poetry/utils/helpers.py:276 {'p': 'available_hash_type in hash_types', 'f': 'available_hash_type', 'd': 'None'}"
     ]
    },
-   "functions_with_a_match": 4,
+   "functions_with_a_match": 7,
    "production": {
+    "group": 1,
     "search": 2,
     "with_contracts": 0,
     "with_effects": 0
    },
    "production_assumptions": {
-    "evaluating the body's expressions raises no exception": 2,
-    "iterating xs yields a finite list of items and has no effects": 2,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "evaluating the body's expressions raises no exception": 3,
+    "iterating xs yields a finite list of items and has no effects": 3,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
    },
    "repo": "poetry",
    "tests": {
+    "dict": 2,
     "search": 2
    },
    "unrecognized_plain_targets": {
@@ -247,7 +268,7 @@
      "mitmproxy/mitmproxy/tools/console/common.py:748 {'f': 'len(message.content)'}"
     ]
    },
-   "functions_with_a_match": 6,
+   "functions_with_a_match": 7,
    "production": {
     "filter": 2,
     "search": 4,
@@ -260,10 +281,13 @@
     "evaluating the body's expressions raises no exception": 7,
     "iterating xs yields a finite list of items and has no effects": 7,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 6,
-    "the string and collection methods called in the body are the builtin ones": 1
+    "the string and collection methods called in the body are the builtin ones": 1,
+    "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
    },
    "repo": "mitmproxy",
-   "tests": {},
+   "tests": {
+    "dict": 1
+   },
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 7,
     "body has more than one statement": 5,
@@ -279,6 +303,13 @@
     "any": [
      "pip/src/pip/_internal/req/req_install.py:878 {'p': 'getattr(req, option, None)'}",
      "pip/src/pip/_vendor/rich/_inspect.py:269 {'p': 'type_name in fully_qualified_types_names'}"
+    ],
+    "dict": [
+     "pip/src/pip/_internal/commands/install.py:920 {'k': 'distribution.canonical_name', 'v': 'distribution.version', 'p': 'distribution.canonical_name in installed_names'}",
+     "pip/src/pip/_internal/locations/_distutils.py:85 {'k': 'key', 'v': \"getattr(i, 'install_' + key)\"}",
+     "pip/src/pip/_internal/req/req_file.py:194 {'k': 'dest', 'v': 'line.opts.__dict__[dest]', 'p': 'dest in line.opts.__dict__ and line.opts.__dict__[dest]'}",
+     "pip/src/pip/_internal/utils/logging.py:67 {'k': 'handler', 'v': 'handler.console', 'p': 'isinstance(handler, RichPipStreamHandler)'}",
+     "pip/src/pip/_vendor/distlib/util.py:342 {'k': 'key', 'v': 'd[key]', 'p': 'key in d'}"
     ],
     "filter": [
      "pip/src/pip/_vendor/pyproject_hooks/_in_process/_in_process.py:224 {'f': 'path', 'p': \"re.match('[^/\\\\\\\\\\\\\\\\]+-[^/\\\\\\\\\\\\\\\\]+\\\\\\\\.dist-info/', path)\"}",
@@ -297,24 +328,27 @@
      "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}"
     ]
    },
-   "functions_with_a_match": 15,
+   "functions_with_a_match": 21,
    "production": {
     "any": 2,
+    "dict": 5,
     "filter": 2,
     "fold": 3,
     "search": 7,
-    "with_contracts": 4,
+    "with_contracts": 5,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 6,
-    "evaluating the body's expressions raises no exception": 14,
-    "iterating xs yields a finite list of items and has no effects": 14,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 10,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 10,
+    "evaluating the body's expressions raises no exception": 19,
+    "iterating xs yields a finite list of items and has no effects": 19,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 5,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 14,
     "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "pip",
    "tests": {
+    "dict": 1,
     "search": 1
    },
    "unrecognized_plain_targets": {
@@ -330,26 +364,31 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 48
+   "with_a_match": 61
   },
   "production": {
    "any": 4,
+   "dict": 7,
    "filter": 6,
    "fold": 6,
+   "group": 2,
    "search": 21,
    "sum": 1,
-   "with_contracts": 6,
+   "with_contracts": 7,
    "with_effects": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 19,
-   "evaluating the body's expressions raises no exception": 38,
-   "iterating xs yields a finite list of items and has no effects": 38,
-   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 30,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 26,
+   "evaluating the body's expressions raises no exception": 47,
+   "iterating xs yields a finite list of items and has no effects": 47,
+   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 9,
+   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 36,
    "print and logging calls in the body write output and change nothing the loop reads": 1,
-   "the string and collection methods called in the body are the builtin ones": 6
+   "the string and collection methods called in the body are the builtin ones": 7,
+   "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
   },
   "tests": {
+   "dict": 4,
    "fold": 7,
    "search": 4
   },

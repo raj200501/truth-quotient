@@ -30,15 +30,26 @@ import ast
 import copy
 
 LEAN_FILE = "LoopShapes.lean"
+DICT_LEAN_FILE = "DictShapes.lean"
 THEOREMS = {
     "map": "mapLoop_eq", "filter": "filterLoop_eq", "count": "countLoop_eq", "sum": "sumLoop_eq",
     "fold": "foldLoop_eq", "search": "searchLoop_eq", "any": "anyLoop_eq", "all": "allLoop_eq",
 }
+DICT_THEOREMS = {"dict": "dictLoop_lookup", "set": "setLoop_mem", "group": "groupLoop_lookup"}
+GUARD_THEOREM = "DictShapes.foldl_guard"
+
+
+def theorem_name(shape):
+    """The Lean theorem for a shape, relative to the namespace TruthQuotient."""
+    return ("DictShapes." + DICT_THEOREMS[shape]) if shape in DICT_THEOREMS else ("LoopShapes." + THEOREMS[shape])
 MEANS = {
     "map": "acc equals [f(x) for x in xs]", "filter": "acc equals [f(x) for x in xs if p(x)]",
     "count": "n equals the number of x in xs with p(x)", "sum": "t equals 0 + f(x1) + f(x2) + ..., which is sum(f(x) for x in xs) for integers",
     "fold": "a equals functools.reduce(g, xs, init)", "search": "returns f(x) for the first x with p(x), else d",
     "any": "returns any(p(x) for x in xs)", "all": "returns all(p(x) for x in xs)",
+    "dict": "d[key] is v(x) for the last x with k(x) == key, and d has exactly the keys k(x)",
+    "set": "s holds exactly the values f(x), each once",
+    "group": "d[key] lists v(x) for every x with k(x) == key, in order, and d has exactly the keys k(x)",
 }
 PURE_CALLS = {"len", "abs", "min", "max", "int", "str", "float", "bool", "tuple", "isinstance", "ord", "chr",
               "repr", "round", "divmod", "sorted", "sum", "any", "all", "list", "set", "frozenset", "dict"}
@@ -85,6 +96,7 @@ ASSUMPTIONS = {
     "raises": "evaluating the body's expressions raises no exception",
     "match_methods": "group, start, end and span are called on re.Match objects",
     "output": "print and logging calls in the body write output and change nothing the loop reads",
+    "keys": "keys are hashable and their __eq__ and __hash__ agree, as for builtin values",
     # sumLoop_eq is over Int. On floats the loop rounds after every addition, while sum() in Python 3.12+ adds
     # floats with compensated summation: for ten 0.1s the loop gives 0.9999999999999999 and sum() gives 1.0.
     "integers": "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ "
@@ -233,6 +245,7 @@ def _normalize(loop):
             body.append(statement)
     if not body:
         return None
+    body = _fold_group_guard(body)
     *prefix, last = body
     for statement in prefix:
         assigned = _name_assign(statement)
@@ -269,6 +282,94 @@ def _normalize(loop):
     return reduced, values, outputs
 
 
+def _fold_group_guard(body):
+    """`if k not in d: d[k] = []` then `d[k].append(v)` becomes `d.setdefault(k, []).append(v)`."""
+    if len(body) < 2:
+        return body
+    guard, last = body[-2], body[-1]
+    if not (isinstance(guard, ast.If) and not guard.orelse and len(guard.body) == 1
+            and isinstance(guard.test, ast.Compare) and len(guard.test.ops) == 1
+            and isinstance(guard.test.ops[0], ast.NotIn) and isinstance(guard.test.comparators[0], ast.Name)):
+        return body
+    d, key = guard.test.comparators[0].id, guard.test.left
+    init = guard.body[0]
+    if not (isinstance(init, ast.Assign) and len(init.targets) == 1 and isinstance(init.targets[0], ast.Subscript)
+            and isinstance(init.targets[0].value, ast.Name) and init.targets[0].value.id == d
+            and ast.dump(init.targets[0].slice) == ast.dump(key) and isinstance(init.value, ast.List)
+            and not init.value.elts):
+        return body
+    call = last.value if isinstance(last, ast.Expr) else None
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "append"
+            and isinstance(call.func.value, ast.Subscript) and isinstance(call.func.value.value, ast.Name)
+            and call.func.value.value.id == d and ast.dump(call.func.value.slice) == ast.dump(key)
+            and len(call.args) == 1 and not call.keywords):
+        return body
+    setdefault = ast.Call(func=ast.Attribute(value=ast.Name(id=d, ctx=ast.Load()), attr="setdefault", ctx=ast.Load()),
+                          args=[key, ast.List(elts=[], ctx=ast.Load())], keywords=[])
+    folded = ast.Expr(value=ast.Call(func=ast.Attribute(value=setdefault, attr="append", ctx=ast.Load()),
+                                     args=call.args, keywords=[]))
+    return body[:-2] + [folded]
+
+
+def _empty_mapping(value):
+    """`{}`, `dict()`, `set()`, `defaultdict(list)`: which kind, else None."""
+    if isinstance(value, ast.Dict) and not value.keys:
+        return "dict"
+    if isinstance(value, ast.Call) and not value.keywords:
+        f = value.func
+        name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else None)
+        if name == "dict" and not value.args:
+            return "dict"
+        if name == "set" and not value.args:
+            return "set"
+        if name == "defaultdict" and len(value.args) == 1 and isinstance(value.args[0], ast.Name) \
+                and value.args[0].id == "list":
+            return "defaultdict_list"
+    return None
+
+
+def _mapping(init, loop):
+    """Dict, set and group-by builds: `d = {}` before the loop and one write in it."""
+    name, value = init
+    kind = _empty_mapping(value)
+    if kind is None or name in _target_names(loop.target) or _uses(loop.iter, name):
+        return None
+    body = loop.body[0]
+    guard, statement = None, body
+    if isinstance(body, ast.If) and not body.orelse and len(body.body) == 1:
+        guard, statement = body.test, body.body[0]
+        if _uses(guard, name):
+            return None
+    # d[k] = v
+    if kind == "dict" and isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+        target = statement.targets[0]
+        if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name) and target.value.id == name \
+                and not _uses(target.slice, name) and not _uses(statement.value, name):
+            return "dict", {"k": target.slice, "v": statement.value, "p": guard}
+    call = statement.value if isinstance(statement, ast.Expr) else None
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and len(call.args) == 1
+            and not call.keywords and not _uses(call.args[0], name)):
+        return None
+    receiver = call.func.value
+    # s.add(f)
+    if kind == "set" and call.func.attr == "add" and isinstance(receiver, ast.Name) and receiver.id == name:
+        return "set", {"f": call.args[0], "p": guard}
+    if call.func.attr != "append":
+        return None
+    # d.setdefault(k, []).append(v)
+    if kind in {"dict", "defaultdict_list"} and isinstance(receiver, ast.Call) \
+            and isinstance(receiver.func, ast.Attribute) and receiver.func.attr == "setdefault" \
+            and isinstance(receiver.func.value, ast.Name) and receiver.func.value.id == name \
+            and len(receiver.args) == 2 and not receiver.keywords and isinstance(receiver.args[1], ast.List) \
+            and not receiver.args[1].elts and not _uses(receiver.args[0], name):
+        return "group", {"k": receiver.args[0], "v": call.args[0], "p": guard}
+    # defaultdict(list): d[k].append(v)
+    if kind == "defaultdict_list" and isinstance(receiver, ast.Subscript) and isinstance(receiver.value, ast.Name) \
+            and receiver.value.id == name and not _uses(receiver.slice, name):
+        return "group", {"k": receiver.slice, "v": call.args[0], "p": guard}
+    return None
+
+
 def _earlier(block, index, name):
     """`name = value` before block[index], with no statement in between that mentions `name`."""
     for j in range(index - 1, -1, -1):
@@ -285,8 +386,15 @@ def _accumulator_name(loop):
     if isinstance(statement, ast.If) and not statement.orelse and len(statement.body) == 1:
         statement = statement.body[0]
     if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call) \
-            and isinstance(statement.value.func, ast.Attribute) and isinstance(statement.value.func.value, ast.Name):
-        return statement.value.func.value.id
+            and isinstance(statement.value.func, ast.Attribute):
+        receiver = statement.value.func.value
+        while isinstance(receiver, (ast.Call, ast.Subscript, ast.Attribute)):
+            receiver = receiver.func if isinstance(receiver, ast.Call) else receiver.value
+        if isinstance(receiver, ast.Name):
+            return receiver.id
+    if isinstance(statement, ast.Assign) and len(statement.targets) == 1 \
+            and isinstance(statement.targets[0], ast.Subscript) and isinstance(statement.targets[0].value, ast.Name):
+        return statement.targets[0].value.id
     if isinstance(statement, ast.AugAssign) and isinstance(statement.target, ast.Name):
         return statement.target.id
     assigned = _name_assign(statement)
@@ -409,7 +517,7 @@ def find(function, bindings=None):
                 name = _accumulator_name(statement)
                 init = _earlier(block, i, name) if name else None
                 if init is not None:
-                    found = _accumulator(init, statement)
+                    found = _accumulator(init, statement) or _mapping(init, statement)
                 if found is None:
                     found = _break_search(statement, block, i)
             if found is None and (statement.orelse or i + 1 < len(block)):
@@ -418,7 +526,8 @@ def find(function, bindings=None):
                 continue
             shape, parts = found
             variables = set(_target_names(statement.target))
-            needs, ok, used = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()), True, set()
+            needs, ok, used = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()) | (
+                {"keys"} if shape in DICT_THEOREMS else set()), True, set()
             for value in let_values:
                 if _pure(value, variables, bindings, used) is None:
                     ok = False
@@ -443,7 +552,8 @@ def find(function, bindings=None):
                 continue
             seen.add(id(original))
             matches.append({
-                "line": statement.lineno, "shape": shape, "theorem": "TruthQuotient.LoopShapes." + THEOREMS[shape],
+                "line": statement.lineno, "shape": shape, "theorem": "TruthQuotient." + theorem_name(shape),
+                "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if shape in DICT_THEOREMS and parts.get("p") is not None else None,
                 "means": MEANS[shape], "iterates": ast.unparse(statement.iter),
                 "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
                 "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],

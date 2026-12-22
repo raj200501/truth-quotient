@@ -75,7 +75,7 @@ def test_each_shape_is_recognized_with_its_theorem(shape):
     matches = loop_shapes.find(function(FIXTURES[shape][0]))
     kind = shape.split(":")[0]
     assert [m["shape"] for m in matches] == [kind]
-    assert matches[0]["theorem"] == "TruthQuotient.LoopShapes." + loop_shapes.THEOREMS[kind]
+    assert matches[0]["theorem"] == "TruthQuotient." + loop_shapes.theorem_name(kind)
     assert any("iterating xs" in a for a in matches[0]["assumptions"])
 
 
@@ -171,6 +171,74 @@ def test_loop_shape_lemmas_are_kernel_checked(tmp_path):
     audit = backend.check_proof(copied, lean, names)
     assert audit["status"] == "checked", audit
     assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}
+
+
+def test_dict_shape_lemmas_are_kernel_checked(tmp_path):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    if not lean:
+        pytest.skip("Set TQ_LEAN to kernel-check the dict shape lemmas")
+    copied = tmp_path / loop_shapes.DICT_LEAN_FILE
+    shutil.copy(backend.LEAN_DIR / loop_shapes.DICT_LEAN_FILE, copied)
+    names = sorted({"DictShapes." + n for n in loop_shapes.DICT_THEOREMS.values()} | {loop_shapes.GUARD_THEOREM})
+    audit = backend.check_proof(copied, lean, names)
+    assert audit["status"] == "checked", audit
+    assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}
+
+
+def _grouped(pairs):
+    out = {}
+    for k, v in pairs:
+        out.setdefault(k, []).append(v)
+    return out
+
+
+DICT_FIXTURES = {
+    "dict": ("def f(xs):\n    d = {}\n    for x in xs:\n        d[x % 3] = x * 10\n    return d\n",
+             lambda xs: {x % 3: x * 10 for x in xs}),
+    "dict:filtered": ("def f(xs):\n    d = dict()\n    for x in xs:\n        if x != 0:\n            d[abs(x)] = x\n    return d\n",
+                      lambda xs: {abs(x): x for x in xs if x != 0}),
+    "set": ("def f(xs):\n    seen = set()\n    for x in xs:\n        seen.add(x * x)\n    return seen\n",
+            lambda xs: {x * x for x in xs}),
+    "group:setdefault": ("def f(xs):\n    g = {}\n    for x in xs:\n        g.setdefault(x % 2, []).append(x)\n    return g\n",
+                         lambda xs: _grouped((x % 2, x) for x in xs)),
+    "group:not-in": ("def f(xs):\n    g = {}\n    for x in xs:\n        key = abs(x)\n        if key not in g:\n"
+                     "            g[key] = []\n        g[key].append(x)\n    return g\n",
+                     lambda xs: _grouped((abs(x), x) for x in xs)),
+    "group:defaultdict": ("from collections import defaultdict\ndef f(xs):\n    g = defaultdict(list)\n    for x in xs:\n"
+                          "        if x > -2:\n            g[x > 0].append(-x)\n    return dict(g)\n",
+                          lambda xs: _grouped((x > 0, -x) for x in xs if x > -2)),
+}
+
+DICT_NEAR_MISSES = {
+    "dict write reads the dict": "def f(xs):\n    d = {}\n    for x in xs:\n        d[x] = len(d)\n    return d\n",
+    "defaultdict of int": "from collections import defaultdict\ndef f(xs):\n    d = defaultdict(int)\n    for x in xs:\n        d[x].append(1)\n    return d\n",
+    "not-in guard on another key": "def f(xs):\n    g = {}\n    for x in xs:\n        if x not in g:\n            g[x] = []\n        g[-x].append(x)\n    return g\n",
+    "set add with unknown call": "def f(xs):\n    s = set()\n    for x in xs:\n        s.add(normalize(x))\n    return s\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(DICT_FIXTURES))
+def test_dict_shapes_match_and_compute_their_theorem(name):
+    source, meaning = DICT_FIXTURES[name]
+    kind = name.split(":")[0]
+    [match] = loop_shapes.find(function(source), bindings(source))
+    assert match["shape"] == kind and match["theorem"] == "TruthQuotient." + loop_shapes.theorem_name(kind)
+    assert any("__hash__" in a for a in match["assumptions"])
+    assert (match["guard_theorem"] is not None) == ("p" in match["parts"])
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    for n in range(5):
+        for xs in itertools.product((-2, -1, 0, 1, 2, 3), repeat=n):
+            got, want = namespace["f"](list(xs)), meaning(list(xs))
+            assert got == want, (name, xs)
+            if isinstance(want, dict):
+                assert list(got) == list(want), ("key order", name, xs)
+
+
+@pytest.mark.parametrize("reason", sorted(DICT_NEAR_MISSES))
+def test_dict_near_misses_are_not_recognized(reason):
+    source = DICT_NEAR_MISSES[reason]
+    assert loop_shapes.find(function(source), bindings(source)) == []
 
 
 def test_the_sum_shape_assumes_integers_because_float_sums_round_differently():
