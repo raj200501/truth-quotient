@@ -2609,6 +2609,8 @@ def check_quick(old, new, name, call_timeout=0.5):
 def test_numpy_runs_for_real_in_the_sandbox():
     # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refuses: every function that
     # needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable already.
+    # The confirmation run is a process of its own: on Python 3.12 numpy could not be imported there, because the
+    # hook refused ctypes, and the counterexample was dropped as one that did not reproduce.
     pytest.importorskip("numpy")
     old = """
     import numpy as np
@@ -2619,6 +2621,22 @@ def test_numpy_runs_for_real_in_the_sandbox():
     result = check(old, old.replace(".sum())", ".sum()) + 1"), "total", real_packages=engine.INSTALLED)
     assert result["packages"]["failed"] == {} and result["packages"]["used"] == ["numpy"], result
     assert result["status"] == "counterexample", result
+
+
+def test_code_that_imports_ctypes_runs_in_the_repro_script_as_in_the_check():
+    # The search's process has ctypes loaded before its audit hook; the confirmation run is a process of its own.
+    # On Python 3.12 and earlier the first import of ctypes asks for ctypes.dlopen, which the hook refuses, so code
+    # that imports ctypes ran in the search and failed in the confirmation run, and the counterexample was reported
+    # as unknown. Unlike the numpy test above, this one needs no installed package.
+    old = """
+    import ctypes
+
+    def width(n: int) -> int:
+        return ctypes.sizeof(ctypes.c_int) * (n % 7)
+    """
+    result = check(old, old.replace("* (n % 7)", "* (n % 7) + 1"), "width")
+    assert result["status"] == "counterexample", (result.get("repro") or {}).get("runs", result)
+    assert result["repro"]["reproduced"], result["repro"]["runs"]
 
 
 def test_a_hang_whose_run_looked_at_a_stand_in_is_still_reported():
