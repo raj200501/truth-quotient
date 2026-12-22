@@ -745,6 +745,10 @@ REBINDINGS = {      # module text -> the start of the reason
                         "an assignment to os.path.join on line 2 changes os"),
     "attribute of builtins": ("import builtins\nimport os\nbuiltins.open = print\n" + READ_NOTE_ROOT,
                               "an assignment to builtins.open on line 3 changes builtins"),
+    "item of __builtins__": ('import os\n__builtins__["open"] = print\n' + READ_NOTE_ROOT,
+                             "an assignment to __builtins__['open'] on line 2 changes __builtins__"),
+    "item of builtins.__dict__": ('import builtins\nimport os\ndel builtins.__dict__["open"]\n' + READ_NOTE_ROOT,
+                                  "del builtins.__dict__['open'] on line 3 changes builtins"),
     "with target in the function": ("import os\n\n\ndef read_note(root, name):\n" + GUARDS
                                     + "    with open(os.path.join(root, name)) as os:\n        return os.read()\n",
                                     "the with target os on line 7 binds os"),
@@ -787,6 +791,7 @@ PLAIN_IMPORTS = {   # the standard imports, and bindings of these names in other
                         + "    return open(posixpath.join(root, name)).read()\n",
     "from os import path": "import os\nfrom os import path\n" + READ_NOTE_ROOT,
     "from os.path import join": "import os\nfrom os.path import join\n" + READ_NOTE_ROOT,
+    "an item of os.environ": "import os\nos.environ['LANG'] = 'C'\n" + READ_NOTE_ROOT,
     "other scopes": ("import os\n\n\nclass Door:\n    def open(self):\n        return True\n\n\n"
                      "def helper(open=False, os=None):\n    posixpath = 'local'\n    return [os for os in (open, posixpath)]\n\n\n"
                      "key = lambda value: (open := value)\n" + READ_NOTE_ROOT),

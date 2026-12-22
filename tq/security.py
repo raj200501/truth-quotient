@@ -73,9 +73,10 @@ TRUST = [
     "(any other import or alias, an assignment, def, class, parameter, for, with, except or match target, :=, del, "
     "a global declaration of the name anywhere in the module, or a star import, which may bind any name, makes "
     "the function unknown), and nothing in the module assigns to or deletes an attribute through the names os, "
-    "posixpath, builtins or __builtins__ (os.path.join = ...). Assumed, not checked: that those imports load the "
-    "standard library modules, and that nothing changes these names or objects from another module, through "
-    "another name, or dynamically (setattr, globals(), sys.modules, monkeypatching)",
+    "posixpath, builtins or __builtins__ (os.path.join = ...), or an item through builtins or __builtins__ "
+    "(__builtins__['open'] = ...). Assumed, not checked: that those imports load the standard library modules, "
+    "and that nothing changes these names or objects from another module, through another name, or dynamically "
+    "(exec, setattr, globals(), vars(), __dict__ through os or posixpath, sys.modules, monkeypatching)",
     "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: "
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
@@ -118,6 +119,7 @@ TRUSTED_NAMES = {"open": "the builtin open()", "os": "the standard os module",
 # Assigning to or deleting an attribute through these names changes the objects a proof relies on (os.path.join = ...).
 TRUSTED_OBJECTS = {"os": "the standard os module", "posixpath": "the standard posixpath module",
                    "builtins": "the builtins module", "__builtins__": "the builtins"}
+BUILTINS_NAMES = ("builtins", "__builtins__")   # assigning to or deleting an item through these changes a builtin
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 TARGETS = {ast.Assign: "an assignment to {}", ast.AugAssign: "an assignment to {}", ast.AnnAssign: "an assignment to {}",
@@ -184,9 +186,9 @@ def untrusted_binding(tree, function):
     binding of open, os, posixpath or __builtins__ in the module scope or in the function (a parameter
     included) by anything but `import os`, `import os.path` or `import posixpath`; a star import, which may
     bind any name; a `global` declaration of one of these names anywhere in the module; and an assignment
-    to, or deletion of, an attribute through the names os, posixpath, builtins or __builtins__ anywhere in
-    the module. Not detected (TRUST): changes made from another module, through another name, or
-    dynamically (setattr, globals(), sys.modules).
+    to, or deletion of, an attribute through the names os, posixpath, builtins or __builtins__, or an item
+    through builtins or __builtins__, anywhere in the module. Not detected (TRUST): changes made from
+    another module, through another name, or dynamically (exec, setattr, globals(), vars(), sys.modules).
     """
     arguments = function.args
     parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
@@ -204,12 +206,14 @@ def untrusted_binding(tree, function):
         if isinstance(node, ast.Global):
             found += [(node.lineno, f"global {name} on line {node.lineno} lets a function or class bind {name}, which "
                                     f"a proof takes to be {TRUSTED_NAMES[name]}") for name in node.names if name in TRUSTED_NAMES]
-        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            chain = dotted(node)
-            if chain and chain[0] in TRUSTED_OBJECTS:
+        elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            # An item of __builtins__ (a dict outside __main__) or builtins.__dict__ is a builtin; an item through
+            # os (os.environ[...] = ...) is not an attribute of a module, so only the builtins are checked here.
+            chain = dotted(node) if isinstance(node, ast.Attribute) else dotted(node.value)
+            if chain and chain[0] in (TRUSTED_OBJECTS if isinstance(node, ast.Attribute) else BUILTINS_NAMES):
                 change = "del" if isinstance(node.ctx, ast.Del) else "an assignment to"
-                found.append((node.lineno, f"{change} {'.'.join(chain)} on line {node.lineno} changes {chain[0]}, which "
-                                           f"a proof takes to be {TRUSTED_OBJECTS[chain[0]]}"))
+                found.append((node.lineno, f"{change} {ast.unparse(node)} on line {node.lineno} changes {chain[0]}, "
+                                           f"which a proof takes to be {TRUSTED_OBJECTS[chain[0]]}"))
     return min(found)[1] if found else None
 
 

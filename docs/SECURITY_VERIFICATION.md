@@ -168,9 +168,11 @@ Lean proves theorems about a segment-list model of paths. The following are trus
   `class`, parameter, `for`, `with`, `except` or `match` target, `:=`, `del`, a `global` declaration of the name
   anywhere in the module, or a star import (`from x import *`), which may bind any name. So does an assignment to, or
   deletion of, an attribute through the names `os`, `posixpath`, `builtins` or `__builtins__` anywhere in the module
-  (`os.path.join = ...`). What is assumed: that those imports load the standard library modules, and that nothing
-  changes these names or objects from another module, through another name for the same object, or dynamically
-  (`setattr`, `globals()`, `sys.modules`, monkeypatching);
+  (`os.path.join = ...`), or of an item through `builtins` or `__builtins__` (`__builtins__["open"] = ...`; items
+  through `os`, such as `os.environ[...]`, are not checked). What is assumed: that those imports load the standard
+  library modules, and that nothing changes these names or objects from another module, through another name for
+  the same object, or dynamically (`exec`, `setattr`, `globals()`, `vars()`, `__dict__` through `os` or `posixpath`,
+  `sys.modules`, monkeypatching);
 - that the OS opens the lexical normalization of the path. Symlinks, hard links, mounts, case-insensitive file
   systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
   base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
