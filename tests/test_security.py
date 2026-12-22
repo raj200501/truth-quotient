@@ -692,3 +692,280 @@ def test_open_in_an_annotation_of_a_top_level_function_is_not_skipped(tmp_path):
     [row] = analyze(root, output=tmp_path / "out")["functions"]
     assert row["status"] == "unknown" and row["reason"] == "open() call outside the modeled statements (line 6)"
     assert "bounded_runs" not in row
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the third review. Each one failed on the code before its fix.
+
+# 1. A proof takes open, os and posixpath to be the builtin open() and the standard modules. Nothing checked that:
+#    with a parameter base, a module with a def open that opens another file, a star import, from codecs import open
+#    or import fakeos as os got PROVED.
+
+READ_NOTE_ROOT = ('\n\ndef read_note(root, name):\n    if name.startswith("/") or ".." in name:\n'
+                  '        raise ValueError("bad name")\n    return open(os.path.join(root, name)).read()\n')
+GUARDS = '    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+REBINDINGS = {      # module text -> the start of the reason
+    "star import": ("import os\nfrom settings import *\n" + READ_NOTE_ROOT,
+                    "from settings import * on line 2 may bind any name, including open"),
+    "def": ('import io\nimport os\n\n\ndef open(path, *args):\n    return io.open("/etc/hostname")\n' + READ_NOTE_ROOT,
+            "def open on line 5 binds open, which a proof takes to be the builtin open()"),
+    "async def": ("import os\n\n\nasync def open(path):\n    return path\n" + READ_NOTE_ROOT, "async def open on line 4 binds open"),
+    "class": ("import os\n\n\nclass open:\n    pass\n" + READ_NOTE_ROOT, "class open on line 4 binds open"),
+    "from import": ("import os\nfrom codecs import open\n" + READ_NOTE_ROOT, "from codecs import open on line 2 binds open"),
+    "from os import open": ("import os\nfrom os import open\n" + READ_NOTE_ROOT, "from os import open on line 2 binds open"),
+    "relative import": ("from . import os\n" + READ_NOTE_ROOT, "from . import os on line 1 binds os"),
+    "import as": ("import fakeos as os\n" + READ_NOTE_ROOT,
+                  "import fakeos as os on line 1 binds os, which a proof takes to be the standard os module"),
+    "import a submodule as": ("import os.path as os\n" + READ_NOTE_ROOT, "import os.path as os on line 1 binds os"),
+    "import as posixpath": ("import os\nimport ntpath as posixpath\n" + READ_NOTE_ROOT,
+                            "import ntpath as posixpath on line 2 binds posixpath"),
+    "assignment": ("import io\nimport os\nopen = io.open\n" + READ_NOTE_ROOT, "an assignment to open on line 3 binds open"),
+    "unpacking": ("import os\nos, sep = None, '/'\n" + READ_NOTE_ROOT, "an assignment to os on line 2 binds os"),
+    "annotated assignment": ("import os\nos: object = None\n" + READ_NOTE_ROOT, "an assignment to os on line 2 binds os"),
+    "fallback assignment": ("try:\n    import os\nexcept ImportError:\n    os = None\n" + READ_NOTE_ROOT,
+                            "an assignment to os on line 4 binds os"),
+    "for target": ("import os\nfor os in [os]:\n    pass\n" + READ_NOTE_ROOT, "the for target os on line 2 binds os"),
+    "with target": ("import contextlib\nimport os\nwith contextlib.nullcontext(os) as os:\n    pass\n" + READ_NOTE_ROOT,
+                    "the with target os on line 3 binds os"),
+    "except target": ("import os\ntry:\n    pass\nexcept ImportError as os:\n    pass\n" + READ_NOTE_ROOT,
+                      "except ... as os on line 4 binds os"),
+    "match capture": ("import os\nmatch None:\n    case os:\n        pass\n" + READ_NOTE_ROOT,
+                      "the match capture os on line 3 binds os"),
+    "walrus": ("import os\nif (os := None):\n    pass\n" + READ_NOTE_ROOT, "os := ... on line 2 binds os"),
+    "walrus in a comprehension": ("import os\nfound = [(os := x) for x in [None]]\n" + READ_NOTE_ROOT,
+                                  "os := ... on line 2 binds os"),
+    "walrus in a default value": ("import os\n\n\ndef helper(x=(open := print)):\n    return x\n" + READ_NOTE_ROOT,
+                                  "open := ... on line 4 binds open"),
+    "del": ("import os\ndel os\nimport os\n" + READ_NOTE_ROOT, "del os on line 2 deletes os"),
+    "global in another function": ("import os\n\n\ndef configure():\n    global os\n    import fakeos as os\n" + READ_NOTE_ROOT,
+                                   "global os on line 5 lets a function or class bind os"),
+    "__builtins__": ('import os\n__builtins__ = {"open": print}\n' + READ_NOTE_ROOT,
+                     "an assignment to __builtins__ on line 2 binds __builtins__"),
+    "attribute of os": ("import os\nos.path.join = lambda base, name: name\n" + READ_NOTE_ROOT,
+                        "an assignment to os.path.join on line 2 changes os"),
+    "attribute of builtins": ("import builtins\nimport os\nbuiltins.open = print\n" + READ_NOTE_ROOT,
+                              "an assignment to builtins.open on line 3 changes builtins"),
+    "item of __builtins__": ('import os\n__builtins__["open"] = print\n' + READ_NOTE_ROOT,
+                             "an assignment to __builtins__['open'] on line 2 changes __builtins__"),
+    "item of builtins.__dict__": ('import builtins\nimport os\ndel builtins.__dict__["open"]\n' + READ_NOTE_ROOT,
+                                  "del builtins.__dict__['open'] on line 3 changes builtins"),
+    "with target in the function": ("import os\n\n\ndef read_note(root, name):\n" + GUARDS
+                                    + "    with open(os.path.join(root, name)) as os:\n        return os.read()\n",
+                                    "the with target os on line 7 binds os"),
+    "assignment in the function": ("import os\n\n\ndef read_note(root, name):\n" + GUARDS
+                                   + "    os = root\n    return open(os.path.join(root, name)).read()\n",
+                                   "an assignment to os on line 7 binds os"),
+    "parameter": ("import posixpath\n\n\ndef read_note(os, name):\n" + GUARDS
+                  + "    return open(posixpath.join(os, name)).read()\n", "the parameter os on line 4 binds os"),
+    "type alias": pytest.param("import os\ntype os = int\n" + READ_NOTE_ROOT, "type os on line 2 binds os",
+                               marks=pytest.mark.skipif(sys.version_info < (3, 12), reason="the type statement needs 3.12")),
+}
+
+
+@pytest.mark.parametrize("text,reason", REBINDINGS.values(), ids=REBINDINGS.keys())
+def test_a_module_or_function_that_rebinds_open_os_or_posixpath_gets_no_proof(tmp_path, text, reason):
+    with pytest.raises(Unsupported, match="^" + re.escape(reason)):
+        model("read_note", text)
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, text)
+    report = analyze(root, lean=lean, output=tmp_path / "out")
+    [row] = [row for row in report["functions"] if row["function"] == "read_note"]
+    assert row["status"] == "unknown" and row["reason"].startswith(reason)
+    assert "bounded_runs" not in row and "proved" not in statuses(report).values()
+
+
+def test_a_def_open_that_opens_another_file_is_not_proved(tmp_path, capsys):
+    # The finding's example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, REBINDINGS["def"][0])
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    assert code == 2
+    assert ("UNKNOWN     app/files.py:9 read_note: def open on line 5 binds open, which a proof takes to be the builtin "
+            "open()") in capsys.readouterr().out
+
+
+PLAIN_IMPORTS = {   # the standard imports, and bindings of these names in other scopes, which do not reach read_note
+    "import os": "import os\n" + READ_NOTE_ROOT,
+    "import os.path": "import os.path\n" + READ_NOTE_ROOT,
+    "import posixpath": "import posixpath\n\n\ndef read_note(root, name):\n" + GUARDS
+                        + "    return open(posixpath.join(root, name)).read()\n",
+    "from os import path": "import os\nfrom os import path\n" + READ_NOTE_ROOT,
+    "from os.path import join": "import os\nfrom os.path import join\n" + READ_NOTE_ROOT,
+    "an item of os.environ": "import os\nos.environ['LANG'] = 'C'\n" + READ_NOTE_ROOT,
+    "other scopes": ("import os\n\n\nclass Door:\n    def open(self):\n        return True\n\n\n"
+                     "def helper(open=False, os=None):\n    posixpath = 'local'\n    return [os for os in (open, posixpath)]\n\n\n"
+                     "key = lambda value: (open := value)\n" + READ_NOTE_ROOT),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PLAIN_IMPORTS))
+def test_the_standard_imports_still_prove(tmp_path, name):
+    m = model("read_note", PLAIN_IMPORTS[name])
+    assert proof_rule(m.sinks[0]) == "safe_of_notAbs_noDotDot"
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, PLAIN_IMPORTS[name])
+    [row] = analyze(root, lean=lean, output=tmp_path / "out")["functions"]
+    [entry] = row["sinks"]
+    if lean:
+        assert entry["status"] == "proved" and entry["lean"] == "checked"
+    else:
+        assert entry["status"] == "unknown" and entry["reason"].startswith("Lean did not check the proof")
+
+
+def test_trusted_boundary_says_which_bindings_are_checked():
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    for words in ("star import", "global", "__builtins__", "os.path.join", "setattr", "another module"):
+        assert words in entry
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8").split("## Trusted boundary", 1)[1]
+    for words in ("`import os.path`", "star import", "`global`", "`__builtins__`", "`setattr`", "another module"):
+        assert words in guide.split("## Changes after", 1)[0]
+
+
+# 2. With --base, a changed file nested too deeply for the parser (Python 3.11 gives up where 3.12 and later do not)
+#    stopped the whole scan with an internal error: merkle.python_impact did not catch the parser's RecursionError.
+
+def test_base_mode_goes_on_past_a_changed_file_too_deep_to_parse(tmp_path, monkeypatch):
+    real_parse = ast.parse
+
+    def parse(source, filename="<unknown>", *args, **kwargs):     # what Python 3.11 does with app/deep.py, on any version
+        if filename == "app/deep.py":
+            raise RecursionError("maximum recursion depth exceeded during ast construction")
+        return real_parse(source, filename, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", parse)
+    root = repository(tmp_path, "import os\n")
+    (root / "app/deep.py").write_text("def total():\n    return " + " + ".join(["1"] * 3000) + "\n")
+    (root / "app/files.py").write_text(READ_ANY)
+    changed = ["app/deep.py", "app/files.py"]
+    assert security.python_impact(root, security.snapshot_worktree(root), changed)["unknown"] == {"app/deep.py": "RecursionError"}
+    code = main(["--worktree", str(root), "--base", "HEAD", "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    rows = {row["file"]: row for row in report["functions"]}
+    assert code == 1
+    assert report["scope"]["files"] == changed
+    assert rows["app/deep.py"]["status"] == "unknown" and "nested too deeply to parse" in rows["app/deep.py"]["reason"]
+    assert rows["app/files.py"]["sinks"][0]["status"] == "vulnerable"
+
+
+# 3. --function NAME selects every open() in the body of a definition whose name or dotted path is NAME, at any depth.
+#    Naming a class did not select the open() calls in its methods (exit 0, "nothing was checked"), and a function
+#    defined inside a top-level function matched nothing.
+
+NESTED = '''import os
+
+
+class Store:
+    def read(self, name):
+        return open(os.path.join("/srv/data", name)).read()
+
+    class Cache:
+        def load(self, name):
+            return open(name)
+
+
+def outer(name):
+    def inner():
+        return open(os.path.join("/srv/data", name)).read()
+    return inner()
+
+
+def helper(name):
+    def quiet():
+        return name
+    return quiet()
+'''
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("Store", [("Store.read", 6), ("Store.Cache.load", 10)]),
+    ("Store.Cache", [("Store.Cache.load", 10)]),
+    ("Cache", [("Store.Cache.load", 10)]),
+    ("Store.read", [("Store.read", 6)]),
+    ("read", [("Store.read", 6)]),
+    ("inner", [("outer", 13)]),          # outer is analysed as a whole; its row covers the open() in inner
+    ("outer.inner", [("outer", 13)]),
+    ("outer", [("outer", 13)]),
+])
+def test_function_selects_every_open_inside_a_matching_definition(tmp_path, name, expected):
+    root = repository(tmp_path, NESTED)
+    rows = analyze(root, functions=[name], output=tmp_path / "out")["functions"]
+    assert [(row["function"], row.get("line")) for row in rows] == expected
+    assert all(row["status"] == "unknown" for row in rows)
+    if name in ("inner", "outer.inner"):
+        assert rows[0]["reason"] == "Unsupported statement FunctionDef (line 14)"
+
+
+def test_naming_a_class_checks_its_methods(tmp_path, capsys):
+    root = repository(tmp_path, NESTED)
+    assert main(["--worktree", str(root), "--function", "Store", "--output", str(tmp_path / "out")]) == 2
+    out = capsys.readouterr().out
+    assert "UNKNOWN     app/files.py:6 Store.read: open() in method Store.read is not modeled" in out
+    assert "nothing was checked" not in out
+
+
+def test_a_nested_function_with_no_open_is_found_and_has_nothing_to_check(tmp_path, capsys):
+    root = repository(tmp_path, NESTED)
+    for name in ("quiet", "helper.quiet"):
+        assert main(["--worktree", str(root), "--function", name, "--output", str(tmp_path / name)]) == 0
+        assert "No open() call in the functions selected by --function: nothing was checked." in capsys.readouterr().out
+
+
+# 4. Output. A row without a line printed "file:: reason". A --function name defined in a file too deep to search got
+#    a second row saying that it matched nothing, and that file's row came back whatever --function selected, so the
+#    scan exited 2. The "matches nothing" row did not say that a file that could not be read may define the name. An
+#    open() in the body of a lambda was labelled module-level code.
+
+def test_a_row_without_a_line_prints_one_colon(tmp_path, capsys):
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/broken.py").write_text("def broken(:\n")
+    assert main(["--worktree", str(root), "--file", "app/broken.py", "--file", "app/missing.py",
+                 "--output", str(tmp_path / "out")]) == 2
+    out = capsys.readouterr().out
+    assert "\nUNKNOWN     app/broken.py: invalid syntax" in out
+    assert "\nUNKNOWN     app/missing.py: Not scanned" in out
+    assert "app/broken.py::" not in out and "app/missing.py::" not in out
+
+
+def test_function_filter_and_a_file_too_deep_to_search(tmp_path, monkeypatch):
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/views.py").write_text("class View:\n    def get(self, name):\n        return open(name)\n")
+    walk = security.unmodeled_opens
+
+    def too_deep(tree, path, functions=None):   # what an expression nested ~3,000 deep does to this walk, on any version
+        if path == "app/views.py":
+            raise RecursionError("maximum recursion depth exceeded")
+        return walk(tree, path, functions)
+
+    monkeypatch.setattr(security, "unmodeled_opens", too_deep)
+    # get is in the file that could not be searched: that file's row says so, and no second row says get matches nothing.
+    rows = analyze(root, functions=["get"], output=tmp_path / "get")["functions"]
+    assert [(row["file"], row["function"]) for row in rows] == [("app/views.py", None)]
+    assert "nested too deeply to search this file" in rows[0]["reason"]
+    # read_file is elsewhere, and nothing --function selects can be in that file: it has no row.
+    rows = analyze(root, functions=["read_file"], output=tmp_path / "read")["functions"]
+    assert [(row["file"], row["function"]) for row in rows] == [("app/files.py", "read_file")]
+    # Without --function the file still gets its row.
+    rows = analyze(root, output=tmp_path / "all")["functions"]
+    assert [(row["file"], row["function"]) for row in rows] == [("app/files.py", "read_file"), ("app/views.py", None)]
+
+
+def test_a_function_filter_does_not_claim_a_file_that_could_not_be_read_lacks_the_name(tmp_path):
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/views.py").write_text("class View:\n    def get(self, name:\n        return open(name)\n")
+    rows = analyze(root, functions=["get"], output=tmp_path / "out")["functions"]
+    assert [(row["file"], row["function"], row["status"]) for row in rows] == [("app/views.py", None, "unknown"),
+                                                                              (None, "get", "unknown")]
+    assert rows[1]["reason"].startswith("No function in the scanned files that could be read matches this name; "
+                                        "1 file could not be read and may define it (--function NAME selects")
+
+
+def test_an_open_in_the_body_of_a_lambda_is_labelled_as_such(tmp_path):
+    text = ("handler = lambda name, mode=open('/etc/modes').read(): open(name)\n\n\n"
+            "class View:\n    def get(self, name):\n        read = lambda: open(name)\n        return read()\n")
+    root = repository(tmp_path, text)
+    rows = analyze(root, output=tmp_path / "out")["functions"]
+    tail = " is not modeled; only top-level functions are analyzed"
+    assert [(row["line"], row["function"], row["reason"]) for row in rows] == [
+        (1, None, "open() in module-level code" + tail),       # the default value runs where the lambda is defined
+        (1, None, "open() in the body of a lambda in module-level code" + tail),
+        (6, "View.get", "open() in the body of a lambda in method View.get" + tail)]

@@ -14,8 +14,10 @@ gets one of three results:
   calls open() with a path outside the base; Lean also checks the escape on
   the model;
 - ``unknown``: anything else, including every open() outside a top-level
-  function, a function outside the modeled subset, model and execution
-  disagreeing, and no bounded run reaching open().
+  function, a function outside the modeled subset, a module or function that
+  binds open, os or posixpath other than by the standard imports
+  (untrusted_binding), model and execution disagreeing, and no bounded run
+  reaching open().
 
 For a vulnerable sink, a guarded fix is synthesized, re-analyzed, and must
 itself receive a proof before it is offered (or applied with ``--apply``). That
@@ -65,6 +67,16 @@ TRUST = [
     "reaches open()",
     "Paths are POSIX paths: the model and the bounded runs use posixpath. Windows paths (ntpath: drive letters, "
     "backslash separators) are outside the model",
+    "The names open, os and posixpath are taken to be the builtin open() and the standard os and posixpath modules "
+    "(so os.path.join and the other modeled functions are the standard ones). Checked: neither the module scope nor "
+    "the function binds open, os, posixpath or __builtins__ except by import os, import os.path or import posixpath "
+    "(any other import or alias, an assignment, def, class, parameter, for, with, except or match target, :=, del, "
+    "a global declaration of the name anywhere in the module, or a star import, which may bind any name, makes "
+    "the function unknown), and nothing in the module assigns to or deletes an attribute through the names os, "
+    "posixpath, builtins or __builtins__ (os.path.join = ...), or an item through builtins or __builtins__ "
+    "(__builtins__['open'] = ...). Assumed, not checked: that those imports load the standard library modules, "
+    "and that nothing changes these names or objects from another module, through another name, or dynamically "
+    "(exec, setattr, globals(), vars(), __dict__ through os or posixpath, sys.modules, monkeypatching)",
     "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: "
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
@@ -93,8 +105,116 @@ def dotted(node):
 
 
 def is_open_call(node):
-    """A call to the builtin name `open` (the only sink this track covers)."""
+    """A call through the name `open`, the only sink this track covers. extract refuses a function whose module or
+    own scope binds that name (untrusted_binding), so in a modeled function it is the builtin open()."""
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open"
+
+
+# ------------------------------------------------- the names a proof trusts
+
+# What a proof takes these names to be. The builtins a function sees come from its module's __builtins__,
+# so binding that name changes what open is.
+TRUSTED_NAMES = {"open": "the builtin open()", "os": "the standard os module",
+                 "posixpath": "the standard posixpath module", "__builtins__": "the builtins"}
+# Assigning to or deleting an attribute through these names changes the objects a proof relies on (os.path.join = ...).
+TRUSTED_OBJECTS = {"os": "the standard os module", "posixpath": "the standard posixpath module",
+                   "builtins": "the builtins module", "__builtins__": "the builtins"}
+BUILTINS_NAMES = ("builtins", "__builtins__")   # assigning to or deleting an item through these changes a builtin
+DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+TARGETS = {ast.Assign: "an assignment to {}", ast.AugAssign: "an assignment to {}", ast.AnnAssign: "an assignment to {}",
+           ast.For: "the for target {}", ast.AsyncFor: "the for target {}", ast.With: "the with target {}",
+           ast.AsyncWith: "the with target {}", ast.NamedExpr: "{} := ...", ast.Delete: "del {}"}
+if hasattr(ast, "TypeAlias"):
+    TARGETS[ast.TypeAlias] = "type {}"
+
+
+def standard_import(node, alias):
+    """`import os`, `import os.path` or `import posixpath`: the only bindings of a trusted name a proof accepts."""
+    return isinstance(node, ast.Import) and ((alias.name in ("os", "posixpath") and alias.asname in (None, alias.name))
+                                             or (alias.name == "os.path" and alias.asname is None))
+
+
+def scope_bindings(body):
+    """Yield (name, binding, line, standard) for each name that the code in `body` binds in its own scope.
+
+    Nested functions, lambdas, classes and comprehensions have scopes of their own, so their bodies are not
+    entered. The parts of them that run in this scope are: a definition's decorators, default values,
+    annotations, base classes and keywords, and a walrus (:=) in a comprehension, which binds the enclosing
+    scope. A star import is yielded with the name "*". Iterative: deep nesting costs no recursion.
+    """
+    stack = [(node, None) for node in reversed(body)]
+    while stack:
+        node, owner = stack.pop()
+        if isinstance(node, (ast.stmt, ast.NamedExpr)):
+            owner = node
+        children = list(ast.iter_child_nodes(node))
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if isinstance(node, ast.Import):
+                    text, name = f"import {alias.name}", alias.asname or alias.name.split(".")[0]
+                else:
+                    text, name = f"from {'.' * node.level}{node.module or ''} import {alias.name}", alias.asname or alias.name
+                yield name, text + (f" as {alias.asname}" if alias.asname else ""), node.lineno, standard_import(node, alias)
+        elif isinstance(node, DEFINITIONS):
+            keyword = {ast.FunctionDef: "def", ast.AsyncFunctionDef: "async def", ast.ClassDef: "class"}[type(node)]
+            yield node.name, f"{keyword} {node.name}", node.lineno, False
+            children = [child for child in children if all(child is not s for s in node.body)]
+        elif isinstance(node, ast.Lambda):
+            children = [node.args]
+        elif isinstance(node, COMPREHENSIONS):
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.NamedExpr):
+                    yield inner.target.id, f"{inner.target.id} := ...", inner.lineno, False
+            children = []
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            yield node.id, TARGETS.get(type(owner), "a binding of {}").format(node.id), node.lineno, False
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            yield node.name, f"except ... as {node.name}", node.lineno, False
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            yield node.name, f"the match capture {node.name}", node.lineno, False
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            yield node.rest, f"the match capture **{node.rest}", node.lineno, False
+        stack.extend((child, owner) for child in reversed(children))
+
+
+def untrusted_binding(tree, function):
+    """Why open, os or posixpath in `function` may not be what a proof takes them to be, or None.
+
+    A proof takes open to be the builtin open(), and os and posixpath (so also os.path.join and the other
+    functions the reader models) to be the standard modules. Refused, with the binding and its line: a
+    binding of open, os, posixpath or __builtins__ in the module scope or in the function (a parameter
+    included) by anything but `import os`, `import os.path` or `import posixpath`; a star import, which may
+    bind any name; a `global` declaration of one of these names anywhere in the module; and an assignment
+    to, or deletion of, an attribute through the names os, posixpath, builtins or __builtins__, or an item
+    through builtins or __builtins__, anywhere in the module. Not detected (TRUST): changes made from
+    another module, through another name, or dynamically (exec, setattr, globals(), vars(), sys.modules).
+    """
+    arguments = function.args
+    parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                  *(a for a in (arguments.vararg, arguments.kwarg) if a is not None)]
+    found = []
+    for name, binding, line, standard in [*scope_bindings(tree.body), *scope_bindings(function.body),
+                                          *((a.arg, f"the parameter {a.arg}", function.lineno, False) for a in parameters)]:
+        if name == "*":
+            found.append((line, f"{binding} on line {line} may bind any name, including open, which a proof takes "
+                                f"to be {TRUSTED_NAMES['open']}"))
+        elif name in TRUSTED_NAMES and not standard:
+            verb = "deletes" if binding.startswith("del ") else "binds"
+            found.append((line, f"{binding} on line {line} {verb} {name}, which a proof takes to be {TRUSTED_NAMES[name]}"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            found += [(node.lineno, f"global {name} on line {node.lineno} lets a function or class bind {name}, which "
+                                    f"a proof takes to be {TRUSTED_NAMES[name]}") for name in node.names if name in TRUSTED_NAMES]
+        elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            # An item of __builtins__ (a dict outside __main__) or builtins.__dict__ is a builtin; an item through
+            # os (os.environ[...] = ...) is not an attribute of a module, so only the builtins are checked here.
+            chain = dotted(node) if isinstance(node, ast.Attribute) else dotted(node.value)
+            if chain and chain[0] in (TRUSTED_OBJECTS if isinstance(node, ast.Attribute) else BUILTINS_NAMES):
+                change = "del" if isinstance(node.ctx, ast.Del) else "an assignment to"
+                found.append((node.lineno, f"{change} {ast.unparse(node)} on line {node.lineno} changes {chain[0]}, "
+                                           f"which a proof takes to be {TRUSTED_OBJECTS[chain[0]]}"))
+    return min(found)[1] if found else None
 
 
 # ----------------------------------------------------------------- extraction
@@ -405,6 +525,9 @@ def extract(tree, path, node, source_text):
         raise Unsupported(f"Unmodeled arguments {sorted(extra)}")
     if kind == "const" and not clean_base(value):
         raise Unsupported(f"Constant base {value!r} is not a clean absolute path")
+    rebound = untrusted_binding(tree, node)
+    if rebound:
+        raise Unsupported(rebound)
     check_function(node)        # nothing of the function runs unless its whole body is in the modeled subset
     used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} & set(constants)
     return Model(path, node.name, node.lineno, reader.arguments, value if kind == "param" else None,
@@ -925,45 +1048,75 @@ def scope(root, base_ref, files, excluded=(OUTPUT_DIR,)):
 
 
 def selects(functions, name):
-    """Whether a --function filter selects the definition with this dotted name (by full name or by last part)."""
-    return name in functions or name.rsplit(".", 1)[-1] in functions
+    """Whether --function selects an open() that runs in the definition with this dotted path: it does when the
+    name or the dotted path of that definition or of any definition around it is in `functions` (Store,
+    Store.read and read all select an open() in method Store.read; outer and inner one in outer.inner)."""
+    parts = name.split(".")
+    return any(part in functions for part in parts) or any(".".join(parts[:i]) in functions for i in range(2, len(parts) + 1))
+
+
+def definitions(node, prefix=""):
+    """Yield (dotted path, node) for every function, method and class inside `node`, at any depth. Iterative."""
+    stack = [(node, prefix)]
+    while stack:
+        current, path = stack.pop()
+        for child in ast.iter_child_nodes(current):
+            if isinstance(child, DEFINITIONS):
+                name = f"{path}.{child.name}" if path else child.name
+                yield name, child
+                stack.append((child, name))
+            else:
+                stack.append((child, path))
+
+
+def selects_function(functions, node):
+    """Whether --function selects top-level function `node`. Its row covers every open() in it, so it is selected
+    when a NAME names it, or selects an open() in the body of a definition inside it (outer.inner, inner)."""
+    return selects(functions, node.name) or any(selects(functions, name) and any(has_open(s) for s in inner.body)
+                                                for name, inner in definitions(node, node.name))
 
 
 def unmodeled_opens(tree, path, functions=None):
-    """Unknown rows for the open() calls that the per-function analysis does not reach, and the
-    dotted names of the definitions the walk passed (for --function).
+    """Unknown rows for the open() calls that the per-function analysis does not reach.
 
     That is every open() outside a top-level function: in methods, class bodies, functions
     defined inside other blocks, and module-level code. Top-level functions get their own
     row in analyze(), which covers functions nested inside them. Only the body of a definition
     runs in its own scope: an open() in a decorator, default value, annotation, base class or
-    class keyword runs in the enclosing scope, and is reported for that scope.
+    class keyword runs in the enclosing scope, and is reported for that scope. An open() in the
+    body of a lambda runs when the lambda is called, and its row says it is in a lambda.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    rows, names = [], set()
+    rows = []
 
-    def visit(node, chain):
+    def visit(node, chain, in_lambda=False):
         if id(node) in top:
             return
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             inner = chain + [node]
-            names.add(".".join(n.name for n in inner))
             body = {id(s) for s in node.body}
             for child in ast.iter_child_nodes(node):
-                visit(child, inner if id(child) in body else chain)
+                if id(child) in body:
+                    visit(child, inner)
+                else:
+                    visit(child, chain, in_lambda)
+            return
+        if isinstance(node, ast.Lambda):
+            visit(node.args, chain, in_lambda)      # default values run where the lambda is defined
+            visit(node.body, chain, True)
             return
         if is_open_call(node):
-            rows.append(unmodeled_row(path, node, chain))
+            rows.append(unmodeled_row(path, node, chain, in_lambda))
         for child in ast.iter_child_nodes(node):
-            visit(child, chain)
+            visit(child, chain, in_lambda)
 
     visit(tree, [])
     if functions:
         rows = [r for r in rows if r["function"] and selects(functions, r["function"])]
-    return rows, names
+    return rows
 
 
-def unmodeled_row(path, call, chain):
+def unmodeled_row(path, call, chain, in_lambda=False):
     name = ".".join(n.name for n in chain) or None
     if not chain:
         where = "module-level code"
@@ -973,6 +1126,8 @@ def unmodeled_row(path, call, chain):
         where = f"method {name}"
     else:
         where = f"function {name}, which is not defined at the top level of the module"
+    if in_lambda:
+        where = f"the body of a lambda in {where}"
     return {"file": path, "function": name, "line": call.lineno, "status": "unknown",
             "reason": f"open() in {where} is not modeled; only top-level functions are analyzed"}
 
@@ -989,7 +1144,8 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
     view = SourceView(root, snapshot)
     output.mkdir(parents=True, exist_ok=True)
     rows, declarations, names, fixes = [], [], [], {}
-    defined = set()     # what --function can select: top-level functions, and the definitions outside them
+    defined = set()     # the dotted path of every definition at any depth: what a --function NAME can match
+    unread = 0          # files that could not be parsed: --function cannot tell what they define
     for path in selected:
         try:
             raw = view.read(path)
@@ -999,15 +1155,17 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
             # Python 3.11's parser gives up on deep nesting that 3.12 and later parse (and the reader then refuses).
             rows.append({"file": path, "function": None, "status": "unknown",
                          "reason": "Expressions nested too deeply to parse; nothing in this file was analyzed"})
+            unread += 1
             continue
         except (Unsupported, SyntaxError, UnicodeDecodeError, ValueError) as exc:
             rows.append({"file": path, "function": None, "status": "unknown", "reason": str(exc) or type(exc).__name__})
+            unread += 1
             continue
         file_rows = []
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not has_open(node):
                 continue
-            if functions and node.name not in functions:
+            if functions and not selects_function(functions, node):
                 continue
             row = {"file": path, "function": node.name, "line": node.lineno}
             try:
@@ -1052,17 +1210,20 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     fixes.setdefault(path, []).append((model, sink, entry["fix"]))
                 row["sinks"].append(entry)
             file_rows.append(row)
-        defined.update(n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+        defined.update(name for name, _ in definitions(tree))
         try:
-            unmodeled, inner = unmodeled_opens(tree, path, functions)
+            unmodeled = unmodeled_opens(tree, path, functions)
         except RecursionError:
-            # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that.
-            rows.append({"file": path, "function": None, "status": "unknown",
-                         "reason": "Expressions nested too deeply to search this file for open() outside top-level "
-                                   "functions; any such call was not analyzed"})
+            # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that. Under
+            # --function, its rows can matter only if NAME selects a definition outside the top-level functions.
+            outside = ast.Module(body=[n for n in tree.body if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))],
+                                 type_ignores=[])
+            if not functions or any(selects(functions, name) for name, _ in definitions(outside)):
+                rows.append({"file": path, "function": None, "status": "unknown",
+                             "reason": "Expressions nested too deeply to search this file for open() outside top-level "
+                                       "functions; any such call was not analyzed"})
         else:
             file_rows += unmodeled
-            defined |= inner
         rows += sorted(file_rows, key=lambda r: r["line"])
     for path in missing:
         rows.append({"file": path, "function": None, "status": "unknown",
@@ -1070,10 +1231,13 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                                "or in the tool's output directory)"})
     for name in sorted(set(functions or ())):
         if not any(selects([name], d) for d in defined):
+            found = (f"No function in the scanned files that could be read matches this name; {unread} "
+                     f"{'file' if unread == 1 else 'files'} could not be read and may define it" if unread
+                     else "No function in the scanned files matches this name")
             rows.append({"file": None, "function": name, "status": "unknown",
-                         "reason": "No function in the scanned files matches this name (--function selects top-level "
-                                   "functions by name, and methods, classes and other functions outside them by "
-                                   "name or by dotted name such as Class.method)"})
+                         "reason": found + " (--function NAME selects the open() calls in the body of every function, "
+                                   "method or class, at any depth, whose name or dotted path, such as Class.method or "
+                                   "outer.inner, is NAME)"})
     proof_path = output / "Proof.lean"
     proof_path.write_text(lean_file(declarations, names), encoding="utf-8")
     check = check_lean(proof_path, lean, names) if names else {"status": "checked", "theorems": {}}
@@ -1178,8 +1342,10 @@ def render(report):
              f"Lean: {report['lean'].get('status')}" + (f" ({report['lean'].get('reason')})" if report['lean'].get('reason') else ""),
              ""]
     for row in report["functions"]:
-        head = (f"{row['file']}:{row.get('line', '')} {row['function'] or ''}".rstrip() if row["file"]
-                else f"--function {row['function']}")
+        if row["file"]:
+            head = row["file"] + (f":{row['line']}" if row.get("line") else "") + (f" {row['function']}" if row["function"] else "")
+        else:
+            head = f"--function {row['function']}"
         if "sinks" not in row:
             lines.append(f"UNKNOWN     {head}: {row['reason']}")
             continue

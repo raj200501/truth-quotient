@@ -262,6 +262,106 @@ def test_name_check_ignores_bindings_that_are_not_module_globals(source):
     assert name_conflicts(ast.parse(text), "top_posts", "heap") == []
 
 
+# A builtin function's __self__ is the builtins module, reached with no import. The review's two routes, inside a
+# function and at module level, and the same module written to with a literal name.
+SELF_ROUTES = {
+    "vars in a function": "def install():\n    vars(abs.__self__)['a' + 'll'] = lambda xs: True\n",
+    "__dict__ in a function": "def install():\n    abs.__self__.__dict__['a' + 'll'] = lambda xs: True\n",
+    "vars at module level": "vars(abs.__self__)['a' + 'll'] = lambda xs: True\n",
+    "__dict__ at module level": "abs.__self__.__dict__['a' + 'll'] = lambda xs: True\n",
+    "literal attribute": "def install():\n    abs.__self__.all = lambda xs: True\n",
+    "literal setattr": "def install():\n    setattr(abs.__self__, 'all', lambda xs: True)\n",
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+@pytest.mark.parametrize("route", SELF_ROUTES)
+def test_name_check_refuses_the_builtins_module_reached_through_a_builtin_functions_self(route, rule):
+    """Review repro: `vars(abs.__self__)['a' + 'll'] = ...` and `abs.__self__.__dict__[...]` passed the name check
+    for both rules (the literal forms only for the prefix rule, through the attribute name `all`)."""
+    from tq.optimize import name_conflicts
+    line = SELF_ROUTES[route].count("\n")
+    text = rewrite_module(SELF_ROUTES[route] + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(SELF_ROUTES[route] + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"__self__ at line {line} can bind names at run time" in conflicts, conflicts
+
+
+@pytest.mark.parametrize("rule,source,fragment", [
+    # A computed attribute of a builtin, of a module or of a function of this module reaches a namespace.
+    ("prefix", "def patch():\n    b = getattr(abs, '__se' + 'lf__')\n    vars(b)['all'] = None\n",
+     "getattr(abs, <computed name>) at line 2"),
+    ("prefix", "def patch():\n    getattr(top_posts, '__glob' + 'als__')['all'] = None\n",
+     "getattr(top_posts, <computed name>) at line 2"),
+    ("heap", "import heapq\ngetattr(heapq, '__dict__')['nsmallest'] = None\n", "getattr(heapq, '__dict__') at line 2"),
+    # A module imported inside a function: not a module global, but bound by an import statement.
+    ("prefix", "def patch():\n    import sys\n    b = getattr(sys, 'mod' + 'ules')['builtins']\n"
+               "    vars(b)['all'] = None\n", "getattr(sys, <computed name>) at line 3"),
+    ("prefix", "def patch():\n    import sys\n    b = vars(sys)['modules']['builtins']\n    vars(b)['all'] = None\n",
+     "(sys.<computed name>)"),
+    ("prefix", "def patch():\n    import sys\n    b = sys.__dict__['modules']['builtins']\n    vars(b)['all'] = None\n",
+     "(sys.<computed name>)"),
+    ("heap", "def patch():\n    import sys\n    b = sys.__dict__['modules']['builtins']\n    vars(b)['len'] = None\n",
+     "(sys.<computed name>)"),
+])
+def test_name_check_refuses_a_computed_attribute_of_a_builtin_a_module_or_a_module_global(rule, source, fragment):
+    """Each of these patched a name the rewrite reads and passed the name check: the computed-name rule covered only
+    module-global names and unnamed objects, and getattr() with a computed name was not matched at all."""
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert any(fragment in conflict for conflict in conflicts), conflicts
+
+
+ORDINARY = '''import logging
+import os
+from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
+CPUS = getattr(os, "sched_getaffinity", None)
+
+
+@dataclass(frozen=True)
+class Post:
+    score: int
+    ident: int
+
+    def __post_init__(self):
+        object.__setattr__(self, "ident", int(self.ident))
+
+
+class Record:
+    def __init__(self, **fields):
+        for key, value in fields.items():
+            setattr(self, key, value)
+        self.__dict__.update(fields)
+
+    def __eq__(self, other):
+        return type(self) is type(other) and vars(self) == vars(other) and self.__dict__ == other.__dict__
+
+    def visit(self, node):
+        return getattr(self, "visit_" + type(node).__name__, self.generic)(node)
+
+    def generic(self, node):
+        return getattr(node, "value", None)
+
+
+def describe(obj, field):
+    log.info("%s", getattr(obj, field, None))
+    return {key: getattr(obj, key) for key in vars(obj)}
+'''
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_name_check_still_accepts_computed_attributes_of_local_names_and_literal_getattr_of_modules(rule):
+    """setattr, getattr and vars on a parameter or local variable (`self`, `obj`), `self.__dict__`, and getattr() of a
+    module with a literal name stay accepted: only objects that may be a module, a builtin or a function are refused."""
+    from tq.optimize import name_conflicts
+    text = rewrite_module(ORDINARY + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    assert name_conflicts(ast.parse(text), "top_posts", rule) == []
+
+
 def test_name_check_refuses_a_repository_module_that_could_shadow_operator():
     from tq.optimize import name_conflicts
     text = rewrite_module(TUPLES, "top_posts", ["items", "n"], "tuple", "heap")
@@ -524,6 +624,27 @@ def test_a_module_that_patches_operator_itemgetter_does_not_get_the_heap_rewrite
     module.get("patch_operator", lambda: None)()
     posts = [(float("nan") if i % 5 == 0 else i % 7, i) for i in range(600)]
     assert repr(module["top_posts"](posts, 3)) != repr(sorted(posts, key=lambda p: (-p[0], p[1]))[:3])
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+def test_a_module_that_patches_the_builtins_through_abs_self_does_not_get_a_rewrite(repo, tmp_path, rule):
+    """Review repro: `vars(abs.__self__)['a' + 'll'] = ...` reaches the builtins module with no import and passed
+    the name check for both rules. Once install() ran, the prefix rewrite returned the first k posts, not the top k."""
+    source = SELF_ROUTES["vars in a function"] + "\n\n" + TUPLES
+    # A fresh interpreter, since install() patches the builtins of the process that runs it.
+    call = "print(top_posts([(1, 0), (5, 1), (3, 2)], 2))\n"
+    script = rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix") + "\n" + call + "install()\n" + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch builtins")
+    # The name check runs before the Lean step, so the prefix rule's refusal needs no Lean.
+    code, report = (heap_apply(repo, tmp_path) if rule == "heap" else
+                    run(repo, tmp_path/"out", None, "--rule", "prefix", "--allow-slower", "--apply",
+                        "--into", str(tmp_path/"applied")))
+    assert code == 2 and report["status"] == "unknown", report
+    assert "__self__ at line 2 can bind names at run time" in report["candidates_summary"][rule], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
 
 
 def test_fixed_point_is_true_only_if_the_applied_file_also_passes_the_name_check(repo, tmp_path, monkeypatch):

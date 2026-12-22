@@ -179,7 +179,8 @@ def python_impact(root: Path, inputs: Snapshot, changed: list[str]) -> dict:
             continue
         try:
             tree = ast.parse((root / path).read_bytes(), filename=path)
-        except (OSError, SyntaxError, ValueError) as exc:
+        except (OSError, SyntaxError, ValueError, RecursionError) as exc:
+            # RecursionError: Python 3.11's parser gives up on deeply nested expressions that later versions parse.
             unknown[path] = type(exc).__name__
             continue
         current = module_name(path)

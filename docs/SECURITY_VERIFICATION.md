@@ -1,9 +1,9 @@
 # Security track: find or disprove path traversal with Lean-checked results
 
-*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and a follow-up review (the fixes are
-listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions → obligations →
-Lean → change added to the worktree), with a stated safety property in place of a reference implementation. Not run on
-agent-written changes or production code, and not summarised in RESULTS.md.*
+*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and two follow-up reviews (the fixes
+are listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions →
+obligations → Lean → change added to the worktree), with a stated safety property in place of a reference
+implementation. Not run on agent-written changes or production code, and not summarised in RESULTS.md.*
 
 ## The loop
 
@@ -29,9 +29,12 @@ failure to load the Lean backend or to print the report, also exits 2, not 1, wi
 Characters that the encoding of standard output cannot represent are printed as backslash escapes (`report.txt` itself
 is UTF-8). Exit 0 therefore means that every `open()` call in scope was proved, or that there was none; in the second
 case the report says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is
-reported unknown. `--function NAME` (repeatable) limits the scan to the top-level functions with that name and to the
-`open()` calls outside top-level functions that sit in a method, class or function with that name or dotted name
-(`Class.method`); a NAME that matches no function in the scanned files is reported unknown. Artifacts go to
+reported unknown. `--function NAME` (repeatable) selects every `open()` call in the body of a function, method or
+class, at any depth, whose name or dotted path is NAME, including the calls in definitions nested in that body:
+`--function Store` selects the calls in all of class `Store`'s methods, and `--function inner` or
+`--function outer.inner` those in a function `inner` defined inside a function `outer`. A top-level function is
+analysed as a whole, so its row is reported when NAME names it or selects an `open()` call in it. A NAME that matches
+no function, method or class in the scanned files is reported unknown. Artifacts go to
 `data/cache/security-check/latest/` under the current directory unless `--output` is given: `report.txt`, `report.json`,
 `Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of them, and files patched by
 `--apply`, are written as UTF-8.
@@ -87,12 +90,15 @@ code you would run yourself.
 - **Unknown.** Anything else: the function is outside the subset (see Safety; also several `open`s in one function,
   unmodeled arguments, one argument used as both the base and the input, a base that is neither a parameter nor a
   module-level string constant bound once, a constant base in a module with a star import (the reason gives the import's
-  line), an `open()` in the function's annotations); the `open()` call is not in a top-level function (methods, class
-  bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded run
-  reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample applies. Unknown
-  never means safe. Outside top-level functions, the row names the scope that runs the call: decorators, default values,
-  annotations, base classes and class keywords run in the enclosing scope (a method's decorator in the class body, a
-  class keyword in module-level code), and only a definition's body runs in its own scope.
+  line), an `open()` in the function's annotations); the module or the function binds `open`, `os`, `posixpath` or
+  `__builtins__` other than by the standard imports, or assigns to an attribute of `os`, `posixpath` or `builtins`
+  (the reason names the binding and its line; see Trusted boundary); the `open()` call is not in a top-level function
+  (methods, class bodies, functions defined inside other blocks, module-level code); the model and execution disagree;
+  no bounded run reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample
+  applies. Unknown never means safe. Outside top-level functions, the row names the scope that runs the call:
+  decorators, default values, annotations, base classes and class keywords run in the enclosing scope (a method's
+  decorator in the class body, a class keyword in module-level code), and only a definition's body runs in its own
+  scope. An `open()` in the body of a lambda runs when the lambda is called, and its row says that it is in a lambda.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
 the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled
@@ -154,6 +160,19 @@ Lean proves theorems about a segment-list model of paths. The following are trus
   decisions with the executed code, and any disagreement makes the result unknown;
 - POSIX paths only: the model and the bounded runs use `posixpath`. Windows paths (`ntpath`: drive letters,
   backslash separators) are outside the model, and the proofs say nothing about them;
+- that `open`, `os` and `posixpath` in the function are the builtin `open()` and the standard `os` and `posixpath`
+  modules, so that `os.path.join` and the other modeled functions are the standard ones. What is checked: neither
+  the module scope nor the function binds `open`, `os`, `posixpath` or `__builtins__` except by `import os`,
+  `import os.path` or `import posixpath`. Any other binding makes the function unknown, with the binding and its line
+  in the reason: another import or an alias (`from codecs import open`, `import fakeos as os`), an assignment, `def`,
+  `class`, parameter, `for`, `with`, `except` or `match` target, `:=`, `del`, a `global` declaration of the name
+  anywhere in the module, or a star import (`from x import *`), which may bind any name. So does an assignment to, or
+  deletion of, an attribute through the names `os`, `posixpath`, `builtins` or `__builtins__` anywhere in the module
+  (`os.path.join = ...`), or of an item through `builtins` or `__builtins__` (`__builtins__["open"] = ...`; items
+  through `os`, such as `os.environ[...]`, are not checked). What is assumed: that those imports load the standard
+  library modules, and that nothing changes these names or objects from another module, through another name for
+  the same object, or dynamically (`exec`, `setattr`, `globals()`, `vars()`, `__dict__` through `os` or `posixpath`,
+  `sys.modules`, monkeypatching);
 - that the OS opens the lexical normalization of the path. Symlinks, hard links, mounts, case-insensitive file
   systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
   base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
@@ -214,6 +233,34 @@ A second review of the fixed code found one regression and five smaller points. 
   of the scope that runs the call; an `open()` in the annotations of a top-level function got no row; and the
   Safety section said that every refusal gives the construct and its line, which the signature and nesting
   refusals do not.
+
+## Changes after the third review
+
+A third review found four more points. Each item has a regression test in
+[`tests/test_security.py`](../tests/test_security.py) that failed before the change.
+
+- False proof: a proof took `open`, `os` and `posixpath` to be the builtin and the standard modules, and nothing
+  checked it. With a base parameter, a module with a `def open` that opened another file, a star import,
+  `from codecs import open` or `import fakeos as os` was reported proved, with exit 0. Such a binding now makes the
+  function unknown (see Trusted boundary for exactly what is checked and what is still assumed).
+- On Python 3.11, `--base` stopped the whole scan with an internal error (exit 2) when a changed file held an
+  expression nested too deeply for 3.11's parser: the import scan that picks the affected files
+  (`python_impact` in `tq/merkle.py`) did not catch the parser's `RecursionError`. Such a file is now handled like
+  one that does not parse: it gets an unknown row, and the scan goes on. The test makes the parser fail on every
+  Python version.
+- `--function` matched only the innermost definition around an `open()` call, and only outside top-level functions:
+  `--function Store` did not select the calls in the methods of class `Store` and exited 0 with "nothing was
+  checked", and `--function inner`, for a function `inner` defined inside a top-level function `outer`, was reported
+  as matching nothing. NAME now selects every `open()` call in the body of a definition whose name or dotted path is
+  NAME, at any depth, and this guide's sentence on `--function` says exactly that.
+- Output: a row without a line printed `file:: reason`; it now prints `file: reason`. A `--function` name defined in
+  a file too deep to search for `open()` outside top-level functions got, besides that file's row, a second row
+  saying that it matched nothing; the names are now collected without recursion, so that row no longer appears.
+  Under `--function`, such a file's row is now reported only when NAME selects a definition outside its top-level
+  functions, so a scan whose selected functions are elsewhere no longer exits 2 because of it. When a file could not
+  be read, the "matches nothing" row now says that the file may define the name. An `open()` in the body of a
+  lambda was labelled module-level code (or the code of the enclosing definition); its row now says that it is in a
+  lambda.
 
 ## Extending it
 
