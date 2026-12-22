@@ -1,7 +1,9 @@
 """Generic loop shapes: Lean proofs, the recognizer, and a check that each recognized loop computes what its theorem says."""
 import ast
+import functools
 import itertools
 import os
+import random
 import shutil
 
 import pytest
@@ -330,6 +332,83 @@ def test_calls_to_builtins_list_the_builtins_assumption():
     assert any("builtins called in the body" in a and "__len__" in a for a in match["assumptions"])
     [match] = loop_shapes.find(function(FIXTURES["map"][0]))
     assert not any("builtins called in the body" in a for a in match["assumptions"])
+
+
+def generated_loops(seed, count):
+    """Small functions with one loop of a target shape, plus names carried between items, locals, `continue`
+    guards, defaults and reads after the loop: the cases the recognizer has to refuse or get right."""
+    rng = random.Random(seed)
+    exprs = ["x", "x + 1", "prev", "total + x", "abs(x)", "x * 2", "k", "y + 1", "3", "z - x", "-x", "len(str(x))"]
+    conds = ["x == prev", "x < 0", "y > 1", "z == 0", "x % 2 == 0", "total > 3", "x > k", "not x"]
+    shapes = {  # before the loop, the loop's last statement, after the loop
+        "map": ("out = []", "out.append({e})", "return out"),
+        "filter": ("out = []", "if {c}:\n    out.append({e})", "return out"),
+        "count": ("n = 0", "if {c}:\n    n += 1", "return n"),
+        "sum": ("t = 0", "t += {e}", "return t"),
+        "fold": ("a = -100", "a = max(a, {e})", "return a"),
+        "fold in place": ("a = {start}", "a += ({e},)", "return a"),
+        "search": ("", "if {c}:\n    return {e}", "return {d}"),
+        "break search": ("v = -7", "if {c}:\n    v = {e}\n    break", "return v"),
+        "any": ("", "if {c}:\n    return True", "return False"),
+        "all": ("", "if not {c}:\n    return False", "return True"),
+    }
+    for _ in range(count):
+        before, last, after = shapes[rng.choice(sorted(shapes))]
+        body = [f"{rng.choice(['y', 'z', 'prev', 'total'])} = {rng.choice(exprs)}" if rng.random() < 0.6
+                else f"if {rng.choice(conds)}:\n    continue" for _ in range(rng.randint(0, 3))]
+        last = last.format(e=rng.choice(exprs), c=rng.choice(conds))
+        lines = rng.sample(["prev = 0", "total = 0", "y = 1", "k = 2", "z = 5"], rng.randint(0, 3))
+        lines += [before.format(start=rng.choice(["()", "[]"])), "for x in xs:"] if before else ["for x in xs:"]
+        lines += ["    " + line for statement in body + [last] for line in statement.split("\n")]
+        if rng.random() < 0.3 and not after.startswith("return T") and not after.startswith("return F"):
+            lines.append(f"q = {rng.choice(['x', 'y', 'total', '0'])}")
+            after = after.replace("return {d}", "return {d}, q") if "{d}" in after else after + ", q"
+        lines.append(after.format(d=rng.choice(["None", "-1", "x", "y", "k"])))
+        yield "def f(xs):\n" + "".join("    " + line + "\n" for line in lines)
+
+
+def rewrite(source, match):
+    """`source` with the matched loop replaced by what its theorem says the loop computes."""
+    function = ast.parse(source).body[0]
+    loop = next(n for n in function.body if isinstance(n, ast.For) and n.lineno == match["line"])
+    p, xs, shape = match["parts"], match["iterates"], match["shape"]
+    breaks = isinstance(loop.body[-1], ast.If) and isinstance(loop.body[-1].body[-1], ast.Break)
+    first = f"_r = next((({p.get('f')},) for x in {xs} if {p.get('p')}), None)\nif _r is not None:\n"
+    meaning = {
+        "map": f"out = [{p.get('f')} for x in {xs}]", "filter": f"out = [{p.get('f')} for x in {xs} if {p.get('p')}]",
+        "count": f"n = sum(1 for x in {xs} if {p.get('p')})", "sum": f"t = sum({p.get('f')} for x in {xs})",
+        "fold": f"a = functools.reduce(lambda a, x: {p.get('g')}, {xs}, a)",
+        "search": first + ("    v = _r[0]" if breaks else f"    return _r[0]\nreturn {p.get('d')}"),
+        "any": f"return any({p.get('p')} for x in {xs})", "all": f"return all({p.get('p')} for x in {xs})",
+    }[shape]
+    function.body[function.body.index(loop):function.body.index(loop) + 1] = ast.parse(meaning).body
+    return ast.unparse(function)
+
+
+def outcome(f, xs):
+    try:
+        return "returns", f(list(xs))
+    except Exception as error:  # noqa: BLE001 (the comparison needs the kind of failure)
+        return "raises", type(error).__name__
+
+
+def test_every_match_in_generated_loops_computes_what_its_theorem_says():
+    # A self-check of the recognizer: replace each matched loop by the comprehension, sum, reduce, next, any
+    # or all that its theorem names, and run both on small inputs. Before the soundness fixes this found
+    # false matches (carried state, defaults and reads after the loop, in-place folds); now it finds none.
+    inputs = [xs for n in range(4) for xs in itertools.product((-1, 0, 1, 2, 3), repeat=n)]
+    matched = 0
+    for source in generated_loops(seed=7, count=600):
+        for match in loop_shapes.find(function(source)):
+            matched += 1
+            loop, meaning = {}, {"functools": functools}
+            exec(source, loop)  # our own generated code, not repository code
+            exec(rewrite(source, match), meaning)
+            for xs in inputs:
+                expected = outcome(loop["f"], xs)
+                if expected[0] == "returns":   # the theorems assume the body raises no exception
+                    assert outcome(meaning["f"], xs) == expected, (source, match["parts"], xs)
+    assert matched >= 200
 
 
 def test_inlined_parts_say_what_the_theorem_is_about():
