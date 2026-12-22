@@ -155,9 +155,8 @@ The [`mainprise/`](mainprise/) prototype implements the measurement layer:
 
 What it never does: cast an approval, block a PR, or gate or perform a merge; keep code or comment bodies; say a lane
 meets a budget. A vocabulary guard refuses any word starting "certif" and redacts guarantee, safety and "within budget"
-wording in user-supplied text. Reports pool human approvers; the ledger file, which stays inside the buyer's perimeter,
-still lists approvals per account, human logins included, until a planned change pools them
-([NEXT_EXPERIMENTS](research/thesis/NEXT_EXPERIMENTS.md) §2.6).
+wording in user-supplied text. Reports and default ledger exports pool human approvers. Individual ledger or per-PR account exports require
+`--include-human-accounts`. Raw input metadata still contains identities; see the [pilot security notes](docs/PILOT_SECURITY.md).
 
 The demo is a replay on public data: the merged agent PRs of the microsoft organisation in AIDev, Oct–Dec 2025,
 treated as if an AI-approval lane had admitted them, with a 10% simulated holdout and fixed public demo seeds. Of 1,368

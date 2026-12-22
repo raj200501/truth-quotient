@@ -33,7 +33,7 @@ Log the date, role, actual volume and source, current process, concrete pain, au
 | A completed prospective audit and a documented policy decision | Feasibility and usefulness at one buyer | General effectiveness across customers |
 | Paid continuation or a second independent buyer | Early evidence of repeatability | A large market or a moat |
 
-These are internal milestones, not Neo admission requirements. Keep the existing thesis's three-paid-pilot kill criterion separate.
+These are internal milestones. Keep the existing thesis's three-paid-pilot kill criterion separate.
 
 ## Freeze before observing the period
 
@@ -50,7 +50,7 @@ The offline demo's public seed and 25% share illustrate mechanics. They are not 
 
 Use a dedicated, fine-grained read-only GitHub token supplied by the buyer inside their own environment. Do not request write scopes or reuse a broad personal login token. Exact endpoint and permission requirements are in [mainprise/README.md](../mainprise/README.md#permissions). The helper uses GitHub CLI GET requests.
 
-Persisted data includes titles, references, SHAs, account logins, repository IDs, timestamps, review states and CI names/states. Fetch responses can contain bodies temporarily; the helper extracts references and drops the remaining body text before writing. Therefore describe the install as metadata retention, not as never receiving text. Default ledger output now pools human reviewers; individual ledger or per-PR account exports require `--include-human-accounts`. Raw PR metadata still contains identities. Disclose this and keep raw exports inside the buyer's perimeter. See the [security packet](SECURITY.md) for data flow, token scope and operator controls. Retention, access controls and deletion must be agreed before install. There is no demonstrated SOC 2 report or external security audit.
+Persisted data includes titles, references, SHAs, account logins, repository IDs, timestamps, review states and CI names/states. Fetch responses can contain bodies temporarily; the helper extracts references and drops the remaining body text before writing. Therefore describe the install as metadata retention, not as never receiving text. Default ledger output now pools human reviewers; individual ledger or per-PR account exports require `--include-human-accounts`. Raw PR metadata still contains identities. Disclose this and keep raw exports inside the buyer's perimeter. See the [pilot security notes](PILOT_SECURITY.md) for data flow, token scope and operator controls. Retention, access controls and deletion must be agreed before install. There is no demonstrated SOC 2 report or external security audit.
 
 Mainprise does not cast approvals, block PRs or perform merges. This pilot observes an existing workflow; it does not authorize expanding that workflow.
 

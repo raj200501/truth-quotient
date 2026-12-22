@@ -81,7 +81,7 @@ request, defect units).
   escape rates with intervals instead.
 - Its reports and default ledger exports pool human approvers. Individual ledger accounts require the explicit
   `--include-human-accounts` flag; a per-PR `--approvers` export also requires it. Source metadata still contains
-  identities. Pooling derived outputs is not anonymisation of those inputs. See [the security packet](../docs/SECURITY.md).
+  identities. Pooling derived outputs is not anonymisation of those inputs. See [the pilot security notes](../docs/PILOT_SECURITY.md).
 
 Vocabulary guard: the report generator refuses to emit any word that starts with "certif". In text you supply (lane
 name, banner, notes), it also replaces these whole words with `[term not used]`: words starting with "certif" or

@@ -257,7 +257,7 @@ def test_heap_rule_in_sliced_mode_applies_without_lean_and_lists_located_assumpt
     (repo/"feed/posts.py").write_text(POSTS.replace("from .ranking import rank_key\n",
                                                     "import logging\nfrom .ranking import rank_key\n\n"
                                                     "log = logging.getLogger(__name__)\n"))
-    git(repo, "commit", "-qam", "imports")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "imports")
     workload = random_workload(tmp_path/"wl.json")
     code, strict = run(repo, tmp_path/"strict", None, "--rule", "heap", "--workload", str(workload))
     assert code == 2 and "strict mode" in strict["reason"]
