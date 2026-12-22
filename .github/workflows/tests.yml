@@ -11,13 +11,16 @@ permissions:
 
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a pull request's run. A branch's run finishes; only the newest push waits behind it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   full:
     name: Full suite (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      ROOT_TEST: tests/test_claimcheck.py::test_sandbox_runs_without_network_and_without_new_privileges
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +31,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          # The last one listed is `python`; the others are for the tests that compare Python versions.
+          python-version: |
+            3.11
+            3.12
+            3.13
+            ${{ matrix.python }}
       - name: Install Lean
         run: |
           set -o pipefail
@@ -45,8 +53,16 @@ jobs:
         run: |
           chmod o+x "$HOME"
           sudo -u nobody test -r "$GITHUB_WORKSPACE/tq/claimcheck/child.py"
+      - name: Check the Python version under test
+        run: python -c "import sys; assert '%d.%d' % sys.version_info[:2] == '${{ matrix.python }}', sys.version"
+      # Every tool is installed here, so a skipped test means the setup broke (tests/conftest.py). The one test
+      # that needs root runs in the next step.
       - name: Run tests (including Lean proof tests)
-        run: python -m pytest -q -rs
+        env:
+          TQ_FAIL_ON_SKIP: "1"
+        run: python -m pytest -q -rs --deselect "$ROOT_TEST"
+      - name: Run the sandbox isolation test as root
+        run: sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider "$ROOT_TEST"
 
   mainprise-311:
     name: Mainprise on Python 3.11, installed demo
