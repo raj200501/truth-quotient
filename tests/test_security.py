@@ -673,3 +673,22 @@ def test_a_star_import_may_rebind_a_constant_base():
     assert security.module_constants(ast.parse(text)) == {}
     with pytest.raises(Unsupported, match=r"Unknown name UPLOADS: from settings import \* on line 4 may rebind"):
         model("read_file", text)
+
+
+def test_open_in_a_definition_header_is_reported_for_the_scope_that_runs_it(tmp_path):
+    # Class bases and keywords, and a method's decorators and defaults, run in the enclosing scope.
+    text = ("class A(metaclass=type(open('/m'))):\n    @staticmethod\n    def m(name, x=open('/d')):\n"
+            "        return open(name)\n")
+    root = repository(tmp_path, text)
+    rows = analyze(root, output=tmp_path / "out")["functions"]
+    assert [(row["line"], row["function"]) for row in rows] == [(1, None), (3, "A"), (4, "A.m")]
+    assert ["module-level code" in rows[0]["reason"], "the body of class A" in rows[1]["reason"],
+            "method A.m" in rows[2]["reason"]] == [True, True, True]
+
+
+def test_open_in_an_annotation_of_a_top_level_function_is_not_skipped(tmp_path):
+    # The annotation runs when the def statement runs; the function's row used to cover only its body.
+    root = repository(tmp_path, module(f"    return {OPEN_JOINED}.read()\n", signature="name: open('/etc/x')"))
+    [row] = analyze(root, output=tmp_path / "out")["functions"]
+    assert row["status"] == "unknown" and row["reason"] == "open() call outside the modeled statements (line 6)"
+    assert "bounded_runs" not in row

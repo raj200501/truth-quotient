@@ -50,11 +50,14 @@ its whole body against an explicit list of the constructs the reader models:
   `normpath`, `realpath`, `abspath` and `isabs` from `os.path` or `posixpath`; the string method `startswith`; and
   `read`, `readline`, `readlines` or `write` on the object `open()` returns.
 
-Anything else makes the function unknown, with the construct and its line in the reason, and the function is not
-run. That covers loops, comprehensions, lambdas, nested functions, classes, `try`, imports, subscripts, every other
-attribute (including all attributes starting with `_`), star-arguments, and the operators other than `+` (`*`, `**`
-and `%` can allocate without bound). Async functions, decorators, default arguments, keyword-only arguments, `*args`,
-`**kwargs` and type parameters are refused. Annotations are removed before the function is compiled, so they never run. `compile_function` repeats the check on
+Anything else makes the function unknown, and the function is not run. For a construct in the function body, the
+reason names the construct and its line. That covers loops, comprehensions, lambdas, nested functions, classes,
+`try`, imports, subscripts, every other attribute (including all attributes starting with `_`), star-arguments, and
+the operators other than `+` (`*`, `**` and `%` can allocate without bound). Async functions, decorators, default
+arguments, keyword-only arguments, `*args`, `**kwargs` and type parameters are refused with one reason for all of
+them ("Only undecorated functions with plain positional arguments are modeled"), and a body whose expressions are
+nested too deeply to check gets a reason without a line; in both cases the report row gives the line of the `def`.
+Annotations are removed before the function is compiled, so they never run. `compile_function` repeats the check on
 the exact tree it compiles.
 
 A function that passes runs once per bounded input, against a stub `os` (posixpath, with `realpath` and `abspath`
@@ -83,11 +86,13 @@ code you would run yourself.
   the base; the report's `lean` field says whether it did.
 - **Unknown.** Anything else: the function is outside the subset (see Safety; also several `open`s in one function,
   unmodeled arguments, one argument used as both the base and the input, a base that is neither a parameter nor a
-  module-level string constant bound once, a constant base in a module with a star import, whose line the reason
-  gives); the `open()` call is not in a top-level function (methods, class
-  bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded
+  module-level string constant bound once, a constant base in a module with a star import (the reason gives the
+  import's line), an `open()` in the function's annotations); the `open()` call is not in a top-level function
+  (methods, class bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded
   run reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample applies.
-  Unknown never means safe.
+  Unknown never means safe. Outside top-level functions, the row names the scope that runs the call: decorators,
+  default values, annotations, base classes and class keywords run in the enclosing scope (a method's decorator in
+  the class body, a class keyword in module-level code), and only a definition's body runs in its own scope.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
 the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled

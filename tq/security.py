@@ -387,13 +387,14 @@ def extract(tree, path, node, source_text):
         raise Unsupported("Only undecorated functions with plain positional arguments are modeled")
     constants = module_constants(tree)
     reader = Reader(node, constants, star_import(tree)).read()
+    # The whole def, not only the body: an open() in an annotation runs when the def statement runs.
+    stray = [n for n in ast.walk(node) if is_open_call(n) and all(n is not c for c in reader.sink_calls)]
+    if stray:
+        raise Unsupported(f"open() call outside the modeled statements (line {stray[0].lineno})")
     if not reader.sinks:
         raise Unsupported("open() call outside the modeled statements")
     if len(reader.sinks) > 1:
         raise Unsupported("More than one open() in a function is not modeled yet")
-    stray = [n for s in node.body for n in ast.walk(s) if is_open_call(n) and all(n is not c for c in reader.sink_calls)]
-    if stray:
-        raise Unsupported(f"open() call outside the modeled statements (line {stray[0].lineno})")
     if reader.user is None or reader.base is None:
         raise Unsupported("No untrusted argument joined onto a base directory")
     kind, value = reader.base
@@ -934,21 +935,26 @@ def unmodeled_opens(tree, path, functions=None):
 
     That is every open() outside a top-level function: in methods, class bodies, functions
     defined inside other blocks, and module-level code. Top-level functions get their own
-    row in analyze(), which covers functions nested inside them.
+    row in analyze(), which covers functions nested inside them. Only the body of a definition
+    runs in its own scope: an open() in a decorator, default value, annotation, base class or
+    class keyword runs in the enclosing scope, and is reported for that scope.
     """
     top = {id(n) for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     rows, names = [], set()
 
     def visit(node, chain):
+        if id(node) in top:
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            inner = chain + [node]
+            names.add(".".join(n.name for n in inner))
+            body = {id(s) for s in node.body}
+            for child in ast.iter_child_nodes(node):
+                visit(child, inner if id(child) in body else chain)
+            return
+        if is_open_call(node):
+            rows.append(unmodeled_row(path, node, chain))
         for child in ast.iter_child_nodes(node):
-            if id(child) in top:
-                continue
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                names.add(".".join(n.name for n in chain + [child]))
-                visit(child, chain + [child])
-                continue
-            if is_open_call(child):
-                rows.append(unmodeled_row(path, child, chain))
             visit(child, chain)
 
     visit(tree, [])
