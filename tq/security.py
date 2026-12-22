@@ -1335,7 +1335,8 @@ def propose_fix(model, sink, text, declarations, names):
 def render(report):
     lines = ["Path-containment check (security track)", "",
              f"Property: {report['property']}", f"Scope: {len(report['scope']['files'])} Python file(s)"
-             + (f", changed since {report['scope']['base']}" if report['scope']['base'] else ", whole snapshot")
+             + (f", changed since {report['scope']['base']} and files that may import them" if report['scope']['base']
+                else ", whole snapshot")
              + (f"; --function {', '.join(report['scope']['functions'])}" if report["scope"].get("functions") else ""),
              *([f"Excluded from the snapshot (tool output): {', '.join(report['scope']['excluded'])}"]
                if report["scope"].get("excluded") else []),

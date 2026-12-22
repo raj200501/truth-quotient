@@ -1,7 +1,7 @@
 # Security track: find or disprove path traversal with Lean-checked results
 
-*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and two follow-up reviews (the fixes
-are listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions →
+*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and three follow-up reviews (the
+fixes are listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions →
 obligations → Lean → change added to the worktree), with a stated safety property in place of a reference
 implementation. Not run on agent-written changes or production code, and not summarised in RESULTS.md.*
 
@@ -22,6 +22,17 @@ tq security-check --worktree /path/to/checkout --base HEAD~1    # changed and af
 tq security-check --worktree /path/to/checkout --apply          # write proved fixes into the worktree
 python research/studies/security_verification/run_demo.py --lean "$(command -v lean)"
 ```
+
+With `--base`, the scan covers the Python files changed since that commit and the files that import one of them,
+directly or through other files. `python_impact` in [`tq/merkle.py`](../tq/merkle.py) finds these from literal
+`import` statements only, so a file that loads a changed module in another way (`importlib.import_module`,
+`__import__`, `exec`) is not included. A Python file that it cannot read or parse may import anything, so it stays in
+scope, and so do the files that import it: the file gets an unknown row with the reason, so the scan exits 2 (or 1,
+if an exploit was found elsewhere). That covers a file with a syntax error and a symlink (its target is not
+collected). It also covers a file that the running Python cannot parse but a later version can: on Python 3.11, an
+expression nested too deeply for 3.11's parser (such as a sum of about 3,000 terms) or a `type` statement. On 3.12
+or later the same file is parsed and analysed, and it is in scope only if it imports a changed file. Run the scan
+with the Python version the code is written for.
 
 Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the scan
 could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool, including a
@@ -243,11 +254,13 @@ A third review found four more points. Each item has a regression test in
   checked it. With a base parameter, a module with a `def open` that opened another file, a star import,
   `from codecs import open` or `import fakeos as os` was reported proved, with exit 0. Such a binding now makes the
   function unknown (see Trusted boundary for exactly what is checked and what is still assumed).
-- On Python 3.11, `--base` stopped the whole scan with an internal error (exit 2) when a changed file held an
-  expression nested too deeply for 3.11's parser: the import scan that picks the affected files
-  (`python_impact` in `tq/merkle.py`) did not catch the parser's `RecursionError`. Such a file is now handled like
-  one that does not parse: it gets an unknown row, and the scan goes on. The test makes the parser fail on every
-  Python version.
+- On Python 3.11, `--base` stopped the whole scan with an internal error (exit 2) when any Python file in the
+  snapshot, changed or not, held an expression nested too deeply for 3.11's parser: the import scan that picks the
+  affected files (`python_impact` in `tq/merkle.py`) parses every Python file, and it did not catch the parser's
+  `RecursionError`. It now records such a file as one it could not parse, and the scan goes on. A changed file of
+  this kind got an unknown row, but an unchanged one was left out of the scope without a word; since the fourth
+  review, every file that the import scan cannot read or parse stays in scope with an unknown row (see the paragraph
+  on `--base` near the top). The test makes the parser fail on every Python version.
 - `--function` matched only the innermost definition around an `open()` call, and only outside top-level functions:
   `--function Store` did not select the calls in the methods of class `Store` and exited 0 with "nothing was
   checked", and `--function inner`, for a function `inner` defined inside a top-level function `outer`, was reported
@@ -261,6 +274,19 @@ A third review found four more points. Each item has a regression test in
   be read, the "matches nothing" row now says that the file may define the name. An `open()` in the body of a
   lambda was labelled module-level code (or the code of the enclosing definition); its row now says that it is in a
   lambda.
+
+## Changes after the fourth review
+
+A fourth review found one regression from the third review's fixes and three more points. Each item has a regression
+test that failed before the change, in [`tests/test_security.py`](../tests/test_security.py) unless another file is
+named.
+
+- Regression: with `--base` on Python 3.11, an unchanged file too deep for 3.11's parser that imports a changed file
+  was left out of the scope without a word (exit 0, "nothing was checked"), because the scope was built only from the
+  files that the import scan could read. A Python file that the import scan cannot read or parse now counts as
+  possibly importing a changed file: it stays in scope, with the files that import it, and gets an unknown row with
+  the reason (see the paragraph on `--base` near the top). Also tested in
+  [`tests/test_merkle.py`](../tests/test_merkle.py).
 
 ## Extending it
 

@@ -969,3 +969,42 @@ def test_an_open_in_the_body_of_a_lambda_is_labelled_as_such(tmp_path):
         (1, None, "open() in module-level code" + tail),       # the default value runs where the lambda is defined
         (1, None, "open() in the body of a lambda in module-level code" + tail),
         (6, "View.get", "open() in the body of a lambda in method View.get" + tail)]
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the fourth review. Each one failed on the code before its fix.
+
+# 1. With --base, a file that merkle.python_impact could not read or parse left the scope without a word. On Python
+#    3.11, an unchanged file nested too deeply for the parser that imports a changed module was not scanned: exit 0,
+#    "nothing was checked". Such a file may import anything, so it is now in scope and gets an unknown row.
+
+VIEWS = "import os\nfrom app import conf\n\n\ndef read_file(root, name):\n    return open(os.path.join(root, name)).read()\n"
+UNREAD = {      # file -> (text, the start of its row's reason)
+    "app/views.py": (VIEWS, "Expressions nested too deeply to parse; nothing in this file was analyzed"),
+    "app/legacy.py": ("print 'starting'\n" + VIEWS, "Missing parentheses in call to 'print'"),
+}
+
+
+@pytest.mark.parametrize("path", sorted(UNREAD))
+def test_base_mode_keeps_a_file_it_could_not_parse_in_scope(tmp_path, monkeypatch, capsys, path):
+    text, reason = UNREAD[path]
+    real_parse = ast.parse
+
+    def parse(source, filename="<unknown>", *args, **kwargs):     # what Python 3.11 does with app/views.py, on any version
+        if filename == "app/views.py":
+            raise RecursionError("maximum recursion depth exceeded during ast construction")
+        return real_parse(source, filename, *args, **kwargs)
+
+    monkeypatch.setattr(ast, "parse", parse)
+    root = repository(tmp_path, "VALUE = 1\n", "app/conf.py")
+    (root / path).write_text(text)
+    git(root, "add", ".")
+    git(root, "-c", "user.name=f", "-c", "user.email=f@example.invalid", "commit", "-qm", "unchanged file")
+    (root / "app/conf.py").write_text("VALUE = 2\n")
+    code = main(["--worktree", str(root), "--base", "HEAD", "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    assert report["scope"]["files"] == sorted(["app/conf.py", path])
+    [row] = report["functions"]
+    assert (row["file"], row["status"]) == (path, "unknown") and row["reason"].startswith(reason)
+    assert code == 2
+    assert f"UNKNOWN     {path}: {reason}" in capsys.readouterr().out

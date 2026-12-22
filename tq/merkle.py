@@ -162,6 +162,8 @@ def python_impact(root: Path, inputs: Snapshot, changed: list[str]) -> dict:
 
     Directory hierarchy does not express dependencies. This separate, incomplete
     graph demonstrates the extra semantic layer that evidence reuse needs.
+    A Python file whose source could not be read or parsed may import anything,
+    so it counts as possibly affected, and so do the files that import it.
     """
     def module_name(path):
         parts = list(PurePosixPath(path).with_suffix("").parts)
@@ -173,15 +175,18 @@ def python_impact(root: Path, inputs: Snapshot, changed: list[str]) -> dict:
     modules = {module_name(p): p for p in paths}
     dependencies = {}
     unknown = {}
+    unread = set()
     for path in paths:
         if path not in inputs.files or path in inputs.unknown:
             unknown[path] = "Source absent or incomplete"
+            unread.add(path)
             continue
         try:
             tree = ast.parse((root / path).read_bytes(), filename=path)
         except (OSError, SyntaxError, ValueError, RecursionError) as exc:
             # RecursionError: Python 3.11's parser gives up on deeply nested expressions that later versions parse.
             unknown[path] = type(exc).__name__
+            unread.add(path)
             continue
         current = module_name(path)
         package = current if path.endswith("/__init__.py") else current.rpartition(".")[0]
@@ -211,7 +216,7 @@ def python_impact(root: Path, inputs: Snapshot, changed: list[str]) -> dict:
                 if match and match != path:
                     resolved.add(match)
         dependencies[path] = sorted(resolved)
-    affected = set(p for p in changed if p.endswith(".py"))
+    affected = set(p for p in changed if p.endswith(".py")) | unread
     while True:
         expanded = affected | {p for p, imports in dependencies.items() if affected.intersection(imports)}
         if expanded == affected:
@@ -221,7 +226,7 @@ def python_impact(root: Path, inputs: Snapshot, changed: list[str]) -> dict:
             "possibly_affected_tests": sorted(p for p in affected if PurePosixPath(p).name.startswith("test_")
                                               or PurePosixPath(p).name.endswith("_test.py")),
             "unknown": unknown,
-            "limitations": "Literal imports under repository-root module names only; misses path aliases, plugins, runtime data, non-Python code, and many dynamic dependencies. Not proof of test coverage or a complete input scope."}
+            "limitations": "Literal imports under repository-root module names only; misses path aliases, plugins, runtime data, non-Python code, and many dynamic dependencies. A Python file that could not be read or parsed counts as possibly affected, with the files that import it. Not proof of test coverage or a complete input scope."}
 
 
 @dataclass
