@@ -1,0 +1,131 @@
+{
+ "row_groups": [
+  0,
+  12,
+  44
+ ],
+ "reasons": [
+  [
+   "other",
+   672
+  ],
+  [
+   "accumulator set outside the snippet",
+   418
+  ],
+  [
+   "nested loop",
+   252
+  ],
+  [
+   "while loop",
+   123
+  ],
+  [
+   "if/else",
+   118
+  ],
+  [
+   "three or more names written",
+   117
+  ],
+  [
+   "counter or update of a dict entry (d[k] = d.get(k, 0) + 1)",
+   98
+  ],
+  [
+   "counter or update of a dict entry (d[k] += 1)",
+   65
+  ],
+  [
+   "elif chain",
+   49
+  ],
+  [
+   "try/except in the body",
+   22
+  ],
+  [
+   "several exits",
+   15
+  ],
+  [
+   "attribute write",
+   12
+  ]
+ ],
+ "examples": {
+  "if/else": [
+   "for line in lines:\n    if line.strip():\n        formatted_lines.append(f'{_DIM}{marker}{_RST} {line}')\n    else:\n        formatted_lines.append(f'{_DIM}{marker}{_RST}')",
+   "for part in content:\n    if not isinstance(part, dict):\n        continue\n    ptype = part.get('type', '')\n    if ptype == 'text':\n        converted.append({'type': 'input_text', 'text': part.get('text', '')})\n    elif ptype == 'image_url':\n        image_data = part.get('image_url', {})\n        url = image_data.get('url', '') if isinstance(image_data, dict) else str(image_data)\n        entry: Dict[",
+   "for entry in providers:\n    if isinstance(entry, dict):\n        name = entry.get('name', 'unnamed')\n        url = entry.get('base_url', '')\n        short_url = url.replace('https://', '').replace('http://', '').rstrip('/')\n        choices.append(f'{name} ({short_url})')\n    else:\n        choices.append(str(entry))",
+   "for col in range(8):\n    clip = grid[row][col]\n    if clip:\n        val = f'{row}:{col}'\n        name = clip.get('name', '')\n        html += f'<div class=\"clip-cell\"><form method=\"post\" action=\"/set-inspector\"><input type=\"hidden\" name=\"action\" value=\"show_clip\"><input type=\"hidden\" name=\"set_path\" value=\"{set_path}\"><input type=\"hidden\" name=\"clip_select\" value=\"{val}\"><button type=\"submit\">{name"
+  ],
+  "other": [
+   "for idx, char in enumerate(head):\n    base[(marker + idx) % width] = char",
+   "for value in values:\n    if not value or value in seen:\n        continue\n    ordered.append(value)\n    seen.add(value)",
+   "for index, name in enumerate(skills):\n    slots[index] = name[:8]",
+   "for bit_index, color in enumerate(colors):\n    if color is not None:\n        mask |= 1 << bit_index"
+  ],
+  "counter or update of a dict entry (d[k] = d.get(k, 0) + 1)": [
+   "for index in range(stride):\n    left = scanline[index - channels] if index >= channels else 0\n    scanline[index] = scanline[index] + left & 255",
+   "for index in range(stride):\n    scanline[index] = scanline[index] + previous[index] & 255",
+   "for index in range(stride):\n    left = scanline[index - channels] if index >= channels else 0\n    scanline[index] = scanline[index] + (left + previous[index]) // 2 & 255",
+   "for char in values:\n    counts[char] = counts.get(char, 0) + 1"
+  ],
+  "nested loop": [
+   "for dy in range(4):\n    row_index = y + dy\n    if row_index >= len(grid):\n        continue\n    row = grid[row_index]\n    for dx in range(2):\n        col_index = x + dx\n        if col_index >= len(row):\n            continue\n        color = row[col_index]\n        if color is None:\n            continue\n        mask |= dot_bits[dx, dy]\n        active_colors.append(color)",
+   "for x in range(0, len(pixels[0]), x_step):\n    block = [row[x:x + x_step] for row in pixels[y:y + y_step]]\n    values = [char for row in block for char in row if char and char != transparent]\n    if not values:\n        downsampled.append(transparent)\n        continue\n    counts: dict[str, int] = {}\n    for char in values:\n        counts[char] = counts.get(char, 0) + 1\n    downsampled.append(max(co",
+   "for _, field in group:\n    for value in field.discriminator_values:\n        if value not in all_discriminator_values:\n            all_discriminator_values.append(value)",
+   "for fc in forecasts:\n    for point in fc:\n        year_map.setdefault(point.year, []).append(point.capability)"
+  ],
+  "three or more names written": [
+   "for idx in range(width):\n    token = lookup.get(idx)\n    if token is None:\n        if active_color is not None:\n            line.append('[/]')\n            active_color = None\n        line.append(' ')\n        continue\n    color, glyph = token\n    if color != active_color:\n        if active_color is not None:\n            line.append('[/]')\n        line.append(f'[{color}]')\n        active_color = col",
+   "for tc in tool_calls:\n    fn = tc.get('function', {})\n    name = fn.get('name', 'unknown') if isinstance(fn, dict) else 'unknown'\n    if name not in names:\n        names.append(name)",
+   "for msg in history:\n    message_type = msg.get('type')\n    message_id = msg.get('id')\n    call_id = msg.get('call_id')\n    if message_type in {'function_call', 'function_call_output'} and isinstance(message_id, str) and message_id and isinstance(call_id, str) and call_id:\n        msg_copy = dict(msg)\n        msg_copy.pop('id', None)\n        sanitized.append(msg_copy)\n        continue\n    sanitized",
+   "for row in deduped:\n    text_values = [str(v) for v in row.values() if isinstance(v, str)]\n    total_len = sum((len(v) for v in text_values))\n    if total_len < 5:\n        continue\n    if total_len > 50000:\n        continue\n    empty_count = sum((1 for v in row.values() if not v and v != 0))\n    if empty_count > len(row) / 2:\n        continue\n    filtered.append(row)"
+  ],
+  "accumulator set outside the snippet": [
+   "for col_idx, char in enumerate(padded):\n    if char != ' ':\n        min_row = min(min_row, row_idx)\n        min_col = min(min_col, col_idx)\n        max_row = max(max_row, row_idx)\n        max_col = max(max_col, col_idx)",
+   "for sec in self._all_securities:\n    if sec.isin == new_kl_security.isin:\n        new_security = sec\n        break",
+   "for i, line in enumerate(cleaned_lines):\n    if i == 0 and 'Simple Explanation' not in line:\n        formatted += 'Simple Explanation\\n'\n    if line.startswith('\u2022'):\n        if not in_bullet_list:\n            formatted += '\\n' if formatted else ''\n        in_bullet_list = True\n        formatted += line + '\\n'\n    elif any((section in line for section in ['Think of it Like This:', 'Key Parts:'])):\n",
+   "for i, line in enumerate(cleaned_lines):\n    if i == 0 and 'Key Takeaway' not in line:\n        formatted += 'Key Takeaway\\n'\n    if line.startswith('\u2022'):\n        if not in_bullet_list:\n            formatted += '\\n' if formatted else ''\n        in_bullet_list = True\n        formatted += line + '\\n'\n    elif 'Main Points:' in line:\n        formatted += '\\n' + line + '\\n'\n    else:\n        in_bullet_"
+  ],
+  "while loop": [
+   "while i < len(lines) and (not lines[i].lstrip().lower().startswith(('host ', 'match '))):\n    i += 1",
+   "while candidate in existing_names:\n    candidate = f'{base}-{suffix}'\n    suffix += 1",
+   "while category is not None:\n    category_ids.append(category.pk)\n    category = category.category",
+   "while category is not None:\n    ancestor_category_ids.add(category.id)\n    category = category.category"
+  ],
+  "several exits": [
+   "for i, node in enumerate(nodes):\n    if 'name' not in node:\n        return (False, f'Node {i} missing name')\n    if node['name'] in node_names:\n        return (False, f\"Duplicate node name: {node['name']}\")\n    node_names.add(node['name'])",
+   "for table_entry in tables_np[b]:\n    block_id = int(table_entry)\n    if block_id < 0:\n        break\n    block = cache[layer_idx, :, block_id]\n    take = min(block_size, remaining)\n    rows.append(block[:, :take])\n    remaining -= take\n    if remaining <= 0:\n        break",
+   "for line in tail:\n    if line.startswith(('\u276f', '>', '\u203a')):\n        return True\n    if 'Try ' in line and 'write a test' in line:\n        return True",
+   "for index, arg in enumerate(argv):\n    if arg == flag and index + 1 < len(argv):\n        return argv[index + 1]\n    if arg.startswith(prefix):\n        return arg[len(prefix):]"
+  ],
+  "elif chain": [
+   "for part in content:\n    if isinstance(part, dict) and part.get('type') == 'text':\n        parts.append(part.get('text', ''))\n    elif isinstance(part, dict) and part.get('type') == 'image_url':\n        parts.append('[image]')",
+   "for part in raw:\n    if isinstance(part, str):\n        parts.append(part)\n    elif isinstance(part, dict) and part.get('type') == 'text':\n        parts.append(part.get('text', ''))\n    elif isinstance(part, dict) and 'text' in part:\n        parts.append(str(part['text']))",
+   "for idx in range(start, len(text)):\n    char = text[idx]\n    if char == '{':\n        brace_count += 1\n    elif char == '}':\n        brace_count -= 1\n        if brace_count == 0:\n            return text[start:idx + 1]",
+   "for i in range(max_len):\n    if i < len(theirs_lines):\n        merged.append(theirs_lines[i])\n    elif i < len(ours_lines):\n        merged.append(ours_lines[i])"
+  ],
+  "counter or update of a dict entry (d[k] += 1)": [
+   "for i in range(self.n_points):\n    grid_init[:, :, i, :] *= i + 1",
+   "for i in range(self.num_points):\n    grid_init[:, :, i, :] *= i + 1",
+   "for edge in edges:\n    node_types[edge.get('source_type', '')].add(edge.get('source_id', ''))\n    node_types[edge.get('target_type', '')].add(edge.get('target_id', ''))\n    edge_types[edge.get('relation', '')] += 1",
+   "for i, start_idx in enumerate(indices):\n    end_idx = start_idx + sequence_size\n    predictions[start_idx:end_idx] += chunk_predictions[i]\n    counts[start_idx:end_idx] += 1"
+  ],
+  "try/except in the body": [
+   "for line in f:\n    s = line.strip()\n    if not s or s.startswith('#'):\n        continue\n    cols = s.split()\n    if len(cols) < 2:\n        continue\n    stem = cols[0].split('.')[0]\n    try:\n        ts_ns = int(float(cols[1]) * 1000000000.0)\n    except ValueError:\n        continue\n    out[stem] = ts_ns",
+   "for item in results:\n    if not isinstance(item, dict):\n        continue\n    metric = item.get('metric')\n    value = item.get('value')\n    if not isinstance(metric, str):\n        continue\n    try:\n        metric_map[metric] = float(value)\n    except (TypeError, ValueError):\n        continue",
+   "for item in iterator:\n    try:\n        values.append(int(item))\n    except (TypeError, ValueError):\n        continue",
+   "for idx, item in enumerate(items[:limit]):\n    row = item if isinstance(item, dict) else {}\n    position_raw = row.get('position')\n    try:\n        position = int(position_raw)\n    except Exception:\n        position = idx + 1\n    out.append({'title': str(row.get('title') or 'N/A'), 'link': str(row.get('link') or 'N/A'), 'snippet': str(row.get('snippet') or ''), 'position': position})"
+  ],
+  "attribute write": [
+   "for mt in self._msg_types:\n    if mt in (MSG_TYPE_SURFACE_UPDATE, MSG_TYPE_BEGIN_RENDERING):\n        self._active_msg_type = mt\n        return mt",
+   "for mt in self._msg_types:\n    if mt in (MSG_TYPE_UPDATE_COMPONENTS, MSG_TYPE_CREATE_SURFACE):\n        self._active_msg_type = mt\n        return mt",
+   "for invocation in prev_msg.tool_invocations:\n    if invocation.is_task and invocation.subagent_type:\n        msg.sidechain_agent = invocation.subagent_type\n        break",
+   "for invocation in prev_msg.tool_invocations:\n    if invocation.is_task and invocation.subagent_type:\n        msg.sidechain_agent = invocation.subagent_type\n        break"
+  ]
+ }
+}

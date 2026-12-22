@@ -31,10 +31,24 @@
    }
   },
   {
-   "examples": {},
-   "functions_with_a_match": 0,
-   "production": {},
-   "production_assumptions": {},
+   "examples": {
+    "map": [
+     "flask/src/flask/debughelpers.py:153 {'f': \"f'       {line}'\"}"
+    ]
+   },
+   "functions_with_a_match": 1,
+   "production": {
+    "lowered_from_while": 0,
+    "map": 1,
+    "with_contracts": 0,
+    "with_effects": 0
+   },
+   "production_assumptions": {
+    "evaluating the body's expressions raises no exception": 1,
+    "iterating xs yields a finite list of items and has no effects": 1,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1
+   },
    "repo": "flask",
    "tests": {},
    "unrecognized_plain_targets": {
@@ -43,17 +57,32 @@
    }
   },
   {
-   "examples": {},
-   "functions_with_a_match": 5,
-   "production": {},
-   "production_assumptions": {},
+   "examples": {
+    "map": [
+     "httpx/httpx/_main.py:201 {'f': \"f'*     {sub_item[0]}: {sub_item[1]!r}'\"}"
+    ]
+   },
+   "functions_with_a_match": 8,
+   "production": {
+    "lowered_from_while": 0,
+    "map": 1,
+    "with_contracts": 0,
+    "with_effects": 0
+   },
+   "production_assumptions": {
+    "evaluating the body's expressions raises no exception": 1,
+    "iterating xs yields a finite list of items and has no effects": 1,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1
+   },
    "repo": "httpx",
    "tests": {
-    "fold": 5
+    "fold": 7
    },
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 4,
+    "accumulator not set just before, or other": 3,
     "body has more than one statement": 1,
+    "recognized": 1,
     "search without a plain return after it": 1
    }
   },
@@ -68,37 +97,46 @@
     "fold": [
      "lektor/lektor/datamodel.py:545 {'g': 'getattr(node, item)', 'init': 'parent'}"
     ],
+    "map": [
+     "lektor/lektor/utils.py:872 {'f': 'item'}"
+    ],
     "search": [
      "lektor/lektor/packages.py:31 {'p': 'pkg.lower() in choices', 'f': \"{'name': pkg, 'version': version}\", 'd': 'None'}",
      "lektor/lektor/sourcesearch.py:16 {'p': \"info['alt'] == alt and info['lang'] == lang\", 'f': 'info', 'd': 'None'}"
+    ],
+    "set": [
+     "lektor/lektor/sourcesearch.py:87 {'f': 'parent', 'p': 'parent not in mapping'}"
     ]
    },
-   "functions_with_a_match": 5,
+   "functions_with_a_match": 7,
    "production": {
     "any": 1,
     "dict": 1,
     "fold": 1,
     "lowered_from_while": 0,
+    "map": 1,
     "search": 2,
+    "set": 1,
     "with_contracts": 2,
     "with_effects": 0
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
-    "evaluating the body's expressions raises no exception": 5,
-    "iterating xs yields a finite list of items and has no effects": 5,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
+    "evaluating the body's expressions raises no exception": 7,
+    "iterating xs yields a finite list of items and has no effects": 7,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 2,
     "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "lektor",
    "tests": {},
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 2,
+    "accumulator not set just before, or other": 1,
     "body has more than one statement": 2,
     "for-else": 1,
     "nested loop": 1,
-    "recognized": 1
+    "recognized": 2
    }
   },
   {
@@ -135,6 +173,7 @@
   {
    "examples": {
     "dict": [
+     "reddit/r2/r2/controllers/ipn.py:119 {'k': 'item', 'v': 'value'}",
      "reddit/r2/r2/lib/inventory.py:324 {'k': 'datestr', 'v': 'available', 'p': 'available < daily_request'}"
     ],
     "filter": [
@@ -144,53 +183,71 @@
      "reddit/r2/r2/lib/comment_tree.py:108 {'g': 'cid_tree.get(comment._id, None)', 'p': 'cid_tree.get(comment._id, None)'}"
     ],
     "fold": [
-     "reddit/r2/r2/lib/filters.py:332 {'g': \"text.replace(i, '&#%02d;' % ord(i))\", 'init': 'websafe(text)'}"
+     "reddit/r2/r2/lib/filters.py:332 {'g': \"text.replace(i, '&#%02d;' % ord(i))\", 'init': 'websafe(text)'}",
+     "reddit/scripts/tracker.py:204 {'g': 'result | ord(actual[i]) ^ ord(expected[i % expected_len])'}"
     ],
     "group": [
-     "reddit/r2/r2/lib/comment_tree.py:52 {'k': 'comment.link_id', 'v': 'comment'}"
+     "reddit/r2/r2/lib/comment_tree.py:52 {'k': 'comment.link_id', 'v': 'comment'}",
+     "reddit/r2/r2/lib/normalized_hot.py:52 {'k': 'sr_id', 'v': '(-(hot / hot_factor), -hot, link_name, timestamp)'}"
+    ],
+    "map": [
+     "reddit/r2/r2/lib/ip_events.py:57 {'f': '(account, last_visit, [ip])'}",
+     "reddit/r2/r2/lib/migrate/mr_permacache.py:271 {'f': 'os.path.join(root, f)'}"
     ],
     "search": [
      "reddit/r2/r2/lib/contrib/ipaddress.py:225 {'p': 'number1 >> i == number2 >> i', 'f': 'bits - i', 'd': '0'}",
      "reddit/r2/r2/lib/cssfilter.py:391 {'p': 'identifier.startswith(prefix)', 'f': 'identifier[len(prefix):]', 'd': 'identifier'}"
+    ],
+    "set": [
+     "reddit/r2/r2/lib/cache_poisoning.py:63 {'f': 'split_header.strip().lower()'}"
     ]
    },
-   "functions_with_a_match": 6,
+   "functions_with_a_match": 12,
    "production": {
-    "dict": 1,
+    "dict": 2,
     "filter": 1,
     "flat": 1,
-    "fold": 1,
-    "group": 1,
+    "fold": 2,
+    "group": 2,
     "lowered_from_while": 0,
+    "map": 2,
     "search": 2,
-    "with_contracts": 0,
+    "set": 1,
+    "with_contracts": 1,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 5,
-    "evaluating the body's expressions raises no exception": 7,
-    "iterating xs yields a finite list of items and has no effects": 7,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 5,
-    "the string and collection methods called in the body are the builtin ones": 3
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 7,
+    "evaluating the body's expressions raises no exception": 13,
+    "iterating xs yields a finite list of items and has no effects": 13,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 5,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 7,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 6,
+    "the string and collection methods called in the body are the builtin ones": 4
    },
    "repo": "reddit",
    "tests": {},
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 2,
     "body has more than one statement": 4,
     "break instead of return": 1,
-    "recognized": 5,
+    "recognized": 7,
     "search without a plain return after it": 1,
     "while loop": 3
    }
   },
   {
    "examples": {
+    "dict": [
+     "scrapy/scrapy/pipelines/files.py:607 {'k': 'scheme', 'v': 'None'}",
+     "scrapy/scrapy/utils/curl.py:88 {'k': 'name', 'v': 'morsel.value'}",
+     "scrapy/scrapy/utils/curl.py:78 {'k': 'name', 'v': 'morsel.value'}"
+    ],
     "flat": [
      "scrapy/scrapy/extensions/feedexport.py:75 {'g': \"[uri_template[last:match.start()].replace('%', '%%')] + [match.group(0)]\"}"
     ],
     "fold": [
+     "scrapy/scrapy/core/downloader/handlers/http11.py:718 {'g': \"tunnel_req + (name.encode() + b': ' + value.encode() + b'\\\\r\\\\n')\"}",
+     "scrapy/scrapy/downloadermiddlewares/stats.py:31 {'g': \"size + (len(b': ') + len(key) + len(v) + len(b'\\\\r\\\\n'))\"}",
      "scrapy/scrapy/utils/_engine.py:39 {'g': \"s + f'{test:<47} : {result}\\\\n'\", 'init': \"'Execution engine status\\\\n\\\\n'\"}"
     ],
     "search": [
@@ -198,23 +255,26 @@
      "scrapy/scrapy/utils/trackref.py:87 {'p': 'cls.__name__ == class_name', 'f': 'wdict.keys()', 'd': '()'}"
     ]
    },
-   "functions_with_a_match": 7,
+   "functions_with_a_match": 11,
    "production": {
+    "dict": 3,
     "flat": 1,
-    "fold": 1,
+    "fold": 3,
     "lowered_from_while": 0,
     "search": 2,
     "with_contracts": 0,
     "with_effects": 1
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
-    "evaluating the body's expressions raises no exception": 4,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 5,
+    "evaluating the body's expressions raises no exception": 9,
     "group, start, end and span are called on re.Match objects": 1,
-    "iterating xs yields a finite list of items and has no effects": 4,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
+    "iterating xs yields a finite list of items and has no effects": 9,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 3,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 5,
     "print and logging calls in the body write output and change nothing the loop reads": 1,
-    "the string and collection methods called in the body are the builtin ones": 2
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 5,
+    "the string and collection methods called in the body are the builtin ones": 3
    },
    "repo": "scrapy",
    "tests": {
@@ -222,9 +282,8 @@
     "search": 1
    },
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 2,
     "body has more than one statement": 2,
-    "recognized": 1,
+    "recognized": 3,
     "search without a plain return after it": 2,
     "while loop": 5
    }
@@ -234,44 +293,68 @@
     "group": [
      "poetry/src/poetry/puzzle/solver.py:423 {'k': 'info.depth', 'v': 'package'}"
     ],
+    "map": [
+     "poetry/src/poetry/json/__init__.py:51 {'f': 'f\"Additional properties are not allowed (\\'{key}\\' was unexpected)\"'}"
+    ],
     "search": [
      "poetry/src/poetry/utils/helpers.py:209 {'p': 'ord(c) > 255', 'f': 'True', 'd': 'False'}",
      "poetry/src/poetry/utils/helpers.py:276 {'p': 'available_hash_type in hash_types', 'f': 'available_hash_type', 'd': 'None'}"
+    ],
+    "set": [
+     "poetry/src/poetry/installation/uninstaller.py:351 {'f': 'os.path.join(dist_parent, str(entry))'}"
     ]
    },
-   "functions_with_a_match": 7,
+   "functions_with_a_match": 12,
    "production": {
     "group": 1,
     "lowered_from_while": 0,
+    "map": 1,
     "search": 2,
-    "with_contracts": 0,
+    "set": 1,
+    "with_contracts": 1,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
-    "evaluating the body's expressions raises no exception": 3,
-    "iterating xs yields a finite list of items and has no effects": 3,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
+    "evaluating the body's expressions raises no exception": 5,
+    "iterating xs yields a finite list of items and has no effects": 5,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 2
    },
    "repo": "poetry",
    "tests": {
     "dict": 2,
-    "search": 2
+    "search": 2,
+    "set": 3
    },
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 2,
+    "accumulator not set just before, or other": 1,
     "body has more than one statement": 1,
-    "recognized": 2,
+    "recognized": 3,
     "search without a plain return after it": 1,
     "while loop": 1
    }
   },
   {
    "examples": {
+    "dict": [
+     "mitmproxy/mitmproxy/net/http/headers.py:25 {'k': \"i.split('=', 1)[0].strip()\", 'v': \"i.split('=', 1)[1].strip()\", 'p': \"len(i.split('=', 1)) == 2\"}",
+     "mitmproxy/mitmproxy/tools/console/palettes.py:128 {'k': \"'gradient_%02d' % i\", 'v': \"(cols[i * len(cols) // 100], 'default')\"}",
+     "mitmproxy/mitmproxy/tools/console/palettes.py:134 {'k': \"'gradient_%02d' % i\", 'v': \"('#%x%x%x' % (round(cols[int(i / 100 * parts)][0] + (cols[int(i / 100 * parts) + 1][0] - cols[int(i / 100 * parts)][0]) * (i / 100 * parts % 1)), round(cols[int(i / 100 * parts)][1] + (cols[int(i / 100 * parts) + 1][1] - cols[int(i / 100 * parts)][1]) * (i / 100 * parts % 1)), round(cols[int(i / 100 * parts)][2] + (cols[int(i / 100 * parts) + 1][2] - cols[int(i / 100 * parts)][2]) * (i / 100 * parts % 1))), 'default')\"}"
+    ],
     "filter": [
      "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:47 {'f': 'block', 'p': \"block.block_type.name == 'extension'\"}",
-     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:51 {'f': 'block', 'p': \"block.body.label._name_ == 'comment'\"}"
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:51 {'f': 'block', 'p': \"block.body.label._name_ == 'comment'\"}",
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:56 {'f': \"('comment', str(entry.bytes))\", 'p': \"entry.bytes != b''\"}",
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:89 {'f': \"(field.tag._name_, field.data.decode('UTF-8').strip('\\\\x00'))\", 'p': 'field.data is not None'}"
+    ],
+    "flat": [
+     "mitmproxy/mitmproxy/utils/debug.py:119 {'g': '[\\'File: \"%s\", line %d, in %s\\' % (filename, lineno, name)] + ([\\'  %s\\' % line.strip()] if line else [])'}"
+    ],
+    "map": [
+     "mitmproxy/mitmproxy/addons/export.py:113 {'f': \"f'{k}: {v}'\"}",
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:104 {'f': \"(f'Image {i + 1}', 'Size: {} x {}\\\\n{: >18}Bits per pixel: {}\\\\n{: >18}PNG: {}'.format(256 if not image.width else image.width, 256 if not image.height else image.height, '', image.bpp, '', image.is_png))\"}"
     ],
     "search": [
      "mitmproxy/mitmproxy/addons/tlsconfig.py:126 {'p': 'alpn in http_alpns', 'f': 'alpn', 'd': 'SSL.NO_OVERLAPPING_PROTOCOLS'}",
@@ -283,33 +366,40 @@
      "mitmproxy/mitmproxy/tools/console/common.py:748 {'f': 'len(message.content)'}"
     ]
    },
-   "functions_with_a_match": 7,
+   "functions_with_a_match": 19,
    "production": {
-    "filter": 2,
+    "dict": 3,
+    "filter": 4,
+    "flat": 1,
     "lowered_from_while": 0,
+    "map": 2,
     "search": 4,
     "sum": 1,
     "with_contracts": 0,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 5,
-    "evaluating the body's expressions raises no exception": 7,
-    "iterating xs yields a finite list of items and has no effects": 7,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 6,
-    "the string and collection methods called in the body are the builtin ones": 1,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 10,
+    "evaluating the body's expressions raises no exception": 15,
+    "iterating xs yields a finite list of items and has no effects": 15,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 3,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 14,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 8,
+    "the string and collection methods called in the body are the builtin ones": 5,
     "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
    },
    "repo": "mitmproxy",
    "tests": {
-    "dict": 1
+    "dict": 1,
+    "map": 1,
+    "set": 4
    },
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 7,
-    "body has more than one statement": 5,
+    "accumulator not set just before, or other": 4,
+    "body has more than one statement": 4,
     "break instead of return": 1,
     "for-else": 1,
-    "recognized": 7,
+    "recognized": 11,
     "search without a plain return after it": 3,
     "while loop": 2
    }
@@ -321,20 +411,26 @@
      "pip/src/pip/_vendor/rich/_inspect.py:269 {'p': 'type_name in fully_qualified_types_names'}"
     ],
     "dict": [
+     "pip/src/pip/_internal/commands/install.py:216 {'k': \"frame.f_globals.get('__name__')\", 'v': 'error', 'p': \"isinstance(frame.f_globals.get('__name__'), str) and frame.f_globals.get('__name__') not in sys.modules\"}",
+     "pip/src/pip/_internal/commands/install.py:277 {'k': 'dependency', 'v': 'sys.modules[dependency]', 'p': 'isinstance(sys.modules[dependency], types.ModuleType)'}",
      "pip/src/pip/_internal/commands/install.py:920 {'k': 'distribution.canonical_name', 'v': 'distribution.version', 'p': 'distribution.canonical_name in installed_names'}",
      "pip/src/pip/_internal/locations/_distutils.py:85 {'k': 'key', 'v': \"getattr(i, 'install_' + key)\"}",
-     "pip/src/pip/_internal/req/req_file.py:194 {'k': 'dest', 'v': 'line.opts.__dict__[dest]', 'p': 'dest in line.opts.__dict__ and line.opts.__dict__[dest]'}",
-     "pip/src/pip/_internal/utils/logging.py:67 {'k': 'handler', 'v': 'handler.console', 'p': 'isinstance(handler, RichPipStreamHandler)'}",
-     "pip/src/pip/_vendor/distlib/util.py:342 {'k': 'key', 'v': 'd[key]', 'p': 'key in d'}"
+     "pip/src/pip/_internal/req/req_file.py:194 {'k': 'dest', 'v': 'line.opts.__dict__[dest]', 'p': 'dest in line.opts.__dict__ and line.opts.__dict__[dest]'}"
     ],
     "filter": [
      "pip/src/pip/_vendor/pyproject_hooks/_in_process/_in_process.py:224 {'f': 'path', 'p': \"re.match('[^/\\\\\\\\\\\\\\\\]+-[^/\\\\\\\\\\\\\\\\]+\\\\\\\\.dist-info/', path)\"}",
      "pip/src/pip/_vendor/requests/cookies.py:172 {'f': '(cookie.domain, cookie.path, cookie.name)', 'p': 'not cookie.name != name and (not (domain is not None and domain != cookie.domain)) and (not (path is not None and path != cookie.path))'}"
     ],
     "fold": [
+     "pip/src/pip/_internal/cli/autocompletion.py:121 {'g': 'subcommands + (opt._long_opts + opt._short_opts)', 'p': 'opt.help != optparse.SUPPRESS_HELP'}",
      "pip/src/pip/_vendor/distlib/util.py:686 {'g': 'getattr(result, p)', 'init': 'getattr(mod, parts.pop(0))'}",
      "pip/src/pip/_vendor/packaging/tags.py:304 {'g': 'tag_count * len(parts)', 'init': '1'}",
-     "pip/src/pip/_vendor/pygments/token.py:115 {'g': 'getattr(node, item)', 'init': 'Token'}"
+     "pip/src/pip/_vendor/pygments/token.py:115 {'g': 'getattr(node, item)', 'init': 'Token'}",
+     "pip/src/pip/_vendor/pyproject_hooks/_in_process/_in_process.py:81 {'g': 'getattr(obj, path_part)'}"
+    ],
+    "map": [
+     "pip/src/pip/_vendor/pygments/util.py:239 {'f': \"inner_indent + i + ','\"}",
+     "pip/src/pip/_vendor/pygments/util.py:242 {'f': 'inner_indent + repr(i + \\'\"\\')[:-2] + repr(i + \\'\"\\')[-1] + \\',\\''}"
     ],
     "pair": [
      "pip/src/pip/_internal/req/req_uninstall.py:171 {'f': 'os.path.dirname(path)', 'p': \"not path.endswith('.pyc') and (path.endswith('__init__.py') or '.dist-info' in path)\"}"
@@ -347,38 +443,40 @@
      "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}"
     ]
    },
-   "functions_with_a_match": 23,
+   "functions_with_a_match": 33,
    "production": {
     "any": 2,
-    "dict": 5,
+    "dict": 11,
     "filter": 2,
-    "fold": 3,
+    "fold": 5,
     "lowered_from_while": 0,
+    "map": 2,
     "pair": 1,
     "search": 7,
-    "with_contracts": 6,
+    "with_contracts": 9,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 11,
-    "evaluating the body's expressions raises no exception": 20,
-    "iterating xs yields a finite list of items and has no effects": 20,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 6,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 15,
-    "the string and collection methods called in the body are the builtin ones": 2
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 17,
+    "evaluating the body's expressions raises no exception": 30,
+    "iterating xs yields a finite list of items and has no effects": 30,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 12,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 21,
+    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 10,
+    "the string and collection methods called in the body are the builtin ones": 3
    },
    "repo": "pip",
    "tests": {
-    "dict": 1,
+    "dict": 4,
     "flat": 1,
     "search": 1
    },
    "unrecognized_plain_targets": {
-    "accumulator not set just before, or other": 7,
-    "body has more than one statement": 14,
+    "accumulator not set just before, or other": 5,
+    "body has more than one statement": 13,
     "break instead of return": 3,
     "for-else": 3,
-    "recognized": 8,
+    "recognized": 11,
     "search without a plain return after it": 4,
     "while loop": 15
    }
@@ -386,46 +484,51 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 64
+   "with_a_match": 107
   },
   "production": {
    "any": 4,
-   "dict": 7,
-   "filter": 6,
-   "flat": 2,
-   "fold": 6,
-   "group": 2,
+   "dict": 20,
+   "filter": 8,
+   "flat": 3,
+   "fold": 11,
+   "group": 3,
    "lowered_from_while": 0,
+   "map": 10,
    "pair": 1,
    "search": 21,
+   "set": 3,
    "sum": 1,
-   "with_contracts": 8,
+   "with_contracts": 13,
    "with_effects": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 29,
-   "evaluating the body's expressions raises no exception": 50,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 46,
+   "evaluating the body's expressions raises no exception": 85,
    "group, start, end and span are called on re.Match objects": 1,
-   "iterating xs yields a finite list of items and has no effects": 50,
-   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 10,
-   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 38,
+   "iterating xs yields a finite list of items and has no effects": 85,
+   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 27,
+   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 60,
    "print and logging calls in the body write output and change nothing the loop reads": 1,
-   "the string and collection methods called in the body are the builtin ones": 10,
+   "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 35,
+   "the string and collection methods called in the body are the builtin ones": 17,
    "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
   },
   "tests": {
-   "dict": 4,
+   "dict": 7,
    "flat": 1,
-   "fold": 7,
-   "search": 4
+   "fold": 9,
+   "map": 1,
+   "search": 4,
+   "set": 7
   },
   "unrecognized_plain_targets": {
-   "accumulator not set just before, or other": 26,
-   "body has more than one statement": 36,
+   "accumulator not set just before, or other": 14,
+   "body has more than one statement": 34,
    "break instead of return": 5,
    "for-else": 6,
    "nested loop": 1,
-   "recognized": 27,
+   "recognized": 41,
    "search without a plain return after it": 12,
    "while loop": 31
   }

@@ -1,5 +1,6 @@
 """Generic loop shapes: Lean proofs, the recognizer, and a check that each recognized loop computes what its theorem says."""
 import ast
+import copy
 import itertools
 import os
 import shutil
@@ -50,10 +51,8 @@ NEAR_MISSES = {
     "unknown call in body": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(transform(x))\n    return out\n",
     "accumulator read in guard": "def f(xs):\n    out = []\n    for x in xs:\n        if len(out) < 3:\n            out.append(x)\n    return out\n",
     "no return after search": "def f(xs):\n    for x in xs:\n        if x:\n            return x\n",
-    "count by two": "def f(xs):\n    n = 0\n    for x in xs:\n        if x:\n            n += 2\n    return n\n",
     "let with unknown call": "def f(xs):\n    out = []\n    for x in xs:\n        y = g(x)\n        out.append(1)\n    return out\n",
     "let rebinds accumulator": "def f(xs):\n    out = []\n    for x in xs:\n        out = [x]\n        out.append(x)\n    return out\n",
-    "accumulator used in between": "def f(xs):\n    out = []\n    out.append(0)\n    for x in xs:\n        out.append(x)\n    return out\n",
     "break search reads its result": "def f(xs):\n    hit = 0\n    for x in xs:\n        if x > hit:\n            hit = x\n            break\n    return hit\n",
     "output call with unknown argument": "def f(xs):\n    out = []\n    for x in xs:\n        print(describe(x))\n        out.append(x)\n    return out\n",
     "json under another binding": "import mylib as json\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(json.loads(x))\n    return out\n",
@@ -395,3 +394,83 @@ def test_multi_shape_lemmas_are_kernel_checked(tmp_path):
     audit = backend.check_proof(copied, lean, names)
     assert audit["status"] == "checked", audit
     assert set(audit["theorems"]) == {"TruthQuotient." + name for name in names}
+
+
+EXISTING_FIXTURES = {
+    "map:param": ("def f(out, xs):\n    for x in xs:\n        out.append(x * 2)\n    return out\n",
+                  lambda out, xs: out + [x * 2 for x in xs]),
+    "map:prefilled": ("def f(_, xs):\n    out = []\n    out.append(0)\n    for x in xs:\n        out.append(x)\n    return out\n",
+                      lambda _, xs: [0] + list(xs)),
+    "fold:guarded": ("def f(_, xs):\n    n = 0\n    for x in xs:\n        if x:\n            n += 2\n    return n\n",
+                     lambda _, xs: 2 * sum(1 for x in xs if x)),
+    "dict:update": ("def f(d, xs):\n    for x in xs:\n        d[x % 2] = x\n    return d\n",
+                    lambda d, xs: {**d, **{x % 2: x for x in xs}}),
+    "set:existing": ("def f(s, xs):\n    for x in xs:\n        s.add(abs(x))\n    return s\n",
+                     lambda s, xs: s | {abs(x) for x in xs}),
+    "group:existing": ("def f(g, xs):\n    for x in xs:\n        g.setdefault(x > 0, []).append(x)\n    return g\n",
+                       lambda g, xs: {k: g.get(k, []) + [x for x in xs if (x > 0) == k]
+                                      for k in list(g) + [x > 0 for x in xs]}),
+    "map:if-else": ("def f(out, xs):\n    for x in xs:\n        if x > 0:\n            out.append(x)\n        else:\n"
+                    "            out.append(-x)\n    return out\n",
+                    lambda out, xs: out + [x if x > 0 else -x for x in xs]),
+    "flat:elif": ("def f(out, xs):\n    for x in xs:\n        if x > 1:\n            out.append('big')\n        elif x == 0:\n"
+                  "            out.append('zero')\n    return out\n",
+                  lambda out, xs: out + [('big' if x > 1 else 'zero') for x in xs if x > 1 or x == 0]),
+    "fold:elif-counts": ("def f(_, xs):\n    score = 0\n    for x in xs:\n        if x > 0:\n            score += 2\n"
+                         "        elif x < 0:\n            score -= 1\n        else:\n            pass\n    return score\n",
+                         lambda _, xs: 2 * sum(1 for x in xs if x > 0) - sum(1 for x in xs if x < 0)),
+    "fold:string": ("def f(_, xs):\n    text = 'items:'\n    for x in xs:\n        text += ' '\n        label = str(x)\n"
+                    "        text += label\n    return text\n",
+                    lambda _, xs: 'items:' + ''.join(' ' + str(x) for x in xs)),
+}
+
+EXISTING_NEAR_MISSES = {
+    "append to a set": "def f(xs):\n    out = set()\n    for x in xs:\n        out.append(x)\n    return out\n",
+    "add to a list": "def f(xs):\n    out = [1]\n    for x in xs:\n        out.add(x)\n    return out\n",
+    "slice store": "def f(m, xs):\n    for x in xs:\n        m[x, :2] = 0\n    return m\n",
+    "branches write different lists": "def f(a, b, xs):\n    for x in xs:\n        if x:\n            a.append(x)\n        else:\n            b.append(x)\n            b.append(x)\n    return a\n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(EXISTING_FIXTURES))
+def test_existing_accumulators_and_branches_compute_their_theorem(name):
+    source, meaning = EXISTING_FIXTURES[name]
+    kind = name.split(":")[0]
+    [match] = loop_shapes.find(function(source))
+    assert match["shape"] == kind, match
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    starts = {"dict:update": [{}, {0: 9, 5: 5}], "set:existing": [set(), {7, 1}],
+              "group:existing": [{}, {True: [9], "x": [0]}]}.get(name, [[], ["a"]])
+    for start in starts:
+        for n in range(4):
+            for xs in itertools.product((-2, -1, 0, 1, 2, 3), repeat=n):
+                got = namespace["f"](copy.deepcopy(start), list(xs))
+                want = meaning(copy.deepcopy(start), list(xs))
+                assert got == want, (name, start, xs)
+
+
+@pytest.mark.parametrize("reason", sorted(EXISTING_NEAR_MISSES))
+def test_existing_near_misses_are_not_recognized(reason):
+    assert loop_shapes.find(function(EXISTING_NEAR_MISSES[reason])) == []
+
+
+def test_every_theorem_the_recognizer_cites_is_kernel_checked(tmp_path):
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    if not lean:
+        pytest.skip("Set TQ_LEAN to kernel-check the cited lemmas")
+    cited = ({"LoopShapes." + n for n in loop_shapes.THEOREMS.values()}
+             | {"DictShapes." + n for n in loop_shapes.DICT_THEOREMS.values()} | {loop_shapes.GUARD_THEOREM}
+             | set(loop_shapes.MULTI_THEOREMS.values()) | set(loop_shapes.DEDUP_THEOREMS) | {loop_shapes.PAIR_THEOREM}
+             | set(loop_shapes.WHILE_THEOREMS.values()) | set(loop_shapes.EXISTING_THEOREMS.values()))
+    files = {"LoopShapes": loop_shapes.LEAN_FILE, "DictShapes": loop_shapes.DICT_LEAN_FILE,
+             "MultiShapes": loop_shapes.MULTI_LEAN_FILE, "WhileShapes": loop_shapes.WHILE_LEAN_FILE}
+    for prefix, filename in files.items():
+        names = sorted(n for n in cited if n.startswith(prefix + "."))
+        copied = tmp_path / filename
+        source = (backend.LEAN_DIR / filename).read_text()
+        source += "".join(f"\n#print axioms TruthQuotient.{n}" for n in names)
+        copied.write_text(source)
+        audit = backend.check_proof(copied, lean, names)
+        assert audit["status"] == "checked", (filename, audit)
+        assert set(audit["theorems"]) == {"TruthQuotient." + n for n in names}

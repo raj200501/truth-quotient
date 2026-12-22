@@ -36,6 +36,22 @@ MULTI_LEAN_FILE = "MultiShapes.lean"
 MULTI_THEOREMS = {"flat": "MultiShapes.flatLoop_eq", "dedup": "MultiShapes.dedupLoop_out"}
 DEDUP_THEOREMS = ["MultiShapes.dedup_sublist", "MultiShapes.dedup_nodup", "MultiShapes.dedup_covers"]
 PAIR_THEOREM = "MultiShapes.foldl_prod"
+# The same shapes when the accumulator already holds a value before the loop: each `_inv` lemma
+# states the result for any starting value.
+EXISTING_THEOREMS = {
+    "map": "LoopShapes.mapLoop_inv", "filter": "LoopShapes.filterLoop_inv", "flat": "MultiShapes.flatLoop_inv",
+    "fold": "LoopShapes.foldLoop_eq", "dict": "DictShapes.dictLoop_inv", "set": "DictShapes.setLoop_inv",
+    "group": "DictShapes.groupLoop_inv",
+}
+EXISTING_MEANS = {
+    "map": "acc equals its value before the loop followed by [f(x) for x in xs]",
+    "filter": "acc equals its value before the loop followed by [f(x) for x in xs if p(x)]",
+    "flat": "acc equals its value before the loop followed by the concatenation of g(x) over xs",
+    "fold": "a equals functools.reduce(g, xs, a as it was before the loop)",
+    "dict": "d[key] is v(x) for the last x with k(x) == key, else what d held before; d's keys are the old ones and the k(x)",
+    "set": "s holds its old members and the values f(x)",
+    "group": "d[key] is what d held before, extended by v(x) for every x with k(x) == key, in order",
+}
 WHILE_THEOREMS = {"range": "WhileShapes.whileCount_eq_range", "items": "WhileShapes.range_foldl_getD"}
 THEOREMS = {
     "map": "mapLoop_eq", "filter": "filterLoop_eq", "count": "countLoop_eq", "sum": "sumLoop_eq",
@@ -108,6 +124,8 @@ ASSUMPTIONS = {
     "match_methods": "group, start, end and span are called on re.Match objects",
     "output": "print and logging calls in the body write output and change nothing the loop reads",
     "keys": "keys are hashable and their __eq__ and __hash__ agree, as for builtin values",
+    "existing": "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the "
+                "loop, and nothing else changes it during the loop (aliasing)",
     "while_bound": "nothing in the while loop's body changes its list or bound through another name (aliasing)",
     # sumLoop_eq is over Int. On floats the loop rounds after every addition, while sum() in Python 3.12+ adds
     # floats with compensated summation: for ten 0.1s the loop gives 0.9999999999999999 and sum() gives 1.0.
@@ -257,8 +275,10 @@ def _normalize(loop):
             body.append(statement)
     if not body:
         return None
+    body = [_fold_branches(st) for st in body]
     body = _fold_group_guard(body)
     body = _merge_appends(body)
+    body = _merge_updates(body)
     *prefix, last = body
     for statement in prefix:
         assigned = _name_assign(statement)
@@ -293,6 +313,105 @@ def _normalize(loop):
                           body=[last], orelse=[])
     reduced = ast.For(target=loop.target, iter=loop.iter, body=[last], orelse=loop.orelse, lineno=loop.lineno)
     return reduced, values, outputs
+
+
+def _write_kind(statement):
+    """(kind, target, value) for one write: `acc.append(e)`, `acc += e`, `acc = g` reading acc, `d[k] = v`."""
+    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call) \
+            and isinstance(statement.value.func, ast.Attribute) and statement.value.func.attr == "append" \
+            and isinstance(statement.value.func.value, ast.Name) and len(statement.value.args) == 1 \
+            and not statement.value.keywords:
+        return "append", statement.value.func.value.id, statement.value.args[0]
+    if isinstance(statement, ast.AugAssign) and isinstance(statement.target, ast.Name):
+        return "update", statement.target.id, ast.BinOp(left=ast.Name(id=statement.target.id, ctx=ast.Load()),
+                                                        op=statement.op, right=statement.value)
+    assigned = _name_assign(statement)
+    if assigned and _uses(assigned[1], assigned[0]):
+        return "update", assigned[0], assigned[1]
+    if isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Subscript) \
+            and isinstance(statement.targets[0].value, ast.Name):
+        target = statement.targets[0]
+        return "store", (target.value.id, ast.dump(target.slice)), statement.value
+    return None
+
+
+def _fold_branches(statement):
+    """An if/elif/else whose branches each write the same accumulator once becomes one write.
+
+    Appends become `acc.append(a if p else b)`, or a flat `acc.extend([a] if p else [])` when some
+    branch writes nothing; updates become `acc = (g1 if p else g2)` with `acc` for a silent branch;
+    stores to the same `d[k]` become `d[k] = (v1 if p else v2)`. A branch of only `pass` or
+    `continue` writes nothing. Anything else is returned unchanged.
+    """
+    if not (isinstance(statement, ast.If) and statement.orelse):
+        return statement
+    arms, node = [], statement
+    while True:
+        arms.append((node.test, node.body))
+        if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+            node = node.orelse[0]
+            continue
+        arms.append((None, node.orelse))
+        break
+    writes = []
+    for test, body in arms:
+        if not body or all(isinstance(b, (ast.Pass, ast.Continue)) for b in body):
+            writes.append((test, None))
+        elif len(body) == 1 and _write_kind(body[0]) is not None:
+            writes.append((test, _write_kind(body[0])))
+        else:
+            return statement
+    kinds = {(w[0], w[1] if w[0] != "store" else w[1]) for _, w in writes if w is not None}
+    if len(kinds) != 1:
+        return statement
+    kind, target = next(iter(kinds))
+    silent = any(w is None for _, w in writes)
+    if kind == "store" and silent:
+        return statement
+    def chain(leaf, empty):
+        expression = None
+        for test, w in reversed(writes):
+            value = leaf(w[2]) if w is not None else empty
+            expression = value if expression is None else ast.IfExp(test=test, body=value, orelse=expression)
+        return expression
+    if kind == "append":
+        if silent:
+            value = chain(lambda e: ast.List(elts=[e], ctx=ast.Load()), ast.List(elts=[], ctx=ast.Load()))
+            attr = "extend"
+        else:
+            value, attr = chain(lambda e: e, None), "append"
+        return ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id=target, ctx=ast.Load()), attr=attr,
+                                                          ctx=ast.Load()), args=[value], keywords=[]))
+    if kind == "update":
+        value = chain(lambda e: e, ast.Name(id=target, ctx=ast.Load()))
+        return ast.Assign(targets=[ast.Name(id=target, ctx=ast.Store())], value=value, lineno=statement.lineno)
+    store_target = next(body[0].targets[0] for _, body in arms if body and isinstance(body[0], ast.Assign))
+    return ast.Assign(targets=[copy.deepcopy(store_target)], value=chain(lambda e: e, None), lineno=statement.lineno)
+
+
+def _merge_updates(body):
+    """Two or more updates of one name ending the body (`s += a; s += b`) become one `s = (s + a) + b`.
+
+    The order of Python's operations is kept; local assignments between them are inlined.
+    """
+    lets, acc, start, expression = {}, None, None, None
+    for index, statement in enumerate(body):
+        kind = _write_kind(statement)
+        assigned = _name_assign(statement)
+        if kind is not None and kind[0] == "update" and (acc is None or kind[1] == acc) and kind[1] not in lets:
+            acc = kind[1]
+            start = index if start is None else start
+            step = _Inline(lets).visit(copy.deepcopy(kind[2]))
+            expression = step if expression is None else _Inline({acc: expression}).visit(step)
+            count = (count + 1) if start != index else 1
+        elif assigned is not None and start is not None and assigned[0] != acc and not _uses(assigned[1], acc):
+            lets[assigned[0]] = _Inline(lets).visit(copy.deepcopy(assigned[1]))
+        elif start is not None:
+            return body
+    if start is None or count < 2:
+        return body
+    return body[:start] + [ast.Assign(targets=[ast.Name(id=acc, ctx=ast.Store())], value=expression,
+                                      lineno=body[start].lineno)]
 
 
 def _append_piece(statement):
@@ -682,6 +801,90 @@ def _search(loop, after):
     return "search", {"p": test, "f": found, "d": default}
 
 
+def _kind_of(value):
+    """What an initializer evidently builds: list, set, dict, defaultdict_list, defaultdict_other, scalar, or None."""
+    if value is None:
+        return None
+    if isinstance(value, (ast.List, ast.ListComp)):
+        return "list"
+    if isinstance(value, (ast.Set, ast.SetComp)):
+        return "set"
+    if isinstance(value, (ast.Dict, ast.DictComp)):
+        return "dict"
+    if isinstance(value, (ast.Constant, ast.JoinedStr)):
+        return "scalar"
+    if isinstance(value, ast.Call):
+        f = value.func
+        name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else None)
+        if name in {"list", "set", "dict"}:
+            return name
+        if name == "defaultdict":
+            return "defaultdict_list" if (len(value.args) == 1 and isinstance(value.args[0], ast.Name)
+                                          and value.args[0].id == "list") else "defaultdict_other"
+    return None
+
+
+EXISTING_KINDS = {"map": {"list"}, "filter": {"list"}, "flat": {"list"}, "set": {"set"},
+                  "dict": {"dict", "defaultdict_list", "defaultdict_other"}, "group_setdefault": {"dict"},
+                  "group_subscript": {"defaultdict_list"}}
+
+
+def _existing(name, loop, init=None):
+    """The accumulator shapes when `name` already holds a value before the loop.
+
+    When the initializer is visible, its kind must fit the write (a list for appends, a set for
+    `add`, a dict for `d[k] = v`, a `defaultdict(list)` for `d[k].append(v)`); when it is not, the
+    kind is an assumption the match lists.
+    """
+    if name in _target_names(loop.target) or _uses(loop.iter, name):
+        return None
+    kind = _kind_of(init[1]) if init else None
+    fits = lambda shape: kind is None or shape == "fold" or kind in EXISTING_KINDS[shape]
+    body = loop.body[0]
+    guard, statement = None, body
+    if isinstance(body, ast.If) and not body.orelse and len(body.body) == 1:
+        guard, statement = body.test, body.body[0]
+        if _uses(guard, name):
+            return None
+    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call) \
+            and isinstance(statement.value.func, ast.Attribute) and len(statement.value.args) == 1 \
+            and not statement.value.keywords and not _uses(statement.value.args[0], name):
+        call, receiver = statement.value, statement.value.func.value
+        if isinstance(receiver, ast.Name) and receiver.id == name:
+            if call.func.attr == "append" and fits("map"):
+                return ("filter" if guard is not None else "map"), {"f": call.args[0], "p": guard}
+            if call.func.attr == "extend" and fits("flat"):
+                return "flat", {"g": call.args[0], "p": guard}
+            if call.func.attr == "add" and fits("set"):
+                return "set", {"f": call.args[0], "p": guard}
+        if call.func.attr == "append" and isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Attribute) \
+                and receiver.func.attr == "setdefault" and isinstance(receiver.func.value, ast.Name) \
+                and receiver.func.value.id == name and len(receiver.args) == 2 and isinstance(receiver.args[1], ast.List) \
+                and not receiver.args[1].elts and not _uses(receiver.args[0], name) and fits("group_setdefault"):
+            return "group", {"k": receiver.args[0], "v": call.args[0], "p": guard}
+        if call.func.attr == "append" and isinstance(receiver, ast.Subscript) and isinstance(receiver.value, ast.Name) \
+                and receiver.value.id == name and not _uses(receiver.slice, name) and not _has_slice(receiver.slice) \
+                and fits("group_subscript"):
+            return "group", {"k": receiver.slice, "v": call.args[0], "p": guard}
+    if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+        target = statement.targets[0]
+        if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name) and target.value.id == name \
+                and not _uses(target.slice, name) and not _uses(statement.value, name) and not _has_slice(target.slice) \
+                and fits("dict"):
+            return "dict", {"k": target.slice, "v": statement.value, "p": guard}
+        if isinstance(target, ast.Name) and target.id == name and _uses(statement.value, name):
+            return "fold", {"g": statement.value, "p": guard}
+    if isinstance(statement, ast.AugAssign) and isinstance(statement.target, ast.Name) and statement.target.id == name \
+            and not _uses(statement.value, name):
+        step = ast.BinOp(left=ast.Name(id=name, ctx=ast.Load()), op=statement.op, right=statement.value)
+        return "fold", {"g": step, "p": guard}
+    return None
+
+
+def _has_slice(node):
+    return any(isinstance(n, ast.Slice) for n in ast.walk(node))
+
+
 def _break_search(loop, block, index):
     """`v = d` before the loop; `for x in xs: if p(x): v = f(x); break`."""
     body = loop.body[0]
@@ -711,20 +914,25 @@ def _match(block, i, candidate, lowered_by, bindings, single_only=False):
         init = _earlier(block, i, name) if name else None
         if init is not None:
             found = _accumulator(init, statement) or _mapping(init, statement)
+        if found is None and name:
+            found = _existing(name, statement, _earlier(block, i, name))
+            if found is not None:
+                found = (found[0], found[1], "existing")
         if found is None and not single_only:
             found = _break_search(statement, block, i)
     if found is None and not single_only and (statement.orelse or i + 1 < len(block)):
         found = _search(statement, block[i + 1] if i + 1 < len(block) else None)
     if found is None:
         return None
-    shape, parts = found
-    return _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings)
+    shape, parts = found[0], found[1]
+    return _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings, existing=len(found) > 2)
 
 
-def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings):
+def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings, existing=False):
     variables = set(_target_names(statement.target))
     needs = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set()) | (
-        {"keys"} if shape in DICT_THEOREMS or shape == "dedup" else set()) | ({"while_bound"} if lowered_by else set())
+        {"keys"} if shape in DICT_THEOREMS or shape == "dedup" else set()) | ({"while_bound"} if lowered_by else set()) | (
+        {"existing"} if existing else set())
     used = set()
     for value in let_values:
         if _pure(value, variables, bindings, used) is None:
@@ -744,11 +952,13 @@ def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings):
         if pure is None:
             return None
         needs |= pure
-    guarded = parts.get("p") is not None and (shape in DICT_THEOREMS or shape == "flat")
+    guarded = parts.get("p") is not None and (shape in DICT_THEOREMS or shape == "flat" or (existing and shape == "fold"))
     return {
-        "line": statement.lineno, "shape": shape, "theorem": "TruthQuotient." + theorem_name(shape),
+        "line": statement.lineno, "shape": shape,
+        "theorem": "TruthQuotient." + (EXISTING_THEOREMS[shape] if existing else theorem_name(shape)),
         "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if guarded else None,
-        "means": MEANS[shape], "iterates": ast.unparse(statement.iter),
+        "existing_accumulator": existing,
+        "means": EXISTING_MEANS[shape] if existing else MEANS[shape], "iterates": ast.unparse(statement.iter),
         "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
         "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
         "contracts": sorted(used), "effects": effects,
