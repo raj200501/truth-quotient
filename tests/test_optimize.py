@@ -329,9 +329,6 @@ class Post:
     score: int
     ident: int
 
-    def __post_init__(self):
-        object.__setattr__(self, "ident", int(self.ident))
-
 
 class Record:
     def __init__(self, path, **fields):
@@ -439,6 +436,8 @@ UNDETECTED = {
         'import timeit\n\n\ndef install():\n    timeit.timeit("import builtins; builtins.all = lambda *a: True", number=1)\n',
     "getattr called under another name":
         "def install():\n    g = getattr\n    b = g(abs, '__se' + 'lf__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
+    "a special method that reads an attribute":
+        "def install():\n    b = object.__getattribute__(len, '__self__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
 }
 
 
@@ -972,4 +971,55 @@ def test_a_module_that_patches_heapq_through_a_class_attribute_does_not_get_the_
     code, report = heap_apply(repo, tmp_path, "--sliced")
     assert code == 2 and report["status"] == "unknown", report
     assert "imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h") in report["candidates_summary"]["heap"]
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+# 2. A call of a special method sets an attribute with no assignment statement and no setattr call.
+SETTING = "sets or deletes an attribute as setattr and delattr do"
+HEAPIFY_BY_SETATTR = "import heapq\n\n\ndef install():\n    heapq.__setattr__('_heapify_max', lambda heap: None)\n"
+SPECIAL_METHODS = {   # (rule, source, the start of the refusal)
+    "heapq.__setattr__": ("heap", HEAPIFY_BY_SETATTR, "heapq.__setattr__ at line 5"),
+    "object.__setattr__ on operator": ("heap", "import operator\n\n\ndef install():\n    object.__setattr__(operator, "
+                                       "'itemgetter', lambda i: lambda post: 0)\n", "object.__setattr__ at line 5"),
+    "object.__setattr__ on the guard": ("prefix", "def install():\n    object.__setattr__(_tq_top_posts_guard, '__code__', "
+                                        "(lambda items, n: True).__code__)\n", "object.__setattr__ at line 2"),
+    "__set__ of the __code__ descriptor": ("heap", "import heapq\n\n\ndef install(code):\n    type(heapq.nsmallest)"
+                                           ".__code__.__set__(heapq.nsmallest, code)\n",
+                                           "type(heapq.nsmallest).__code__.__set__ at line 5"),
+    "getattr(heapq, '__setattr__')": ("heap", "import heapq\n\n\ndef install():\n    getattr(heapq, '__setattr__')"
+                                      "('_heapify_max', None)\n", "getattr(heapq, '__setattr__') at line 5"),
+    "super().__delattr__": ("prefix", "class Slots:\n    def __delattr__(self, name):\n        super().__delattr__(name)\n",
+                            "super().__delattr__ at line 3"),
+    # The reach cost: ordinary code that sets its own attributes through object.__setattr__ is refused too.
+    "a frozen dataclass's __post_init__": ("heap", "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\n"
+                                           "class Post:\n    ident: int\n\n    def __post_init__(self):\n"
+                                           "        object.__setattr__(self, 'ident', int(self.ident))\n",
+                                           "object.__setattr__ at line 9"),
+}
+
+
+@pytest.mark.parametrize("route", SPECIAL_METHODS)
+def test_name_check_refuses_a_special_method_that_sets_or_deletes_an_attribute(route):
+    from tq.optimize import name_conflicts
+    rule, source, construct = SPECIAL_METHODS[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct} {SETTING}" in conflicts, conflicts
+
+
+def test_a_module_that_patches_heapq_through_setattr_the_special_method_does_not_get_the_heap_rewrite(repo, tmp_path):
+    """`heapq.__setattr__("_heapify_max", ...)` passed the name check. Once install() ran, the heap rewrite returned the
+    first posts it read, not the top k."""
+    source = HEAPIFY_BY_SETATTR + "\n\n" + TUPLES
+    call = "print(top_posts(POSTS, 3))\n"
+    script = (rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap")
+              + "\nPOSTS = [(1000, 0)] + [(i * 7919 % 1000, i) for i in range(1, 600)]\n" + call + "install()\n" + call)
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(1000, 0), (999, 321), (996, 284)]", "[(1000, 0), (919, 1), (838, 2)]"]
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch heapq")
+    code, report = heap_apply(repo, tmp_path, "--sliced")
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"heapq.__setattr__ at line 5 {SETTING}" in report["candidates_summary"]["heap"], report
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1

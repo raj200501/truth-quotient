@@ -91,7 +91,12 @@ TRUST = [
     "deletes an attribute only through a name, or attributes and items of a name, not of a value computed there "
     "(getattr(os, 'path').join = ...). It assigns to or deletes no attribute named open, os, posixpath, __code__, "
     "__defaults__ or __kwdefaults__, and no item with the literal key 'open', 'os', 'posixpath' or '__builtins__', "
-    "of any object. Assumed, not checked: that those imports load the standard library modules, and that nothing "
+    "of any object. It does not use the special methods __setattr__, __delattr__, __set__ and __delete__, which set "
+    "or delete an attribute as setattr and delattr do: no attribute with one of those names, of any object "
+    "(object.__setattr__(f, '__code__', c), super().__setattr__(name, value)), also as a literal getattr or hasattr "
+    "name, and no string equal to one of them (operator.methodcaller('__setattr__', ...)); and it calls __setitem__ "
+    "or __delitem__ with none of those four literal keys (d.__setitem__('open', f), dict.__setitem__(d, 'open', f)). "
+    "Assumed, not checked: that those imports load the standard library modules, and that nothing "
     "changes these names or objects from another module (including code another module runs for this one, such as "
     "a string it evaluates), through a value this module gets from another module (shutil.os.path.join = ..., or "
     "this module imported under another name), through a value a call returns, through an attribute name computed "
@@ -259,7 +264,13 @@ READ_ONLY = {"os": os, "os.path": posixpath, "posixpath": posixpath, "sys": sys}
 CLASS_IMPORTS = ("os", "posixpath", "sys", *UNIMPORTED)
 STREAMS = ("__stdin__", "__stdout__", "__stderr__")     # the only attributes starting with __ read through sys
 BOUND = ("open", "os", "posixpath")                     # setting an attribute or item of these names may bind them
+ITEM_KEYS = BOUND + ("__builtins__",)                   # no item with one of these literal keys is set or deleted
 CODE = ("__code__", "__defaults__", "__kwdefaults__")   # setting these changes what a function does
+# Special methods that set or delete an attribute, as setattr and delattr do: refused as an attribute of any object
+# (object.__setattr__, super().__setattr__), as a literal getattr or hasattr name, and as a string (methodcaller).
+SETTERS = ("__setattr__", "__delattr__", "__set__", "__delete__")
+SETTING = "which sets or deletes an attribute as setattr and delattr do"
+ITEM_SETTERS = ("__setitem__", "__delitem__")           # called with a literal key in ITEM_KEYS: like an item store
 _SUBSET = {}                                            # the last tree outside_subset looked at, and its result
 
 
@@ -398,7 +409,9 @@ def outside_subset(tree):
     os.path or posixpath, except an item of os.environ or os.environb. An attribute is assigned or deleted only
     through a name, or attributes and items of a name (not getattr(os, 'path').join = ...). No attribute named open,
     os, posixpath, __code__, __defaults__ or __kwdefaults__, and no item with the literal key open, os, posixpath or
-    __builtins__, is assigned or deleted through any object. TRUST states the same rule.
+    __builtins__, is assigned or deleted through any object. The special methods in SETTERS are not used: no
+    attribute with one of their names, of any object (also as a literal getattr or hasattr name), and no string equal
+    to one; __setitem__ and __delitem__ are not called with one of the literal keys above. TRUST states the same rule.
     """
     cached = _SUBSET.get(id(tree))
     if cached and cached[0] is tree:
@@ -483,13 +496,26 @@ def outside_subset(tree):
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in NAMESPACES:
             found.append((line, node.value, f"the string {node.value!r} on line {line} names {node.value}, "
                                             f"{NAMESPACES[node.value]}, which code can reach through it"))
-        read = attribute(node, only_builtin)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in SETTERS:
+            found.append((line, node.value, f"the string {node.value!r} on line {line} names the special method "
+                                            f"{node.value}, {SETTING}, which code can call through it"))
+        read = attribute(node, builtin)
         if read and read[1] in NAMESPACES:
             found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches {NAMESPACES[read[1]]}"))
         elif read and read[1] == "modules" and ((isinstance(read[0], ast.Name) and read[0].id == "sys")
                                                or (attribute(read[0], only_builtin) or (None, ""))[1] == "sys"):
             found.append((line, "sys.modules", f"{ast.unparse(node)} on line {line} is sys.modules, through which "
                                                "code could change any module"))
+        elif read and read[1] in SETTERS:
+            found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches the special method {read[1]}, "
+                                         f"{SETTING}"))
+        method = attribute(node.func, builtin) if isinstance(node, ast.Call) else None
+        key = next((a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                    and a.value in ITEM_KEYS), None) if method and method[1] in ITEM_SETTERS else None
+        if key is not None:
+            found.append((line, f"setting [{key!r}]", f"{ast.unparse(node)} on line {line} calls {method[1]} with the "
+                                                      f"key {key!r}, which sets or deletes an item named {key}, and "
+                                                      f"binds {key} if the mapping holds a module's names"))
         if not isinstance(node, (ast.Attribute, ast.Subscript)) or isinstance(node.ctx, ast.Load):
             continue
         change = "del" if isinstance(node.ctx, ast.Del) else "an assignment to"
@@ -498,7 +524,7 @@ def outside_subset(tree):
                           f"attribute named {node.attr}" + (", which changes what a function does" if node.attr in CODE
                                                             else f", which binds {node.attr} if the object is a module")))
         if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-                and node.slice.value in BOUND + ("__builtins__",)):
+                and node.slice.value in ITEM_KEYS):
             found.append((line, f"setting [{node.slice.value!r}]", f"{change} {ast.unparse(node)} on line {line} sets "
                           f"an item named {node.slice.value}, which binds {node.slice.value} if the mapping holds a "
                           "module's names"))

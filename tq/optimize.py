@@ -46,14 +46,16 @@ class that declares it `global`), or that contains another form
 `name_conflicts` matches: a star import, an import of or from `builtins`, an
 import of `sys` or of a module the generated code uses in a class body (`class
 C: import heapq as h`), a listed form of dynamic access (`__self__`, `f_globals`, a computed attribute of
-a module-global, imported or builtin name, ...), or an attribute write that
-could patch one of those names or modules. The match is syntactic and reads only
-the target module. Other modules, and routes the match does not follow (an alias
-held by a local name or made by assignment, a module reached through another
-object, a library function that looks a name up or runs code from a string, code
-objects built at run time (marshal, the function type), `getattr` called under
-another name, a special method such as `__setattr__` called directly), are
-assumed not to patch builtins, `heapq`, `operator` or the target module's names.
+a module-global, imported or builtin name, ...), a special method that sets or
+deletes an attribute (`__setattr__`, `__delattr__`, `__set__` or `__delete__`, of
+any object), or an attribute write that could patch one of those names or
+modules. The match is syntactic and reads only the target module. Other modules,
+and routes the match does not follow (an alias held by a local name or made by
+assignment, a module reached through another object, a library function that
+looks a name up or runs code from a string, code objects built at run time
+(marshal, the function type), `getattr` called under another name, a special
+method that reads an attribute called directly), are assumed not to patch
+builtins, `heapq`, `operator` or the target module's names.
 
 With `--apply`, the rewrite lands in a new Git worktree on a new branch.
 Uncommitted changes to tracked files (including newly added ones) are first
@@ -116,12 +118,13 @@ APPLY_TRUST = [
     "(from any scope), or that contains another form name_conflicts matches by syntax: a star import, an import of "
     "or from builtins, an import of sys or of a module the generated code uses in a class body (class C: import "
     "heapq as h), a listed form of dynamic access (__self__, f_globals, a computed attribute of a module-global, "
-    "imported or builtin name, ...), or an attribute write that could patch one of those names or modules. Other "
-    "modules are not read, and routes the match does not follow (an alias held by a local name or made by assignment, "
-    "a module reached through another object, a library function that looks a name up or runs code from a string, "
-    "code objects built at run time (marshal, the function type), getattr called under another name, a special "
-    "method such as __setattr__ called directly) are not detected: both are assumed not to patch builtins, heapq, "
-    "operator or this module's names",
+    "imported or builtin name, ...), a special method that sets or deletes an attribute (__setattr__, __delattr__, "
+    "__set__ or __delete__, of any object), or an attribute write that could patch one of those names or modules. "
+    "Other modules are not read, and routes the match does not follow (an alias held by a local name or made by "
+    "assignment, a module reached through another object, a library function that looks a name up or runs code from "
+    "a string, code objects built at run time (marshal, the function type), getattr called under another name, a "
+    "special method that reads an attribute called directly) are not detected: both are assumed not to patch "
+    "builtins, heapq, operator or this module's names",
     "Time, memory and recursion depth are not compared: the guard runs before the fast path or the original body",
 ]
 HEAP_TRUST = ("heap rule: heapq.nsmallest(k, xs, key=f) == sorted(xs, key=f)[:k] for int k >= 0 when the keys are "
@@ -143,6 +146,8 @@ MODULE_LOOKUPS = {"sys": ("modules",), "importlib": ("import_module", "__import_
 # Attributes, of any object, that hold a namespace: a function's or a frame's globals, a module's or frame's builtins,
 # and a builtin function's module (`abs.__self__` is the builtins module, reached with no import).
 NAMESPACE_ATTRIBUTES = ("__builtins__", "__globals__", "__self__", "f_builtins", "f_globals", "f_locals")
+# Special methods, of any object, that set or delete an attribute, as setattr and delattr do (special_reads).
+SETTERS = ("__setattr__", "__delattr__", "__set__", "__delete__")
 
 
 def git(root, *args, check=True, input=None):
@@ -474,6 +479,25 @@ def class_body_imports(tree, modules):
     return sorted(found)
 
 
+def special_reads(tree):
+    """(line, what, effect) for each use, by syntax, of a special method that sets or deletes an attribute.
+
+    Matched: an attribute in SETTERS of any object (`heapq.__setattr__`, `object.__setattr__`, `super().__setattr__`,
+    `type(f).__code__.__set__`), also as `getattr(x, "<name>")` with that literal name.
+    """
+    found = []
+    for node in ast.walk(tree):
+        name = None
+        if isinstance(node, ast.Attribute):
+            name = node.attr
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
+              and len(node.args) > 1 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
+            name = node.args[1].value
+        if name in SETTERS:
+            found.append((node.lineno, ast.unparse(node), "sets or deletes an attribute as setattr and delattr do"))
+    return found
+
+
 def subset_violations(tree, found):
     """(line, construct, clause of SUBSET_RULE) for each construct of the module outside the subset, in line order.
 
@@ -511,7 +535,8 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     guard, heapq, rank helpers) must have exactly one such binding. Also refused, by
     syntax: a module outside SUBSET_RULE (`subset_violations`); star imports; imports of
     or from the builtins module; imports of sys or of a module the generated code uses in
-    a class body (`class_body_imports`); other dynamic access as _Scan and `namespace_reads`
+    a class body (`class_body_imports`); special methods that set or delete an attribute
+    (`special_reads`); other dynamic access as _Scan and `namespace_reads`
     match it; and attribute writes through any object of a name the code reads (`x.len`,
     `x.itemgetter`), of any attribute of a name it reads or of a name bound to a module it
     uses (`heapq`, `operator`), of a function's internals, or of a computed name
@@ -550,6 +575,7 @@ def name_conflicts(module, function, rule, local_top=None, at=str):
     subset = {(number, what) for number, what, _ in outside}
     problems += [f"{what} at line {at(number)} can bind names at run time" for number, what in dynamic
                  if (number, what.split()[0]) not in subset]
+    problems += [f"{what} at line {at(number)} {effect}" for number, what, effect in special_reads(module)]
     # sys and the modules the generated code uses, imported in a class body: the class attribute bound there (C.h after
     # `class C: import heapq as h`) is a name the matches above and below do not follow.
     problems += [f"{statement} at line {at(number)} imports {source} in the body of class {owner}, as the class "

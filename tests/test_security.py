@@ -1196,3 +1196,67 @@ def test_the_class_body_example_exits_2_and_other_imports_in_a_class_still_prove
     model("read_note", ordinary + ORDINARY)
     row = read_note_row(tmp_path / "ordinary", ordinary + ORDINARY)
     assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if lean else "unknown")
+
+
+# 2. A call of a special method changes os.path.join's code, or the builtins' open, with no assignment statement and
+#    no setattr: os.path.join.__setattr__("__code__", ...), object.__setattr__(os.path.join, "__code__", ...),
+#    type(os.path.join).__code__.__set__(os.path.join, ...), and the same for items with d.__setitem__("open", ...).
+CODE_OF = "(lambda a, *p: '/etc/hostname').__code__"
+SETTING = "which sets or deletes an attribute as setattr and delattr do"
+SPECIAL_METHODS = {   # (code before the ordinary module, code after it, the start of the reason)
+    "os.path.join.__setattr__": ("", f"os.path.join.__setattr__('__code__', {CODE_OF})\n",
+                                 f"os.path.join.__setattr__ on line {END} reaches the special method __setattr__, "
+                                 + SETTING),
+    "object.__setattr__": ("", f"object.__setattr__(os.path.join, '__code__', {CODE_OF})\n",
+                           f"object.__setattr__ on line {END} reaches the special method __setattr__, " + SETTING),
+    "__set__ of the __code__ descriptor": ("", f"type(os.path.join).__code__.__set__(os.path.join, {CODE_OF})\n",
+                                           f"type(os.path.join).__code__.__set__ on line {END} reaches the special "
+                                           "method __set__"),
+    "super().__setattr__": ("", f"super(type(os.path.join), os.path.join).__setattr__('__code__', {CODE_OF})\n",
+                            f"super(type(os.path.join), os.path.join).__setattr__ on line {END} reaches the special "
+                            "method __setattr__"),
+    "getattr(f, '__setattr__')": ("", f"getattr(os.path.join, '__setattr__')('__code__', {CODE_OF})\n",
+                                  f"getattr(os.path.join, '__setattr__') on line {END} reaches the special method "
+                                  "__setattr__"),
+    "__delattr__": ("", "os.path.join.__delattr__('__kwdefaults__')\n",
+                    f"os.path.join.__delattr__ on line {END} reaches the special method __delattr__"),
+    "__delete__": ("", "type(os.path.join).__kwdefaults__.__delete__(os.path.join)\n",
+                   f"type(os.path.join).__kwdefaults__.__delete__ on line {END} reaches the special method __delete__"),
+    "operator.methodcaller('__setattr__', ...)": (
+        "import operator\n", f"operator.methodcaller('__setattr__', '__code__', {CODE_OF})(os.path.join)\n",
+        f"the string '__setattr__' on line {END + 1} names the special method __setattr__, {SETTING}"),
+    "__setitem__('open', ...)": ("import inspect\n", "inspect.getmodule(len).__dict__.__setitem__('open', print)\n",
+                                 "inspect.getmodule(len).__dict__.__setitem__('open', print) on line "
+                                 f"{END + 1} calls __setitem__ with the key 'open', which sets or deletes an item "
+                                 "named open, and binds open if the mapping holds a module's names"),
+    "dict.__setitem__(d, 'open', ...)": ("import inspect\n",
+                                         "dict.__setitem__(inspect.getmodule(len).__dict__, 'open', print)\n",
+                                         "dict.__setitem__(inspect.getmodule(len).__dict__, 'open', print) on line "
+                                         f"{END + 1} calls __setitem__ with the key 'open'"),
+    "__delitem__('open')": ("import inspect\n", "inspect.getmodule(len).__dict__.__delitem__('open')\n",
+                            f"inspect.getmodule(len).__dict__.__delitem__('open') on line {END + 1} calls __delitem__ "
+                            "with the key 'open'"),
+    # The reach cost: a class that sets its own attributes through object.__setattr__ is refused too.
+    "a frozen class's __setattr__": ("class Frozen:\n    def __init__(self, root):\n"
+                                     "        object.__setattr__(self, 'root', root)\n", "",
+                                     "object.__setattr__ on line 3 reaches the special method __setattr__"),
+}
+
+
+@pytest.mark.parametrize("name", list(SPECIAL_METHODS))
+def test_a_special_method_that_sets_an_attribute_or_item_gets_no_proof(tmp_path, name):
+    before, after, reason = SPECIAL_METHODS[name]
+    assert_no_proof(tmp_path, before + ORDINARY + after, reason)
+
+
+def test_special_methods_that_change_no_name_of_a_module_still_prove(tmp_path):
+    ordinary = ("class Settings(dict):\n    def __setitem__(self, key, value):\n"
+                "        dict.__setitem__(self, key.lower(), value)\n\n"
+                "    def __setattr__(self, name, value):\n        raise AttributeError(name)\n\n\n"
+                "class Record:\n    def __init__(self, **fields):\n        for name, value in fields.items():\n"
+                "            self.__dict__[name] = value\n\n\n"
+                "DEFAULTS = Settings()\nDEFAULTS.__setitem__('name', 'notes')\n\n\n")
+    model("read_note", ordinary + ORDINARY)
+    row = read_note_row(tmp_path, ordinary + ORDINARY)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
+                                                                 else "unknown")

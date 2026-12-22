@@ -210,7 +210,13 @@ Lean proves theorems about a segment-list model of paths. The following are trus
        (`self.cache.size = 0`), not of a value computed there (`getattr(os, "path").join = ...`);
      - it assigns to or deletes no attribute named `open`, `os`, `posixpath`, `__code__`, `__defaults__` or
        `__kwdefaults__`, and no item with the literal key `"open"`, `"os"`, `"posixpath"` or `"__builtins__"`, of any
-       object.
+       object;
+     - it does not use the special methods `__setattr__`, `__delattr__`, `__set__` and `__delete__`, which set or delete
+       an attribute as `setattr` and `delattr` do: no attribute with one of those names, of any object
+       (`object.__setattr__(f, "__code__", c)`, `super().__setattr__(name, value)`), also as a literal `getattr` or
+       `hasattr` name, and no string equal to one of them (`operator.methodcaller("__setattr__", ...)`); and it calls
+       `__setitem__` or `__delitem__` with none of those four literal keys (`d.__setitem__("open", f)`,
+       `dict.__setitem__(d, "open", f)`).
 
   Ordinary code stays in the subset: `self.x = ...`, `os.environ[...] = ...`, `sys.path.insert(...)`, logging, and
   reads and calls such as `os.path.join(...)` and `getattr(os, "O_BINARY", 0)`. What is assumed: that those imports
