@@ -148,6 +148,87 @@ Next candidates by size: `while` loops (31 plain target loops), `extend` and
 multi-accumulator loops. Recognized loops are not yet lowered into `tq verify-change`: the sort/take
 IR cannot express their bodies, so a match is reported, not certified.
 
+## Agent pull requests (AIDev, 22 Dec)
+
+**Question.** Which loops do coding agents actually write, and how many would the eight proved shapes
+cover? The ten repositories above are human-written code; the product's unit is the agent PR.
+
+**Data.** AIDev ([`hao-li/AIDev`](https://huggingface.co/datasets/hao-li/AIDev)), table
+`pr_commit_details`: one row per commit and file, with the diff. Its 61 row groups are ordered by
+agent, so 8 were read, chosen to cover all six agents: 0 (OpenAI Codex), 8 (Cursor), 10 (Devin), 12
+and 30 (Claude Code), 43 (Claude Code and Google Jules), 44 and 54 (Copilot). That is
+49,708 PRs of AIDev-pop's 361,296 (14%). Only three columns were read, over HTTP range
+requests; nothing was executed.
+
+**Method.** [`agent_prs.py`](agent_prs.py). A loop counts as agent-written when its header is an
+added line of a `.py` file's diff. Its block (new-side lines below it), up to five lines above it at
+its indent, and a one-line `return` right after it are parsed together; the loop then gets a shape
+and the "plain" tag from `shapes.py`, and is checked by `tq/loop_shapes.py`. A loop repeated across a
+PR's commits is counted once. 4,216 snippets (about 8%) did not parse, mostly
+loops cut off at a hunk's edge, and are left out. Test files are left out of the tables.
+
+**Results** ([`results/agent_prs.json`](results/agent_prs.json)).
+
+- 8,119 of the 49,708 sampled PRs (16%) change a
+  Python file; 3,056 (6.1%) add a loop outside test files,
+  41,889 loops in all (2,563 of them `while` loops).
+
+| Shape | Agent-added loops | Share | In the ten repositories |
+|---|---:|---:|---:|
+| build_list | 12,323 | 29% | 16% |
+| effects_only | 9,075 | 22% | 17% |
+| build_mapping | 7,972 | 19% | 16% |
+| early_exit | 6,310 | 15% | 22% |
+| fold | 3,306 | 8% | 8% |
+| generator | 1,356 | 3% | 18% |
+| check | 548 | 1% | 2% |
+| other | 999 | 2% | 1% |
+
+Of the list builds, 7,274 map and 5,049 filter.
+
+| Agent | Loops added | Recognized | Share |
+|---|---:|---:|---:|
+| Claude Code | 22,604 | 764 | 3.4% |
+| OpenAI Codex | 5,916 | 219 | 3.7% |
+| Copilot | 5,514 | 152 | 2.8% |
+| Cursor | 4,317 | 169 | 3.9% |
+| Devin | 2,142 | 49 | 2.3% |
+| Google Jules | 1,396 | 29 | 2.1% |
+| **All sampled** | **41,889** | **1,382** | **3.3%** |
+
+Recognized by shape: search 504, map 415, filter 241, fold 126, any 68, count 15, sum 10, all 3. 7,377 loops (18%) are plain. PRs whose titles mention
+performance (perf, optimize, speed up, faster, latency, slow): 116 add 1,984 loops, of
+which 51 (2.6%) are recognized.
+
+**Checking.** In a random sample of 10 recognized loops from Cursor's row group, all 10 had the right
+shape (searches that set a variable and `break`, filters with `continue`, maps with local
+assignments). A sample of 8 misses showed a fault in the first run: snippets ended with the loop, so a
+search closed by a `return` after it could never match. The window was widened by that one line and
+everything was rerun; recognized searches went from 240 to 504. The sample was not re-read after.
+
+**Reading.**
+
+- **Agents write more list-building loops than these repositories do:** 29% of
+  agent-added loops against 16%, and fewer generators (3% against 18%).
+- **The eight shapes reach about 3% of agent-added loops** (3.3%), about the same as in the
+  repositories (2.8%), with little spread across agents (1.4% to 3.9%). Performance-titled PRs are no
+  better (2.6%).
+- **Most loops call code the proof language does not model:** only 18% are plain. The
+  snippet sees only a few lines, so some accumulators look non-local and this share is a lower bound.
+- **Low ceiling.** Even if every plain loop were recognized, about 18% of agent-added loops
+  would be in reach. More shapes alone will not change that; contracts for common library calls would.
+- **Different claims.** A recognized loop gives an equivalence ("this loop computes this list
+  function"), not a ranking certificate and not an escape rate.
+
+**Recommendation.** Pause work on the loop shapes. The measurement does not justify more recognizer
+or theorem work for agent PRs: about 3% reach now, and under a fifth at best. If the Lean track goes
+on, contracts for common library calls in loop bodies are the lever that this data supports.
+
+**Limits.** Eight of 61 row groups, chosen by agent, so pooled shares lean on Claude Code (54% of
+the loops) and Copilot. Loops are counted where an agent added the header; changes to the body of an
+existing loop are not counted. Snippets see a few lines of context, which undercounts accumulators set
+further up and "plain" loops. Test files are judged by path.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
