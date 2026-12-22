@@ -420,7 +420,7 @@ New among agent loops: 102 flat maps, 45 dedups and 24 two-accumulator loops. By
 | Devin | 2,142 | 90 (4.2%) |
 | Google Jules | 1,396 | 39 (2.8%) |
 
-Performance-titled PRs: PF2,233 of 1,984 loops (4.8%).
+Performance-titled PRs: 96 of 1,984 loops (4.8%).
 
 **Checking.** In random samples from Claude Code's row group, all 13 checked matches were right: four
 flat maps (including two appends with assignments between them), four dedups (with the add and the
