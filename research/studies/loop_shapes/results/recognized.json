@@ -21,7 +21,8 @@
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
     "evaluating the body's expressions raises no exception": 2,
     "iterating xs yields a finite list of items and has no effects": 2,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 2,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 2
    },
    "repo": "requests",
    "tests": {},
@@ -47,7 +48,8 @@
    "production_assumptions": {
     "evaluating the body's expressions raises no exception": 1,
     "iterating xs yields a finite list of items and has no effects": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 1,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 1,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1,
     "the accumulator is a different object from the iterable and from every object the body reads": 1
    },
@@ -75,7 +77,8 @@
    "production_assumptions": {
     "evaluating the body's expressions raises no exception": 1,
     "iterating xs yields a finite list of items and has no effects": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 1,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 1,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1,
     "the accumulator is a different object from the iterable and from every object the body reads": 1
    },
@@ -95,6 +98,9 @@
     "any": [
      "lektor/lektor/environment/__init__.py:154 {'p': 'fnmatch.fnmatch(filename, pat)'}"
     ],
+    "dict": [
+     "lektor/lektor/i18n.py:43 {'k': 'lang', 'v': 'translations.get(lang, {}).get(key)', 'p': 'translations.get(lang, {}).get(key) is not None'}"
+    ],
     "search": [
      "lektor/lektor/packages.py:31 {'p': 'pkg.lower() in choices', 'f': \"{'name': pkg, 'version': version}\", 'd': 'None'}",
      "lektor/lektor/sourcesearch.py:16 {'p': \"info['alt'] == alt and info['lang'] == lang\", 'f': 'info', 'd': 'None'}"
@@ -103,9 +109,10 @@
      "lektor/lektor/sourcesearch.py:87 {'f': 'parent', 'p': 'parent not in mapping'}"
     ]
    },
-   "functions_with_a_match": 4,
+   "functions_with_a_match": 5,
    "production": {
     "any": 1,
+    "dict": 1,
     "existing_confirmed": 1,
     "lowered_from_while": 0,
     "search": 2,
@@ -114,15 +121,16 @@
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
-    "evaluating the body's expressions raises no exception": 4,
-    "iterating xs yields a finite list of items and has no effects": 4,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
+    "evaluating the body's expressions raises no exception": 5,
+    "iterating xs yields a finite list of items and has no effects": 5,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 2,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 5,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 4,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1,
     "the accumulator is a different object from the iterable and from every object the body reads": 1,
-    "the module names in contract calls (json, re, os.path ...) are the standard-library modules their imports bind: not rebound in an enclosing function, or in the module when find() was not given it, and not replaced, nor their functions, while the program runs": 1,
-    "the string and collection methods called in the body are the builtin ones": 1
+    "the module names in contract calls (json, re, os.path ...), and the defaultdict an accumulator starts from, are the standard-library ones their imports bind: not rebound in an enclosing function or in the module, when find() was not given the module, and not replaced, nor their functions, while the program runs": 1,
+    "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "lektor",
    "tests": {},
@@ -150,7 +158,8 @@
    "production_assumptions": {
     "evaluating the body's expressions raises no exception": 1,
     "iterating xs yields a finite list of items and has no effects": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 1,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 1
    },
    "repo": "rich",
    "tests": {},
@@ -204,11 +213,13 @@
     "evaluating the body's expressions raises no exception": 9,
     "iterating xs yields a finite list of items and has no effects": 9,
     "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 5,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 5,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 9,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 5,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 4,
     "the accumulator is a different object from the iterable and from every object the body reads": 4,
-    "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an enclosing function, in the builtins module, or in the module when find() was not given it; and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an iterator consumes it)": 1,
+    "the builtins called in the body (len, str, list ...), and the list a defaultdict makes for a missing key, are the real ones: not rebound in an enclosing function or in the module, when find() was not given the module, nor in the builtins module or by other code while the program runs; and they run no user-defined __len__, __str__, __iter__ ... with effects (the items they use up of an iterator are checked, not assumed)": 2,
     "the lists the group-by dict holds before the loop are different objects from one another, from the iterable and from every object the body reads": 1,
+    "the module names in contract calls (json, re, os.path ...), and the defaultdict an accumulator starts from, are the standard-library ones their imports bind: not rebound in an enclosing function or in the module, when find() was not given the module, and not replaced, nor their functions, while the program runs": 1,
     "the string and collection methods called in the body are the builtin ones": 2
    },
    "repo": "reddit",
@@ -250,11 +261,12 @@
     "evaluating the body's expressions raises no exception": 4,
     "iterating xs yields a finite list of items and has no effects": 4,
     "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
-    "print and logging calls in the body write output and change nothing the loop reads (receivers named logger, log ... are loggers)": 1,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 4,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 3,
+    "print and logging calls in the body (and in a `finally` that runs after a search returns) write output, raise nothing and change nothing the loop reads (receivers named logger, log ... are loggers)": 1,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1,
     "the accumulator is a different object from the iterable and from every object the body reads": 1,
-    "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an enclosing function, in the builtins module, or in the module when find() was not given it; and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an iterator consumes it)": 1,
+    "the builtins called in the body (len, str, list ...), and the list a defaultdict makes for a missing key, are the real ones: not rebound in an enclosing function or in the module, when find() was not given the module, nor in the builtins module or by other code while the program runs; and they run no user-defined __len__, __str__, __iter__ ... with effects (the items they use up of an iterator are checked, not assumed)": 1,
     "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "scrapy",
@@ -296,10 +308,11 @@
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
     "evaluating the body's expressions raises no exception": 4,
     "iterating xs yields a finite list of items and has no effects": 4,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 3,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 4,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 3,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 1,
     "the accumulator is a different object from the iterable and from every object the body reads": 1,
-    "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an enclosing function, in the builtins module, or in the module when find() was not given it; and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an iterator consumes it)": 2
+    "the builtins called in the body (len, str, list ...), and the list a defaultdict makes for a missing key, are the real ones: not rebound in an enclosing function or in the module, when find() was not given the module, nor in the builtins module or by other code while the program runs; and they run no user-defined __len__, __str__, __iter__ ... with effects (the items they use up of an iterator are checked, not assumed)": 2
    },
    "repo": "poetry",
    "tests": {
@@ -316,12 +329,10 @@
   },
   {
    "examples": {
-    "dict": [
-     "mitmproxy/mitmproxy/tools/console/palettes.py:128 {'k': \"'gradient_%02d' % i\", 'v': \"(cols[i * len(cols) // 100], 'default')\"}"
-    ],
     "filter": [
      "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:47 {'f': 'block', 'p': \"block.block_type.name == 'extension'\"}",
      "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:51 {'f': 'block', 'p': \"block.body.label._name_ == 'comment'\"}",
+     "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:56 {'f': \"('comment', str(entry.bytes))\", 'p': \"entry.bytes != b''\"}",
      "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:89 {'f': \"(field.tag._name_, field.data.decode('UTF-8').strip('\\\\x00'))\", 'p': 'field.data is not None'}"
     ],
     "flat": [
@@ -332,7 +343,6 @@
      "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:104 {'f': \"(f'Image {i + 1}', 'Size: {} x {}\\\\n{: >18}Bits per pixel: {}\\\\n{: >18}PNG: {}'.format(256 if not image.width else image.width, 256 if not image.height else image.height, '', image.bpp, '', image.is_png))\"}"
     ],
     "search": [
-     "mitmproxy/mitmproxy/addons/tlsconfig.py:126 {'p': 'alpn in http_alpns', 'f': 'alpn', 'd': 'SSL.NO_OVERLAPPING_PROTOCOLS'}",
      "mitmproxy/mitmproxy/utils/human.py:62 {'p': 'secs >= limit', 'f': 'formatter.format(secs)', 'd': \"f'{secs * 1000:.0f}ms'\"}",
      "mitmproxy/mitmproxy/utils/strutils.py:168 {'p': 'not char in (9, 10, 13, 32)', 'f': 'char == 60', 'd': 'False'}"
     ],
@@ -340,29 +350,27 @@
      "mitmproxy/mitmproxy/tools/console/common.py:748 {'f': 'len(message.content)'}"
     ]
    },
-   "functions_with_a_match": 16,
+   "functions_with_a_match": 14,
    "production": {
-    "dict": 1,
-    "existing_assumed": 1,
-    "existing_confirmed": 4,
-    "filter": 3,
+    "existing_confirmed": 5,
+    "filter": 4,
     "flat": 1,
     "lowered_from_while": 0,
     "map": 2,
-    "search": 3,
+    "search": 2,
     "sum": 1,
     "with_contracts": 0,
     "with_effects": 0
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 8,
-    "evaluating the body's expressions raises no exception": 11,
-    "iterating xs yields a finite list of items and has no effects": 11,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 10,
+    "evaluating the body's expressions raises no exception": 10,
+    "iterating xs yields a finite list of items and has no effects": 10,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 10,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 9,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 5,
     "the accumulator is a different object from the iterable and from every object the body reads": 3,
-    "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an enclosing function, in the builtins module, or in the module when find() was not given it; and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an iterator consumes it)": 2,
+    "the builtins called in the body (len, str, list ...), and the list a defaultdict makes for a missing key, are the real ones: not rebound in an enclosing function or in the module, when find() was not given the module, nor in the builtins module or by other code while the program runs; and they run no user-defined __len__, __str__, __iter__ ... with effects (the items they use up of an iterator are checked, not assumed)": 2,
     "the string and collection methods called in the body are the builtin ones": 4,
     "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
    },
@@ -374,9 +382,9 @@
    },
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 4,
-    "body has more than one statement": 5,
+    "body has more than one statement": 4,
     "break instead of return": 1,
-    "for-else": 1,
+    "for-else": 2,
     "recognized": 9,
     "search without a plain return after it": 4,
     "while loop": 2
@@ -390,10 +398,8 @@
     ],
     "dict": [
      "pip/src/pip/_internal/locations/_distutils.py:85 {'k': 'key', 'v': \"getattr(i, 'install_' + key)\"}",
-     "pip/src/pip/_internal/req/req_file.py:194 {'k': 'dest', 'v': 'line.opts.__dict__[dest]', 'p': 'dest in line.opts.__dict__ and line.opts.__dict__[dest]'}",
      "pip/src/pip/_internal/resolution/resolvelib/resolver.py:307 {'k': 'leaf', 'v': '[weight]', 'p': 'not leaf not in requirement_keys'}",
-     "pip/src/pip/_internal/utils/logging.py:67 {'k': 'handler', 'v': 'handler.console', 'p': 'isinstance(handler, RichPipStreamHandler)'}",
-     "pip/src/pip/_vendor/distlib/util.py:342 {'k': 'key', 'v': 'd[key]', 'p': 'key in d'}"
+     "pip/src/pip/_internal/utils/logging.py:67 {'k': 'handler', 'v': 'handler.console', 'p': 'isinstance(handler, RichPipStreamHandler)'}"
     ],
     "filter": [
      "pip/src/pip/_vendor/pyproject_hooks/_in_process/_in_process.py:224 {'f': 'path', 'p': \"re.match('[^/\\\\\\\\\\\\\\\\]+-[^/\\\\\\\\\\\\\\\\]+\\\\\\\\.dist-info/', path)\"}",
@@ -408,9 +414,6 @@
     "map": [
      "pip/src/pip/_vendor/pygments/util.py:239 {'f': \"inner_indent + i + ','\"}"
     ],
-    "pair": [
-     "pip/src/pip/_internal/req/req_uninstall.py:171 {'f': 'os.path.dirname(path)', 'p': \"not path.endswith('.pyc') and (path.endswith('__init__.py') or '.dist-info' in path)\"}"
-    ],
     "search": [
      "pip/src/pip/_internal/cli/autocompletion.py:37 {'p': 'word in subcommands', 'f': 'word', 'd': 'None'}",
      "pip/src/pip/_internal/index/collector.py:57 {'p': \"url.lower().startswith(scheme) and url[len(scheme)] in '+:'\", 'f': 'scheme', 'd': 'None'}",
@@ -419,32 +422,32 @@
      "pip/src/pip/_vendor/requests/utils.py:903 {'p': 'proxy_key in proxies', 'f': 'proxies[proxy_key]', 'd': 'None'}"
     ]
    },
-   "functions_with_a_match": 23,
+   "functions_with_a_match": 20,
    "production": {
     "any": 2,
-    "dict": 5,
+    "dict": 3,
     "existing_assumed": 1,
     "existing_confirmed": 2,
     "filter": 2,
     "fold": 4,
     "lowered_from_while": 0,
     "map": 1,
-    "pair": 1,
     "search": 5,
-    "with_contracts": 7,
+    "with_contracts": 6,
     "with_effects": 0
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 11,
-    "evaluating the body's expressions raises no exception": 20,
-    "iterating xs yields a finite list of items and has no effects": 20,
-    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 6,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 14,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 9,
+    "evaluating the body's expressions raises no exception": 17,
+    "iterating xs yields a finite list of items and has no effects": 17,
+    "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 3,
+    "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 17,
+    "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 11,
     "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 3,
     "the accumulator is a different object from the iterable and from every object the body reads": 2,
-    "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an enclosing function, in the builtins module, or in the module when find() was not given it; and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an iterator consumes it)": 9,
-    "the module names in contract calls (json, re, os.path ...) are the standard-library modules their imports bind: not rebound in an enclosing function, or in the module when find() was not given it, and not replaced, nor their functions, while the program runs": 2,
-    "the string and collection methods called in the body are the builtin ones": 2
+    "the builtins called in the body (len, str, list ...), and the list a defaultdict makes for a missing key, are the real ones: not rebound in an enclosing function or in the module, when find() was not given the module, nor in the builtins module or by other code while the program runs; and they run no user-defined __len__, __str__, __iter__ ... with effects (the items they use up of an iterator are checked, not assumed)": 8,
+    "the module names in contract calls (json, re, os.path ...), and the defaultdict an accumulator starts from, are the standard-library ones their imports bind: not rebound in an enclosing function or in the module, when find() was not given the module, and not replaced, nor their functions, while the program runs": 1,
+    "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "pip",
    "tests": {
@@ -465,38 +468,39 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 76
+   "with_a_match": 72
   },
   "production": {
    "any": 4,
-   "dict": 9,
-   "existing_assumed": 4,
-   "existing_confirmed": 13,
-   "filter": 7,
+   "dict": 7,
+   "existing_assumed": 3,
+   "existing_confirmed": 14,
+   "filter": 8,
    "flat": 1,
    "fold": 5,
    "group": 2,
    "lowered_from_while": 0,
    "map": 7,
-   "pair": 2,
-   "search": 17,
+   "pair": 1,
+   "search": 16,
    "set": 2,
    "sum": 1,
-   "with_contracts": 8,
+   "with_contracts": 7,
    "with_effects": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 30,
-   "evaluating the body's expressions raises no exception": 57,
-   "iterating xs yields a finite list of items and has no effects": 57,
-   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 14,
-   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 43,
-   "print and logging calls in the body write output and change nothing the loop reads (receivers named logger, log ... are loggers)": 1,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 29,
+   "evaluating the body's expressions raises no exception": 54,
+   "iterating xs yields a finite list of items and has no effects": 54,
+   "keys are hashable and their __eq__ and __hash__ agree, as for builtin values": 11,
+   "no code outside the function reads or changes its local variables through its frame (a tracer, a debugger, a library that looks up its caller's names): what the loop leaves in its variable and locals is read only by the function's own code": 54,
+   "operators, comparisons, truth tests and hashing in the body behave as on builtin values (no overloaded __eq__, __add__, __bool__, __hash__ ... with effects)": 40,
+   "print and logging calls in the body (and in a `finally` that runs after a search returns) write output, raise nothing and change nothing the loop reads (receivers named logger, log ... are loggers)": 1,
    "the accumulator holds a builtin list, dict or set (or a number or string, for a fold) before the loop, and nothing else changes it during the loop (aliasing)": 17,
    "the accumulator is a different object from the iterable and from every object the body reads": 14,
-   "the builtins called in the body (len, str, list ...) are the real ones: not rebound in an enclosing function, in the builtins module, or in the module when find() was not given it; and they run no user-defined __len__, __str__, __iter__ ... with effects (list() of an iterator consumes it)": 15,
+   "the builtins called in the body (len, str, list ...), and the list a defaultdict makes for a missing key, are the real ones: not rebound in an enclosing function or in the module, when find() was not given the module, nor in the builtins module or by other code while the program runs; and they run no user-defined __len__, __str__, __iter__ ... with effects (the items they use up of an iterator are checked, not assumed)": 15,
    "the lists the group-by dict holds before the loop are different objects from one another, from the iterable and from every object the body reads": 1,
-   "the module names in contract calls (json, re, os.path ...) are the standard-library modules their imports bind: not rebound in an enclosing function, or in the module when find() was not given it, and not replaced, nor their functions, while the program runs": 3,
+   "the module names in contract calls (json, re, os.path ...), and the defaultdict an accumulator starts from, are the standard-library ones their imports bind: not rebound in an enclosing function or in the module, when find() was not given the module, and not replaced, nor their functions, while the program runs": 3,
    "the string and collection methods called in the body are the builtin ones": 10,
    "the values added are integers (the theorem is over Int; for floats, sum() in Python 3.12+ rounds differently from the loop, so the two can differ)": 1
   },
@@ -510,9 +514,9 @@
   },
   "unrecognized_plain_targets": {
    "accumulator not set just before, or other": 20,
-   "body has more than one statement": 37,
+   "body has more than one statement": 36,
    "break instead of return": 6,
-   "for-else": 6,
+   "for-else": 7,
    "nested loop": 1,
    "recognized": 28,
    "search without a plain return after it": 15,

@@ -26,7 +26,9 @@ usage message before `sys.exit(2)`). The test is
 `test_printed_output_before_the_same_crash_is_not_a_counterexample`. None of the published
 counterexamples (standard-library validation, hunt, trial) goes through this rule. Other changes made
 since those runs do change what the search tries or how a result is confirmed, so all three were re-run
-on the same functions, pairs and refactors after each round of changes; the
+on the same functions, pairs and refactors after each round of changes up to `901d8c8`; after the 22 Dec
+sandbox changes (`88493b7`, `06f087c`) only the standard-library validation was re-run, at `7c64735`, with
+the same verdict on all 925 cases; the
 [guide](../../../docs/CLAIM_CHECK.md#validation) gives what moved the last time. At `1d26361`, planted
 changes caught went from 222 to 224 of 318, but the new search was not why. The fixed edge cases and the
 search that no longer depends on constants Hypothesis collects from the checker's own files gained two
