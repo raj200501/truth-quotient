@@ -247,6 +247,37 @@ Lean proves theorems about a segment-list model of paths. The following are trus
 Theorem names are built from the file path and function name, start with a letter, and get a numeric suffix when two
 would otherwise be the same, so one bad name cannot make Lean reject the whole file.
 
+### Reach cost
+
+The subset refuses some ordinary code. [`reach.py`](../research/studies/security_verification/reach.py) measures
+how much, parse-only (no corpus code runs), on the 3,046 parseable Python files of the ten repositories of
+[the sliced-extraction study](../research/studies/sliced_extraction/README.md) (requests, flask, httpx, lektor, rich,
+reddit, scrapy, poetry, mitmproxy and pip). 193 of them call the builtin `open()`. Files refused at module level, by
+the first reason given:
+
+| First reason | Before the fourth review's rules | After them | After the fifth review's |
+|---|---:|---:|---:|
+| An import of `importlib` | 0 | 6 | 6 |
+| `setattr` | 0 | 4 | 4 |
+| `__import__` | 0 | 4 | 4 |
+| A module used as a value | 0 | 4 | 4 |
+| A special method that sets an attribute (`__setattr__`) | 0 | 0 | 3 |
+| `compile` | 0 | 2 | 2 |
+| `sys.modules` | 0 | 3 | 2 |
+| An assignment through `os` or `os.path` | 1 | 2 | 2 |
+| `frame.f_locals` | 0 | 2 | 2 |
+| `globals` | 0 | 1 | 1 |
+| An attribute set through a computed value | 0 | 1 | 1 |
+| A star import | 1 | 1 | 1 |
+| **Refused, of 193** | **2** | **30** | **32** |
+
+The fifth review's rules refuse two more files: a class whose `__setattr__` calls `super().__setattr__(name, value)`,
+and a test that calls `f.__setattr__("flow", ...)`. A third file, a cached-property descriptor that calls
+`object.__setattr__(obj, name, value)`, was already refused, for `sys.modules`, and now gives the special method as
+its first reason. None of the 193 files imports `os`, `os.path`, `posixpath`, `sys`, `builtins` or `importlib` in a
+class body, uses one of the trace-function names, calls `__setitem__` or `__delitem__` with one of the four keys, or
+holds one of the strings the fifth review refuses.
+
 ## Changes after the 22 Dec 2026 review
 
 Each item has a regression test in [`tests/test_security.py`](../tests/test_security.py) that failed before the

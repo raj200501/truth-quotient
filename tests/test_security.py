@@ -1326,3 +1326,37 @@ def test_threading_and_reading_the_trace_function_still_prove(tmp_path):
     row = read_note_row(tmp_path, text)
     assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
                                                                  else "unknown")
+
+
+# Fifth review, documentation. Each test below failed before the guides were changed.
+
+def guide_text():
+    """The security guide as one line, code marks removed and double quotes made single, as TRUST writes code."""
+    text = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8")
+    return " ".join(text.replace("`", "").replace('"', "'").split())
+
+
+# D4. The guides give the reach cost of the subset rules, measured parse-only on a corpus with
+#     research/studies/security_verification/reach.py. Here the script runs on four small files.
+
+def test_the_reach_script_counts_refused_files_and_accepted_modules(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "plain.py").write_text("def read(p):\n    return open(p).read()\n")
+    (corpus / "setter.py").write_text("class C:\n    def __setattr__(self, name, value):\n"
+                                      "        super().__setattr__(name, value)\n\n\n"
+                                      "def read(p):\n    return open(p).read()\n")
+    (corpus / "tracer.py").write_text("import sys\n\nsys.settrace(None)\n")
+    (corpus / "broken.py").write_text("def run(:\n")
+    script = ROOT / "research/studies/security_verification/reach.py"
+    result = json.loads(subprocess.run([sys.executable, str(script), str(corpus)], capture_output=True, text=True,
+                                       check=True).stdout)
+    assert result["parseable_files"] == 3
+    assert result["security"] == {"files_with_open": 2, "refused": 1}
+    assert result["files"]["setter.py"]["security"].startswith("super().__setattr__ on line 3 reaches the special "
+                                                               "method __setattr__")
+    assert result["optimize"] == {"prefix": {"modules": 3, "accepted": 1}, "heap": {"modules": 3, "accepted": 1}}
+    assert "| **Refused, of 193** | **2** | **30** | **32** |" in guide_text()
+    lean_guide = " ".join((ROOT / "docs/LEAN_VERIFICATION.md").read_text(encoding="utf-8").split())
+    assert ("It accepted 2,843 modules for the prefix rule and 2,841 for the heap rule before the fourth review's "
+            "rules, 2,731 and 2,729 after them, and 2,721 and 2,719 after the fifth review's.") in lean_guide
