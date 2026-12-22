@@ -2,7 +2,8 @@
 --
 -- Rattle's `sort_unstable` promises only `Perm items.old items.new` and `IsSorted`, not a
 -- particular sort function. So the reference here is ANY sorted permutation `s` of `xs`, and the
--- theorem says: under a total, antisymmetric, transitive order,
+-- theorem says: under a reflexive, antisymmetric, proposition-valued order on a set
+-- (transitivity and totality are not used),
 --
 --     take k s ≡ take k xs   ↔   B xs k
 --

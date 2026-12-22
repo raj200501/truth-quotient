@@ -4,17 +4,21 @@
 
 This folder tries the `tq certify` exact-boundary result (`docs/LEAN_VERIFICATION.md`,
 "Exact conditions") in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like
-research language whose contracts and proofs are written in the AnTT proof checker. Rattle is a
-research preview: Anthropic says it is not security audited, has known holes and is not
-maintained.
+research language whose contracts and proofs are written in the AnTT proof checker. Both are research
+previews: Anthropic says that AnTT and Rattle both have known holes and should not be used for
+production, that Rattle is not security audited, and that neither is maintained.
 
 ## What was checked
 
 | Part | Status |
 |---|---|
-| `antt/src/TopK.antt` | **Checked by AnTT**: 12 declarations admitted, 0 rejected, no holes, with a fresh cache; `exact` rechecked by AnTT's slow kernel (`passed`, **axioms: none**) |
-| `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, **axioms: none**) |
-| `rattle/` | **Draft, not compiled.** No Rattle toolchain in this session |
+| `antt/src/TopK.antt` | **Checked by AnTT**: 12 declarations admitted, 0 rejected, no holes, with a fresh cache; `exact` rechecked by AnTT's slow kernel (`passed`, axioms: none); 108 of the 1,348 items `exact` rests on were answered by AnTT's native `nat` extension |
+| `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, axioms: none); 162 of its 1,688 items answered by the `nat` extension |
+| `rattle/` | **Draft, not compiled.** No Rattle toolchain was available |
+
+Answers from the native extension are trusted code outside AnTT's kernel. The Lean track's own acceptance rule
+rejects trusted native decision procedures ([`docs/LEAN_VERIFICATION.md`](../../../docs/LEAN_VERIFICATION.md)), so by
+that rule these two checks would not count as kernel-checked; they are cross-checks of the Lean result, nothing more.
 
 AnTT was built from `anthropics/rattle` at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` (17 Dec 2026). To repeat the check:
 
@@ -61,7 +65,7 @@ Before a b = (b.score < a.score) ⊎ ((a.score ≡ b.score) × (a.id ≤ b.id))
 ```
 
 the same order as `Before` in `tq/lean/TopK.lean` (higher score first, then lower ID). It proves
-the four conditions the theorem needs: `Before` takes values that are propositions (the two sides
+the four conditions the theorem is stated with: `Before` takes values that are propositions (the two sides
 cannot both hold), posts form a set, `Before` is reflexive, and it is antisymmetric. Then
 
 ```
@@ -72,8 +76,8 @@ holds for every list of posts `xs` and every sorted order `s` of it.
 
 The ID tie-break is what makes this work. With it removed (`Before a b = (b.score < a.score) ⊎
 (a.score ≡ b.score)`), AnTT rejects only the antisymmetry proof, and names the counterexample:
-two posts with the same score and IDs 1 and 0. Ties then have no single sorted order, which is
-the case `tq`'s tests check with `[(10, 1), (10, 0)]`.
+two posts with the same score and IDs 1 and 0. Ties then have no single sorted order; `tq`'s tests
+use the pair `[(10, 1), (10, 0)]` to check that the ID tie-break settles such a tie.
 
 ## What the check trusts
 
@@ -100,7 +104,7 @@ sorted order while the fallback produces one.
 ## Why the crate was not built
 
 Rattle's README asks for x86-64 Linux with AVX2, rustup, Bazelisk and 32 GiB of memory, and its
-bootstrap takes 4-6 hours on 12 cores. This session had 15 GB and 4 cores. AnTT alone needs about
+bootstrap takes 4-6 hours on 12 cores. The machine used here had 15 GB and 4 cores. AnTT alone needs about
 9 GiB and built in about 20 minutes here.
 
 ## Next steps
