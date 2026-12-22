@@ -424,25 +424,36 @@ def test_slice_hash_is_the_same_on_every_installed_python():
     assert hashes == {SAMPLE_HASH}
 
 
+BROKEN = "def f(x=1, y):\n    pass\n"    # 3.11 words this parse error one way, 3.12 and 3.13 another
+
+
 def test_record_made_on_one_python_is_current_on_the_others(repo, tmp_path):
     """The follow-up review's case: a record made on 3.12 for a module with LABEL = '\\U0001f6dc' was stale on 3.11
-    with no change, because repr() escapes that character on 3.11 only. Also: a character only 3.13's Unicode
-    database knows, a builtin only 3.13 has, and an imported file whose parse error message differs by version.
+    with no change, because repr() escapes that character on 3.11 only.
 
-    The record is made with the Python running the tests and checked with each installed python3.11, 3.12, 3.13."""
+    The record is made with the Python running the tests and checked with each installed python3.11, 3.12 and 3.13.
+    Its slice holds four parts that slice format tq-slice-v2 recorded differently on those versions. The comment on
+    each part names the behaviour that keeps it the same. The test's one assertion is that every check reports
+    current: without any one of those behaviours it fails there, and prints each version's reasons."""
     interpreters = [p for p in (shutil.which(f"python3.{m}") for m in (11, 12, 13)) if p]
     if len(interpreters) < 2:
         pytest.skip("Needs at least two of python3.11, python3.12 and python3.13")
-    edit(repo, "feed/ranking.py", "WEIGHT = 1\n", "WEIGHT = 1\nLABEL = '\\U0001f6dc'\n")    # a module-level constant
-    edit(repo, "feed/ranking.py", "post['id'])", "post['id'], '\\U0002ebf0')")                # Unicode 15.1 only
-    (repo/"feed/broken.py").write_text("def f(x=1, y):\n    pass\n")       # 3.11 and 3.12 word this error differently
+    # 1. Text constants are hashed by code point, not with repr(), which escapes the characters its Python's Unicode
+    # database does not know: U+1F6DC (Unicode 15.0), escaped on 3.11 only, in module-level code (import-time hash);
+    edit(repo, "feed/ranking.py", "WEIGHT = 1\n", "WEIGHT = 1\nLABEL = '\\U0001f6dc'\n")
+    # 2. and U+2EBF0 (Unicode 15.1), escaped on 3.11 and 3.12, in a function of the slice (node hash).
+    edit(repo, "feed/ranking.py", "post['id'])", "post['id'], '\\U0002ebf0')")
+    # 3. The builtin names are those of 3.11, 3.12 and 3.13 together: PythonFinalizationError is a builtin on 3.13
+    # only, and tq-slice-v2 listed it as an undefined name on 3.11 and 3.12 and not at all on 3.13.
+    # 4. An unresolved name from a file that does not parse is listed with the kind of failure, not the parser's
+    # message, which 3.11 words differently (the wording itself is checked on one Python by the next test).
+    (repo/"feed/broken.py").write_text(BROKEN)
     edit(repo, "feed/posts.py", "from .ranking import rank_key\n", "from .ranking import rank_key\nfrom . import broken\n")
     edit(repo, "feed/posts.py", "    return sorted(",
          "    if k is None:\n        raise PythonFinalizationError(broken.f)\n    return sorted(")
-    recorded = index(repo).certificate_slice("feed/posts.py::top_posts")
-    assert recorded["unresolved"] == ["feed.broken.f: feed/broken.py does not parse"]
     path = tmp_path/"check-record.json"
-    path.write_text(json.dumps({"slice": recorded, "applied": {"worktree": str(repo)}}))
+    path.write_text(json.dumps({"slice": index(repo).certificate_slice("feed/posts.py::top_posts"),
+                                "applied": {"worktree": str(repo)}}))
     script = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
               "from tq.scope import check_certificate; result = check_certificate(Path(sys.argv[2]), None); "
               "print(sys.version_info[:2], result['status'], result['reasons'])")
@@ -450,6 +461,17 @@ def test_record_made_on_one_python_is_current_on_the_others(repo, tmp_path):
     checked = [subprocess.run([python, "-I", "-c", script, str(root), str(path)], capture_output=True, text=True,
                               check=True).stdout.strip() for python in interpreters]
     assert all(line.endswith(" current []") for line in checked), checked
+
+
+def test_unresolved_name_from_a_file_that_does_not_parse_gives_the_kind_of_failure_not_the_message(repo):
+    """Part 4 of the test above, on the Python running the tests alone, so it also runs where only one version is
+    installed: the entry says that the file does not parse, without the parser's message."""
+    (repo/"feed/broken.py").write_text(BROKEN)
+    edit(repo, "feed/posts.py", "from .ranking import rank_key\n", "from .ranking import rank_key\nfrom . import broken\n")
+    edit(repo, "feed/posts.py", "    return sorted(",
+         "    if k is None:\n        raise ValueError(broken.f)\n    return sorted(")
+    recorded = index(repo).certificate_slice("feed/posts.py::top_posts")
+    assert recorded["unresolved"] == ["feed.broken.f: feed/broken.py does not parse"]
 
 
 def test_certificate_from_an_older_slice_format_or_another_python_is_unknown(repo, tmp_path):
