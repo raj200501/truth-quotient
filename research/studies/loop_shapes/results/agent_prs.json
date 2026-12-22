@@ -1,0 +1,87 @@
+{
+ "loops_added": 51610,
+ "perf_titled": {
+  "loops": 1984,
+  "prs": 116,
+  "recognized": 51
+ },
+ "production_by_agent": {
+  "Claude_Code": {
+   "loops": 22604,
+   "recognized": 764
+  },
+  "Copilot": {
+   "loops": 5514,
+   "recognized": 152
+  },
+  "Cursor": {
+   "loops": 4317,
+   "recognized": 169
+  },
+  "Devin": {
+   "loops": 2142,
+   "recognized": 49
+  },
+  "Google_Jules": {
+   "loops": 1396,
+   "recognized": 29
+  },
+  "OpenAI_Codex": {
+   "loops": 5916,
+   "recognized": 219
+  }
+ },
+ "production_loops_added": 41889,
+ "production_plain": {
+  "build_list": 1667,
+  "build_list:filter": 669,
+  "build_list:map": 998,
+  "build_mapping": 2299,
+  "build_mapping:group_by": 372,
+  "check": 38,
+  "early_exit": 1442,
+  "effects_only": 609,
+  "fold": 790,
+  "generator": 181,
+  "other": 351
+ },
+ "production_recognized": {
+  "all": 3,
+  "any": 68,
+  "count": 15,
+  "filter": 241,
+  "fold": 126,
+  "map": 415,
+  "search": 504,
+  "sum": 10
+ },
+ "production_shapes": {
+  "build_list": 12323,
+  "build_list:filter": 5049,
+  "build_list:map": 7274,
+  "build_mapping": 7972,
+  "build_mapping:group_by": 959,
+  "check": 548,
+  "early_exit": 6310,
+  "effects_only": 9075,
+  "fold": 3306,
+  "generator": 1356,
+  "other": 999
+ },
+ "production_while": 2563,
+ "prs_adding_a_production_loop": 3056,
+ "prs_in_aidev_pop": 49708,
+ "prs_in_sample": 49708,
+ "prs_touching_python": 8119,
+ "row_groups": [
+  0,
+  8,
+  10,
+  12,
+  30,
+  43,
+  44,
+  54
+ ],
+ "snippets_unparsed": 4216
+}
