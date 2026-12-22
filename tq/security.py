@@ -956,7 +956,12 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
             raw = view.read(path)
             text = raw.decode()
             tree = ast.parse(raw, filename=path)
-        except (Unsupported, SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+        except RecursionError:
+            # Python 3.11's parser gives up on deep nesting that 3.12 and later parse (and the reader then refuses).
+            rows.append({"file": path, "function": None, "status": "unknown",
+                         "reason": "Expressions nested too deeply to parse; nothing in this file was analyzed"})
+            continue
+        except (Unsupported, SyntaxError, UnicodeDecodeError, ValueError) as exc:
             rows.append({"file": path, "function": None, "status": "unknown", "reason": str(exc) or type(exc).__name__})
             continue
         file_rows = []
