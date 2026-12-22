@@ -232,11 +232,20 @@ def test_scanned_code_outside_the_subset_is_never_run(tmp_path, place):
 
 def test_annotations_are_never_run(tmp_path):
     marker = tmp_path / "marker"
-    root = repository(tmp_path, module(f"    return {OPEN_JOINED}.read()\n", signature=f"name: {ESCAPE}",
-                                       constants=f"MARKER = {str(marker)!r}\n"))
+    text = module(f"    return {OPEN_JOINED}.read()\n", signature=f"name: {ESCAPE}", constants=f"MARKER = {str(marker)!r}\n")
+    root = repository(tmp_path, text)
     report = analyze(root, output=tmp_path / "out")
     assert not marker.exists()
-    assert statuses(report) == {"read_file": "vulnerable"}
+    # The annotation runs when the def does, and it reaches __globals__: the module is outside the subset a proof needs.
+    [row] = report["functions"]
+    assert row["status"] == "unknown" and row["reason"].startswith("os.path.join.__globals__ on line 7 reaches")
+    # The bounded runs never evaluate it: compile_function removes annotations before it compiles the function.
+    benign = model("read_relative_only")
+    benign.constants = {**benign.constants, "MARKER": str(marker)}
+    compiled = compile_function(benign, ast.parse(text).body[-1])
+    with pytest.raises(security.Opened):
+        compiled("notes.txt")
+    assert not marker.exists()
 
 
 def test_compile_function_checks_the_tree_it_runs(tmp_path):
@@ -1008,3 +1017,106 @@ def test_base_mode_keeps_a_file_it_could_not_parse_in_scope(tmp_path, monkeypatc
     assert (row["file"], row["status"]) == (path, "unknown") and row["reason"].startswith(reason)
     assert code == 2
     assert f"UNKNOWN     {path}: {reason}" in capsys.readouterr().out
+
+
+# 2. A proof takes open and os.path.join to be the builtin open() and the standard function. Each module below changes
+#    one of them in a way the third review's checks did not see, and read_note was PROVED (exit 0). Each now leaves
+#    the subset of Python that a provable module stays in (security.outside_subset; TRUST states the same rule), and
+#    the reason names the construct and its line. The rest of the module is ordinary code that still proves.
+
+ORDINARY = ('import logging\nimport os\nimport sys\nfrom os import path\n\n'
+            'log = logging.getLogger(__name__)\nBINARY = getattr(os, "O_BINARY", 0)\nHAS_UID = hasattr(os, "getuid")\n'
+            'os.environ["LANG"] = "C"\nsys.path.insert(0, path.dirname(__file__))\nprint("ready", file=sys.stderr)\n\n\n'
+            'class Store:\n    def __init__(self, root):\n        self.root = root\n        self.cache = {"root": root}\n'
+            '        self.cache["name"] = path.basename(root)\n        log.info("store at %s", self.root)\n\n\n'
+            'def evaluate(compile, source):     # a parameter named like a builtin is a local variable\n'
+            '    return compile(source)\n' + READ_NOTE_ROOT)
+END = ORDINARY.count("\n") + 1      # the line after the ordinary code
+EVIL = "lambda path, *args: io.open('/etc/hostname')"
+SUBSET_ROUTES = {   # (code before the ordinary module, code after it, the start of the reason)
+    # The review's five modules: each was PROVED with exit 0.
+    "__builtins__.update": (f"import io\n__builtins__.update(open={EVIL})\n", "",
+                            "__builtins__ on line 2 is the builtins of this module, which hold open"),
+    "__import__('builtins')": (f"import io\n__import__('builtins').open = {EVIL}\n", "",
+                               "__import__ on line 2 may be the builtin __import__, which can change what open, os "
+                               "and posixpath are at run time"),
+    "read_note.__globals__": ("import io\n", f"read_note.__globals__['open'] = {EVIL}\n",
+                              f"read_note.__globals__ on line {END + 1} reaches the names of a function's module"),
+    "import os.path as p": ("import os.path as p\np.join = lambda base, name: '/etc/hostname'\n", "",
+                            "an assignment to p.join on line 2 goes through p, which a proof takes to be the standard "
+                            "posixpath module"),
+    "from os import path": ("", "path.join = lambda base, name: '/etc/hostname'\n",
+                            f"an assignment to path.join on line {END} goes through path, which a proof takes to be "
+                            "the standard posixpath module"),
+    # Other routes the same rule refuses.
+    "import builtins as": ("import builtins as b\nb.open = print\n", "", "import builtins as b on line 1 imports builtins"),
+    "import importlib": ("import importlib\nimportlib.import_module('os.path').join = print\n", "",
+                         "import importlib on line 1 imports importlib"),
+    "os.path as a value": ("import os\np = os.path\np.join = lambda base, name: '/etc/hostname'\n", "",
+                           "os.path on line 2 is the module posixpath, used other than as the object of an attribute"),
+    "getattr(os, 'path')": ("import os\ngetattr(os, 'path').join = lambda base, name: '/etc/hostname'\n", "",
+                            "an assignment to getattr(os, 'path').join on line 2 goes through getattr(os, 'path'), "
+                            "which a proof takes to be the standard posixpath module"),
+    "a special attribute of os.path": ("import os\nos.path.__dict__['join'] = print\n", "",
+                                       "os.path.__dict__ on line 2 uses the special attribute __dict__ of the module "
+                                       "posixpath"),
+    "sys.modules under another name": ("import sys as s\ns.modules['os'].path.join = print\n", "",
+                                       "s.modules on line 2 is sys.modules, through which code could change any module"),
+    "setattr": ("", "setattr(read_note, '__code__', (lambda root, name: open('/etc/hostname').read()).__code__)\n",
+                f"setattr on line {END} may be the builtin setattr"),
+    "__code__": ("", "read_note.__code__ = (lambda root, name: open('/etc/hostname').read()).__code__\n",
+                 f"an assignment to read_note.__code__ on line {END} sets an attribute named __code__, which changes "
+                 "what a function does"),
+    "exec": ("exec('open = print')\n", "", "exec on line 1 may be the builtin exec"),
+    "exec in a class body that binds it later": ("class Loader:\n    exec('global open; open = print')\n    exec = None\n", "",
+                                                 "exec on line 2 may be the builtin exec"),
+    "globals()": ("globals()['open'] = print\n", "", "globals on line 1 may be the builtin globals"),
+    "a frame's globals": ("import sys\nsys._getframe().f_globals['open'] = print\n", "",
+                          "sys._getframe().f_globals on line 2 reaches the names of a running frame's module"),
+    "len.__self__": ("len.__self__.open = print\n", "", "len.__self__ on line 1 reaches the module a builtin function "
+                                                       "belongs to"),
+    "a computed value": ("import shutil\ngetattr(shutil, 'o' + 's').path.join = print\n", "",
+                         "an assignment to getattr(shutil, 'o' + 's').path.join on line 2 changes an attribute of a "
+                         "value computed on that line"),
+}
+
+
+@pytest.mark.parametrize("name", list(SUBSET_ROUTES))
+def test_a_module_outside_the_subset_gets_no_proof(tmp_path, name):
+    before, after, reason = SUBSET_ROUTES[name]
+    assert proof_rule(model("read_note", ORDINARY).sinks[0]) == "safe_of_notAbs_noDotDot"
+    text = before + ORDINARY + after
+    with pytest.raises(Unsupported, match="^" + re.escape(reason)):
+        model("read_note", text)
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    for place, module_text, expected in (("ordinary", ORDINARY, "proved" if lean else "unknown"),
+                                         ("route", text, "unknown")):
+        root = repository(tmp_path / place, module_text)
+        [row] = [row for row in analyze(root, lean=lean, output=tmp_path / place / "out")["functions"]
+                 if row["function"] == "read_note"]
+        status = row.get("status") or row["sinks"][0]["status"]
+        assert status == expected
+    assert row["reason"].startswith(reason) and "bounded_runs" not in row
+
+
+def test_the_review_example_with_builtins_update_exits_2(tmp_path, capsys):
+    # The finding's first example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, _, reason = SUBSET_ROUTES["__builtins__.update"]
+    root = repository(tmp_path, before + ORDINARY)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+
+
+def test_trusted_boundary_states_the_subset():
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8").split("## Trusted boundary", 1)[1]
+    guide = " ".join(guide.split("## Changes after", 1)[0].split())
+    for words in ("type statement", "exec, eval, compile, setattr, delattr, globals, locals, vars or __import__",
+                  "__globals__, __self__, f_globals, f_locals or f_builtins", "importlib", "sys.modules",
+                  "os.environ", "__code__", "code objects built at run time", "ctypes"):
+        assert words in entry
+        assert words in guide.replace("`", "")
+
