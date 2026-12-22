@@ -28,7 +28,8 @@ Python meaning on all small inputs.
 soundness checks, the evidence check included (a contradicted match is now a refusal with its reason,
 and "confirmed" needs the binding to be the only one in view); a [second review](#effects-the-claims-dropped-or-moved-second-review-22-dec)
 made each claim evaluate what may change state where the loop does, and a seeded differential test runs
-every match against its claim; the tests number 286.*
+every match against its claim; a [third review](#reads-after-an-exit-rebindings-at-run-time-and-raising-exits-third-review-22-dec)
+closed more ways a claim could be false with its assumptions holding; the tests number 340.*
 
 **How far it reaches.** Share of production loops recognized, step by step (agent PRs were first
 measured after the second step; a first run that cut snippets before a trailing `return` is not
@@ -954,3 +955,73 @@ kept. The coverage shares are still not re-measured; see the status note at the 
 with Lean on Python 3.11, 3.12 and 3.13. Each finding has a test that fails on the recognizer before this
 round and passes now, with the loop run against its old claim where it can be run (F4 and F6 have
 regression tests); each accepted loop has a test that runs it against its claim.
+
+## Reads after an exit, rebindings at run time and raising exits: third review (22 Dec)
+
+A third review of the gate sent 29 probes, in eight groups (below), where a loop was matched with a claim it
+does not satisfy though every listed assumption held, and two loops refused although a true claim exists (OR1,
+OR2). Each probe was run against the recognizer before this round; every one was real. The docstring of
+[`tq/loop_shapes.py`](../../../tq/loop_shapes.py) states the rules as they now stand.
+
+| | Probe | What went wrong | Now |
+|---|---|---|---|
+| A1, A2 | `continue` or `break` between an inner loop and the `return` after it | the check of what reads the loop's names stopped at the `return`, which these skip: the outer loop's next round or the code after it reads the loop variable | refused |
+| A3, A4 | the loop and its `return` inside a `try` with a handler, or a `with contextlib.suppress(...)` | code before the `return` may raise; the handler or the exit swallows it and the function goes on to read the loop variable | refused |
+| A5 | `finally: continue` around the loop | the `finally` cancels the `return`, and the next round reads the loop variable | refused |
+| A6 | a counting `while` loop in an outer loop, `continue` before the `return` | the counter `i` is read in the outer loop's next round | refused |
+| A7 | `sys._getframe().f_locals.get('x')` after the loop; a frame from `inspect.currentframe()` | a frame reads every local, as `locals()` does | refused; that no code outside the function reads the frame is a new listed assumption, "frames" |
+| B1, B2 | `str.join(',', it)`, `bytes.join(b'', it)` | called unbound, join uses up its second argument; only `sep.join(it)` was checked | a state change, as `sep.join(it)` (`os.path.join(a, b)` is not one) |
+| C1 to C4 | `defaultdict(list)` with `list` or `defaultdict` rebound in the module (C1), in an enclosing function (C2, C3), or in the builtins at run time (C4: `print.__self__.list = ...`, `builtins.__dict__.update(...)`, `builtins.exec(...)`, `sys.modules[__name__].__dict__.update(...)`, `locals()['list'] = ...` at module level) | the factory was taken for the builtin list | refused given the module; otherwise the match lists "builtins" for the factory and "modules" (or "defaultdict") for the class |
+| R1 to R4 | `locals()['len'] = ...` and `locals().update(len=...)` at module level, `g.__globals__['len'] = ...`, `sys._getframe().f_globals['len'] = ...` | ways to write the module's names at run time that the check of the module missed | refused given the module |
+| D1 to D3 | a search in a `try` whose `finally` calls `release()` or `sys.exit(0)`, or in a `with` whose exit raises | the exception replaces what the claim says calling the function returns | refused, unless the `finally` holds only `pass` and output of constants (`print('done')`), which the "output" assumption now says raises nothing |
+| E1, E2 | `y = 1 if x else 0`, tested and then kept (a list filter, a set add) | the truth test of x ran twice in the claim and once in the loop, with no assumption listed: an item whose `__bool__` changes state gives another result | the test of `a if c else b`, a set display and a dict display's keys list "operators", whose text now names truth tests and hashing |
+| P1, P2 | `a = a or x; a += x` (or `a += [len(ref)]`) from `a = 0` | after `a = a or x`, `a` may be the item, which `+=` changes in place | refused: an in-place fold only while every value the accumulator holds is immutable |
+| M1 to M5 | `t = t + len(d); t = d[x] + t` and other chained updates | merged into `t = d[x] + (t + len(d))`, the claim evaluates `d[x]`, which inserts into a defaultdict, before `len(d)` | refused when the merged step would reorder what may change state |
+
+The extended differential test (below) found one more, in its own harness rather than in a review: given a
+function from one parse of a source and the module from another, find() looked for the functions around it by
+node identity, found none, and so missed a builtin an enclosing function rebinds. It now finds the function in
+the module by kind, name and position, and raises ValueError for a module that does not hold it.
+
+Three notes of the review are also settled. A counting `while` loop read as `for i in range(n)` is refused, given
+the module, when the module rebinds `range` (S1). A slice is no key: `d[a:b] = v` is no dict write, and a part
+that is a slice is refused (S2). module_bindings() reads imports inside `if`, `try` and `with` at module level
+(`try: import os`), so a call through such a name is a module function, not a string method (S3).
+
+**The two refusals.** OR2, `if x not in seen: out.append(x)` followed by `seen.add(x)` for every item, is now
+matched as a dedup: adding a key already seen changes nothing. A test runs it against its claim. OR1, `name =
+x.strip()` followed by `if x in allowed: out.append(name)`, stays refused: the claim strips after the test, and
+`in` may run a generator's code that changes x; no listed assumption excludes that. A test shows the loop and
+the claim giving different results for such a generator.
+
+**The differential test.** It now has twelve variants and five kinds of items. Three variants are new: the
+loop in a `with` (whose exit may raise or swallow); code after the loop that goes on past its `return` (an
+outer loop's `continue` or `break`, a handler, `contextlib.suppress`, a `finally: continue`, a frame read);
+and the function nested in one that rebinds a name. The module rebinding takes each of ten forms in turn (an
+assignment, a subscript or `update` through `globals()` or, at module level, `locals()`, a function's
+`__globals__`, a frame's `f_globals`, `builtins.exec`, the module's `__dict__`, `print.__self__`), and a
+`finally` may now raise. Items are ints, ints whose truth flips (for matches that do not assume builtin
+operators), and iterators over ints, strings or bytes, with `str.join` and `bytes.join` called unbound among
+the expressions. Eight families were added: truth tests kept in a list or a set, updates of a number or a
+list that a merge would reorder, an in-place fold after `a = a or acc`, a dedup that adds after the test, and
+a search and an `any` to wrap. Each copy of a module runs in a module of its own with builtins of its own, so
+a rebinding of the builtins changes only that copy. It still runs 2,600 loops from the same two seeds and
+takes about ten seconds on Python 3.11, 3.12 and 3.13. It checks between 8 and 119 matched loops of each of
+the twenty families it tallies and each variant between 15 and 76 times, with about 11,000 runs where the
+state changed, 7,400 output lines, 2,000 runs on items whose truth flips and 800 runs where the function
+raised outside the loop. Against the recognizer before this round, the claims of 128 of its loops disagree
+with the loops, covering every group above: each of A1 to A7, B1, B2, C1 to C4 (C4 through `builtins.exec`,
+the module's `__dict__`, `print.__self__` and `locals()`), R1 to R4, D1 to D3, E1, E2, P and M. Run with 30
+other seeds (39,000 loops), it found no disagreement.
+
+**Effect on the corpus.** On every function of the ten repositories (methods and nested functions included),
+each with its file's module, the recognizer matches the same 198 loops and refuses the same 348 as before this
+round. Every match now lists "frames"; five group-bys into a defaultdict also list "builtins" and "modules"
+(for the factory and the class), a sixth "modules", and two dict builds "operators" (a conditional
+expression, a dict display). Two refusals give another first reason: one now stops at `os.path.isfile`, which
+has no contract, since `os.path.join` is known not to use up an iterator; the other iterates
+`sys._current_frames()`, which reads every frame. The coverage shares are still not re-measured.
+
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 340 tests, all passing with Lean
+on Python 3.11, 3.12 and 3.13. Each finding has a test that fails on the recognizer before this round and passes
+now, with the loop run against its claim where the claim can be run.
