@@ -115,6 +115,30 @@ class MerkleTests(unittest.TestCase):
         impact = python_impact(self.root, snapshot_paths(self.root, paths), ["pkg/helper.py"])
         self.assertEqual(impact["possibly_affected_tests"], ["tests/test_app.py"])
 
+    def test_import_impact_counts_a_file_it_could_not_parse_as_possibly_affected(self):
+        # It may import a changed file, so it and the files that import it stay in scope.
+        self.write("pkg/helper.py", "value = 1\n")
+        self.write("pkg/broken.py", "from .helper import value\ndef run(:\n")
+        self.write("pkg/app.py", "from .broken import run\n")
+        self.write("pkg/other.py", "from . import config\n")
+        self.write("pkg/config.py", "debug = False\n")
+        paths = [p.relative_to(self.root).as_posix() for p in self.root.rglob("*.py")]
+        impact = python_impact(self.root, snapshot_paths(self.root, paths), ["pkg/config.py"])
+        self.assertEqual(impact["unknown"], {"pkg/broken.py": "SyntaxError"})
+        self.assertEqual(impact["possibly_affected_python_paths"],
+                         ["pkg/app.py", "pkg/broken.py", "pkg/config.py", "pkg/other.py"])
+
+    def test_import_impact_counts_a_file_the_snapshot_could_not_read_as_possibly_affected(self):
+        # A path the snapshot lists as unknown (here a directory named like a module) was left out without a word.
+        self.write("pkg/config.py", "debug = False\n")
+        self.write("pkg/app.py", "from .views import show\n")
+        (self.root / "pkg/views.py").mkdir()
+        inputs = snapshot_paths(self.root, ["pkg/app.py", "pkg/config.py", "pkg/views.py"])
+        self.assertEqual(sorted(inputs.unknown), ["pkg/views.py"])
+        impact = python_impact(self.root, inputs, ["pkg/config.py"])
+        self.assertEqual(impact["unknown"], {"pkg/views.py": "Source absent or incomplete"})
+        self.assertEqual(impact["possibly_affected_python_paths"], ["pkg/app.py", "pkg/config.py", "pkg/views.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

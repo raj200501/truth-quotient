@@ -63,6 +63,9 @@ def find_lean(explicit=None):
     return backend.resolve_lean(invocation)
 
 
+NESTED = "Expressions nested too deeply to analyze"
+
+
 def functions(view, path):
     return {node.name:node for node in view.module(path).body
             if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef))}
@@ -391,6 +394,8 @@ def verify_function(before_view,after_view,path,name,root,output,lean,workload,r
                                   for p in directory.rglob("*") if p.is_file()}
     except (Unsupported,SyntaxError,ValueError,TypeError,KeyError,subprocess.SubprocessError) as exc:
         row.update(status="unknown",reason=str(exc))
+    except RecursionError:
+        row.update(status="unknown",reason=NESTED)
     return row
 
 
@@ -471,7 +476,11 @@ def verify(args):
             for name in sorted(set(old)|set(new)):
                 if args.function and name not in args.function:
                     continue
-                direct = name not in old or name not in new or ast_digest(old[name]) != ast_digest(new[name])
+                try:
+                    direct = name not in old or name not in new or ast_digest(old[name]) != ast_digest(new[name])
+                except RecursionError:   # whether it changed is unknown
+                    rows.append({"path":path,"function":name,"status":"unknown","reason":NESTED})
+                    continue
                 dependency_change = path not in changed or bool(impact["literal_import_dependencies"].get(path))
                 if not direct and not dependency_change:
                     continue
@@ -491,6 +500,8 @@ def verify(args):
                     rows.append(initialization_row)
         except (Unsupported,SyntaxError,ValueError) as exc:
             rows.append({"path":path,"status":"unknown","reason":str(exc)})
+        except RecursionError:
+            rows.append({"path":path,"status":"unknown","reason":NESTED})
     repeated = snapshot_worktree(root,exclusions)
     stable = observed.root==repeated.root and observed.unknown==repeated.unknown and hashes==toolkit_hashes()
     if not stable:
