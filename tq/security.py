@@ -1013,7 +1013,13 @@ def analyze(root, base_ref=None, files=None, functions=None, lean=None, output=P
                     fixes.setdefault(path, []).append((model, sink, entry["fix"]))
                 row["sinks"].append(entry)
             file_rows.append(row)
-        file_rows += unmodeled_opens(tree, path, functions)
+        try:
+            file_rows += unmodeled_opens(tree, path, functions)
+        except RecursionError:
+            # The walk recurses once per nesting level, and Python 3.12 and later parse deeper than that.
+            rows.append({"file": path, "function": None, "status": "unknown",
+                         "reason": "Expressions nested too deeply to search this file for open() outside top-level "
+                                   "functions; any such call was not analyzed"})
         rows += sorted(file_rows, key=lambda r: r["line"])
     for path in missing:
         rows.append({"file": path, "function": None, "status": "unknown",

@@ -89,10 +89,10 @@ def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=True).stdout.decode().strip()
 
 
-def repository(tmp_path, text=FILES):
+def repository(tmp_path, text=FILES, path="app/files.py"):
     root = tmp_path / "repo"
-    (root / "app").mkdir(parents=True)
-    (root / "app/files.py").write_text(text)
+    (root / path).parent.mkdir(parents=True)
+    (root / path).write_text(text)
     git(root, "init", "-q")
     git(root, "add", ".")
     git(root, "-c", "user.name=f", "-c", "user.email=f@example.invalid", "commit", "-qm", "base")
@@ -581,3 +581,27 @@ def test_theorem_names_are_distinct_lean_identifiers(tmp_path):
     assert all(re.fullmatch(r"TruthQuotient\.PathSafety\.[A-Za-z][A-Za-z0-9_]*", n) for n in names)
     if lean:
         assert report["lean"]["status"] == "checked"
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the follow-up review. Each one failed on the code before its fix.
+
+READ_NOTE = module('    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+                   f"    return {OPEN_JOINED}.read()\n")
+READ_ANY = module(f"    return {OPEN_JOINED}.read()\n")     # vulnerable: an absolute name replaces the base
+
+
+def test_deep_nesting_outside_top_level_functions_costs_only_that_file(tmp_path):
+    # The walk for open() outside top-level functions recursed once per nesting level, outside any try:
+    # one such file stopped the whole scan with an internal error, and every other file's rows were lost.
+    terms = " + ".join(["1"] * 3000)
+    root = repository(tmp_path, READ_ANY)
+    (root / "app/limits.py").write_text(f"LIMIT = {terms}\n")
+    (root / "app/views.py").write_text(f"class View:\n    def get(self):\n        return {terms}\n")
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")])
+    report = json.loads((tmp_path / "out/report.json").read_text())
+    rows = {row["file"]: row for row in report["functions"]}
+    assert code == 1
+    assert rows["app/files.py"]["sinks"][0]["status"] == "vulnerable"
+    for path in ("app/limits.py", "app/views.py"):
+        assert rows[path]["status"] == "unknown" and "nested too deeply" in rows[path]["reason"]
