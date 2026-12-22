@@ -664,3 +664,12 @@ def test_a_function_filter_that_matches_nothing_is_unknown(tmp_path, capsys):
     # A name that matches a function with no open() leaves nothing to check, and says so.
     assert main(["--worktree", str(root), "--function", "add", "--output", str(tmp_path / "add")]) == 0
     assert "No open() call in the functions selected by --function: nothing was checked." in capsys.readouterr().out
+
+
+def test_a_star_import_may_rebind_a_constant_base():
+    # The proof would be about "/srv/data" while `from settings import *` may set UPLOADS to anything.
+    text = module('    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+                  f"    return {OPEN_JOINED}.read()\n", constants="from settings import *\n")
+    assert security.module_constants(ast.parse(text)) == {}
+    with pytest.raises(Unsupported, match=r"Unknown name UPLOADS: from settings import \* on line 4 may rebind"):
+        model("read_file", text)

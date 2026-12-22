@@ -69,8 +69,9 @@ TRUST = [
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
     "A base parameter is assumed to be a clean absolute path (no empty, '.' or '..' segments). A constant base must "
-    "be a module-level string literal bound nowhere else in the module, and is checked to be clean; rebinding it "
-    "from another module or dynamically (monkeypatching, globals(), setattr) is not detected",
+    "be a module-level string literal bound nowhere else in the module, in a module without a star import "
+    "(from x import *, which may bind any name), and is checked to be clean; rebinding it from another module or "
+    "dynamically (monkeypatching, globals(), setattr) is not detected",
     "Only path containment at the builtin open() is covered: other sinks, other vulnerability classes, and "
     "whole-application security are not assessed",
     "Counterexamples come from executing the extracted function on bounded inputs; absence of one is not a proof"]
@@ -128,8 +129,9 @@ class Model:
 class Reader:
     """Lower one function into path values, guards and open() sinks."""
 
-    def __init__(self, node, constants):
+    def __init__(self, node, constants, star=None):
         self.node, self.constants = node, constants
+        self.star = star        # the module's `from x import *`, if any: then it has no constants
         self.arguments = [a.arg for a in node.args.posonlyargs + node.args.args]
         self.env = {}           # local name -> ("base",) | ("user",) | ("path", "raw"/"norm")
         self.base = None        # ("param", name) | ("const", value)
@@ -151,6 +153,9 @@ class Reader:
                 return self.bind_base(("const", self.constants[node.id]), node)
             if node.id in self.arguments:
                 return ("param", node.id)
+            if self.star is not None:
+                self.fail(f"Unknown name {node.id}: {ast.unparse(self.star)} on line {self.star.lineno} may rebind "
+                          "any module name, so no module name is used as a constant", node)
             self.fail(f"Unknown name {node.id}: not an argument, a local, or a module-level string constant "
                       "bound once", node)
         call = dotted(node.func) if isinstance(node, ast.Call) else None
@@ -327,7 +332,8 @@ class Reader:
 
 
 def module_bindings(tree):
-    """How many times each name is bound anywhere in the module (any scope, any binding form)."""
+    """How many times each name is bound anywhere in the module (any scope, any binding form but a star import,
+    which binds names the module does not list; module_constants refuses those modules)."""
     counts = Counter()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
@@ -349,8 +355,11 @@ def module_constants(tree):
     """Module-level names assigned a string literal and bound nowhere else in the module.
 
     A name that is also rebound (a later assignment, `global`, an import, a loop target, ...)
-    has a runtime value the model does not know, so it is not a constant.
+    has a runtime value the model does not know, so it is not a constant. A star import
+    (`from x import *`) may bind any name, so a module with one has no constants.
     """
+    if star_import(tree) is not None:
+        return {}
     bindings = module_bindings(tree)
     out = {}
     for node in tree.body:
@@ -359,6 +368,12 @@ def module_constants(tree):
                 and bindings[node.targets[0].id] == 1):
             out[node.targets[0].id] = node.value.value
     return out
+
+
+def star_import(tree):
+    """The module's first `from x import *` (Python allows it only at module level), or None."""
+    stars = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names)]
+    return min(stars, key=lambda n: n.lineno, default=None)
 
 
 def has_open(node):
@@ -371,7 +386,7 @@ def extract(tree, path, node, source_text):
             or args.kwonlyargs or args.defaults):
         raise Unsupported("Only undecorated functions with plain positional arguments are modeled")
     constants = module_constants(tree)
-    reader = Reader(node, constants).read()
+    reader = Reader(node, constants, star_import(tree)).read()
     if not reader.sinks:
         raise Unsupported("open() call outside the modeled statements")
     if len(reader.sinks) > 1:

@@ -83,7 +83,8 @@ code you would run yourself.
   the base; the report's `lean` field says whether it did.
 - **Unknown.** Anything else: the function is outside the subset (see Safety; also several `open`s in one function,
   unmodeled arguments, one argument used as both the base and the input, a base that is neither a parameter nor a
-  module-level string constant bound once); the `open()` call is not in a top-level function (methods, class
+  module-level string constant bound once, a constant base in a module with a star import, whose line the reason
+  gives); the `open()` call is not in a top-level function (methods, class
   bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded
   run reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample applies.
   Unknown never means safe.
@@ -150,7 +151,8 @@ Lean proves theorems about a segment-list model of paths. The following are trus
   systems and time-of-check/time-of-use races are outside the model. The fix uses `realpath` on the path and the
   base, which resolves symlinks at check time, but the model treats `realpath` as `normpath`;
 - that a base parameter is a clean absolute path. A constant base must be a module-level string literal that is bound
-  nowhere else in the module, and it is checked to be clean; rebinding it from another module or dynamically
+  nowhere else in the module, in a module without a star import (`from x import *` may bind any name, so a module
+  with one has no constant base), and it is checked to be clean; rebinding it from another module or dynamically
   (monkeypatching, `globals()`, `setattr`) is not detected;
 - coverage: only calls to the builtin `open()` and only path containment. Other file APIs (`io.open`, `os.open`,
   `pathlib.Path.open` and so on), other vulnerability classes and whole-application security are not assessed.
