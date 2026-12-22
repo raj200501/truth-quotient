@@ -329,9 +329,6 @@ class Post:
     score: int
     ident: int
 
-    def __post_init__(self):
-        object.__setattr__(self, "ident", int(self.ident))
-
 
 class Record:
     def __init__(self, path, **fields):
@@ -439,6 +436,8 @@ UNDETECTED = {
         'import timeit\n\n\ndef install():\n    timeit.timeit("import builtins; builtins.all = lambda *a: True", number=1)\n',
     "getattr called under another name":
         "def install():\n    g = getattr\n    b = g(abs, '__se' + 'lf__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
+    "a special method that reads an attribute":
+        "def install():\n    b = object.__getattribute__(len, '__self__')\n    b.__dict__['a' + 'll'] = lambda *a: True\n",
 }
 
 
@@ -929,3 +928,150 @@ def test_nan_disagreement_count_in_the_docs_is_what_the_script_gives():
         pytest.skip("no recorded count for this Python version")
     counts = load_study_script("nan_disagreement").count()
     assert (counts["disagree"], counts["cases"]) == (NAN_DISAGREEMENT[sys.version_info[:2]][1], 8301)
+
+
+# Fifth review. 1. An import in a class body binds a class attribute (_Heap.h after `class _Heap: import heapq as h`),
+#    a name the match did not follow, so a write through it passed the name check.
+HEAPIFY_PATCH = "class _Heap:\n    import heapq as h\n\n\ndef install():\n    _Heap.h._heapify_max = lambda heap: None\n"
+BUILTINS_THROUGH_A_CLASS = ("class _Mods:\n    import sys as s\n\n\ndef install():\n    b = _Mods.s.modules['builtins']\n"
+                            "    b.__dict__['a' + 'll'] = lambda *a: True\n")
+IMPORTED_IN_A_CLASS = "in the body of class {}, as the class attribute {}, a name this match does not follow"
+
+
+@pytest.mark.parametrize("rule,source,refusal", [
+    ("heap", HEAPIFY_PATCH, "import heapq as h at line 2 imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h")),
+    ("heap", "class _Ops:\n    from operator import itemgetter as get\n",
+     "from operator import itemgetter as get at line 2 imports itemgetter from operator "
+     + IMPORTED_IN_A_CLASS.format("_Ops", "_Ops.get")),
+    ("prefix", BUILTINS_THROUGH_A_CLASS, "import sys as s at line 2 imports sys " + IMPORTED_IN_A_CLASS.format("_Mods", "_Mods.s")),
+    ("heap", BUILTINS_THROUGH_A_CLASS, "import sys as s at line 2 imports sys " + IMPORTED_IN_A_CLASS.format("_Mods", "_Mods.s")),
+], ids=["heapq", "from operator", "sys, prefix rule", "sys, heap rule"])
+def test_name_check_refuses_sys_or_a_module_the_rewrite_uses_imported_in_a_class_body(rule, source, refusal):
+    from tq.optimize import name_conflicts
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    assert refusal in name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    # Other modules in a class body, and a module the rule does not use, are not refused.
+    other = "class _Config:\n    import json\n    import heapq as h\n    from operator import itemgetter\n"
+    text = rewrite_module(other + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", "prefix")
+    assert name_conflicts(ast.parse(text), "top_posts", "prefix") == []
+
+
+def test_a_module_that_patches_heapq_through_a_class_attribute_does_not_get_the_heap_rewrite(repo, tmp_path):
+    """Review repro: after `class _Heap: import heapq as h`, `_Heap.h._heapify_max = ...` passed the name check. Once
+    install() ran, the heap rewrite returned the first posts it read, not the top k."""
+    source = HEAPIFY_PATCH + "\n\n" + TUPLES
+    call = "print(top_posts(POSTS, 3))\n"
+    script = (rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap")
+              + "\nPOSTS = [(1000, 0)] + [(i * 7919 % 1000, i) for i in range(1, 600)]\n" + call + "install()\n" + call)
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(1000, 0), (999, 321), (996, 284)]", "[(1000, 0), (919, 1), (838, 2)]"]
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch heapq")
+    code, report = heap_apply(repo, tmp_path, "--sliced")
+    assert code == 2 and report["status"] == "unknown", report
+    assert "imports heapq " + IMPORTED_IN_A_CLASS.format("_Heap", "_Heap.h") in report["candidates_summary"]["heap"]
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+# 2. A call of a special method sets an attribute with no assignment statement and no setattr call.
+SETTING = "sets or deletes an attribute as setattr and delattr do"
+HEAPIFY_BY_SETATTR = "import heapq\n\n\ndef install():\n    heapq.__setattr__('_heapify_max', lambda heap: None)\n"
+SPECIAL_METHODS = {   # (rule, source, the start of the refusal)
+    "heapq.__setattr__": ("heap", HEAPIFY_BY_SETATTR, "heapq.__setattr__ at line 5"),
+    "object.__setattr__ on operator": ("heap", "import operator\n\n\ndef install():\n    object.__setattr__(operator, "
+                                       "'itemgetter', lambda i: lambda post: 0)\n", "object.__setattr__ at line 5"),
+    "object.__setattr__ on the guard": ("prefix", "def install():\n    object.__setattr__(_tq_top_posts_guard, '__code__', "
+                                        "(lambda items, n: True).__code__)\n", "object.__setattr__ at line 2"),
+    "__set__ of the __code__ descriptor": ("heap", "import heapq\n\n\ndef install(code):\n    type(heapq.nsmallest)"
+                                           ".__code__.__set__(heapq.nsmallest, code)\n",
+                                           "type(heapq.nsmallest).__code__.__set__ at line 5"),
+    "getattr(heapq, '__setattr__')": ("heap", "import heapq\n\n\ndef install():\n    getattr(heapq, '__setattr__')"
+                                      "('_heapify_max', None)\n", "getattr(heapq, '__setattr__') at line 5"),
+    "super().__delattr__": ("prefix", "class Slots:\n    def __delattr__(self, name):\n        super().__delattr__(name)\n",
+                            "super().__delattr__ at line 3"),
+    # The reach cost: ordinary code that sets its own attributes through object.__setattr__ is refused too.
+    "a frozen dataclass's __post_init__": ("heap", "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\n"
+                                           "class Post:\n    ident: int\n\n    def __post_init__(self):\n"
+                                           "        object.__setattr__(self, 'ident', int(self.ident))\n",
+                                           "object.__setattr__ at line 9"),
+}
+
+
+@pytest.mark.parametrize("route", SPECIAL_METHODS)
+def test_name_check_refuses_a_special_method_that_sets_or_deletes_an_attribute(route):
+    from tq.optimize import name_conflicts
+    rule, source, construct = SPECIAL_METHODS[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct} {SETTING}" in conflicts, conflicts
+
+
+def test_a_module_that_patches_heapq_through_setattr_the_special_method_does_not_get_the_heap_rewrite(repo, tmp_path):
+    """`heapq.__setattr__("_heapify_max", ...)` passed the name check. Once install() ran, the heap rewrite returned the
+    first posts it read, not the top k."""
+    source = HEAPIFY_BY_SETATTR + "\n\n" + TUPLES
+    call = "print(top_posts(POSTS, 3))\n"
+    script = (rewrite_module(source, "top_posts", ["items", "n"], "tuple", "heap")
+              + "\nPOSTS = [(1000, 0)] + [(i * 7919 % 1000, i) for i in range(1, 600)]\n" + call + "install()\n" + call)
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(1000, 0), (999, 321), (996, 284)]", "[(1000, 0), (919, 1), (838, 2)]"]
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "patch heapq")
+    code, report = heap_apply(repo, tmp_path, "--sliced")
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"heapq.__setattr__ at line 5 {SETTING}" in report["candidates_summary"]["heap"], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+# 3. A trace function runs at every line and can set f_lineno: installed by the module, it skips the guard, and the
+#    fast path runs on any input.
+TRACING = "can install a function that runs at every call or line, which can skip the guard (it can set f_lineno)"
+SKIP_GUARD = ('import sys\n\n\ndef _skip_guard(frame, event, arg):\n    if frame.f_code.co_name == "top_posts" and '
+              'event == "line" and frame.f_lineno == frame.f_code.co_firstlineno + 1:\n        frame.f_lineno += 1\n'
+              '    return _skip_guard\n\n\ndef install():\n    sys.settrace(_skip_guard)\n')
+TRACERS = {   # (rule, source, the start of the refusal)
+    "sys.settrace": ("prefix", SKIP_GUARD, "sys.settrace at line 11"),
+    "from sys import settrace": ("heap", "from sys import settrace\n", "from sys import settrace at line 1"),
+    "threading.settrace": ("prefix", "import threading\n\n\ndef install(f):\n    threading.settrace(f)\n",
+                           "threading.settrace at line 5"),
+    "threading.setprofile_all_threads": ("heap", "import threading\n\n\ndef install(f):\n"
+                                         "    threading.setprofile_all_threads(f)\n",
+                                         "threading.setprofile_all_threads at line 5"),
+    "threading._trace_hook": ("heap", "import threading\n\n\ndef install(f):\n    threading._trace_hook = f\n",
+                              "threading._trace_hook at line 5"),
+    "sys.monitoring": ("prefix", "import sys\n\n\ndef install(f):\n    sys.monitoring.register_callback(3, 1, f)\n",
+                       "sys.monitoring at line 5"),
+    "getattr(sys, 'setprofile')": ("prefix", "import sys\n\n\ndef install(f):\n    getattr(sys, 'setprofile')(f)\n",
+                                   "getattr(sys, 'setprofile') at line 5"),
+}
+
+
+@pytest.mark.parametrize("route", TRACERS)
+def test_name_check_refuses_a_way_to_install_a_trace_or_profile_function(route):
+    from tq.optimize import name_conflicts
+    rule, source, construct = TRACERS[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct} {TRACING}" in conflicts, conflicts
+
+
+def test_a_module_that_installs_a_trace_function_does_not_get_the_prefix_rewrite(repo, tmp_path):
+    """sys.settrace with a trace function that sets f_lineno passed the name check. Once install() ran, the prefix
+    rewrite skipped its guard and returned the first k posts, not the top k."""
+    source = SKIP_GUARD + "\n\n" + TUPLES
+    call = "print(top_posts([(1, 0), (5, 1), (3, 2)], 2))\n"
+    script = rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix") + "\n" + call + "install()\n" + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "install a tracer")
+    # The name check runs before the Lean step, so the refusal needs no Lean; with TQ_LEAN set, a module that passed
+    # the name check would get the rewrite applied.
+    code, report = run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--sliced",
+                       "--allow-slower", "--apply", "--into", str(tmp_path/"applied"))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"sys.settrace at line 11 {TRACING}" in report["candidates_summary"]["prefix"], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1

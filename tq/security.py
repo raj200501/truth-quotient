@@ -84,17 +84,38 @@ TRUST = [
     "under any name its imports give them (import os.path as p, from os import path) and as modules that are "
     "attributes of them (os.path, os.sys), only as the object of an attribute whose name does not start with __ "
     "(sys.__stdin__, sys.__stdout__ and sys.__stderr__ aside): os.path.join, sys.stdout = ..., or getattr(os, "
-    "'name') and hasattr(os, 'name') with a literal name; not as a value (p = os.path, f(os)). It assigns to or "
+    "'name') and hasattr(os, 'name') with a literal name; not as a value (p = os.path, f(os)). A class attribute is "
+    "not such a name, so it does not import os, os.path, posixpath or sys, in any form (import os, import os.path as "
+    "p, from os import path), in a class body (class Paths: import os.path as p binds Paths.p). It assigns to or "
     "deletes nothing through os, os.path or posixpath except items of os.environ and os.environb. It assigns to or "
     "deletes an attribute only through a name, or attributes and items of a name, not of a value computed there "
     "(getattr(os, 'path').join = ...). It assigns to or deletes no attribute named open, os, posixpath, __code__, "
     "__defaults__ or __kwdefaults__, and no item with the literal key 'open', 'os', 'posixpath' or '__builtins__', "
-    "of any object. Assumed, not checked: that those imports load the standard library modules, and that nothing "
-    "changes these names or objects from another module (including code another module runs for this one, such as "
-    "a string it evaluates), through a value this module gets from another module (shutil.os.path.join = ..., or "
-    "this module imported under another name), through a value a call returns, through an attribute name computed "
-    "at run time (getattr(f, name)), with code objects built at run time, or with ctypes, gc and similar tools that "
-    "reach into the interpreter",
+    "of any object. It does not use the special methods __setattr__, __delattr__, __set__ and __delete__, which set "
+    "or delete an attribute as setattr and delattr do: no attribute with one of those names, of any object "
+    "(object.__setattr__(f, '__code__', c), super().__setattr__(name, value)), also as a literal getattr or hasattr "
+    "name, and no string equal to one of them (operator.methodcaller('__setattr__', ...)); and it calls __setitem__ "
+    "or __delitem__ with none of those four literal keys (d.__setitem__('open', f), dict.__setitem__(d, 'open', f)). "
+    "It does not install a trace or profile function, which runs at every call or line and can change what a "
+    "function does (a trace function can set f_lineno and skip a guard): no attribute named settrace, setprofile, "
+    "settrace_all_threads, setprofile_all_threads, _settraceallthreads, _setprofileallthreads, _trace_hook, "
+    "_profile_hook or monitoring, of any object (sys.settrace, threading.settrace, sys.monitoring), also as a literal "
+    "getattr or hasattr name; no string equal to one of those names but monitoring; and no import of one of them from "
+    "sys or threading (from sys import settrace). "
+    "Assumed, not checked: that those imports load the standard library modules; other modules: that no other "
+    "module changes these names or objects or runs code for this one (a string it evaluates), and that no other "
+    "module, and no library or builtin function this module calls (pdb.set_trace(), the set_trace() of a bdb.Bdb "
+    "subclass, breakpoint() after sys.breakpointhook is set), installs a trace or profile function; values from other modules or calls: that nothing changes these names or objects through a value this "
+    "module gets from another module or from a call (shutil.os.path.join = ..., "
+    "inspect.getmodule(len).__dict__.update(open=f), operator.setitem(inspect.getmodule(len).__dict__, 'open', f)), "
+    "or through a bound method held under another name (put = inspect.getmodule(len).__dict__.__setitem__, then "
+    "put('open', f)), or through a library function that sets an attribute or an item it is given by name "
+    "(functools.update_wrapper(os.path.join, f, assigned=('__code__',)), functools.wraps, "
+    "unittest.mock.patch('os.path.join', f), patch.object, patch.dict); this module imported under another name (import app.files as me, then "
+    "me.__dict__.update(open=f)); attribute names computed at run time (getattr(f, name), getattr(threading, 'set' + "
+    "'trace')), and strings other than the refused names that a library function looks up "
+    "(operator.attrgetter('x.__globals__')); code objects built at run time (marshal, the function type); ctypes, gc "
+    "and similar tools that reach into the interpreter",
     "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: "
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
@@ -207,9 +228,11 @@ def untrusted_binding(tree, function):
     bind any name; a `global` declaration of one of these names anywhere in the module; an assignment
     to, or deletion of, an attribute through the names os, posixpath, builtins or __builtins__, or an item
     through builtins or __builtins__, anywhere in the module; and, when none of these is found, the first
-    place where the module leaves the subset of Python a proof needs (outside_subset). Not detected (TRUST):
-    changes made from another module, through a value from another module or a call, through an attribute
-    name computed at run time, with code objects built at run time, or through ctypes, gc and the like.
+    place where the module leaves the subset of Python a proof needs (outside_subset). Not detected (TRUST
+    lists what stays assumed): changes made from another module, or a trace function another module or a
+    library function installs (pdb.set_trace()), through a value from another module or a call, through this
+    module imported under another name, through an attribute name computed at run time, with code objects
+    built at run time, or through ctypes, gc and the like.
     """
     arguments = function.args
     parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
@@ -252,17 +275,34 @@ NAMESPACES = {"__builtins__": "the builtins", "__globals__": "the names of a fun
               "f_locals": "the names of a running frame (at module level, the module's names)"}
 UNIMPORTED = ("builtins", "importlib")
 READ_ONLY = {"os": os, "os.path": posixpath, "posixpath": posixpath, "sys": sys}
+# Never imported in a class body, in any form: the class attribute such an import binds (Paths.p after
+# `class Paths: import os.path as p`) is not a name the module tracking in outside_subset follows.
+CLASS_IMPORTS = ("os", "posixpath", "sys", *UNIMPORTED)
 STREAMS = ("__stdin__", "__stdout__", "__stderr__")     # the only attributes starting with __ read through sys
 BOUND = ("open", "os", "posixpath")                     # setting an attribute or item of these names may bind them
+ITEM_KEYS = BOUND + ("__builtins__",)                   # no item with one of these literal keys is set or deleted
 CODE = ("__code__", "__defaults__", "__kwdefaults__")   # setting these changes what a function does
+# Special methods that set or delete an attribute, as setattr and delattr do: refused as an attribute of any object
+# (object.__setattr__, super().__setattr__), as a literal getattr or hasattr name, and as a string (methodcaller).
+SETTERS = ("__setattr__", "__delattr__", "__set__", "__delete__")
+SETTING = "which sets or deletes an attribute as setattr and delattr do"
+ITEM_SETTERS = ("__setitem__", "__delitem__")           # called with a literal key in ITEM_KEYS: like an item store
+# Names in sys and threading that install a trace or profile function (assigned, for threading's _trace_hook and
+# _profile_hook): refused as an attribute of any object, as a literal getattr or hasattr name, as a string, and
+# imported from sys or threading. sys.monitoring, which registers such functions too, is refused the same way, except
+# as a string. A trace function runs at every line and can set f_lineno, which skips a guard.
+TRACERS = ("settrace", "setprofile", "settrace_all_threads", "setprofile_all_threads", "_settraceallthreads",
+           "_setprofileallthreads", "_trace_hook", "_profile_hook")
+TRACING = ("which can install a function that runs at every call or line, where it can change what a function does "
+           "(a trace function can set f_lineno and skip a guard)")
 _SUBSET = {}                                            # the last tree outside_subset looked at, and its result
 
 
 class Scope:
     """A module, class body, or function (a lambda and a comprehension are functions here), with its bindings."""
 
-    def __init__(self, kind, parent=None):
-        self.kind, self.parent = kind, parent
+    def __init__(self, kind, parent=None, node=None):
+        self.kind, self.parent, self.node = kind, parent, node
         self.bound = set()          # names bound in this scope
         self.modules = {}           # name -> module, for a name bound here by an import of one of READ_ONLY
         self.declared = {}          # name -> "global" or "nonlocal"
@@ -292,7 +332,7 @@ def scopes(tree, parent):
         where[id(node)] = scope
         inner, inside = None, ()
         if isinstance(node, (*DEFINITIONS, ast.Lambda)):
-            inner = Scope("class" if isinstance(node, ast.ClassDef) else "function", scope)
+            inner = Scope("class" if isinstance(node, ast.ClassDef) else "function", scope, node)
             inside = node.body if isinstance(node.body, list) else [node.body]
             inside = [*inside, *getattr(node, "type_params", [])]
             if not isinstance(node, ast.Lambda):
@@ -388,11 +428,16 @@ def outside_subset(tree):
     builtins or importlib. os, os.path, posixpath and sys, under any name an import gives them (import os.path as p,
     from os import path) and as modules that are attributes of them (os.path, os.sys), are used only as the object
     of an attribute (os.path.join, sys.stdout = ..., getattr(os, 'name'), hasattr(os, 'name')) whose name does not
-    start with __ (sys.__stdout__, __stdin__ and __stderr__ aside); nothing is assigned to or deleted through os,
+    start with __ (sys.__stdout__, __stdin__ and __stderr__ aside); a class attribute is not such a name, so none of
+    them is imported in a class body, in any form (CLASS_IMPORTS); nothing is assigned to or deleted through os,
     os.path or posixpath, except an item of os.environ or os.environb. An attribute is assigned or deleted only
     through a name, or attributes and items of a name (not getattr(os, 'path').join = ...). No attribute named open,
     os, posixpath, __code__, __defaults__ or __kwdefaults__, and no item with the literal key open, os, posixpath or
-    __builtins__, is assigned or deleted through any object. TRUST states the same rule.
+    __builtins__, is assigned or deleted through any object. The special methods in SETTERS are not used: no
+    attribute with one of their names, of any object (also as a literal getattr or hasattr name), and no string equal
+    to one; __setitem__ and __delitem__ are not called with one of the literal keys above. No attribute named one of
+    TRACERS or monitoring, of any object (also as a literal getattr or hasattr name), no string equal to one of
+    TRACERS, and no import of one of those names from sys or threading. TRUST states the same rule.
     """
     cached = _SUBSET.get(id(tree))
     if cached and cached[0] is tree:
@@ -458,6 +503,21 @@ def outside_subset(tree):
                     a.name == "modules" for a in node.names):
                 found.append((line, "sys.modules", f"{ast.unparse(node)} on line {line} imports sys.modules, through "
                                                    "which code could change any module"))
+            if isinstance(node, ast.ImportFrom) and node.module in ("sys", "threading") and not node.level:
+                found += [(line, f"{node.module}.{a.name}", f"{ast.unparse(node)} on line {line} imports "
+                                                            f"{node.module}.{a.name}, {TRACING}")
+                          for a in node.names if a.name in (*TRACERS, "monitoring")][:1]
+            if where[id(node)].kind == "class":
+                if isinstance(node, ast.Import):
+                    hits = [(alias.name, alias.asname or alias.name.split(".")[0]) for alias in node.names
+                            if alias.name.split(".")[0] in CLASS_IMPORTS]
+                else:
+                    hits = [] if node.level or (node.module or "").split(".")[0] not in CLASS_IMPORTS else [
+                        (f"{alias.name} from {node.module}", alias.asname or alias.name) for alias in node.names]
+                owner = where[id(node)].node.name
+                found += [(line, "an import in a class body",
+                           f"{ast.unparse(node)} on line {line} imports {source} in the body of class {owner}, as the "
+                           f"class attribute {owner}.{bound}, a name this check does not follow") for source, bound in hits[:1]]
         elif isinstance(node, ast.Name) and (node.id == "__builtins__" or (
                 node.id in DYNAMIC and isinstance(node.ctx, ast.Load) and builtin(node))):
             found.append((line, node.id, f"{node.id} on line {line} may be the builtin {node.id}, which can change "
@@ -466,13 +526,31 @@ def outside_subset(tree):
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in NAMESPACES:
             found.append((line, node.value, f"the string {node.value!r} on line {line} names {node.value}, "
                                             f"{NAMESPACES[node.value]}, which code can reach through it"))
-        read = attribute(node, only_builtin)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in SETTERS:
+            found.append((line, node.value, f"the string {node.value!r} on line {line} names the special method "
+                                            f"{node.value}, {SETTING}, which code can call through it"))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in TRACERS:
+            found.append((line, node.value, f"the string {node.value!r} on line {line} names {node.value}, "
+                                            f"{TRACING}, which code can reach through it"))
+        read = attribute(node, builtin)
         if read and read[1] in NAMESPACES:
             found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches {NAMESPACES[read[1]]}"))
         elif read and read[1] == "modules" and ((isinstance(read[0], ast.Name) and read[0].id == "sys")
                                                or (attribute(read[0], only_builtin) or (None, ""))[1] == "sys"):
             found.append((line, "sys.modules", f"{ast.unparse(node)} on line {line} is sys.modules, through which "
                                                "code could change any module"))
+        elif read and read[1] in SETTERS:
+            found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches the special method {read[1]}, "
+                                         f"{SETTING}"))
+        elif read and read[1] in (*TRACERS, "monitoring"):
+            found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches {read[1]}, {TRACING}"))
+        method = attribute(node.func, builtin) if isinstance(node, ast.Call) else None
+        key = next((a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                    and a.value in ITEM_KEYS), None) if method and method[1] in ITEM_SETTERS else None
+        if key is not None:
+            found.append((line, f"setting [{key!r}]", f"{ast.unparse(node)} on line {line} calls {method[1]} with the "
+                                                      f"key {key!r}, which sets or deletes an item named {key}, and "
+                                                      f"binds {key} if the mapping holds a module's names"))
         if not isinstance(node, (ast.Attribute, ast.Subscript)) or isinstance(node.ctx, ast.Load):
             continue
         change = "del" if isinstance(node.ctx, ast.Del) else "an assignment to"
@@ -481,7 +559,7 @@ def outside_subset(tree):
                           f"attribute named {node.attr}" + (", which changes what a function does" if node.attr in CODE
                                                             else f", which binds {node.attr} if the object is a module")))
         if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-                and node.slice.value in BOUND + ("__builtins__",)):
+                and node.slice.value in ITEM_KEYS):
             found.append((line, f"setting [{node.slice.value!r}]", f"{change} {ast.unparse(node)} on line {line} sets "
                           f"an item named {node.slice.value}, which binds {node.slice.value} if the mapping holds a "
                           "module's names"))
