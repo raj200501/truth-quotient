@@ -1,8 +1,8 @@
 # Security track: find or disprove path traversal with Lean-checked results
 
-*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review (the fixes are listed at the
-end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions → obligations → Lean →
-change added to the worktree), with a stated safety property in place of a reference implementation. Not run on
+*Research prototype, added 12 Dec 2026 and revised 22 Dec 2026 after a code review and a follow-up review (the fixes are
+listed at the end). It reuses the Lean verification track's loop (Merkle snapshot → affected functions → obligations →
+Lean → change added to the worktree), with a stated safety property in place of a reference implementation. Not run on
 agent-written changes or production code, and not summarised in RESULTS.md.*
 
 ## The loop
@@ -23,18 +23,18 @@ tq security-check --worktree /path/to/checkout --apply          # write proved f
 python research/studies/security_verification/run_demo.py --lean "$(command -v lean)"
 ```
 
-Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the
-scan could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool,
-including a failure to load the Lean backend or to print the report, also exits 2, not 1, with the message on
-standard error. Characters that the encoding of standard output cannot represent are printed as backslash escapes
-(`report.txt` itself is UTF-8). Exit 0
-therefore means that every `open()` call in scope was proved, or that there was none; in the second case the report
-says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is reported
-unknown. `--function NAME` (repeatable) limits the scan to the top-level functions with that name and to the `open()`
-calls outside top-level functions that sit in a method, class or function with that name or dotted name
-(`Class.method`); a NAME that matches no function in the scanned files is reported unknown. Artifacts go to `data/cache/security-check/latest/` under the current directory unless `--output` is given:
-`report.txt`, `report.json`, `Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of
-them, and files patched by `--apply`, are written as UTF-8.
+Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the scan
+could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool, including a
+failure to load the Lean backend or to print the report, also exits 2, not 1, with the message on standard error.
+Characters that the encoding of standard output cannot represent are printed as backslash escapes (`report.txt` itself
+is UTF-8). Exit 0 therefore means that every `open()` call in scope was proved, or that there was none; in the second
+case the report says that nothing was checked. A file named with `--file` that is not a Python file in the snapshot is
+reported unknown. `--function NAME` (repeatable) limits the scan to the top-level functions with that name and to the
+`open()` calls outside top-level functions that sit in a method, class or function with that name or dotted name
+(`Class.method`); a NAME that matches no function in the scanned files is reported unknown. Artifacts go to
+`data/cache/security-check/latest/` under the current directory unless `--output` is given: `report.txt`, `report.json`,
+`Proof.lean`, `lean-check.log` and `fixes.patch` (one combined diff per file). All of them, and files patched by
+`--apply`, are written as UTF-8.
 
 ## Safety
 
@@ -86,13 +86,13 @@ code you would run yourself.
   the base; the report's `lean` field says whether it did.
 - **Unknown.** Anything else: the function is outside the subset (see Safety; also several `open`s in one function,
   unmodeled arguments, one argument used as both the base and the input, a base that is neither a parameter nor a
-  module-level string constant bound once, a constant base in a module with a star import (the reason gives the
-  import's line), an `open()` in the function's annotations); the `open()` call is not in a top-level function
-  (methods, class bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded
-  run reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample applies.
-  Unknown never means safe. Outside top-level functions, the row names the scope that runs the call: decorators,
-  default values, annotations, base classes and class keywords run in the enclosing scope (a method's decorator in
-  the class body, a class keyword in module-level code), and only a definition's body runs in its own scope.
+  module-level string constant bound once, a constant base in a module with a star import (the reason gives the import's
+  line), an `open()` in the function's annotations); the `open()` call is not in a top-level function (methods, class
+  bodies, functions defined inside other blocks, module-level code); the model and execution disagree; no bounded run
+  reached `open()`; Lean did not check the proof; or neither a proof rule nor a bounded counterexample applies. Unknown
+  never means safe. Outside top-level functions, the row names the scope that runs the call: decorators, default values,
+  annotations, base classes and class keywords run in the enclosing scope (a method's decorator in the class body, a
+  class keyword in module-level code), and only a definition's body runs in its own scope.
 
 Guards the reader cannot model (for example `len(name) > 64`) are dropped from the proof's hypotheses and listed in
 the report. In `if a or b: raise`, a disjunct the reader cannot model is dropped the same way and the modeled
@@ -130,8 +130,10 @@ original one, and rejects a path inside the base that resolves through a symlink
 The [saved demo run](../research/studies/security_verification/results/) scans
 [`fixture/app/files.py`](../research/studies/security_verification/fixture/app/files.py): 3 proved, 5 vulnerable, 1
 unknown. All 5 fixes were proved, applied and rescanned: 8 proved, 0 vulnerable, 1 unknown (a loop). The run was
-regenerated with Lean 4.19.0 after the fixes listed at the end. The counts and the Lean proof files are the same as
-before them; the fixes now also resolve the base. The exploits include three common mistakes:
+regenerated with Lean 4.19.0 after the first review's fixes. The counts and the Lean proof files are the same as
+before them; the fixes now also resolve the base. A rerun after the follow-up review's fixes gave the same counts,
+proof files, Lean log and fixes, byte for byte; only the reports differ (see the study's README). The exploits
+include three common mistakes:
 
 | Code | Exploit found by execution |
 |---|---|
@@ -189,6 +191,29 @@ change.
   crashed the scan; a `--file` that could not be scanned was dropped without a word; a scan with no `open()` call
   said nothing; a proof downgraded because Lean did not check it carried no reason; an error inside the tool
   exited 1, the code for an exploit.
+
+## Changes after the follow-up review
+
+A second review of the fixed code found one regression and five smaller points. Each item has a regression test in
+[`tests/test_security.py`](../tests/test_security.py) that failed before the change.
+
+- Regression: the search for `open()` outside top-level functions walked the module recursively, outside any error
+  handling, so one file with an expression nested about 3,000 levels deep (in module-level code, a class body or a
+  method) stopped the whole scan and every other file's results were lost. That file now gets one unknown row, and
+  the scan goes on.
+- Printing the report sat outside `main`'s error handling, so an output error (for example a file name that the
+  encoding of standard output cannot represent) exited 1, the code for an exploit. An output error now exits 2, and
+  such characters are printed as backslash escapes.
+- An `--output` inside the worktree was left out of the snapshot even when it held source code: `--output app`
+  scanned nothing and exited 0. Such an `--output` is now refused when it holds tracked files, and `report.txt`
+  lists the paths left out.
+- A `--function` name that matched nothing printed "nothing was checked" and exited 0; it now gets an unknown row.
+- A star import (`from x import *`) did not count as a rebinding of a constant base; a module with one now has no
+  constant base.
+- Rows for an `open()` in a class keyword, or in a method's decorator or default value, named the definition instead
+  of the scope that runs the call; an `open()` in the annotations of a top-level function got no row; and the
+  Safety section said that every refusal gives the construct and its line, which the signature and nesting
+  refusals do not.
 
 ## Extending it
 
