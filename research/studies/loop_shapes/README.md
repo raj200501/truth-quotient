@@ -378,6 +378,60 @@ agents and people alike.
 loop-specific invariant or a model of effects, not a shared shape. The `while` route is closed for
 this proof language.
 
+## Two accumulators, dedup and flat maps (22 Dec)
+
+The remaining multi-statement loops most often updated two things per item.
+
+**Proofs** ([`tq/lean/MultiShapes.lean`](../../../tq/lean/MultiShapes.lean)), checked by Lean 4.19.0
+with `propext` and `Quot.sound` at most (`foldl_prod` needs no axiom):
+
+- `foldl_prod`: a fold over a pair equals the pair of the two folds. A loop that updates two
+  accumulators, neither reading the other, splits into two loops, each matched by the shapes above.
+- `flatLoop_eq`: `out.extend(g(x))`, or several appends per item, equals `xs.flatMap g`.
+- `dedupLoop_out`, `dedup_sublist`, `dedup_nodup`, `dedup_covers`: after `if k(x) not in seen:
+  seen.add(k(x)); out.append(x)`, `out` keeps the items of `xs` in order, no two share a key, every key
+  of `xs` is present, and `seen` holds exactly their keys. (`out` depends on `seen`, so this is not
+  two independent accumulators and needs its own proof.)
+
+**Recognizer.** Two-accumulator bodies are split when each of the last two statements writes its own
+accumulator and nothing reads the other's; the loop gives two matches on one line, each naming
+`foldl_prod`. Two or more appends or extends to one list are merged into a single flat map, with
+assignments between them inlined. Dedup is recognized as `if k not in seen: ...` and as `if k in seen:
+continue` followed by the add and the append, in either order. 91 loop-shape tests pass with Lean:
+eight new fixtures checked on small inputs against independent Python (dedup by first occurrence of
+each key), and four new near misses (a second accumulator that reads the first, an append of the key
+instead of the item, no `seen.add`, `seen` a list).
+
+**Effect.**
+
+| Population | Before | Now |
+|---|---:|---:|
+| Agent-added production loops (41,889) | 2,062 (4.9%) | **2,233 (5.3%)** |
+| Ten repositories, production loops (1,092) | 47 (4.3%) | **50 (4.6%)** |
+
+New among agent loops: 102 flat maps, 45 dedups and 24 two-accumulator loops. By agent:
+
+| Agent | Loops added | Recognized |
+|---|---:|---:|
+| Claude Code | 22,604 | 1223 (5.4%) |
+| OpenAI Codex | 5,916 | 360 (6.1%) |
+| Copilot | 5,514 | 262 (4.8%) |
+| Cursor | 4,317 | 259 (6.0%) |
+| Devin | 2,142 | 90 (4.2%) |
+| Google Jules | 1,396 | 39 (2.8%) |
+
+Performance-titled PRs: PF2,233 of 1,984 loops (4.8%).
+
+**Checking.** In random samples from Claude Code's row group, all 13 checked matches were right: four
+flat maps (including two appends with assignments between them), four dedups (with the add and the
+append in either order), and five pairs (two maps; two float folds of a trapezoid rule; a float fold
+with an integer counter, which carries the sum theorem's "integers" assumption).
+
+**Reading.** This step added half a point (4.9% to 5.3%). Across all steps, the proved shapes now
+reach about one agent-added loop in nineteen. Each further family has reached fewer loops than the
+one before; what remains is mostly loops with effects (I/O, `await`), loops that call unmodeled
+code, and loops whose bodies mix several of these shapes with control flow.
+
 ## Limits
 
 Ten open-source repositories, not agent pull requests. Shapes are syntactic: a loop labelled "search"
