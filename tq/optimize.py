@@ -661,11 +661,13 @@ def optimize(args):
                                                 "applied", "trust_assumptions"]}
     if selected["rule"] == "prefix":
         certificate["optimality_scope"] = selected["optimality"]["guard_scope"]
-    # Per-function freshness: `tq scope --check-certificate` re-hashes only this slice.
+    # Per-function freshness: `tq scope --check-certificate` re-hashes this slice, the import-time code of its
+    # files, and every other file the extractor read (a file the slice misses still counts).
     from .scope import Index
     applied_tree = snapshot_worktree(target_root, exclusions)
     index = Index(target_root, list(applied_tree.files))
-    certificate["slice"] = index.slice(f"{path}::{args.function}")
+    read = {*report["reference"]["dependencies"], *again["fallback"].dependencies, *again["fast"].dependencies}
+    certificate["slice"] = index.certificate_slice(f"{path}::{args.function}", sorted(read))
     certificate["exclusions"] = list(exclusions)
     report["slice_hash"] = certificate["slice"]["hash"]
     (output / "certificate.json").write_text(json.dumps(certificate, indent=2, default=str) + "\n")
