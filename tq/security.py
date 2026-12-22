@@ -96,6 +96,12 @@ TRUST = [
     "(object.__setattr__(f, '__code__', c), super().__setattr__(name, value)), also as a literal getattr or hasattr "
     "name, and no string equal to one of them (operator.methodcaller('__setattr__', ...)); and it calls __setitem__ "
     "or __delitem__ with none of those four literal keys (d.__setitem__('open', f), dict.__setitem__(d, 'open', f)). "
+    "It does not install a trace or profile function, which runs at every call or line and can change what a "
+    "function does (a trace function can set f_lineno and skip a guard): no attribute named settrace, setprofile, "
+    "settrace_all_threads, setprofile_all_threads, _settraceallthreads, _setprofileallthreads, _trace_hook, "
+    "_profile_hook or monitoring, of any object (sys.settrace, threading.settrace, sys.monitoring), also as a literal "
+    "getattr or hasattr name; no string equal to one of those names but monitoring; and no import of one of them from "
+    "sys or threading (from sys import settrace). "
     "Assumed, not checked: that those imports load the standard library modules, and that nothing "
     "changes these names or objects from another module (including code another module runs for this one, such as "
     "a string it evaluates), through a value this module gets from another module (shutil.os.path.join = ..., or "
@@ -271,6 +277,14 @@ CODE = ("__code__", "__defaults__", "__kwdefaults__")   # setting these changes 
 SETTERS = ("__setattr__", "__delattr__", "__set__", "__delete__")
 SETTING = "which sets or deletes an attribute as setattr and delattr do"
 ITEM_SETTERS = ("__setitem__", "__delitem__")           # called with a literal key in ITEM_KEYS: like an item store
+# Names in sys and threading that install a trace or profile function (assigned, for threading's _trace_hook and
+# _profile_hook): refused as an attribute of any object, as a literal getattr or hasattr name, as a string, and
+# imported from sys or threading. sys.monitoring, which registers such functions too, is refused the same way, except
+# as a string. A trace function runs at every line and can set f_lineno, which skips a guard.
+TRACERS = ("settrace", "setprofile", "settrace_all_threads", "setprofile_all_threads", "_settraceallthreads",
+           "_setprofileallthreads", "_trace_hook", "_profile_hook")
+TRACING = ("which can install a function that runs at every call or line, where it can change what a function does "
+           "(a trace function can set f_lineno and skip a guard)")
 _SUBSET = {}                                            # the last tree outside_subset looked at, and its result
 
 
@@ -411,7 +425,9 @@ def outside_subset(tree):
     os, posixpath, __code__, __defaults__ or __kwdefaults__, and no item with the literal key open, os, posixpath or
     __builtins__, is assigned or deleted through any object. The special methods in SETTERS are not used: no
     attribute with one of their names, of any object (also as a literal getattr or hasattr name), and no string equal
-    to one; __setitem__ and __delitem__ are not called with one of the literal keys above. TRUST states the same rule.
+    to one; __setitem__ and __delitem__ are not called with one of the literal keys above. No attribute named one of
+    TRACERS or monitoring, of any object (also as a literal getattr or hasattr name), no string equal to one of
+    TRACERS, and no import of one of those names from sys or threading. TRUST states the same rule.
     """
     cached = _SUBSET.get(id(tree))
     if cached and cached[0] is tree:
@@ -477,6 +493,10 @@ def outside_subset(tree):
                     a.name == "modules" for a in node.names):
                 found.append((line, "sys.modules", f"{ast.unparse(node)} on line {line} imports sys.modules, through "
                                                    "which code could change any module"))
+            if isinstance(node, ast.ImportFrom) and node.module in ("sys", "threading") and not node.level:
+                found += [(line, f"{node.module}.{a.name}", f"{ast.unparse(node)} on line {line} imports "
+                                                            f"{node.module}.{a.name}, {TRACING}")
+                          for a in node.names if a.name in (*TRACERS, "monitoring")][:1]
             if where[id(node)].kind == "class":
                 if isinstance(node, ast.Import):
                     hits = [(alias.name, alias.asname or alias.name.split(".")[0]) for alias in node.names
@@ -499,6 +519,9 @@ def outside_subset(tree):
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in SETTERS:
             found.append((line, node.value, f"the string {node.value!r} on line {line} names the special method "
                                             f"{node.value}, {SETTING}, which code can call through it"))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in TRACERS:
+            found.append((line, node.value, f"the string {node.value!r} on line {line} names {node.value}, "
+                                            f"{TRACING}, which code can reach through it"))
         read = attribute(node, builtin)
         if read and read[1] in NAMESPACES:
             found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches {NAMESPACES[read[1]]}"))
@@ -509,6 +532,8 @@ def outside_subset(tree):
         elif read and read[1] in SETTERS:
             found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches the special method {read[1]}, "
                                          f"{SETTING}"))
+        elif read and read[1] in (*TRACERS, "monitoring"):
+            found.append((line, read[1], f"{ast.unparse(node)} on line {line} reaches {read[1]}, {TRACING}"))
         method = attribute(node.func, builtin) if isinstance(node, ast.Call) else None
         key = next((a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
                     and a.value in ITEM_KEYS), None) if method and method[1] in ITEM_SETTERS else None

@@ -216,7 +216,13 @@ Lean proves theorems about a segment-list model of paths. The following are trus
        (`object.__setattr__(f, "__code__", c)`, `super().__setattr__(name, value)`), also as a literal `getattr` or
        `hasattr` name, and no string equal to one of them (`operator.methodcaller("__setattr__", ...)`); and it calls
        `__setitem__` or `__delitem__` with none of those four literal keys (`d.__setitem__("open", f)`,
-       `dict.__setitem__(d, "open", f)`).
+       `dict.__setitem__(d, "open", f)`);
+     - it does not install a trace or profile function, which runs at every call or line and can change what a
+       function does (a trace function can set `f_lineno` and skip a guard): no attribute named `settrace`,
+       `setprofile`, `settrace_all_threads`, `setprofile_all_threads`, `_settraceallthreads`, `_setprofileallthreads`,
+       `_trace_hook`, `_profile_hook` or `monitoring`, of any object (`sys.settrace`, `threading.settrace`,
+       `sys.monitoring`), also as a literal `getattr` or `hasattr` name; no string equal to one of those names but
+       `monitoring`; and no import of one of them from `sys` or `threading` (`from sys import settrace`).
 
   Ordinary code stays in the subset: `self.x = ...`, `os.environ[...] = ...`, `sys.path.insert(...)`, logging, and
   reads and calls such as `os.path.join(...)` and `getattr(os, "O_BINARY", 0)`. What is assumed: that those imports

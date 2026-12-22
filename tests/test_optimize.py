@@ -1023,3 +1023,55 @@ def test_a_module_that_patches_heapq_through_setattr_the_special_method_does_not
     assert code == 2 and report["status"] == "unknown", report
     assert f"heapq.__setattr__ at line 5 {SETTING}" in report["candidates_summary"]["heap"], report
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+# 3. A trace function runs at every line and can set f_lineno: installed by the module, it skips the guard, and the
+#    fast path runs on any input.
+TRACING = "can install a function that runs at every call or line, which can skip the guard (it can set f_lineno)"
+SKIP_GUARD = ('import sys\n\n\ndef _skip_guard(frame, event, arg):\n    if frame.f_code.co_name == "top_posts" and '
+              'event == "line" and frame.f_lineno == frame.f_code.co_firstlineno + 1:\n        frame.f_lineno += 1\n'
+              '    return _skip_guard\n\n\ndef install():\n    sys.settrace(_skip_guard)\n')
+TRACERS = {   # (rule, source, the start of the refusal)
+    "sys.settrace": ("prefix", SKIP_GUARD, "sys.settrace at line 11"),
+    "from sys import settrace": ("heap", "from sys import settrace\n", "from sys import settrace at line 1"),
+    "threading.settrace": ("prefix", "import threading\n\n\ndef install(f):\n    threading.settrace(f)\n",
+                           "threading.settrace at line 5"),
+    "threading.setprofile_all_threads": ("heap", "import threading\n\n\ndef install(f):\n"
+                                         "    threading.setprofile_all_threads(f)\n",
+                                         "threading.setprofile_all_threads at line 5"),
+    "threading._trace_hook": ("heap", "import threading\n\n\ndef install(f):\n    threading._trace_hook = f\n",
+                              "threading._trace_hook at line 5"),
+    "sys.monitoring": ("prefix", "import sys\n\n\ndef install(f):\n    sys.monitoring.register_callback(3, 1, f)\n",
+                       "sys.monitoring at line 5"),
+    "getattr(sys, 'setprofile')": ("prefix", "import sys\n\n\ndef install(f):\n    getattr(sys, 'setprofile')(f)\n",
+                                   "getattr(sys, 'setprofile') at line 5"),
+}
+
+
+@pytest.mark.parametrize("route", TRACERS)
+def test_name_check_refuses_a_way_to_install_a_trace_or_profile_function(route):
+    from tq.optimize import name_conflicts
+    rule, source, construct = TRACERS[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct} {TRACING}" in conflicts, conflicts
+
+
+def test_a_module_that_installs_a_trace_function_does_not_get_the_prefix_rewrite(repo, tmp_path):
+    """sys.settrace with a trace function that sets f_lineno passed the name check. Once install() ran, the prefix
+    rewrite skipped its guard and returned the first k posts, not the top k."""
+    source = SKIP_GUARD + "\n\n" + TUPLES
+    call = "print(top_posts([(1, 0), (5, 1), (3, 2)], 2))\n"
+    script = rewrite_module(source, "top_posts", ["items", "n"], "tuple", "prefix") + "\n" + call + "install()\n" + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed.splitlines() == ["[(5, 1), (3, 2)]", "[(1, 0), (5, 1)]"]     # top 2, then the first 2
+    (repo/"feed/posts.py").write_text(source)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "install a tracer")
+    # The name check runs before the Lean step, so the refusal needs no Lean; with TQ_LEAN set, a module that passed
+    # the name check would get the rewrite applied.
+    code, report = run(repo, tmp_path/"out", find_lean(os.environ.get("TQ_LEAN")), "--rule", "prefix", "--sliced",
+                       "--allow-slower", "--apply", "--into", str(tmp_path/"applied"))
+    assert code == 2 and report["status"] == "unknown", report
+    assert f"sys.settrace at line 11 {TRACING}" in report["candidates_summary"]["prefix"], report
+    assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1

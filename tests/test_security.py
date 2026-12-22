@@ -1260,3 +1260,69 @@ def test_special_methods_that_change_no_name_of_a_module_still_prove(tmp_path):
     row = read_note_row(tmp_path, ordinary + ORDINARY)
     assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
                                                                  else "unknown")
+
+
+# 3. A trace function runs at every line and can set f_lineno. Installed by the module, it skips read_note's guard.
+SKIP_GUARD = ('def _skip(frame, event, arg):\n    if frame.f_code.co_name == "read_note" and event == "line" '
+              'and frame.f_lineno == frame.f_code.co_firstlineno + 1:\n        frame.f_lineno += 2\n    return _skip\n\n\n')
+TRACING = ("which can install a function that runs at every call or line, where it can change what a function does "
+           "(a trace function can set f_lineno and skip a guard)")
+TRACERS = {   # (code before the ordinary module, the start of the reason)
+    "sys.settrace": ("import sys\n\n\n" + SKIP_GUARD + "sys.settrace(_skip)\n",
+                     f"sys.settrace on line 10 reaches settrace, {TRACING}"),
+    "from sys import settrace": ("from sys import settrace\n\n\n" + SKIP_GUARD + "settrace(_skip)\n",
+                                 f"from sys import settrace on line 1 imports sys.settrace, {TRACING}"),
+    "sys under another name": ("import sys as s\n\n\n" + SKIP_GUARD + "s.setprofile(_skip)\n",
+                               "s.setprofile on line 10 reaches setprofile"),
+    "os.sys.settrace": ("import os\n\n\n" + SKIP_GUARD + "os.sys.settrace(_skip)\n",
+                        "os.sys.settrace on line 10 reaches settrace"),
+    "getattr(sys, 'settrace')": ("import sys\n\n\n" + SKIP_GUARD + "getattr(sys, 'settrace')(_skip)\n",
+                                 "getattr(sys, 'settrace') on line 10 reaches settrace"),
+    "threading.settrace": ("import threading\n\n\n" + SKIP_GUARD + "threading.settrace(_skip)\n",
+                           "threading.settrace on line 10 reaches settrace"),
+    "threading.settrace_all_threads": ("import threading\n\n\n" + SKIP_GUARD + "threading.settrace_all_threads(_skip)\n",
+                                       "threading.settrace_all_threads on line 10 reaches settrace_all_threads"),
+    "threading._trace_hook": ("import threading\n\n\n" + SKIP_GUARD + "threading._trace_hook = _skip\n",
+                              "threading._trace_hook on line 10 reaches _trace_hook"),
+    "from threading import setprofile": ("from threading import setprofile\n",
+                                         "from threading import setprofile on line 1 imports threading.setprofile"),
+    "sys.monitoring": ("import sys\n\n\nsys.monitoring.use_tool_id(3, 'skip')\n",
+                       "sys.monitoring on line 4 reaches monitoring"),
+    "operator.methodcaller('settrace', ...)": ("import operator\nimport threading\n\n\n" + SKIP_GUARD
+                                               + "operator.methodcaller('settrace', _skip)(threading)\n",
+                                               f"the string 'settrace' on line 11 names settrace, {TRACING}"),
+}
+
+
+@pytest.mark.parametrize("name", list(TRACERS))
+def test_a_way_to_install_a_trace_or_profile_function_gets_no_proof(tmp_path, name):
+    before, reason = TRACERS[name]
+    assert_no_proof(tmp_path, before + ORDINARY, reason)
+
+
+def test_the_settrace_example_skips_the_guard_and_exits_2(tmp_path, capsys):
+    # Run in a fresh interpreter: the trace function skips the guard, and read_note opens a file outside the root.
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "outside.txt").write_text("outside the root")
+    call = f"print(read_note({str(tmp_path / 'notes')!r}, '../outside.txt'))\n"
+    script = "import os\n" + TRACERS["sys.settrace"][0] + READ_NOTE_ROOT + call
+    printed = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True).stdout
+    assert printed == "outside the root\n"
+    # With Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    before, reason = TRACERS["sys.settrace"]
+    root = repository(tmp_path / "route", before + ORDINARY)
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    line = (before + ORDINARY).splitlines().index("def read_note(root, name):") + 1
+    assert code == 2
+    assert f"UNKNOWN     app/files.py:{line} read_note: {reason}" in capsys.readouterr().out
+
+
+def test_threading_and_reading_the_trace_function_still_prove(tmp_path):
+    ordinary = ("import threading\n\nLOCAL = threading.local()\nTRACED = sys.gettrace() is not None\n"
+                "PROFILED = sys.getprofile()\nWORKER = threading.Thread(target=print, daemon=True)\n\n\n")
+    text = ORDINARY.replace("\n\nlog = ", "\n" + ordinary + "log = ", 1)
+    model("read_note", text)
+    row = read_note_row(tmp_path, text)
+    assert (row.get("status") or row["sinks"][0]["status"]) == ("proved" if find_lean(os.environ.get("TQ_LEAN"))
+                                                                 else "unknown")
