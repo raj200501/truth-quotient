@@ -86,6 +86,7 @@ tq optimize --file feed/posts.py --function top_posts --rule prefix --allow-slow
   - Commits the single-file rewrite with `TQ-Rule`, `TQ-Baseline-Root`, `TQ-Candidate-Root` and `TQ-Proof-Artifacts-SHA256` trailers.
   - The user's checkout is not touched.
 - **Fixed point.** A second pass over the applied tree must recognise the template and report `already_optimized`. Otherwise the run is `unknown`.
+- **Freshness per function.** The certificate records the function's slice (see [SCOPE.md](SCOPE.md)). `tq scope --check-certificate` reports it stale only when code inside that slice changes, and names that code.
 - **Speed is measured, not assumed.**
   - **Prefix rule: slower everywhere we measured.** Its guard scans the list in Python, which costs more than CPython's sort (0.22×–0.67×).
   - **Heap rule: faster on unordered input with at least 512 posts.** We measured 3.16× on PostHog's top-extensions code with counter-like data, and 4.26× on a fixture of 2,000–100,000 random posts.
