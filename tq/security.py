@@ -14,8 +14,10 @@ gets one of three results:
   calls open() with a path outside the base; Lean also checks the escape on
   the model;
 - ``unknown``: anything else, including every open() outside a top-level
-  function, a function outside the modeled subset, model and execution
-  disagreeing, and no bounded run reaching open().
+  function, a function outside the modeled subset, a module or function that
+  binds open, os or posixpath other than by the standard imports
+  (untrusted_binding), model and execution disagreeing, and no bounded run
+  reaching open().
 
 For a vulnerable sink, a guarded fix is synthesized, re-analyzed, and must
 itself receive a proof before it is offered (or applied with ``--apply``). That
@@ -65,6 +67,15 @@ TRUST = [
     "reaches open()",
     "Paths are POSIX paths: the model and the bounded runs use posixpath. Windows paths (ntpath: drive letters, "
     "backslash separators) are outside the model",
+    "The names open, os and posixpath are taken to be the builtin open() and the standard os and posixpath modules "
+    "(so os.path.join and the other modeled functions are the standard ones). Checked: neither the module scope nor "
+    "the function binds open, os, posixpath or __builtins__ except by import os, import os.path or import posixpath "
+    "(any other import or alias, an assignment, def, class, parameter, for, with, except or match target, :=, del, "
+    "a global declaration of the name anywhere in the module, or a star import, which may bind any name, makes "
+    "the function unknown), and nothing in the module assigns to or deletes an attribute through the names os, "
+    "posixpath, builtins or __builtins__ (os.path.join = ...). Assumed, not checked: that those imports load the "
+    "standard library modules, and that nothing changes these names or objects from another module, through "
+    "another name, or dynamically (setattr, globals(), sys.modules, monkeypatching)",
     "The opened file is the lexical normalization of the path passed to open, and realpath is modeled as normpath: "
     "symlinks, hard links, mounts, case-insensitive file systems and time-of-check/time-of-use races are outside "
     "the model",
@@ -93,8 +104,113 @@ def dotted(node):
 
 
 def is_open_call(node):
-    """A call to the builtin name `open` (the only sink this track covers)."""
+    """A call through the name `open`, the only sink this track covers. extract refuses a function whose module or
+    own scope binds that name (untrusted_binding), so in a modeled function it is the builtin open()."""
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open"
+
+
+# ------------------------------------------------- the names a proof trusts
+
+# What a proof takes these names to be. The builtins a function sees come from its module's __builtins__,
+# so binding that name changes what open is.
+TRUSTED_NAMES = {"open": "the builtin open()", "os": "the standard os module",
+                 "posixpath": "the standard posixpath module", "__builtins__": "the builtins"}
+# Assigning to or deleting an attribute through these names changes the objects a proof relies on (os.path.join = ...).
+TRUSTED_OBJECTS = {"os": "the standard os module", "posixpath": "the standard posixpath module",
+                   "builtins": "the builtins module", "__builtins__": "the builtins"}
+DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+TARGETS = {ast.Assign: "an assignment to {}", ast.AugAssign: "an assignment to {}", ast.AnnAssign: "an assignment to {}",
+           ast.For: "the for target {}", ast.AsyncFor: "the for target {}", ast.With: "the with target {}",
+           ast.AsyncWith: "the with target {}", ast.NamedExpr: "{} := ...", ast.Delete: "del {}"}
+if hasattr(ast, "TypeAlias"):
+    TARGETS[ast.TypeAlias] = "type {}"
+
+
+def standard_import(node, alias):
+    """`import os`, `import os.path` or `import posixpath`: the only bindings of a trusted name a proof accepts."""
+    return isinstance(node, ast.Import) and ((alias.name in ("os", "posixpath") and alias.asname in (None, alias.name))
+                                             or (alias.name == "os.path" and alias.asname is None))
+
+
+def scope_bindings(body):
+    """Yield (name, binding, line, standard) for each name that the code in `body` binds in its own scope.
+
+    Nested functions, lambdas, classes and comprehensions have scopes of their own, so their bodies are not
+    entered. The parts of them that run in this scope are: a definition's decorators, default values,
+    annotations, base classes and keywords, and a walrus (:=) in a comprehension, which binds the enclosing
+    scope. A star import is yielded with the name "*". Iterative: deep nesting costs no recursion.
+    """
+    stack = [(node, None) for node in reversed(body)]
+    while stack:
+        node, owner = stack.pop()
+        if isinstance(node, (ast.stmt, ast.NamedExpr)):
+            owner = node
+        children = list(ast.iter_child_nodes(node))
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if isinstance(node, ast.Import):
+                    text, name = f"import {alias.name}", alias.asname or alias.name.split(".")[0]
+                else:
+                    text, name = f"from {'.' * node.level}{node.module or ''} import {alias.name}", alias.asname or alias.name
+                yield name, text + (f" as {alias.asname}" if alias.asname else ""), node.lineno, standard_import(node, alias)
+        elif isinstance(node, DEFINITIONS):
+            keyword = {ast.FunctionDef: "def", ast.AsyncFunctionDef: "async def", ast.ClassDef: "class"}[type(node)]
+            yield node.name, f"{keyword} {node.name}", node.lineno, False
+            children = [child for child in children if all(child is not s for s in node.body)]
+        elif isinstance(node, ast.Lambda):
+            children = [node.args]
+        elif isinstance(node, COMPREHENSIONS):
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.NamedExpr):
+                    yield inner.target.id, f"{inner.target.id} := ...", inner.lineno, False
+            children = []
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            yield node.id, TARGETS.get(type(owner), "a binding of {}").format(node.id), node.lineno, False
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            yield node.name, f"except ... as {node.name}", node.lineno, False
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            yield node.name, f"the match capture {node.name}", node.lineno, False
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            yield node.rest, f"the match capture **{node.rest}", node.lineno, False
+        stack.extend((child, owner) for child in reversed(children))
+
+
+def untrusted_binding(tree, function):
+    """Why open, os or posixpath in `function` may not be what a proof takes them to be, or None.
+
+    A proof takes open to be the builtin open(), and os and posixpath (so also os.path.join and the other
+    functions the reader models) to be the standard modules. Refused, with the binding and its line: a
+    binding of open, os, posixpath or __builtins__ in the module scope or in the function (a parameter
+    included) by anything but `import os`, `import os.path` or `import posixpath`; a star import, which may
+    bind any name; a `global` declaration of one of these names anywhere in the module; and an assignment
+    to, or deletion of, an attribute through the names os, posixpath, builtins or __builtins__ anywhere in
+    the module. Not detected (TRUST): changes made from another module, through another name, or
+    dynamically (setattr, globals(), sys.modules).
+    """
+    arguments = function.args
+    parameters = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                  *(a for a in (arguments.vararg, arguments.kwarg) if a is not None)]
+    found = []
+    for name, binding, line, standard in [*scope_bindings(tree.body), *scope_bindings(function.body),
+                                          *((a.arg, f"the parameter {a.arg}", function.lineno, False) for a in parameters)]:
+        if name == "*":
+            found.append((line, f"{binding} on line {line} may bind any name, including open, which a proof takes "
+                                f"to be {TRUSTED_NAMES['open']}"))
+        elif name in TRUSTED_NAMES and not standard:
+            verb = "deletes" if binding.startswith("del ") else "binds"
+            found.append((line, f"{binding} on line {line} {verb} {name}, which a proof takes to be {TRUSTED_NAMES[name]}"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            found += [(node.lineno, f"global {name} on line {node.lineno} lets a function or class bind {name}, which "
+                                    f"a proof takes to be {TRUSTED_NAMES[name]}") for name in node.names if name in TRUSTED_NAMES]
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            chain = dotted(node)
+            if chain and chain[0] in TRUSTED_OBJECTS:
+                change = "del" if isinstance(node.ctx, ast.Del) else "an assignment to"
+                found.append((node.lineno, f"{change} {'.'.join(chain)} on line {node.lineno} changes {chain[0]}, which "
+                                           f"a proof takes to be {TRUSTED_OBJECTS[chain[0]]}"))
+    return min(found)[1] if found else None
 
 
 # ----------------------------------------------------------------- extraction
@@ -405,6 +521,9 @@ def extract(tree, path, node, source_text):
         raise Unsupported(f"Unmodeled arguments {sorted(extra)}")
     if kind == "const" and not clean_base(value):
         raise Unsupported(f"Constant base {value!r} is not a clean absolute path")
+    rebound = untrusted_binding(tree, node)
+    if rebound:
+        raise Unsupported(rebound)
     check_function(node)        # nothing of the function runs unless its whole body is in the modeled subset
     used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} & set(constants)
     return Model(path, node.name, node.lineno, reader.arguments, value if kind == "param" else None,

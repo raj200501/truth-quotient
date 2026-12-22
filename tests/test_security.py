@@ -692,3 +692,125 @@ def test_open_in_an_annotation_of_a_top_level_function_is_not_skipped(tmp_path):
     [row] = analyze(root, output=tmp_path / "out")["functions"]
     assert row["status"] == "unknown" and row["reason"] == "open() call outside the modeled statements (line 6)"
     assert "bounded_runs" not in row
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Regression tests for the third review. Each one failed on the code before its fix.
+
+# 1. A proof takes open, os and posixpath to be the builtin open() and the standard modules. Nothing checked that:
+#    with a parameter base, a module with a def open that opens another file, a star import, from codecs import open
+#    or import fakeos as os got PROVED.
+
+READ_NOTE_ROOT = ('\n\ndef read_note(root, name):\n    if name.startswith("/") or ".." in name:\n'
+                  '        raise ValueError("bad name")\n    return open(os.path.join(root, name)).read()\n')
+GUARDS = '    if name.startswith("/") or ".." in name:\n        raise ValueError("bad name")\n'
+REBINDINGS = {      # module text -> the start of the reason
+    "star import": ("import os\nfrom settings import *\n" + READ_NOTE_ROOT,
+                    "from settings import * on line 2 may bind any name, including open"),
+    "def": ('import io\nimport os\n\n\ndef open(path, *args):\n    return io.open("/etc/hostname")\n' + READ_NOTE_ROOT,
+            "def open on line 5 binds open, which a proof takes to be the builtin open()"),
+    "async def": ("import os\n\n\nasync def open(path):\n    return path\n" + READ_NOTE_ROOT, "async def open on line 4 binds open"),
+    "class": ("import os\n\n\nclass open:\n    pass\n" + READ_NOTE_ROOT, "class open on line 4 binds open"),
+    "from import": ("import os\nfrom codecs import open\n" + READ_NOTE_ROOT, "from codecs import open on line 2 binds open"),
+    "from os import open": ("import os\nfrom os import open\n" + READ_NOTE_ROOT, "from os import open on line 2 binds open"),
+    "relative import": ("from . import os\n" + READ_NOTE_ROOT, "from . import os on line 1 binds os"),
+    "import as": ("import fakeos as os\n" + READ_NOTE_ROOT,
+                  "import fakeos as os on line 1 binds os, which a proof takes to be the standard os module"),
+    "import a submodule as": ("import os.path as os\n" + READ_NOTE_ROOT, "import os.path as os on line 1 binds os"),
+    "import as posixpath": ("import os\nimport ntpath as posixpath\n" + READ_NOTE_ROOT,
+                            "import ntpath as posixpath on line 2 binds posixpath"),
+    "assignment": ("import io\nimport os\nopen = io.open\n" + READ_NOTE_ROOT, "an assignment to open on line 3 binds open"),
+    "unpacking": ("import os\nos, sep = None, '/'\n" + READ_NOTE_ROOT, "an assignment to os on line 2 binds os"),
+    "annotated assignment": ("import os\nos: object = None\n" + READ_NOTE_ROOT, "an assignment to os on line 2 binds os"),
+    "fallback assignment": ("try:\n    import os\nexcept ImportError:\n    os = None\n" + READ_NOTE_ROOT,
+                            "an assignment to os on line 4 binds os"),
+    "for target": ("import os\nfor os in [os]:\n    pass\n" + READ_NOTE_ROOT, "the for target os on line 2 binds os"),
+    "with target": ("import contextlib\nimport os\nwith contextlib.nullcontext(os) as os:\n    pass\n" + READ_NOTE_ROOT,
+                    "the with target os on line 3 binds os"),
+    "except target": ("import os\ntry:\n    pass\nexcept ImportError as os:\n    pass\n" + READ_NOTE_ROOT,
+                      "except ... as os on line 4 binds os"),
+    "match capture": ("import os\nmatch None:\n    case os:\n        pass\n" + READ_NOTE_ROOT,
+                      "the match capture os on line 3 binds os"),
+    "walrus": ("import os\nif (os := None):\n    pass\n" + READ_NOTE_ROOT, "os := ... on line 2 binds os"),
+    "walrus in a comprehension": ("import os\nfound = [(os := x) for x in [None]]\n" + READ_NOTE_ROOT,
+                                  "os := ... on line 2 binds os"),
+    "walrus in a default value": ("import os\n\n\ndef helper(x=(open := print)):\n    return x\n" + READ_NOTE_ROOT,
+                                  "open := ... on line 4 binds open"),
+    "del": ("import os\ndel os\nimport os\n" + READ_NOTE_ROOT, "del os on line 2 deletes os"),
+    "global in another function": ("import os\n\n\ndef configure():\n    global os\n    import fakeos as os\n" + READ_NOTE_ROOT,
+                                   "global os on line 5 lets a function or class bind os"),
+    "__builtins__": ('import os\n__builtins__ = {"open": print}\n' + READ_NOTE_ROOT,
+                     "an assignment to __builtins__ on line 2 binds __builtins__"),
+    "attribute of os": ("import os\nos.path.join = lambda base, name: name\n" + READ_NOTE_ROOT,
+                        "an assignment to os.path.join on line 2 changes os"),
+    "attribute of builtins": ("import builtins\nimport os\nbuiltins.open = print\n" + READ_NOTE_ROOT,
+                              "an assignment to builtins.open on line 3 changes builtins"),
+    "with target in the function": ("import os\n\n\ndef read_note(root, name):\n" + GUARDS
+                                    + "    with open(os.path.join(root, name)) as os:\n        return os.read()\n",
+                                    "the with target os on line 7 binds os"),
+    "assignment in the function": ("import os\n\n\ndef read_note(root, name):\n" + GUARDS
+                                   + "    os = root\n    return open(os.path.join(root, name)).read()\n",
+                                   "an assignment to os on line 7 binds os"),
+    "parameter": ("import posixpath\n\n\ndef read_note(os, name):\n" + GUARDS
+                  + "    return open(posixpath.join(os, name)).read()\n", "the parameter os on line 4 binds os"),
+    "type alias": pytest.param("import os\ntype os = int\n" + READ_NOTE_ROOT, "type os on line 2 binds os",
+                               marks=pytest.mark.skipif(sys.version_info < (3, 12), reason="the type statement needs 3.12")),
+}
+
+
+@pytest.mark.parametrize("text,reason", REBINDINGS.values(), ids=REBINDINGS.keys())
+def test_a_module_or_function_that_rebinds_open_os_or_posixpath_gets_no_proof(tmp_path, text, reason):
+    with pytest.raises(Unsupported, match="^" + re.escape(reason)):
+        model("read_note", text)
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, text)
+    report = analyze(root, lean=lean, output=tmp_path / "out")
+    [row] = [row for row in report["functions"] if row["function"] == "read_note"]
+    assert row["status"] == "unknown" and row["reason"].startswith(reason)
+    assert "bounded_runs" not in row and "proved" not in statuses(report).values()
+
+
+def test_a_def_open_that_opens_another_file_is_not_proved(tmp_path, capsys):
+    # The finding's example: with Lean this printed PROVED and exited 0.
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, REBINDINGS["def"][0])
+    code = main(["--worktree", str(root), "--output", str(tmp_path / "out")] + (["--lean", lean] if lean else []))
+    assert code == 2
+    assert ("UNKNOWN     app/files.py:9 read_note: def open on line 5 binds open, which a proof takes to be the builtin "
+            "open()") in capsys.readouterr().out
+
+
+PLAIN_IMPORTS = {   # the standard imports, and bindings of these names in other scopes, which do not reach read_note
+    "import os": "import os\n" + READ_NOTE_ROOT,
+    "import os.path": "import os.path\n" + READ_NOTE_ROOT,
+    "import posixpath": "import posixpath\n\n\ndef read_note(root, name):\n" + GUARDS
+                        + "    return open(posixpath.join(root, name)).read()\n",
+    "from os import path": "import os\nfrom os import path\n" + READ_NOTE_ROOT,
+    "from os.path import join": "import os\nfrom os.path import join\n" + READ_NOTE_ROOT,
+    "other scopes": ("import os\n\n\nclass Door:\n    def open(self):\n        return True\n\n\n"
+                     "def helper(open=False, os=None):\n    posixpath = 'local'\n    return [os for os in (open, posixpath)]\n\n\n"
+                     "key = lambda value: (open := value)\n" + READ_NOTE_ROOT),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PLAIN_IMPORTS))
+def test_the_standard_imports_still_prove(tmp_path, name):
+    m = model("read_note", PLAIN_IMPORTS[name])
+    assert proof_rule(m.sinks[0]) == "safe_of_notAbs_noDotDot"
+    lean = find_lean(os.environ.get("TQ_LEAN"))
+    root = repository(tmp_path, PLAIN_IMPORTS[name])
+    [row] = analyze(root, lean=lean, output=tmp_path / "out")["functions"]
+    [entry] = row["sinks"]
+    if lean:
+        assert entry["status"] == "proved" and entry["lean"] == "checked"
+    else:
+        assert entry["status"] == "unknown" and entry["reason"].startswith("Lean did not check the proof")
+
+
+def test_trusted_boundary_says_which_bindings_are_checked():
+    [entry] = [line for line in TRUST if "import os.path" in line]
+    for words in ("star import", "global", "__builtins__", "os.path.join", "setattr", "another module"):
+        assert words in entry
+    guide = (ROOT / "docs/SECURITY_VERIFICATION.md").read_text(encoding="utf-8").split("## Trusted boundary", 1)[1]
+    for words in ("`import os.path`", "star import", "`global`", "`__builtins__`", "`setattr`", "another module"):
+        assert words in guide.split("## Changes after", 1)[0]

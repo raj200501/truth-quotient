@@ -25,10 +25,12 @@ now resolve the base directory too (`os.path.realpath(UPLOADS)`), the reports na
 `report.json` names the excluded output directory, and each function row gives `compared_runs`, the bounded runs that
 reached `open()` and were compared with the model (from 240 to 1,405 of the 1,405 runs, depending on the function).
 
-The saved files predate the follow-up review's fixes and were not regenerated. A rerun of this demo after those
-fixes, with Lean 4.19.0 on 22 Dec 2026, gave the same `summary.json`, `Proof.lean`, `lean-check.log` and
-`fixes.patch`, byte for byte. Only the reports differ: `report.txt` gains a line listing the paths left out of the
-snapshot, and `report.json` gains `scope.functions` (the `--function` filter, here none) and the reworded
-trusted-boundary entry on constant bases.
+The saved files predate the fixes of the follow-up review and the third review, and were not regenerated. Reruns of
+this demo after the follow-up review's fixes and after the third review's, with Lean 4.19.0 on 22 Dec 2026, gave the
+same `summary.json`, `Proof.lean`, `lean-check.log` and `fixes.patch`, byte for byte, and the same function rows in
+`report.json`. Only the reports differ: `report.txt` gains a line listing the paths left out of the snapshot, and
+`report.json` gains `scope.functions` (the `--function` filter, here none), the reworded trusted-boundary entry on
+constant bases and, after the third review, a trusted-boundary entry on the names `open`, `os` and `posixpath` (the
+fixture binds them only by `import os`, so its results do not change).
 
 Owned fixture only: not run on agent-written changes or production code.
