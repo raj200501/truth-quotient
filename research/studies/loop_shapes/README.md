@@ -29,7 +29,7 @@ soundness checks, the evidence check included (a contradicted match is now a ref
 and "confirmed" needs the binding to be the only one in view); a [second review](#effects-the-claims-dropped-or-moved-second-review-22-dec)
 made each claim evaluate what may change state where the loop does, and a seeded differential test runs
 every match against its claim; a [third review](#reads-after-an-exit-rebindings-at-run-time-and-raising-exits-third-review-22-dec)
-closed more ways a claim could be false with its assumptions holding; the tests number 340.*
+closed more ways a claim could be false with its assumptions holding; the tests number 347.*
 
 **How far it reaches.** Share of production loops recognized, step by step (agent PRs were first
 measured after the second step; a first run that cut snippets before a trailing `return` is not
@@ -1015,6 +1015,19 @@ with the loops, covering every group above: each of A1 to A7, B1, B2, C1 to C4 (
 the module's `__dict__`, `print.__self__` and `locals()`), R1 to R4, a `finally` and a `with` exit that raise
 (D1 to D3), E1, E2, P and M. Run with 30 other seeds (39,000 loops), it found no disagreement.
 
+**Two more holes, found by replaying the reviews.** Running both reviewers' cases again on the repaired
+recognizer found two holes this round had not closed. First, a fold's start that code between it and the
+loop may change: `a = len(t)`, then `t = [9, 9]`, `t.append(9)`, `grow(t)`, `u.append(9)` with `u` the same
+list, or any call. The claim reads `len(t)` where the loop starts, so it gave 5 or 7 where the loop gives 6.
+Such a start is no longer taken (the rule is in the module docstring); the match describes the
+accumulator from its value before the loop. Second, a loop split in two, `out.append(len(t))` and
+`acc.append(x)` with `acc` a parameter: given one list as both `t` and `acc`, the loop gives `[0, 1, 2]` and
+the claims `[0, 0, 0]`, and neither match listed an assumption that excludes it. Both now list "pair_alias",
+whose text now says that an accumulator that held a value before the loop is a different object from every
+object the other part reads. Each has a test that fails before the fix. In the ten repositories the same 198
+loops are matched and the same 348 refused; one split loop (in poetry, which adds to a set it started outside
+the loop) now lists "pair_alias" on both of its matches.
+
 **Effect on the corpus.** On every function of the ten repositories (methods and nested functions included),
 each with its file's module, the recognizer matches the same 198 loops and refuses the same 348 as before this
 round. Every match now lists "frames"; five group-bys into a defaultdict also list "builtins" and "modules"
@@ -1023,6 +1036,6 @@ expression, a dict display). Two refusals give another first reason: one now sto
 has no contract, since `os.path.join` is known not to use up an iterator; the other iterates
 `sys._current_frames()`, which reads every frame. The coverage shares are still not re-measured.
 
-**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 340 tests, all passing with Lean
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 347 tests, all passing with Lean
 on Python 3.11, 3.12 and 3.13. Each finding has a test that fails on the recognizer before this round and passes
 now, with the loop run against its claim where the claim can be run.

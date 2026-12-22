@@ -27,7 +27,12 @@ body behaves as a function of the loop variable, and it describes only the
 loop's result. In the parts, as in the effects, the name the match gives as
 "item" (the loop variable, or the name a lowered `while` loop's `xs[i]`
 becomes) stands for the item and every other name for its value from before
-the loop.
+the loop. So a start such as `a = len(t)` is the fold's `init` only when
+nothing between it and the loop may change what it reads: no statement there
+binds a name it reads or uses one other than by calling it, and when it reads
+an object other than by calling it (`t`), each statement there only binds
+plain names to literals. Otherwise the match describes the accumulator from
+its value before the loop.
 
 Whatever shape a loop fits and however it was rewritten, every match passes
 one gate (_gate), which checks the loop as written and the parts as claimed;
@@ -120,7 +125,8 @@ no match is made anywhere else. A loop is refused when:
   Otherwise, unless its start is a new object (a display, a constant, or the
   builtin list(), set(), dict() ...), the match lists the assumption that it
   is a different object from the iterable and from every object the body
-  reads (and, for two such accumulators, from each other). A group-by dict
+  reads (and, for two such accumulators, from each other; in a loop split in
+  two, from every object the other part reads). A group-by dict
   that already holds lists may hold one list under two keys, or a list the
   body reads: refused where visible, else listed as an assumption;
 - the binding of an accumulator that already holds a value, the last one
@@ -338,7 +344,8 @@ ASSUMPTIONS = {
     "alias": "the accumulator is a different object from the iterable and from every object the body reads",
     "group_lists": "the lists the group-by dict holds before the loop are different objects from one another, "
                    "from the iterable and from every object the body reads",
-    "pair_alias": "the loop's two accumulators are different objects",
+    "pair_alias": "the loop's two accumulators are different objects, and one that held a value before the loop "
+                  "is a different object from every object the other's part reads",
     "int_bound": "the while loop's bound is an int (for a float n, `while i < n` counts on where range(n) raises)",
     "sequence": "xs is a list, tuple or str: xs[i] is the i-th item that iterating xs gives",
     "defaultdict": "defaultdict is collections.defaultdict (the imports were not given)",
@@ -1776,14 +1783,71 @@ def _mapping(init, loop):
 
 
 def _earlier(block, index, name):
-    """`name = value` before block[index], with no statement in between that mentions `name`."""
+    """`name = value` before block[index], with no statement in between that mentions `name`.
+
+    A claim evaluates `value` where the loop starts, so the start is in view only if nothing in between may
+    change what `value` reads: no statement there binds a name it reads or uses one other than by calling it
+    (`t = ...`, `t.append(9)`, `f(t)`), and when `value` reads an object other than by calling it (`len(t)` reads
+    `t`), each statement in between only binds plain names to literals, so no code runs that could change that
+    object through another name (`u.append(9)` with `u` the same list as `t`, or a call that reaches it).
+    """
     for j in range(index - 1, -1, -1):
         assigned = _name_assign(block[j])
         if assigned and assigned[0] == name:
+            between = block[j + 1:index]
+            callees = {id(c.func) for c in ast.walk(assigned[1]) if isinstance(c, ast.Call)}
+            read = {n.id for n in ast.walk(assigned[1]) if isinstance(n, ast.Name)}
+            objects = {n.id for n in ast.walk(assigned[1]) if isinstance(n, ast.Name) and id(n) not in callees}
+            if _may_change(between, read) or (objects and not all(_binds_literals(s) for s in between)):
+                return None
             return assigned
         if _uses(block[j], name):
             return None
     return None
+
+
+def _may_change(statements, names):
+    """Whether one of `statements` binds one of `names`, or uses one other than as the function it calls."""
+    for statement in statements:
+        callees = {id(c.func) for c in ast.walk(statement) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Name) and node.id in names and not (
+                    isinstance(node.ctx, ast.Load) and id(node) in callees):
+                return True
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler)) \
+                    and node.name in names:
+                return True
+            if isinstance(node, (ast.Import, ast.ImportFrom)) and any(
+                    (a.asname or a.name.split(".")[0]) in names for a in node.names):
+                return True
+            if isinstance(node, (ast.Global, ast.Nonlocal)) and names & set(node.names):
+                return True
+    return False
+
+
+def _binds_literals(statement):
+    """`out = []`, `n = 0`, `pass` ...: a statement that runs no code but binding plain names to literals."""
+    if isinstance(statement, ast.Pass) or (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)):
+        return True
+    if isinstance(statement, ast.AnnAssign):   # a local's annotation is not evaluated
+        targets, value = [statement.target], statement.value
+    elif isinstance(statement, ast.Assign):
+        targets, value = statement.targets, statement.value
+    else:
+        return False
+    return value is not None and all(isinstance(t, ast.Name) for t in targets) and _literal(value)
+
+
+def _literal(node):
+    """A constant, or a list, tuple, set or dict display of literals: evaluating it runs no code."""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return isinstance(node.operand, ast.Constant) and type(node.operand.value) in (int, float, complex)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return all(_literal(e) for e in node.elts)
+    return isinstance(node, ast.Dict) and all(k is not None and _literal(k) and _literal(v)
+                                              for k, v in zip(node.keys, node.values))
 
 
 def _accumulator_name(loop):
@@ -2807,7 +2871,9 @@ def _gate(function, original, lowered, body, claims, names, check_evidence=True)
                            f"another name holds, which `{_short(in_place[0])}` would then change in place: an "
                            "in-place fold is accepted only while every value it holds is immutable")
         claim["needs"] = claim_needs
-    if len(not_fresh) > 1:
+    if len(not_fresh) > 1 or (len(claims) > 1 and not_fresh):
+        # Two accumulators that may be one object; or, in a loop split in two, an accumulator that held a value
+        # before the loop, which the other part's claim takes to be a different object from what it reads.
         shared.add("pair_alias")
     for claim in claims:
         contracts = set()

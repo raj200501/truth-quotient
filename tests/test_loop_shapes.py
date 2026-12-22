@@ -3214,3 +3214,68 @@ def test_a_dedup_that_adds_before_the_test_or_appends_every_item_is_not_a_dedup(
                  "        if x % 3 not in seen:\n            seen.add(x % 3)\n        out.append(x)\n"):
         source = "def f(xs):\n    seen = set()\n    out = []\n    for x in xs:\n" + body + "    return out\n"
         assert [m["shape"] for m in loop_shapes.find(function(source))] == [], body
+
+
+# Replaying the third review's differential cases on the repaired recognizer left two holes, closed here. First, a
+# fold's start reads an object that code between the start and the loop may change: the claim evaluates the start
+# where the loop is, so `a = len(t)` is no start once anything in between may change `t`.
+START_CHANGED_BEFORE_THE_LOOP = {   # what runs between `a = len(t)` and the loop, with u the same list as t
+    "t bound again": "t = [9, 9]",
+    "t changed in place": "t.append(9)",
+    "t passed to a function": "grow(t)",
+    "t changed through another name": "u.append(9)",
+    "a call that reaches t": "more()",
+}
+
+
+@pytest.mark.parametrize("between", sorted(START_CHANGED_BEFORE_THE_LOOP))
+def test_a_start_that_code_before_the_loop_may_change_is_not_taken_as_the_start(between):
+    source = ("def grow(v):\n    v.append(9)\n\n\ndef f(xs, t, u, more):\n    a = len(t)\n    "
+              + START_CHANGED_BEFORE_THE_LOOP[between] + "\n    for x in xs:\n        a = a + x\n    return a\n")
+    module = ast.parse(source)
+    for options in ({}, {"bindings": bindings(source)}, {"module": module}):
+        [match] = loop_shapes.find(module.body[-1], **options)
+        assert match["parts"] == {"g": "a + x"} and loop_shapes.ASSUMPTIONS["existing"] in match["assumptions"]
+    loop, claimed_by = {}, {"functools": functools}
+    exec(source, loop)  # our own fixture, not repository code
+    exec(rewrite(source, [match]), claimed_by)
+
+    def call(namespace):
+        t = [1, 2, 3]
+        return namespace["f"]([1, 2], t, t, lambda: t.append(9)), len(t)
+
+    assert call(loop) == call(claimed_by) == (6, 3 if between == "t bound again" else 4)
+    start_read_at_the_loop = {"functools": functools}
+    exec(source.replace("    for x in xs:\n        a = a + x\n", "    a = functools.reduce(lambda a, x: a + x, xs, len(t))\n"),
+         start_read_at_the_loop)
+    assert call(start_read_at_the_loop)[0] in (5, 7)   # what the claim said before: not what the loop gives
+
+
+def test_a_start_is_kept_when_only_literals_are_bound_before_the_loop():
+    source = ("def f(xs, t):\n    a = len(t)\n    n = 0\n    seen: set = {1, -2}\n    pass\n"
+              "    for x in xs:\n        a = a + x\n    return a, n, seen\n")
+    [match] = loop_shapes.find(function(source))
+    assert match["parts"] == {"g": "a + x", "init": "len(t)"}
+    source = "def f(xs, more):\n    seen = set()\n    more()\n    out = []\n    for x in xs:\n" \
+             "        if x not in seen:\n            seen.add(x)\n            out.append(x)\n    return out\n"
+    assert [m["shape"] for m in loop_shapes.find(function(source))] == ["dedup"]   # set() reads no object
+
+
+def test_a_split_loop_whose_accumulator_held_a_value_assumes_the_other_part_does_not_read_it():
+    # Second, a loop split in two: `acc` held a value before the loop, and appending to it changes len(t) when the
+    # caller passes one list as both. Neither part's own assumptions said so; both now list pair_alias.
+    source = ("def f(xs, t, acc):\n    out = []\n    for x in xs:\n        out.append(len(t))\n        acc.append(x)\n"
+              "    return out\n")
+    module = ast.parse(source)
+    for options in ({}, {"bindings": bindings(source)}, {"module": module}):
+        matches = loop_shapes.find(module.body[0], **options)
+        assert [m["result"] for m in matches] == ["out", "acc"]
+        assert all(loop_shapes.ASSUMPTIONS["pair_alias"] in m["assumptions"] for m in matches)
+    loop, claimed_by = {}, {"functools": functools}
+    exec(source, loop)  # our own fixture, not repository code
+    exec(rewrite(source, matches), claimed_by)
+    assert loop["f"]([7, 8, 9], [], []) == claimed_by["f"]([7, 8, 9], [], []) == [0, 0, 0]
+    same, other = [], []
+    assert loop["f"]([7, 8, 9], same, same) == [0, 1, 2] and claimed_by["f"]([7, 8, 9], other, other) == [0, 0, 0]
+    source = source.replace("t, acc):\n    out = []", "t):\n    acc = []\n    out = []")   # a new list: no assumption
+    assert not any(loop_shapes.ASSUMPTIONS["pair_alias"] in m["assumptions"] for m in loop_shapes.find(function(source)))
