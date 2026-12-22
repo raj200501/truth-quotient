@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 import difflib
 import itertools
 import json
+import os
 from pathlib import Path
 import posixpath
 import re
@@ -866,14 +867,24 @@ def same_function(text, name, node):
 def exclusions(root, output):
     """Paths the snapshot leaves out: the tool's own output directory, and --output when it lies in the worktree.
 
-    Nothing else is excluded, so code under data/ in the scanned repository is scanned.
+    Nothing else is excluded, so code under data/ in the scanned repository is scanned. An --output in the
+    worktree (or the worktree itself) that holds tracked files is refused: the scan would leave those files
+    out, and the artifacts could overwrite them.
     """
     out = [OUTPUT_DIR]
     try:
         relative = Path(output).resolve().relative_to(root)
     except ValueError:
-        relative = None
-    if relative is not None and relative.parts:
+        return tuple(out)
+    listed = subprocess.run(["git", "--literal-pathspecs", "-C", str(root), "ls-files", "--cached", "-z", "--",
+                             relative.as_posix()], capture_output=True, check=True).stdout
+    tracked = [os.fsdecode(p) for p in listed.split(b"\0") if p]
+    if tracked:
+        more = f" and {len(tracked) - 1} more" if len(tracked) > 1 else ""
+        raise ValueError(f"--output {output} is inside the worktree and holds tracked files ({tracked[0]}{more}). "
+                         "The scan leaves --output out of the snapshot, so they would not be checked, and the "
+                         "artifacts could overwrite them; choose a directory that holds no tracked files")
+    if relative.parts:
         out.append(relative.as_posix() + "/")
     return tuple(dict.fromkeys(out))
 
@@ -1123,6 +1134,8 @@ def render(report):
     lines = ["Path-containment check (security track)", "",
              f"Property: {report['property']}", f"Scope: {len(report['scope']['files'])} Python file(s)"
              + (f", changed since {report['scope']['base']}" if report['scope']['base'] else ", whole snapshot"),
+             *([f"Excluded from the snapshot (tool output): {', '.join(report['scope']['excluded'])}"]
+               if report["scope"].get("excluded") else []),
              f"Lean: {report['lean'].get('status')}" + (f" ({report['lean'].get('reason')})" if report['lean'].get('reason') else ""),
              ""]
     for row in report["functions"]:

@@ -633,3 +633,20 @@ def test_an_error_while_printing_the_report_exits_2(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(sys, "stdout", Closed())
     assert main(["--worktree", str(root), "--output", str(tmp_path / "out")]) == 2
     assert "could not print the report" in capsys.readouterr().err
+
+
+def test_an_output_directory_that_holds_tracked_files_is_refused(tmp_path, capsys):
+    # The snapshot leaves --output out, so --output app used to drop app/ from the scan: exit 0, nothing checked.
+    root = repository(tmp_path, READ_ANY)
+    source = (root / "app/files.py").read_bytes()
+    for output in (root / "app", root):
+        assert main(["--worktree", str(root), "--output", str(output)]) == 2
+        assert "holds tracked files (app/files.py)" in capsys.readouterr().err
+    assert sorted(p.name for p in (root / "app").iterdir()) == ["files.py"]
+    assert (root / "app/files.py").read_bytes() == source
+
+
+def test_report_txt_lists_the_paths_left_out_of_the_snapshot(tmp_path):
+    root = repository(tmp_path, READ_ANY)
+    assert main(["--worktree", str(root), "--output", str(root / "scan-output")]) == 1
+    assert "data/cache/security-check/, scan-output/" in (root / "scan-output/report.txt").read_text()

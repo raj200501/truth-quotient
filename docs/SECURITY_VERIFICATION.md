@@ -9,7 +9,7 @@ agent-written changes or production code, and not summarised in RESULTS.md.*
 
 | Step | Optimization track (`tq verify-change`) | Security track (`tq security-check`) |
 |---|---|---|
-| Snapshot | Merkle diff of the baseline commit and the worktree | Same with `--base`; without it, the whole snapshot (a new codebase). Only the tool's own output directory (`data/cache/security-check/`, and `--output` when it is inside the worktree) is left out. Untracked files that Git ignores are not in the snapshot |
+| Snapshot | Merkle diff of the baseline commit and the worktree | Same with `--base`; without it, the whole snapshot (a new codebase). Only the tool's own output directory (`data/cache/security-check/`, and `--output` when it is inside the worktree) is left out, and `report.txt` and `report.json` list what was left out. An `--output` inside the worktree that holds tracked files (the worktree itself included) is refused with exit 2, since the scan would skip those files. Untracked files that Git ignores are not in the snapshot |
 | Functions | Changed and affected sort/take functions | Top-level functions containing `open(...)` in the scanned files. Every other `open(...)` call in those files is reported unknown (see below) |
 | Specification | The baseline is the reference: prove the candidate equivalent | A safety property: the file `open` reaches lies under the function's base directory, in a lexical POSIX path model |
 | Search | Falsify conditions on small inputs | Run the extracted function on 1,405 distinct bounded inputs (1,560 generated strings before duplicates are removed); an input for which the function calls `open()` with a path outside the base is an exploit |
