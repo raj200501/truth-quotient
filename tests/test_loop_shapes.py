@@ -477,3 +477,35 @@ def test_every_theorem_the_recognizer_cites_is_kernel_checked(tmp_path):
         audit = backend.check_proof(copied, lean, names)
         assert audit["status"] == "checked", (filename, audit)
         assert set(audit["theorems"]) == {"TruthQuotient." + n for n in names}
+
+
+EVIDENCE_CASES = {
+    "annotation names another class": ("from http.client import HTTPMessage\ndef f(message: HTTPMessage, items):\n"
+                                       "    for name, value in items:\n        message[name] = value\n", None),
+    "constructed from another class": ("def f(items):\n    builder = URLBuilder()\n    for item in items:\n"
+                                       "        builder.append(item)\n    return builder\n", None),
+    "builtin of the wrong kind": ("def f(items, d: dict):\n    for item in items:\n        d.append(item)\n", None),
+    "annotation confirms": ("def f(out: list[str], items):\n    for item in items:\n        out.append(item)\n", "confirmed"),
+    "optional annotation confirms": ("from typing import Optional\ndef f(items, seen: Optional[set] = None):\n"
+                                     "    for item in items:\n        seen.add(item)\n", "confirmed"),
+    "earlier constructor confirms": ("def f(items):\n    rows = sorted(items)\n    for item in items:\n"
+                                     "        rows.append(item)\n    return rows\n", "confirmed"),
+    "module-level dict confirms": ("REGISTRY = {}\ndef f(items):\n    for item in items:\n        REGISTRY[item] = 1\n", "confirmed"),
+    "unannotated parameter is assumed": ("def f(out, items):\n    for item in items:\n        out.append(item)\n", "assumed"),
+    "abstract annotation is assumed": ("from typing import Mapping\ndef f(m: Mapping, items):\n    for item in items:\n"
+                                       "        m[item] = 1\n", "assumed"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(EVIDENCE_CASES))
+def test_existing_accumulators_carry_their_evidence(name):
+    source, expected = EVIDENCE_CASES[name]
+    module = ast.parse(source)
+    f = [n for n in module.body if isinstance(n, ast.FunctionDef)][0]
+    matches = loop_shapes.find(f, loop_shapes.module_bindings(module), module)
+    if expected is None:
+        assert matches == []
+        assert loop_shapes.find(f, loop_shapes.module_bindings(module), module, check_evidence=False)
+    else:
+        [match] = matches
+        assert match["existing_accumulator"] and match["accumulator_evidence"] == expected, match

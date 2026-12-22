@@ -886,6 +886,133 @@ def _has_slice(node):
     return any(isinstance(n, ast.Slice) for n in ast.walk(node))
 
 
+# ---- Where an existing accumulator gets its value (static evidence for the "builtin" assumption) ----
+
+NEEDS = {"map": {"list"}, "filter": {"list"}, "flat": {"list"}, "set": {"set"}, "dict": {"dict"}, "group": {"dict"},
+         "fold": {"list", "dict", "set", "scalar"}}
+BUILTIN_TYPES = {
+    "list": "list", "List": "list", "deque": "list", "Deque": "list", "MutableSequence": None,
+    "dict": "dict", "Dict": "dict", "defaultdict": "dict", "DefaultDict": "dict", "OrderedDict": "dict",
+    "Counter": "dict", "set": "set", "Set": "set", "frozenset": None,
+    "int": "scalar", "float": "scalar", "str": "scalar", "bytes": "scalar", "bool": "scalar", "complex": "scalar",
+}
+ABSTRACT = {"Mapping", "MutableMapping", "Sequence", "MutableSequence", "Iterable", "Collection", "MutableSet",
+            "AbstractSet", "Any", "object", "Iterator", "Container", "Sized", "TypedDict", "Optional", "Union"}
+LIST_RETURNING = {"sorted", "split", "rsplit", "splitlines", "findall", "readlines", "listdir", "glob", "keys_list"}
+
+
+def annotation_kind(node):
+    """'list', 'dict', 'set', 'scalar', 'abstract', ('class', name) or None for an annotation."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        try:
+            node = ast.parse(node.value, mode="eval").body
+        except SyntaxError:
+            return None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        kinds = {annotation_kind(side) for side in (node.left, node.right)} - {"none"}
+        return kinds.pop() if len(kinds) == 1 else "abstract"
+    if isinstance(node, ast.Constant) and node.value is None:
+        return "none"
+    base = node.value if isinstance(node, ast.Subscript) else node
+    name = base.id if isinstance(base, ast.Name) else (base.attr if isinstance(base, ast.Attribute) else None)
+    if name == "Optional" and isinstance(node, ast.Subscript):
+        return annotation_kind(node.slice)
+    if name is None:
+        return None
+    if name in BUILTIN_TYPES and BUILTIN_TYPES[name]:
+        return BUILTIN_TYPES[name]
+    if name in ABSTRACT or name in BUILTIN_TYPES:
+        return "abstract"
+    return ("class", name)
+
+
+def value_kind(node):
+    """The same classification for an assigned value."""
+    kind = _kind_of(node)
+    if kind in {"list", "set", "dict", "scalar"}:
+        return kind
+    if kind in {"defaultdict_list", "defaultdict_other"}:
+        return "dict"
+    if isinstance(node, ast.Call):
+        f = node.func
+        name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else None)
+        if name in {"OrderedDict", "Counter"}:
+            return "dict"
+        if name in {"deque"}:
+            return "list"
+        if name in LIST_RETURNING:
+            return "list"
+        if isinstance(f, ast.Name) and name and name[:1].isupper():
+            return ("class", name)
+    if isinstance(node, (ast.BinOp,)) and isinstance(node.op, ast.Add):
+        sides = {value_kind(node.left), value_kind(node.right)}
+        if len(sides) == 1:
+            return sides.pop()
+    return None
+
+
+def binding(function, module, name, line):
+    """(how, evidence) for the last binding of `name` before `line`."""
+    best = None
+    for node in ast.walk(function):
+        if getattr(node, "lineno", line) >= line:
+            continue
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            best = max(best or (0,), (node.lineno, "assign", node.value))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+            best = max(best or (0,), (node.lineno, "annotated", node))
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.With, ast.comprehension)) and any(
+                isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store)
+                for n in ast.walk(getattr(node, "target", node))):
+            best = max(best or (0,), (getattr(node, "lineno", 0), "loop or with variable", None))
+    if best:
+        return best[1], best[2]
+    args = function.args
+    params = args.posonlyargs + args.args + args.kwonlyargs + ([args.vararg] if args.vararg else []) + (
+        [args.kwarg] if args.kwarg else [])
+    for p in params:
+        if p.arg == name:
+            defaults = dict(zip([a.arg for a in (args.posonlyargs + args.args)][::-1], args.defaults[::-1]))
+            defaults.update({a.arg: d for a, d in zip(args.kwonlyargs, args.kw_defaults) if d is not None})
+            return "parameter", (p.annotation, defaults.get(name))
+    for node in module.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return "module assign", node.value
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+            return "module annotated", node
+    return "no visible binding", None
+
+
+def classify(how, evidence, shape):
+    if how in {"assign", "module assign"}:
+        kind = value_kind(evidence)
+    elif how in {"annotated", "module annotated"}:
+        kind = annotation_kind(evidence.annotation)
+        if kind in {None, "abstract"} and evidence.value is not None:
+            kind = value_kind(evidence.value) or kind
+    elif how == "parameter":
+        annotation, default = evidence
+        kind = annotation_kind(annotation)
+        if kind in {None, "abstract", "none"} and default is not None:
+            kind = value_kind(default) or kind
+    else:
+        kind = None
+    if kind in {"list", "dict", "set", "scalar"}:
+        return ("confirmed" if kind in NEEDS[shape] else "contradicted"), kind
+    if isinstance(kind, tuple):
+        return "contradicted", f"class {kind[1]}"
+    return "unknown", kind or "no evidence"
+
+
+
+def accumulator_evidence(function, module, name, line, shape):
+    """("confirmed" | "contradicted" | "unknown", evidence) for an existing accumulator."""
+    how, evidence = binding(function, module, name, line)
+    return classify(how, evidence, shape)
+
+
 def _break_search(loop, block, index):
     """`v = d` before the loop; `for x in xs: if p(x): v = f(x); break`."""
     body = loop.body[0]
@@ -959,6 +1086,7 @@ def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings, 
         "theorem": "TruthQuotient." + (EXISTING_THEOREMS[shape] if existing else theorem_name(shape)),
         "guard_theorem": ("TruthQuotient." + GUARD_THEOREM) if guarded else None,
         "existing_accumulator": existing,
+        "accumulator": _accumulator_name(statement) if shape not in {"search", "any", "all"} else None,
         "means": EXISTING_MEANS[shape] if existing else MEANS[shape], "iterates": ast.unparse(statement.iter),
         "parts": {k: ast.unparse(v) for k, v in parts.items() if v is not None},
         "assumptions": [ASSUMPTIONS[k] for k in sorted(needs)],
@@ -967,13 +1095,30 @@ def _finish(statement, shape, parts, let_values, outputs, lowered_by, bindings, 
     }
 
 
-def find(function, bindings=None):
+def _evidence(match, function, module, loop):
+    """Check an existing accumulator's binding; False drops the match."""
+    if not match.get("existing_accumulator") or not match.get("accumulator"):
+        return True
+    verdict, evidence = accumulator_evidence(function, module or ast.Module(body=[], type_ignores=[]),
+                                             match["accumulator"], loop.lineno, match["shape"])
+    if verdict == "contradicted":
+        return False
+    match["accumulator_evidence"] = "confirmed" if verdict == "confirmed" else "assumed"
+    match["accumulator_evidence_detail"] = str(evidence)
+    return True
+
+
+def find(function, bindings=None, module=None, check_evidence=True):
     """All recognized loops in one function, outermost statement lists first.
 
     `bindings` maps local names to the standard-library modules they import (module_bindings);
     None means the imports are unknown, and module names are then assumed to mean those modules.
     A loop that updates two independent accumulators gives two matches on the same line, each
-    with `pair_theorem` set.
+    with `pair_theorem` set. For an accumulator that already holds a value, the binding before the
+    loop (in `function`, else at module level in `module`) is checked: a match whose binding names
+    another class or a builtin of the wrong kind is dropped, and the others carry
+    `accumulator_evidence`, "confirmed" or "assumed". `check_evidence=False` skips this (for studies
+    that want to count the contradicted matches too).
     """
     matches = []
     blocks = [function.body]
@@ -1009,6 +1154,8 @@ def find(function, bindings=None):
                     match = _finish(candidate, "dedup", parts, [], outputs, lowered_by, bindings)
                     if match is not None:
                         match["also_proves"] = ["TruthQuotient." + t for t in DEDUP_THEOREMS]
+            if match is not None and check_evidence and not _evidence(match, function, module, original):
+                match = None
             if match is not None:
                 seen.add(id(original))
                 matches.append(match)
@@ -1016,7 +1163,7 @@ def find(function, bindings=None):
             split = _split_pair(candidate)
             if split is not None:
                 halves = [_match(block, i, half, lowered_by, bindings, single_only=True) for half in split]
-                if all(halves):
+                if all(halves) and (not check_evidence or all(_evidence(h, function, module, original) for h in halves)):
                     seen.add(id(original))
                     for half in halves:
                         half["pair_theorem"] = "TruthQuotient." + PAIR_THEOREM

@@ -38,7 +38,7 @@ def scan(root):
         for node in module.body:
             if not isinstance(node, ast.FunctionDef):
                 continue
-            matches = loop_shapes.find(node, loop_shapes.module_bindings(module))
+            matches = loop_shapes.find(node, loop_shapes.module_bindings(module), module)
             functions += bool(matches)
             by_line = {}
             for m in matches:
@@ -50,6 +50,8 @@ def scan(root):
                     production["with_contracts"] += bool(m["contracts"])
                     production["with_effects"] += bool(m["effects"])
                     production["lowered_from_while"] += bool(m["lowered_from_while"])
+                    if m.get("existing_accumulator"):
+                        production["existing_" + m["accumulator_evidence"]] += 1
                 if not is_test(path):
                     for a in m["assumptions"]:
                         assumptions[a] += 1
@@ -77,7 +79,7 @@ def misses(root):
         for node in module.body:
             if not isinstance(node, ast.FunctionDef):
                 continue
-            found = {m["line"] for m in loop_shapes.find(node, loop_shapes.module_bindings(module))}
+            found = {m["line"] for m in loop_shapes.find(node, loop_shapes.module_bindings(module), module)}
             local = shapes.local_names(node)
             parents = {id(c): p for p in ast.walk(node) for c in ast.iter_child_nodes(p)}
             for loop in ast.walk(node):
