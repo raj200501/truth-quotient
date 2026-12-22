@@ -978,10 +978,11 @@ OR2). Each probe was run against the recognizer before this round; every one was
 | P1, P2 | `a = a or x; a += x` (or `a += [len(ref)]`) from `a = 0` | after `a = a or x`, `a` may be the item, which `+=` changes in place | refused: an in-place fold only while every value the accumulator holds is immutable |
 | M1 to M5 | `t = t + len(d); t = d[x] + t` and other chained updates | merged into `t = d[x] + (t + len(d))`, the claim evaluates `d[x]`, which inserts into a defaultdict, before `len(d)` | refused when the merged step would reorder what may change state |
 
-The extended differential test (below) found one more, in its own harness rather than in a review: given a
-function from one parse of a source and the module from another, find() looked for the functions around it by
-node identity, found none, and so missed a builtin an enclosing function rebinds. It now finds the function in
-the module by kind, name and position, and raises ValueError for a module that does not hold it.
+The extended differential test (below) also caught a hole in this round's first fix for C2 and C3, before it
+was committed: given a function from one parse of a source and the module from another, find() looked for the
+functions around it by node identity, found none, and so missed a builtin an enclosing function rebinds. It
+now finds the function in the module by kind, name and position, and raises ValueError for a module that does
+not hold it.
 
 Three notes of the review are also settled. A counting `while` loop read as `for i in range(n)` is refused, given
 the module, when the module rebinds `range` (S1). A slice is no key: `d[a:b] = v` is no dict write, and a part
@@ -1011,8 +1012,8 @@ the twenty families it tallies and each variant between 15 and 76 times, with ab
 state changed, 7,400 output lines, 2,000 runs on items whose truth flips and 800 runs where the function
 raised outside the loop. Against the recognizer before this round, the claims of 128 of its loops disagree
 with the loops, covering every group above: each of A1 to A7, B1, B2, C1 to C4 (C4 through `builtins.exec`,
-the module's `__dict__`, `print.__self__` and `locals()`), R1 to R4, D1 to D3, E1, E2, P and M. Run with 30
-other seeds (39,000 loops), it found no disagreement.
+the module's `__dict__`, `print.__self__` and `locals()`), R1 to R4, a `finally` and a `with` exit that raise
+(D1 to D3), E1, E2, P and M. Run with 30 other seeds (39,000 loops), it found no disagreement.
 
 **Effect on the corpus.** On every function of the ten repositories (methods and nested functions included),
 each with its file's module, the recognizer matches the same 198 loops and refuses the same 348 as before this
