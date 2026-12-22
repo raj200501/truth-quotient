@@ -106,7 +106,8 @@ code you would run yourself.
   `posixpath` or `__builtins__` other than by the standard imports, the module has a star import or a `global`
   declaration of one of these names, it assigns to or deletes an attribute through `os`, `posixpath`, `builtins` or
   `__builtins__` or an item through `builtins` or `__builtins__`, or it leaves the subset of Python that a proof needs
-  (the reason names the construct and its line; Trusted boundary lists every check); the `open()` call is not in a
+  (for example `import os.path as p` in a class body, `object.__setattr__(os.path.join, ...)` or `sys.settrace(f)`;
+  the reason names the construct and its line; Trusted boundary lists every check); the `open()` call is not in a
   top-level function (methods, class bodies, functions defined inside other blocks, module-level code); the model and
   execution disagree; no bounded run reached `open()`; Lean did not check the proof; or neither a proof rule nor a
   bounded counterexample applies. Unknown never means safe. Outside top-level functions, the row names the scope that
@@ -434,6 +435,42 @@ named.
   (`type os = int`), which the code already refused.
 - An `open()` in a generator expression in module-level code was labelled module-level code, though it runs when the
   generator is consumed; its row now says that it is in a generator expression, as for a lambda.
+
+## Changes after the fifth review
+
+The fifth review found three more ways, written in the module itself, to change what a proof depends on (F1 to F3),
+and four points in the documentation (D1 to D4). Each item has a regression test that failed before the change, in
+[`tests/test_security.py`](../tests/test_security.py) unless another file is named.
+
+- F1. An import in a class body (`class Paths: import os.path as p`) gave `os`, `os.path` or `sys` a name the check
+  did not follow, the class attribute `Paths.p`, so `Paths.p.join = ...` left `read_note` proved (exit 0). An import
+  of `os`, `os.path`, `posixpath`, `sys`, `builtins` or `importlib`, in any form, in a class body is now outside the
+  subset; the reason names the class, the module and the line. `tq optimize` had the same gap and now refuses an
+  import of `sys`, or of a module its rule's generated code uses, in a class body
+  ([`tests/test_optimize.py`](../tests/test_optimize.py)).
+- F2. A call of a special method changed `os.path.join`'s code with no assignment and no `setattr`
+  (`object.__setattr__(os.path.join, "__code__", ...)`, `type(os.path.join).__code__.__set__(...)`). An attribute
+  named `__setattr__`, `__delattr__`, `__set__` or `__delete__`, of any object (`super()` and `object` included),
+  also as a literal `getattr` or `hasattr` name or a string, is now outside the subset, and so is a call of
+  `__setitem__` or `__delitem__` with the literal key `"open"`, `"os"`, `"posixpath"` or `"__builtins__"`, like the
+  item store with that key. This also refuses a class that sets its own attributes with `object.__setattr__(self, ...)`
+  or `super().__setattr__(...)`. No exemption was added, since a call such as `C.f(os.path.join)` passes any object as
+  `self`; the cost is under Reach cost. `tq optimize` had the same gap and now refuses the same four names.
+- F3. A trace function installed with `sys.settrace` can set `f_lineno` and jump over a guard: run, `read_note` opened
+  a file outside its root, and the module was proved. `sys.settrace`, `sys.setprofile`, `sys.monitoring`,
+  `threading.settrace`, `threading.setprofile`, `threading.settrace_all_threads`,
+  `threading.setprofile_all_threads` and the private names that do the same are now outside the subset in both tools,
+  as attributes of any object and imported from `sys` or `threading`.
+- D1. The `tq verify-change` paragraph of [LEAN_VERIFICATION.md](LEAN_VERIFICATION.md) now says that a Python file
+  that cannot be read or parsed, anywhere in the repository, gives a run without `--file` an unknown row and exit 2,
+  and that `--file` limits the run to the named files ([`tests/test_verify_change.py`](../tests/test_verify_change.py)).
+- D2. "Ordinary code stays in the subset: ..., logging" was too broad, since
+  `logging.getLogger("urllib3").propagate = False` is refused. The sentence now gives the logging code that stays.
+- D3. The subset rule that `tq optimize` states is now in this guide, with each place where the two tools' checks
+  differ (Trusted boundary).
+- D4. Reach cost states, by reason, how many files the fourth and fifth reviews' rules refuse, measured with
+  `reach.py`; LEAN_VERIFICATION.md states the same for `tq optimize`. Trusted boundary also lists, in one place, what
+  stays assumed.
 
 ## Extending it
 
