@@ -136,8 +136,10 @@ calls, `tq scope` (what else a change touches, and which other local worktrees a
   only; counted before the 22 Dec soundness fixes, which can only remove matches.
 - **`tq optimize`:** 0 of 191,468 unmodified functions in 22 repositories qualified. Its 3.16x speedup on a
   hand-adapted copy of PostHog code comes from a `heapq` rewrite that rests on `heapq`'s documented contract and
-  differential tests, not on a Lean proof.
-- **`tq security-check`:** an owned fixture only.
+  differential tests, not on a Lean proof; it was measured once, on one machine, on a synthetic workload, and the
+  real function passes a dict view, which the rewrite's guard rejects, so at the real call site the original code
+  would run. The two Lean-proved rewrites that applied were slower than the code they replaced (0.22x and 0.69x).
+- **`tq security-check`:** an owned fixture only; its proofs hold in a lexical path model (no symlinks or races).
 
 So the proof lane is research. It is not the pitch's lead, and no claim of "verified agent code" rests on it.
 
