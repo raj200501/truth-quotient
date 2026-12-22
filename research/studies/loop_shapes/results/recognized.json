@@ -1,15 +1,30 @@
 {
  "repos": [
   {
-   "examples": {},
-   "functions_with_a_match": 0,
-   "production": {},
-   "production_assumptions": {},
+   "examples": {
+    "filter": [
+     "requests/src/requests/cookies.py:172 {'f': '(cookie.domain, cookie.path, cookie.name)', 'p': 'not cookie.name != name and (not (domain is not None and domain != cookie.domain)) and (not (path is not None and path != cookie.path))'}"
+    ],
+    "search": [
+     "requests/src/requests/utils.py:903 {'p': 'proxy_key in proxies', 'f': 'proxies[proxy_key]', 'd': 'None'}"
+    ]
+   },
+   "functions_with_a_match": 2,
+   "production": {
+    "filter": 1,
+    "search": 1
+   },
+   "production_assumptions": {
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "evaluating the body's expressions raises no exception": 2,
+    "iterating xs yields a finite list of items and has no effects": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
+   },
    "repo": "requests",
    "tests": {},
    "unrecognized_plain_targets": {
-    "body has more than one statement": 3,
-    "break instead of return": 1
+    "body has more than one statement": 2,
+    "recognized": 2
    }
   },
   {
@@ -52,6 +67,7 @@
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "evaluating the body's expressions raises no exception": 2,
     "iterating xs yields a finite list of items and has no effects": 2,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
     "the string and collection methods called in the body are the builtin ones": 1
@@ -81,6 +97,7 @@
     "search": 1
    },
    "production_assumptions": {
+    "evaluating the body's expressions raises no exception": 2,
     "iterating xs yields a finite list of items and has no effects": 2,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
    },
@@ -114,6 +131,7 @@
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 3,
+    "evaluating the body's expressions raises no exception": 4,
     "iterating xs yields a finite list of items and has no effects": 4,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
     "the string and collection methods called in the body are the builtin ones": 2
@@ -138,20 +156,22 @@
      "scrapy/scrapy/utils/trackref.py:87 {'p': 'cls.__name__ == class_name', 'f': 'wdict.keys()', 'd': '()'}"
     ]
    },
-   "functions_with_a_match": 3,
+   "functions_with_a_match": 4,
    "production": {
     "fold": 1,
     "search": 1
    },
    "production_assumptions": {
     "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
+    "evaluating the body's expressions raises no exception": 2,
     "iterating xs yields a finite list of items and has no effects": 2,
     "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2,
     "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "scrapy",
    "tests": {
-    "fold": 1
+    "fold": 1,
+    "search": 1
    },
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 2,
@@ -164,26 +184,27 @@
   {
    "examples": {
     "search": [
+     "poetry/src/poetry/utils/helpers.py:209 {'p': 'ord(c) > 255', 'f': 'True', 'd': 'False'}",
      "poetry/src/poetry/utils/helpers.py:276 {'p': 'available_hash_type in hash_types', 'f': 'available_hash_type', 'd': 'None'}"
     ]
    },
-   "functions_with_a_match": 2,
+   "functions_with_a_match": 4,
    "production": {
-    "search": 1
+    "search": 2
    },
    "production_assumptions": {
-    "iterating xs yields a finite list of items and has no effects": 1,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 1
+    "evaluating the body's expressions raises no exception": 2,
+    "iterating xs yields a finite list of items and has no effects": 2,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 2
    },
    "repo": "poetry",
    "tests": {
-    "search": 1
+    "search": 2
    },
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 2,
     "body has more than one statement": 1,
-    "break instead of return": 1,
-    "recognized": 1,
+    "recognized": 2,
     "search without a plain return after it": 1,
     "while loop": 1
    }
@@ -195,33 +216,36 @@
      "mitmproxy/mitmproxy/contentviews/_view_image/image_parser.py:51 {'f': 'block', 'p': \"block.body.label._name_ == 'comment'\"}"
     ],
     "search": [
+     "mitmproxy/mitmproxy/addons/tlsconfig.py:126 {'p': 'alpn in http_alpns', 'f': 'alpn', 'd': 'SSL.NO_OVERLAPPING_PROTOCOLS'}",
      "mitmproxy/mitmproxy/net/http/cookies.py:61 {'p': 's[i] in term', 'f': '(s[start:i], i)', 'd': '(s[start:i + 1], i + 1)'}",
-     "mitmproxy/mitmproxy/utils/human.py:62 {'p': 'secs >= limit', 'f': 'formatter.format(secs)', 'd': \"f'{secs * 1000:.0f}ms'\"}"
+     "mitmproxy/mitmproxy/utils/human.py:62 {'p': 'secs >= limit', 'f': 'formatter.format(secs)', 'd': \"f'{secs * 1000:.0f}ms'\"}",
+     "mitmproxy/mitmproxy/utils/strutils.py:168 {'p': 'not char in (9, 10, 13, 32)', 'f': 'char == 60', 'd': 'False'}"
     ],
     "sum": [
      "mitmproxy/mitmproxy/tools/console/common.py:748 {'f': 'len(message.content)'}"
     ]
    },
-   "functions_with_a_match": 4,
+   "functions_with_a_match": 6,
    "production": {
     "filter": 2,
-    "search": 2,
+    "search": 4,
     "sum": 1
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 4,
-    "iterating xs yields a finite list of items and has no effects": 5,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 4,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 5,
+    "evaluating the body's expressions raises no exception": 7,
+    "iterating xs yields a finite list of items and has no effects": 7,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 6,
     "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "mitmproxy",
    "tests": {},
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 7,
-    "body has more than one statement": 6,
+    "body has more than one statement": 5,
     "break instead of return": 1,
-    "for-else": 2,
-    "recognized": 5,
+    "for-else": 1,
+    "recognized": 7,
     "search without a plain return after it": 3,
     "while loop": 2
    }
@@ -231,36 +255,44 @@
     "any": [
      "pip/src/pip/_vendor/rich/_inspect.py:269 {'p': 'type_name in fully_qualified_types_names'}"
     ],
+    "filter": [
+     "pip/src/pip/_vendor/requests/cookies.py:172 {'f': '(cookie.domain, cookie.path, cookie.name)', 'p': 'not cookie.name != name and (not (domain is not None and domain != cookie.domain)) and (not (path is not None and path != cookie.path))'}"
+    ],
     "fold": [
      "pip/src/pip/_vendor/packaging/tags.py:304 {'g': 'tag_count * len(parts)', 'init': '1'}"
     ],
     "search": [
+     "pip/src/pip/_internal/cli/autocompletion.py:37 {'p': 'word in subcommands', 'f': 'word', 'd': 'None'}",
      "pip/src/pip/_internal/index/collector.py:57 {'p': \"url.lower().startswith(scheme) and url[len(scheme)] in '+:'\", 'f': 'scheme', 'd': 'None'}",
+     "pip/src/pip/_vendor/distlib/util.py:869 {'p': 'not isinstance(s, string_types)', 'f': 'False', 'd': 'True'}",
      "pip/src/pip/_vendor/pygments/filters/__init__.py:26 {'p': 'name == filtername', 'f': 'cls', 'd': 'None'}",
-     "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}",
-     "pip/src/pip/_vendor/rich/_pick.py:14 {'p': 'value is not None', 'f': 'value', 'd': 'bool(value)'}"
+     "pip/src/pip/_vendor/pygments/regexopt.py:27 {'p': 'c != s2[i]', 'f': 's1[:i]', 'd': 's1'}"
     ]
    },
-   "functions_with_a_match": 6,
+   "functions_with_a_match": 11,
    "production": {
     "any": 1,
+    "filter": 1,
     "fold": 1,
-    "search": 4
+    "search": 7
    },
    "production_assumptions": {
-    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 1,
-    "iterating xs yields a finite list of items and has no effects": 6,
-    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 6,
+    "attribute reads in the body run no code (no properties or __getattr__ with effects)": 2,
+    "evaluating the body's expressions raises no exception": 10,
+    "iterating xs yields a finite list of items and has no effects": 10,
+    "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 10,
     "the string and collection methods called in the body are the builtin ones": 1
    },
    "repo": "pip",
-   "tests": {},
+   "tests": {
+    "search": 1
+   },
    "unrecognized_plain_targets": {
     "accumulator not set just before, or other": 7,
-    "body has more than one statement": 15,
-    "break instead of return": 6,
+    "body has more than one statement": 14,
+    "break instead of return": 3,
     "for-else": 3,
-    "recognized": 4,
+    "recognized": 8,
     "search without a plain return after it": 4,
     "while loop": 15
    }
@@ -268,32 +300,33 @@
  ],
  "totals": {
   "functions": {
-   "with_a_match": 28
+   "with_a_match": 40
   },
   "production": {
    "any": 2,
-   "filter": 3,
+   "filter": 5,
    "fold": 3,
-   "search": 13,
+   "search": 20,
    "sum": 1
   },
   "production_assumptions": {
-   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 10,
-   "iterating xs yields a finite list of items and has no effects": 22,
-   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 21,
+   "attribute reads in the body run no code (no properties or __getattr__ with effects)": 13,
+   "evaluating the body's expressions raises no exception": 31,
+   "iterating xs yields a finite list of items and has no effects": 31,
+   "operators and comparisons in the body behave as on builtin values (no overloaded __eq__, __add__ ...)": 30,
    "the string and collection methods called in the body are the builtin ones": 6
   },
   "tests": {
    "fold": 6,
-   "search": 1
+   "search": 4
   },
   "unrecognized_plain_targets": {
    "accumulator not set just before, or other": 26,
-   "body has more than one statement": 40,
-   "break instead of return": 10,
-   "for-else": 7,
+   "body has more than one statement": 37,
+   "break instead of return": 5,
+   "for-else": 6,
    "nested loop": 1,
-   "recognized": 17,
+   "recognized": 26,
    "search without a plain return after it": 12,
    "while loop": 31
   }

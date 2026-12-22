@@ -101,38 +101,52 @@ values, attribute reads run no code, the methods are the builtin ones, iteration
 Tests: [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) checks each shape, seven near
 misses, and runs every recognized fixture against its theorem's meaning on all small inputs.
 
+**Widened recognizer (22 Dec, second pass).** Before matching, the loop body is reduced to one
+statement: local assignments (`y = e`) are inlined into the expressions that use them, and
+`if c: continue` guards join the filter condition as `not c`. The accumulator may be set several
+statements before the loop, provided nothing in between mentions it. Searches may `break` after
+setting a variable (`v = d` before the loop) or put their default in a `for ... else`. Inlining
+moves evaluation, so every match now also assumes that the body's expressions raise no exception.
+44 tests pass, among them seven widened fixtures, each run against its theorem's meaning on all
+small inputs, and eleven near misses.
+
 [`recognize.py`](recognize.py) runs it on the ten repositories
 ([`results/recognized.json`](results/recognized.json)):
 
-| Shape | Production loops recognized |
-|---|---:|
-| search | 13 |
-| filter | 3 |
-| fold | 3 |
-| any | 2 |
-| sum | 1 |
-| **Total** | **22** of 1,092 (2.0%) |
+| Shape | Production loops recognized (first pass) | After widening |
+|---|---:|---:|
+| search | 13 | 20 |
+| filter | 3 | 5 |
+| fold | 3 | 3 |
+| any | 2 | 2 |
+| sum | 1 | 1 |
+| **Total** | **22** of 1,092 (2.0%) | **31** of 1,092 (2.8%) |
 
-Of the 144 plain production loops of the target shapes, 17 are recognized
-(12%). Why the others were missed:
+Of the 144 plain production loops of the target shapes, 26 are now recognized
+(18%; 17 before). Why the others were missed (first rule that applies):
 
 | Reason | Loops |
 |---|---:|
-| The body has more than one statement | 40 |
+| The body has more than one statement that the normalization cannot reduce | 37 |
 | A `while` loop | 31 |
-| The accumulator is not set just before the loop, or other | 26 |
+| The accumulator is not set before the loop in the same block, or other | 26 |
 | A search not followed by a plain `return` | 12 |
-| `break` instead of `return` | 10 |
-| A `for ... else` | 7 |
+| A `for ... else` that is not a search default | 6 |
+| `break` that does not fit the break-search form | 5 |
 | A nested loop | 1 |
 
-**Reading.** The proofs were the easy part; matching real code is the hard part. About 2% of
-production loops match the strict forms. The largest gains would come from bodies with local
-assignments before the append or return (`y = f(x); acc.append(y)`), from searches that `break`
-into a variable, and from accumulators set a few statements earlier. Each is a recognizer change,
-not a new theorem. `while` loops need their own models. Recognized loops are not yet lowered into
-`tq verify-change`: the sort/take IR cannot express their bodies, so a match is reported, not
-certified.
+A sample of 12 of the remaining multi-statement loops shows what blocks them: two accumulators
+(deduplicating with a `seen` set while appending), several exits, state carried from one item to
+the next (`tb = tb.tb_next`), `try`/`except` in the body, several appends per item, `extend`
+(a flat map) and calls with keyword arguments (`value.decode(errors="replace")`). Each needs a new
+model or theorem, not more recognizer work.
+
+**Reading.** The proofs were the easy part; matching real code is the hard part. Widening the
+recognizer took production matches from 2.0% to 2.8%. The eight shapes, even widened,
+reach a small share of real loops: most of what is left combines several of them in one loop.
+Next candidates by size: `while` loops (31 plain target loops), `extend` and
+multi-accumulator loops. Recognized loops are not yet lowered into `tq verify-change`: the sort/take
+IR cannot express their bodies, so a match is reported, not certified.
 
 ## Limits
 

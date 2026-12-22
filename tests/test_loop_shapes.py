@@ -27,15 +27,34 @@ FIXTURES = {
             lambda xs: any(x == 2 for x in xs)),
     "all": ("def f(xs):\n    for x in xs:\n        if not x >= 0:\n            return False\n    return True\n",
             lambda xs: all(x >= 0 for x in xs)),
+    # Widened forms: local assignments, continue guards, earlier accumulators, break searches, for-else.
+    "map:let": ("def f(xs):\n    out = []\n    for x in xs:\n        y = x * 3\n        z = y - 1\n        out.append(z)\n    return out\n",
+                lambda xs: [x * 3 - 1 for x in xs]),
+    "filter:continue": ("def f(xs):\n    out = []\n    for x in xs:\n        if x < 0:\n            continue\n        out.append(x + 1)\n    return out\n",
+                        lambda xs: [x + 1 for x in xs if not x < 0]),
+    "filter:continue+if": ("def f(xs):\n    out = []\n    for x in xs:\n        y = abs(x)\n        if y == 1:\n            continue\n"
+                           "        if x != 3:\n            out.append(y)\n    return out\n",
+                           lambda xs: [abs(x) for x in xs if abs(x) != 1 and x != 3]),
+    "count:earlier": ("def f(xs):\n    n = 0\n    m = len(xs)\n    for x in xs:\n        if x > m - 3:\n            n += 1\n    return n\n",
+                      lambda xs: len([x for x in xs if x > len(xs) - 3])),
+    "search:break": ("def f(xs):\n    hit = None\n    for x in xs:\n        if x > 1:\n            hit = x * x\n            break\n    return hit\n",
+                     lambda xs: next((x * x for x in xs if x > 1), None)),
+    "search:else": ("def f(xs):\n    for x in xs:\n        if x == 0:\n            return 'zero'\n    else:\n        return 'none'\n",
+                    lambda xs: 'zero' if 0 in xs else 'none'),
+    "search:let": ("def f(xs):\n    for x in xs:\n        y = x + 10\n        if y % 4 == 0:\n            return y\n    return -1\n",
+                   lambda xs: next((x + 10 for x in xs if (x + 10) % 4 == 0), -1)),
 }
 
 NEAR_MISSES = {
     "loop else clause": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(x)\n    else:\n        pass\n    return out\n",
     "unknown call in body": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(transform(x))\n    return out\n",
-    "two statements": "def f(xs):\n    out = []\n    for x in xs:\n        y = x + 1\n        out.append(y)\n    return out\n",
     "accumulator read in guard": "def f(xs):\n    out = []\n    for x in xs:\n        if len(out) < 3:\n            out.append(x)\n    return out\n",
     "no return after search": "def f(xs):\n    for x in xs:\n        if x:\n            return x\n",
     "count by two": "def f(xs):\n    n = 0\n    for x in xs:\n        if x:\n            n += 2\n    return n\n",
+    "let with unknown call": "def f(xs):\n    out = []\n    for x in xs:\n        y = g(x)\n        out.append(1)\n    return out\n",
+    "let rebinds accumulator": "def f(xs):\n    out = []\n    for x in xs:\n        out = [x]\n        out.append(x)\n    return out\n",
+    "accumulator used in between": "def f(xs):\n    out = []\n    out.append(0)\n    for x in xs:\n        out.append(x)\n    return out\n",
+    "break search reads its result": "def f(xs):\n    hit = 0\n    for x in xs:\n        if x > hit:\n            hit = x\n            break\n    return hit\n",
     "keyword argument": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(sorted(x, reverse=True))\n    return out\n",
 }
 
@@ -47,8 +66,9 @@ def function(source):
 @pytest.mark.parametrize("shape", sorted(FIXTURES))
 def test_each_shape_is_recognized_with_its_theorem(shape):
     matches = loop_shapes.find(function(FIXTURES[shape][0]))
-    assert [m["shape"] for m in matches] == [shape]
-    assert matches[0]["theorem"] == "TruthQuotient.LoopShapes." + loop_shapes.THEOREMS[shape]
+    kind = shape.split(":")[0]
+    assert [m["shape"] for m in matches] == [kind]
+    assert matches[0]["theorem"] == "TruthQuotient.LoopShapes." + loop_shapes.THEOREMS[kind]
     assert any("iterating xs" in a for a in matches[0]["assumptions"])
 
 
@@ -65,6 +85,14 @@ def test_recognized_loop_computes_its_theorem_on_small_inputs(shape):
 @pytest.mark.parametrize("reason", sorted(NEAR_MISSES))
 def test_near_misses_are_not_recognized(reason):
     assert loop_shapes.find(function(NEAR_MISSES[reason])) == []
+
+
+def test_inlined_parts_say_what_the_theorem_is_about():
+    [match] = loop_shapes.find(function(FIXTURES["filter:continue+if"][0]))
+    assert match["parts"] == {"f": "abs(x)", "p": "not abs(x) == 1 and x != 3"}
+    assert any("raises no exception" in a for a in match["assumptions"])
+    [match] = loop_shapes.find(function(FIXTURES["search:break"][0]))
+    assert match["parts"] == {"p": "x > 1", "f": "x * x", "d": "None"}
 
 
 def test_loops_inside_branches_and_tuple_targets_are_found():
