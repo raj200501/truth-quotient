@@ -385,7 +385,7 @@ widened matches are in that code, and 4 of them are copies of matches already co
 rich. Outside it, 22 of 759 production loops matched (2.9%) before these fixes, and at most 20 (2.6%)
 after, for the recognizer without contracts.
 
-**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 123 tests. Each refusal
+**Tests.** [`tests/test_loop_shapes.py`](../../../tests/test_loop_shapes.py) has 124 tests. Each refusal
 has its own test, with the false meaning shown on a small input where it can be run, next to cases that
 must still match. Each rule where contracts and outputs meet the refusals has tests that run a loop the
 first merge of the two branches matched and show what that match got wrong, or that the reason for

@@ -65,6 +65,9 @@ NEAR_MISSES = {
     "json under another binding": "import mylib as json\ndef f(xs):\n    out = []\n    for x in xs:\n        out.append(json.loads(x))\n    return out\n",
     "file read in body": "def f(paths):\n    out = []\n    for p in paths:\n        out.append(p.read_text())\n    return out\n",
     "lambda argument": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(sorted(x, key=lambda y: -y))\n    return out\n",
+    # Keywords are accepted only by the builtins and contract functions that list them, not by methods.
+    "keyword argument to a method": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(x.decode(errors='replace'))\n"
+                                    "    return out\n",
 }
 
 # Loops whose local or `continue` guard reads state carried from the previous item. Before the fix each was
@@ -250,7 +253,6 @@ def test_a_regex_match_kept_in_a_local_and_read_twice_is_refused():
     source = REGEX_LOCAL_READ_TWICE
     [reason] = refused(source, bindings=bindings(source))
     assert "the local `m` is read in 2 places" in reason and "re.match" in reason, reason
-    import re
 
     class CountingRe:
         def __init__(self):
@@ -826,6 +828,16 @@ class Tracked(list):
             yield item
 
 
+def recorder(given, written):
+    """A stand-in for print and logger.info that notes each call's arguments with the item the loop is on."""
+    return lambda *arguments: written.append((given[-1], arguments))
+
+
+def tracked(f, given):
+    """`f` called on a Tracked copy of its argument, which notes each item given out in `given`."""
+    return lambda items: f(Tracked(items, given))
+
+
 def outcome(f, xs):
     try:
         return "returns", f(list(xs))
@@ -855,9 +867,9 @@ def test_every_match_in_generated_loops_computes_what_its_theorem_says():
             exec(said(source, match), effect)
             for xs in inputs:
                 given, written = [], []
-                loop["print"] = lambda *arguments: written.append((given[-1], arguments))
+                loop["print"] = recorder(given, written)
                 loop["logger"] = types.SimpleNamespace(info=loop["print"])
-                expected = outcome(lambda items: loop["f"](Tracked(items, given)), xs)
+                expected = outcome(tracked(loop["f"], given), xs)
                 if expected[0] == "returns":   # the theorems assume the body raises no exception
                     assert outcome(meaning["f"], xs) == expected, (source, match["parts"], xs)
                     claimed = effect["f"](list(xs))
