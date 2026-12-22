@@ -1,0 +1,82 @@
+#![targets("x86_64-linux")]
+
+// DRAFT, NOT COMPILED: this session had no Rattle toolchain (its bootstrap needs 32 GiB of
+// memory and 4-6 hours). The mathematical core is checked separately, in AnTT, in
+// ../antt/src/TopK.antt; see ../README.md.
+//
+// Keys are ranks: a smaller key ranks higher, so "sorted" is ascending order. The reference is
+// any sorted permutation of the keys, which is exactly what Rattle's `sort_unstable` promises
+// (`Perm items.old items.new` and `IsSorted`), not one particular sort function.
+
+ghost { from std.List use Perm };
+
+/// The shortcut: copy the first k keys without sorting.
+/// `requires` is condition B. `ensures` is total: for every input that meets B, the function
+/// returns, and returns the first k items of every sorted order of the keys.
+#[total]
+pub fn top_k_prefix(keys: &[u64], k: usize) -> Vec<u64>
+    requires { specs.B keys.now k }
+    ensures { (s : List ℕ) → Perm keys.now s → specs.Sorted s → result ≡ take k s }
+{
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < k && i < keys.len() {
+        out.push(keys[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The guard: true exactly when condition B holds. Reading `keys[j]` needs no runtime bounds
+/// check in Rattle; each index is a proof obligation.
+#[total]
+pub fn meets_b(keys: &[u64], k: usize) -> bool
+    ensures { (result ≡ true) ↔ specs.B keys.now k }
+{
+    let n = keys.len();
+    let m = if k < n { k } else { n };
+    // The prefix is sorted.
+    let mut i = 1;
+    while i < m {
+        if keys[i - 1] > keys[i] {
+            return false;
+        }
+        i += 1;
+    }
+    // Its last item ranks at least as high as every later item.
+    if m > 0 {
+        let mut j = m;
+        while j < n {
+            if keys[m - 1] > keys[j] {
+                return false;
+            }
+            j += 1;
+        }
+    }
+    true
+}
+
+/// The guarded version needs no precondition: it takes the shortcut only where B holds and
+/// otherwise sorts a copy. Its contract is the reference's own: the first k items of the sorted
+/// keys, for every input.
+#[total]
+pub fn top_k(keys: &[u64], k: usize) -> Vec<u64>
+    ensures { (s : List ℕ) → Perm keys.now s → specs.Sorted s → result ≡ take k s }
+{
+    if meets_b(keys, k) {
+        top_k_prefix(keys, k)
+    } else {
+        let mut copy = Vec::new();
+        for &x in keys {
+            copy.push(x);
+        }
+        copy.sort_unstable();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < k && i < copy.len() {
+            out.push(copy[i]);
+            i += 1;
+        }
+        out
+    }
+}

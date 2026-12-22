@@ -1,0 +1,14 @@
+-- Specs for the draft crate. The same definitions, with their theorems, are checked in
+-- ../antt/src/TopK.antt over an abstract order; here the order is ≤ on ℕ.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, drop, take, ℕ, ◌≤◌
+from std.List use Mem, Pairwise
+
+abbrev pub Sorted : List ℕ → Type 0
+Sorted l = Pairwise (λ a b. a ≤ b) l
+
+abbrev pub Separated : List ℕ → List ℕ → Type 0
+Separated p t = (a : ℕ) → Mem a p → (b : ℕ) → Mem b t → a ≤ b
+
+abbrev pub B : List ℕ → ℕ → Type 0
+B xs k = Sorted (take k xs) × Separated (take k xs) (drop k xs)

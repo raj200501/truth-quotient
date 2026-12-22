@@ -1,0 +1,4 @@
+# Draft: not built. Needs the Rattle toolchain (see ../README.md).
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "topk", deps = ["@rattle//library/std"])
