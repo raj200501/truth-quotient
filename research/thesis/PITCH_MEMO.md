@@ -123,6 +123,46 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   could be training and evaluation data for coding agents; nothing is built. Customer code stays the customer's, as
   below.
 
+## What changed by 22 Dec 2026, and how we pitch it
+
+*Added 22 Dec 2026; it changes none of the numbers above.*
+
+**The proof lane, measured where the product lives.** The co-founder's Lean track grew into four tools: `tq optimize`
+(applies a rewrite into a git worktree), eight generic loop shapes proved in Lean with contracts for common library
+calls, `tq scope` (what else a change touches, and which other local worktrees are editing it) and `tq security-check`
+(path traversal at `open()`: a proof or an exploit). Each was measured on real code, and the numbers are small:
+- **Loop shapes:** 1,636 of the 41,889 loops agents added in a 49,708-PR sample of AIDev match a proved shape (3.9%;
+  3.3% before the library-call contracts, which are documented behaviour taken as assumptions, not proofs). Parse
+  only; counted before the 22 Dec soundness fixes, which can only remove matches.
+- **`tq optimize`:** 0 of 191,468 unmodified functions in 22 repositories qualified. Its 3.16x speedup on a
+  hand-adapted copy of PostHog code comes from a `heapq` rewrite that rests on `heapq`'s documented contract and
+  differential tests, not on a Lean proof.
+- **`tq security-check`:** an owned fixture only.
+
+So the proof lane is research. It is not the pitch's lead, and no claim of "verified agent code" rests on it.
+
+**What we pitch, in this order.**
+1. **The primitive: a typed verdict for each claim an agent makes about its change.** A counterexample with a
+   one-file repro; a proof with its assumptions listed; "no difference on N inputs" with the changed lines those
+   inputs ran; or "not checked" with the reason. Others' pages (13 Dec) give no false-positive rate; ours are
+   published: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites written to fool it.
+2. **The wedge:** Claim Check in CI, free, useful on day one (above).
+3. **The business:** the holdout's measurement of what an AI-approval lane lets through (below).
+4. **The research option: proof coverage as a measured number.** We report the share of agent-written code a proof
+   reaches on agent PRs, not on chosen examples, and extend it only where the measurement says it pays: the
+   library-call contracts did, by 0.6 points. For investors who follow formal verification of AI-written code, this
+   is a number to track, not a promise.
+5. **Data, still a hypothesis:** each contradicted claim is a task with a mechanical check (two versions, an input,
+   a script that exits 1), the kind of verifiable reward the 2025–26 money for RL environments pays for. Nothing is
+   built; customer code stays the customer's.
+
+**The evidence still missing.** No real agent pull request has been checked. The study runner now does what the
+plan says about dependencies: it installs what each repository declares as a user id nothing else uses, with no
+credentials in its environment, and the packages are imported only inside the sandbox ([plan](../studies/claim_check/PLAN.md),
+revision 20; tested on an owned fixture). The 60-PR pilot runs code from 60 public repositories inside that
+sandbox, and its kill criteria were fixed in advance. It has not been run. Its result decides whether Claim Check
+is a product or a feature of the holdout (KC3); maintainers hear about any counterexample before it is published.
+
 ## The product and its demo
 
 **Wedge A, the first paid product.** The measurement product sits beside any approver, holds no write scope and never approves,

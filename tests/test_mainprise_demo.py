@@ -82,7 +82,7 @@ def test_demo_page_discloses_fixtures_and_links_to_real_artifacts(tmp_path):
     assert "demo-human" not in (root / "ledger.json").read_text()
     assert json.loads((root / "ledger.json").read_text())["human_account_mode"] == "pooled"
     assert f'{summary["per_1000"]:.1f}' in page
-    assert "spaces &amp; symbols" in page
+    assert "spaces" not in page        # the folder's own path is not embedded (commands use relative paths)
     assert links.hrefs
     for href in links.hrefs:
         assert "://" not in href and not Path(href).is_absolute()
@@ -115,3 +115,31 @@ def test_unfilled_audit_queue_is_not_counted_as_passing(tmp_path):
     assert measured["overall"]["audited"] == 0
     assert measured["overall"]["rate"] is None
     assert measured["overall"]["unaudited_designated"] == len(pending)
+
+
+def test_demo_names_its_files_by_relative_paths(tmp_path):
+    """A shared demo folder reveals no local path, and its verify command runs from inside the folder."""
+    root = tmp_path / "secret-user-dir" / "demo"
+    build_demo(root)
+    for name in ("index.html", "README.md", "running_fix.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "secret-user-dir" not in text, name
+        assert str(tmp_path) not in text, name
+    assert "--schedule schedule.json" in (root / "README.md").read_text(encoding="utf-8")
+
+
+def test_a_failed_demo_build_leaves_nothing_behind(tmp_path, monkeypatch):
+    import mainprise.demo as demo
+
+    def broken(root):
+        raise ValueError("reviewer demo integrity checks failed")
+
+    monkeypatch.setattr(demo, "_verify_from_disk", broken)
+    root = tmp_path / "demo"
+    with pytest.raises(ValueError):
+        build_demo(root)
+    assert not root.exists()
+    assert list(tmp_path.iterdir()) == []
+    monkeypatch.undo()
+    build_demo(root)     # the same path then works
+    assert (root / "index.html").is_file()

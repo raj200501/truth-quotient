@@ -202,8 +202,9 @@ without it reverts pushed straight to main are missed. The fetcher downloads PR 
 references and SHAs, and drops the rest. It keeps PR titles, the first line of each main-branch commit message, PR
 references and commit SHAs, review states, account logins, repository ids, timestamps and CI check names and states,
 never code or comment bodies (prototype README). Only the lane's PR keys and merge times (for designation and
-verification), the designation file and aggregate reports leave the perimeter. The ledger file holds review counts per
-account, human logins included, so it stays inside; reports pool human approvers. The token's scopes can reach more
+verification), the designation file and aggregate reports leave the perimeter. Reports and the default ledger export pool
+human approvers (done 22 Dec); per-account exports need an explicit flag, and raw inputs still hold logins, so they
+stay inside ([pilot security notes](../../docs/PILOT_SECURITY.md)). The token's scopes can reach more
 than the fetcher reads, so token handling stays with the buyer. Today the fetcher reads one repository per call, makes
 at least two extra API calls per closed PR and has no rate-limit handling, so an organisation-wide 90-day backfill
 needs a loop and is untested at that scale.
@@ -401,9 +402,9 @@ pilots.
 Compute and data stay at $0.
 
 - 14 Dec – 4 Jan: run E15 (14–21 Dec); pre-register X7 (it runs once April–November 2026 public data are
-  reachable); set the budget unit. X11 count and `checks:write` spike (28 Dec – 4 Jan). A security packet for pilots:
-  the self-hosted container, token scopes, stored fields, what leaves the perimeter, seed custody. An
-  organisation-wide fetcher loop with rate-limit handling, and human logins pooled in the ledger file. List 40 targets
+  reachable); set the budget unit. X11 count and `checks:write` spike (28 Dec – 4 Jan). A security packet for pilots
+  (first version done 22 Dec: [`docs/PILOT_SECURITY.md`](../../docs/PILOT_SECURITY.md); human logins are now pooled in
+  the ledger export). An organisation-wide fetcher loop with rate-limit handling. List 40 targets
   at 5,000+ agent PRs a quarter. Draft an AICPA comment letter.
 - 4–25 Jan: 20 buyer conversations by 18 Jan (K2, K3). Auditor questions. Wedge B trial design. AICPA letter by 15 Jan. Pilot
   proposals. Publish a D8 note with the harness check.
