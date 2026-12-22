@@ -357,8 +357,8 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 441 passed, 8 skipped in a fresh clone on 14 Dec 2026 (Python 3.12 and 3.13); the 8 need Lean
-                                             # (with tq optimize and tq scope: 490 passed with TQ_LEAN set, Python 3.13, 16 Dec 2026)
+python -m pytest -q                          # 1,185 passed, 22 skipped in a fresh clone on 22 Dec 2026 (Python 3.12); the 22 need Lean
+                                             # (1,207 passed with TQ_LEAN set, Python 3.13, 22 Dec 2026)
                                              # (Claim Check needs Python 3.12+; on 3.11 its three test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
 
