@@ -1,0 +1,33 @@
+Path-containment check (security track)
+
+Property: path containment at open(): the opened file lies under the function's base directory
+Scope: 1 Python file(s), whole snapshot
+Lean: checked
+
+VULNERABLE  app/files.py:7 read_upload -> open(path) (line 9)
+            exploit: name='..' opens /srv (base /srv/data)
+            fix: proved by TruthQuotient.PathSafety.app_files__read_upload_fixed_open0_contained
+VULNERABLE  app/files.py:13 read_report -> open(full) (line 17)
+            exploit: name='../data2' opens /srv/data2 (base /srv/data)
+            fix: proved by TruthQuotient.PathSafety.app_files__read_report_fixed_open0_contained
+VULNERABLE  app/files.py:20 read_avatar -> open(path, 'rb') (line 24)
+            exploit: name='..' opens /srv (base /srv/data)
+            fix: proved by TruthQuotient.PathSafety.app_files__read_avatar_fixed_open0_contained
+PROVED      app/files.py:27 read_note -> open(os.path.join(root, name)) (line 30)
+            TruthQuotient.PathSafety.app_files__read_note_open0_contained via safe_of_notAbs_noDotDot
+PROVED      app/files.py:33 read_export -> open(full) (line 37)
+            TruthQuotient.PathSafety.app_files__read_export_open0_contained via safe_of_sepPrefix_norm
+VULNERABLE  app/files.py:40 read_log -> open(f'{UPLOADS}/{name}') (line 43)
+            exploit: name='..' opens /srv (base /srv/data)
+            fix: proved by TruthQuotient.PathSafety.app_files__read_log_fixed_open0_contained
+            unmodeled guards (dropped from the proof): ['len(name) > 64']
+PROVED      app/files.py:46 read_concat_safe -> open(UPLOADS + '/' + name) (line 49)
+            TruthQuotient.PathSafety.app_files__read_concat_safe_open0_contained via safe_of_noDotDot_concat
+VULNERABLE  app/files.py:52 read_relative_only -> open(os.path.join(UPLOADS, name)) (line 55)
+            exploit: name='/.' opens / (base /srv/data)
+            fix: proved by TruthQuotient.PathSafety.app_files__read_relative_only_fixed_open0_contained
+UNKNOWN     app/files.py:58 loop_reader: Unsupported statement For (line 59)
+
+proved 3, vulnerable 5, unknown 1
+Whole-application security: not assessed (always false).
+Applied fixes: app/files.py:read_relative_only, app/files.py:read_log, app/files.py:read_avatar, app/files.py:read_report, app/files.py:read_upload
