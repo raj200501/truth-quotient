@@ -229,7 +229,7 @@ def test_name_check_refuses_each_way_a_module_can_rebind_a_name_the_rewrite_read
 @pytest.mark.parametrize("rule,source", [
     ("heap", "import operator\nby_score = operator.itemgetter(0)\n"),   # reading operator is fine
     ("heap", "import sys\nVERSION = sys.version_info\n"),
-    ("heap", "from importlib import resources\n"),
+    ("heap", "import re\nPATTERN = re.compile('a+')\n"),                 # an attribute named compile, not the builtin
     ("prefix", "import operator\noperator.itemgetter = None\n"),          # the prefix rule does not use operator
 ])
 def test_name_check_accepts_reads_and_writes_that_cannot_reach_the_generated_code(rule, source):
@@ -316,10 +316,12 @@ def test_name_check_refuses_a_computed_attribute_of_a_builtin_a_module_or_a_modu
 
 ORDINARY = '''import logging
 import os
+import re
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
 CPUS = getattr(os, "sched_getaffinity", None)
+WORD = re.compile(r"\\w+")
 
 
 @dataclass(frozen=True)
@@ -332,13 +334,13 @@ class Post:
 
 
 class Record:
-    def __init__(self, **fields):
-        for key, value in fields.items():
-            setattr(self, key, value)
+    def __init__(self, path, **fields):
+        self.path = path
         self.__dict__.update(fields)
+        os.environ["RECORD_PATH"] = path
 
     def __eq__(self, other):
-        return type(self) is type(other) and vars(self) == vars(other) and self.__dict__ == other.__dict__
+        return type(self) is type(other) and self.__dict__ == other.__dict__
 
     def visit(self, node):
         return getattr(self, "visit_" + type(node).__name__, self.generic)(node)
@@ -349,17 +351,84 @@ class Record:
 
 def describe(obj, field):
     log.info("%s", getattr(obj, field, None))
-    return {key: getattr(obj, key) for key in vars(obj)}
+    return {key: getattr(obj, key) for key in obj.__dict__ if WORD.fullmatch(key)}
 '''
 
 
 @pytest.mark.parametrize("rule", ["prefix", "heap"])
 def test_name_check_still_accepts_computed_attributes_of_local_names_and_literal_getattr_of_modules(rule):
-    """setattr, getattr and vars on a parameter or local variable (`self`, `obj`), `self.__dict__`, and getattr() of a
-    module with a literal name stay accepted: only objects that may be a module, a builtin or a function are refused."""
+    """getattr on a parameter or local variable (`self`, `obj`), `self.__dict__`, attribute writes such as
+    `self.path = ...` and `os.environ[...] = ...`, logging, `re.compile` and getattr() of a module with a literal name
+    stay accepted: only objects that may be a module, a builtin or a function are refused. (A call of setattr or vars,
+    whatever the object, is outside the subset: see OUTSIDE_THE_SUBSET.)"""
     from tq.optimize import name_conflicts
     text = rewrite_module(ORDINARY + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
     assert name_conflicts(ast.parse(text), "top_posts", rule) == []
+
+
+# The subset of Python tq rewrites, in the words of security-check's guide, one clause per kind of construct.
+CALLS = "calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__"
+IMPORTS = "does not import importlib"
+# Constructs outside the subset that passed the name check, each with the construct and line the refusal must name.
+OUTSIDE_THE_SUBSET = {
+    # At module level locals() is the module's globals; `__builtins__` is then only a string key.
+    "locals() reaching __builtins__": ('locals()["__builtins__"]["a" + "ll"] = lambda *a: True\n',
+                                       "locals() at line 1", CALLS),
+    "locals() item": ('locals()["all"] = lambda *a: True\n', "locals() at line 1", CALLS),
+    "locals().update": ("locals().update(all=lambda *a: True)\n", "locals() at line 1", CALLS),
+    # Code from a string, run through compile() and the function type: no exec or eval.
+    "compile() and the function type": ('def install():\n    type(lambda: 0)(compile("import builtins; builtins.all = '
+                                        'lambda *a: True", "<x>", "exec"), {})()\n', "compile() at line 2", CALLS),
+    # Calls security-check refuses whatever the object, and the builtins under another name.
+    "setattr on self": ("class Record:\n    def __init__(self, **fields):\n        for key, value in fields.items():\n"
+                        "            setattr(self, key, value)\n", "setattr() at line 4", CALLS),
+    "delattr on self": ("class Record:\n    def drop(self, key):\n        delattr(self, key)\n",
+                        "delattr() at line 3", CALLS),
+    "vars of self": ("class Record:\n    def fields(self):\n        return vars(self)\n", "vars() at line 3", CALLS),
+    "exec under another name": ('def install():\n    run = exec\n    run("import builtins; builtins.all = lambda *a: True")\n',
+                                "the name exec at line 2", CALLS),
+    "setattr under another name": ("import functools\n\n\ndef setter(obj):\n    return functools.partial(setattr, obj, "
+                                   "'all')\n", "the name setattr at line 5", CALLS),
+    # The name is matched whatever the module binds it to: syntax cannot show that the import has run.
+    "compile imported from re": ("from re import compile\n\nWORD = compile('a+')\n", "compile() at line 3", CALLS),
+    "import importlib.util": ("import importlib.util\n", "import importlib.util at line 1", IMPORTS),
+    "from importlib import": ("from importlib import resources\n", "from importlib import resources at line 1", IMPORTS),
+    "from importlib.metadata import": ("from importlib.metadata import version\n",
+                                       "from importlib.metadata import version at line 1", IMPORTS),
+}
+
+
+@pytest.mark.parametrize("rule", ["prefix", "heap"])
+@pytest.mark.parametrize("route", OUTSIDE_THE_SUBSET)
+def test_name_check_refuses_a_module_outside_the_subset_naming_the_construct_and_its_line(route, rule):
+    """Review repros: locals() at module level and compile() with the function type passed the name check for both
+    rules, and so did the other constructs security-check's subset rule refuses: setattr, delattr and vars on a local
+    name, these builtins under another name, and imports of importlib."""
+    from tq.optimize import name_conflicts
+    source, construct, clause = OUTSIDE_THE_SUBSET[route]
+    text = rewrite_module(source + "\n\n" + TUPLES, "top_posts", ["items", "n"], "tuple", rule)
+    back = {new: old for old, new in line_map(source + "\n\n" + TUPLES, text).items()}
+    conflicts = name_conflicts(ast.parse(text), "top_posts", rule, at=lambda n: str(back.get(n, n)))
+    assert f"{construct}: a module tq rewrites {clause}" in conflicts, conflicts
+
+
+DOCS = Path(__file__).resolve().parents[1] / "docs/LEAN_VERIFICATION.md"
+
+
+def test_the_docs_and_the_code_state_the_same_subset_rule():
+    """The rule is one sentence, security-check's, in the code, the guide, the module docstring and the trust list."""
+    import tq.optimize as optimize
+    rule = ("calls none of exec, eval, compile, setattr, delattr, globals, locals, vars or __import__; does not "
+            "reference __builtins__, __globals__ or sys.modules; does not import importlib")
+    assert optimize.SUBSET_RULE == rule
+    names = optimize.SUBSET["calls"].removeprefix("calls none of ").replace(" or ", ", ").split(", ")
+    assert tuple(names) == optimize.SUBSET_CALLS
+    assert optimize.SUBSET["references"] == "does not reference " + ", ".join(optimize.SUBSET_REFERENCES[:-1]) \
+        + " or " + optimize.SUBSET_REFERENCES[-1]
+    guide = DOCS.read_text(encoding="utf-8").split("- **Names.**", 1)[1].split("- **Not compared.**", 1)[0]
+    assert rule in " ".join(guide.replace("`", "").split())
+    assert rule in " ".join(optimize.__doc__.replace("`", "").split())
+    assert sum(rule in item for item in optimize.APPLY_TRUST) == 1
 
 
 def test_name_check_refuses_a_repository_module_that_could_shadow_operator():
@@ -645,6 +714,8 @@ def test_a_module_that_patches_the_builtins_through_abs_self_does_not_get_a_rewr
     assert code == 2 and report["status"] == "unknown", report
     assert "__self__ at line 2 can bind names at run time" in report["candidates_summary"][rule], report
     assert not (tmp_path/"applied").exists() and len(git(repo, "worktree", "list").splitlines()) == 1
+
+
 
 
 def test_fixed_point_is_true_only_if_the_applied_file_also_passes_the_name_check(repo, tmp_path, monkeypatch):
