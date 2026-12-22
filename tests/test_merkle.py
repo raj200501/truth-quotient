@@ -128,6 +128,17 @@ class MerkleTests(unittest.TestCase):
         self.assertEqual(impact["possibly_affected_python_paths"],
                          ["pkg/app.py", "pkg/broken.py", "pkg/config.py", "pkg/other.py"])
 
+    def test_import_impact_counts_a_file_the_snapshot_could_not_read_as_possibly_affected(self):
+        # A path the snapshot lists as unknown (here a directory named like a module) was left out without a word.
+        self.write("pkg/config.py", "debug = False\n")
+        self.write("pkg/app.py", "from .views import show\n")
+        (self.root / "pkg/views.py").mkdir()
+        inputs = snapshot_paths(self.root, ["pkg/app.py", "pkg/config.py", "pkg/views.py"])
+        self.assertEqual(sorted(inputs.unknown), ["pkg/views.py"])
+        impact = python_impact(self.root, inputs, ["pkg/config.py"])
+        self.assertEqual(impact["unknown"], {"pkg/views.py": "Source absent or incomplete"})
+        self.assertEqual(impact["possibly_affected_python_paths"], ["pkg/app.py", "pkg/config.py", "pkg/views.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

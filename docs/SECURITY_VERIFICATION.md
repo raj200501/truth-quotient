@@ -27,12 +27,13 @@ With `--base`, the scan covers the Python files changed since that commit and th
 directly or through other files. `python_impact` in [`tq/merkle.py`](../tq/merkle.py) finds these from literal
 `import` statements only, so a file that loads a changed module in another way (`importlib.import_module`,
 `__import__`, `exec`) is not included. A Python file that it cannot read or parse may import anything, so it stays in
-scope, and so do the files that import it: the file gets an unknown row with the reason, so the scan exits 2 (or 1,
-if an exploit was found elsewhere). That covers a file with a syntax error and a symlink (its target is not
-collected). It also covers a file that the running Python cannot parse but a later version can: on Python 3.11, an
-expression nested too deeply for 3.11's parser (such as a sum of about 3,000 terms) or a `type` statement. On 3.12
-or later the same file is parsed and analysed, and it is in scope only if it imports a changed file. Run the scan
-with the Python version the code is written for.
+scope, and so do the files that import it: the file gets an unknown row with the reason, so the scan exits 2 (or 1, if
+an exploit was found elsewhere). That covers a file with a syntax error, a symlink (its target is not collected), and
+a path that the snapshot lists but could not read, such as a file deleted from the working tree but not from the
+index. It also covers a file that the running Python cannot parse but a later version can: on Python 3.11, an
+expression nested too deeply for 3.11's parser (such as a sum of about 3,000 terms) or a `type` statement. On 3.12 or
+later the same file is parsed and analysed, and it is in scope only if it imports a changed file. Run the scan with
+the Python version the code is written for.
 
 Exit 1 if any exploit was found; otherwise 2 if anything is unknown (including a proof Lean did not check) or the scan
 could not run (for example, the worktree is not a Git repository); otherwise 0. An error inside the tool, including a
@@ -315,10 +316,10 @@ named.
 
 - Regression: with `--base` on Python 3.11, an unchanged file too deep for 3.11's parser that imports a changed file
   was left out of the scope without a word (exit 0, "nothing was checked"), because the scope was built only from the
-  files that the import scan could read. A Python file that the import scan cannot read or parse now counts as
-  possibly importing a changed file: it stays in scope, with the files that import it, and gets an unknown row with
-  the reason (see the paragraph on `--base` near the top). Also tested in
-  [`tests/test_merkle.py`](../tests/test_merkle.py).
+  files that the import scan could read. A Python file that the import scan cannot read or parse, including a path
+  that the snapshot lists but could not read, now counts as possibly importing a changed file: it stays in scope, with
+  the files that import it, and gets an unknown row with the reason (see the paragraph on `--base` near the top). Also
+  tested in [`tests/test_merkle.py`](../tests/test_merkle.py).
 - `tq verify-change` (the optimization track), which picks its files with the same import scan, crashed with an
   uncaught `RecursionError` when an affected file held a function nested too deeply (about 3,000 terms): Python 3.12
   and later parse it, and comparing the old and new function recursed. On 3.11, whose parser gives up, the file left

@@ -171,7 +171,8 @@ def python_impact(root: Path, inputs: Snapshot, changed: list[str]) -> dict:
             parts.pop()
         return ".".join(parts)
 
-    paths = sorted(p for p in set(inputs.files) | set(changed) if p.endswith(".py"))
+    # A path the snapshot could not read (only in inputs.unknown) is a Python file whose imports are unknown too.
+    paths = sorted(p for p in set(inputs.files) | set(inputs.unknown) | set(changed) if p.endswith(".py"))
     modules = {module_name(p): p for p in paths}
     dependencies = {}
     unknown = {}
