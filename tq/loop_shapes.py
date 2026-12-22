@@ -836,7 +836,8 @@ def _existing(name, loop, init=None):
     `add`, a dict for `d[k] = v`, a `defaultdict(list)` for `d[k].append(v)`); when it is not, the
     kind is an assumption the match lists.
     """
-    if name in _target_names(loop.target) or _uses(loop.iter, name):
+    # `self` and `cls` are objects with their own methods, never a builtin container.
+    if name in {"self", "cls"} or name in _target_names(loop.target) or _uses(loop.iter, name):
         return None
     kind = _kind_of(init[1]) if init else None
     fits = lambda shape: kind is None or shape == "fold" or kind in EXISTING_KINDS[shape]

@@ -427,6 +427,7 @@ EXISTING_FIXTURES = {
 EXISTING_NEAR_MISSES = {
     "append to a set": "def f(xs):\n    out = set()\n    for x in xs:\n        out.append(x)\n    return out\n",
     "add to a list": "def f(xs):\n    out = [1]\n    for x in xs:\n        out.add(x)\n    return out\n",
+    "self is no container": "class S:\n    def f(self, xs):\n        for x in xs:\n            self.add(x)\n",
     "slice store": "def f(m, xs):\n    for x in xs:\n        m[x, :2] = 0\n    return m\n",
     "branches write different lists": "def f(a, b, xs):\n    for x in xs:\n        if x:\n            a.append(x)\n        else:\n            b.append(x)\n            b.append(x)\n    return a\n",
 }
@@ -452,7 +453,9 @@ def test_existing_accumulators_and_branches_compute_their_theorem(name):
 
 @pytest.mark.parametrize("reason", sorted(EXISTING_NEAR_MISSES))
 def test_existing_near_misses_are_not_recognized(reason):
-    assert loop_shapes.find(function(EXISTING_NEAR_MISSES[reason])) == []
+    tree = ast.parse(EXISTING_NEAR_MISSES[reason])
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+    assert all(loop_shapes.find(f) == [] for f in functions)
 
 
 def test_every_theorem_the_recognizer_cites_is_kernel_checked(tmp_path):
