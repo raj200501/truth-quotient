@@ -7,15 +7,28 @@ the first match, by `return` or by setting a variable and `break`. Before
 matching, the loop body is normalized to one statement: local assignments
 (`y = e`) are inlined into the expressions that use them, and `if c: continue`
 guards join the filter condition as `not c`.
+
 The body expressions are kept as source text: the Lean theorems hold for
-every body, so they need no translation, but the theorem applies only if the
-body behaves as a function of the loop variable. A loop that fits a shape is
-still refused when a local, a `continue` guard or a part reads a name that the
-loop body sets, or the accumulator (state carried from one item to the next,
-such as `prev` in a "skip repeats" loop), because inlining would read that
-name's value from before the loop. The one exception is the fold step
-`a = g(a, x)`, which reads its own accumulator by definition. Locals set
-earlier in the same iteration are inlined first, so reading them is allowed.
+every body, so they need no translation, but a theorem applies only if the
+body behaves as a function of the loop variable, and it describes only the
+loop's result. A loop that fits a shape is still refused when:
+
+- a local, a `continue` guard or a part reads a name that the loop body sets,
+  or the accumulator: state carried from one item to the next, such as `prev`
+  in a "skip repeats" loop, which inlining would read as its value from before
+  the loop. The fold step `a = g(a, x)` may read its own accumulator, and
+  locals set earlier in the same iteration are inlined first, so reading them
+  is allowed;
+- a search's default (`return d` after the loop, or in its `else`) reads the
+  loop variable or a name the body sets: it is then not a constant, and on
+  empty input it may be unbound;
+- the loop variable or a name the body sets (other than the accumulator or the
+  search result) may be read after the loop: by later code up to a `return`,
+  by the handlers, `else` or `finally` of an enclosing `try`, by an enclosing
+  loop's next pass, or at any time by a nested function, lambda or generator
+  expression. A later `for`, `with` or comprehension that binds the name first
+  does not count as reading it.
+
 Each match lists what the theorem still takes as assumptions. Anything else is
 not matched; find() can report why a loop that fits a shape was refused.
 Matching is syntactic and trusted, like the rest of the lowerer.
@@ -69,10 +82,134 @@ def _short(node):
     return text if len(text) <= 60 else text[:57] + "..."
 
 
-def _reads(node, names):
-    """The names among `names` that evaluating `node` reads (loads and deletes)."""
-    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and n.id in names
-            and not isinstance(n.ctx, ast.Store)}
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+_DEFERRED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.GeneratorExp)   # may run later
+_FRAME_READERS = {"locals", "vars", "dir", "eval", "exec"}   # can read every local name
+_LOOPS = (ast.For, ast.AsyncFor, ast.While)
+_TRIES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def _bound(targets):
+    return {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+
+
+def _reads(node, names, skip=frozenset()):
+    """The names among `names` that running `node` may read.
+
+    Counts loads, deletes and `name op= ...`, also inside nested functions, lambdas and comprehensions,
+    and every name if `node` calls locals(), vars(), dir(), eval() or exec(). Inside a comprehension,
+    a lambda or function, a `for` body, a `with` body or an `except` body, the names they bind first
+    are not counted. Nodes whose id is in `skip` are left out.
+    """
+    names, found = set(names), set()
+
+    def visit(n, hidden):
+        if id(n) in skip:
+            return
+        if isinstance(n, ast.Name):
+            if n.id in names and n.id not in hidden and not isinstance(n.ctx, ast.Store):
+                found.add(n.id)
+            return
+        if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name) and n.target.id not in hidden:
+            found.update(names & {n.target.id})
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _FRAME_READERS:
+            found.update(names - hidden)
+        elif isinstance(n, (ast.Global, ast.Nonlocal)):
+            found.update(names.intersection(n.names) - hidden)
+        if isinstance(n, _COMPREHENSIONS):
+            inner = hidden | _bound(g.target for g in n.generators)
+            for k, generator in enumerate(n.generators):
+                visit(generator.iter, hidden if k == 0 else inner)   # the first iterable runs outside
+                visit(generator.target, inner)
+                for condition in generator.ifs:
+                    visit(condition, inner)
+            for part in ((n.key, n.value) if isinstance(n, ast.DictComp) else (n.elt,)):
+                visit(part, inner)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            a = n.args
+            params = {p.arg for p in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if p}
+            body = {id(s) for s in (n.body if isinstance(n.body, list) else [n.body])}
+            for child in ast.iter_child_nodes(n):
+                visit(child, hidden | params if id(child) in body else hidden)
+        elif isinstance(n, (ast.For, ast.AsyncFor)):
+            for child in [n.target, n.iter] + n.orelse:
+                visit(child, hidden)
+            for statement in n.body:
+                visit(statement, hidden | _bound([n.target]))
+        elif isinstance(n, (ast.With, ast.AsyncWith)):
+            for item in n.items:
+                visit(item, hidden)
+            for statement in n.body:
+                visit(statement, hidden | _bound(i.optional_vars for i in n.items if i.optional_vars is not None))
+        elif isinstance(n, ast.ExceptHandler):
+            if n.type is not None:
+                visit(n.type, hidden)
+            for statement in n.body:
+                visit(statement, hidden | ({n.name} if n.name else set()))
+        else:
+            for child in ast.iter_child_nodes(n):
+                visit(child, hidden)
+
+    visit(node, frozenset())
+    return found
+
+
+def _sub_blocks(statement):
+    """The statement lists directly inside a compound statement."""
+    blocks = [getattr(statement, field, None) for field in ("body", "orelse", "finalbody")]
+    blocks += [h.body for h in getattr(statement, "handlers", ())] + [c.body for c in getattr(statement, "cases", ())]
+    return [b for b in blocks if isinstance(b, list) and b and isinstance(b[0], ast.stmt)]
+
+
+def _path(block, target):
+    """[(block, index), ...] from `block` down to the statement `target`, outside nested scopes; or None."""
+    for index, statement in enumerate(block):
+        if statement is target:
+            return [(block, index)]
+        if not isinstance(statement, _SCOPES):
+            for inner in _sub_blocks(statement):
+                found = _path(inner, target)
+                if found:
+                    return [(block, index)] + found
+    return None
+
+
+def _read_after(function, loop, names):
+    """The names among `names` that code running after `loop` may read while they hold the loop's values.
+
+    This over-approximates and never under-counts: it takes every nested function, lambda and generator
+    expression in the function (they may run later); the loop's `else`; the rest of each enclosing block
+    up to a `return`; the handlers, `else` and `finally` of each enclosing `try`; and the whole of each
+    enclosing loop, whose next iteration runs again. A later `for`, `with` or comprehension that binds a
+    name first does not count as reading it.
+    """
+    found = set()
+    for n in ast.walk(function):
+        if n is not function and isinstance(n, _DEFERRED):
+            found |= _reads(n, names)
+    path = _path(function.body, loop)
+    if path is None:
+        raise _Refused("the loop is inside a nested function: what runs after it was not checked")
+    for statement in loop.orelse:
+        found |= _reads(statement, names)
+    ended = bool(loop.orelse) and isinstance(loop.orelse[-1], ast.Return)
+    for depth in range(len(path) - 1, -1, -1):
+        block, index = path[depth]
+        statement = block[index]
+        if statement is not loop:
+            if isinstance(statement, _TRIES):
+                for part in statement.handlers + statement.orelse + statement.finalbody:
+                    found |= _reads(part, names)
+            elif isinstance(statement, _LOOPS) and path[depth + 1][0] is statement.body and not ended:
+                found |= _reads(statement, names, skip=frozenset(id(s) for s in loop.body))
+        if not ended:
+            for later in block[index + 1:]:
+                found |= _reads(later, names)
+                if isinstance(later, ast.Return):
+                    ended = True
+                    break
+    return found
 
 
 def _pure(node, bound):
@@ -300,16 +437,17 @@ def _no_carried_state(node, state, what):
                        "to the next")
 
 
-def _check(loop, locals_, conditions, shape, parts, result):
+def _check(function, loop, locals_, conditions, shape, parts, result):
     """The assumption keys a loop that fits `shape` needs; raises _Refused if its theorem does not apply.
 
-    `loop` is the original loop, `parts` the reduced loop's parts, `result` the accumulator or search result.
+    `loop` is the original loop, `parts` the reduced loop's parts, and `result` the accumulator or the
+    variable a break search sets (None for a search that returns).
     """
     variables = set(_target_names(loop.target))
+    assigned = {n.id for s in loop.body for n in ast.walk(s) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
     # What the body sets: names it assigns, and the accumulator it appends to. Inlining reads each of them
     # as it was before the loop, so a local, guard or part that reads one is not a function of the item.
-    state = {n.id for s in loop.body for n in ast.walk(s) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
-    state |= {result} if result else set()
+    state = assigned | ({result} if result else set())
     for name, value in locals_:
         _no_carried_state(value, state, f"the local `{name}`")
     for condition in conditions:
@@ -318,6 +456,12 @@ def _check(loop, locals_, conditions, shape, parts, result):
         if parts.get(key) is not None:
             # The fold step reads its own accumulator by definition: a = g(a, x).
             _no_carried_state(parts[key], state - ({result} if key == "g" else set()), f"the part {key}")
+    if result is None and parts.get("d") is not None:
+        # `return d` runs after the loop, so d is a constant only if it reads nothing the loop sets.
+        read = sorted(_reads(parts["d"], variables | state))
+        if read:
+            raise _Refused(f"the default `{_short(parts['d'])}` runs after the loop and reads `{read[0]}`, which "
+                           "the loop sets: it is not a constant, and on empty input it may be unbound")
     needs = {"iterable", "raises"} | ({"integers"} if shape == "sum" else set())
     for _name, value in locals_:
         _pure(value, variables)
@@ -325,6 +469,12 @@ def _check(loop, locals_, conditions, shape, parts, result):
         # `init` is evaluated once, before the loop, so the theorem takes its value as given.
         if expr is not None and key != "init":
             needs |= _pure(expr, variables)
+    # The theorem describes the result only. The loop variables and the locals keep their last values after
+    # the loop, which no theorem describes, so the loop is refused if anything may read them.
+    live = sorted(_read_after(function, loop, (variables | assigned) - {result}))
+    if live:
+        raise _Refused(f"`{live[0]}` is set by the loop and may be read after it, where it holds a value "
+                       "the theorem does not describe")
     return needs
 
 
@@ -360,7 +510,7 @@ def find(function, refusals=None):
             shape, parts, result = found
             seen.add(id(original))
             try:
-                needs = _check(original, locals_, conditions, shape, parts, result)
+                needs = _check(function, original, locals_, conditions, shape, parts, result)
             except _Refused as refused:
                 if refusals is not None:
                     refusals.append({"line": statement.lineno, "shape": shape, "reason": str(refused)})

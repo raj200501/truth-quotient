@@ -81,6 +81,47 @@ CARRIED_STATE = {
 }
 
 
+# Searches whose default after the loop reads the loop variable (like rich's pick_bool and mitmproxy's cookie
+# reader); before the fix they were matched as "returns f(x) for the first x with p(x), else d" with d a constant.
+DEFAULT_READS_LOOP_STATE = {
+    "return after the loop": "def f(*values):\n    for value in values:\n        if value is not None:\n"
+                             "            return value\n    return bool(value)\n",
+    "slice up to the last index": "def f(s, start, stops):\n    for i in range(start, len(s)):\n        if s[i] in stops:\n"
+                                  "            return s[start:i], i\n    return s[start:i + 1], i + 1\n",
+    "for-else": "def f(xs):\n    for x in xs:\n        if x > 1:\n            return x\n    else:\n        return -x\n",
+}
+
+# Loops whose variables or locals are read after the loop: the theorem says nothing about their final values.
+READ_AFTER_THE_LOOP = {
+    # distlib's is_string_sequence: a break search, then `assert i is not None` reads the loop variable.
+    "loop variable in an assert": "def f(seq):\n    result = True\n    i = None\n    for i, s in enumerate(seq):\n"
+                                  "        if not isinstance(s, str):\n            result = False\n            break\n"
+                                  "    assert i is not None\n    return result\n",
+    "local returned too": "def f(xs):\n    out = []\n    for x in xs:\n        y = x * 2\n        out.append(y)\n"
+                          "    return out, y\n",
+    "closure made before the loop": "def f(xs):\n    last = lambda: x\n    out = []\n    for x in xs:\n"
+                                    "        out.append(x)\n    return out, last()\n",
+    "next pass of an enclosing loop": "def f(rows):\n    sums = []\n    for row in rows:\n        sums.append(x)\n"
+                                      "        out = []\n        for x in row:\n            out.append(x)\n    return sums\n",
+    "finally clause": "def f(xs):\n    try:\n        hit = None\n        for x in xs:\n            if x:\n                hit = x\n"
+                      "                break\n        return hit\n    finally:\n        print(x)\n",
+}
+
+# The same names used after the loop without reading the loop's values: still matched.
+NOT_READ_AFTER_THE_LOOP = {
+    "a later loop rebinds it": "def f(xs, ys):\n    out = []\n    for x in xs:\n        out.append(x + 1)\n"
+                               "    for x in ys:\n        print(x)\n    return out\n",
+    "a comprehension's own variable": "def f(xs, ys):\n    out = []\n    for x in xs:\n        out.append(x + 1)\n"
+                                      "    return out + [x for x in ys]\n",
+    "a lambda parameter": "def f(xs):\n    out = []\n    for x in xs:\n        out.append(x + 1)\n"
+                          "    return sorted(out, key=lambda x: -x)\n",
+    "the accumulator itself": "def f(xs):\n    n = 0\n    for x in xs:\n        if x:\n            n += 1\n"
+                              "    print(n)\n    return n\n",
+    "unreachable after the return": "def f(xs, flag):\n    if flag:\n        for x in xs:\n            if x > 1:\n"
+                                    "                return x\n        return None\n    return x\n",
+}
+
+
 def function(source):
     return ast.parse(source).body[0]
 
@@ -135,6 +176,36 @@ def test_locals_set_earlier_in_the_same_iteration_are_still_inlined():
               "        out.append(y)\n    return out\n")
     [reason] = refused(source)   # the guard reads the previous item's y
     assert "`y`" in reason
+
+
+@pytest.mark.parametrize("case", sorted(DEFAULT_READS_LOOP_STATE))
+def test_a_search_default_that_reads_loop_state_is_refused(case):
+    source = DEFAULT_READS_LOOP_STATE[case]
+    [reason] = refused(source)
+    assert "runs after the loop" in reason and "not a constant" in reason, reason
+    namespace = {}
+    exec(source, namespace)  # our own fixture, not repository code
+    arguments = {"return after the loop": (), "slice up to the last index": ("ab", 5, "x"), "for-else": ([],)}[case]
+    with pytest.raises(UnboundLocalError):   # empty input: the "default" is not a value at all
+        namespace["f"](*arguments)
+
+
+def test_a_search_default_that_reads_names_set_before_the_loop_is_still_matched():
+    source = ("def f(s1, s2):\n    for i, c in enumerate(s1):\n        if c != s2[i]:\n            return s1[:i]\n"
+              "    return s1\n")
+    [match] = loop_shapes.find(function(source))
+    assert match["shape"] == "search" and match["parts"]["d"] == "s1"
+
+
+@pytest.mark.parametrize("case", sorted(READ_AFTER_THE_LOOP))
+def test_loop_names_read_after_the_loop_are_refused(case):
+    [reason] = refused(READ_AFTER_THE_LOOP[case])
+    assert "may be read after it" in reason, reason
+
+
+@pytest.mark.parametrize("case", sorted(NOT_READ_AFTER_THE_LOOP))
+def test_names_rebound_or_unreachable_after_the_loop_do_not_block_a_match(case):
+    assert len(loop_shapes.find(function(NOT_READ_AFTER_THE_LOOP[case]))) == 1
 
 
 def test_inlined_parts_say_what_the_theorem_is_about():
