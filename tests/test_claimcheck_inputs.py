@@ -1634,6 +1634,14 @@ def test_an_attribute_a_finalizer_looks_for_in_vain_sets_the_input_aside(monkeyp
                                                         'ticket = Ticket(shape, ("width", "colour"))'), "measure_now"), shape, "fh")
     assert tier == "strong" and new.stand_in is None and child.soft_misses(old, new) == ["colour"], (tier, kind)
     assert runtime.RECORDING[0] == 0
+    # What later runs of the copies left in cycles (the probes' calls) is freed here, while the checker's hook is
+    # the one that reports it, and to a stream of the test's own.
+    import contextlib
+    import gc
+    import io
+    del old, new
+    with contextlib.redirect_stderr(io.StringIO()):
+        gc.collect()
 
 
 def test_an_object_built_from_usage_notes_what_only_a_class_defines():
