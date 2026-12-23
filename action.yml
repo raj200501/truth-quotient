@@ -37,8 +37,9 @@ inputs:
       cpu: every pip install of the action (the checker's own, and the project's dependencies with install: auto)
       gets PyTorch's index of builds for the CPU alone, https://download.pytorch.org/whl/cpu, as an extra index. torch
       from PyPI is the build for GPUs, which brings CUDA libraries (29 wheels, 3.1 GB for torch 2.16.0) that
-      code under test on a runner's CPU never uses and that can fill the runner's disk; from that index torch is one
-      wheel of 223 MB. PyPI stays the main index and pip takes each package's newest version from either, so a
+      code under test on a runner's CPU never uses and that can fill the runner's disk, and that does not load in
+      the checker's sandbox, whose runs get 2 GiB of address space; from that index torch is one wheel of 223 MB,
+      which loads there. PyPI stays the main index and pip takes each package's newest version from either, so a
       pin such as torch==2.16.0 gets 2.16.0+cpu, the same version built for the CPU; the 30 general packages that index
       also serves (jinja2, numpy, pillow, requests, setuptools and more) come from PyTorch's server when it has their
       newest version.

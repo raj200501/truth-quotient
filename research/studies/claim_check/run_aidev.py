@@ -72,20 +72,21 @@ cap and the command; the pull request then runs with nothing installed, as after
 install record keeps the largest size measured (peak_bytes).
 
 PyTorch (--torch-index cpu, the default).  torch from PyPI is the build for GPUs, which requires CUDA
-libraries: 29 wheels and 3.1 GB for torch 2.16.0 on Python 3.13, of no use to code that runs on the CPU in
-the sandbox.  So every pip install of the runner (each pull request's, and the checker's own) gets PyTorch's
-index of builds for the CPU alone as an extra index (--extra-index-url https://download.pytorch.org/whl/cpu,
-deps.TorchIndex), where torch 2.16.0 is one wheel of 223 MB.  PyPI stays the main index and pip takes each
-project's newest version from either: an unpinned torch, a range or a pin (torch==2.16.0 is satisfied by
-2.16.0+cpu, the same version with a local label) all get the CPU build, and so does torchvision; numpy,
-pillow, sympy, networkx, jinja2, filelock and fsspec resolved to the same versions with and without it.
-Before the first pip call of an install that reads an index (not one with --no-index or PIP_NO_INDEX), the
-runner checks that the index answers, its pages and the host of its files; when it does not, the install
-goes on without it, exactly as with --torch-index pypi, rather than wait for pip, which would retry every
-project's page there five times (about 8 seconds a project) and only then go on, with a warning.  The record
-keeps the setting (torch_index), whether a pip call got the extra index (torch_index_used) and why not
-(torch_index_unreachable), and, for each distribution installed, the URL pip installed it from, from pip's
---report (installed_from).  --torch-index pypi gives pip PyPI alone.
+libraries: 29 wheels and 3.1 GB for torch 2.16.0 on Python 3.13, of no use to code that runs on the CPU, and
+it does not load in the sandbox at all: its libraries do not fit in the 2 GiB of address space a run gets
+(the CPU build loads there).  So every pip install of the runner (each pull request's, and the checker's
+own) gets PyTorch's index of builds for the CPU alone as an extra index (--extra-index-url
+https://download.pytorch.org/whl/cpu, deps.TorchIndex), where torch 2.16.0 is one wheel of 223 MB.  PyPI
+stays the main index and pip takes each project's newest version from either: an unpinned torch, a range or
+a pin (torch==2.16.0 is satisfied by 2.16.0+cpu, the same version with a local label) all get the CPU build,
+and so does torchvision; numpy, pillow, sympy, networkx, jinja2, filelock and fsspec resolved to the same
+versions with and without it.  Before the first pip call of an install that reads an index (not one with
+--no-index or PIP_NO_INDEX), the runner checks that the index answers, its pages and the host of its files;
+when it does not, the install goes on without it, exactly as with --torch-index pypi, rather than wait for
+pip, which would retry every project's page there five times (about 8 seconds a project) and only then go
+on, with a warning.  The record keeps the setting (torch_index), whether a pip call got the extra index
+(torch_index_used) and why not (torch_index_unreachable), and, for each distribution installed, the URL pip
+installed it from, from pip's --report (installed_from).  --torch-index pypi gives pip PyPI alone.
 
 The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
 without a network and with no_new_privs, and that user can read the work folder.  Every record names the

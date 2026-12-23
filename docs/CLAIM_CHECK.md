@@ -541,7 +541,9 @@ checker's own, and both installs of `install: auto`) gets PyTorch's index of bui
 `https://download.pytorch.org/whl/cpu`, as an extra index (`torch-index: cpu`, the default; `torch-index:
 pypi` turns it off). torch from PyPI is the build for GPUs, with CUDA libraries that code under test
 never uses (29 wheels, 3.1 GB for torch 2.16.0) and that can fill a runner's disk; from that index torch is
-one wheel of 223 MB. PyPI stays the main index and pip takes each package's newest version from either, so a
+one wheel of 223 MB. The build for GPUs does not load in the checker's sandbox at all: its libraries do not
+fit in the 2 GiB of address space a run gets, while the CPU build does. PyPI stays the main index and pip
+takes each package's newest version from either, so a
 pin such as `torch==2.16.0` gets `2.16.0+cpu`, the same version built for the CPU, and a package that
 PyTorch's index also serves (30 general ones, such as jinja2, numpy, pillow, requests and setuptools)
 comes from PyTorch's server when it has that package's newest version: the installs trust that server as well as PyPI. Before it installs the project's
