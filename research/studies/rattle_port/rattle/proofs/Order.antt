@@ -1,17 +1,17 @@
--- DRAFT: no checker has read this file yet.
 -- Facts about sorted lists of numbers that the crate's goals need. Nothing here is about the code.
+-- AnTT alone has checked this file (23 Dec 2026), with Rattle's core specs mounted.
 -- The module Order is copied from ../../antt/src/TopK.antt; below it is used at ≤ on ℕ.
 from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from native.Bridge use le_prop
 from native.List use
     Perm-length-eq, drop, drop-append_of_le, drop_of_length-le, get_elem?, length, length-take, take, take-append-drop, take-length,
-    take-take, take_of_length-le
+    take-take
 from native.Nat use le_antisymm, ℕ_set
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_drop, at_front, at_take, drop_next, take_next
+from Rattle.topk.specs use B, Separated, Sorted
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_take, take_next
 from std.List use append-nil, append_cancel_left, List, Mem, Pairwise, Perm, Pairwise-append, Pairwise-cons, [], mem-append,
     mem-cons_of_mem, mem-cons_self, not-mem-nil, perm-append_left_iff,
     perm-cons, eq-or-mem_of_mem-cons, ◌++◌, ◌∷◌
-use std.List.Pairwise
 use std.List.Perm
 from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
 use std.Logic.Or
@@ -104,8 +104,23 @@ pub mod Order {A : Type 0} (le : A → A → Type 0)
   pub exact : (k : ℕ) (xs s : List A) → Perm xs s → Sorted s → (take k s ≡ take k xs) ↔ B xs k
   exact k xs s p hs = (necessary k xs s p hs, sufficient k xs s p hs)
 
-from Order (◌≤◌ {}) (λ a b. le_prop {n = a} {m = b}) ℕ_set (λ a. omega) (λ a b. le_antisymm) use
-    B, Separated, Sorted, sorted-append, sufficient, unique
+at_most_prop : (a b : ℕ) → IsProp (a ≤ b)
+at_most_prop a b = le_prop {n = a} {m = b}
+
+at_most_refl : (a : ℕ) → a ≤ a
+at_most_refl _ = omega
+
+at_most_antisymm : (a b : ℕ) → a ≤ b → b ≤ a → a ≡ b
+at_most_antisymm _ _ = le_antisymm
+
+pub sorted_split : (k : ℕ) (s : List ℕ) → Sorted s → Sorted (take k s) × Separated (take k s) (drop k s)
+sorted_split = Order.sorted-split ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+pub sufficient : (k : ℕ) (xs s : List ℕ) → Perm xs s → Sorted s → B xs k → take k s ≡ take k xs
+sufficient = Order.sufficient ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+pub unique : (p s : List ℕ) → Perm s p → Sorted s → Sorted p → s ≡ p
+unique = Order.unique ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
 
 -- ---- Members and elements
 
