@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier A, the strongest evidence, also needs the old version to have accepted the input (a new version that fails where the old one returned stays tier A) and every argument, and every argument of the constructor call that built the instance, to be of a kind the code declares: a type hint the checker could use, a default value, a literal the code compares the parameter with, or an `isinstance` check ([how it grades](#grading)). Tier B carries a caveat: both versions reject the input and differ only in how (the exception, its message, the output, the exit status), the old version rejected the input and the new one accepts it, an argument whose kind was inferred (from how the code uses it, from its name, from a constant taken from elsewhere in the code) or guessed, an object built from how the code uses a parameter, a value its type hint does not allow, a hint the checker could not use, a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit, ran into a resource limit (it could not start a thread or a process, or ran out of memory or open files), needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. A run that imported a package installed on a guess keeps this answer, with a note that names the package. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: an async generator or a change between a plain and an async function, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
@@ -25,7 +25,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 
 > ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
 >
-> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled.
+> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled (tier A: inputs it accepted, every argument of a kind the code declares).
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
@@ -36,7 +36,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/
 >
-> <details><summary>1 more function(s) differ only with a caveat (such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
+> <details><summary>1 more function(s) differ only with a caveat (such as an input both versions reject or only the new version accepts, an argument of a kind the code does not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
@@ -46,7 +46,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 >
-> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes. Tier A needs the old version to have accepted the input (returned, not raised), every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -367,6 +367,34 @@ flowchart LR
    counts by its file and stays unloaded. Each result keeps the list (`guessed_imports`, the projects and
    their modules), as does each confirmation run its repro record holds; the other runs of the script add to
    the result's list without being kept.
+8. <a id="grading"></a>**Grade.** A reproduced counterexample is tier A when nothing qualifies it, else tier B with a
+   caveat for each cause (one caveat per cause, however many arguments or outcomes it covers). Besides the
+   caveats above (an edge-case input, a difference `==` does not see, a stand-in, a hang, and the others),
+   three rules decide what tier A means:
+   - **Both versions reject the input** (each ends with an exception, a `SystemExit` with an error status
+     included; or one raises at the call and the other only while its result is read): tier B, with the caveat
+     "both versions reject this input; they differ only in how (...)", naming what differs: the exception
+     (and the `except` that no longer catches it), its message, the exit status or `SystemExit.code`, the
+     printed or error output, the state after the call. An input the old version rejects on purpose is one
+     whose answer callers do not depend on beyond its being an error.
+   - **The old version rejected the input and the new one accepts it** (returns, or exits with status 0):
+     tier B, with the caveat "the old version rejected this input (ValueError); the new version accepts it".
+     A new version that fails where the old one returned stays tier A.
+   - **Every argument's kind comes from what the code declares.** For each argument of the input, and each
+     argument of the constructor call that built the instance a method is called on (an argument left out,
+     whose default is used, has nothing to check), the value must be of a kind the code itself declares: one
+     its type hint allows (where the checker could use the hint), the kind of its default (or `None` where the
+     default is `None`), a kind the code compares the parameter with a literal of (`x == "a"`, `x > 0`, `x is
+     None`), or one an `isinstance` check names. Otherwise the counterexample is tier B with one caveat that
+     says, for each such argument, what its kind came from: how the code uses it (`len(x)`, iterating over it,
+     indexing it, calling one of its methods, arithmetic, a constant the code combines it with), its name, a
+     guess (nothing in the code says), an object built from the attributes the code reads of it, a constant
+     taken from a call elsewhere in the code (a call-site input of an undeclared kind), a value its usable hint
+     does not allow (`None` for a hint that is not `Optional`), or a hint the checker could not use (a class it
+     does not find, `np.array`, the items of `list[np.ndarray]`, the signature of a `Callable[[int], int]`,
+     for which it passes stand-in functions). Truthiness and formatting (`if x:`, `f"{x}"`) tell no kind, so a
+     parameter used only that way is a guess. A call without arguments and a module that fails to load have
+     nothing to infer.
 
 ### More ordinary inputs
 
@@ -612,13 +640,13 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   tries other ones: with 6.177.1 (22 Dec, engine `329682e`), 14 more of the 925 standard-library verdicts moved, all of
   them without input inference, and no false positive appeared. The package itself accepts any version from 6.100.
 - **Tests:** 374 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
-  once wrong, 88 for the inputs described under Build inputs (paths and the fixture folder, its second copy and
+  once wrong (some of them for the grading rules under [Grade](#grading)), 88 for the inputs described under Build inputs (paths and the fixture folder, its second copy and
   checks in flight, dict keys and `TypedDict`s, keyword-only fields, abstract and generic bases, classes named in
   annotations, pattern strings and the time they take, usage through helpers, objects built from usage and what
   only a class defines, in async functions and finalizers too), each copy's own working folder, inference kept per function, definitions nested too
   deeply and files Python cannot parse, and the more ordinary input a counterexample is shown on (any string, only
   the empty string, a dict, a list, the same input on every run, an equivalent pair, the time cap, shown only when
-  its repro script reproduces it with the same grade, the substitutes and the score), in
+  its repro script reproduces it with the same grade, the substitutes and the score), and where each argument's kind comes from, in
   [`tests/test_claimcheck_inputs.py`](../tests/test_claimcheck_inputs.py), and 31 for the GitHub Action in
   [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py); all pass on Python 3.12 and 3.13 from a
   clean checkout.
@@ -892,7 +920,8 @@ On a pull request whose title or description claims unchanged behavior, the acti
 ([`action.yml`](../action.yml), [`tq/claimcheck/action.py`](../tq/claimcheck/action.py)) compares the pull
 request's merge base with its head, writes the report to the job summary, keeps one comment on the pull
 request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
-(`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). Before the check it
+(an input the old version accepted, every argument of a kind the code declares, nothing else qualifying the
+difference: see [Grade](#grading)); `fail-on: B` also fails on those with a caveat; `fail-on: none` only reports. Before the check it
 installs the dependencies the base branch declares at its tip (`install: auto`: `requirements.txt` or
 `requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else
 `pip install .` for a project that declares them through `setup.py`, `setup.cfg` or a build backend), so
@@ -955,7 +984,8 @@ argument it cannot read (a `--repo`, `--base`, `--head` or `--pr` URL, a `--gues
 `--claim-body-file` given with `--require-claim`), a pull request it could not fetch, or an internal error. Otherwise it exits 0, also when
 nothing could be checked (every function unknown or not checked), when only tier-B differences were found
 without `--fail-on B`, and, with `--require-claim`, when no claim of unchanged behavior is found. In the comment, tier-B differences are listed
-apart and folded, so that a dict-order or `-0.0` difference does not read as the headline.
+apart and folded, so that a dict-order or `-0.0` difference, or an input both versions reject, does not read as the
+headline; the report and the comment end with the rule tier A follows.
 
 ## Prior art and similar tools
 

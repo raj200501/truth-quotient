@@ -195,8 +195,30 @@ def is_dataclass(node):
     return False
 
 
+def hint_text(node, limit=60):
+    """A type hint as written (shortened), for the caveat that names a hint the checker could not use."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        text = node.value.strip()   # a hint in quotes: what it names
+    else:
+        try:
+            text = ast.unparse(node)
+        except Exception:
+            return "?"
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def unbuilt(node, t="any"):
+    """The spec that stands for a part of a type hint the checker cannot build (a class it does not find, np.ndarray):
+    values of kind `t`, marked with the hint's text.  A counterexample on such a value is graded with the caveat that
+    the hint was not used (see child.input_kinds)."""
+    return {"t": t, "unusable": hint_text(node)}
+
+
 def hint_spec(node, context, depth=0):
-    """Spec for a type hint, or None if the hint names something the checker cannot build."""
+    """Spec for a type hint, or None if the hint names something the checker cannot build.  A part of the hint it
+    cannot build inside one it can (the items of list[np.ndarray]) is a spec marked "unusable" (see unbuilt); a
+    Callable with a signature is marked "signature", since the stand-in functions passed for it (strategies.CALLABLES)
+    are not checked against that signature."""
     if node is None or depth > 5:
         return None
     if isinstance(node, ast.Constant):
@@ -247,23 +269,27 @@ def hint_spec(node, context, depth=0):
             values = [literal(a) for a in args]
             return {"t": "literal", "values": [v for v in values if isinstance(v, (int, str, bool, float, bytes)) or v is None]}
         if head in LISTS:
-            inner = hint_spec(args[0], context, depth + 1) or {"t": "any"}
+            inner = hint_spec(args[0], context, depth + 1) or unbuilt(args[0])
             return dict({"t": "list", "of": inner}, **({"abc": head} if head in ABSTRACT else {}))
         if head in SETS:
-            return {"t": "set", "of": hint_spec(args[0], context, depth + 1) or {"t": "int"}}
+            return {"t": "set", "of": hint_spec(args[0], context, depth + 1) or unbuilt(args[0], "int")}
         if head in ("frozenset", "FrozenSet"):
-            return {"t": "frozenset", "of": hint_spec(args[0], context, depth + 1) or {"t": "int"}}
+            return {"t": "frozenset", "of": hint_spec(args[0], context, depth + 1) or unbuilt(args[0], "int")}
         if head in DICTS:
-            key = hint_spec(args[0], context, depth + 1) or {"t": "str"} if len(args) > 1 else {"t": "str"}
+            key = (hint_spec(args[0], context, depth + 1) or unbuilt(args[0], "str")) if len(args) > 1 else {"t": "str"}
             value = hint_spec(args[1], context, depth + 1) if len(args) > 1 else hint_spec(args[0], context, depth + 1)
-            return dict({"t": "dict", "k": key, "v": value or {"t": "any"}}, **({"abc": head} if head in SPECIFIC else {}))
+            value = value or unbuilt(args[1] if len(args) > 1 else args[0])
+            return dict({"t": "dict", "k": key, "v": value}, **({"abc": head} if head in SPECIFIC else {}))
         if head in ("tuple", "Tuple"):
             if len(args) == 2 and isinstance(args[1], ast.Constant) and args[1].value is Ellipsis:
-                return {"t": "tuple", "of": hint_spec(args[0], context, depth + 1) or {"t": "any"}, "variadic": True}
-            parts = [hint_spec(a, context, depth + 1) or {"t": "any"} for a in args]
+                return {"t": "tuple", "of": hint_spec(args[0], context, depth + 1) or unbuilt(args[0]), "variadic": True}
+            parts = [hint_spec(a, context, depth + 1) or unbuilt(a) for a in args]
             return {"t": "tuple", "of": parts}
         if head == "Callable":
-            return {"t": "callable"}
+            ellipsis = isinstance(args[0], ast.Constant) and args[0].value is Ellipsis
+            anything = len(args) < 2 or (isinstance(args[1], (ast.Name, ast.Attribute)) and
+                                         (args[1].id if isinstance(args[1], ast.Name) else args[1].attr) in ("Any", "object"))
+            return {"t": "callable"} if ellipsis and anything else {"t": "callable", "signature": hint_text(node)}
         if head == "PathLike":   # os.PathLike[str]
             return {"t": "path"}
         if head == "Type":
@@ -312,7 +338,7 @@ def typeddict_fields(node, context, depth=0, seen=()):
     for statement in node.body:
         if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             marked = required_mark(statement.annotation)
-            spec = hint_spec(statement.annotation, context, depth + 1) or {"t": "any"}
+            spec = hint_spec(statement.annotation, context, depth + 1) or unbuilt(statement.annotation)
             fields[statement.target.id] = (spec, bool(total) if marked is None else marked)
     return fields
 
@@ -413,7 +439,7 @@ def dataclass_fields(node, context, depth):
                 continue
             if statement.value is not None and isinstance(statement.value, ast.Call) and "init=False" in ast.unparse(statement.value):
                 continue
-            spec = mark_paths(statement.target.id, hint_spec(statement.annotation, context, depth + 1) or {"t": "any"})
+            spec = mark_paths(statement.target.id, hint_spec(statement.annotation, context, depth + 1) or unbuilt(statement.annotation))
             explicit = keyword_flag(statement.value, "kw_only")
             keyword_only = explicit if explicit is not None else (every or after_marker)
             params = [p for p in params if p["name"] != statement.target.id]
@@ -441,7 +467,7 @@ def constructor_params(node, context, depth=0):
                 annotation = ast.unparse(statement.annotation)
                 if annotation.startswith(("ClassVar", "typing.ClassVar")):
                     continue
-                spec = mark_paths(statement.target.id, hint_spec(statement.annotation, context, depth + 1) or {"t": "any"})
+                spec = mark_paths(statement.target.id, hint_spec(statement.annotation, context, depth + 1) or unbuilt(statement.annotation))
                 default = statement.value is not None
                 if default and isinstance(statement.value, ast.Call) and "init=False" in ast.unparse(statement.value):
                     continue
@@ -532,6 +558,12 @@ def regex_names(statements, top=False):
     return {k: v for k, v in found.items() if k not in dropped}
 
 
+def short_literal(value, limit=20):
+    """A literal as the code writes it, shortened, for the uses Usage records in words."""
+    text = repr(value)
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
 class Usage(ast.NodeVisitor):
     """How a function body uses one parameter."""
 
@@ -549,13 +581,26 @@ class Usage(ast.NodeVisitor):
         self.isinstance = set()
         self.nullable = False
         self.ints, self.strs = set(), set()
+        self.how = {}              # kind -> the uses that voted for it, in words ("passing it to len()"), for caveats
+        self.call_how = {}         # the same for the votes from calls (see merge)
+        self.compared = set()      # kinds voted for by comparing the parameter with a literal of that kind
 
-    def vote(self, kind, weight=1, call=False):
+    def vote(self, kind, weight=1, call=False, how=None):
         """One piece of evidence for a kind of value.  `call`: from calling the parameter, calling one of its
-        methods, or reading it with a string key: the evidence a helper's usage passes on (see merge)."""
+        methods, or reading it with a string key: the evidence a helper's usage passes on (see merge).  `how`: the
+        use, in words, for the caveat of a counterexample whose input has a kind inferred this way (see
+        usage_basis)."""
         self.votes[kind] = self.votes.get(kind, 0) + weight
+        if how:
+            uses = self.how.setdefault(kind, [])
+            if how not in uses:
+                uses.append(how)
         if call:
             self.calls[kind] = self.calls.get(kind, 0) + weight
+            if how:
+                uses = self.call_how.setdefault(kind, [])
+                if how not in uses:
+                    uses.append(how)
 
     def is_me(self, node):
         return isinstance(node, ast.Name) and node.id == self.name
@@ -612,13 +657,17 @@ class Usage(ast.NodeVisitor):
         if subject is not None and self.matched(subject):
             self.add_pattern(self.compiled_regex(func.value))
 
-    def merge(self, other):
+    def merge(self, other, via=None):
         """Add the usage a helper makes of the parameter (see collect_usage): the attributes it reads, the keys,
         the methods it calls and whether it calls it (with their votes), and the patterns it matches it against.
         Weaker evidence (indexing, iteration, arithmetic, comparisons), isinstance checks and None checks stay
-        the caller's own: a helper's x[0] says less about the caller's x than the caller's own name for it."""
+        the caller's own: a helper's x[0] says less about the caller's x than the caller's own name for it.
+        `via`: the helper's name, which the uses it passes on are said to be in."""
         for kind, weight in other.calls.items():
-            self.vote(kind, weight, call=True)
+            uses = other.call_how.get(kind) or [None]
+            self.vote(kind, weight, call=True, how=f"{uses[0]} in {via}()" if uses[0] and via else uses[0])
+            for use in uses[1:]:
+                self.vote(kind, 0, call=True, how=f"{use} in {via}()" if via else use)
         for attr, spec in other.attrs.items():
             self.attrs.setdefault(attr, spec)
         self.keys |= other.keys
@@ -631,31 +680,32 @@ class Usage(ast.NodeVisitor):
         func = node.func
         if isinstance(func, ast.Attribute) and self.is_me(func.value):
             method = func.attr
+            use = f"calling its method {method}()"
             if method in STR_METHODS:
-                self.vote("str", 3, call=True)
+                self.vote("str", 3, call=True, how=use)
             elif method in LIST_METHODS:
-                self.vote("list", 3, call=True)
+                self.vote("list", 3, call=True, how=use)
             elif method in DICT_METHODS:
-                self.vote("dict", 3, call=True)
+                self.vote("dict", 3, call=True, how=use)
                 if method == "get" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     self.keys.add(node.args[0].value)
             elif method in SET_METHODS:
-                self.vote("set", 3, call=True)
+                self.vote("set", 3, call=True, how=use)
             elif method in ("pop", "index", "count", "copy", "remove", "clear"):
-                self.vote("list", 1, call=True)
+                self.vote("list", 1, call=True, how=use)
             elif method == "join":
-                self.vote("str", 2, call=True)
+                self.vote("str", 2, call=True, how=use)
             else:
                 self.attrs.setdefault(method, {"t": "callable"})
         if isinstance(func, ast.Attribute) and func.attr == "join" and node.args and self.is_me(node.args[0]):
-            self.vote("list_str", 3)
+            self.vote("list_str", 3, how="joining its items with str.join()")
         if isinstance(func, ast.Name):
             if func.id in ITERATING and node.args and self.is_me(node.args[0]):
-                self.vote("list", 2)
+                self.vote("list", 2, how=f"passing it to {func.id}()")
             if func.id == "len" and node.args and self.is_me(node.args[0]):
-                self.vote("sized", 2)
+                self.vote("sized", 2, how="passing it to len()")
             if func.id == "range" and any(self.is_me(a) for a in node.args):
-                self.vote("int", 3)
+                self.vote("int", 3, how="passing it to range()")
             if func.id == "isinstance" and len(node.args) == 2 and self.is_me(node.args[0]):
                 types_ = node.args[1].elts if isinstance(node.args[1], ast.Tuple) else [node.args[1]]
                 for t in types_:
@@ -666,11 +716,11 @@ class Usage(ast.NodeVisitor):
                         # A class name; usage_spec keeps it only if the repository defines that class.
                         self.isinstance.add(name)
             if self.is_me(func):
-                self.vote("callable", 3, call=True)
+                self.vote("callable", 3, call=True, how="calling it")
         if isinstance(func, ast.Attribute) and func.attr in ("join", "exists", "isfile", "isdir", "basename", "dirname", "splitext",
                                                              "loads", "match", "search", "fullmatch", "findall", "sub", "quote", "unquote",
                                                              "urlparse", "fromisoformat", "strptime") and any(self.is_me(a) for a in node.args):
-            self.vote("str", 2)
+            self.vote("str", 2, how=f"passing it to {func.attr}()")
         self.generic_visit(node)
 
     def visit_Attribute(self, node):
@@ -682,19 +732,19 @@ class Usage(ast.NodeVisitor):
         if self.is_me(node.value):
             index = node.slice
             if isinstance(index, ast.Constant) and isinstance(index.value, str):
-                self.vote("dict", 3, call=True)
+                self.vote("dict", 3, call=True, how="reading it with a string key")
                 self.keys.add(index.value)
             elif isinstance(index, ast.Slice):
-                self.vote("sized", 2)
+                self.vote("sized", 2, how="slicing it")
             elif isinstance(index, ast.Constant) and isinstance(index.value, int):
-                self.vote("list", 2)
+                self.vote("list", 2, how="indexing it with a number")
             else:
-                self.vote("indexable", 1)
+                self.vote("indexable", 1, how="indexing it")
         self.generic_visit(node)
 
     def visit_For(self, node):
         if self.is_me(node.iter):
-            self.vote("list", 2)
+            self.vote("list", 2, how="iterating over it")
             if isinstance(node.target, ast.Name):
                 self.loops.append((node.target.id, node.body))
         self.generic_visit(node)
@@ -702,7 +752,7 @@ class Usage(ast.NodeVisitor):
     def _comprehension(self, node, parts):
         for generator in node.generators:
             if self.is_me(generator.iter):
-                self.vote("list", 2)
+                self.vote("list", 2, how="iterating over it")
                 if isinstance(generator.target, ast.Name):
                     self.loops.append((generator.target.id, parts + list(generator.ifs)))
         self.generic_visit(node)
@@ -718,25 +768,27 @@ class Usage(ast.NodeVisitor):
 
     def visit_AugAssign(self, node):
         if self.is_me(node.value) and isinstance(node.target, ast.Name) and node.target.id in self.consts:
-            self.vote(self.consts[node.target.id], 2)
+            self.vote(self.consts[node.target.id], 2,
+                      how=f"the constant the code assigns to {node.target.id}, which it is combined with")
         if self.is_me(node.target) and isinstance(node.value, ast.Constant) and not isinstance(node.value.value, bool):
             if isinstance(node.value.value, (int, float, str)):
-                self.vote({int: "int", float: "float", str: "str"}[type(node.value.value)], 2)
+                self.vote({int: "int", float: "float", str: "str"}[type(node.value.value)], 2,
+                          how=f"arithmetic with the literal {short_literal(node.value.value)}")
         self.generic_visit(node)
 
     def visit_BinOp(self, node):
         for side, other in ((node.left, node.right), (node.right, node.left)):
             if self.is_me(side):
                 if isinstance(other, ast.Name) and other.id in self.consts:
-                    self.vote(self.consts[other.id], 2)
+                    self.vote(self.consts[other.id], 2, how=f"the constant the code assigns to {other.id}, which it is combined with")
                 if isinstance(other, ast.Constant) and isinstance(other.value, str):
-                    self.vote("str", 2)
+                    self.vote("str", 2, how=f"arithmetic with the literal {short_literal(other.value)}")
                 elif isinstance(other, ast.Constant) and isinstance(other.value, float):
-                    self.vote("float", 2)
+                    self.vote("float", 2, how=f"arithmetic with the literal {short_literal(other.value)}")
                 elif isinstance(other, ast.Constant) and isinstance(other.value, int) and not isinstance(node.op, ast.Mod):
-                    self.vote("int", 2)
+                    self.vote("int", 2, how=f"arithmetic with the literal {short_literal(other.value)}")
                 elif isinstance(node.op, (ast.Sub, ast.Div, ast.FloorDiv, ast.Pow)):
-                    self.vote("number", 1)
+                    self.vote("number", 1, how="arithmetic")
         self.generic_visit(node)
 
     def visit_Compare(self, node):
@@ -750,25 +802,31 @@ class Usage(ast.NodeVisitor):
                     if isinstance(other.value, bool):
                         continue
                     if isinstance(other.value, str):
-                        self.vote("str", 2)
+                        self.compare_vote("str")
                         self.strs.add(other.value)
                     elif isinstance(other.value, (int, float)):
-                        self.vote("float" if isinstance(other.value, float) else "int", 2)
+                        self.compare_vote("float" if isinstance(other.value, float) else "int")
                         if isinstance(other.value, int):
                             self.ints.add(other.value)
                 elif isinstance(other, (ast.Tuple, ast.List, ast.Set)) and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops):
                     values = [literal(e) for e in other.elts]
                     if values and all(isinstance(v, str) for v in values):
-                        self.vote("str", 2)
+                        self.compare_vote("str")
                         self.strs.update(values)
                     elif values and all(isinstance(v, int) for v in values):
-                        self.vote("int", 2)
+                        self.compare_vote("int")
                         self.ints.update(values)
             if isinstance(node.ops[0], (ast.In, ast.NotIn)) and len(node.comparators) == 1 and self.is_me(node.comparators[0]):
-                self.vote("container", 2)
+                self.vote("container", 2, how="testing membership in it")
                 if isinstance(node.left, ast.Constant) and isinstance(node.left.value, str):
                     self.member_keys.add(node.left.value)
         self.generic_visit(node)
+
+    def compare_vote(self, kind):
+        """A comparison of the parameter with a literal of this kind (x == "a", x > 0, x in ("a", "b")): the code
+        declares the kind it takes, as a type hint would (see usage_basis)."""
+        self.vote(kind, 2, how="comparing it with a literal")
+        self.compared.add(kind)
 
     def visit_JoinedStr(self, node):
         self.generic_visit(node)
@@ -918,11 +976,24 @@ def _collect_usage(function, name, consts, context, follow):
         usage.visit(statement)
     if follow:
         for helper, helper_name in helper_calls(function, name, context):
-            usage.merge(collect_usage(helper, helper_name, context=context, follow=False))
+            usage.merge(collect_usage(helper, helper_name, context=context, follow=False), via=getattr(helper, "name", None))
     return usage
 
 
 def usage_spec(function, name, depth=0, consts=None, context=None):
+    """(spec, usage): the spec how the function uses the parameter gives (None: nothing telling), and the Usage."""
+    spec, usage, _ = usage_spec_basis(function, name, depth, consts, context)
+    return spec, usage
+
+
+def usage_spec_basis(function, name, depth=0, consts=None, context=None):
+    """usage_spec, and how its spec was decided (the parameter's "declared_by" or "inferred_from", see
+    param_spec): {"declared_by": "isinstance"} when an isinstance check names the kinds; {"declared_by":
+    "comparison"} when the kind is one the code compares the parameter with a literal of (x == "a", x > 0);
+    else {"inferred_from": [uses in words]}: the uses that voted for the kind (calling a method of it, passing it
+    to len(), iterating over it, a constant it is combined with), or the attributes it reads (an object built from
+    them).  A kind declared this way is what the code itself says the parameter is, as a type hint would; a kind
+    inferred from other uses is a guess a value of another kind may also fit (len() takes a list as well as a str)."""
     usage = collect_usage(function, name, consts, context)
     consts = usage.consts
     if usage.isinstance:
@@ -934,14 +1005,16 @@ def usage_spec(function, name, depth=0, consts=None, context=None):
         if usage.nullable:
             options.append({"t": "none"})
         if options:
-            return ({"t": "union", "of": options} if len(options) > 1 else options[0]), usage
+            return ({"t": "union", "of": options} if len(options) > 1 else options[0]), usage, {"declared_by": "isinstance"}
     votes = dict(usage.votes)
     if not votes and usage.attrs:
         spec = {"t": "obj", "attrs": {k: v for k, v in list(usage.attrs.items())[:8]}}
-        return nullable(spec, usage), usage
+        attrs = ", ".join(f".{k}" for k in list(usage.attrs)[:4]) + (", ..." if len(usage.attrs) > 4 else "")
+        return nullable(spec, usage), usage, {"inferred_from": [f"the attributes it reads ({attrs})"]}
     if not votes:
-        return None, usage
+        return None, usage, None
     best = max(votes, key=lambda k: (votes[k], k))
+    basis = {"declared_by": "comparison"} if best in usage.compared else {"inferred_from": (usage.how.get(best) or ["how the code uses it"])[:3]}
     spec = {
         "str": {"t": "str"}, "int": {"t": "int"}, "float": {"t": "float"}, "number": {"t": "float"},
         "list": {"t": "list", "of": {"t": "any"}}, "dict": {"t": "dict", "k": {"t": "str"}, "v": {"t": "any"}, "keys": sorted(usage.keys)[:12]},
@@ -957,7 +1030,7 @@ def usage_spec(function, name, depth=0, consts=None, context=None):
             if element is not None:
                 spec = {"t": "list", "of": element}
                 break
-    return nullable(spec, usage), usage
+    return nullable(spec, usage), usage, basis
 
 
 def nullable(spec, usage):
@@ -1103,8 +1176,9 @@ def added(spec, usage, name, hinted):
         t = member.get("t")
         if t == "dict" and hinted and keys and "keys" not in member and "abc" not in member \
                 and member.get("k", {}).get("t") in ("str", "any"):
-            if member.get("v", {"t": "any"}).get("t", "any") == "any":   # no value type: text or a scalar first
-                return dict(member, keys=keys, v={"t": "scalar"})
+            value = member.get("v", {"t": "any"})
+            if value.get("t", "any") == "any":   # no value type: text or a scalar first
+                return dict(member, keys=keys, v=dict({"t": "scalar"}, **{k: value[k] for k in ("unusable",) if k in value}))
             return dict(member, keys=keys)
         if t == "str" and patterns and "regex" not in member:
             return dict(member, regex=patterns)
@@ -1113,7 +1187,17 @@ def added(spec, usage, name, hinted):
 
 
 def param_spec(function, arg, default, kind, context, depth=0):
+    """A parameter's entry: its name, kind, spec, whether it has a default, and where the spec came from ("source":
+    hint, default, usage, name or none).  Where the kind of a value of it comes from is also kept, for the grade of a
+    counterexample (see child.input_kinds): "hint", the type hint as written, also one the checker could not use
+    (the source is then not "hint"); "none_default" when the default is None; and for a spec from usage, how it was
+    decided ("declared_by" or "inferred_from", see usage_spec_basis)."""
     has_default = default is not None
+    extra = {}
+    if arg.annotation is not None:
+        extra["hint"] = hint_text(arg.annotation)
+    if isinstance(default, ast.Constant) and default.value is None:
+        extra["none_default"] = True
     if arg.annotation is not None:
         spec = hint_spec(arg.annotation, context, depth)
         use = None
@@ -1126,29 +1210,29 @@ def param_spec(function, arg, default, kind, context, depth=0):
             # Usage is collected without building specs from it (no isinstance classes are resolved here).
             use = use if use is not None else collect_usage(function, arg.arg, context=context)
             return {"name": arg.arg, "kind": kind, "spec": added(spec, use, arg.arg, hinted=True), "default": has_default,
-                    "source": "hint"}
-    usage, use = usage_spec(function, arg.arg, context=context)
+                    "source": "hint", **extra}
+    usage, use, basis = usage_spec_basis(function, arg.arg, context=context)
     dspec = default_spec(default)
     if dspec is not None and dspec.get("t") != "none":
         return {"name": arg.arg, "kind": kind, "spec": added(dspec, use, arg.arg, hinted=False), "default": has_default,
-                "source": "default"}
+                "source": "default", **extra}
     if usage is not None:
         spec = usage
         if dspec is not None and dspec.get("t") == "none":
             spec = {"t": "union", "of": [{"t": "none"}, usage]}
         return {"name": arg.arg, "kind": kind, "spec": added(spec, use, arg.arg, hinted=False), "default": has_default,
-                "source": "usage"}
+                "source": "usage", **extra, **(basis or {})}
     named = name_spec(arg.arg)
     if named is not None:
         if dspec is not None:
             named = {"t": "union", "of": [{"t": "none"}, named]}
         return {"name": arg.arg, "kind": kind, "spec": added(named, use, arg.arg, hinted=False), "default": has_default,
-                "source": "name"}
+                "source": "name", **extra}
     if dspec is not None:
         return {"name": arg.arg, "kind": kind, "spec": added({"t": "union", "of": [{"t": "none"}, {"t": "any"}]}, use, arg.arg,
-                                                               hinted=False), "default": has_default, "source": "default"}
+                                                               hinted=False), "default": has_default, "source": "default", **extra}
     return {"name": arg.arg, "kind": kind, "spec": added({"t": "any"}, use, arg.arg, hinted=False), "default": has_default,
-            "source": "none"}
+            "source": "none", **extra}
 
 
 def seeds(*functions):

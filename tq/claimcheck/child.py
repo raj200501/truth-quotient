@@ -6,6 +6,7 @@ given; the code under test sees stdout and stderr pointed at /dev/null.
 import ast
 import collections
 import copy
+import datetime
 import decimal
 import functools
 import importlib._bootstrap
@@ -1612,6 +1613,256 @@ def declared(value, spec, out, depth=0):
             declared(item, spec.get("of"), out, depth + 1)
 
 
+# -- where the kinds of a counterexample's input come from ---------------------------------------------------
+#
+# Tier A needs every argument's kind to come from what the code declares (engine.grade): a type hint the checker
+# could use, a default value, a literal the code compares the parameter with, or an isinstance check that names
+# the kind.  input_kinds says, for each argument of a counterexample's input (and each argument the instance it
+# calls a method of was built with) whose kind does not, where its kind came from instead.
+
+LIST_LIKE = (list, tuple, collections.deque)
+
+
+def value_kind(value):
+    """A value's kind in words: "None", "a list", "an int", "a Config" (an instance built of a class of the code)."""
+    if value is None:
+        return "None"
+    if isinstance(value, types.SimpleNamespace):
+        return "an object built from how the code uses it"
+    if isinstance(value, Construct):
+        name = value.qualname.split(".")[-1]
+    elif isinstance(value, OneShot):
+        return "an iterator"
+    elif isinstance(value, EnumPick):
+        name = value.qualname.split(".")[-1] + " member"
+    else:
+        name = type(value).__name__
+    return f"an {name}" if name[:1].lower() in "aeiou" else f"a {name}"
+
+
+def leaf_fits(value, t):
+    """Whether a value is of a simple kind of spec (see undeclared_part); True for the kinds this does not know."""
+    if t == "none":
+        return value is None
+    if t == "bool":
+        return isinstance(value, bool)
+    if t == "int":
+        return isinstance(value, int)
+    if t == "float":   # an int is a valid argument where a float is hinted
+        return isinstance(value, (int, float))
+    if t == "str":
+        return isinstance(value, str)
+    if t == "bytes":
+        return isinstance(value, (bytes, bytearray))
+    if t == "date":
+        return isinstance(value, datetime.date)
+    if t == "datetime":
+        return isinstance(value, datetime.datetime)
+    if t == "decimal":
+        return isinstance(value, decimal.Decimal)
+    if t == "path":
+        return isinstance(value, pathlib.PurePath)
+    if t == "rng":
+        return isinstance(value, runtime.Seeded)
+    return True
+
+
+def undeclared_part(value, spec, depth=0):
+    """Why a value is not of a kind its spec declares, or None if it is: ("unusable", hint) for a part of a type hint
+    the checker could not use (see infer.unbuilt); ("signature", hint) for a stand-in function passed for a Callable
+    whose signature it was not checked against; ("object", None) for an object built from how the code uses a
+    parameter (a types.SimpleNamespace, which only usage gives, see infer.usage_spec); ("argument", note) for an
+    argument of an instance's constructor whose kind is not declared (see argument_note); ("mismatch", None) for a
+    value the spec does not allow (None for a hint that is not Optional).  A union is declared when one of its
+    members is; parts a spec leaves open (any, scalar) allow anything."""
+    if depth > 6 or not isinstance(spec, dict) or value is OMIT:
+        return None
+    if isinstance(value, types.SimpleNamespace):
+        return ("object", None)
+    if spec.get("unusable"):
+        return ("unusable", spec["unusable"])
+    t = spec.get("t", "any")
+    if t == "union":
+        reasons = [undeclared_part(value, member, depth + 1) for member in spec.get("of", [])]
+        if not reasons or any(r is None for r in reasons):
+            return None
+        return next((r for r in reasons if r[0] != "mismatch"), reasons[0])
+    if t in ("any", "scalar"):
+        return None
+    if t == "literal":
+        allowed = any(type(value) is type(v) and value == v for v in spec.get("values", []))
+        return None if allowed else ("mismatch", None)
+    if t == "list":
+        items = value.items if isinstance(value, OneShot) else value
+        if not isinstance(items, LIST_LIKE):
+            return ("mismatch", None)
+        return next((r for r in (undeclared_part(v, spec.get("of"), depth + 1) for v in list(items)[:100]) if r), None)
+    if t in ("set", "frozenset"):
+        if not isinstance(value, (set, frozenset)):
+            return ("mismatch", None)
+        return next((r for r in (undeclared_part(v, spec.get("of"), depth + 1) for v in list(value)[:100]) if r), None)
+    if t == "tuple":
+        if not isinstance(value, tuple):
+            return ("mismatch", None)
+        if spec.get("variadic"):
+            parts = [(v, spec.get("of")) for v in value[:100]]
+        else:
+            specs = spec.get("of") or []
+            if not isinstance(specs, list) or len(specs) != len(value):
+                return ("mismatch", None)
+            parts = list(zip(value, specs))
+        return next((r for r in (undeclared_part(v, s, depth + 1) for v, s in parts) if r), None)
+    if t == "dict":
+        if not isinstance(value, dict):
+            return ("mismatch", None)
+        fields = spec.get("fields")
+        for key, item in list(value.items())[:100]:
+            if fields is not None:
+                found = undeclared_part(item, fields[key], depth + 1) if key in fields else ("mismatch", None)
+            elif spec.get("abc") == "Counter":   # Counter[T] counts items of T (infer keeps T as "v"), in ints
+                found = undeclared_part(key, spec.get("v"), depth + 1) or (None if isinstance(item, int) else ("mismatch", None))
+            else:
+                found = undeclared_part(key, spec.get("k"), depth + 1) or undeclared_part(item, spec.get("v"), depth + 1)
+            if found:
+                return found
+        return None
+    if t == "class":
+        if not isinstance(value, Construct) or value.qualname != spec.get("qualname"):
+            return ("mismatch", None)
+        notes = construct_notes(value, spec, depth + 1)
+        return ("argument", notes[0]) if notes else None
+    if t == "enum":
+        return None if isinstance(value, EnumPick) and value.qualname == spec.get("qualname") else ("mismatch", None)
+    if t == "obj":
+        return ("object", None)
+    if t == "callable":
+        if not callable(value):
+            return ("mismatch", None)
+        return ("signature", spec["signature"]) if spec.get("signature") else None
+    return None if leaf_fits(value, t) else ("mismatch", None)
+
+
+def bound_arguments(call_input, params):
+    """(parameter, value) for each argument of an input, bound as Python binds a call: the positional arguments to
+    the positional parameters in order (the generated inputs pass the required ones by position, call-site inputs
+    may pass more), the keyword arguments by name.  Arguments left out (OMIT, the default is used) are skipped, and
+    so are any the parameters do not name (passed to *args or **kwargs)."""
+    params = [p for p in params or () if p.get("kind") not in ("var_pos", "var_kw")]
+    positional = [p for p in params if p.get("kind", "pos_or_kw") in ("pos", "pos_or_kw")]
+    out = [(p, v) for p, v in zip(positional, call_input.get("args") or ()) if v is not OMIT]
+    by_name = {p.get("name"): p for p in params}
+    out += [(by_name[k], v) for k, v in (call_input.get("kwargs") or {}).items() if k in by_name and v is not OMIT]
+    return out
+
+
+def argument_note(value, param, owner=None, call_site=False, depth=0):
+    """Where the kind of one argument's value comes from, when the code does not declare it: {"argument": name,
+    "from": "inferred" | "guessed" | "hint", "text": the caveat's words}, else None.  Declared: a value its type hint
+    allows (where the checker could use the hint), of the kind of its default, None where the default is None, a
+    kind the code compares the parameter with a literal of, or names in an isinstance check (and None where it
+    checks `is None`).  Else the words say what the kind came from: how the code uses the parameter, its name,
+    nothing at all (a guess), a constant taken from a call elsewhere in the code (call_site: the input is one, see
+    Search.explicit), an object built from how the code uses it, a hint the checker could not use, or a value its
+    hint does not allow.  owner: the class whose constructor takes the parameter, for an argument of an instance."""
+    if value is OMIT or depth > 6:
+        return None
+    name = param.get("name", "?")
+    label = f"`{name}`" if owner is None else f"`{name}` of `{owner}(...)`"
+    source = param.get("source", "none")
+    spec = param.get("spec") or {"t": "any"}
+    none_default = bool(param.get("none_default"))
+    hint = param.get("hint")
+    kind = value_kind(value)
+
+    def note(origin, text):
+        return {"argument": name if owner is None else f"{owner}.{name}", "from": origin, "text": text}
+
+    declared = source == "hint" or (source == "usage" and param.get("declared_by")) or (source == "default" and not none_default)
+    if declared:
+        if value is None and none_default:
+            return None   # the default
+        reason = undeclared_part(value, spec, depth)
+        if reason is None:
+            return None
+        why, detail = reason
+        if why == "argument":
+            return detail
+        if why == "object":
+            return note("inferred", f"{label} is an object built from how the code uses it ({value_text(value)}), not a kind "
+                                    "a type hint declares")
+        if why == "unusable":
+            return note("hint", f"{label} is {kind}, where its hint names `{detail}`, which the checker could not use")
+        if why == "signature":
+            return note("hint", f"{label} is a stand-in function ({value_text(value)}), not checked against the signature "
+                                f"its hint gives (`{detail}`)")
+        if source == "hint":
+            text = f"{label} is {kind}, which its hint `{hint}` does not allow" if hint else f"{label} is {kind}, which its hint does not allow"
+        elif source == "default":
+            text = f"{label} is {kind}, not of the kind of its default"
+        else:
+            how = "the code compares it with a literal of" if param.get("declared_by") == "comparison" else "its isinstance check names"
+            text = f"{label} is {kind}, not a kind {how}"
+        return note("hint", text + (", a constant taken from a call elsewhere in the code" if call_site else ""))
+    if value is None and (none_default or (source == "usage" and undeclared_part(None, spec, depth) is None)):
+        return None   # the default, or a value the code checks `is None` for
+    unused = f" (its hint `{hint}` could not be used)" if hint else ""
+    if call_site:
+        return note("inferred", f"{label} is {kind}, a constant taken from a call elsewhere in the code, not a kind the "
+                                f"function declares{unused}")
+    if isinstance(value, types.SimpleNamespace) or (source == "usage" and spec.get("t") == "obj"):
+        uses = "; ".join(param.get("inferred_from") or [])
+        return note("inferred", f"{label} is an object built from how the code uses it" + (f": {uses}" if uses else "") + unused)
+    if source == "usage":
+        uses = ", ".join(param.get("inferred_from") or ["how the code uses it"])
+        return note("inferred", f"{label} is {kind}, a kind inferred from {uses}{unused}")
+    if source == "name":
+        return note("inferred", f"{label} is {kind}, a kind inferred from its name{unused}")
+    if source == "default":   # a None default, and nothing else known
+        return note("guessed", f"{label} is {kind}, a guess: its default is None, and nothing else in the code says what "
+                               f"kind it takes{unused}")
+    return note("guessed", f"{label} is {kind}, a guess: nothing in the code says what kind it takes" +
+                (unused or " (no type hint, default or telling use)"))
+
+
+def value_text(value, limit=40):
+    """A short text of a value for the caveat: what repr gives, cut."""
+    try:
+        text = getattr(value, "__name__", None) if callable(value) and not isinstance(value, (Construct, types.SimpleNamespace)) else None
+        text = text or repr(value)
+    except Exception:
+        text = type(value).__name__
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def construct_notes(value, spec, depth=0):
+    """argument_note for each argument an instance was built with (a Construct of the class `spec` names)."""
+    owner = str(spec.get("qualname", "?")).split(".")[-1]
+    notes = []
+    for param, item in bound_arguments({"args": value.args, "kwargs": value.kwargs}, spec.get("params", [])):
+        found = argument_note(item, param, owner=owner, depth=depth + 1)
+        if found:
+            notes.append(found)
+    return notes
+
+
+def input_kinds(call_input, params=(), self_spec=None, call_site=False):
+    """The arguments of an input (and of the constructor call that built its instance) whose kind the code does not
+    declare, each with where its kind came from (see argument_note): engine.grade gives a counterexample on such an
+    input one caveat for all of them.  A call without arguments and a module load have nothing to infer."""
+    if not call_input:
+        return []
+    notes = [n for n in (argument_note(v, p, call_site=call_site) for p, v in bound_arguments(call_input, params)) if n]
+    instance = call_input.get("self")
+    if isinstance(instance, Construct) and isinstance(self_spec, dict) and self_spec.get("t") == "class":
+        notes += construct_notes(instance, self_spec)
+    out, seen = [], set()
+    for n in notes:
+        if n["text"] not in seen:
+            seen.add(n["text"])
+            out.append(n)
+    return out
+
+
 def input_notes(call_input, params=()):
     out = set()
     for part in (call_input.get("args", []), call_input.get("kwargs", {}), call_input.get("self")):
@@ -2101,9 +2352,19 @@ class Search:
             "difference": "strong", "repeat": False, "load": True,
             "old": {"kind": "return", "value": "the module loads"},
             "new": {"kind": "raise", "error": failure["type"], "message": message[:200], "line": failure["line"]},
-            "stable": stable, "phase": "loading", "reached_missing_code": [], "input_notes": [],
+            "stable": stable, "phase": "loading", "reached_missing_code": [], "input_notes": [], "input_kinds": [],
             "input": {"args": [], "kwargs": {}, "self": None},
         }
+
+    def input_kinds(self, call_input, before=None, phase=None):
+        """input_kinds of a counterexample's input and of the call before it, if any (a call-site input's values are
+        constants taken from elsewhere in the code)."""
+        params, self_spec, call_site = self.job.get("params", []), self.job.get("self"), phase == "explicit"
+        notes = input_kinds(call_input, params, self_spec, call_site)
+        if before is not None:
+            seen = {n["text"] for n in notes}
+            notes += [n for n in input_kinds(before, params, self_spec, call_site) if n["text"] not in seen]
+        return notes[:6]
 
     def refused_while_loading(self):
         """What the sandbox refused while one version's modules were loaded but not the other's (a module
@@ -2793,6 +3054,7 @@ class Search:
             "refused_while_loading": self.refused_while_loading(),
             "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
                                       + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
+            "input_kinds": self.input_kinds(call_input, before, phase),
             "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
                       "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
                       "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
@@ -2808,7 +3070,7 @@ class Search:
     # difference's class and tier, and everything a caveat of the grade reads from the counterexample.
     SAME_AS_SMALLEST = ("class", "difference", "hang", "repeat", "new_instance", "reached_missing_code", "soft_missed",
                         "cut_short", "raised_in_package", "input_notes", "depth_dependent", "order_unstable",
-                        "cancel_dependent", "cancel_unchecked", "refused_while_loading")
+                        "cancel_dependent", "cancel_unchecked", "refused_while_loading", "input_kinds")
 
     def ordinary_skip(self, counterexample, record, phase, started):
         """Why ordinary_input does not look for a more ordinary input, or None."""

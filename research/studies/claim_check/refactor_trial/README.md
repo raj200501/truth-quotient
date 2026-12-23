@@ -47,6 +47,9 @@ is unchanged." For an `int` the two lines do the same. Claim Check's input was a
 from the new one. A plain-Python re-run outside the checker gives the same ([`data/direct.json`](data/direct.json)).
 The docstring calls the argument an integer, so a maintainer may well not care. It counts because the pre-registered
 rule counts every reproduced tier-A difference, and the input's type came from how the function uses its argument.
+The engine has since tightened tier A ([Grade](../../../../docs/CLAIM_CHECK.md#grading)): every argument must now be of
+a kind the code declares, and an object built from how the code uses a parameter is not, so the same counterexample
+would now be tier B, with that caveat. The trial's result stays as run, under the rule it was registered with.
 Another agent, given the performance request for the same function (T21-p), had tried this exact rewrite and kept the
 original, because an explicit 'big' byte order was "slower or not equivalent for non-int inputs".
 

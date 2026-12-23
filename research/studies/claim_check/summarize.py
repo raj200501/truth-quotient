@@ -21,6 +21,11 @@ installed on a guess (records made before the runner kept it, or a run that coul
 known"); KC1 computed as written and again without both kinds of verdict; and the counterexamples of each tier with
 and without them.  It changes no other key and no part of KC1: its decision stays the one computed as written.
 
+"counterexamples" counts the functions with a counterexample by tier, and next to them the distinct counterexamples
+(adjudicate.distinct_key): those of one pull request with the same call and the same old and new outcomes count once
+(the functions of a module that fails to load give one), at the strongest tier of the functions they stand for.  One
+cause counts once: it is what the blind adjudication shows the reviewers, one packet each.
+
 Usage: python summarize.py IDS.txt RECORDS.jsonl [--frame FRAME.jsonl] [--out SUMMARY.json]
 """
 import argparse
@@ -31,7 +36,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
+sys.path.insert(0, HERE)
 from tq.claimcheck.cli import compared   # noqa: E402
+from adjudicate import distinct_key      # noqa: E402
 
 INPUTS, LINES, REACH = 200, 0.6, 0.4
 # First match wins.  The reason for a load failure both versions' programs share comes first: it quotes the code's own
@@ -139,6 +146,16 @@ def summarize(ids, frame, records):
     guessed = [r for r in done if installed_on_a_guess(r)]
     counterexamples = lambda group, tier: sum(f.get("status") == "counterexample" and f.get("tier") == tier   # noqa: E731
                                               for r in group for f in functions(r))
+    def distinct(group):
+        """{(record id, call, old, new): the strongest tier of the functions with that counterexample}."""
+        found = {}
+        for r in group:
+            for f in functions(r):
+                if f.get("status") == "counterexample":
+                    key = (r["id"],) + distinct_key(f)
+                    found[key] = min(found.get(key, "B"), f.get("tier") or "B")
+        return found
+
     # Function verdicts whose runs imported a package installed on a guess (True), or of which that is not known (None).
     clean = lambda f, r: imported_a_guess(f, r) is False   # noqa: E731
     verdicts = [(f, r) for r in done for f in functions(r) if verdict(f)]
@@ -173,6 +190,8 @@ def summarize(ids, frame, records):
                     "without_those_verdicts": sum(f.get("status") == "counterexample" and f.get("tier") == t and clean(f, r)
                                                   for r in done for f in functions(r))} for t in ("A", "B")}},
         "functions": dict(collections.Counter(f.get("status") for f in every)),
+        "counterexamples": {"functions": {t: counterexamples(done, t) for t in ("A", "B")},
+                            "distinct": dict(sorted(collections.Counter(distinct(done).values()).items()))},
         "functions_not_checkable": dict(collections.Counter(reason(f) for f in unknown).most_common()),
         "functions_not_checkable_with_a_stand_in": sum(bool(f.get("stand_ins")) for f in unknown),
         "functions_over_the_cap": sum(r.get("functions_capped") or 0 for r in done),

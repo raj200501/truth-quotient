@@ -451,6 +451,149 @@ def test_clear_difference_with_hints_is_tier_a():
     assert result["counterexample"]["provenance"] == "declared"
 
 
+# -- what tier A means: the old version accepted the input, and every argument is of a kind the code declares --------
+
+def test_tier_a_stays_for_strong_differences_on_declared_arguments():
+    """A value difference, a new exception where the old version returned, and a changed mutation, each on arguments
+    whose type hints give their kinds: tier A, with no caveat and no argument whose kind was inferred."""
+    value = check("""
+        def scale(x: int, factor: int) -> int:
+            return x * factor
+    """, """
+        def scale(x: int, factor: int) -> int:
+            return x * factor if x >= 0 else -x * factor
+    """, "scale")
+    raises = check("""
+        def head(items: list[int]) -> int:
+            return items[0] if items else 0
+    """, """
+        def head(items: list[int]) -> int:
+            return items[0]
+    """, "head")
+    mutation = check("""
+        def push(items: list[int], x: int) -> None:
+            items.append(x)
+    """, """
+        def push(items: list[int], x: int) -> None:
+            items.insert(0, x)
+    """, "push")
+    for result in (value, raises, mutation):
+        assert result["status"] == "counterexample" and result["tier"] == "A" and result["caveats"] == [], result
+        assert result["counterexample"]["input_kinds"] == [] and result["counterexample"]["provenance"] == "declared", result
+    assert raises["counterexample"]["class"] == "new raises" and raises["counterexample"]["old"]["kind"] == "return"
+    assert mutation["counterexample"]["class"].startswith("mutation"), mutation
+
+
+def test_both_versions_rejecting_an_input_is_tier_b_naming_what_differs():
+    """An input both versions reject (each raises on purpose, or exits with an error status) is not one whose answer
+    callers depend on beyond its being an error: tier B, with a caveat naming what differs."""
+    exception = check("""
+        def parse(text: str) -> int:
+            if not text.isdigit():
+                raise ValueError("not a number: " + text)
+            return int(text)
+    """, """
+        def parse(text: str) -> int:
+            if not text.isdigit():
+                raise TypeError("not a number: " + text)
+            return int(text)
+    """, "parse")
+    assert exception["status"] == "counterexample" and exception["tier"] == "B", exception
+    assert exception["caveats"] == ["both versions reject this input; they differ only in how (exception ValueError -> "
+                                    "TypeError, which except ValueError no longer catches)"], exception
+    status = check("""
+        import sys
+        def main(argv: list[str]) -> int:
+            if not argv:
+                print("usage: tool FILE", file=sys.stderr)
+                sys.exit(2)
+            return len(argv)
+    """, """
+        import sys
+        def main(argv: list[str]) -> int:
+            if not argv:
+                print("usage: tool FILE", file=sys.stderr)
+                sys.exit(1)
+            return len(argv)
+    """, "main")
+    assert status["status"] == "counterexample" and status["tier"] == "B", status
+    assert status["caveats"] == ["both versions reject this input; they differ only in how (exit status 2 -> 1)"], status
+
+
+def test_an_input_only_the_new_version_accepts_is_tier_b():
+    result = check("""
+        def initials(name: str) -> str:
+            if not name.strip():
+                raise ValueError("empty name")
+            return "".join(part[0] for part in name.split())
+    """, """
+        def initials(name: str) -> str:
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "new accepts an input the old version rejected with ValueError", result
+    assert result["caveats"] == ["the old version rejected this input (ValueError); the new version accepts it"], result
+
+
+def test_the_rejection_rules_in_grade():
+    """engine.grade on outcomes as the child records them: both reject (an exception, its message, the exit status,
+    SystemExit.code, the output, when), the old version rejected and the new one accepts (also by exiting with status
+    0), and the new version failing where the old one returned (tier A when nothing else qualifies it)."""
+    def raised(error, **more):
+        return dict({"kind": "raise", "error": error, "message": "m", "raised_by": "raise statement"}, **more)
+
+    def grade(kind, old, new, **more):
+        return engine.grade(dict({"class": kind, "difference": "strong", "old": old, "new": new, "input_kinds": []}, **more),
+                            "declared")
+
+    tier, caveats, label = grade("new raises", {"kind": "return", "value": "1"}, raised("builtins.KeyError"))
+    assert (tier, caveats, label) == ("A", [], "declared")
+    exit_2, exit_1 = raised("builtins.SystemExit", exit_code="2"), raised("builtins.SystemExit", exit_code="1")
+    assert grade("exit status differs: 2 -> 1", exit_2, exit_1)[1] == [
+        "both versions reject this input; they differ only in how (exit status 2 -> 1)"]
+    code = raised("builtins.SystemExit", exit_code="'bad input'")
+    assert grade("the exit status is the same (1), but SystemExit.code differs: 1 -> 'bad input'", exit_1, code)[1] == [
+        "both versions reject this input; they differ only in how (SystemExit.code 1 -> 'bad input')"]
+    assert grade("printed output differs", raised("builtins.ValueError", printed="a\n"),
+                 raised("builtins.ValueError", printed="b\n"))[1] == [
+        "both versions reject this input; they differ only in how (printed output)"]
+    lost = "AppError is no longer a LookupError (except LookupError no longer catches it)"
+    assert grade(lost, raised("m.AppError"), raised("m.AppError"))[1] == [
+        "both versions reject this input; they differ only in how (AppError is no longer a LookupError, which except "
+        "LookupError no longer catches)"]
+    when = "new raises at the call (the old version raised only while its result was read)"
+    assert grade(when, {"kind": "return", "value": "<generator>"}, raised("builtins.ValueError"))[1] == [
+        "both versions reject this input; they differ only in when: the old version raised ValueError only while its "
+        "result was read, the new one at the call"]
+    accepted = "the old version rejected this input (ValueError); the new version accepts it"
+    assert grade("new accepts an input the old version rejected with ValueError", raised("builtins.ValueError"),
+                 {"kind": "return", "value": "0"})[1] == [accepted]
+    assert grade("old raised, new returns", exit_2, raised("builtins.SystemExit", exit_code="0"))[1] == [
+        "the old version rejected this input (SystemExit, exit status 2); the new version accepts it"]
+    assert grade("exit status differs: 0 -> 1", raised("builtins.SystemExit", exit_code="None"), exit_1)[0] == "A"   # 0: an end
+    # one cause, one caveat: a subtle difference between two rejections is said once
+    tier, caveats, _ = grade("error output differs (warnings or log messages on stderr)", raised("builtins.OSError", stderr="x"),
+                             raised("builtins.OSError", stderr="y"), difference="subtle")
+    assert caveats == ["both versions reject this input; they differ only in how (error output)"], caveats
+
+
+def test_one_caveat_for_the_arguments_whose_kind_the_code_does_not_declare():
+    """Every argument whose kind was inferred or guessed is named in one caveat (three, then how many more), and the
+    label says whether any was a guess; an input with none is declared, and a call-site input keeps its label."""
+    def grade(notes, phase="ordinary inputs"):
+        return engine.grade({"class": "value", "difference": "strong", "old": {"kind": "return", "value": "1"},
+                             "new": {"kind": "return", "value": "2"}, "input_kinds": notes, "phase": phase}, "typed")
+
+    used = {"argument": "s", "from": "inferred", "text": "`s` is a str, a kind inferred from calling its method split()"}
+    guess = {"argument": "x", "from": "guessed", "text": "`x` is an int, a guess: nothing in the code says what kind it takes"}
+    tier, caveats, label = grade([used])
+    assert (tier, label) == ("B", "inferred") and caveats == [engine.INPUT_KINDS + used["text"]], caveats
+    tier, caveats, label = grade([used, guess, dict(used, text="c"), dict(used, text="d"), dict(used, text="e")])
+    assert label == "guessed" and len(caveats) == 1 and caveats[0].endswith("; c; and 2 more"), caveats
+    assert grade([]) == ("A", [], "declared")
+    assert grade([used], phase="explicit")[2] == "call site"
+
+
 def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_path):
     from tq.claimcheck.prsource import pr_base
 
@@ -639,8 +782,11 @@ def test_validation_moved_into_a_generator_is_a_deferred_error():
         yield from (x * 2 for x in xs)
     """
     result = check(old, new, "doubled")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert "deferred" in result["counterexample"]["class"]
+    # both versions reject the input; they differ in when (tier B, see engine.rejection_caveat)
+    assert result["caveats"] == ["both versions reject this input; they differ only in when: the old version raised "
+                                 "ValueError at the call, the new one only while its result is read"], result
 
 
 def test_iterable_parameter_gets_iterator_inputs():
@@ -940,8 +1086,11 @@ def test_rejecting_bad_input_is_part_of_the_contract_but_a_crash_is_not():
         return int(Decimal(s))
     """
     result = check(old, new, "parse_count")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert "rejected with ValueError" in result["counterexample"]["class"] or "different exception" in result["counterexample"]["class"]
+    # a rejection on purpose counts, at tier B: the old version did not accept the input (engine.rejection_caveat)
+    assert result["caveats"][0].startswith(("the old version rejected this input (ValueError)",
+                                            "both versions reject this input")), result
     old = """
     def check_age(age: int) -> int:
         if age < 0:
@@ -1982,8 +2131,9 @@ def test_an_exception_from_inside_an_installed_package_carries_a_caveat(site_dir
     assert result["counterexample"]["old"]["raised_in_package"] == "settingslib", result
     own = old.replace('return settingslib.setting("DEBUG_LABEL")', 'raise settingslib.ImproperlyConfigured("no debug label")')
     result = check(own, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert "raised_in_package" not in result["counterexample"]["old"], result
+    assert result["caveats"] == ["the old version rejected this input (ImproperlyConfigured); the new version accepts it"], result
 
 
 def test_a_statement_that_fails_inside_an_installed_package_is_not_a_load_failure(site_dir):
@@ -4192,8 +4342,10 @@ def test_a_generator_that_rejects_an_input_with_a_raise_statement_promised_that_
         return iter(xs)
     """
     result = check(old, new, "checked")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert "only while its result was read" in result["counterexample"]["class"], result["counterexample"]
+    assert result["caveats"] == ["both versions reject this input; they differ only in when: the old version raised "
+                                 "TypeError only while its result was read, the new one at the call"], result
 
 
 def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
@@ -4208,8 +4360,9 @@ def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
     """
     new = "MAX_DEPTH = 10\n\n\ndef nesting(depth: int) -> int:\n    return depth\n"
     result = check(old, new, "nesting")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert "rejected with RecursionError" in result["counterexample"]["class"], result["counterexample"]
+    assert result["caveats"] == ["the old version rejected this input (RecursionError); the new version accepts it"], result
     assert result["counterexample"]["old"]["message"].startswith("nesting deeper"), result["counterexample"]["old"]
 
 
@@ -4247,8 +4400,10 @@ def test_an_exit_through_a_subclass_with_another_status_is_a_counterexample():
     """
     new = old.replace("sys.exit(2)", "raise UsageExit(1)")
     result = check(old, new, "main")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert result["counterexample"]["class"] == "exit status differs: 2 -> 1", result["counterexample"]
+    assert result["caveats"] == ["both versions reject this input; they differ only in how (exception SystemExit -> "
+                                 "UsageExit; exit status 2 -> 1)"], result
 
 
 def test_exit_codes_are_compared_as_the_status_the_process_exits_with():

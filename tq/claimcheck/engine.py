@@ -299,6 +299,98 @@ def mark_sorted(params, names):
 
 GARBAGE_CLASS = "while garbage was collected"   # in the class of a difference in what a run printed then (see child.garbage_grade)
 
+# The classes of a difference in when an error is raised (see child.compare_outcomes): both versions reject the input.
+DEFERRED = ("new raises at the call (the old version raised only while its result was read)", "the error is deferred:")
+
+
+def error_name(outcome):
+    return str(outcome.get("error", "")).rsplit(".", 1)[-1]
+
+
+def exit_status(outcome):
+    """The status a process exits with when an outcome's SystemExit (a subclass included) reaches the top (see
+    runtime.exit_status; the summary keeps SystemExit.code as its repr, "exit_code"): None for an outcome that is
+    not one."""
+    if outcome.get("kind") != "raise" or ("exit_code" not in outcome and error_name(outcome) != "SystemExit"):
+        return None
+    try:
+        code = ast.literal_eval(str(outcome.get("exit_code", "1")))
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return 1
+    if code is None:
+        return 0
+    return int(code) if isinstance(code, int) else 1
+
+
+def rejects(outcome):
+    """Whether an outcome is a rejection of the input: the call ends with an exception, a SystemExit with an error
+    status included (one with status 0 is a normal end)."""
+    return outcome.get("kind") == "raise" and exit_status(outcome) != 0
+
+
+def rejection_differs(old, new, kind):
+    """What differs between two rejections, in words: the exception (and the `except` that no longer catches it),
+    its message, the exit status or SystemExit.code, the printed or error output, the state after the call."""
+    parts = []
+    lost = kind.split(" (except ", 1)
+    catch = (", which except " + lost[1].rstrip(")").replace(" no longer catches it", " no longer catches")
+             .replace(" may no longer catch it", " may no longer catch")) if len(lost) == 2 else ""
+    if old.get("error") != new.get("error"):
+        parts.append(f"exception {error_name(old)} -> {error_name(new)}{catch}")
+    elif " is no longer a " in kind:
+        parts.append(kind.split(" (except ", 1)[0] + catch)
+    statuses = exit_status(old), exit_status(new)
+    if None not in statuses and statuses[0] != statuses[1]:
+        parts.append(f"exit status {statuses[0]} -> {statuses[1]}")
+    elif None not in statuses and old.get("exit_code") != new.get("exit_code"):
+        parts.append(f"SystemExit.code {old.get('exit_code')} -> {new.get('exit_code')}")
+    elif old.get("message") != new.get("message"):
+        parts.append("message")
+    for key, words in (("printed", "printed output"), ("stderr", "error output"),
+                       ("printed_while_collecting", "output printed while garbage was collected"),
+                       ("stderr_while_collecting", "error output written while garbage was collected")):
+        if old.get(key) != new.get(key):
+            parts.append(words)
+    if old.get("state") != new.get("state") or old.get("after_probe") != new.get("after_probe"):
+        parts.append("state after the call")
+    return parts or [kind or "how it is raised"]
+
+
+def rejection_caveat(counterexample):
+    """The caveat of a difference between rejections, or None.  Both versions reject the input (each ends with an
+    exception, or one raises at the call and the other only while its result is read): they differ only in how or
+    when.  The old version rejects it and the new one does not: the new version accepts an input the old one
+    rejected.  Either way the input is not one the old version handled by returning, so it is tier B.  A new
+    version that fails where the old one returned stays tier A."""
+    if counterexample.get("hang") or counterexample.get("load"):
+        return None
+    kind = str(counterexample.get("class", ""))
+    old, new = counterexample.get("old") or {}, counterexample.get("new") or {}
+    if kind.startswith(DEFERRED[0]):
+        return ("both versions reject this input; they differ only in when: the old version raised "
+                f"{error_name(new) or 'its error'} only while its result was read, the new one at the call")
+    if kind.startswith(DEFERRED[1]):
+        return ("both versions reject this input; they differ only in when: the old version raised "
+                f"{error_name(old) or 'its error'} at the call, the new one only while its result is read")
+    if rejects(old) and rejects(new):
+        return "both versions reject this input; they differ only in how (" + "; ".join(rejection_differs(old, new, kind)) + ")"
+    if rejects(old) and new.get("kind") in ("return", "raise"):
+        status = exit_status(old)
+        what = error_name(old) + (f", exit status {status}" if status is not None else "")
+        return f"the old version rejected this input ({what}); the new version accepts it"
+    return None
+
+
+INPUT_KINDS = ("not every argument's kind comes from what the code declares (a type hint the checker could use, a default "
+               "value, a literal the code compares it with, an isinstance check): ")
+
+
+def input_kinds_caveat(notes):
+    """The one caveat for a counterexample's arguments whose kind the code does not declare (child.input_kinds)."""
+    texts = [n.get("text", "") for n in notes if n.get("text")]
+    shown = "; ".join(texts[:3]) + (f"; and {len(texts) - 3} more" if len(texts) > 3 else "")
+    return INPUT_KINDS + shown
+
 
 def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
           set_sources=None, guessed=None, guessed_unknown=False):
@@ -321,12 +413,13 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        "or asyncio reporting a task's error that no one retrieved), compared for the whole run as lines "
                        "in any order: when a collection runs depends on how much each version allocates, so a program "
                        "may print these lines at another time, or not at all before it exits")
-    elif counterexample.get("difference") == "subtle":
-        detail = kind.split(": ", 1)[-1].replace(" (== holds)", "")
-        if old.get("kind") == "raise" and new.get("kind") == "raise":
-            caveats.append(f"both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
-        else:
-            caveats.append("the results are equal under ==; " + detail)
+    elif counterexample.get("difference") == "subtle" and not (old.get("kind") == "raise" and new.get("kind") == "raise"):
+        caveats.append("the results are equal under ==; " + kind.split(": ", 1)[-1].replace(" (== holds)", ""))
+    rejection = rejection_caveat(counterexample)
+    if rejection:   # (a subtle difference between two exceptions is said here, once)
+        caveats.append(rejection)
+    elif counterexample.get("difference") == "subtle" and old.get("kind") == "raise" and new.get("kind") == "raise":
+        caveats.append(f"both versions raise {error_name(old)}; " + kind.split(": ", 1)[-1].replace(" (== holds)", ""))
     if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node, set_sources)
                                                                          or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
@@ -353,8 +446,17 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        + ", which may need settings, files or a network that the sandbox does not provide")
     if counterexample.get("input_notes"):
         caveats.append("edge-case input (" + ", ".join(counterexample["input_notes"]) + ")")
-    if provenance_label == "guessed":
+    notes = counterexample.get("input_kinds")
+    if notes is not None:   # where each argument's kind came from (child.input_kinds)
+        if notes:
+            caveats.append(input_kinds_caveat(notes))
+        if provenance_label != "call site":
+            provenance_label = ("guessed" if any(n.get("from") == "guessed" for n in notes) else
+                                "inferred" if notes else "declared")
+    elif provenance_label == "guessed":
         caveats.append("the input's types were guessed (no type hints, defaults or telling use)")
+    elif provenance_label == "inferred" and not counterexample.get("load"):
+        caveats.append(INPUT_KINDS + "the input's kinds were inferred from how the code uses its parameters or from their names")
     if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError") \
             and new.get("raised_by") != "raise statement":
         caveats.append("the new version hit the recursion limit")
