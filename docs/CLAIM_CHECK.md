@@ -272,7 +272,9 @@ confirming run). The check is evidence about ordinary code, not a defence agains
 ([SECURITY.md](../SECURITY.md)).
 
 Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
-environment variables; threads are allowed. While a module is being imported (an installed package, or a
+environment variables; threads are allowed, and so is opening the null device for writing by its path
+(`/dev/null` itself, symbolic links resolved; not another device, nor a file descriptor): what is written
+there goes nowhere, and dill, which datasets imports, opens it so when it is imported. While a module is being imported (an installed package, or a
 module of the standard library), the hook lets the import change environment variables, map memory
 (anonymous, or a file it only reads) and write inside the private folders, and nowhere else: jax sets
 variables when it is imported, polars maps memory, and matplotlib, polars and datasets need a writable
@@ -344,7 +346,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 327 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 328 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 

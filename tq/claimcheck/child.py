@@ -14,6 +14,7 @@ import inspect
 import json
 import math
 import os
+import stat
 import sys
 import tempfile
 import threading
@@ -178,6 +179,39 @@ def private_path(path, folder=None, absolute=False):
         return False
 
 
+def _null_device():
+    """The device number of the null device (os.devnull), found when this module loads, before any code under test
+    runs; None where it is not a character device."""
+    try:
+        status = os.stat(os.devnull)
+    except OSError:
+        return None
+    return status.st_rdev if stat.S_ISCHR(status.st_mode) else None
+
+
+NULL_DEVICE = _null_device()
+
+
+def null_device(path):
+    """Whether `path` names the null device, which may be opened for writing, in an import or a call alike: what is
+    written there goes nowhere (dill, which datasets imports, opens it for writing when it is imported, to learn the
+    types of file objects).  Only a path counts that is os.devnull itself once every symbolic link in it is resolved,
+    and only while that is the null device: a link named like it that points elsewhere, another device (/dev/zero), a
+    file bound over it, a relative path (for "open", whose event does not say which folder descriptor os.open was
+    given) and a file descriptor do not.  (In the search's process the standard output and error are the null device;
+    in a confirming run and the user's run they are not, so writing to them must stay refused alike.)"""
+    if NULL_DEVICE is None or isinstance(path, int):
+        return False
+    try:
+        target = os.fsdecode(os.fspath(path))
+        if not os.path.isabs(target) or os.path.realpath(target) != os.devnull:
+            return False
+        status = os.stat(target)
+        return stat.S_ISCHR(status.st_mode) and status.st_rdev == NULL_DEVICE
+    except (TypeError, ValueError, OSError):
+        return False
+
+
 def import_writes(event, args):
     """Whether this write is one an import may make: every path it names inside the private folders."""
     places = WRITE_PATHS.get(event)
@@ -207,6 +241,8 @@ def audit(event, args):
     if event == "open":
         path, mode, flags = (list(args) + [None, None, None])[:3]
         if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & WRITE_FLAGS):
+            if null_device(path):
+                return
             if PRIVATE and private_path(path, absolute=True) and importing():
                 return
             runtime.SANDBOX_BLOCKS.append(f"open for writing {path!r}"[:120])

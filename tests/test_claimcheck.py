@@ -2575,6 +2575,123 @@ def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_
     assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
 
 
+# -- the null device ---------------------------------------------------------------------------------------------
+
+NULL_SINK = '''
+import io, os, pathlib
+from _pyio import open as _pyio_open
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def file_type(mode, opener=open):
+    handle = opener(os.devnull, mode, buffering=-1)
+    kind = type(handle)
+    handle.close()
+    return kind
+
+
+# What dill does when it is imported, to learn the types of file objects (datasets imports dill).
+TYPES = [file_type(mode, opener) for opener in (open, _pyio_open) for mode in ("rb", "r+b", "wb")]
+
+
+def attempt(action):
+    try:
+        action()
+        return "done"
+    except PermissionError as error:
+        return "refused" if "checker's sandbox" in str(error) else f"errno {error.errno}"
+    except OSError as error:
+        return f"errno {error.errno}"
+
+
+def relative():
+    before = os.getcwd()
+    os.chdir("/dev")
+    try:
+        open("null", "w").close()
+    finally:
+        os.chdir(before)
+
+
+def attempts():
+    return {"open w": attempt(lambda: open(os.devnull, "w").write("x")),
+            "open a": attempt(lambda: open(os.devnull, "a").close()),
+            "open r+": attempt(lambda: open(os.devnull, "r+").close()),
+            "open x": attempt(lambda: open(os.devnull, "x").close()),
+            "io.open wb": attempt(lambda: io.open(os.devnull, "wb").close()),
+            "_pyio open w": attempt(lambda: _pyio_open(os.devnull, "w").close()),
+            "os.open O_WRONLY": attempt(lambda: os.close(os.open(os.devnull, os.O_WRONLY))),
+            "os.open O_RDWR": attempt(lambda: os.close(os.open(os.devnull, os.O_RDWR | os.O_APPEND | os.O_TRUNC))),
+            "pathlib write_text": attempt(lambda: pathlib.Path(os.devnull).write_text("x")),
+            "pathlib open wb": attempt(lambda: pathlib.Path(os.devnull).open("wb").close()),
+            "bytes path": attempt(lambda: open(os.fsencode(os.devnull), "w").close()),
+            "fdopen": attempt(lambda: os.fdopen(os.open(os.devnull, os.O_WRONLY), "w").close()),
+            "fd 1": attempt(lambda: open(1, "w", closefd=False).close()),
+            "/dev/./null": attempt(lambda: open("/dev/./null", "w").close()),
+            "a link to it": attempt(lambda: open(os.path.join(HERE, "sink"), "w").close()),
+            "a link named like it": attempt(lambda: open(os.path.join(HERE, "dev", "null"), "w").close()),
+            "relative": attempt(relative),
+            "/dev/zero": attempt(lambda: open("/dev/zero", "w").close()),
+            "/dev/full": attempt(lambda: os.close(os.open("/dev/full", os.O_WRONLY))),
+            "/dev/ptmx": attempt(lambda: os.close(os.open("/dev/ptmx", os.O_RDWR | os.O_NOCTTY))),
+            "a file": attempt(lambda: open(os.path.join(HERE, "kept.txt"), "w").close())}
+
+
+AT_IMPORT = attempts()
+'''
+NULL_WRITES = {name: "done" for name in ("open w", "open a", "open r+", "io.open wb", "_pyio open w", "os.open O_WRONLY",
+                                         "os.open O_RDWR", "pathlib write_text", "pathlib open wb", "bytes path",
+                                         "/dev/./null", "a link to it")}
+NULL_WRITES.update({"open x": "errno 17",   # the file is there (EEXIST): the kernel's answer, not the hook's
+                    # A descriptor does not count, even one of the null device: in the search's process the standard
+                    # output is one, and in a confirming run or the user's run it is not.
+                    **dict.fromkeys(("fdopen", "fd 1", "a link named like it", "relative", "/dev/zero", "/dev/full",
+                                     "/dev/ptmx", "a file"), "refused")})
+
+
+def null_sink(site_dir):
+    path = site_dir("nullsink", NULL_SINK)
+    with open(os.path.join(path, "kept.txt"), "w") as handle:
+        handle.write("kept")
+    os.makedirs(os.path.join(path, "dev"))
+    os.symlink(os.path.join(path, "kept.txt"), os.path.join(path, "dev", "null"))   # a link named like it, elsewhere
+    os.symlink(os.devnull, os.path.join(path, "sink"))
+    for folder in (path, os.path.join(path, "dev")):
+        os.chmod(folder, 0o755)
+    os.chmod(os.path.join(path, "kept.txt"), 0o644)
+    return path
+
+
+def test_the_null_device_may_be_opened_for_writing_in_an_import_and_in_a_call_and_nothing_else_new(site_dir):
+    # dill opens os.devnull for writing when it is imported, to learn the types of file objects, so datasets, which
+    # imports dill, got a stand-in: the audit hook refused every open for writing but an import's in the private
+    # folders.  What is written to the null device goes nowhere: it may be opened for writing now, in an import and
+    # in a call, by its path (also through a link to it), and nothing else may that could not before: not another
+    # device, not a link named like it that points elsewhere, not a relative path, not a descriptor.
+    path = null_sink(site_dir)
+    at_import, in_call = sandboxed(f"sys.path.insert(0, {path!r})\nimport nullsink\n"
+                                   "print(json.dumps([nullsink.AT_IMPORT, nullsink.attempts()]))", keep=[path])
+    assert at_import == NULL_WRITES and in_call == NULL_WRITES, (at_import, in_call)
+    with open(os.path.join(path, "kept.txt")) as handle:
+        assert handle.read() == "kept"
+    # A package that does what dill does is imported for real, and a difference in code that uses it is confirmed
+    # by the repro script's runs, which have the same audit hook.
+    old = "import nullsink\n\ndef kinds(n: int) -> list:\n    return [t.__name__ for t in nullsink.TYPES][:n % 7]\n"
+    result = check(old, old.replace("[:n % 7]", "[:n % 7 + (n == 3)]"), "kinds", real_packages=engine.INSTALLED,
+                   extra_paths=[path])
+    assert result["packages"]["used"] == ["nullsink"] and result["packages"]["failed"] == {}, result
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    # The code's own module keeps a sink open from when it loads, and its function opens another in each call.
+    sink = ("import os\n\nSINK = open(os.devnull, 'w')   # kept open from when the module loads\n\n"
+            "def shout(x: int) -> int:\n    with open(os.devnull, 'w') as handle:\n        print(x, file=handle)\n"
+            "    SINK.write(str(x))\n    return 2 * x\n")
+    same = check(sink, sink.replace("return 2 * x", "return x + x"), "shout")
+    assert same["status"] == "no_difference" and not same.get("excluded"), same
+    differ = check(sink, sink.replace("return 2 * x", "return 2 * x + (x == 7)"), "shout")
+    assert differ["status"] == "counterexample" and differ["tier"] == "A" and differ["repro"]["reproduced"], differ
+
+
 def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
     # sum(xs) / len(xs) and statistics.fmean differ only when values cancel or overflow together;
     # the fixed edge sweep tries those lists every time, whatever the random search draws.

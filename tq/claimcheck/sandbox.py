@@ -56,7 +56,9 @@ nothing hides the host's Unix sockets: a program the code starts past the audit 
 that its user may write to.
 
 Inside the process, a Python audit hook (child.audit) refuses file writes, sockets, fork, exec, subprocesses,
-memory maps and changes to environment variables; threads are allowed.  While a module is being imported (an
+memory maps and changes to environment variables; threads are allowed, and so is opening the null device for writing
+by its path (os.devnull itself, symbolic links resolved, child.null_device: what is written there goes nowhere, and
+dill, which datasets imports, opens it so when it is imported).  While a module is being imported (an
 installed package, a module of the standard library), it lets the import change environment variables, map memory (anonymous, or a file
 it only reads) and write inside the private folders, and nowhere else: jax and others set variables when imported,
 polars maps memory, and matplotlib, polars and datasets need a writable configuration, cache or temporary folder.
