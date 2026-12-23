@@ -818,13 +818,17 @@ def show_ordinary(job, result, candidate, claim, sandboxed, confirm, offered, tr
     input names the folder) and it is graded with exactly the same tier, caveats and provenance.  The verdict and
     the grade are the smallest input's, worked out before this; the smallest input stays in the counterexample as
     "minimal_input" (its call, input, outcomes and its repro script's digest and runs), and result["repro"] becomes
-    the shown input's.  Otherwise nothing changes but result["ordinary_input"]["outcome"], which says why (and
-    ["repro"], the runs of a script that did not show it)."""
+    the shown input's.  Otherwise nothing changes but result["ordinary_input"]: "outcome" says why, "call" is the
+    input that was not shown and "repro" the runs of its script, when it ran."""
     info = result["ordinary_input"]
     if candidate is None:
         return
-    if result.get("status") != "counterexample" or not confirm or not (result.get("repro") or {}).get("reproduced"):
-        info["outcome"] = "not shown: the smallest input's counterexample was not confirmed by its repro script"
+    info["call"] = candidate["call"]
+    if result.get("status") != "counterexample":
+        info["outcome"] = "not shown: the check did not end with a counterexample"
+        return
+    if not confirm or not (result.get("repro") or {}).get("reproduced"):
+        info["outcome"] = "not shown: no repro script confirmed the smallest input's counterexample"
         return
     shown = dict(result, counterexample=candidate)
     record, runs = confirm_by_script(job, shown, claim, sandboxed)
@@ -853,6 +857,7 @@ def show_ordinary(job, result, candidate, claim, sandboxed, confirm, offered, tr
     result["counterexample"] = dict(candidate, provenance=graded[2], minimal_input=minimal)
     result["repro"] = record
     info.pop("repro")
+    info.pop("call")
     info["outcome"] = "shown"
     if tracked:
         result["guessed_imports"] = imports

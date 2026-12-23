@@ -2748,10 +2748,14 @@ class Search:
             return "not tried: the new version ran past the time limit"
         if record.get("before") is not None:
             return "not tried: the difference needs an earlier call"
-        limit = float(self.job.get("process_seconds") or float(self.budget.get("seconds", 10)) * 3 + 40)
-        if time.monotonic() - started > limit - ordinary.RESERVE:
+        if time.monotonic() - started > self.process_limit() - ordinary.RESERVE:
             return "not tried: too little of the search process's time limit was left"
         return None
+
+    def process_limit(self):
+        """The time limit of the search's process, in seconds (engine.check_change gives it the sandbox as
+        job["process_seconds"]): a process that runs past it is killed, and its result is lost."""
+        return float(self.job.get("process_seconds") or float(self.budget.get("seconds", 10)) * 3 + 40)
 
     def ordinary_input(self, result, hit, phase, repeat, started):
         """After a difference is confirmed on fresh copies: look for a more ordinary input that shows it (see
@@ -2786,6 +2790,7 @@ class Search:
         new_instance = bool(record.get("new_instance"))
         wanted = (record["tier"], record["class"], record["reached"], soft_misses(record["old"], record["new"])[:3])
         kept, done = [], {input_key(call_input): None}   # done: input key -> its kept entry, or None
+        slowest = [0.0]   # the longest one input took to judge: confirming one takes about five times as long
 
         def attempt(changes, limit=ordinary.MAX_CANDIDATES):
             """(score, order, input) when the input with these changes is kept, else None."""
@@ -2799,8 +2804,10 @@ class Search:
             if input_notes(candidate, params) != notes:
                 return None
             stats["tried"] += 1
+            clock = time.monotonic()
             old, new, tier, kind = judge(self.fresh("old"), self.fresh("new"), self.fresh("old"), self.targets, candidate,
                                          self.timeout, fresh=self.fresh, repeat=repeat, new_instance=new_instance)
+            slowest[0] = max(slowest[0], time.monotonic() - clock)
             got = (tier, kind, sorted(set(old.reached + new.reached))[:5], soft_misses(old, new)[:3])
             if got != wanted or ran_past_limit(old, new):
                 return None
@@ -2842,7 +2849,11 @@ class Search:
             stats["outcome"] = "no input tried that showed the same difference was more ordinary"
         else:
             stats["outcome"] = "no more ordinary input was confirmed on fresh copies"
+        deadline = started + self.process_limit() - ordinary.RESERVE / 3   # (what is left: finish and the result)
         for score, _, candidate in better[:ordinary.CONFIRM]:
+            if time.monotonic() + 6 * slowest[0] > deadline:   # (three fresh runs, the depth and cancel checks)
+                stats["outcome"] = "no more ordinary input was confirmed: too little of the search process's time limit was left"
+                break
             ok, runs = self.confirm(candidate, repeat=repeat, new_instance=new_instance)
             old, new, tier, kind = runs[0]
             if not ok or (tier, kind) != (record["tier"], record["class"]):
