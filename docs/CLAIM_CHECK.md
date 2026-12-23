@@ -323,9 +323,9 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   takes two full collections, which cost time in the checker's process (about 6 to 10 ms each on an idle
   machine, most of it going through Hypothesis's objects; not counted in a call's time): an async check
   often uses its whole time budget and runs fewer inputs than a plain one (about half as many in the cases
-  tried, on a busy machine). A constructor that runs an event loop of its own (`asyncio.run`, `run_until_complete`) cannot run
-  inside the loop an async method's call runs in; such a method is unknown, with a reason that says so. The
-  loop policy, and a loop the code makes its policy's current loop, are shared by both versions in one
+  tried, on a busy machine). A constructor that runs an event loop of its own (`asyncio.run`,
+  `run_until_complete`) cannot run inside the loop an async method's call runs in; such a method is
+  unknown, with a reason that says so. The loop policy, and a loop the code makes its policy's current loop, are shared by both versions in one
   process, like other interpreter settings. Inputs are generated, so a difference that needs a rare input
   can be missed; "no difference on N inputs" is evidence, not a proof.
 - **Inputs are arguments, the instance and module-level data.** Environment variables, files and the
