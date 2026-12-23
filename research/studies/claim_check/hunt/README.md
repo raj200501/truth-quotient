@@ -86,6 +86,19 @@ corrections below (`corrected_label` in `results.json`):
 - **With installed packages.** Run with `--packages installed` (the packages installed here imported for real),
   one verdict changes: `fp_exc_stub_mixin` loses its tier-B flag, which came from a stand-in for
   `requests.RequestException`. The published run uses stand-ins.
+- **Under the present tier-A rule** ([Grade](../../../../docs/CLAIM_CHECK.md#grading): tier A also needs an input
+  the old version accepted and every argument of a kind the code declares). Run at engine `da260ac` and at
+  `bfe30a8`, which gave every verdict in the table above, 13 pairs move from tier A to tier B and no other verdict
+  changes; every verdict ran the same inputs, except `set-of-objects-order` (unknown in both). Of the 164 real
+  differences, 127 are now tier A and 35 tier B; the 176 behavior-preserving pairs are as in the table.
+  - 10 pairs where both versions reject the input and differ in how or when: a different exception
+    (`D19-mean-int-type`, `D28-float-decimal-parse`, `EX1-int-via-decimal`, `max-ties-last`, and the corrected
+    labels `B1-bytes-of-int` and `max-key-sorted-reverse`), an exception class that lost the base an `except`
+    caught it by (`fn_exc_hierarchy`), an exit status (`fn_sysexit_code`), or an error raised only while the
+    result is read (`eager-to-lazy-validation`, `fn_generator_lazy_validation`);
+  - 2 where the old version rejected the input and the new one accepts it (`F1-int-float-long-digits`, and the
+    corrected label `BIG1-raise-limit-weak`);
+  - 1 whose argument is an object built from how the code uses it (`eq-without-isinstance`).
 
 ### Labels we corrected
 

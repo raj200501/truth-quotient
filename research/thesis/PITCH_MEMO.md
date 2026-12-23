@@ -95,14 +95,14 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   (the report gives how many);
 - "not checked", with the reason.
 
-- **Evidence.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests its reach fell
+- **Evidence.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 40 at tier A, the grade that fails a check by default, which now also needs an input the old version accepted and every argument of a kind the code declares; 178 before), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences (127 at tier A), and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests its reach fell
   short of the bar its plan set in advance: in a 60-PR pilot it reached a verdict on 19 and needed 24, so no rate of
   contradicted claims is published (below). Whether it is a product of its own or a feature of the holdout was left
   to a later criterion (KC3 in [the study plan](../studies/claim_check/PLAN.md)), which the pilot did not reach.
 - **A first base rate, from a lab trial** (pre-registered; [trial](../studies/claim_check/refactor_trial/README.md)).
   Agents of one current frontier model refactored 60 small standard-library functions, told to keep behavior and
   able to run their code. Claim Check contradicted the claim in 1 of 108 refactors (0.9%; 95% CI
-  0.2–5.1%), on an argument outside what the docstring documents; it can miss differences, so more claims may be false. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
+  0.2–5.1%), on an argument outside what the docstring documents (an object built from how the code uses it, which the present rule grades tier B); it can miss differences, so more claims may be false. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
   requests look like this, the counterexamples KC3 asks for will be rare, and Claim Check becomes a feature of the
   holdout. Real pull requests are larger and less carefully instructed; the AIDev study decides, not this trial.
 - **Why it is the wedge.** A developer sees it on their own pull requests on day one, with no sales cycle and no code
