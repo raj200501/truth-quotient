@@ -259,6 +259,25 @@ def test_typed_dict_fields_reach_the_changed_lines_differing_pair(tmp_path):
 
 # -- 3. the fixture folder ---------------------------------------------------------------------
 
+
+def missing_home():
+    """The home folder the fixture folder goes under for this user (fixture.location: ~/.cache/claimcheck for any user
+    but root, unless $XDG_CACHE_HOME names another place) when there is none, as for `nobody`, whose home is
+    /nonexistent; else None."""
+    if os.geteuid() == 0 or os.path.isabs(os.environ.get("XDG_CACHE_HOME") or ""):
+        return None
+    home = os.path.expanduser("~")
+    return None if os.path.isabs(home) and home != "/" and os.path.isdir(home) else home
+
+
+MISSING_HOME = missing_home()
+# The tests that need the fixture folder made.  CI's unprivileged step runs as a user with a home folder (where
+# TQ_FAIL_ON_SKIP=1 turns a skip into a failure); without one there is nowhere to make it, and they say so.
+needs_fixture = pytest.mark.skipif(
+    MISSING_HOME is not None,
+    reason=f"the fixture folder goes under the home folder for any user but root, and this user's home folder, "
+           f"{MISSING_HOME}, does not exist: run with HOME set to a folder of this user's own")
+
 FOLDER_OLD = """
     import os
 
@@ -294,6 +313,7 @@ def test_path_like_names_are_marked_and_offered_the_fixture():
     assert not any(v.startswith("/r") for v in draws(strategies.build(specs["directory"], plain), 100))
 
 
+@needs_fixture
 def test_fixture_folder_is_fixed_and_outside_private_temporary_folders(tmp_path):
     root = fixture.ensure()
     assert root is not None and fixture.intact(root, owner=os.geteuid())
@@ -394,6 +414,7 @@ print(json.dumps(done))
 HOOKED = "import sys; sys.path.insert(0, {root!r}); from tq.claimcheck import child; sys.addaudithook(child.audit)\n"
 
 
+@needs_fixture
 def test_fixture_folder_cannot_be_changed_from_the_sandbox():
     root = fixture.ensure()
     assert root is not None
@@ -421,6 +442,7 @@ def test_the_sandbox_refuses_extended_attribute_changes_and_the_after_check_cove
     assert not fixture.intact(root) and engine.fixture_changed(offered)
 
 
+@needs_fixture
 def test_writes_into_the_fixture_are_set_aside_and_leave_it_unchanged():
     old = """
         import os
@@ -462,6 +484,7 @@ def test_a_fixture_folder_changed_during_a_check_is_noticed(tmp_path):
     assert engine.fixture_changed(offered)
 
 
+@needs_fixture
 def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
     copy = fixture.build_at(str(tmp_path / "copy" / fixture.NAME), public=False)
     notes = os.path.join(copy, "notes.txt")
@@ -477,6 +500,7 @@ def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
     assert fixture.intact(root, owner=os.geteuid())
 
 
+@needs_fixture
 def test_a_check_in_flight_is_not_ended_by_another_check_putting_times_back():
     # Putting access times back changes the change time, which a check compares when it ends.  While this process
     # holds the folder (a check in flight), another process's ensure() leaves the times as they are; once no check
@@ -498,6 +522,7 @@ def test_a_check_in_flight_is_not_ended_by_another_check_putting_times_back():
     assert fixture.intact(root, owner=os.geteuid())
 
 
+@needs_fixture
 def test_copies_for_ordinary_users_and_scripts_can_be_removed_by_their_owner(tmp_path):
     def mode_set(base):
         found = set()
@@ -531,6 +556,7 @@ def test_copies_for_ordinary_users_and_scripts_can_be_removed_by_their_owner(tmp
         tempfile.tempdir = original
 
 
+@needs_fixture
 def test_a_second_copy_goes_where_its_path_shares_no_folder_name_with_the_fixtures(tmp_path, monkeypatch):
     # The place a repro script run elsewhere puts its copy (the temporary folder) shares no folder name with the
     # checker's: neither does the second copy the checker tries the script on.
@@ -641,6 +667,7 @@ def test_fixture_folder_lets_the_check_reach_listing_code_equivalent_pair():
     no_difference(check(FOLDER_OLD, new, "count_text_files"))
 
 
+@needs_fixture
 def test_fixture_folder_lets_the_check_read_files_equivalent_pair(monkeypatch):
     no_difference(check(READ_OLD, READ_NEW, "first_line"))
     # Without the folder no generated path names a file, and the old version raises on every input.
@@ -649,12 +676,14 @@ def test_fixture_folder_lets_the_check_read_files_equivalent_pair(monkeypatch):
     assert result["status"] == "unknown" and "raised on every input" in result["reason"], result
 
 
+@needs_fixture
 def test_fixture_folder_lets_the_check_read_files_differing_pair(tmp_path):
     new = swap(READ_OLD, "readline().strip()", "readline().strip().upper()")
     found, _ = counterexample(check(READ_OLD, new, "first_line"), tmp_path)
     assert fixture.ensure() in found["call"]
 
 
+@needs_fixture
 def test_fixture_folder_lets_the_check_reach_listing_code_differing_pair(tmp_path):
     new = swap(FOLDER_OLD, 'n.endswith(".txt")', 'n.endswith(".txt") and not n.startswith("e")')
     result = check(FOLDER_OLD, new, "count_text_files")
@@ -688,6 +717,7 @@ def test_copies_of_sample_folder_paths_are_only_ever_exact():
     assert {("abc", "ABC"), ("abc", "abc ")} <= seen       # other strings still get the derived copies
 
 
+@needs_fixture
 def test_a_difference_that_hangs_on_the_sample_folders_place_carries_a_caveat(tmp_path):
     root = fixture.ensure()
     width = len(os.path.join(root, "notes.txt"))
