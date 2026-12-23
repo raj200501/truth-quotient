@@ -2101,6 +2101,33 @@ def test_the_search_for_a_more_ordinary_input_stops_after_its_seconds():
     assert tried["seconds"] < ordinary.SECONDS + 3, tried
 
 
+def test_a_more_ordinary_input_is_shown_only_when_its_repro_script_reproduces_it_with_the_same_grade(monkeypatch):
+    def result():
+        return {"status": "counterexample", "tier": "A", "caveats": [], "ordinary_input": {"tried": 3, "kept": 1},
+                "repro": {"script": "smallest", "sha256": "s1", "runs": [{"ran": True}] * 2, "reproduced": True},
+                "counterexample": {"call": "f('')", "input": {"args": ["''"]}, "old": 1, "new": 2, "provenance": "generated"}}
+    record = {"script": "ordinary", "sha256": "s2", "runs": [{"ran": True}] * 2, "reproduced": True}
+    graded = ("A", [], "generated")
+    for reproduced, grade, shown in ((True, graded, True), (False, graded, False), (True, ("B", ["a caveat"], "generated"), False)):
+        found = result()
+        monkeypatch.setattr(engine, "confirm_by_script", lambda job, shown, claim, sandboxed: (dict(record, reproduced=reproduced), []))
+        engine.show_ordinary({}, found, {"call": "f('hello')", "input": {"args": ["'hello'"]}, "old": 3, "new": 4}, "", True,
+                             True, None, False, lambda counterexample, runs, imports, incomplete: grade)
+        assert found["tier"] == "A" and found["caveats"] == [], found   # (never a change of grade)
+        if shown:
+            assert found["counterexample"]["call"] == "f('hello')" and found["repro"]["script"] == "ordinary", found
+            assert found["counterexample"]["minimal_input"] == {"call": "f('')", "input": {"args": ["''"]}, "old": 1, "new": 2,
+                                                                "repro": {"sha256": "s1", "runs": [{"ran": True}] * 2, "reproduced": True}}
+            assert found["ordinary_input"] == {"tried": 3, "kept": 1, "outcome": "shown"}, found
+        else:
+            assert found["counterexample"]["call"] == "f('')" and found["repro"]["script"] == "smallest", found
+            assert "minimal_input" not in found["counterexample"] and found["ordinary_input"]["call"] == "f('hello')", found
+            assert found["ordinary_input"]["outcome"].startswith("not shown: "), found
+    found = result()   # no repro script ran for the smallest input: none runs for the other one
+    engine.show_ordinary({}, found, {"call": "f('hello')"}, "", True, False, None, False, None)
+    assert found["counterexample"]["call"] == "f('')" and found["ordinary_input"]["outcome"].startswith("not shown: "), found
+
+
 def test_substitutes_keep_the_kind_and_are_more_ordinary():
     cases = [("", {"t": "str"}), (",", {"t": "str"}), (0, {"t": "int"}), (-7, {"t": "int"}), (-0.0, {"t": "float"}),
              (b"", {"t": "bytes"}), ([], {"t": "list", "of": {"t": "int"}}), ([0, 0, -1], {"t": "list", "of": {"t": "int"}}),
