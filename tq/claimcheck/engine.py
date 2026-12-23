@@ -184,26 +184,76 @@ def provenance(params, self_spec=None):
 SET_METHODS = {"union", "intersection", "difference", "symmetric_difference"}
 
 
-ASYNCIO_SETS = {"wait", "all_tasks"}   # asyncio functions that return sets of tasks
+# Functions that return sets of tasks or futures, by the module they come from: asyncio.wait returns the tasks done
+# and those pending as sets, asyncio.all_tasks the tasks as one, and concurrent.futures.wait the futures done and not
+# done as sets.
+SET_SOURCES = {"asyncio": {"wait", "all_tasks"}, "asyncio.tasks": {"wait", "all_tasks"},
+               "concurrent.futures": {"wait"}, "concurrent.futures._base": {"wait"}}
 
 
-def iterates_set(node):
-    """Whether a function builds a set (whose iteration order Python leaves unspecified), or gets one from asyncio
-    (asyncio.wait returns the tasks done and those pending as sets, asyncio.all_tasks the tasks as one)."""
+def set_names(tree):
+    """(names, modules) through which a module's code reaches a function of SET_SOURCES: names it imported one under
+    (`from asyncio import wait`, `from concurrent.futures import wait as wait_all`), and, for each such module, the
+    names it imported the module itself under (`import asyncio`, `import asyncio as aio`, `from concurrent import
+    futures`).  A function of the code's own called wait() is neither."""
+    names, modules = set(), {}
+    if tree is None:
+        return names, modules
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level:
+            for alias in node.names:
+                if alias.name in SET_SOURCES.get(node.module or "", ()):
+                    names.add(alias.asname or alias.name)
+                elif f"{node.module}.{alias.name}" in SET_SOURCES:
+                    modules[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in SET_SOURCES:
+                    if alias.asname:
+                        modules[alias.asname] = alias.name
+                    else:   # `import concurrent.futures` binds concurrent; the call reads concurrent.futures.wait
+                        modules[alias.name] = alias.name
+    return names, modules
+
+
+def _dotted(node):
+    """"a.b.c" for an expression a.b.c of plain names, or None."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def iterates_set(node, sources=None):
+    """Whether a function builds a set (whose iteration order Python leaves unspecified), or gets one from asyncio or
+    concurrent.futures (see SET_SOURCES).  sources: set_names of its module; a bare call wait() or all_tasks() counts
+    only when the module imported that name from one of them, and so does a call through a module name it imported
+    one under (asyncio.wait counts without it)."""
     if node is None:
         return False
+    names, modules = sources if sources is not None else (set(), {})
+    modules = {"asyncio": "asyncio", **modules}
     for sub in ast.walk(node):
         if isinstance(sub, (ast.Set, ast.SetComp)):
             return True
         if isinstance(sub, ast.Call):
             func = sub.func
-            if isinstance(func, ast.Name) and func.id in ("set", "frozenset", *ASYNCIO_SETS):
+            if isinstance(func, ast.Name) and (func.id in ("set", "frozenset") or func.id in names):
                 return True
             if isinstance(func, ast.Attribute) and func.attr in SET_METHODS:
                 return True
-            if isinstance(func, ast.Attribute) and func.attr in ASYNCIO_SETS and isinstance(func.value, ast.Name) \
-                    and func.value.id == "asyncio":
-                return True
+            if isinstance(func, ast.Attribute) and func.attr in ("wait", "all_tasks"):
+                owner = _dotted(func.value)   # the module, as the call names it: asyncio, aio, concurrent.futures
+                if owner is None:
+                    continue
+                head, _, rest = owner.partition(".")
+                module = modules.get(owner) or (modules[head] + "." + rest if rest and head in modules else None)
+                if module is not None and func.attr in SET_SOURCES.get(module, ()):
+                    return True
     return False
 
 
@@ -245,8 +295,13 @@ def mark_sorted(params, names):
     return params
 
 
-def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=()):
-    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
+GARBAGE_CLASS = "while garbage was collected"   # in the class of a difference in what a run printed then (see child.garbage_grade)
+
+
+def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
+          set_sources=None):
+    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat.  set_sources:
+    set_names of the old version's module (see iterates_set)."""
     caveats = []
     if removed:   # names left undefined in the new version (see mark_undefined)
         names = ", ".join(removed[:6]) + (f" and {len(removed) - 6} more" if len(removed) > 6 else "")
@@ -256,13 +311,19 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        f"the module sets {it} (a package initializer, a module the checker does not load)")
     kind = str(counterexample.get("class", ""))
     old, new = counterexample.get("old", {}), counterexample.get("new", {})
-    if counterexample.get("difference") == "subtle":
+    if GARBAGE_CLASS in kind:
+        caveats.append("the difference is only in what the run printed while the garbage collector ran (a finalizer, "
+                       "or asyncio reporting a task's error that no one retrieved), compared for the whole run as lines "
+                       "in any order: when a collection runs depends on how much each version allocates, so a program "
+                       "may print these lines at another time, or not at all before it exits")
+    elif counterexample.get("difference") == "subtle":
         detail = kind.split(": ", 1)[-1].replace(" (== holds)", "")
         if old.get("kind") == "raise" and new.get("kind") == "raise":
             caveats.append(f"both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
         else:
             caveats.append("the results are equal under ==; " + detail)
-    if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node) or has_set_input(params)):
+    if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node, set_sources)
+                                                                         or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
     elif counterexample.get("order_unstable"):
         caveats.append("the order of the items changed when the versions ran again in other fresh copies, which lay memory "
@@ -292,9 +353,15 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("depth_dependent"):
         caveats.append("the result depends on how deep the stack lets the code recurse (it changed when the call had 40 "
                        "frames less room): the checker's own frames, as well as the code's, can make such a difference")
-    if counterexample.get("cancel_dependent"):
+    cancelled = counterexample.get("cancel_dependent")
+    if cancelled:
+        effect = {"went away": "made the difference go away", "changed": "changed the difference"}.get(
+            cancelled, "changed the difference or made it go away")
         caveats.append("the difference depends on tasks still pending when the call ended being cancelled, as asyncio.run "
-                       "cancels them: given time to finish first, they changed the difference or made it go away")
+                       f"cancels them: given time to finish first, they {effect}")
+    elif counterexample.get("cancel_unchecked"):
+        caveats.append("whether the difference depends on tasks still pending at the end could not be checked: letting "
+                       "them finish " + counterexample["cancel_unchecked"])
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
@@ -423,6 +490,14 @@ def slice_statements(slicer, module_name):
     return [module.statements[i] for i in sorted(slicer.selected.get(module_name, ()))]
 
 
+def parse_quietly(source):
+    """The module's syntax tree, or None if it does not parse (or there is no source)."""
+    try:
+        return ast.parse(source) if source is not None else None
+    except (SyntaxError, ValueError):
+        return None
+
+
 def evidence(params):
     sources = sorted({p.get("source", "none") for p in params if p.get("kind") not in ("var_pos", "var_kw")})
     return sources
@@ -481,14 +556,29 @@ def depth_dependent_by_script(job, result, claim, sandboxed, seen):
 
 def cancel_dependent_by_script(job, result, claim, sandboxed, seen):
     """For a counterexample of an async function that only the repro script's runs saw finish (see finished_given_time),
-    the check the search makes on its own (child.Search.cancel_dependent): whether the script's run changes when the
-    tasks still pending at the end of its calls first get time to finish.  A run that does not finish counts as a
-    change."""
+    the check the search makes on its own (child.Search.cancel_dependent): (dependent, unchecked), whether the script's
+    run changes when the tasks still pending at the end of its calls first get time to finish.  As there, only a run
+    that gives a definite outcome counts: one that is set aside, or does not finish, leaves the question unchecked,
+    with what letting the tasks finish did."""
     if not job["target_old"].get("coroutine"):
-        return False
+        return False, None
     script = repro.script(job, result, claim, drain=True)
     run = sandbox.run_script(script, seconds=60, hash_seed=0, drop=sandboxed, path=job.get("sys_path", ()))
-    return not run.get("ran") or (run.get("tier"), run.get("class")) != (seen.get("tier"), seen.get("class"))
+    if not run.get("ran"):
+        return False, "kept the run from finishing"
+    tier, kind = run.get("tier"), run.get("class")
+    if tier == "excluded":
+        kind = str(kind)
+        if kind == "nondeterministic":
+            return False, "made the run vary"
+        if "timeout" in kind:
+            return False, "made a call run past the time limit"
+        if kind == "sandbox":
+            return False, "made the code try something the sandbox refuses"
+        return False, f"left no outcome to compare ({kind})"
+    if (tier, kind) == (seen.get("tier"), seen.get("class")):
+        return False, None
+    return ("went away" if tier == "same" else "changed"), None
 
 
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
@@ -527,7 +617,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
             result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
             if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
                 counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0])
-                counterexample["cancel_dependent"] = cancel_dependent_by_script(job, result, claim, sandboxed, runs[0])
+                counterexample["cancel_dependent"], counterexample["cancel_unchecked"] = cancel_dependent_by_script(
+                    job, result, claim, sandboxed, runs[0])
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
@@ -536,7 +627,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
                                      (result.get("repro") or {}).get("runs", ()),
                                      [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
                                      job["budget"].get("call_timeout", 1.0),
-                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}))
+                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
+                                     set_sources=set_names(parse_quietly(old_tree.read(path))))
         result["tier"] = tier
         result["caveats"] = caveats
         result["counterexample"]["provenance"] = label

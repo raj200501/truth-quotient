@@ -2544,7 +2544,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending")
+                 "own_classes", "slow_read", "cut", "pending", "garbage")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -2572,6 +2572,8 @@ class Outcome:
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
         self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
         self.pending = 0               # for an async call: the tasks still pending when its run ended, which it cancelled
+        self.garbage = ((), ())        # for an async call: the lines its run printed while garbage was collected
+                                       # (stdout, stderr), each sorted (see _Garbage)
 
     def summary(self):
         out = {"kind": self.kind}
@@ -2596,6 +2598,9 @@ class Outcome:
             out["printed"] = self.output[0][:200]
         if self.output and self.output[1]:
             out["stderr"] = self.output[1][:200]
+        for key, lines in zip(("printed_while_collecting", "stderr_while_collecting"), self.garbage or ((), ())):
+            if lines:
+                out[key] = "\n".join(lines)[:200]
         if self.exit_code is not None:
             out["exit_code"] = self.exit_code
         return out
@@ -2974,8 +2979,9 @@ def call(world, target, call_input, seconds, reuse=None):
 # which the audit hook allows (see child.local_socket).  Calls the checker makes one after the other in one copy (an
 # earlier call, a second call) are one program: the driver awaits them in turn, with no turn of the loop between
 # them, as `await f(a); await f(b)` does (see call_chain).  The calls of a long-lived copy, which runs input after
-# input, share the copy's loop (see _Chain.run).  While a run lasts the garbage collector runs only at fixed points
-# (see _collect), and a coroutine never awaited is reported the same way whichever frame freed it (see _quiet_warnings).
+# input, share the copy's loop (see _Chain.run).  The garbage collector runs as in any program, and what the code
+# prints while it runs is compared once for the whole run (see _Garbage); a coroutine never awaited is reported the
+# same way whichever frame freed it (see _quiet_warnings).
 
 _RUNS = []     # runs that did not end as planned (a time limit cut them short): see put_away_runs
 _ASYNCGEN_HOOKS = tuple(sys.get_asyncgen_hooks())   # as the process started, before any event loop ran
@@ -3192,43 +3198,66 @@ def _one_call(call_input, reuse):
 
 
 def _run_chain(world, target, steps, seconds):
-    """The chain's outcomes (see call_chain), with the collector and the warnings held still while it runs (see
-    _hold_collector and _quiet_warnings)."""
+    """The chain's outcomes (see call_chain).  The collector runs as in any program, and what the code prints while it
+    runs is set apart, for the whole run (see _Garbage); the garbage there is before the run is collected first,
+    printing nothing (see settle_garbage), and the warnings are held still (see _quiet_warnings)."""
     chain = _Chain(world, target, steps, seconds)
-    collecting = gc.isenabled()
-    gc.disable()
-    frozen = False
     try:
         warnings_were = _quiet_warnings()
         try:
             chain.load()
-            frozen = _hold_collector()
-            chain.run()
+            settle_garbage()
+            with _Garbage() as chain.garbage:
+                chain.run()
         finally:
             _restore_warnings(warnings_were)
     finally:
-        if frozen:
-            gc.unfreeze()
-        if collecting:   # as it was, whatever the code did to it
-            gc.enable()
-        else:
-            gc.disable()
         steps.close()
     return chain.outcomes
 
 
-def _hold_collector():
-    """For the length of a run, with automatic collection off: put every object there is now out of the collector's
-    reach (gc.freeze), so that the collections at the end of the run's calls (see _collect) look at the run's own
-    objects and no others.  Garbage the checker or an earlier run left, freed during a call, would print what its
-    finalizers print (asyncio's "Task exception was never retrieved", a __del__ method) in one copy's call and not in
-    another's.  If something else froze objects already, the garbage there is now is collected first instead, what it
-    prints going nowhere.  True if it froze."""
-    if gc.get_freeze_count() == 0:
-        gc.freeze()
-        return True
+# -- what the code prints while the garbage collector runs ----------------------------------------------------------
+#
+# An async call runs with the collector exactly as a program has it: automatic collection on, nothing frozen, the
+# objects its modules made when they loaded as collectable as any.  A collection starts when allocations pass a
+# threshold, so it comes at another point in a version that allocates more (an equivalent computation), and what the
+# garbage it frees prints then (asyncio's "Task exception was never retrieved" for a failed task held in a reference
+# cycle, a __del__ method, a ResourceWarning, a message logged by a finalizer) is printed in another call, or in none
+# of them.  So what is written while a collection runs, to the run's printed output on either stream (by print, a
+# logging handler, a warning, the event loop's exception handler), is set apart from the calls' own output and
+# compared once for the whole run: the lines each version's run printed while garbage was collected, the collection
+# that ends the run included (see _Chain.complete), in any order (see child.garbage_grade).  The run's window opens
+# once the garbage that earlier runs, other copies and the checker left has been collected, printing nothing (see
+# settle_garbage), and its output stops counting once the run's last collection is over: what reading the result
+# leaves is not the run's.  gc.callbacks tells when a collection runs: a C method there (OrderedDict.move_to_end)
+# moves the phase it is told of ("start", "stop") to the end, so the callback takes no frame (one that did would hit
+# the recursion limit, and print that, when a collection starts in the code's deepest frame) and no time limit can
+# interrupt it.
+
+_GC_PHASES = collections.OrderedDict.fromkeys(("start", "stop"))   # the phase the collector last began, last
+_GC_WATCH = _GC_PHASES.move_to_end   # the gc.callbacks entry, while an async run lasts
+_GARBAGE = [None]   # the _Garbage of the run in progress
+
+
+def collecting():
+    """Whether a garbage collection is running now (see _GC_WATCH)."""
+    return next(reversed(_GC_PHASES)) == "start"
+
+
+def settle_garbage():
+    """Collect the garbage there is now, before an async run starts, with what its finalizers print going nowhere:
+    what earlier runs, other copies (a result released once its verdict was made, a copy put away) and the checker
+    left is not this run's to print, and a collection would free it at a point that depends on everything allocated
+    since.  A program can have a collection at that point too.  The warnings it raises are ignored, and so not
+    remembered either (the filters are swapped in place, so no module forgets what it printed before); an error in a
+    finalizer goes to the checker's own unraisable-exception hook, not to one the code installed; within a time limit
+    of its own; what it touches, reaches or is refused is not the run's."""
     marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
     sink = io.StringIO()
+    filters = warnings.filters[:]
+    warnings.filters[:] = [("ignore", None, Warning, None, 0)]
+    hook = getattr(sys, "unraisablehook", _NO_HOOK)
+    sys.unraisablehook = _unraisable
     try:
         with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink), timeout(1.0):
             gc.collect()
@@ -3237,17 +3266,125 @@ def _hold_collector():
     except BaseException:
         pass
     finally:
+        _set_unraisablehook(hook)
+        warnings.filters[:] = filters
         del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
-    return False
 
 
-def _collect():
-    """A collection at a fixed point of a run, the end of each call, inside the call's output and time limit: while a
-    run lasts, the only ones (see _run_chain).  What the run's garbage prints when it is freed is printed there in every
-    copy, not wherever an allocation happened to start a collection: a version that allocates more (an equivalent
-    computation) moves the automatic collections, and with them a message of a task in a reference cycle, into
-    another call."""
-    gc.collect()
+class _Garbage:
+    """What an async run's code printed while the garbage collector ran (see the comment above), on each stream, while
+    the run lasts: the window opens here, with the collector on (as a program starts) and sys.stdout and sys.stderr
+    routed (see _Routed); a call's own output is routed too (see _Captured).  When the window closes, the collector's
+    settings are put back as they were if the code changed them (gc.disable, gc.freeze), and so are the streams."""
+
+    def __init__(self):
+        self.out, self.err = io.StringIO(), io.StringIO()
+        self.sink = io.StringIO()   # what is written while a collection runs once the run's last one is over
+        self.open = True
+        self.last = {"out": (None, "\n"), "err": (None, "\n")}   # per stream: the collection that wrote last, its last character
+        self.nested = False
+        self.saved = None
+
+    def __enter__(self):
+        if _GARBAGE[0] is not None:   # (a run inside a run: the outer one's window holds)
+            self.nested, self.open = True, False
+            return self
+        self.enabled, self.frozen = gc.isenabled(), gc.get_freeze_count()
+        gc.enable()
+        _GC_PHASES.move_to_end("stop")
+        if _GC_WATCH not in gc.callbacks:
+            gc.callbacks.append(_GC_WATCH)
+        self.saved = (sys.stdout, sys.stderr)
+        sys.stdout = _Routed(sys.stdout, "out") if sys.stdout is not None else None
+        sys.stderr = _Routed(sys.stderr, "err") if sys.stderr is not None else None
+        _GARBAGE[0] = self
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        if self.nested:
+            return False
+        _GARBAGE[0] = None
+        self.open = False
+        try:
+            if _GC_WATCH in gc.callbacks:
+                gc.callbacks.remove(_GC_WATCH)
+        except ValueError:
+            pass
+        _GC_PHASES.move_to_end("stop")
+        for name, saved in zip(("stdout", "stderr"), self.saved):
+            current = getattr(sys, name)
+            if isinstance(current, _Routed) and current.stream is saved:   # (a stream the code put there stays)
+                setattr(sys, name, saved)
+        if gc.isenabled() != self.enabled:   # as it was, whatever the code did to it
+            gc.enable() if self.enabled else gc.disable()
+        if gc.get_freeze_count() > self.frozen:   # the code froze objects (other copies' too): they are collectable again
+            gc.unfreeze()
+        return False
+
+    def write(self, stream, text):
+        """Take what was written to one stream while a collection ran.  Pieces from different collections are kept on
+        lines of their own (two finalizers that print without a newline, in either order, give the same lines)."""
+        buffer = self.out if stream == "out" else self.err
+        if not self.open:
+            return self.sink.write(text)
+        count = sum(stats["collections"] for stats in gc.get_stats())   # the same for every piece of one collection
+        seen, end = self.last[stream]
+        if seen is not None and seen != count and end != "\n" and isinstance(text, str):
+            buffer.write("\n")
+        written = buffer.write(text)   # (a TypeError for anything but text, as a StringIO raises)
+        if text:
+            self.last[stream] = (count, text[-1])
+        return written
+
+    def collect(self):
+        """The collection that ends the run (see _Chain.complete): what the garbage left in it prints is the run's.
+        Then the window's output stops counting."""
+        try:
+            gc.collect()
+        finally:
+            self.open = False
+
+    def lines(self):
+        """(stdout lines, stderr lines) printed while garbage was collected, each sorted, so that the order of the
+        collections does not count; as printed text is compared (see clean), at most 200 lines of 300 characters."""
+        if self.nested:
+            return (), ()
+        return tuple(tuple(sorted(line[:300] for line in clean(buffer.getvalue()).splitlines())[:200])
+                     for buffer in (self.out, self.err))
+
+
+class _Routed:
+    """sys.stdout or sys.stderr while an async run lasts, outside its calls' own output (while the checker builds a
+    call's arguments, between two calls): what is written while a collection runs is the run's collector output (see
+    _Garbage); anything else goes to the stream it stands for, as before, and so does everything else asked of it."""
+    __slots__ = ("stream", "kind")
+
+    def __init__(self, stream, kind):
+        self.stream, self.kind = stream, kind
+
+    def write(self, text):
+        garbage = _GARBAGE[0]
+        if garbage is not None and next(reversed(_GC_PHASES)) == "start":
+            return garbage.write(self.kind, text)
+        return self.stream.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+class _Captured(io.StringIO):
+    """What an async call prints on one stream (see _Call.open): what is written while a collection runs goes to the
+    run's collector output instead (see _Garbage), as it does if a logging handler holds this stream."""
+
+    def __init__(self, kind):
+        super().__init__()
+        self.kind = kind
+
+    def write(self, text):
+        garbage = _GARBAGE[0]
+        if garbage is not None and next(reversed(_GC_PHASES)) == "start":
+            return garbage.write(self.kind, text)
+        return io.StringIO.write(self, text)
 
 
 _UNAWAITED = [None]   # the run's registry of warnings about coroutines never awaited (see _warn_unawaited)
@@ -3316,8 +3453,9 @@ class _Call:
 
     def open(self, seconds, pin):
         """Capture the call's output and start its time limit, as _run_call's with-statement does (the limit
-        innermost), pinned to the frame that runs the loop (see timeout)."""
-        self.out, self.err = io.StringIO(), io.StringIO()
+        innermost), pinned to the frame that runs the loop (see timeout).  What is written while a collection runs is
+        the run's, not the call's (see _Captured)."""
+        self.out, self.err = _Captured("out"), _Captured("err")
         self.limit = timeout(seconds, frame=pin)
         self.saved = (sys.stdout, sys.stderr)
         sys.stdout, sys.stderr = self.out, self.err
@@ -3355,6 +3493,7 @@ class _Chain:
         self.stopped = False   # the run ended before the driver did: what reaches the driver now is not a call's
         self.failure = None    # an error of the checker's own, in steps
         self.pin = None
+        self.garbage = None    # what the run printed while garbage was collected (see _Garbage)
 
     def load(self):
         """Load the target's module before any loop runs, as a program imports it before asyncio.run: its module-level
@@ -3468,10 +3607,9 @@ class _Chain:
             call = None if request is None else self.begin(request)
 
     def end(self, call):
-        """End a call another call follows: collect the garbage (see _collect), end its time limit and output, and make
-        its outcome, what it returned or raised; its result is not read (the next call goes on with the objects as the
-        call left them, as a program's next line does)."""
-        _collect()
+        """End a call another call follows: end its time limit and output, and make its outcome, what it returned or
+        raised; its result is not read (the next call goes on with the objects as the call left them, as a program's
+        next line does)."""
         call.close()   # CallTimeout if its limit passed: the run is cut short
         if TOUCHED:
             return self.ended(call, Outcome("unavailable", touched=list(TOUCHED))).outcome
@@ -3551,10 +3689,10 @@ class _Chain:
         try:
             run.loop.run_until_complete(task)
         except BaseException as error:
-            if isinstance(error, KeyboardInterrupt):
-                raise
             if task.done() and not task.cancelled():
                 task.exception()   # read, so the task does not report it when it is freed
+            if isinstance(error, KeyboardInterrupt):
+                raise
             if isinstance(error, (CallTimeout, MemoryError)):
                 return self.cut(error)
             # The loop's own: SystemExit from a task, which asyncio raises on.  The run ends there, as asyncio.run's.
@@ -3578,7 +3716,10 @@ class _Chain:
                 raise
             call.error = error
         call.pending = max(run.cancelled - driving, 0)
-        _collect()
+        # The run's last collection, as a program's would be when it exits: inside the last call's time limit and
+        # output, so that what a finalizer changes is settled before what the call left behind is read; what the
+        # collection prints is the run's collector output (see _Garbage).
+        self.garbage.collect()
         self.read(call)
 
     def read(self, call):
@@ -3642,6 +3783,7 @@ class _Chain:
             if not complete:
                 return self.ended(call, outcome)
         outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+        outcome.garbage = self.garbage.lines()
         outcome.keep = (args, kwargs, instance, result, ctor)
         outcome.pending = call.pending
         return self.ended(call, outcome)

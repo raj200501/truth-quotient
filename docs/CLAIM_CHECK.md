@@ -118,12 +118,18 @@ flowchart LR
    as `await f(a); await f(b)` does, so a task the first call left gets the turns the printed calls give it
    and no others; a lock or an event the first call left bound to the loop still works in the next, and the
    context variables a call set are set for the next. The repro script runs the calls the same way, and the
-   inputs of a long-lived copy share that copy's loop. While an async call runs, the garbage collector runs
-   only at the end of each call, so what freed garbage prints (asyncio's "Task exception was never
-   retrieved" for a task held in a reference cycle) comes in the same call in every copy, wherever the code
-   allocates; every run starts with no warning remembered, and a coroutine never awaited is reported as
-   `sys:1: RuntimeWarning: coroutine '...' was never awaited` whichever frame freed it (the code's own line
-   or asyncio's). An event loop, or its selector, wherever a result or a state holds one, is one mark, the
+   inputs of a long-lived copy share that copy's loop. The garbage collector runs as in any program
+   (automatic collection on, nothing frozen, objects made at import as collectable as any), so a collection
+   comes when allocations pass a threshold, at another point in a version that allocates more. What is
+   written while a collection runs, on standard output or standard error (a `__del__` method that prints,
+   asyncio's "Task exception was never retrieved" for a failed task held in a reference cycle, a warning or a
+   log message from a finalizer), is therefore left out of each call's output and compared once for the
+   whole run: the run ends with one more collection, and each version's run gives the lines written while
+   garbage was collected, compared in any order. A difference there is at most tier B, with a caveat that
+   says so. Garbage left before the run (by earlier runs, other copies or the checker) is collected first,
+   printing nothing. Every run starts with no warning remembered, and a coroutine never awaited is reported
+   as `sys:1: RuntimeWarning: coroutine '...' was never awaited` whichever frame freed it (the code's own
+   line or asyncio's). An event loop, or its selector, wherever a result or a state holds one, is one mark, the
    same in every copy (each copy's loop holds file descriptors of its own); an asyncio lock, event,
    condition, semaphore, barrier, queue, timeout or callback handle is compared by what a caller can see of
    it (locked or set, the count left, the items queued in the order they come out, the callback and its
@@ -132,8 +138,10 @@ flowchart LR
    (`Task-12`), which no two runs share. When a counterexample's runs cancelled tasks still pending at the
    end, the input runs again in fresh copies with those tasks given time to finish first; a difference that
    then changes or goes away depends on their being cancelled (a longer-lived program would let them finish)
-   and carries that caveat (tier B). Async generators, async properties and async constructors are not run,
-   nor a function that changed between a plain and an async one.
+   and carries that caveat (tier B). Only a definite outcome of that run counts: when it is set aside
+   instead (letting the tasks finish made the run vary, or run past the time limit), the caveat says that
+   this could not be checked, and the counterexample is tier B. Async generators, async properties and
+   async constructors are not run, nor a function that changed between a plain and an async one.
 5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values next
    to the code's constants, the ints `0` and `1` where a float is hinted), ordinary generated inputs
    (Hypothesis, aimed at running the changed lines, which also walks it to inputs fresh draws rarely
@@ -296,7 +304,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 319 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 324 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
@@ -308,9 +316,14 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   An async function runs as `asyncio.run(main())` runs a `main` that builds its arguments and awaits it; one
   that needs a loop the program already runs (a task started before the call, a server that keeps serving)
   is called without it, and the tasks it leaves pending are cancelled when the call ends, as `asyncio.run`
-  cancels them (a difference that rests on that carries a caveat). While an async call runs, automatic
-  garbage collection is off and the collector runs at the end of each call, so code that watches for a
-  collection during the call (a weak reference to an object in a reference cycle) sees none there. The event
+  cancels them (a difference that rests on that carries a caveat). What async code writes while the garbage
+  collector runs is compared for the whole run, in any order, not call by call, and only where nothing
+  else differs; what the objects the checker holds after a run (the call's result, the frames an exception
+  holds) print when they are freed is not compared, nor what garbage made before the run prints. Each run
+  takes two full collections, which costs time in the checker's process (about 10 ms each, most of it in
+  Hypothesis's objects), so an async function gets fewer inputs within the same time budget than a plain
+  one. A constructor that runs an event loop of its own (`asyncio.run`, `run_until_complete`) cannot run
+  inside the loop an async method's call runs in; such a method is unknown, with a reason that says so. The
   loop policy, and a loop the code makes its policy's current loop, are shared by both versions in one
   process, like other interpreter settings. Inputs are generated, so a difference that needs a rare input
   can be missed; "no difference on N inputs" is evidence, not a proof.
@@ -322,8 +335,10 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared. An order that comes from memory addresses but repeats in every copy (a set of objects hashed by
   identity, such as the sets of tasks `asyncio.wait` returns, iterated in the same order in each fresh copy)
-  is reported, with the caveat about iteration order when the old version builds such a set itself or the
-  order changed in the depth check's copies (tier B).
+  is reported, with the caveat about iteration order when the old version builds such a set itself, gets one
+  from `asyncio.wait`, `asyncio.all_tasks` or `concurrent.futures.wait` (under any name it imported them as;
+  a function of the code's own named `wait` does not count), or the order changed in the depth check's
+  copies (tier B).
 - **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
   function that needs one to run is unknown. matplotlib (it needs a folder it can write) and polars (it changes
   the process's environment on import) are two that cannot, and PyTorch failed to import properly in 6 of the 60 pilot

@@ -6356,13 +6356,14 @@ def test_an_async_call_leaves_its_context_variables_set_as_a_plain_call_does():
     assert calls.get() == 0
 
 
-def test_garbage_left_in_async_calls_is_collected_at_the_same_points_in_every_copy():
+def test_what_async_code_prints_while_garbage_is_collected_is_compared_for_the_whole_run():
     # A failing task held in a reference cycle (the closure's dict holds the task, whose exception's traceback holds
     # the frame that holds the dict) is freed by the cyclic garbage collector, and asyncio prints "Task exception was
-    # never retrieved" then.  The new version allocates more (an equivalent computation): under automatic collection
-    # the collection that frees the cycle came at another allocation, in another call of the copy, and the message
-    # with it, and the versions seemed to differ.  While an async call runs, the collector runs only at the end of
-    # each call, so every copy prints the message in the same call.
+    # never retrieved" then.  The new version allocates more (an equivalent computation), so the collection that
+    # frees the cycle comes at another allocation, in another call of the copy, or at the end of the run.  What is
+    # written while a collection runs is set apart from the calls' own output and compared once for the whole run,
+    # as lines in any order, the run's last collection included: both versions print the message once a run.
+    from tq.claimcheck import child
     old = """
     import asyncio
 
@@ -6383,14 +6384,24 @@ def test_garbage_left_in_async_calls_is_collected_at_the_same_points_in_every_co
     result = check(old, new, "fire")
     assert result["status"] == "no_difference", result
     assert not result["counts"]["excluded"], result
-    # The message itself is still compared: a task that fails with another error differs (on standard error).
+    # What the message says is still compared: a task that fails with another error differs, as text written while
+    # garbage was collected, at most tier B (when a collection runs depends on what each version allocates).  The
+    # repro script, in a fresh process, applies the same rule.
     result = check(old, old.replace("raise ValueError(n)", "raise TypeError(n)"), "fire")
     assert result["status"] == "counterexample" and result["tier"] == "B", result
-    assert "never retrieved" in result["counterexample"]["old"]["stderr"], result["counterexample"]
+    found = result["counterexample"]
+    assert found["class"] == child.GARBAGE_STDERR, found
+    assert "stderr" not in found["old"] and "stderr" not in found["new"], found
+    assert "never retrieved" in found["old"]["stderr_while_collecting"], found
+    assert "ValueError" in found["old"]["stderr_while_collecting"] and "TypeError" in found["new"]["stderr_while_collecting"], found
+    assert len(result["caveats"]) == 1 and "while the garbage collector ran" in result["caveats"][0], result["caveats"]
+    assert result["repro"]["reproduced"], result["repro"]
 
 
-def test_only_async_calls_hold_the_garbage_collector_still():
-    # A plain function's call runs with automatic collection on, as before; an async call with it off.
+def test_async_calls_run_with_the_garbage_collector_as_a_program_has_it():
+    # Automatic collection is on in an async call, as in a plain one and in a program: gc.isenabled() is True, the
+    # objects made before the call (at import, say) are not frozen, and a reference cycle the call drops is freed
+    # while it goes on (a version that relies on that is not taken to run out of memory).
     plain = """
     import gc
 
@@ -6401,8 +6412,129 @@ def test_only_async_calls_hold_the_garbage_collector_still():
     result = check(plain, plain.replace("return gc.isenabled()", "return x == x"), "collecting")
     assert result["status"] == "no_difference", result
     coroutine = plain.replace("def collecting", "async def collecting")
-    result = check(coroutine, coroutine.replace("return gc.isenabled()", "return x != x"), "collecting")
+    result = check(coroutine, coroutine.replace("return gc.isenabled()", "return x == x"), "collecting")
     assert result["status"] == "no_difference", result
+    result = check(coroutine, coroutine.replace("return gc.isenabled()", "return x != x"), "collecting")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert (result["counterexample"]["old"]["value"], result["counterexample"]["new"]["value"]) == ("True", "False")
+    # Code that turns the collector off for a while and puts it back as it found it.
+    saved = """
+    import gc
+
+
+    async def quiet(x: int) -> bool:
+        was = gc.isenabled()
+        gc.disable()
+        try:
+            total = sum(range(x % 50))
+        finally:
+            if was:
+                gc.enable()
+        return was and total >= 0
+    """
+    result = check(saved, saved.replace("        return was and total >= 0", "        return total >= 0"), "quiet")
+    assert result["status"] == "no_difference", result
+    # Nothing is frozen: the count is what it was when the module loaded (some builds freeze objects at startup).
+    frozen = """
+    import gc
+
+    START = gc.get_freeze_count()
+
+
+    async def frozen(x: int) -> int:
+        return gc.get_freeze_count() - START
+    """
+    result = check(frozen, frozen.replace("return gc.get_freeze_count() - START", "return 0"), "frozen")
+    assert result["status"] == "no_difference", result
+    # A cycle dropped in the call is freed while the call goes on.
+    cycles = """
+    import weakref
+
+
+    class Node:
+        pass
+
+
+    async def churn(x: int) -> bool:
+        first = Node()
+        first.me = first
+        ref = weakref.ref(first)
+        del first
+        for _ in range(20000):
+            node = Node()
+            node.me = node
+        return ref() is None or x < -10**9
+    """
+    result = check(cycles, cycles.replace("        return ref() is None or x < -10**9", "        return True"), "churn")
+    assert result["status"] == "no_difference", result
+
+
+def test_an_object_made_at_import_is_collected_as_one_made_in_the_call():
+    # A handle in a reference cycle whose finalizer prints, made on first use (old) or when the module loads (new),
+    # then replaced by the call: real Python frees the replaced handle at a collection in both versions and prints
+    # the same line (it was frozen in one of them, and the versions seemed to differ).  What a finalizer prints is
+    # compared as the run's collector output: a version whose garbage prints other text differs, tier B.
+    from tq.claimcheck import child
+    old = """
+    import asyncio
+
+
+    class Handle:
+        def __init__(self, name):
+            self.name = name
+            self.me = self
+
+        def __del__(self):
+            print("closed", self.name)
+
+
+    class Pool:
+        _conn = None
+
+        @classmethod
+        def conn(cls):
+            if cls._conn is None:
+                cls._conn = Handle("first")
+            return cls._conn
+
+
+    async def rotate(x: int) -> int:
+        Pool.conn()
+        Pool._conn = Handle("next")
+        await asyncio.sleep(0)
+        return x
+    """
+    lazy = ("        _conn = None\n\n        @classmethod\n        def conn(cls):\n            if cls._conn is None:\n"
+            "                cls._conn = Handle(\"first\")\n            return cls._conn\n")
+    eager = old.replace(lazy, "        _conn = Handle(\"first\")\n\n        @classmethod\n        def conn(cls):\n"
+                              "            return cls._conn\n")
+    assert eager != old
+    result = check(old, eager, "rotate")
+    assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    note = """
+    import asyncio
+
+
+    class Note:
+        def __init__(self, text):
+            self.text = text
+            self.me = self
+
+        def __del__(self):
+            print(self.text)
+
+
+    async def jot(x: int) -> int:
+        Note(f"note {x % 3}")
+        await asyncio.sleep(0)
+        return x
+    """
+    result = check(note, note.replace('Note(f"note {x % 3}")', 'Note(f"note {x % 3 + 1}")'), "jot")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == child.GARBAGE_PRINTED, result["counterexample"]
+    assert "printed" not in result["counterexample"]["old"], result["counterexample"]
+    assert result["counterexample"]["old"]["printed_while_collecting"].startswith("note "), result["counterexample"]
+    assert any("garbage collector" in caveat for caveat in result["caveats"]), result["caveats"]
 
 
 def test_event_loops_are_one_mark_and_asyncio_primitives_are_compared_by_what_they_show():
@@ -6630,6 +6762,153 @@ def test_a_difference_that_rests_on_tasks_cancelled_at_the_end_carries_a_caveat(
     """
     result = check(soon, soon.replace("call_soon(SEEN.append, x)", "call_soon(SEEN.append, -x)"), "later")
     assert result["status"] == "counterexample" and result["tier"] == "A" and not result["caveats"], result
+
+
+def test_a_difference_whose_run_with_time_to_finish_varies_says_it_could_not_be_checked():
+    # A heartbeat task that the call starts is still pending when the call ends.  Given time to finish (the check
+    # for a difference that rests on cancelled tasks), it beats for as long as the time lasts, and the run varies
+    # from copy to copy: that says nothing about the difference, which is in the value whatever the task does.  The
+    # counterexample says the check could not be made, tier B, and never that the difference changed or went away.
+    from tq.claimcheck import child
+    old = """
+    import asyncio
+    import time
+
+    BEATS = []
+
+
+    async def _beat():
+        BEATS.append(1)
+        while True:
+            await asyncio.sleep(0.005)
+            BEATS.append(time.monotonic())
+
+
+    async def compute(x: int) -> int:
+        asyncio.create_task(_beat())
+        await asyncio.sleep(0)
+        return x * 2
+    """
+    new = old.replace("    return x * 2\n", "    return x * 2 + (x == 3)\n")
+    assert new != old
+    result = check(old, new, "compute")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "value", result["counterexample"]
+    assert result["caveats"] == ["whether the difference depends on tasks still pending at the end could not be "
+                                 "checked: letting them finish made the run vary"], result["caveats"]
+    assert not result["counterexample"]["cancel_dependent"], result["counterexample"]
+    # Only a definite outcome of that run counts: the same difference, another one, or none.
+    assert child.drained_effect("excluded", "nondeterministic", "strong", "value") == (False, "made the run vary")
+    assert child.drained_effect("excluded", "timeout/return", "strong", "value") == (False, "made a call run past the time limit")
+    assert child.drained_effect("strong", "value", "strong", "value") == (False, None)
+    assert child.drained_effect("same", None, "strong", "value") == ("went away", None)
+    assert child.drained_effect("strong", "module state", "strong", "value") == ("changed", None)
+    for dependent, text in (("went away", "made the difference go away"), ("changed", "changed the difference")):
+        tier, caveats, _ = engine.grade({"class": "value", "difference": "strong", "cancel_dependent": dependent}, "declared")
+        assert tier == "B" and len(caveats) == 1 and caveats[0].endswith(text), caveats
+    tier, caveats, _ = engine.grade({"class": "value", "difference": "strong", "cancel_dependent": False,
+                                     "cancel_unchecked": "made the run vary"}, "declared")
+    assert tier == "B" and caveats == ["whether the difference depends on tasks still pending at the end could not be "
+                                       "checked: letting them finish made the run vary"], caveats
+
+
+def test_a_function_of_the_code_s_own_named_wait_does_not_count_as_asyncio_s():
+    # asyncio.wait and asyncio.all_tasks return sets, so a function that calls them gets the caveat about the order
+    # of a set; a function of the code's own that happens to be named wait does not (a plain function's verdict
+    # stays as it was).  A name imported from asyncio (or concurrent.futures, for wait) counts, under any alias.
+    import ast
+    own = """
+    import time
+
+
+    def wait(seconds):
+        time.sleep(0)
+        return seconds
+
+
+    def pair(a: int, b: int) -> list:
+        wait(0)
+        return [a, b]
+    """
+    result = check(own, own.replace("    return [a, b]\n", "    return [b, a]\n"), "pair")
+    assert result["status"] == "counterexample" and result["tier"] == "A" and not result["caveats"], result
+
+    def counts(source, name="f"):
+        tree = ast.parse(textwrap.dedent(source))
+        node = next(n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name)
+        return engine.iterates_set(node, engine.set_names(tree))
+
+    assert not counts("def wait(s):\n    return s\ndef f(a):\n    wait(0)\n    return [a]\n")
+    assert counts("from asyncio import wait\nasync def f(a):\n    done, _ = await wait([a])\n    return list(done)\n")
+    assert counts("from asyncio import wait as settle\nasync def f(a):\n    done, _ = await settle([a])\n    return list(done)\n")
+    assert counts("import asyncio as aio\nasync def f(a):\n    done, _ = await aio.wait([a])\n    return list(done)\n")
+    assert counts("from asyncio import all_tasks\nasync def f():\n    return list(all_tasks())\n")
+    assert counts("import asyncio\nasync def f():\n    return list(asyncio.all_tasks())\n")
+    assert counts("from concurrent.futures import wait\ndef f(fs):\n    return list(wait(fs).done)\n")
+    assert counts("import concurrent.futures\ndef f(fs):\n    return list(concurrent.futures.wait(fs).done)\n")
+    assert not counts("import threading\ndef f(event):\n    event.wait(1)\n    return [1, 2]\n")
+    assert not counts("import os\ndef f():\n    os.wait()\n    return [1]\n")
+
+
+def test_a_constructor_that_runs_its_own_event_loop_is_named_as_the_reason_for_unknown():
+    # An async method's instance is built inside the event loop its call runs in, as a program builds it inside
+    # asyncio.run(main()).  A constructor that runs a loop of its own (asyncio.run, run_until_complete) is refused
+    # there on every input; the verdict says so rather than giving the bare count of inputs set aside.
+    old = """
+    import asyncio
+
+
+    class Service:
+        def __init__(self):
+            self.ready = asyncio.run(self._setup())
+
+        async def _setup(self):
+            return True
+
+        async def get(self, x: int) -> int:
+            await asyncio.sleep(0)
+            return x + 1
+    """
+    result = check(old, old.replace("return x + 1", "return x + 1 + (x == 3)"), "Service.get")
+    assert result["status"] == "unknown", result
+    assert "runs an event loop of its own" in result["reason"] and "asyncio.run" in result["reason"], result["reason"]
+
+
+def test_an_async_run_puts_the_collector_and_the_streams_back_however_it_ends():
+    # The run's window (collector on, its callback in gc.callbacks, sys.stdout and sys.stderr routed) closes after a
+    # time limit, KeyboardInterrupt and SystemExit, and after code that changes the collector itself.
+    import gc
+    from tq.claimcheck import child, functions, runtime
+    from tq.claimcheck.slicer import DictTree
+    runtime.guard_signals()
+    cases = {
+        "timeout": "async def f(x: int) -> int:\n    while True:\n        pass\n",
+        "keyboard interrupt": "async def f(x: int) -> int:\n    raise KeyboardInterrupt\n",
+        "system exit": "async def f(x: int) -> int:\n    raise SystemExit(3)\n",
+        "interrupt in a task": ("import asyncio\n\nasync def f(x: int) -> int:\n    async def t():\n        raise KeyboardInterrupt\n"
+                                "    asyncio.create_task(t())\n    await asyncio.sleep(0)\n    await asyncio.sleep(0)\n    return x\n"),
+        "freeze and disable": "import gc\n\nasync def f(x: int) -> int:\n    gc.freeze()\n    gc.disable()\n    return x\n",
+        "unfreeze, then interrupt": "import gc\n\nasync def f(x: int) -> int:\n    gc.unfreeze()\n    raise KeyboardInterrupt\n",
+    }
+    for label, old in cases.items():
+        new = old.replace("async def f(x: int) -> int:\n", "async def f(x: int) -> int:\n    y = 1\n")
+        change = next(c for c in functions.changes(old, new) if c.get("qualname") == "f")
+        job, reason = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                                       engine.DEFAULT_BUDGET, (), engine.REAL_PACKAGES, ())
+        assert job is not None, reason
+        before = (gc.isenabled(), gc.get_freeze_count(), list(gc.callbacks), sys.stdout, sys.stderr)
+        real = job.get("real_packages", [])
+        try:
+            child.judge(runtime.World(job["old"], "o", real), runtime.World(job["new"], "n", real),
+                        runtime.World(job["old"], "c", real), {"old": job["target_old"], "new": job["target_new"]},
+                        {"args": [1], "kwargs": {}, "self": None}, 0.3)
+        except KeyboardInterrupt:
+            assert "interrupt" in label, label
+        after = (gc.isenabled(), gc.get_freeze_count(), list(gc.callbacks), sys.stdout, sys.stderr)
+        # What the code froze is collectable again.  (Objects some builds freeze at startup stay unfrozen once the
+        # code unfroze them, or froze more: there is no way to freeze those alone again.)
+        assert after[0] == before[0] and after[1] <= before[1] and after[2:] == before[2:], (label, before, after)
+        assert runtime._GARBAGE[0] is None and not runtime.collecting(), label
 
 
 def test_an_order_that_changes_in_other_copies_is_not_taken_for_recursion_depth():
