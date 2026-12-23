@@ -407,6 +407,14 @@ def test_setup_py_install_requires_is_read_without_running_it(tmp_path):
                             "        return [l.strip() for l in handle if l.strip() and not l.startswith('#')]\n"
                             "setup(install_requires=parse('base.txt'))\n", **{"base.txt": "attrs\n"})
     assert helper["items"] == [("file", "base.txt")], helper
+    filtered = read("filtered", "from setuptools import setup\ndef reqs(name):\n    return list(filter(lambda l: not "
+                                "l.startswith('#'), open(name).read().splitlines()))\nsetup(install_requires=reqs('r.in'))\n",
+                    **{"r.in": "attrs\n"})
+    assert filtered["items"] == [("file", "r.in")] and filtered["complete"], filtered
+    nested = read("nested", "from setuptools import setup\ndef reqs():\n    def inner(name):\n        return open(name)"
+                            ".read().splitlines()\n    return inner('r.in')\nsetup(install_requires=reqs())\n",
+                  **{"r.in": "attrs\n"})
+    assert nested["items"] == [] and nested["left_out"] == ["install_requires=reqs(): reqs() defines functions of its own"]
 
     # Anything computed is left out, with the reason; so is a file outside the project, even through a link.
     computed = read("computed", "import sys\nfrom setuptools import setup\nreqs = ['attrs']\nif sys.platform == 'win32':\n"
@@ -555,6 +563,14 @@ def test_imports_that_are_the_standard_library_the_project_or_already_installed_
     capped = deps.infer(root, ["app/mod.py"], present_in=[installed], top=top, limit=1)
     assert capped["files"] == 1 and capped["files_not_read"] == 4, capped
     assert "requests" not in capped["requirements"]
+
+
+def test_inference_reads_only_regular_files_inside_the_copy(tmp_path):
+    outside = project(tmp_path / "outside", {"x.py": "import numpy\n"})
+    root = project(tmp_path / "copy", {"pkg/__init__.py": "", "pkg/mod.py": "import requests\nfrom . import dev, out\n",
+                                       "pkg/dev.py": "->/dev/zero", "pkg/out.py": "->" + os.path.join(outside, "x.py")})
+    found = deps.infer(root, ["pkg/mod.py"], top=frozenset({"requests", "numpy"}))
+    assert found["requirements"] == ["requests"], found      # neither a device nor a file outside is read
 
 
 def test_the_list_of_projects_is_the_vendored_one():

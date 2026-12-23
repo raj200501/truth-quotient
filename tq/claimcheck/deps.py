@@ -526,7 +526,7 @@ class _SetupPy:
             raise _Computed(f"{function.name}() is called with more arguments than it takes")
         params.update({k.arg: bound(k.value) for k in call.keywords})
         inner = [_Scope(function.body, params), scopes[-1]]
-        if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)) for n in ast.walk(function)
+        if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) for n in ast.walk(function)
                if n is not function):
             raise _Computed(f"{function.name}() defines functions of its own")
         opens = [n for n in ast.walk(function) if isinstance(n, ast.Call) and (
@@ -739,12 +739,15 @@ class _Copy(Tree):
         return self.py
 
     def read(self, path):
-        full = os.path.join(self.root, path)
+        found = inside(self.root, path)   # a regular file inside the copy, through links too; never a device
+        if found is None:
+            return None
         try:
+            full = os.path.join(self.root, found)
             if os.path.getsize(full) > MAX_SOURCE:
                 return None
             with open(full, encoding="utf-8-sig", errors="replace") as handle:   # a byte-order mark is not code
-                return handle.read()
+                return handle.read(MAX_SOURCE + 1)
         except OSError:
             return None
 
