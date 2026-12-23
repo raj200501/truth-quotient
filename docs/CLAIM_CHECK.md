@@ -89,7 +89,10 @@ flowchart LR
    property getters, setters and deleters are included. A change nothing checkable depends on is
    listed as not checked.
 2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
-   constants, classes, and the repository modules it imports. Installed packages are imported for real
+   constants, classes, and the repository modules it imports. The classes its inputs are built from are
+   kept in both versions too, also one named only in an annotation Python never evaluates (`from
+   __future__ import annotations`, a string hint); a version that does not define such a class where the
+   other does is reported as unknown, with the class named. Installed packages are imported for real
    wherever the sandbox's unprivileged user and private network are in force (see Safety; the GitHub
    Action has them, and first installs the dependencies the project declares, and packages the changed
    code imports without declaring them). A package that is not installed, or cannot be imported inside
@@ -99,14 +102,73 @@ flowchart LR
    raised inside an installed package gives a counterexample a caveat. The project's own modules always
    come from the version under test, never from an installed copy, wherever they sit in the tree.
 3. **Build inputs.** From type hints, defaults, call sites in the repository, how the code uses each
-   parameter, and constants in the code. Two required parameters of the same type get related values half the
-   time (equal, one apart, negated, re-cased, padded), which comparisons between them need, and values
-   drawn apart the other half, which arithmetic between them needs.
+   parameter (also the attributes, keys and methods used by a function of the same module, or a method of
+   the same class, through `self` or `cls`, that it is passed to unchanged: one call deep), and constants in the code. Two required parameters of the same type get related values half the
+   time (equal, one apart, negated, re-cased, padded; a path in the fixture folder below is only ever
+   repeated as it is), which comparisons between them need, and values
+   drawn apart the other half, which arithmetic between them needs. Usage adds to a declared type
+   without replacing it: a parameter hinted as a plain `dict` or `Mapping` also gets the keys the code
+   reads (`x["k"]`, `x.get("k")`, `"k" in x`), each present or absent, with values of the hint's value
+   type, or when the hint gives none, text and simple scalars (`None`, booleans, numbers) first and any
+   value later in the search (a rewrite that drops a `str()` around such a value is then reported, on a
+   value such as `None`). A `TypedDict` declared as a class is built with exactly its declared keys (its
+   bases' too), each value of its field's declared type (any value where the checker cannot build that
+   type), required keys always present and the others present or absent, as `total=`, `Required[]` and
+   `NotRequired[]` say; one made by calling `TypedDict("Movie", {...})` is not recognized, and its
+   parameter gets the keys the code reads, as a plain `dict` does;
+   a `str` the code matches against a
+   literal regular expression (`re.match`, `re.fullmatch`, `re.search`, or a compiled pattern's methods,
+   on the string or its `strip()`, `lower()` and the like) is half the time a string the pattern matches
+   in full. A pattern no generated string can match in full is skipped, and so is one whose strings are
+   long by force (a part repeated more than 100 times, or no match shorter than 256 characters) or whose
+   character classes name more than 65,536 characters in all (`[\U00010000-\U0010FFFF]`, the usual test
+   for a character outside the Basic Multilingual Plane, names over a million, and Hypothesis would take
+   seconds to go through them; `\w`, `.` and `[^/]` are not counted). Trying a pattern, from reading it to
+   the first string generated (compiling it and Hypothesis building and checking its strategy included),
+   stops after half a second, a parameter's patterns after one second and a check's after three; the first
+   pattern in a run also waits, at most three seconds, for Hypothesis to prepare its regular expression
+   support once (about a second in the sandbox, where it cannot keep it on disk); all of that time counts
+   against the check's own. An argument the code only reads attributes from is an
+   object with just those attributes (a `types.SimpleNamespace` in the report, and it behaves as one); a
+   real argument may have more, and is of a class that may define `len()`, `str()`, `==`, iteration and
+   the other operations only a class defines. So what the code under test does with such an object is
+   noted: the attributes it looks for and does not find, and every such operation it uses. An input is set
+   aside, and counted, never reported as a difference, when a version's outcome is an error of the
+   object's own (an `AttributeError` for an attribute it lacks that the code did not handle itself, a
+   `TypeError` from an operation a `types.SimpleNamespace` refuses), or when one version used an operation
+   on it that the other did not, unless the old version returned and the two agree. An attribute the new version looks for in vain and
+   handles itself (`getattr(obj, "discount", 0)`, `hasattr`, an `except AttributeError`) leaves the input
+   compared, and a difference on it carries a caveat naming the attribute (tier B). The checker's own
+   reading of a result (is it an iterator, what does it hold) notes nothing. In an async function's run,
+   everything from the call until the run has ended counts as the code's (its tasks, the end of the run,
+   the garbage collected after it), and what an earlier call in the same copy did counts for the call
+   after it, as for any function. A parameter hinted `Path` or
+   `os.PathLike` gets concrete `pathlib.Path` values. Path-like parameters (those hinted `Path` or
+   `os.PathLike`, and `str` parameters, or parameters of unknown type, named `path`, `file`, `filename`,
+   `file_name`, `filepath`, `dir`, `dirname`, `directory`, `folder` or `root`, or ending in `_path`, `_dir`,
+   `_directory`, `_folder`, `_file` or `_filename`) are half the time a fixed folder of sample files, or a
+   file or folder in it, as a `Path` or a `str` as hinted. The folder holds a few small files (`.txt`,
+   `.json`, `.csv`, `.py`, `.md`, `.log`, `.yaml`), a hidden file, an empty file, a nested folder and an
+   empty folder, all with fixed modification and access times. The checker makes it, only for sandboxed
+   checks, at a fixed place outside the sandbox's temporary folders, named by a hash of what it holds
+   (`/var/cache/claimcheck/fixture-<hash>` when it runs as root, read-only; else
+   `claimcheck/fixture-<hash>` in the user's cache folder, writable by its owner so that `rm -rf` removes
+   it), and puts its access times back before a check when no other check is using it (see Safety). Where
+   it cannot be had, the result has a note that says why. Instances of
+   dataclasses are built with their keyword-only fields passed by name, and a class whose bases are only
+   `abc.ABC` or `typing.Generic[...]` is built like one without bases (one with abstract methods then
+   fails to build, and those inputs are set aside). A class a hint names is built in each version from
+   where that version has it (moved behind a star import, or into the module the new version now imports
+   it from); a version that does not have it gets a note, and the inputs built from it are set aside.
 4. **Run both versions side by side,** each in its own copy of its modules (its own `contextvars`,
    `decimal` context and module state), plus a second copy of the old version as a control: an input
    whose old result does not repeat is set aside as nondeterministic, never reported. The control
    replays every input the old copy ran before it is consulted, so code that keeps state (a registry,
-   a counter) is compared with a control that has the same history, not set aside.
+   a counter) is compared with a control that has the same history, not set aside. Each copy has its own
+   working folder, as a separate process would: every copy starts in the sandbox's (`/`), a folder a
+   module moves to as it loads, or a call moves to, is where that copy's later calls start, and one copy's
+   move never moves another copy or the checker. A repro script starts its copies in `/` too, wherever it
+   is run from.
 
    An `async def` function or method (a static or a class method too) runs as `asyncio.run(main())` runs a
    `main` that builds the call's arguments and awaits it: one coroutine of the checker's does both in an event
@@ -243,7 +305,16 @@ flowchart LR
    that differs, trying earlier inputs that share argument values with the current one first, and is
    replayed and confirmed the same way: `Pricer(1).price(1); Pricer(0).price(1)  # the second call
    differs`. A "no difference" answer counts only if the inputs compared ran at least one changed line of
-   each version that has one; the report gives how many ran.
+   each version that has one; the report gives how many ran. A counterexample whose input names the fixture
+   folder is run once more on a second copy of the folder, its paths moved there, as a repro script run by
+   another user or on another machine moves them: a copy in a new folder named as a script names its own,
+   with the permissions a script gives its copy (owner-writable), at a place whose path shares no folder name
+   with the fixture's (`/srv`, `/opt` or `/var/lib` as root; without root, `$XDG_RUNTIME_DIR`, or else the
+   home folder, which the fixture's path under it shares; failing those, the folder that holds the fixture;
+   it cannot be the temporary folder a script would use, which the sandbox may not see). If the difference does not come back (it hangs on the folder's
+   path, its length or its text, or on its permissions), it is reported at tier B with the caveat "it
+   depends on where the checker's sample folder is or its permissions". The report says once that paths
+   under the folder name the checker's own sample files, not the project's.
 
 ## Safety
 
@@ -342,6 +413,22 @@ operating-system layers do not, and it kept PyTorch, the packages built on it, r
 being imported. Elsewhere it still refuses ctypes. The ways past the hook that remain are listed under
 [Limits](#limits).
 
+The fixture folder offered to path-like inputs (see Build inputs) is made outside the sandbox, before
+the run. As root it is read-only and the `nobody` user owns nothing in it, so the operating system
+refuses every change; it is outside the private folders, so a run reads it where it is, and Landlock
+lets it write nothing there. Without root the code runs as the folder's owner, and only the audit hook
+stands in the way: it refuses opening a file for writing, truncating, removing, renaming, linking,
+changing a mode, an owner, a time or an extended attribute, and making a folder, but `os.mkfifo` and
+`os.mknod` raise no audit event (they can add an entry) and `fcntl.ioctl` is audited but not refused (it
+can change a file's flags). What stands behind that is the check made after every check: a check during
+which the folder changed in any way (an entry, a mode, a change time) is reported as unknown, whatever it
+found, and the folder is made again before the next. The change time stays in that comparison, since it
+is the only time that shows a change made with `fcntl.ioctl`; and putting access times back changes it
+too, so a check never does that while another is in flight: each check holds a shared lock on a file next
+to the folder from before it notes the folder's state until after it compares it (as root that file is
+root's alone, so the sandbox's user cannot open it), and access times are put back only by a check that
+can take the lock alone.
+
 Installed packages are imported inside the same sandbox; one that needs something the sandbox refuses
 when it is imported (writing a file outside the private folders, opening a socket) gets a stand-in, and
 every first import has its own time limit, apart from the call's. Compiled code in a package (a database
@@ -380,7 +467,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
-  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `7c64735` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a`, `346bb87`, `cc2bd51`, `c68e2e7` and `901d8c8` before it. The sample is screened twice. The candidates are the top-level functions of those modules that pass a static filter (1 to 5 parameters, 3 to 80 lines, no decorator, generator, nested function, lambda or `global`, and no name for files, the clock, randomness, printing or the environment). When the sample was drawn (engine `18b00ea`), 160 of them, drawn at random, were each compared with itself, and the first 80 on which the checker found no difference and the original returned on at least a fifth of the inputs were kept, so these are functions it can run; every later run reuses those 80. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 242 (76.1%), 178 of them at tier A, and for 242 of the 281 whose changed line ran in an input it compared (86.1%). In 4 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, they make the share 242 of 285 (84.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 191 (60.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves (127 no difference, 33 unknown). Against `cc2bd51`, the 18 planted changes that moved are deleted statements whose removed binding the new version still reads: the checker now leaves that name undefined, as plain Python does, where it used to give it a stand-in (see Limits), and found a tier-B counterexample for each, 17 of them "unknown" before and 1 "no difference". Tier A stayed at 178; without input inference, 17 more were caught for the same reason; no rewrite or function compared with itself changed. A second run at `901d8c8` gave the same verdict, with the same counterexample input, on all 925 cases. The run at `7c64735`, after the 22 Dec changes that let installed packages such as numpy load in the sandbox, gave the same verdict as `901d8c8` on all 925.
+  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `7c64735` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a`, `346bb87`, `cc2bd51`, `c68e2e7` and `901d8c8` before it. The sample is screened twice. The candidates are the top-level functions of those modules that pass a static filter (1 to 5 parameters, 3 to 80 lines, no decorator, generator, nested function, lambda or `global`, and no name for files, the clock, randomness, printing or the environment). When the sample was drawn (engine `18b00ea`), 160 of them, drawn at random, were each compared with itself, and the first 80 on which the checker found no difference and the original returned on at least a fifth of the inputs were kept, so these are functions it can run; every later run reuses those 80. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 242 (76.1%), 178 of them at tier A, and for 242 of the 281 whose changed line ran in an input it compared (86.1%). In 4 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, they make the share 242 of 285 (84.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 191 (60.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves (127 no difference, 33 unknown). Against `cc2bd51`, the 18 planted changes that moved are deleted statements whose removed binding the new version still reads: the checker now leaves that name undefined, as plain Python does, where it used to give it a stand-in (see Limits), and found a tier-B counterexample for each, 17 of them "unknown" before and 1 "no difference". Tier A stayed at 178; without input inference, 17 more were caught for the same reason; no rewrite or function compared with itself changed. A second run at `901d8c8` gave the same verdict, with the same counterexample input, on all 925 cases. The run at `7c64735`, after the 22 Dec changes that let installed packages such as numpy load in the sandbox, gave the same verdict as `901d8c8` on all 925. The input changes described under Build inputs came after it. They change the generated inputs of 5 of the 80 functions: three in `glob` and `ntpath.isreserved`, whose path-named parameters are now offered the fixture folder, and `statistics._exact_ratio`, through a helper it passes its parameter to. Two more now say their input type came from usage rather than from the parameter's name, with the same inputs; for the other 73 the job the checker runs is the same, byte for byte, though for 3 of them (`statistics._isfinite`, `ipaddress.v4_int_to_packed`, `urllib.parse._decode_args`) the objects built from usage are now set aside where the new version looks for an attribute they lack. Re-run on those 8 and on `copy._deepcopy_dict`, which takes a dict (their 23 planted changes, 33 rewrites and 9 comparisons with themselves), every verdict was the same as at `7c64735`; the planted changes were not re-run without input inference, which these changes do not touch. The changes after those (each copy's own working folder, objects built from usage that note the operations only a class defines, the fixture's second copy and its lock, `TypedDict` fields, the time limits on patterns) change no job the checker builds for the 80 functions; re-run on the 8 whose inputs include an object built from usage or the fixture folder (their 21 planted changes, 29 rewrites and 8 comparisons with themselves), every verdict was again the same as at `7c64735`.
 - **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
   340 synthetic old/new pairs written to fool the checker; earlier misses on them became fixes to the engine, so this
   is not a held-out test. Some are rewrites a careful reviewer would call
@@ -399,7 +486,10 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   behavior-preserving pair, whose old version lists objects' names in a set's order, which follows their
   memory addresses, was tier B (with the set-order caveat) at one engine commit and unknown at the others.
 
-  The 2 misses are under Limits.
+  The 2 misses are under Limits. After the input changes under Build inputs, the job the checker runs is the same
+  for every pair but one, whose `path` parameter is now offered the fixture folder, and one more pair's input is an
+  object built from usage, now set aside where the new version looks for an attribute it lacks; re-run, both gave
+  the same verdict, and again after the later changes, which change no pair's job.
 - **Refactor trial** ([`research/studies/claim_check/refactor_trial/`](../research/studies/claim_check/refactor_trial/README.md),
   pre-registered). One current frontier model refactored 60 standard-library functions 120 times, for readability,
   performance or modern idiom. The agents were told the function must behave exactly as before, and they could run
@@ -407,15 +497,24 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   95% CI 0.2–5.1%), found no difference in 105 and could not check 2. The 1 passes `'big'` to `int.to_bytes`
   explicitly, which differs only for an argument whose `to_bytes` takes no byte order; a plain-Python re-run
   confirms it. The 2 were the removed-`else:` defect, since fixed; with the engine at `901d8c8` they are "no
-  difference" and no other verdict changes. Three reading-only AI reviewers of the same model
+  difference" and no other verdict changes. After the input changes under Build inputs, the job the checker builds
+  differs for 7 of the 109 refactors it checks (path parameters now offered the fixture folder, usage through a
+  helper), and 3 more take an object built from usage; re-run, all 10 gave the same verdict as at `901d8c8`.
+  Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
 - **Input generator:** Hypothesis 6.173.2, which the GitHub Action installs. It generates the inputs, so another version
   tries other ones: with 6.177.1 (22 Dec, engine `329682e`), 14 more of the 925 standard-library verdicts moved, all of
   them without input inference, and no false positive appeared. The package itself accepts any version from 6.100.
 - **Tests:** 341 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
-  once wrong, and 27 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
-  all pass on Python 3.12 and 3.13 from a clean checkout.
+  once wrong, 76 for the inputs described under Build inputs (paths and the fixture folder, its second copy and
+  checks in flight, dict keys and `TypedDict`s, keyword-only fields, abstract and generic bases, classes named in
+  annotations, pattern strings and the time they take, usage through helpers, objects built from usage and what
+  only a class defines), each copy's own working folder, inference kept per function, definitions nested too
+  deeply and files Python cannot parse, in
+  [`tests/test_claimcheck_inputs.py`](../tests/test_claimcheck_inputs.py), and 27 for the GitHub Action in
+  [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py); all pass on Python 3.12 and 3.13 from a
+  clean checkout.
 
 ## Limits
 
@@ -438,9 +537,22 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   `run_until_complete`) cannot run inside the loop an async method's call runs in; such a method is unknown,
   with a reason that says so. The loop policy, and a loop the code makes its policy's current loop, are shared
   by both versions in one process, like other interpreter settings. Inputs are generated, so a difference that
-  needs a rare input can be missed; "no difference on N inputs" is evidence, not a proof.
-- **Inputs are arguments, the instance and module-level data.** Environment variables, files and the
-  network are not inputs (a renamed environment variable is missed). State built up by calls is
+  needs a rare input can be missed; "no difference on N inputs" is evidence, not a proof. A definition nested too deeply for
+  the checker's tree walks (a chain of several hundred `elif`s reaches Python's recursion limit) is listed
+  as not checked, with that reason; the rest of its file is checked as usual. A file nested too deeply for
+  Python itself to parse (a sum of tens of thousands of terms) is listed as not checked as a whole, and the
+  other files are checked as usual.
+- **Inputs are arguments, the instance and module-level data,** and, for path-like parameters, the
+  fixture folder of sample files. Environment variables, other files and the network are not inputs (a
+  renamed environment variable is missed; code that reads other files reads those of the machine the
+  check runs on, the same in both versions). The order in which a folder's entries are listed depends on
+  the file system, so a difference in that order may not repeat on another machine. A repro script whose
+  input names the fixture folder makes it again if it is missing: in the same place when that is where the
+  checker keeps it for the user running the script, else in a new temporary folder that the input's paths
+  are moved to, and which it removes when it ends; the call it prints names the paths it used. The
+  checker's second copy of the folder (see Confirm and report) cannot be in that temporary folder, which
+  the sandbox may not see, so a difference that hangs on the temporary folder's own name (a path that
+  starts with `/tmp/`) keeps tier A while a script run elsewhere shows none. State built up by calls is
   explored one earlier call deep, with earlier inputs taken from the search itself. A difference that
   needs a longer sequence of calls, or a call to another function first, can be missed. So can the
   content of a `queue.SimpleQueue`, which cannot be read without consuming it.
@@ -533,7 +645,21 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   filter, the locale) are shared by both versions in one process, like installed packages' settings. A
   changed module-level recursion limit or hook is listed as not checked for the file's other definitions.
 - **Objects are built from attributes, not operators.** An argument the code only reads attributes from becomes an
-  object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
+  object with those attributes, and nothing else, which behaves as a `types.SimpleNamespace`: a rewrite that
+  reads one more (a helper turned into a property of the real class), or that relies on what the real class
+  defines (its `__str__`, `__len__`, `__eq__`, `__iter__`, `__hash__`, its truth value), cannot be compared on
+  it, and its inputs are set aside. A difference on attributes both versions read, and use alike, is still
+  found; one where the new version also looked for an attribute in vain and went on with a fallback of its
+  own is reported at tier B with a caveat that names it. What the object cannot see is not noted: `type(obj)`
+  (it is a subclass of `types.SimpleNamespace`, so `type(obj) is Rect` is false, and `type(obj).__name__` is
+  `SimpleNamespace`), `vars(obj)`, `obj.__dict__`, `object.__getattribute__` and `inspect.getattr_static`,
+  which on Python 3.12 and later is how `isinstance` checks a runtime-checkable `Protocol`'s members (the
+  `isinstance` itself is noted, since it reads the object's `__class__`, as `isinstance` with an abstract
+  base class such as `collections.abc.Iterable` does; `isinstance(obj, types.SimpleNamespace)` reads
+  nothing and is not noted). Python's own refusals of an operation the class does not define (calling the
+  object, a weak reference to it, `obj + 1`, `obj < other`) are told apart by their message, which names
+  `'SimpleNamespace'` where a real one's names `'types.SimpleNamespace'`; a version that prints such a
+  message prints that name. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the
   checker was of this kind: a comparison, `year % 4 == 0`, rewritten as a truth test, `if year % 4: return False`.
 - **What the sandbox does not hold against** (see [Safety](#safety)). The audit hook is no boundary. Besides the

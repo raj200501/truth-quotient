@@ -377,7 +377,7 @@ def project_name(root):
     try:
         with open(os.path.join(root, "setup.py"), encoding="utf-8") as handle:
             tree = ast.parse(handle.read())
-    except (OSError, SyntaxError, ValueError, RecursionError):
+    except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):
         return None
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):

@@ -143,7 +143,7 @@ class Resolver:
             source = self.tree.read(path) or ""
             try:
                 tree = ast.parse(source)
-            except SyntaxError:
+            except (SyntaxError, RecursionError, MemoryError):
                 tree = None
             tops = set()
             relative = False
@@ -263,7 +263,7 @@ class Module:
         try:
             self.tree = ast.parse(self.source)
             self.table = symtable.symtable(self.source, path, "exec")
-        except (SyntaxError, ValueError) as error:
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as error:   # (nesting Python cannot parse)
             self.tree = ast.Module(body=[], type_ignores=[])
             self.table = None
             self.error = f"{type(error).__name__}: {error}"

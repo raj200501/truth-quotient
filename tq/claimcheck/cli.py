@@ -138,12 +138,32 @@ def report(results, claim, out=None):
             print(f"\n{r['change'].upper():9} {name}", file=out)
         elif status == "skipped":
             print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
-        elif status == "not_compared" and r.get("change") == "uncovered":
+        elif status == "not_compared" and (r.get("change") == "uncovered" or (r.get("change") == "unparsable" and r.get("qualname"))):
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
             print(f"  {r.get('reason')}", file=out)
+        elif status == "not_compared" and r.get("change") == "unparsable":   # the whole file
+            print(f"\nNOT CHECKED  {r.get('path')}", file=out)
+            print(f"  {r.get('reason')}", file=out)
+        if status in ("counterexample", "no_difference", "unknown"):
+            for note in r.get("notes") or []:
+                print(f"  note: {note}", file=out)
+    sample = sample_folder_text(results)
+    if sample:
+        print(f"\n{sample.replace('`', '')}", file=out)
     packages = packages_text(results)
     if packages:
         print(f"\n{packages.replace('`', '')}", file=out)
+
+
+def sample_folder_text(results):
+    """One sentence, for a report whose counterexamples call with paths in the checker's sample folder (see
+    fixture.py): those paths are the checker's, not the project's files."""
+    roots = sorted({r["fixture"] for r in results if r.get("status") == "counterexample" and r.get("fixture")
+                    and r["fixture"] in str((r.get("counterexample") or {}).get("call"))})
+    if not roots:
+        return ""
+    return (f"Paths under {' and '.join(code(root) for root in roots)} name the checker's own sample folder, a few "
+            "small files it makes for path inputs; they are not the project's files.")
 
 
 def code(text):
@@ -199,7 +219,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     caveated = [r for r in checked if r["status"] == "counterexample" and not failing(r, fail_on)]
     same = [r for r in checked if r["status"] == "no_difference"]
     unknown = [r for r in checked if r["status"] == "unknown"]
-    unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") == "uncovered"]
+    unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("uncovered", "unparsable")]
     claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
     lines = []
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
@@ -241,7 +261,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
             f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})" for r in same[:10]))
     if unknown:
         lines.append("")
-        lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {(r.get('reason') or 'unknown')[:120]}"
+                                                 for r in unknown[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
     if gone:
@@ -250,6 +271,10 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
             f"{code(r['path'])} ({r.get('change', 'skipped')})" if r.get("status") == "skipped"
             else f"{code(r['path'] + '::' + str(r.get('qualname')))} ({r['change']})" for r in gone[:12])
             + (f", and {len(gone) - 12} more" if len(gone) > 12 else ""))
+    sample = sample_folder_text(differ + caveated)
+    if sample:
+        lines.append("")
+        lines.append(sample)
     packages = packages_text(results)
     if packages:
         lines.append("")

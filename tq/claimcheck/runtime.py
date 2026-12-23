@@ -30,6 +30,7 @@ import itertools
 import logging
 import math
 import operator
+import os
 import pathlib
 import random
 import re
@@ -209,6 +210,354 @@ def _one_shot(items):
     yield from items
 
 
+# What the code under test did with the objects built from usage (StandIn), in the current call (see _run_call).
+MISSES = []   # attributes it looked for on one, or on its class, and did not find (each name once)
+USES = []     # operations only an object's class defines that it used on one (len(), str(), ==: see StandIn)
+RECORDING = [0]   # above 0 while code under test runs: the checker's own looks at a StandIn are not noted
+REFUSALS = collections.deque(maxlen=32)   # (exception, operation): what a StandIn's operations raised lately
+ESCAPED = []   # stand_in_error of the errors the checker met while it read the call's result (see note_escape)
+
+
+def recorded(function, /, *args, **kwargs):
+    """function(*args, **kwargs) run as code under test: what it looks for in vain on a StandIn, and the operations
+    it uses on one, are noted (see StandIn)."""
+    RECORDING[0] += 1
+    try:
+        return function(*args, **kwargs)
+    finally:
+        RECORDING[0] -= 1
+
+
+def _missed(name):
+    if RECORDING[0] and name not in MISSES:
+        MISSES.append(name)
+
+
+def _used(operation):
+    if RECORDING[0] and operation not in USES:
+        USES.append(operation)
+
+
+def _with(obj):
+    with obj:
+        pass
+
+
+def _refusal(action):
+    """(class, args) of the exception a types.SimpleNamespace raises for an operation (a TypeError, but for `with`
+    before Python 3.12, an AttributeError): a StandIn raises the same."""
+    try:
+        action(types.SimpleNamespace())
+    except Exception as error:
+        return type(error), error.args
+    return TypeError, ("unsupported operation",)
+
+
+_REFUSED = {operation: _refusal(action) for operation, action in (
+    ("len()", len), ("iter()", iter), ("reversed()", reversed), ("in", lambda o: operator.contains(o, 0)),
+    ("[]", lambda o: operator.getitem(o, 0)), ("[] =", lambda o: operator.setitem(o, 0, 0)),
+    ("del []", lambda o: operator.delitem(o, 0)), ("hash()", hash), ("unary -", operator.neg), ("unary +", operator.pos),
+    ("~", operator.invert), ("abs()", abs), ("int()", int), ("float()", float), ("complex()", complex),
+    ("an integer (__index__)", operator.index), ("round()", round), ("math.trunc()", math.trunc),
+    ("math.floor()", math.floor), ("math.ceil()", math.ceil), ("bytes()", bytes),
+    ("format()", lambda o: format(o, "x")), ("with", _with))}
+
+
+def _refuse(operation):
+    """Raise what a types.SimpleNamespace raises for `operation`, noting it as used, and the exception as the
+    StandIn's (see stand_in_error)."""
+    _used(operation)
+    kind, args = _REFUSED[operation]
+    error = kind(*args)
+    if RECORDING[0]:
+        REFUSALS.append((error, operation))
+    raise error
+
+
+def _operator(symbol, reflected=False):
+    """A binary operator's method: noted, then NotImplemented, as a types.SimpleNamespace has none (Python then
+    tries the other operand, and raises a TypeError that names the StandIn's class, 'SimpleNamespace')."""
+    def method(self, other, *modulo):
+        _used(symbol)
+        return NotImplemented
+    method.__name__ = f"__{'r' if reflected else ''}{symbol}__"
+    return method
+
+
+class _StandInClass(type):
+    """The class of StandIn: an attribute looked for on the class itself (getattr(type(obj), "area", None)) and not
+    found is noted, as one looked for on the object is.  Its __mro__, as Python code reads it, is a
+    types.SimpleNamespace's: an abstract base class asks whether a class's own methods make it iterable, sized or
+    hashable by looking through it (collections.abc), and the methods StandIn has only to see those operations
+    must not answer yes (Python itself goes by the real one)."""
+
+    def __getattr__(cls, name):   # only after the usual lookup has failed
+        _missed(name)
+        raise AttributeError(f"type object 'types.SimpleNamespace' has no attribute {name!r}", name=name, obj=cls)
+
+    __mro__ = property(lambda cls: types.SimpleNamespace.__mro__)
+
+
+# StandIn: an object built from what the old version reads of a parameter (see infer.usage_spec), a
+# types.SimpleNamespace that holds only those attributes.  Real objects of that kind may have more attributes, and a
+# class of their own that defines what len(), str(), ==, iteration, isinstance and the operators do with them, so
+# while code under test runs (see recorded) it notes each attribute looked for and not found (an AttributeError,
+# hasattr, getattr with a default, on it or on its class) in MISSES, and each such operation used on it in USES,
+# then behaves exactly as a types.SimpleNamespace: the same text, truthiness and equality, the same exception where
+# a types.SimpleNamespace raises one, and the same answer to hasattr for the methods it has only to see these
+# operations.  A difference that may rest on what it lacks is set aside, or graded with a caveat (see
+# child.compare).  Not seen: what Python finds without asking the object (type(obj) and what its class says of
+# itself, inspect.getattr_static, which runtime_checkable protocols use for their members on Python 3.12 and
+# later, an abstract base class's look at the class's methods), and a weak reference or a call, which Python
+# refuses before any method of it runs; an error of those is still known by its message, which names the class
+# as 'SimpleNamespace' where a real one is 'types.SimpleNamespace' (see stand_in_error).  It prints and pickles as
+# a types.SimpleNamespace, and the inputs and repro scripts write it as one: World.materialize makes every
+# types.SimpleNamespace input a StandIn in its copy.
+class StandIn(types.SimpleNamespace, metaclass=_StandInClass):
+    __slots__ = ()   # (no weak references, as a types.SimpleNamespace)
+
+    def __getattribute__(self, name):
+        if name in _HIDDEN:   # a method only here to see an operation: looked for as an attribute, it is not there
+            if name == "__hash__":   # (a types.SimpleNamespace has __hash__ = None)
+                _used("hash()")
+                return None
+            raise AttributeError(name)   # (Python then asks __getattr__, which notes it)
+        return object.__getattribute__(self, name)
+
+    def __getattr__(self, name):   # only after the usual lookup has failed
+        _missed(name)
+        raise AttributeError(f"'types.SimpleNamespace' object has no attribute {name!r}", name=name, obj=self)
+
+    def __delattr__(self, name):
+        try:
+            super().__delattr__(name)
+        except AttributeError:
+            _missed(name)
+            raise AttributeError(f"'types.SimpleNamespace' object has no attribute {name!r}", name=name, obj=self) from None
+
+    def __repr__(self):
+        _used("repr()")
+        return _stand_in_text(self)
+
+    def __str__(self):
+        _used("str()")
+        return _stand_in_text(self)
+
+    def __format__(self, spec):
+        if spec:
+            _refuse("format()")
+        _used("format()")
+        return _stand_in_text(self)
+
+    def __bool__(self):
+        _used("bool()")
+        return True
+
+    def __eq__(self, other):
+        _used("==")
+        return types.SimpleNamespace.__eq__(self, other)
+
+    def __ne__(self, other):
+        _used("!=")
+        return types.SimpleNamespace.__ne__(self, other)
+
+    def __lt__(self, other):
+        return _ordered(self, other, "<", types.SimpleNamespace.__lt__)
+
+    def __le__(self, other):
+        return _ordered(self, other, "<=", types.SimpleNamespace.__le__)
+
+    def __gt__(self, other):
+        return _ordered(self, other, ">", types.SimpleNamespace.__gt__)
+
+    def __ge__(self, other):
+        return _ordered(self, other, ">=", types.SimpleNamespace.__ge__)
+
+    def __hash__(self):
+        _refuse("hash()")
+
+    def __len__(self):
+        _refuse("len()")
+
+    def __iter__(self):
+        _refuse("iter()")
+
+    def __reversed__(self):
+        _refuse("reversed()")
+
+    def __contains__(self, item):
+        _refuse("in")
+
+    def __getitem__(self, key):
+        _refuse("[]")
+
+    def __setitem__(self, key, value):
+        _refuse("[] =")
+
+    def __delitem__(self, key):
+        _refuse("del []")
+
+    def __neg__(self):
+        _refuse("unary -")
+
+    def __pos__(self):
+        _refuse("unary +")
+
+    def __invert__(self):
+        _refuse("~")
+
+    def __abs__(self):
+        _refuse("abs()")
+
+    def __int__(self):
+        _refuse("int()")
+
+    def __float__(self):
+        _refuse("float()")
+
+    def __complex__(self):
+        _refuse("complex()")
+
+    def __index__(self):
+        _refuse("an integer (__index__)")
+
+    def __round__(self, digits=None):
+        _refuse("round()")
+
+    def __trunc__(self):
+        _refuse("math.trunc()")
+
+    def __floor__(self):
+        _refuse("math.floor()")
+
+    def __ceil__(self):
+        _refuse("math.ceil()")
+
+    def __bytes__(self):
+        _refuse("bytes()")
+
+    def __enter__(self):
+        _refuse("with")
+
+    def __exit__(self, *exception):
+        _refuse("with")
+
+    def __dir__(self):   # a types.SimpleNamespace's: its own attributes and its class's
+        _used("dir()")
+        return sorted(set(object.__getattribute__(self, "__dict__")) | set(dir(types.SimpleNamespace)))
+
+    # isinstance looks the class up here when the object's own type is not the one asked about (an abstract base
+    # class, a protocol, a class of the code under test), and so does code that reads obj.__class__.
+    __class__ = property(lambda self: _stand_in_class(self), lambda self, cls: _OBJECT_CLASS.__set__(self, cls))
+
+    # Copies are stand-ins too, made without looking up attributes the object lacks (copy and pickle look for
+    # __deepcopy__ and __setstate__ on the object itself, which would count as misses).
+    def __copy__(self):
+        return _stand_in(dict(vars(self)))
+
+    def __deepcopy__(self, memo):
+        clone = StandIn()
+        memo[id(self)] = clone
+        for key, value in list(vars(self).items()):
+            vars(clone)[key] = copy.deepcopy(value, memo)
+        return clone
+
+    def __reduce__(self):
+        return _stand_in, (dict(vars(self)),)
+
+
+_OBJECT_CLASS = object.__dict__["__class__"]
+
+
+def _ordered(left, right, symbol, compare):
+    """An ordering of a StandIn, noted: a types.SimpleNamespace's (two of them compare their attribute dicts,
+    which raises a TypeError, the StandIn's doing; anything else is NotImplemented)."""
+    _used(symbol)
+    try:
+        return compare(left, right)
+    except TypeError as error:
+        if RECORDING[0]:
+            REFUSALS.append((error, symbol))
+        raise
+
+
+def _stand_in_class(stand_in):
+    _used("isinstance() or __class__")
+    return type(stand_in)
+
+
+def _stand_in_text(stand_in):
+    """What a types.SimpleNamespace's repr gives: namespace(width=2, height=3)."""
+    if id(stand_in) in _IN_REPR:
+        return "namespace(...)"
+    _IN_REPR.add(id(stand_in))
+    try:
+        return "namespace(" + ", ".join(f"{k}={v!r}" for k, v in vars(stand_in).items()) + ")"
+    finally:
+        _IN_REPR.discard(id(stand_in))
+
+
+for _symbol, _name in (("+", "add"), ("-", "sub"), ("*", "mul"), ("@", "matmul"), ("/", "truediv"), ("//", "floordiv"),
+                       ("%", "mod"), ("divmod()", "divmod"), ("**", "pow"), ("<<", "lshift"), (">>", "rshift"),
+                       ("&", "and"), ("^", "xor"), ("|", "or")):
+    setattr(StandIn, f"__{_name}__", _operator(_symbol))
+    setattr(StandIn, f"__r{_name}__", _operator(_symbol, reflected=True))
+if hasattr(types.SimpleNamespace, "__replace__"):   # copy.replace (Python 3.13): what a SimpleNamespace does, noted
+    def _replace(self, **changes):
+        _used("copy.replace()")
+        return types.SimpleNamespace.__replace__(self, **changes)
+    StandIn.__replace__ = _replace
+StandIn.__module__, StandIn.__qualname__, StandIn.__name__ = "types", "SimpleNamespace", "SimpleNamespace"
+StandIn.__doc__ = types.SimpleNamespace.__doc__
+# The methods a types.SimpleNamespace does not have, which StandIn has only to see the operations (copies aside:
+# copy.deepcopy looks for __deepcopy__ on the object): hasattr says they are not there (see __getattribute__).
+_PLAIN = types.SimpleNamespace()
+_HIDDEN = frozenset(name for name in vars(StandIn) if not hasattr(_PLAIN, name)) - {"__copy__", "__deepcopy__"} | {"__hash__"}
+_IN_REPR = set()   # ids of the stand-ins whose repr is being written (a stand-in that holds itself prints namespace(...))
+# A message Python wrote for a StandIn: it names the class 'SimpleNamespace' (a real one's says 'types.SimpleNamespace').
+_PYTHON_REFUSED = re.compile(r"'SimpleNamespace'|\bnot SimpleNamespace\b")
+
+
+def stand_in_error(error):
+    """(kind, what) when an exception is a StandIn's doing, else None: ("attribute", name) for an attribute it, or
+    its class, lacks; ("operation", name) for an operation it refused as a types.SimpleNamespace does, or one
+    Python refused it before any of its methods ran (a call, a weak reference, an operator neither operand
+    defines), known by the message, which names its class as 'SimpleNamespace' (looked for only in a process that
+    has made a StandIn)."""
+    if isinstance(error, AttributeError):
+        holder = getattr(error, "obj", None)
+        if holder is StandIn or type(holder) is StandIn:
+            return "attribute", getattr(error, "name", None) or "?"
+    for refused, operation in REFUSALS:
+        if refused is error:
+            return "operation", operation
+    if type(error) is TypeError and _MADE[0]:
+        try:
+            text = str(error)
+        except Exception:
+            return None
+        if _PYTHON_REFUSED.search(text):
+            return "operation", ("a call" if "not callable" in text else "a weak reference" if "weak reference" in text
+                                 else "an operator" if "operand" in text or "not supported between" in text else "an operation")
+    return None
+
+
+def note_escape(error):
+    """An error the checker caught while it read a call's result (a getter, a returned iterator, a returned
+    function, a context manager): when it is a StandIn's doing, the result rests on what the StandIn lacks."""
+    found = stand_in_error(error)
+    if found is not None:
+        ESCAPED.append(found)
+
+
+_MADE = [0]   # StandIns made from inputs in this process (see stand_in_error)
+
+
+def _stand_in(attributes):
+    _MADE[0] += 1
+    return StandIn(**attributes)
+
+
 class Omitted:
     """A parameter left at its default."""
 
@@ -220,6 +569,110 @@ OMIT = Omitted()
 
 
 ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
+# the checker's own, whatever the code does to os
+_FCHDIR, _OPEN, _CLOSE, _FSTAT = getattr(os, "fchdir", None), os.open, os.close, os.fstat
+
+
+def _working_folder():
+    """The working folder, held open (it may be renamed meanwhile), or None when it cannot be.  O_PATH where
+    there is one: a folder the user may enter but not list is held too."""
+    try:
+        return _OPEN(".", getattr(os, "O_PATH", os.O_RDONLY) | getattr(os, "O_DIRECTORY", 0))
+    except (OSError, TypeError):
+        return None
+
+
+def _back_to(folder):
+    """Make `folder` (from _working_folder) the working folder again, and let go of it."""
+    if folder is None:
+        return
+    try:
+        if _FCHDIR is not None:
+            _FCHDIR(folder)
+    except OSError:
+        pass
+    finally:
+        try:
+            _CLOSE(folder)
+        except OSError:
+            pass
+
+
+# Each copy's own working folder (see World.enter), held open: one handle per folder, shared by the copies in it
+# (copies are only freed by the garbage collector, and the sandbox allows a process few open files), keyed by
+# the folder's device and inode, which the open handle keeps from being reused.  key -> [handle, copies in it]
+_HELD = {}
+# The copies' places: id of a weak reference to a World -> (the reference, its place, a one-item list holding its
+# folder's key).  When a World is gone its reference's callback, list.append, puts it in _GONE, and the next
+# _hold lets go of its folder (_let_go_of_gone): the callback runs no Python code, since the garbage collector can
+# call it anywhere, deep in a recursion with no room left for a Python frame.
+_PLACES = {}
+_GONE = []
+
+
+def _hold():
+    """The key of the working folder, held for one more copy (see _HELD), or None when it cannot be held."""
+    _let_go_of_gone()
+    folder = _working_folder()
+    if folder is None:
+        return None
+    try:
+        status = _FSTAT(folder)
+    except OSError:
+        _CLOSE(folder)
+        return None
+    key = (status.st_dev, status.st_ino)
+    entry = _HELD.get(key)
+    if entry is None:
+        _HELD[key] = [folder, 1]
+    else:
+        entry[1] += 1
+        _CLOSE(folder)
+    return key
+
+
+def _release(key):
+    """One copy fewer in a folder from _hold; the last one lets go of it."""
+    entry = _HELD.get(key)
+    if entry is None:
+        return
+    entry[1] -= 1
+    if entry[1] <= 0:
+        del _HELD[key]
+        try:
+            _CLOSE(entry[0])
+        except OSError:
+            pass
+
+
+def _release_place(place):
+    if place[0] is not None:
+        _release(place[0])
+        place[0] = None
+
+
+def _keep_place(world, place):
+    """Note `place` as the World's, to be let go of once the World is gone (see _PLACES)."""
+    reference = weakref.ref(world, _GONE.append)
+    _PLACES[id(reference)] = (reference, place)
+
+
+def _let_go_of_gone():
+    """Let go of the folders of the Worlds that are gone (see _PLACES)."""
+    while _GONE:
+        entry = _PLACES.pop(id(_GONE.pop()), None)
+        if entry is not None:
+            _release_place(entry[1])
+
+
+def _go_to(key):
+    """Make the held folder `key` the working folder (as far as the system lets)."""
+    entry = _HELD.get(key)
+    if entry is not None and _FCHDIR is not None:
+        try:
+            _FCHDIR(entry[0])
+        except OSError:
+            pass
 
 
 class World:
@@ -248,6 +701,10 @@ class World:
         # the arithmetic of the other.
         self.context = contextvars.copy_context()
         self.context.run(decimal.setcontext, decimal.Context())
+        # The copy's own working folder, as a process of its own has one (see enter): it starts where the checker
+        # is (the sandbox runs it from /, and so does a repro script), and the code's os.chdir moves only it.
+        self._place = [_hold()]
+        _keep_place(self, self._place)
         self._active = False
         self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
         self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
@@ -259,16 +716,27 @@ class World:
         self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
 
     def enter(self, function, *args, **kwargs):
-        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook."""
+        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook, in
+        the copy's own working folder: the code starts where the copy's earlier code left it (a module that
+        changes folder as it loads, a call that does), as in a process of its own, and the checker goes back to
+        its own folder afterwards, so a copy's os.chdir never moves another copy."""
         if self._active:
             return function(*args, **kwargs)
         self._active = True
         ACTIVE.append(self)
         outer = getattr(sys, "unraisablehook", _NO_HOOK)
         _set_unraisablehook(self.unraisablehook)
+        folder = _working_folder()
+        if self._place[0] is not None:
+            _go_to(self._place[0])
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
+            now = _hold()   # where the copy's next code starts
+            if now is not None:
+                _release_place(self._place)
+                self._place[0] = now
+            _back_to(folder)
             hook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
             if isinstance(hook, _Filter):   # the checker's, after a limit passed (see _filter_unraisable)
                 hook = _FILTER[-1][1] if _FILTER and _FILTER[-1][0] is hook else hook.behind
@@ -492,19 +960,29 @@ class World:
             value = getattr(value, part)
         return value
 
+    def place(self, module_name, qualname):
+        """Where this version builds an input class from: where the old version has it, unless the new version
+        moved it to a module its entry module now imports it from (the job's "classes", see engine.keep_classes)."""
+        moved = self.data.get("classes", {}).get(f"{module_name}:{qualname}")
+        return (moved[0], moved[1]) if moved else (module_name, qualname)
+
     def materialize(self, value):
         if isinstance(value, Seeded):
             return random.Random(value.seed)
         if isinstance(value, OneShot):
             return _one_shot([self.materialize(v) for v in value.items])
         if isinstance(value, EnumPick):
-            members = list(self.resolve(value.module, value.qualname))
+            members = list(self.resolve(*self.place(value.module, value.qualname)))
             return members[value.index % len(members)]
         if isinstance(value, Construct):
-            cls = self.resolve(value.module, value.qualname)
+            cls = self.resolve(*self.place(value.module, value.qualname))
             args = [self.materialize(a) for a in value.args if a is not OMIT]
             kwargs = {k: self.materialize(v) for k, v in value.kwargs.items() if v is not OMIT}
-            instance = cls(*args, **kwargs)
+            RECORDING[0] += 1   # (code under test: see StandIn)
+            try:
+                instance = cls(*args, **kwargs)
+            finally:
+                RECORDING[0] -= 1
             self.constructed = (args, kwargs)
             return instance
         if isinstance(value, list):
@@ -523,8 +1001,8 @@ class World:
             return {self.materialize(v) for v in value}
         if isinstance(value, frozenset):
             return frozenset(self.materialize(v) for v in value)
-        if isinstance(value, types.SimpleNamespace):
-            return types.SimpleNamespace(**{k: self.materialize(v) for k, v in vars(value).items()})
+        if isinstance(value, types.SimpleNamespace):   # an object built from the old version's usage: see StandIn
+            return _stand_in({k: self.materialize(v) for k, v in vars(value).items()})
         if isinstance(value, bytearray):
             return bytearray(value)
         return value
@@ -1365,7 +1843,11 @@ def read_attribute(value, name):
     limit = timeout(min(KEPT_SECONDS, READ_SECONDS[0]) if kept is not None else READ_SECONDS[0])
     try:
         with limit:
-            got = getattr(value, name)
+            RECORDING[0] += 1   # (the getter is code under test: see StandIn)
+            try:
+                got = getattr(value, name)
+            finally:
+                RECORDING[0] -= 1
     except CallTimeout:
         if not limit.fired:
             raise
@@ -1396,6 +1878,7 @@ def read_attribute(value, name):
         note_lack(error)
         got = Unreadable(type_name(error))
         del TOUCHED[mark:]
+        note_escape(error)
     if kept is not None:   # it finished in time: read as any getter is from now on
         del _SLOW_KEPT[(id(value), name)]
     return got
@@ -1563,7 +2046,8 @@ def run_probes(fn, seeds):
     for args, kwargs in probe_calls(fn, seeds):
         mark = len(TOUCHED)
         try:
-            result = fn(*copy.deepcopy(args), **copy.deepcopy(kwargs))
+            args, kwargs = copy.deepcopy(args), copy.deepcopy(kwargs)
+            result = recorded(fn, *args, **kwargs)
             try:
                 probe = Canon(probing=False)
                 out.append(("ret", probe.placed(probe(result, ("probe",)))[0]))
@@ -1583,6 +2067,7 @@ def run_probes(fn, seeds):
             note_lack(error)
             del TOUCHED[mark:]
             out.append(("raise", type_name(error)))
+            note_escape(error)
     return tuple(out)
 
 
@@ -1621,25 +2106,28 @@ def raised_protocol(again):
         raise
     except Exception as error:
         note_lack(error)
+        note_escape(error)
         return ("call raised", type_name(error))
     if not is_context_manager(result):
         return ("not a context manager",)
     try:
-        result.__enter__()
+        recorded(result.__enter__)
     except SEVERE:
         raise
     except Exception as error:
         note_lack(error)
+        note_escape(error)
         return ("enter raised", type_name(error))
     error = ProbeError("raised inside the with-block")
     try:
-        outcome = "suppressed" if result.__exit__(ProbeError, error, None) else "propagated"
+        outcome = "suppressed" if recorded(result.__exit__, ProbeError, error, None) else "propagated"
     except ProbeError:
         outcome = "propagated"
     except SEVERE:
         raise
     except Exception as exc:
         note_lack(exc)
+        note_escape(exc)
         outcome = "exit raised " + type_name(exc)
     after = Canon(consume=False)
     return (outcome,) + after.placed(after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
@@ -2054,20 +2542,22 @@ class Canon:
         own = Canon(probing=False)
         attrs = own.placed(own.attributes(value, depth, path))[0] if under_test(type(value)) else ()
         try:
-            entered = value.__enter__()
+            entered = recorded(value.__enter__)
         except SEVERE:
             raise
         except Exception as error:
             note_lack(error)
+            note_escape(error)
             return ("cm", label, ("enter raised", type_name(error)), None, attrs)
         inner = Canon(probing=False)
         inside = inner.placed(inner.form(entered, depth + 1, path + (("a", "<with>"),)))[0]
         try:
-            exit_form = ("exit", bool(value.__exit__(None, None, None)))
+            exit_form = ("exit", bool(recorded(value.__exit__, None, None, None)))
         except SEVERE:
             raise
         except Exception as error:
             note_lack(error)
+            note_escape(error)
             exit_form = ("exit raised", type_name(error))
         if depth == 0:
             self.top_cm = True
@@ -2115,15 +2605,20 @@ class Canon:
                 self.pending.append(value)
                 return ("callable", label, kind, ("pending", len(self.pending) - 1))
             return ("callable", label, kind, ())
-        if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__")):
+        if isinstance(value, types.GeneratorType) or (not isinstance(value, StandIn) and hasattr(value, "__next__") and hasattr(value, "__iter__")):
             if not self.consume:
                 return ("iterator", ("unread",))
             if isinstance(value, types.GeneratorType):
                 self.opened.append(value)
             items = []
+            RECORDING[0] += 1   # (the iterator's code is code under test, see StandIn; the checker's reading is not)
             try:
                 for item in value:
-                    items.append(form(item, depth + 1, path + (("it", len(items)),)))
+                    RECORDING[0] -= 1
+                    try:
+                        items.append(form(item, depth + 1, path + (("it", len(items)),)))
+                    finally:
+                        RECORDING[0] += 1
                     if len(items) >= 1000:
                         items.append(("truncated",))
                         break
@@ -2133,6 +2628,9 @@ class Canon:
                 note_lack(error)
                 items.append(("raised", type_name(error), clean(str(error))[:200]))
                 self.read_errors.append(error)
+                note_escape(error)
+            finally:
+                RECORDING[0] -= 1
             return ("iterator", tuple(items))
         if isinstance(value, re.Pattern):
             return ("pattern", value.pattern, value.flags)
@@ -2651,7 +3149,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending", "garbage")
+                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
@@ -2681,6 +3179,9 @@ class Outcome:
         self.pending = 0               # for an async call: the tasks still pending when its run ended, which it cancelled
         self.garbage = ((), ())        # for an async call: the lines its run printed while garbage was collected
                                        # (stdout, stderr), each sorted (see _Garbage)
+        self.missed = ()               # attributes looked for on an input's StandIn and not found, in this call
+        self.uses = ()                 # operations only an object's class defines, used on an input's StandIn
+        self.stand_in = None           # when the outcome is an error of a StandIn's doing: see stand_in_error
 
     def summary(self):
         out = {"kind": self.kind}
@@ -3078,6 +3579,9 @@ def call(world, target, call_input, seconds, reuse=None):
     if _RUNS or loop_state_changed():
         world.enter(put_away_runs)
     outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
+    outcome.missed, outcome.uses = tuple(MISSES), tuple(USES)   # (_run_call starts the lists afresh)
+    if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing met while the result was read
+        outcome.stand_in = ESCAPED[0]
     return outcome
 
 
@@ -3670,6 +4174,7 @@ class _Chain:
         self.failure = None    # an error of the checker's own, in steps
         self.pin = None
         self.garbage = None    # what the run printed while garbage was collected (see _Garbage)
+        self.recording = False   # what the code does with an input's StandIn is being noted (see record)
 
     def load(self):
         """Load the target's module before any loop runs, as a program imports it before asyncio.run: its module-level
@@ -3690,12 +4195,26 @@ class _Chain:
         except StopIteration:
             return None
 
+    def record(self, on):
+        """Note, or stop noting, what the code under test does with an input's StandIn (see StandIn): from when a
+        call's function is called until its run has ended, all of which runs the code (its coroutine, the tasks it
+        left, the end of the run and the collection after it), and not while the checker prepares a call, works
+        between two calls or reads a result (where read_attribute and the rest note the code they run, as for a
+        plain call)."""
+        if on != self.recording:
+            self.recording = on
+            RECORDING[0] += 1 if on else -1
+
     def ended(self, call, outcome):
         """Record a call's outcome.  As for a plain call (see call), a call during which a resource limit refused
-        something (see lacked), even where the code caught the error and went on, comes back as "resources"."""
+        something (see lacked), even where the code caught the error and went on, comes back as "resources"; and the
+        outcome takes what the call did with an input's StandIn (begin starts the lists afresh)."""
         if LACKED[0] != call.lacking and outcome.kind in ("return", "raise"):
             TIMED_OUT[0] += 1
             outcome = Outcome("resources", error=LACK[0])
+        outcome.missed, outcome.uses = tuple(MISSES), tuple(USES)
+        if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing met while the result was read
+            outcome.stand_in = ESCAPED[0]
         call.outcome = outcome
         self.outcomes.append(outcome)
         return call
@@ -3710,6 +4229,8 @@ class _Chain:
         del TOUCHED[:]
         del REACHED[:]
         del SANDBOX_BLOCKS[:]
+        del MISSES[:], USES[:], ESCAPED[:]
+        REFUSALS.clear()
         _SLOW_GETTERS.clear()
         _SLOW_MODULE_GETTERS.clear()
         READ_SECONDS[0] = seconds
@@ -3747,6 +4268,7 @@ class _Chain:
         del REACHED[:]
         call.open(seconds, self.pin)
         call.began = time.monotonic()
+        self.record(True)   # (until the call ends: see end, cut and complete)
         try:
             result = call.function(*call.args, **call.kwargs)
         except (CallTimeout, MemoryError, KeyboardInterrupt):
@@ -3795,6 +4317,7 @@ class _Chain:
         """End a call another call follows: end its time limit and output, and make its outcome, what it returned or
         raised; its result is not read (the next call goes on with the objects as the call left them, as a program's
         next line does)."""
+        self.record(False)
         call.close()   # CallTimeout if its limit passed: the run is cut short
         if TOUCHED:
             return self.ended(call, Outcome("unavailable", touched=list(TOUCHED))).outcome
@@ -3814,6 +4337,7 @@ class _Chain:
         output put back), or with "resources" for memory, no further call is made, and the run is left as it is, for
         put_away_runs."""
         self.stopped = True
+        self.record(False)
         call = self.current
         if call is None and not self.outcomes:   # before the first call began: that call's outcome
             call = self.current = _Call(None, False)
@@ -3868,6 +4392,7 @@ class _Chain:
         except CallTimeout as error:   # it passed while no call's limit was in force
             self.cut(error)
         finally:
+            self.record(False)
             call = self.current
             if call is not None and call.saved is not None:   # (an interruption: the output is put back all the same)
                 sys.stdout, sys.stderr = call.saved
@@ -3917,6 +4442,7 @@ class _Chain:
             self.garbage.collect()
         finally:
             call.began += time.monotonic() - started
+        self.record(False)   # (the checker reads the result now, see read)
         self.read(call)
 
     def read(self, call):
@@ -3931,9 +4457,13 @@ class _Chain:
 
         def again():
             f2, a2, k2, i2, _ = _prepare(world, target, call.input)
-            value = f2(*a2, **k2)
-            if inspect.iscoroutine(value):
-                value = run_coroutine(world, value)
+            RECORDING[0] += 1   # (code under test: see StandIn)
+            try:
+                value = f2(*a2, **k2)
+                if inspect.iscoroutine(value):
+                    value = run_coroutine(world, value)
+            finally:
+                RECORDING[0] -= 1
             return value, a2, k2, i2
 
         try:
@@ -4060,6 +4590,8 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
+    del MISSES[:], USES[:], ESCAPED[:]
+    REFUSALS.clear()
     _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
     _SLOW_MODULE_GETTERS.clear()
     READ_SECONDS[0] = seconds
@@ -4096,8 +4628,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
 
     def again():
         f2, a2, k2, i2, _ = _prepare(world, target, call_input)
-        result = f2(*a2, **k2)
-        return result, a2, k2, i2
+        RECORDING[0] += 1   # (code under test: see StandIn)
+        try:
+            return f2(*a2, **k2), a2, k2, i2
+        finally:
+            RECORDING[0] -= 1
 
     began = time.monotonic()
     opened = []
@@ -4105,7 +4640,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         # The time limit innermost: it has ended (and raised, if it passed) before the output is restored.
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), timeout(seconds):
             began = time.monotonic()
-            result = function(*args, **kwargs)
+            RECORDING[0] += 1   # (code under test: what it does with a StandIn is noted)
+            try:
+                result = function(*args, **kwargs)
+            finally:
+                RECORDING[0] -= 1
             if inspect.iscoroutine(result):   # (an async function's call runs in a chain, see call_chain)
                 result.close()
                 return Outcome("invalid", error="returned a coroutine, but is not an async function (not run)")
@@ -4216,6 +4755,7 @@ def _raised(world, error, began):
     outcome.raised_by = raise_site(world, error)
     outcome.package = package_origin(world, error, outcome.raised_by)
     outcome.elapsed = time.monotonic() - began
+    outcome.stand_in = stand_in_error(error)
     if isinstance(error, SystemExit):
         outcome.exit_code = repr(error.code)
         outcome.exit_status = exit_status(error.code)
