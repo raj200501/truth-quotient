@@ -746,6 +746,9 @@ def test_the_install_of_imports_nobody_declares_gets_pytorchs_index_and_goes_on_
         shutil.rmtree(folder or str(tmp_path / "none"), ignore_errors=True)
 
 
+@pytest.mark.skipif(action.isolation_plan("auto")[0] == "user",
+                    reason="the check installs the project's dependencies only where it gets root (as root, or through sudo "
+                           "without a password), and this user has neither")
 def test_the_torch_index_input_reaches_the_install(tmp_path, monkeypatch):
     repo = Repo(tmp_path / "repo")
     base = repo.commit("words.py", OLD, "base")
