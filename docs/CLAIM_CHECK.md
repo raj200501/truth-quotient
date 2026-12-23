@@ -536,7 +536,17 @@ only the sandbox imports from, it installs packages that the changed files impor
 declares or has installed, when their project is one of the 8,000 most downloaded on PyPI (see
 Limits; nothing is guessed when the declared install failed); the report names them, and
 `$RUNNER_TEMP/claim-check/guessed.json` lists each with the modules it provides. `install: none` skips both, and any other
-value is a command to run instead of both, in a copy of those files. It refuses to run under
+value is a command to run instead of both, in a copy of those files. Every pip install of the action (the
+checker's own, and both installs of `install: auto`) gets PyTorch's index of builds for the CPU alone,
+`https://download.pytorch.org/whl/cpu`, as an extra index (`torch-index: cpu`, the default; `torch-index:
+pypi` turns it off). torch from PyPI is the build for GPUs, with CUDA libraries that code under test
+never uses (29 wheels, 3.1 GB for torch 2.16.0) and that can fill a runner's disk; from that index torch is
+one wheel of 223 MB. PyPI stays the main index and pip takes each package's newest version from either, so a
+pin such as `torch==2.16.0` gets `2.16.0+cpu`, the same version built for the CPU, and a package that
+PyTorch's index also serves (30 general ones, such as jinja2, numpy, pillow, requests and setuptools)
+comes from PyTorch's server when it has that package's newest version: the installs trust that server as well as PyPI. Before it installs the project's
+dependencies the action checks that the index answers, and installs without it when it does not, rather
+than wait for pip to retry every package there; a custom `install` command gets no extra index. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs in
 the sandbox's operating-system layers (as `nobody`, without network; see [Safety](#safety)); the token goes

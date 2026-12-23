@@ -1312,3 +1312,179 @@ def test_an_install_waits_for_room_on_the_disk_and_gives_up_after_an_hour(tmp_pa
     assert sites == [] and info["status"] == "no_room", info
     assert 0.2 <= info["room_wait_seconds"] < 5 and info["free_bytes"] == 7 * 4096 and info["needed_bytes"] == needed, info
     assert started == [] and not os.path.exists(tmp_path / "install"), started
+
+
+# --- PyTorch's index of builds for the CPU alone -------------------------------------------------------------------
+# Every pip install gets it as an extra index (--torch-index cpu, the default), checked once per install; tests point
+# it at local servers, so none of them reaches the network.
+
+class Index:
+    """A package index on a local port: `pages` ({path: bytes}) answer 200, every other path `status`.  `seen` holds
+    the paths asked for, in order."""
+
+    def __init__(self, status=404, pages=None):
+        import http.server
+        import threading
+        seen, pages = [], pages or {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                body = pages.get(self.path, b"")
+                self.send_response(200 if self.path in pages else status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.seen = seen
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def closed_port():
+    """A local port that nothing listens on."""
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_the_check_that_pytorchs_index_answers():
+    from tq.claimcheck import deps
+    answering, failing, port = Index(status=403), Index(status=503), closed_port()
+    link = f'<a href="http://127.0.0.1:{port}/whl/cpu/torch-1.0-py3-none-any.whl#sha256=00">torch</a>'.encode()
+    files_elsewhere = Index(pages={"/whl/cpu/torch/": link})
+    try:
+        # PyTorch's index answers 403 for a project it does not have, and pip asks once for such a page: it answers.
+        assert deps.index_answers(answering.url + "/whl/cpu") == "" and answering.seen == ["/whl/cpu/torch/"]
+        # A 5xx answer, which pip retries five times for every project, and no answer at all do not count.
+        assert "503" in deps.index_answers(failing.url + "/whl/cpu")
+        assert "refused" in deps.index_answers(f"http://127.0.0.1:{port}/whl/cpu").lower()
+        # The pages answer but the host the wheels are on does not: pip could not download them.
+        why = deps.index_answers(files_elsewhere.url + "/whl/cpu")
+        assert "refused" in why.lower() and files_elsewhere.seen == ["/whl/cpu/torch/"], why
+    finally:
+        for index in (answering, failing, files_elsewhere):
+            index.close()
+    # Checked once, at the first pip call that reads an index, and never for one that reads none.
+    checked = []
+    index = deps.TorchIndex("cpu", check=lambda url: checked.append(url) or "")
+    assert index.options(["--no-index"]) == [] and index.options([], {"PIP_NO_INDEX": "true"}) == [] and checked == []
+    assert index.options([], {"PIP_NO_INDEX": "0"}) == ["--extra-index-url", deps.TORCH_INDEXES["cpu"]] == index.options([], {})
+    assert checked == [deps.TORCH_INDEXES["cpu"]] and index.record() == {"torch_index": "cpu", "torch_index_used": True}
+    silent = deps.TorchIndex("cpu", check=lambda url: "URLError: refused")
+    assert silent.options([], {}) == [] and silent.record() == {
+        "torch_index": "cpu", "torch_index_used": False, "torch_index_unreachable": "URLError: refused"}
+    assert deps.TorchIndex("pypi", check=lambda url: 1 / 0).options([], {}) == []
+    with pytest.raises(ValueError):
+        deps.TorchIndex("cuda")
+
+
+def install_only(runner, parent, repo, base, head, name, **options):
+    """runner.install on a fresh clone of `repo`, as run_pr calls it, for the changed file pkg/mod.py."""
+    from tq.claimcheck.prsource import PullRequest
+    copy = os.path.join(parent, f"clone-{name}")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", repo, copy], check=True)
+    pr = PullRequest("owner", "repo", 1, parent)
+    pr.dir, pr.base, pr.head = copy, base, head
+    work = os.path.join(parent, f"work-{name}")
+    os.makedirs(work)
+    return runner.install(pr, work, "auto", paths=["pkg/mod.py"], **options)
+
+
+TWO = "import tinydep_cc\nimport otherdep_cc\n\n\ndef bump(x: int) -> int:\n    return tinydep_cc.double(x) + {}\n"
+
+
+def test_every_pip_call_gets_pytorchs_index_when_it_reads_one_and_the_index_answers(parent, monkeypatch):
+    from tq.claimcheck import deps
+    # tinydep-cc is declared (its wheel in a folder of the repository that requirements.txt names); otherdep-cc is
+    # declared nowhere and the changed file imports it, so the guess installs it, in a second pip call.
+    os.makedirs(os.path.join(parent, "repo", "vendor"))
+    wheel(os.path.join(parent, "repo", "vendor"))
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    other = os.path.join(wheels, "otherdep_cc-1.0-py3-none-any.whl")
+    with zipfile.ZipFile(wheel(wheels)) as source, zipfile.ZipFile(other, "w") as target:
+        for item in source.namelist():   # tinydep-cc's wheel renamed
+            target.writestr(item.replace("tinydep_cc", "otherdep_cc"),
+                            source.read(item).decode().replace("tinydep_cc", "otherdep_cc").replace("tinydep-cc", "otherdep-cc"))
+    os.remove(os.path.join(wheels, "tinydep_cc-1.0-py3-none-any.whl"))
+    repo, base, head = committed(parent, {"requirements.txt": "--find-links vendor\ntinydep-cc==1.0\n", "pkg/__init__.py": "",
+                                          "pkg/mod.py": TWO.format(1)}, {"pkg/mod.py": TWO.format(2)})
+    runner = load_runner()
+    main, torch = Index(), Index()    # PyPI's stand-in, and PyTorch's: both answer 404 to everything
+    monkeypatch.setitem(deps.TORCH_INDEXES, "cpu", torch.url + "/whl/cpu")
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"otherdep-cc"}))
+    monkeypatch.setattr(runner, "PROXY_VARIABLES", (*runner.PROXY_VARIABLES, "PIP_INDEX_URL", "PIP_NO_INDEX"))
+    monkeypatch.setenv("PIP_INDEX_URL", main.url + "/simple")
+    commands = []
+
+    class Spy(subprocess.Popen):
+        def __init__(self, command, *args, **kwargs):
+            if "pip" in command and "--target" in command:
+                commands.append(list(command))
+            super().__init__(command, *args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", Spy)
+    try:
+        # Both pip calls read an index: both get PyTorch's, checked once before the first.
+        monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--find-links", wheels))
+        sites, info = install_only(runner, parent, repo, base, head, "cpu")
+        assert info["status"] == "installed" and info["inferred"]["requirements"] == ["otherdep-cc"], info
+        assert len(commands) == 2 and all(c[c.index("--extra-index-url") + 1] == torch.url + "/whl/cpu" for c in commands)
+        assert torch.seen == ["/whl/cpu/torch/", "/whl/cpu/tinydep-cc/", "/whl/cpu/otherdep-cc/"], torch.seen
+        assert sorted(main.seen) == ["/simple/otherdep-cc/", "/simple/tinydep-cc/"], main.seen
+        assert info["torch_index"] == "cpu" and info["torch_index_used"] is True and "torch_index_unreachable" not in info
+        # Where each installed wheel came from (pip's --report): here, the two local folders.
+        assert sorted(info["installed_from"]) == ["otherdep-cc==1.0", "tinydep-cc==1.0"], info
+        assert info["installed_from"]["otherdep-cc==1.0"] == "file://" + other, info
+        assert info["installed_from"]["tinydep-cc==1.0"].startswith("file://") and \
+            info["installed_from"]["tinydep-cc==1.0"].endswith("/vendor/tinydep_cc-1.0-py3-none-any.whl"), info
+        assert not [name for name in os.listdir(os.path.join(parent, "work-cpu", "install", "home")) if "report" in name]
+
+        # pip reads no index (--no-index, PIP_NO_INDEX): PyTorch's is neither checked nor given, and nothing is fetched.
+        del torch.seen[:], main.seen[:], commands[:]
+        monkeypatch.setenv("PIP_NO_INDEX", "1")
+        monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+        sites, info = install_only(runner, parent, repo, base, head, "no-index")
+        assert info["status"] == "installed" and len(commands) == 2, info
+        assert torch.seen == [] and main.seen == [] and not any("--extra-index-url" in c for c in commands)
+        assert info["torch_index_used"] is False and "torch_index_unreachable" not in info, info
+        assert sorted(info["installed_from"]) == ["otherdep-cc==1.0", "tinydep-cc==1.0"], info
+
+        # --torch-index pypi: PyPI alone.
+        del torch.seen[:], main.seen[:], commands[:]
+        monkeypatch.delenv("PIP_NO_INDEX")
+        monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--find-links", wheels))
+        sites, pypi = install_only(runner, parent, repo, base, head, "pypi", torch_index="pypi")
+        assert pypi["status"] == "installed" and torch.seen == [] and len(main.seen) == 2, pypi
+        assert not any("--extra-index-url" in c for c in commands) and pypi["torch_index"] == "pypi", pypi
+    finally:
+        main.close()
+        torch.close()
+
+    # PyTorch's index does not answer (a closed port): the install goes on without it, exactly as with pypi, rather
+    # than wait for pip's retries (five for each project's page), and the record says why.
+    del commands[:]
+    monkeypatch.setitem(deps.TORCH_INDEXES, "cpu", f"http://127.0.0.1:{closed_port()}/whl/cpu")
+    main = Index()
+    monkeypatch.setenv("PIP_INDEX_URL", main.url + "/simple")
+    try:
+        sites, closed = install_only(runner, parent, repo, base, head, "closed")
+    finally:
+        main.close()
+    assert closed["torch_index"] == "cpu" and closed["torch_index_used"] is False, closed
+    assert "refused" in closed["torch_index_unreachable"].lower(), closed
+    assert len(commands) == 2 and not any("--extra-index-url" in c for c in commands), commands
+    same = ("status", "requirements", "declared_in", "packages", "not_installed", "requirement_sources")
+    assert {k: closed[k] for k in same} == {k: pypi[k] for k in same}, (closed, pypi)
+    assert closed["inferred"]["installs"] == pypi["inferred"]["installs"], (closed, pypi)
+    assert sorted(closed["installed_from"]) == sorted(pypi["installed_from"]), (closed, pypi)

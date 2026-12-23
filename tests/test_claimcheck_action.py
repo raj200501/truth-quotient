@@ -620,3 +620,140 @@ def test_a_package_folder_inside_the_repository_is_never_imported(tmp_path):
     (tmp_path / "packages").mkdir()
     assert cli.package_folders([str(tmp_path / "repo" / "vendor"), str(tmp_path / "packages"), str(tmp_path / "missing")],
                                exclude=[str(tmp_path / "repo")]) == [os.path.realpath(tmp_path / "packages")]
+
+
+# --- PyTorch's index of builds for the CPU alone (input torch-index) ------------------------------------------------
+
+def local_index():
+    """(base URL, paths asked for, stop) of a package index on a local port that answers 404 to everything."""
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def stop():
+        server.shutdown()
+        server.server_close()
+
+    return f"http://127.0.0.1:{server.server_address[1]}", seen, stop
+
+
+def test_the_install_of_what_the_project_declares_gets_pytorchs_index_unless_told_not_to(tmp_path, monkeypatch):
+    root = tmp_path / "base"
+    root.mkdir()
+    (root / "requirements.txt").write_text("attrs\n")
+    ran = []
+    monkeypatch.setattr(action.subprocess, "run",
+                        lambda command, **kwargs: ran.append(command) or subprocess.CompletedProcess(command, 0, "", ""))
+    monkeypatch.delenv("PIP_NO_INDEX", raising=False)
+    checked = []
+
+    def index(setting, answer=""):
+        return deps.TorchIndex(setting, check=lambda url: checked.append(url) or answer)
+
+    url = deps.TORCH_INDEXES["cpu"]
+    assert action.install_dependencies("auto", str(root), index("cpu")) == ""
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "--extra-index-url", url, "-r",
+                       "requirements.txt"] and checked == [url]
+    action.install_dependencies("auto", str(root), index("pypi"))                          # torch-index: pypi
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "-r", "requirements.txt"]
+    action.install_dependencies("auto", str(root), index("cpu", answer="URLError: refused"))  # the index does not answer
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "-r", "requirements.txt"]
+    monkeypatch.setenv("PIP_NO_INDEX", "1")                                               # pip reads no index at all
+    del checked[:]
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert "--extra-index-url" not in ran[-1] and checked == []
+    monkeypatch.delenv("PIP_NO_INDEX")
+    action.install_dependencies("pip install -r requirements.txt", str(root), index("cpu"))  # the workflow's own command
+    assert ran[-1] == ["bash", "-c", "pip install -r requirements.txt"] and checked == []
+    (root / "requirements.txt").unlink()
+    (root / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["attrs"]\n')
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "--extra-index-url", url, "attrs"]
+
+
+def test_the_install_of_imports_nobody_declares_gets_pytorchs_index_and_goes_on_without_it_when_it_does_not_answer(
+        tmp_path, monkeypatch):
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    hand_wheel(str(wheels))
+    base = tmp_path / "base"
+    (base / "pkg").mkdir(parents=True)
+    (base / "pkg" / "mod.py").write_text("import tinydep_cc\n")
+    main, main_seen, stop_main = local_index()       # PyPI's stand-in
+    torch, torch_seen, stop_torch = local_index()    # PyTorch's
+    monkeypatch.setattr(action, "TOP_PROJECTS", frozenset({"tinydep-cc"}))
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--index-url", main + "/simple", "--find-links", str(wheels)))
+    monkeypatch.setitem(deps.TORCH_INDEXES, "cpu", torch + "/whl/cpu")
+    commands = []
+    real = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        commands.append(list(command))
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", spy)
+    folders = []
+    try:
+        index = deps.TorchIndex("cpu")
+        note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600, index=index)
+        folders.append(folder)
+        assert folder and "tinydep_cc" in os.listdir(folder), note
+        assert torch_seen == ["/whl/cpu/torch/", "/whl/cpu/tinydep-cc/"] and main_seen == ["/simple/tinydep-cc/"], torch_seen
+        assert "--extra-index-url" in commands[-1] and index.record()["torch_index_used"] is True
+        # With --no-index, nothing at all is fetched.
+        del torch_seen[:], main_seen[:]
+        monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", str(wheels)))
+        note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600, index=deps.TorchIndex("cpu"))
+        folders.append(folder)
+        assert folder and torch_seen == [] and main_seen == [] and "--extra-index-url" not in commands[-1], torch_seen
+    finally:
+        stop_torch()
+        for folder in folders:
+            shutil.rmtree(folder or str(tmp_path / "none"), ignore_errors=True)
+    # The index does not answer (a closed port): the install goes on without it, as with torch-index: pypi.
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        closed = sock.getsockname()[1]
+    monkeypatch.setitem(deps.TORCH_INDEXES, "cpu", f"http://127.0.0.1:{closed}/whl/cpu")
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--index-url", main + "/simple", "--find-links", str(wheels)))
+    index = deps.TorchIndex("cpu")
+    try:
+        note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600, index=index)
+        assert folder and "tinydep_cc" in os.listdir(folder), note
+        assert "--extra-index-url" not in commands[-1] and "refused" in index.record()["torch_index_unreachable"].lower()
+    finally:
+        stop_main()
+        shutil.rmtree(folder or str(tmp_path / "none"), ignore_errors=True)
+
+
+def test_the_torch_index_input_reaches_the_install(tmp_path, monkeypatch):
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    head = repo.commit("words.py", CONTRADICTED, "refactor")
+    asked = []
+    monkeypatch.setattr(action, "install_base_dependencies",
+                        lambda setting, repo, commit, paths=(), torch_index="cpu": asked.append(torch_index) or ([], None))
+    for value, expected in (("", "cpu"), ("PyPI", "pypi")):
+        out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_TORCH_INDEX=value)
+        assert out["verdict"] == "contradicted" and asked[-1] == expected, (out, asked)
+
+
+def test_action_yml_gives_every_install_the_torch_index_the_code_names():
+    text = open(os.path.join(ROOT, "action.yml"), encoding="utf-8").read()
+    assert re.search(r"\n  torch-index:\n    description: >-\n(?:      .+\n)+    default: cpu\n", text), "the input"
+    # The checker's own install (in the workflow file, before the checker exists) and the check step's.
+    assert f"CC_EXTRA_INDEX: ${{{{ inputs.torch-index != 'pypi' && '{deps.TORCH_INDEXES['cpu']}' || '' }}}}" in text
+    assert 'install --disable-pip-version-check --quiet ${CC_EXTRA_INDEX:+--extra-index-url "$CC_EXTRA_INDEX"} "' in text
+    assert "CC_TORCH_INDEX: ${{ inputs.torch-index }}" in text

@@ -71,6 +71,22 @@ the cap as the call ends), removes the folder, and records the status "too_large
 cap and the command; the pull request then runs with nothing installed, as after a failed install.  Every
 install record keeps the largest size measured (peak_bytes).
 
+PyTorch (--torch-index cpu, the default).  torch from PyPI is the build for GPUs, which requires CUDA
+libraries: 29 wheels and 3.1 GB for torch 2.16.0 on Python 3.13, of no use to code that runs on the CPU in
+the sandbox.  So every pip install of the runner (each pull request's, and the checker's own) gets PyTorch's
+index of builds for the CPU alone as an extra index (--extra-index-url https://download.pytorch.org/whl/cpu,
+deps.TorchIndex), where torch 2.16.0 is one wheel of 223 MB.  PyPI stays the main index and pip takes each
+project's newest version from either: an unpinned torch, a range or a pin (torch==2.16.0 is satisfied by
+2.16.0+cpu, the same version with a local label) all get the CPU build, and so does torchvision; numpy,
+pillow, sympy, networkx, jinja2, filelock and fsspec resolved to the same versions with and without it.
+Before the first pip call of an install that reads an index (not one with --no-index or PIP_NO_INDEX), the
+runner checks that the index answers, its pages and the host of its files; when it does not, the install
+goes on without it, exactly as with --torch-index pypi, rather than wait for pip, which would retry every
+project's page there five times (about 8 seconds a project) and only then go on, with a warning.  The record
+keeps the setting (torch_index), whether a pip call got the extra index (torch_index_used) and why not
+(torch_index_unreachable), and, for each distribution installed, the URL pip installed it from, from pip's
+--report (installed_from).  --torch-index pypi gives pip PyPI alone.
+
 The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
 without a network and with no_new_privs, and that user can read the work folder.  Every record names the
 engine commit, Python and Hypothesis it was made with.  A pull request that a crash of the runner cut
@@ -78,6 +94,7 @@ short is not recorded, so running again takes it up again.  summarize.py turns t
 funnel and the pilot's reach rule (KC1).
 
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
+                           [--torch-index cpu|pypi] [--work FOLDER]
 """
 import argparse
 import collections
@@ -134,14 +151,16 @@ def pick(results_order, limit):
     return set(ranked[:limit])
 
 
-def engine_environment(work):
-    """The checker's bare virtual environment (made once, then reused): the path of its python."""
+def engine_environment(work, index=None):
+    """The checker's bare virtual environment (made once, then reused): the path of its python.  `index`: the
+    deps.TorchIndex its install gives pip, as every install of the runner does."""
     venv = os.path.join(work, "engine-venv")
     python = os.path.join(venv, "bin", "python")
     if not os.path.exists(os.path.join(venv, "ready")):
         shutil.rmtree(venv, ignore_errors=True)
         subprocess.run([sys.executable, "-m", "venv", venv], check=True)
-        subprocess.run([python, "-m", "pip", "install", "-q", "--disable-pip-version-check", *ENGINE_PACKAGES], check=True)
+        subprocess.run([python, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                        *(index.options() if index else ()), *ENGINE_PACKAGES], check=True)
         open(os.path.join(venv, "ready"), "w").close()
     return python
 
@@ -419,7 +438,49 @@ def declared_closure(base, found, installed):
     return closure
 
 
-def install(pr, work, setting, paths=()):
+def report_urls(path):
+    """{(canonical name, version): the URL pip took it from} for what pip's --report file at `path` lists (empty when
+    pip wrote none: it writes the file once it has resolved the requirements and downloaded them, before it installs
+    them).  The file is removed."""
+    from tq.claimcheck import deps
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    urls = {}
+    items = data.get("install") if isinstance(data, dict) else None
+    for item in items if isinstance(items, list) else []:
+        try:
+            urls.setdefault((canonical(item["metadata"]["name"]), item["metadata"]["version"]),
+                            deps.scrub(str(item["download_info"]["url"])))
+        except (KeyError, TypeError):
+            continue
+    return urls
+
+
+def installed_from(folder, urls):
+    """{name==version: the URL pip installed it from, or None when no report names it} for each distribution in the
+    pip --target folder `folder`, from the reports of the pip calls that filled it (`urls`, report_urls's form)."""
+    found = {}
+    for entry in sorted(os.listdir(folder)):
+        if not entry.endswith(".dist-info"):
+            continue
+        name, _, version = entry[:-len(".dist-info")].rpartition("-")
+        url = urls.get((canonical(name), version))
+        if url is None:   # a version written otherwise in the folder's name than in the metadata (1.0 and 1.0.0)
+            same = [link for (other, _), link in urls.items() if other == canonical(name)]
+            url = same[0] if len(same) == 1 else None
+        found[f"{canonical(name)}=={version}"] = url
+    return found
+
+
+def install(pr, work, setting, paths=(), torch_index="cpu"):
     """Install what the pull request's repository needs at its base commit into one fresh folder.
     Returns (the folders, empty when nothing was installed; a record for the output).
 
@@ -433,12 +494,16 @@ def install(pr, work, setting, paths=()):
     declares anywhere).  Unlike the Action, only named
     requirements are installed, and only from wheels (pip --only-binary=:all:): installing a wheel unpacks
     files and runs none of the package's code, so no third-party code runs outside the sandbox.  A requirement
-    with no wheel for this Python is left out and recorded."""
+    with no wheel for this Python is left out and recorded.  Every pip call gets PyTorch's index of builds for the
+    CPU alone as an extra index (`torch_index` "cpu"; deps.TorchIndex), unless it does not answer or `torch_index` is
+    "pypi"; the record keeps, for each distribution installed, the URL it came from (pip's --report)."""
     from tq.claimcheck import action, deps
     info = {"setting": setting}
     if setting == "none":
         info["status"] = "off"
         return [], info
+    index = deps.TorchIndex(torch_index)
+    info["torch_index"] = torch_index
     # The install may fill INSTALL_CAP of disk (the guard stops it there), so it starts only once the disk has that
     # much free and some to spare: an install of another pull request may be holding the room.  The 15 minutes start
     # after the wait.
@@ -493,6 +558,9 @@ def install(pr, work, setting, paths=()):
         else:
             info["user"] = "the runner's own (not root)"
 
+        urls = {}   # (canonical name, version): the URL pip took it from, from each pip call's --report
+        report = os.path.join(home, "report.json")
+
         def pip(target, wanted, options=()):
             os.makedirs(target, exist_ok=True)
             if drop:
@@ -501,16 +569,20 @@ def install(pr, work, setting, paths=()):
             # install folder that is removed after the pull request anyway; only installs retried one requirement
             # at a time download a shared dependency again.
             command = [*drop, sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
-                       "--no-input", "--no-cache-dir", "--only-binary=:all:", *resume_option(), "--target", target, *options,
-                       *wanted]
+                       "--no-input", "--no-cache-dir", "--only-binary=:all:", *resume_option(), "--report", report,
+                       *index.options(options, environment), "--target", target, *options, *wanted]
             left = action.INSTALL_SECONDS - (time.monotonic() - started)
             if left < 5:
                 raise subprocess.TimeoutExpired(command, 0)
-            return guard.run(command, timeout=left, cwd=home, env=environment)
+            done = guard.run(command, timeout=left, cwd=home, env=environment)
+            for key, url in report_urls(report).items():
+                urls.setdefault(key, url)   # a package pip finds in the folder already stays the one installed first
+            return done
 
         def fresh(target):
             shutil.rmtree(target, ignore_errors=True)
             os.makedirs(target)
+            urls.clear()
 
         failed = []
         if requirements:
@@ -606,6 +678,7 @@ def install(pr, work, setting, paths=()):
         info["status"] = "installed" if not failed else "partly_installed" if sites else "failed"
         info["packages"] = sorted({name for target in sites for name in os.listdir(target)
                                    if name.endswith((".dist-info", ".egg-info"))})[:200]
+        info["installed_from"] = installed_from(site, urls) if sites else {}   # every distribution: no limit, unlike packages
         return sites, info
     except TooLarge as large:
         # The guard killed pip's process group (or pip ended with the folder past the cap).  Nothing of the install
@@ -616,11 +689,13 @@ def install(pr, work, setting, paths=()):
                     peak_bytes=guard.peak)
         return [], info
     finally:
+        info.update(index.record())
         shutil.rmtree(base, ignore_errors=True)
 
 
-def run_pr(row, work, repro_dir, setting="none", pr=None):
-    """One output record for one pull request (`pr`: an already fetched PullRequest, for tests)."""
+def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
+    """One output record for one pull request (`pr`: an already fetched PullRequest, for tests; `torch_index`: the
+    extra index of its install, see install)."""
     from tq.claimcheck import engine, functions
     from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
@@ -648,7 +723,7 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
         paths = deps.modified_code(changed)   # the files checked, and the files whose imports are guessed (the Action's too)
         try:
             # What the changed files import is read from the base commit.
-            sites, record["install"] = install(pr, work, setting, paths=paths)
+            sites, record["install"] = install(pr, work, setting, paths=paths, torch_index=torch_index)
         except Exception:
             sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
         # The 15 minutes for checks start when the install ends, after any wait for room on the disk.
@@ -756,13 +831,13 @@ def unsafe(work):
     return None
 
 
-def run_one(row, work, repro_dir, setting, made_with):
+def run_one(row, work, repro_dir, setting, made_with, torch_index="cpu"):
     """run_pr in a folder of the pull request's own.  Pull requests that run at the same time must not share
     one: each starts by clearing the install folder."""
     folder = os.path.join(work, f"pr{int(row['id'])}")
     os.makedirs(folder, exist_ok=True)
     try:
-        return {**run_pr(row, folder, repro_dir, setting), "made_with": made_with}
+        return {**run_pr(row, folder, repro_dir, setting, torch_index=torch_index), "made_with": made_with}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -787,10 +862,14 @@ def main():
     parser.add_argument("--work", default="/tmp/claimcheck-prs")
     parser.add_argument("--install", choices=("auto", "none"), default="auto",
                         help="install each repository's declared dependencies (auto, the plan's procedure) or use stand-ins (none)")
+    parser.add_argument("--torch-index", choices=("cpu", "pypi"), default="cpu",
+                        help="give every pip install PyTorch's index of builds for the CPU alone as an extra index (cpu) "
+                             "or use PyPI alone (pypi)")
     args = parser.parse_args()
     os.makedirs(args.work, exist_ok=True)
     if args.install == "auto" and not os.environ.get(INSIDE):
-        python = engine_environment(os.path.abspath(args.work))
+        from tq.claimcheck import deps
+        python = engine_environment(os.path.abspath(args.work), deps.TorchIndex(args.torch_index))
         os.execve(python, [python, os.path.abspath(__file__), *sys.argv[1:]], {**os.environ, INSIDE: "1"})
     frame = read_frame(args.frame)
     ids = [int(line) for line in open(args.ids) if line.strip()]
@@ -813,8 +892,8 @@ def main():
     os.makedirs(repro_dir, exist_ok=True)
     print(f"{len(ids)} ids, {len(done)} done, {len(todo)} to run", flush=True)
     with ProcessPoolExecutor(args.workers) as executor, open(args.out, "a") as out:
-        futures = {executor.submit(run_one, frame[i], os.path.abspath(args.work), repro_dir, args.install, made_with): i
-                   for i in todo}
+        futures = {executor.submit(run_one, frame[i], os.path.abspath(args.work), repro_dir, args.install, made_with,
+                                   args.torch_index): i for i in todo}
         for count, future in enumerate(as_completed(futures), 1):
             try:
                 record = future.result()
