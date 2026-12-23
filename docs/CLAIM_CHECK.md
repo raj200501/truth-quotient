@@ -46,7 +46,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 >
-> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -233,21 +233,73 @@ flowchart LR
 
 ## Safety
 
-Claim Check executes the code under review. Each run is a separate Python process that, when the
-checker runs as root, switches to the unprivileged `nobody` user in its own session and network
-namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size (no
-file can be written), open files and processes. Inside, an audit hook refuses file writes, sockets,
-fork, exec, subprocesses and ctypes; threads are allowed, and so are unconnected AF_UNIX sockets, which an
-asyncio event loop makes to wake itself (binding, connecting or sending to an address stays refused, as
-does every other socket family). The audit hook alone is not a security
-boundary; the operating-system layers are. Without root the user and network layers are skipped, and
-the JSON result and the comment's footer say which layers were in force. Installed packages are imported inside the same sandbox;
-one that needs something the sandbox refuses when it is imported (writing a cache file, opening a
-socket) gets a stand-in, and every first import has its own time limit, apart from the call's.
-Compiled code in a package (a database driver, an HDF5 reader) can open a socket or read a file
-without the audit hook seeing it, so by default installed packages run for real only where the user
-and network layers are in force; elsewhere they are stand-ins unless `--packages installed` is passed,
-which prints a warning. Use it on code you would already run in CI.
+Claim Check executes the code under review. Each run is a separate Python process. What holds against
+code written to get out is the operating system's layers around that process; the audit hook inside it
+keeps a write or a socket made by accident from changing the comparison, and is no boundary.
+
+Always, the process has a session of its own, no_new_privs, no inherited environment, and limits on CPU
+time, address space, file size (zero: no file it writes can get content), open files (1024) and core
+dumps. As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
+also gets the layers the host allows, which the checker finds once, with probe runs of its own code,
+never from anything a run does:
+
+- the unprivileged `nobody` user, with at most 64 tasks;
+- a network namespace (no network) and an IPC namespace (System V and POSIX IPC objects end with the run);
+- a PID namespace, with a `/proc` of its own: the run sees and reaches only its own processes (signals,
+  priorities, processor affinity, ptrace, pidfds), and every process it starts ends when it ends;
+- a memory cgroup of its own (cgroup v2, or the memory and pids controllers of cgroup v1): its limit is
+  the run's memory limit, with no swap, and 64 tasks. It counts what the address-space limit does not
+  (files in memory, tmpfs files, shared memory), and the checker ends what is left in it and removes it
+  after the run;
+- a seccomp filter (x86_64 and aarch64): no kernel keyrings, which no namespace separates, and no new user
+  namespaces;
+- the private folders, which come with Landlock and the memory cgroup, or not at all. In a mount namespace
+  of its own, with every mount made private first, the whole file system is read-only, and `/tmp`,
+  `/var/tmp`, `/dev/shm` and the other folders every user may write to are empty folders of a tmpfs of
+  its own, 64 MiB in all, gone when the run ends. `/run` and `/var/run`, where the host keeps its Unix
+  sockets, are empty and read-only; `/dev/log`, when it is a socket, and any socket inside a folder bound
+  back in are `/dev/null`. Folders the run reads from under those (the interpreter's, the checker's, the
+  installed packages') are bound back in, read-only. `TMPDIR` and the usual cache and configuration
+  folders (`XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `MPLCONFIGDIR`) point into the private `/tmp`; `HOME`
+  stays `/nonexistent`, as the password database has it. The file-size limit is then 64 MiB. Landlock
+  lets the run write beneath its private folders (and to `/dev/null`) and nowhere else, whatever it
+  runs, compiled code included, and keeps it from tracing or reading the files of any process outside
+  it. Landlock scopes signals from its ABI 6 (Linux 6.12); the PID namespace scopes them on any kernel.
+
+A layer the checker plans for a run and cannot set up there makes that run fail ("the sandbox could not
+be set up for this run"): Python's subprocess module reports it through a pipe of its own before the
+code starts, so a run cannot fake it, and no run is repeated without the layer. Where the host lacks a
+layer (without root, all of them), runs go without it. The JSON result's `isolation.layers` is what a
+probe run had (`sandbox.isolation()`: each layer, the Landlock ABI, and why a layer is off), each
+function's result and each repro run carry the layers their own process had (`layers`), and the
+comment's footer says whether the layers that hold against native code were all in force.
+
+Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
+environment variables; threads are allowed, and so are unconnected AF_UNIX sockets, which an asyncio event
+loop makes to wake itself (binding, connecting or sending to an address stays refused, as does every other
+socket family). While a module is being imported (an installed package, or a
+module of the standard library), the hook lets the import change environment variables, map memory
+(anonymous, or a file it only reads) and write inside the private folders, and nowhere else: jax sets
+variables when it is imported, polars maps memory, and matplotlib, polars and datasets need a writable
+configuration, cache or temporary folder. The checker loads the code's own modules itself, not as
+imports, but the code under test can reach that exception on purpose: a call can run code of its own
+through a frame of the import system, or import a module of its own making. What it then gets (variables,
+maps of memory, files in the private folders) stays inside the process and its private folders, as do
+the 1024 open files. Where the process confirms for itself, before the code runs, that it is `nobody`
+with no_new_privs, the private network, the private folders and Landlock in force (which only a checker
+running as root sets up), the hook does not refuse ctypes: installed packages run native code there
+through their extension modules, which the hook cannot see, so refusing ctypes protected nothing the
+operating-system layers do not, and it kept PyTorch, the packages built on it, ray and pycryptodome from
+being imported. Elsewhere it still refuses ctypes. The ways past the hook that remain are listed under
+[Limits](#limits).
+
+Installed packages are imported inside the same sandbox; one that needs something the sandbox refuses
+when it is imported (writing a file outside the private folders, opening a socket) gets a stand-in, and
+every first import has its own time limit, apart from the call's. Compiled code in a package (a database
+driver, an HDF5 reader) can open a socket or write a file without the audit hook seeing it, so by
+default installed packages run for real only where the user, network, private-folder (with its memory
+cgroup) and Landlock layers are all in force; elsewhere they are stand-ins unless `--packages installed`
+is passed, which prints a warning. Use it on code you would already run in CI.
 
 The GitHub Action installs the project's dependencies before the check, and that install runs outside
 the sandbox, as any CI install does. So it works on a copy of the base branch's files at its tip: it
@@ -337,10 +389,11 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   identity, such as the sets of tasks `asyncio.wait` returns, iterated in the same order in each fresh copy)
   is reported, with the caveat about iteration order when the old version builds such a set itself or the
   order changed in the depth check's copies (tier B).
-- **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
-  function that needs one to run is unknown. matplotlib (it needs a folder it can write) and polars (it changes
-  the process's environment on import) are two that cannot, and PyTorch failed to import properly in 6 of the 60 pilot
-  pull requests. The GitHub Action installs what the base branch declares, and what the changed files
+- **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a function
+  that needs one to run is unknown. Where the private folders are not in force (without root, or on a host
+  without Landlock or a memory cgroup the checker can make; see [Safety](#safety)), these include the packages
+  that need a writable folder when they are imported, matplotlib and polars among them. The GitHub Action
+  installs what the base branch declares, and what the changed files
   (the pull request's modified Python files other than tests) import there without declaring it when its
   project is one of the 8,000 most downloaded on PyPI
   ([list](../tq/claimcheck/data/top_pypi_projects.txt), mapped from module names such as `yaml` and
@@ -403,6 +456,27 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   object with those attributes. One used with an operator (`year % 4`) is tried with numbers, never with an object
   whose operator returns something unusual. The refactor trial's one difference found by a reviewer and not by the
   checker was of this kind: a comparison, `year % 4 == 0`, rewritten as a truth test, `if year % 4: return False`.
+- **What the sandbox does not hold against** (see [Safety](#safety)). The audit hook is no boundary. Besides the
+  import exception a call can reach on purpose, some calls raise no audit event at all. `os.mknod` and
+  `os.mkfifo` make empty files and named pipes: in the private folders where those are in force, and elsewhere in
+  the host's world-writable folders (`/tmp`, `/var/tmp`, `/dev/shm`), as `nobody` with root and as the checker's
+  own user without. `os.setpriority`, `os.sched_setaffinity` and `signal.pidfd_send_signal` reach other processes
+  of the same user where there is no PID namespace: they change their priority or processors, and below Landlock
+  ABI 6 signal them (other runs; without root, the checker's own processes too). `_posixsubprocess.fork_exec`
+  starts a program the hook never sees: the operating-system layers hold it as they hold the run, but without
+  root it runs as the checker's own user, with the network, and can delete or change any file that user may (the
+  file-size limit of zero keeps it from giving a file content); and where there is neither a PID namespace nor a
+  memory cgroup (always, without root), a process it starts in a session of its own can outlive the run (the
+  checker stops waiting for its output 5 seconds after the time limit). On Python 3.13 the `_interpreters` module
+  makes a subinterpreter without an audit event, and the code it runs is free of the hook in the same way (the
+  hook refuses every other way to make one, and every way on 3.12, where Python 3.12.3 crashes instead, which
+  ends the run). Without the private folders, nothing hides the host's Unix sockets: a program or a
+  subinterpreter started this way can connect to any that its user may write to. With every layer in force, a
+  Unix socket of the host outside the folders the sandbox hides (`/run`, `/var/run`) and the private ones is
+  still reachable by path if `nobody` may write to it; runs that run at the same time share `nobody`'s limit of
+  64 tasks, so one can keep another from starting a thread; a run can read the checker's command line (the first
+  process of its PID namespace is a copy of the checker); the seccomp filter exists for x86_64 and aarch64 only;
+  and the kernel itself is the boundary, as for any sandbox of its kind.
 
 ## Use
 
@@ -439,8 +513,9 @@ declares or has installed, when their project is one of the 8,000 most downloade
 Limits); the report names them. `install: none` skips both, and any other
 value is a command to run instead of both, in a copy of those files. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
-through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs as
-`nobody` without network; the token goes only to the step that comments, which runs none of the pull
+through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs in
+the sandbox's operating-system layers (as `nobody`, without network; see [Safety](#safety)); the token goes
+only to the step that comments, which runs none of the pull
 request's code. A pull request from a fork gets a read-only token: the comment then fails quietly and the
 report stays in the job summary. The action is tested against simulated pull-request events and a local
 stand-in for GitHub's API ([`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py)), and as a

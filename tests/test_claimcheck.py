@@ -484,10 +484,12 @@ def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_pa
     assert changed == ["b.py"], changed
 
 
+@pytest.mark.root
 @pytest.mark.skipif(os.getuid() != 0, reason="network namespaces need root")
 def test_sandbox_runs_without_network_and_without_new_privileges():
     report = sandbox.isolation()
     assert report["network"] == "isolated" and report["no_new_privs"] is True and report["uid"] == 65534, report
+    assert report["open_files"] == sandbox.OPEN_FILES == 1024, report
 
 
 # -- what counts as a difference: == first, then what else a caller can see --------------------
@@ -1364,9 +1366,11 @@ def test_installed_packages_run_for_real_and_reach_what_stand_ins_cannot(site_di
 
 
 def test_a_package_that_cannot_import_in_the_sandbox_gets_a_stand_in(site_dir):
-    # It writes a cache file when imported, which the sandbox refuses: the run goes on with a
-    # stand-in, and an optional import sees the package as missing, as it would be.
-    path = site_dir("cachelib", "open('/tmp/cachelib.cache', 'w').write('x')\n\ndef get(k):\n    return k\n")
+    # It writes a cache file next to itself when imported, which the sandbox refuses (outside its private
+    # temporary folder, an import may not write): the run goes on with a stand-in, and an optional import sees
+    # the package as missing, as it would be.
+    path = site_dir("cachelib", "import os\nopen(os.path.join(os.path.dirname(__file__), 'cache'), 'w').write('x')\n\n"
+                                "def get(k):\n    return k\n")
     old = """
     try:
         import cachelib
@@ -1550,17 +1554,631 @@ def test_a_monorepo_package_is_never_imported_from_an_installed_copy():
 
 def test_installed_packages_are_the_default_only_where_the_sandbox_isolates_them():
     # Compiled code in a package is beyond the audit hook, so by default packages run for real only where
-    # the unprivileged user and the private network hold around them.
+    # the operating-system layers that hold against it are in force: the unprivileged user, the private network,
+    # the private folders with their memory cgroup, and Landlock.
     from tq.claimcheck import cli
-    full = {"uid": sandbox.NOBODY, "network": "isolated", "no_new_privs": True}
+    full = {"uid": sandbox.NOBODY, "network": "isolated", "no_new_privs": True, "private_tmp": True, "landlock": True,
+            "memory_cgroup": True}
     weak = {"uid": 1000, "network": "shared", "no_new_privs": True}
     assert cli.package_mode("auto", layers=full) == ("installed", "")
+    for layer in ("private_tmp", "landlock", "memory_cgroup"):   # root, but a host without one of them
+        assert cli.package_mode("auto", layers={**full, layer: False})[0] == "stand-ins", layer
+        assert cli.isolation_level(True, {**full, layer: False}) == "audit-hook", layer
     mode, note = cli.package_mode("auto", layers=weak)
     assert mode == "stand-ins" and "--packages installed" in note, note
     mode, note = cli.package_mode("installed", layers=weak)
     assert mode == "installed" and "warning" in note, note
     assert cli.package_mode("stand-ins", layers=full) == ("stand-ins", "")
     assert cli.package_mode("auto", sandboxed=False, layers=weak) == ("installed", "")
+
+
+# -- what an import may do in the sandbox, and what the code under test may not ----------------------
+
+@pytest.fixture(scope="module")
+def private_tmp():
+    """The sandbox's private temporary folder, where this host gives it one (root, a mount namespace).  The tests
+    that use it are marked `root`."""
+    report = sandbox.isolation()
+    if not report.get("private_tmp"):
+        pytest.skip(f"the sandbox has no private temporary folder here: {report.get('private_tmp_off')}")
+    return report
+
+
+@pytest.fixture(scope="module")
+def native_layers():
+    """The sandbox's unprivileged user and private network, where this host gives them (root): only there may the
+    code call native code itself (child.NATIVE).  The tests that use it are marked `root`."""
+    from tq.claimcheck import cli
+    report = sandbox.isolation()
+    if not cli.isolated(report):
+        pytest.skip(f"the sandbox has no unprivileged user and private network here: {report}")
+    return report
+
+
+def sandboxed(script, keep=(), hook=True, drop=True):
+    """The last line a sandboxed Python process prints, read as JSON.  With `hook`, the process has the checker's
+    audit hook, set up as the search's process sets it up (child.main)."""
+    prelude = "import json, os, sys, tempfile\n"
+    if hook:
+        prelude += (f"sys.path.insert(0, {sandbox.ROOT!r})\nfrom tq.claimcheck import child\n"
+                    "if child.PRIVATE:\n    tempfile.gettempdir()\nsys.addaudithook(child.audit)\n")
+    out, code = sandbox.run(["-c", prelude + textwrap.dedent(script)], b"", 60, keep=keep, drop=drop)
+    assert out is not None and code == 0, (out, code)
+    return json.loads(out.decode().strip().splitlines()[-1])
+
+
+@pytest.mark.root
+def test_code_may_call_a_c_library_through_ctypes_in_the_sandbox(native_layers):
+    # The audit hook refused ctypes, which kept PyTorch, the packages built on it, ray and pycryptodome from being
+    # imported.  Where the unprivileged user and private network are in force, installed packages run native code
+    # through their extension modules anyway, so refusing it there protected nothing the operating-system layers
+    # do not.
+    old = """
+    import ctypes
+
+    def magnitude(n: int) -> int:
+        return abs(n % 1000 - 500)
+    """
+    new = """
+    import ctypes
+
+    def magnitude(n: int) -> int:
+        return ctypes.CDLL(None).abs(n % 1000 - 500) + (n % 1000 == 7)
+    """
+    result = check(old, new, "magnitude")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    same = check(old, new.replace(" + (n % 1000 == 7)", ""), "magnitude")
+    assert same["status"] == "no_difference" and same["counts"]["excluded"] == 0, same
+
+
+def test_without_the_unprivileged_user_and_private_network_the_code_may_not_call_ctypes():
+    # There the audit hook is all that stands between the code and the host (installed packages are stand-ins there
+    # too), so ctypes stays refused.  As root, drop=False gives the hook without those layers, as a run without root.
+    seen = sandboxed("""
+        try:
+            import ctypes
+            ctypes.CDLL(None).abs(-3)
+            out = "called"
+        except PermissionError as error:
+            out = "refused" if "checker's sandbox" in str(error) else "denied"
+        print(json.dumps({"ctypes": out, "native": child.NATIVE}))
+        """, drop=os.getuid() != 0)
+    assert seen == {"ctypes": "refused", "native": False}, seen
+
+
+def test_a_package_may_set_environment_variables_while_it_is_imported_and_a_call_may_not(site_dir):
+    # jax and mlx set environment variables when they are imported (os.putenv), which the hook refused, so they
+    # could not be imported.  An import may now; the code under test, called, still may not.
+    path = site_dir("envlib", """
+        import os
+        os.environ.setdefault("ENVLIB_MODE", "fast")
+        os.environ["ENVLIB_SCRATCH"] = "1"
+        del os.environ["ENVLIB_SCRATCH"]
+
+        def mode():
+            return os.environ["ENVLIB_MODE"]
+
+        def remember(x):
+            os.environ["ENVLIB_LAST"] = str(x)
+            return x
+        """)
+    old = "import envlib\n\ndef label(x: int) -> str:\n    return envlib.mode() + str(x)\n"
+    result = check(old, old.replace("str(x)", "str(abs(x))"), "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["packages"]["used"] == ["envlib"] and result["packages"]["failed"] == {}, result
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    old = "import envlib\n\ndef keep(x: int) -> int:\n    return envlib.remember(x)\n"
+    new = old.replace("return envlib.remember(x)", "value = envlib.remember(x)\n    return value")
+    result = check(old, new, "keep", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "unknown" and "os.putenv" in result["reason"], result
+    assert result["counts"]["excluded"] == result["excluded"]["sandbox"] > 0, result
+
+
+def test_a_package_may_map_memory_while_it_is_imported_and_a_call_may_not(site_dir):
+    # polars maps anonymous memory when it is imported (to check the processor), which the hook refused.
+    path = site_dir("maplib", """
+        import mmap
+
+        def attempt(make):
+            try:
+                with make():
+                    return "mapped"
+            except PermissionError as error:
+                return "refused" if "checker's sandbox" in str(error) else "denied"
+
+        def own_file():
+            with open(__file__, "rb") as handle:
+                return mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+
+        AT_IMPORT = {"anonymous": attempt(lambda: mmap.mmap(-1, 4096)), "file, read": attempt(own_file)}
+
+        def later():
+            return {"anonymous": attempt(lambda: mmap.mmap(-1, 4096)), "file, read": attempt(own_file)}
+        """)
+    at_import, later = sandboxed(f"sys.path.insert(0, {path!r})\nimport maplib\nprint(json.dumps([maplib.AT_IMPORT, maplib.later()]))",
+                                 keep=[path])
+    assert set(at_import.values()) == {"mapped"} and set(later.values()) == {"refused"}, (at_import, later)
+
+
+@pytest.mark.root
+def test_a_package_may_write_in_the_private_temporary_folder_while_it_is_imported(site_dir, private_tmp):
+    # matplotlib needs a writable configuration folder, polars a usable temporary folder, and datasets writes a
+    # cache when it is imported: none of them could be imported in the sandbox, where no file could be written.
+    path = site_dir("warmlib", """
+        import os, tempfile
+        CACHE = os.path.join(tempfile.gettempdir(), "warmlib", "factor.txt")
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        with open(CACHE + ".part", "w") as handle:
+            handle.write("3")
+        os.replace(CACHE + ".part", CACHE)
+        os.makedirs(os.path.join(os.environ["XDG_CACHE_HOME"], "warmlib"), exist_ok=True)
+
+        def factor():
+            with open(CACHE) as handle:
+                return int(handle.read())
+        """)
+    old = "import warmlib\n\ndef scaled(x: int) -> int:\n    return warmlib.factor() * x\n"
+    result = check(old, old.replace("* x", "* x + (x == 7)"), "scaled", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["packages"]["used"] == ["warmlib"] and result["packages"]["failed"] == {}, result
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+
+
+@pytest.mark.root
+def test_an_import_may_write_only_inside_the_private_folders_and_a_call_nowhere(site_dir, private_tmp):
+    path = site_dir("writer", """
+        import os, tempfile
+
+        def attempt(action):
+            try:
+                action()
+                return "wrote"
+            except PermissionError as error:
+                return "refused" if "checker's sandbox" in str(error) else "denied"
+            except OSError as error:
+                return f"errno {error.errno}"
+
+        def fill(folder, name, size):
+            with open(os.path.join(folder, name), "wb") as handle:
+                handle.write(bytes(size))
+
+        TMP = tempfile.gettempdir()
+        AT_IMPORT = {
+            "tmp": attempt(lambda: open(os.path.join(TMP, "a"), "w").close()),
+            "cache": attempt(lambda: open(os.path.join(os.environ["XDG_CACHE_HOME"], "b"), "w").close()),
+            "shm": attempt(lambda: open("/dev/shm/c", "w").close()),
+            "mkdir": attempt(lambda: os.mkdir(os.path.join(TMP, "d"))),
+            "rename": attempt(lambda: os.rename(os.path.join(TMP, "d"), os.path.join(TMP, "e"))),
+            "rmdir": attempt(lambda: os.rmdir(os.path.join(TMP, "e"))),
+            "out of tmp": attempt(lambda: open(os.path.join(TMP, "..", "claimcheck-escape"), "w").close()),
+            "rename out": attempt(lambda: os.rename(os.path.join(TMP, "a"), "/claimcheck-escape")),
+            "beside itself": attempt(lambda: open(os.path.join(os.path.dirname(__file__), "c"), "w").close()),
+            "relative": attempt(lambda: open("claimcheck-relative", "w").close()),
+            "symlink": attempt(lambda: os.symlink("/etc/passwd", os.path.join(TMP, "s"))),
+            "link": attempt(lambda: os.link(os.path.join(TMP, "a"), os.path.join(TMP, "l"))),
+            "chown": attempt(lambda: os.chown(os.path.join(TMP, "a"), -1, -1)),
+            # The caps: one file of more than 64 MiB, then 64 MiB in all, the private folders together.
+            "one big file": attempt(lambda: fill(TMP, "big", (64 << 20) + 1)),
+            "clear": attempt(lambda: os.remove(os.path.join(TMP, "big"))),
+            "first half": attempt(lambda: fill(TMP, "f", 40 << 20)),
+            "second half": attempt(lambda: fill("/dev/shm", "g", 40 << 20)),
+        }
+
+        def later():
+            return {"tmp": attempt(lambda: open(os.path.join(TMP, "h"), "w").close()),
+                    "mkdir": attempt(lambda: os.mkdir(os.path.join(TMP, "i"))),
+                    "remove": attempt(lambda: os.remove(os.path.join(TMP, "a"))),
+                    "putenv": attempt(lambda: os.environ.__setitem__("WRITER", "1"))}
+        """)
+    at_import, later = sandboxed(f"sys.path.insert(0, {path!r})\nimport writer\nprint(json.dumps([writer.AT_IMPORT, writer.later()]))",
+                                 keep=[path])
+    wrote = {"tmp", "cache", "shm", "mkdir", "rename", "rmdir", "clear", "first half"}
+    assert {k for k, v in at_import.items() if v == "wrote"} == wrote, at_import
+    assert at_import["one big file"] in ("errno 27", "errno 28") and at_import["second half"] == "errno 28", at_import
+    assert {v for k, v in at_import.items() if k not in wrote | {"one big file", "second half"}} == {"refused"}, at_import
+    assert set(later.values()) == {"refused"}, later
+
+
+@pytest.mark.root
+def test_the_private_folders_hide_the_hosts_and_leave_them_untouched(site_dir, private_tmp):
+    # Without the audit hook: the operating-system layer alone.  The host's /tmp is out of sight and unchanged,
+    # what the process writes there is gone with it, and the rest of the file system is read-only, a folder of
+    # installed packages bound back in included, even one every user may write to.
+    import tempfile
+    path = site_dir("plain", "X = 1\n")
+    os.chmod(path, 0o777)
+    handle, sentinel = tempfile.mkstemp(prefix="claimcheck-sentinel-", dir="/tmp")
+    os.write(handle, b"host")
+    os.close(handle)
+    os.chmod(sentinel, 0o644)
+    fresh = sentinel + "-new"
+    try:
+        seen = sandboxed(f"""
+            def attempt(path):
+                try:
+                    with open(path, "w") as handle:
+                        handle.write("sandbox")
+                    return "wrote"
+                except OSError as error:
+                    return f"errno {{error.errno}}"
+            out = {{"sentinel seen": os.path.exists({sentinel!r}), "packages seen": os.path.exists({path!r} + "/plain"),
+                   "user": os.getuid()}}
+            for name, target in [("sentinel", {sentinel!r}), ("fresh", {fresh!r}), ("var tmp", "/var/tmp/claimcheck-x"),
+                                 ("packages", {path!r} + "/x"), ("root", "/claimcheck-x")]:
+                out[name] = attempt(target)
+            print(json.dumps(out))
+            """, keep=[path], hook=False)
+        assert seen == {"sentinel seen": False, "packages seen": True, "user": sandbox.NOBODY, "sentinel": "wrote",
+                        "fresh": "wrote", "var tmp": "wrote", "packages": "errno 30", "root": "errno 30"}, seen
+        assert open(sentinel).read() == "host" and not os.path.exists(fresh), sentinel
+        assert not os.path.exists("/var/tmp/claimcheck-x") and not os.path.exists(os.path.join(path, "x"))
+    finally:
+        os.remove(sentinel)
+
+
+@pytest.mark.root
+def test_the_sandbox_reaches_no_other_process_and_writes_nowhere_but_its_folders(private_tmp):
+    # Landlock, without the audit hook: a process may reach the files of any process it may trace, through
+    # /proc/<pid>/root, as one of the same user outside the sandbox, and there write to that one's /tmp.  It could
+    # also write to /dev/zero and the like, which every user may write to and a read-only mount does not cover.
+    assert private_tmp["landlock"] is True, private_tmp
+    helper = subprocess.Popen(["sleep", "60"], preexec_fn=lambda: (os.setgroups([]), os.setgid(sandbox.NOBODY),
+                                                                   os.setuid(sandbox.NOBODY)))
+    name = f"claimcheck-landlock-{helper.pid}"
+    try:
+        seen = sandboxed(f"""
+            def attempt(action):
+                try:
+                    action()
+                    return "done"
+                except OSError as error:
+                    return f"errno {{error.errno}}"
+            print(json.dumps({{
+                "its own /tmp": attempt(lambda: open("/tmp/x", "w").close()),
+                "the other's /tmp": attempt(lambda: open("/proc/{helper.pid}/root/tmp/{name}", "w").close()),
+                "signal the other": attempt(lambda: os.kill({helper.pid}, 0)),
+                "/dev/zero": attempt(lambda: os.close(os.open("/dev/zero", os.O_WRONLY))),
+                "/dev/null": attempt(lambda: os.close(os.open("/dev/null", os.O_WRONLY))),
+            }}))
+            """, hook=False)
+        # In a PID namespace of its own, the other process has no number and no /proc folder (ESRCH, ENOENT); without
+        # one, Landlock refuses its files (EACCES) and, from Landlock's ABI 6, signals to it (EPERM).
+        if private_tmp["pid_namespace"]:
+            other, signal = "errno 2", "errno 3"
+        else:
+            other, signal = "errno 13", "errno 1" if sandbox.landlock_abi() >= 6 else "done"
+        assert seen == {"its own /tmp": "done", "the other's /tmp": other, "signal the other": signal,
+                        "/dev/zero": "errno 13", "/dev/null": "done"}, seen
+        assert not os.path.exists(os.path.join("/tmp", name))
+    finally:
+        helper.kill()
+        helper.wait()
+
+
+@pytest.fixture
+def without_private_folders(monkeypatch):
+    """The sandbox as on a host that does not allow its private folders (no Landlock, or no memory cgroup): decided
+    once per checker process (sandbox.layers_here), here set for the test."""
+    here = sandbox.layers_here()
+    monkeypatch.setitem(here, "private", False)
+    monkeypatch.setitem(here["off"], "private", "it needs Landlock (turned off for this test)")
+    return here
+
+
+@pytest.mark.root
+def test_where_the_host_has_no_private_folders_nothing_can_be_written_as_before(site_dir, private_tmp, without_private_folders,
+                                                                                monkeypatch):
+    report = sandbox.isolation()
+    assert report["private_tmp"] is False and report["file_size_limit"] == 0, report
+    assert report["private_tmp_off"] == "it needs Landlock (turned off for this test)", report
+    assert report["landlock"] is False, report   # the private folders come with Landlock or not at all
+    assert report["uid"] == sandbox.NOBODY and report["network"] == "isolated", report
+    env = sandboxed("print(json.dumps({k: os.environ.get(k) for k in ('HOME', 'TMPDIR', 'XDG_CACHE_HOME', 'CLAIMCHECK_PRIVATE')}))",
+                    hook=False)
+    assert env == {"HOME": "/nonexistent", "TMPDIR": None, "XDG_CACHE_HOME": None, "CLAIMCHECK_PRIVATE": None}, env
+    path = site_dir("warmlib", "import os, tempfile\nopen(os.path.join(tempfile.gettempdir(), 'w'), 'w').close()\n\n"
+                               "def factor():\n    return 3\n")
+    old = "import warmlib\n\ndef scaled(x: int) -> int:\n    return warmlib.factor() * x\n"
+    result = check(old, old.replace("* x", "* x + 0"), "scaled", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert "warmlib" in result["packages"]["failed"], result
+    assert result["layers"]["private_tmp"] is False and result["layers"]["user"] == "nobody", result["layers"]
+    # Why a host has none: the private folders come with Landlock and with the memory cgroup, or not at all.
+    with monkeypatch.context() as patch:
+        patch.setattr(sandbox, "landlock_abi", lambda: 0)
+        found = sandbox._find_layers()
+        assert found["private"] is False and found["off"]["private"].startswith("it needs Landlock"), found
+    with monkeypatch.context() as patch:
+        patch.setattr(sandbox, "_find_cgroup", lambda: (None, "no memory cgroup can be made here: a test"))
+        found = sandbox._find_layers()
+        assert found["private"] is False and found["cgroup"] is None, found
+        assert found["off"]["private"] == "it needs a memory cgroup, which comes with it (no memory cgroup can be made here: a test)"
+        assert found["off"]["cgroup"] == "no memory cgroup can be made here: a test" and found["pid"] is True, found
+
+
+@pytest.mark.root
+def test_a_layer_that_cannot_be_set_up_for_a_run_fails_that_run_and_turns_nothing_off(private_tmp, monkeypatch):
+    # The failure comes through subprocess's own pipe, before Python starts: nothing a run does can send it, and no
+    # run is repeated without the layer.  (Before, a marker on the run's output and exit status 113, which the code
+    # under test could write itself, turned the private folders and Landlock off for that run and every later one.)
+    with monkeypatch.context() as patch:
+        patch.setattr(sandbox, "SYS_MOUNT_SETATTR", -1)   # the kernel refuses the read-only remount
+        out, code = sandbox.run(["-c", "print('ran')"], b"", 20)
+        assert out is None and code.startswith("the sandbox could not be set up for this run (OSError: "), code
+        assert "read-only remount" in code, code
+        result = sandbox.run_job({"hash_seed": 0}, seconds=20)
+        assert result["status"] == "unknown" and result["reason"].startswith("the sandbox could not be set up"), result
+        assert result["layers"]["private_tmp"] is True, result   # what the checker set up for it, not less
+    assert sandbox.layers_here()["private"] is True and "private" not in sandbox.layers_here()["off"]
+    report = sandbox.isolation()
+    assert report["private_tmp"] is True and report["landlock"] is True and report["file_size_limit"] == sandbox.PRIVATE_BYTES, report
+
+
+@pytest.mark.root
+def test_nothing_the_code_prints_or_exits_with_turns_a_layer_off(private_tmp):
+    forged = """
+        import os, stat
+        for fd in range(1024):
+            try:
+                if stat.S_ISFIFO(os.fstat(fd).st_mode):
+                    os.write(fd, b"\\0claimcheck-private-folder-failed: forged by the code under test")
+            except OSError:
+                pass
+        os._exit(113)
+        """
+    out, code = sandbox.run(["-c", textwrap.dedent(forged)], b"", 20)
+    assert code == 113, (out, code)
+    result = sandbox.run_job({"hash_seed": 0, "sys_path": []}, seconds=20)   # a run after it
+    assert result["layers"]["private_tmp"] is True, result
+    report = sandbox.isolation()
+    assert report["private_tmp"] is True and report["landlock"] is True and report["memory_cgroup"] is True, report
+
+
+@pytest.mark.root
+def test_native_code_is_allowed_only_where_the_process_confirms_every_layer_itself(private_tmp, without_private_folders):
+    # The unprivileged user, no_new_privs and the private network are in force here, the private folders and
+    # Landlock are not: the process does not allow ctypes, and the checker does not count the sandbox isolated.
+    from tq.claimcheck import cli
+    seen = sandboxed("""
+        try:
+            import ctypes
+            ctypes.CDLL(None).abs(-3)
+            out = "called"
+        except PermissionError as error:
+            out = "refused" if "checker's sandbox" in str(error) else "denied"
+        print(json.dumps({"ctypes": out, "native": child.NATIVE, "uid": os.getuid()}))
+        """)
+    assert seen == {"ctypes": "refused", "native": False, "uid": sandbox.NOBODY}, seen
+    assert not cli.isolated(sandbox.isolation())
+
+
+def test_the_audit_hook_refuses_extended_attributes():
+    # An extended attribute holds data on a file, which the file-size limit of zero does not stop; the hook refuses
+    # the call before the file is looked up.
+    seen = sandboxed("""
+        def attempt(action):
+            try:
+                action()
+                return "done"
+            except PermissionError as error:
+                return "refused" if "checker's sandbox" in str(error) else "denied"
+            except OSError as error:
+                return f"errno {error.errno}"
+        missing = "/claimcheck-no-such-file"
+        print(json.dumps({"set": attempt(lambda: os.setxattr(missing, "user.note", b"1")),
+                          "remove": attempt(lambda: os.removexattr(missing, "user.note")),
+                          "read": attempt(lambda: os.getxattr(missing, "user.note"))}))
+        """)
+    assert seen == {"set": "refused", "remove": "refused", "read": "errno 2"}, seen
+
+
+def test_the_audit_hook_refuses_to_make_a_subinterpreter():
+    # A subinterpreter runs code without the hook.  On Python 3.12 making one raises an audit event whichever way it
+    # is made; Python 3.13's _interpreters module raises none (a gap listed in docs/CLAIM_CHECK.md, Limits).
+    seen = sandboxed("""
+        try:
+            sys.audit("cpython.PyInterpreterState_New")
+            out = "made"
+        except PermissionError as error:
+            out = "refused" if "checker's sandbox" in str(error) else "denied"
+        print(json.dumps({"event": out}))
+        """)
+    assert seen == {"event": "refused"}, seen
+    if sys.version_info < (3, 13):
+        # Python 3.12.3 crashes when the hook refuses (it frees the interpreter it did not make), which ends the run.
+        script = (f"import sys\nsys.path.insert(0, {sandbox.ROOT!r})\nfrom tq.claimcheck import child\n"
+                  "sys.addaudithook(child.audit)\nimport _xxsubinterpreters\n_xxsubinterpreters.create()\nprint('made')\n")
+        out, code = sandbox.run(["-c", script], b"", 60, drop=True)
+        assert b"made" not in (out or b"") and code != 0, (out, code)
+
+
+@pytest.fixture(scope="module")
+def all_layers():
+    """Every layer the sandbox has as root on Linux, where this host gives them all (see sandbox.py).  The tests that
+    use it are marked `root`."""
+    report = sandbox.isolation()
+    wanted = ("private_tmp", "landlock", "memory_cgroup", "pid_namespace", "ipc_namespace")
+    if not all(report.get(name) is True for name in wanted):
+        pytest.skip(f"the sandbox does not have all its layers here: {report}")
+    return report
+
+
+@pytest.mark.root
+def test_memory_the_address_space_limit_misses_is_limited_and_gone_with_the_run(all_layers):
+    # Files in memory (memfd_create, up to the 64 MiB file-size limit each) and System V shared memory are not part of
+    # a process's address space: the run's memory cgroup counts them, and its IPC namespace takes the segments with it.
+    fill = """
+        import os
+        held = []
+        for n in range(6):
+            fd = os.memfd_create(f"part{n}")
+            for _ in range(64):
+                os.write(fd, bytes(1 << 20))
+            held.append(fd)
+        print("held", len(held))
+        """
+    out, code = sandbox.run(["-c", textwrap.dedent(fill)], b"", 30, memory_mb=256)
+    assert code == -signal.SIGKILL and not out, (out, code)   # 384 MiB of files under a limit of 256 MiB
+    shared = """
+        import ctypes, json
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.shmat.restype = ctypes.c_void_p
+        ids = []
+        for _ in range(2):
+            shmid = libc.shmget(0, ctypes.c_size_t(64 << 20), 0o1000 | 0o600)
+            address = libc.shmat(shmid, None, 0)
+            ctypes.memset(address, 1, 64 << 20)
+            libc.shmdt(ctypes.c_void_p(address))
+            ids.append(shmid)
+        print(json.dumps(ids))
+        """
+    out, code = sandbox.run(["-c", textwrap.dedent(shared)], b"", 30, memory_mb=512)
+    assert code == 0 and len(json.loads(out)) == 2, (out, code)
+    with open("/proc/sysvipc/shm") as handle:
+        owners = [line.split()[7] for line in handle.readlines()[1:]]   # uid
+    assert str(sandbox.NOBODY) not in owners, owners
+
+
+@pytest.mark.root
+def test_a_run_has_its_own_processes_only_and_takes_them_all_with_it(all_layers):
+    # Another process of the same user, as another run would be: out of the run's sight and reach.
+    helper = subprocess.Popen(["sleep", "60"], preexec_fn=lambda: (os.setgroups([]), os.setgid(sandbox.NOBODY),
+                                                                   os.setuid(sandbox.NOBODY)))
+    lasting = f"44.{os.getpid() % 100000:05d}"   # a sleep no other process runs
+    nice = os.getpriority(os.PRIO_PROCESS, helper.pid)
+    script = f"""
+        import _posixsubprocess, json, os, signal
+        def attempt(action):
+            try:
+                action()
+                return "done"
+            except OSError as error:
+                return f"errno {{error.errno}}"
+        out = {{"own pid": os.getpid(), "processes": sorted(int(p) for p in os.listdir("/proc") if p.isdigit()),
+               "signal": attempt(lambda: os.kill({helper.pid}, 0)),
+               "priority": attempt(lambda: os.setpriority(os.PRIO_PROCESS, {helper.pid}, 19)),
+               "affinity": attempt(lambda: os.sched_setaffinity({helper.pid}, {{0}})),
+               "pidfd": attempt(lambda: os.pidfd_open({helper.pid}))}}
+        print(json.dumps(out), flush=True)
+        # A process in a session of its own that holds the run's output: before, it outlived the run and kept the
+        # checker waiting for that output until the time limit, and then without one.
+        er, ew = os.pipe()
+        _posixsubprocess.fork_exec([b"/bin/sleep", b"{lasting}"], [b"/bin/sleep"], True, (), None, None,
+                                   -1, -1, -1, -1, -1, -1, er, ew, True, True, -1, None, None, None, -1, None, False)
+        """
+    try:
+        import time
+        started = time.monotonic()
+        out, code = sandbox.run(["-c", textwrap.dedent(script)], b"", 30)
+        took = time.monotonic() - started
+        seen = json.loads(out.decode().splitlines()[0])
+        assert code == 0 and took < 10, (out, code, took)
+        assert seen == {"own pid": 2, "processes": [1, 2], "signal": "errno 3", "priority": "errno 3", "affinity": "errno 3",
+                        "pidfd": "errno 3"}, seen
+        left = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout.splitlines()
+        assert f"/bin/sleep {lasting}" not in left, left
+        assert helper.poll() is None and os.getpriority(os.PRIO_PROCESS, helper.pid) == nice
+    finally:
+        helper.kill()
+        helper.wait()
+
+
+@pytest.mark.root
+def test_the_hosts_unix_sockets_are_out_of_reach(site_dir, private_tmp):
+    # /run (and /var/run) are empty there; a socket inside a folder bound back in is /dev/null.
+    import shutil
+    import socket
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="claimcheck-sockets-", dir="/run")
+    path = site_dir("plain", "X = 1\n")
+    servers = []
+    try:
+        os.chmod(folder, 0o755)
+        for where in (os.path.join(folder, "host.sock"), os.path.join(path, "kept.sock")):
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(where)
+            os.chmod(where, 0o666)
+            server.listen(1)
+            servers.append(server)
+        seen = sandboxed(f"""
+            import socket
+            out = {{}}
+            for name, where in (("run", {folder!r} + "/host.sock"), ("kept", {path!r} + "/kept.sock")):
+                client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                try:
+                    client.connect(where)
+                    out[name] = "connected"
+                except OSError as error:
+                    out[name] = f"errno {{error.errno}}"
+            out["run listed"] = sorted(os.listdir("/run"))
+            print(json.dumps(out))
+            """, keep=[path], hook=False)
+        assert seen["run"] == "errno 2" and seen["kept"] == "errno 111", seen   # no such file; refused (/dev/null)
+        assert os.path.basename(folder) not in seen["run listed"], seen
+    finally:
+        for server in servers:
+            server.close()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.mark.root
+def test_home_is_the_password_databases_and_packages_keep_their_state_in_the_private_folder(private_tmp):
+    seen = sandboxed("""
+        import pathlib, pwd
+        state = [os.environ[name] for name in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "MPLCONFIGDIR")]
+        print(json.dumps({"HOME": os.environ["HOME"], "home": str(pathlib.Path.home()), "pwd": pwd.getpwuid(os.getuid()).pw_dir,
+                          "TMPDIR": os.environ["TMPDIR"], "state in tmp": all(s.startswith("/tmp/") for s in state),
+                          "cache is theirs": os.stat(os.environ["XDG_CACHE_HOME"]).st_uid == os.getuid()}))
+        """, hook=False)
+    assert seen == {"HOME": "/nonexistent", "home": "/nonexistent", "pwd": "/nonexistent", "TMPDIR": "/tmp", "state in tmp": True,
+                    "cache is theirs": True}, seen
+    # Code that reads one and code that reads the other agree in the sandbox, as they do outside.
+    old = "from pathlib import Path\n\ndef config_path(name: str) -> str:\n    return str(Path.home()) + '/' + name\n"
+    new = "import os, pwd\n\ndef config_path(name: str) -> str:\n    return pwd.getpwuid(os.getuid()).pw_dir + '/' + name\n"
+    result = check(old, new, "config_path")
+    assert result["status"] == "no_difference", result
+
+
+def test_isolation_names_each_layer_and_why_one_is_off():
+    report = sandbox.isolation()
+    assert isinstance(report["landlock_abi"], int) and report["landlock_abi"] == sandbox.landlock_abi(), report
+    for name in ("private_tmp", "memory_cgroup", "pid_namespace", "ipc_namespace", "signals_scoped", "landlock"):
+        assert isinstance(report[name], bool), (name, report)
+    for name in ("private_tmp", "memory_cgroup", "pid_namespace"):
+        assert report[name] or report[f"{name}_off"], (name, report)
+    assert report["signals_scoped"] == (report["pid_namespace"] or (report["landlock"] and report["landlock_abi"] >= 6)), report
+    if os.getuid() != 0:   # without root: the layers of the base commit, and why the others are off
+        assert report["private_tmp_off"] == report["memory_cgroup_off"] == report["pid_namespace_off"] == "it needs root", report
+        assert not report["ipc_namespace"] and not report["landlock"] and report["file_size_limit"] == 0, report
+        assert report["network"] != "isolated" or report["interfaces"] in ([], ["lo"]), report
+
+
+@pytest.mark.root
+def test_the_kernels_keyrings_and_new_user_namespaces_are_refused_and_threads_still_start(all_layers):
+    # No namespace separates the keyrings: a key one run added to the user's keyring was there for the next.
+    if os.uname().machine not in sandbox.SECCOMP_MACHINES:
+        pytest.skip(f"no seccomp filter for {os.uname().machine}")
+    assert all_layers["keyrings"] == "refused" and all_layers["user_namespaces"] == "refused", all_layers
+    seen = sandboxed("""
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            total = sum(pool.map(lambda x: x * x, range(10)))
+        print(json.dumps({"threads": total}))
+        """, hook=False)
+    assert seen == {"threads": 285}, seen
+    program = sandbox.seccomp_program()
+    assert program[-1] == (0x06, 0, 0, 0x7FFF0000) and all(0 <= jt < 256 and 0 <= jf < 256 for _, jt, jf, _ in program)
+
+
+def test_each_run_reports_the_layers_it_had():
+    script = 'print("CLAIMCHECK-RESULT " + json.dumps({"tier": "none"}))'
+    result = sandbox.run_script("import json\n" + script, seconds=20)
+    assert result["ran"] and set(result["layers"]) >= {"user", "network_namespace", "ipc_namespace", "pid_namespace",
+                                                       "memory_cgroup", "private_tmp", "landlock_abi", "seccomp"}, result
+    report = sandbox.isolation()
+    assert result["layers"]["private_tmp"] == report["private_tmp"], (result, report)
+    assert result["layers"]["pid_namespace"] == report["pid_namespace"], (result, report)
+    if os.getuid() != 0:
+        assert result["layers"]["user"] is None and result["layers"]["private_tmp_off"] == "it needs root", result
+    unsandboxed = sandbox.run_script("import json\n" + script, seconds=20, drop=False)
+    assert unsandboxed["layers"]["user"] is None and unsandboxed["layers"]["private_tmp_off"] == "the code runs without the sandbox"
 
 
 def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
@@ -2607,10 +3225,10 @@ def check_quick(old, new, name, call_timeout=0.5):
 
 
 def test_numpy_runs_for_real_in_the_sandbox():
-    # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refuses: every function that
-    # needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable already.
-    # The confirmation run is a process of its own: on Python 3.12 numpy could not be imported there, because the
-    # hook refused ctypes, and the counterexample was dropped as one that did not reproduce.
+    # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refused at the time: every
+    # function that needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable
+    # already.  The confirmation run is a process of its own: on Python 3.12 numpy could not be imported there
+    # while the hook refused ctypes, and the counterexample was dropped as one that did not reproduce.
     pytest.importorskip("numpy")
     old = """
     import numpy as np
@@ -2625,9 +3243,9 @@ def test_numpy_runs_for_real_in_the_sandbox():
 
 def test_code_that_imports_ctypes_runs_in_the_repro_script_as_in_the_check():
     # The search's process has ctypes loaded before its audit hook; the confirmation run is a process of its own.
-    # On Python 3.12 and earlier the first import of ctypes asks for ctypes.dlopen, which the hook refuses, so code
-    # that imports ctypes ran in the search and failed in the confirmation run, and the counterexample was reported
-    # as unknown. Unlike the numpy test above, this one needs no installed package.
+    # On Python 3.12 and earlier the first import of ctypes asks for ctypes.dlopen, which the hook refused until it
+    # allowed ctypes, so code that imports ctypes ran in the search and failed in the confirmation run, and the
+    # counterexample was reported as unknown. Unlike the numpy test above, this one needs no installed package.
     old = """
     import ctypes
 
@@ -2975,7 +3593,7 @@ def test_reports_count_set_aside_inputs_and_name_added_and_removed_code():
     text = cli.markdown_report([same] + gone, "refactor")
     assert "`half` (17 inputs; 7 more set aside: the new version ran past the time limit (7)" in text, text
     assert "`utils.py` (file deleted)" in text and "`api.py::parse_legacy` (removed)" in text, text
-    assert "each in a sandbox without network or file writes" in text
+    assert "each in a sandbox without network or file writes outside temporary folders of its own" in text
     assert "without the sandbox" in cli.markdown_report([same], "refactor", isolation="none")
     assert "made from Python" in cli.markdown_report([same], "refactor", isolation="audit-hook")
 

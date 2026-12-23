@@ -51,10 +51,12 @@ counted once, under the most common outcome among its functions.
   it enters no number). That run gave the same funnel at every stage and the same function verdicts
   ([`results/pilot_rerun_summary.json`](results/pilot_rerun_summary.json)), so the runner defect fixed there cost
   no verdict. PyTorch, the packages built on it and ray load native libraries through ctypes when imported, and the
-  checker's sandbox refuses ctypes: those are the 6. Two other refusals stop packages while they import: no
+  checker's sandbox refused ctypes: those are the 6. Two other refusals stopped packages while they imported: no
   writable temporary folder (matplotlib, polars, datasets; 7 pull requests, 2 without a verdict) and no changes to
   environment variables (jax; 2, both with a verdict). The three together touch 5 of the 41 pull requests without a
-  verdict, so lifting them would add at most 5 verdicts: 24 at best, the bar itself.
+  verdict, so lifting them would add at most 5 verdicts: 24 at best, the bar itself. (The sandbox has lifted them
+  since, for packages being imported, where its operating-system layers are in force:
+  [safety](../../../docs/CLAIM_CHECK.md#safety).)
 - **Differences found are not findings yet.** `pilot_summary.json` counts pull requests with a counterexample, as part
   of the funnel. None has been adjudicated: nobody has checked whether the change was intended or stated. Those counts
   are not a rate of false claims and must not be quoted as one.

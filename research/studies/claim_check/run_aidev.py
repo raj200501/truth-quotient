@@ -61,6 +61,7 @@ funnel and the pilot's reach rule (KC1).
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
 """
 import argparse
+import collections
 import hashlib
 import json
 import os
@@ -477,6 +478,7 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
                 result["repro"] = {"file": f"{record['id']}/{name}", "sha256": repro["sha256"], "runs": repro["runs"], "reproduced": repro["reproduced"]}
             results.append(result)
         record["functions"] = results
+        record["sandbox_layers"] = layers_seen(results)
         record["status"] = "done"
     except Exception:
         record["status"] = "error"
@@ -489,7 +491,9 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
 
 
 def provenance():
-    """What the run was made with; stored in every record."""
+    """What the run was made with; stored in every record.  Which operating-system layers the sandbox had is a
+    matter of each sandboxed process, not of the run: every function's result keeps those of the search's process
+    ("layers"), every repro run its own, and the record what they were across the pull request ("sandbox_layers")."""
     def git(*args):
         done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
         return done.stdout.strip() if done.returncode == 0 else None
@@ -499,9 +503,19 @@ def provenance():
             "python": sys.version.split()[0], "hypothesis": hypothesis.__version__}
 
 
+def layers_seen(functions):
+    """The distinct sets of operating-system layers the sandboxed processes of a pull request's checks had (the
+    search's and the repro runs'), each with how many processes had it."""
+    seen = collections.Counter()
+    for result in functions:
+        runs = [result.get("layers")] + [run.get("layers") for run in (result.get("repro") or {}).get("runs", [])]
+        seen.update(json.dumps(layers, sort_keys=True) for layers in runs if layers)
+    return [{"layers": json.loads(key), "processes": count} for key, count in sorted(seen.items())]
+
+
 def unsafe(work):
     """Why packages from public repositories must not run here, or None.  Compiled code in a package is beyond the
-    sandbox's audit hook, so the unprivileged user and the private network have to be in force."""
+    sandbox's audit hook, so the operating-system layers that hold against it have to be in force (cli.isolated)."""
     from tq.claimcheck import cli, sandbox
     layers = sandbox.isolation()
     if not cli.isolated(layers):
@@ -510,7 +524,8 @@ def unsafe(work):
     with open(probe, "w") as handle:
         handle.write("yes")
     os.chmod(probe, 0o644)
-    out, _ = sandbox.run(["-c", f"print(open({probe!r}).read())"], b"", 20)
+    # `keep`: the work folder may be inside a folder the sandbox makes private (see sandbox.private_plan).
+    out, _ = sandbox.run(["-c", f"print(open({probe!r}).read())"], b"", 20, keep=(work,))
     os.remove(probe)
     if (out or b"").strip() != b"yes":
         return f"the sandbox's unprivileged user cannot read {work}; pass --work a folder every user can enter"

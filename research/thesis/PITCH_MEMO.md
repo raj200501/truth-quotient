@@ -185,11 +185,12 @@ names the work. The most common blocker (15 pull requests) was code that needs a
 stand-in for; then no changed function to check (8), an old version that raised on every generated input (6), async
 functions, which are not run (3), and changed signatures (3). The checker's own failures cost at most 2. A runner
 defect, fixed since (plan revision 23), cost disk, not verdicts: run again with the fix, the 60 gave the same funnel.
-Part of the blocker is the checker's own sandbox, which refuses what common ML packages do when imported (PyTorch
-loads native libraries through ctypes; matplotlib needs a writable temporary folder); those refusals touch 5 of the
-41 pull requests without a verdict, so the rest needs better inputs, async functions and dependencies found in
-projects that declare none. Those 60 pull requests have been seen, so they become the development set; the next
-measurement needs a revised plan, the validations run again, and a fresh draw.
+Part of the blocker was the checker's own sandbox, which refused what common ML packages do when imported (PyTorch
+loads native libraries through ctypes; matplotlib needs a writable temporary folder; it allows both now, where its
+operating-system layers hold); those refusals touch 5 of the 41 pull requests without a verdict, so the rest needs
+better inputs, async functions and dependencies found in projects that declare none. Those 60 pull requests have
+been seen, so they become the development set; the next measurement needs a revised plan, the validations run
+again, and a fresh draw.
 
 ## The product and its demo
 

@@ -450,7 +450,8 @@ def confirm_by_script(job, result, claim, sandboxed):
     record = {
         "script": script,
         "sha256": repro.digest(script),
-        "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old", "new")} for r in runs],
+        # "layers": the operating-system layers each run's process had (sandbox.run_script).
+        "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old", "new", "layers")} for r in runs],
         # The same kind of difference, not only the same tier: a hang must not come back as a value.
         "reproduced": all(r.get("ran") and r.get("tier") == expected and r.get("class") == klass for r in runs),
     }

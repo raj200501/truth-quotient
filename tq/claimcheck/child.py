@@ -8,11 +8,14 @@ import collections
 import copy
 import decimal
 import functools
+import importlib._bootstrap
+import importlib._bootstrap_external
 import inspect
 import json
 import math
 import os
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -34,8 +37,170 @@ BLOCKED_EVENTS = {
     "pty.spawn", "builtins.input", "webbrowser.open", "sqlite3.connect", "ftplib.connect", "smtplib.connect",
     "poplib.connect", "imaplib.open", "telnetlib.Telnet.open", "nntplib.connect", "http.client.connect",
     "urllib.Request", "mmap.__new__", "msvcrt.locking", "sys._current_frames", "resource.setrlimit", "resource.prlimit",
+    "os.setxattr", "os.removexattr",   # data or metadata on a file, which the file-size limit does not stop
+    # A subinterpreter runs without this hook.  Python 3.13's _interpreters module makes one with no event at all
+    # (docs/CLAIM_CHECK.md, Limits); this refuses every other way, and every way on 3.12 (where 3.12.3 then crashes,
+    # which ends the run).
+    "cpython.PyInterpreterState_New",
 }
-BLOCKED_PREFIXES = ("socket.", "subprocess.", "ctypes.", "os.exec", "os.spawn", "os.posix_spawn", "shutil.", "winreg.", "_winapi.")
+BLOCKED_PREFIXES = ("socket.", "subprocess.", "os.exec", "os.spawn", "os.posix_spawn", "shutil.", "winreg.", "_winapi.")
+NOBODY = 65534   # sandbox.NOBODY
+
+
+# The private temporary folders (sandbox.environment), when the sandbox gave the process them.
+PRIVATE = tuple(p for p in os.environ.get("CLAIMCHECK_PRIVATE", "").split(os.pathsep) if os.path.isabs(p))
+
+
+def _native_allowed():
+    """Whether the code may call native code itself, through ctypes: only where the operating system, not this hook,
+    is what holds against native code, as for the compiled code of installed packages, which run for real only there
+    (cli.package_mode).  That is a process the checker set up as root (sandbox.py): running as the unprivileged user,
+    with no_new_privs, in a network namespace of its own, with the private folders (a file system that is read-only
+    but for them) and Landlock in force, which this process confirms for itself here, when this module loads, before
+    any code under test runs.  Elsewhere (the checker without root, or a host without those layers) this hook is all
+    that stands between the code and the host, so ctypes stays refused."""
+    try:
+        if os.getuid() != NOBODY or os.geteuid() != NOBODY:
+            return False
+        with open("/proc/self/status") as handle:
+            if handle.read().split("NoNewPrivs:")[1].split()[0] != "1":
+                return False
+        import socket
+        if [name for _, name in socket.if_nameindex()] not in ([], ["lo"]):
+            return False
+        # The private folders: a file system of their own, writable, where the rest is read-only.
+        root = os.stat("/").st_dev
+        if os.path.realpath("/tmp") not in PRIVATE or not os.statvfs("/").f_flag & os.ST_RDONLY:
+            return False
+        if any(os.stat(folder).st_dev == root or os.statvfs(folder).f_flag & os.ST_RDONLY for folder in PRIVATE):
+            return False
+        # Landlock: /dev/zero, a device every user may write to, opens for reading and not for writing.
+        if not os.stat("/dev/zero").st_mode & 0o002:
+            return False
+        os.close(os.open("/dev/zero", os.O_RDONLY))
+        try:
+            os.close(os.open("/dev/zero", os.O_WRONLY))
+            return False
+        except PermissionError:
+            return True
+    except Exception:
+        return False
+
+
+NATIVE = _native_allowed()
+
+# What an import may do that the code under test may not (see sandbox.py): change environment variables, map memory
+# (anonymous, or a file it only reads: polars runs a processor check from memory it maps), and write inside the private
+# temporary folders, when the sandbox has them.  For each event that writes, where its path arguments are: (index of
+# the path or file descriptor, index of the folder descriptor it is relative to, or None).
+ENVIRONMENT_EVENTS = ("os.putenv", "os.unsetenv")
+MAP_READ, MAP_COPY = 1, 3   # mmap.ACCESS_READ and mmap.ACCESS_COPY: the mapped file is not written
+WRITE_PATHS = {"os.mkdir": ((0, 2),), "os.remove": ((0, 1),), "os.rmdir": ((0, 1),), "os.rename": ((0, 2), (1, 3)),
+               "os.replace": ((0, 2), (1, 3)), "os.truncate": ((0, None),), "os.utime": ((0, 3),), "os.chmod": ((0, 2),)}
+
+
+def _import_code(*modules):
+    """The code objects of the import system's own functions and methods (importlib._bootstrap and
+    importlib._bootstrap_external, the frozen modules every import runs through), found when this module is
+    loaded, before any code under test runs.  Held here, so that their ids stay theirs."""
+    namespaces = [vars(module) for module in modules]
+    found = {}
+
+    def add(code):
+        if isinstance(code, types.CodeType) and id(code) not in found:
+            found[id(code)] = code
+            for constant in code.co_consts:
+                add(constant)
+
+    def visit(namespace, classes):
+        for value in list(namespace.values()):
+            if isinstance(value, (staticmethod, classmethod)):
+                value = value.__func__
+            for item in (value.fget, value.fset, value.fdel) if isinstance(value, property) else (value,):
+                if isinstance(item, types.FunctionType) and any(item.__globals__ is n for n in namespaces):
+                    add(item.__code__)
+                elif isinstance(item, type) and item not in classes:
+                    classes.append(item)
+                    visit(vars(item), classes)
+
+    classes = []
+    for namespace in namespaces:
+        visit(namespace, classes)
+    return found
+
+
+IMPORT_CODE = _import_code(importlib._bootstrap, importlib._bootstrap_external)
+IMPORT_GLOBALS = (vars(importlib._bootstrap), vars(importlib._bootstrap_external))
+
+
+def importing():
+    """Whether a module is being imported: a frame running the import system's own code (IMPORT_CODE) is on this
+    thread's stack.  That is so while an installed package or a module of the standard library runs its top-level
+    code, the first time it is imported; never for the code under test's own modules, which the checker loads
+    itself (runtime.World), and never in a call that imports nothing."""
+    first, second = IMPORT_GLOBALS
+    frame = sys._getframe(1)
+    while frame is not None:
+        # The globals first: reading f_code is itself an audited event, so it is read only for the import system's frames.
+        namespace = frame.f_globals
+        if (namespace is first or namespace is second) and id(frame.f_code) in IMPORT_CODE:
+            return True
+        frame = frame.f_back
+    return False
+
+
+def private_path(path, folder=None, absolute=False):
+    """Whether `path` (a path, or a file descriptor) lies inside the private temporary folders once every symbolic
+    link in it is resolved, and not in a folder bound back in from the host (read-only, see sandbox.py).
+    `folder`: the descriptor of the folder a relative path is relative to (-1 or None for the current one).
+    `absolute`: a relative path does not count (for "open", whose event does not say which folder descriptor
+    os.open was given).  Anything this cannot tell counts as outside."""
+    if not PRIVATE:
+        return False
+    try:
+        if isinstance(path, int):
+            target = os.readlink(f"/proc/self/fd/{path}")
+        else:
+            target = os.fsdecode(os.fspath(path))
+            if not os.path.isabs(target):
+                if absolute:
+                    return False
+                if folder not in (None, -1):
+                    target = os.path.join(os.readlink(f"/proc/self/fd/{folder}"), target)
+        real = os.path.realpath(target)
+        if not any(real == root or real.startswith(root + os.sep) for root in PRIVATE):
+            return False
+        place = real   # the nearest part of it that exists: its mount must be writable
+        while not os.path.lexists(place):
+            place = os.path.dirname(place)
+        return not os.statvfs(place).f_flag & os.ST_RDONLY
+    except (TypeError, ValueError, OSError):
+        return False
+
+
+def import_writes(event, args):
+    """Whether this write is one an import may make: every path it names inside the private folders."""
+    places = WRITE_PATHS.get(event)
+    if not places or not PRIVATE:
+        return False
+    args = list(args)
+    for path_at, folder_at in places:
+        if path_at >= len(args):
+            return False
+        folder = args[folder_at] if folder_at is not None and folder_at < len(args) else None
+        if not private_path(args[path_at], folder):
+            return False
+    return importing()
+
+
+def import_maps(args):
+    """Whether this memory map (mmap.__new__: file descriptor, length, access, offset) is one an import may make:
+    anonymous memory, a file it only reads, or a file inside the private folders."""
+    args = list(args)
+    if len(args) < 3 or not isinstance(args[0], int):
+        return False
+    fileno, access = args[0], args[2]
+    return (fileno == -1 or access in (MAP_READ, MAP_COPY) or private_path(fileno)) and importing()
 
 
 def local_socket(event, args):
@@ -53,12 +218,20 @@ def audit(event, args):
     if event == "open":
         path, mode, flags = (list(args) + [None, None, None])[:3]
         if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & WRITE_FLAGS):
+            if PRIVATE and private_path(path, absolute=True) and importing():
+                return
             runtime.SANDBOX_BLOCKS.append(f"open for writing {path!r}"[:120])
             raise PermissionError("blocked by the checker's sandbox: writing files")
         return
     if local_socket(event, args):
         return
-    if event in BLOCKED_EVENTS or event.startswith(BLOCKED_PREFIXES):
+    if event in ENVIRONMENT_EVENTS and importing():
+        return
+    if event in WRITE_PATHS and import_writes(event, args):
+        return
+    if event == "mmap.__new__" and import_maps(args):
+        return
+    if event in BLOCKED_EVENTS or event.startswith(BLOCKED_PREFIXES) or (not NATIVE and event.startswith("ctypes.")):
         runtime.SANDBOX_BLOCKS.append(event)
         raise PermissionError(f"blocked by the checker's sandbox: {event}")
 
@@ -2401,6 +2574,10 @@ def main():
     if job["target_old"].get("coroutine"):
         import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
     if job.get("sandbox", True):
+        if PRIVATE:
+            # The temporary folder, found now: code that only asks for it (tempfile.gettempdir()) then gets it, rather
+            # than a refusal of the test file Python writes there to find it.  The repro script does the same.
+            tempfile.gettempdir()
         sys.addaudithook(audit)
     try:
         result = Search(job).run()

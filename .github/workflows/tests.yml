@@ -19,8 +19,6 @@ jobs:
     name: Full suite (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      ROOT_TEST: tests/test_claimcheck.py::test_sandbox_runs_without_network_and_without_new_privileges
     strategy:
       fail-fast: false
       matrix:
@@ -55,14 +53,16 @@ jobs:
           sudo -u nobody test -r "$GITHUB_WORKSPACE/tq/claimcheck/child.py"
       - name: Check the Python version under test
         run: python -c "import sys; assert '%d.%d' % sys.version_info[:2] == '${{ matrix.python }}', sys.version"
-      # Every tool is installed here, so a skipped test means the setup broke (tests/conftest.py). The one test
-      # that needs root runs in the next step.
+      # Every tool is installed here, so a skipped test means the setup broke (tests/conftest.py). The tests
+      # that need root (marked `root`) run in the next step.
       - name: Run tests (including Lean proof tests)
         env:
           TQ_FAIL_ON_SKIP: "1"
-        run: python -m pytest -q -rs --deselect "$ROOT_TEST"
-      - name: Run the sandbox isolation test and the pilot runner's tests as root
-        run: sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider "$ROOT_TEST" tests/test_pilot_runner.py
+        run: python -m pytest -q -rs -m "not root"
+      - name: Run the sandbox isolation tests and the pilot runner's tests as root
+        run: |
+          sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider -m root tests/test_claimcheck.py
+          sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider tests/test_pilot_runner.py
 
   mainprise-311:
     name: Mainprise on Python 3.11, installed demo

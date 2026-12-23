@@ -1,98 +1,1012 @@
 """Running untrusted code: a separate Python process with an unprivileged user and resource limits.
 
-Layers, outermost first: the container the checker runs in; a process running as
-the `nobody` user (when the checker runs as root) in its own session and its own
-network namespace (no interfaces but a loopback that is down), with
-no_new_privs set, no writable directory, no inherited environment, and limits on
-CPU time, memory, file size (zero: no file can be written), open files and
-processes (at most 64 tasks for the unprivileged user, so thread pools work);
-inside it, a Python audit hook that refuses file writes, sockets, fork, exec,
-subprocesses and ctypes (it allows an unconnected AF_UNIX socket, which an asyncio
-event loop makes to wake itself).  The audit hook is not a
-security boundary on its own; the operating-system layers are what hold if it is
-bypassed.  Layers the host does not allow (a network namespace needs root) are
-skipped, and `isolation()` reports which ones were in force.
+The operating-system layers below are the security boundary.  The audit hook inside the process is defense in
+depth: it keeps code that writes a file or opens a socket by accident from changing the comparison, but code that
+means to can get past it, so it holds against nothing on its own.
+
+Always: a process of its own, in a session of its own, with no_new_privs, no inherited environment, and limits on
+CPU time, address space, file size (zero: no file can be given content), open files (1024) and core dumps.
+
+As root on Linux, the layers this host allows, found once per checker process by trusted probe runs that run the
+checker's own code and nothing else (layers_here), never by anything a run does:
+
+- the unprivileged user `nobody`, with at most 64 tasks (RLIMIT_NPROC, which counts all of that user's processes);
+- a network namespace (no interfaces but a loopback that is down) and an IPC namespace (System V shared memory,
+  semaphores and message queues, and POSIX message queues, die with the run);
+- a PID namespace: the code runs as the second process of a namespace whose first is a small init that waits for
+  it, outside which nothing can be addressed (signals, priorities, processor affinity, ptrace, pidfds), and every
+  process the run starts ends when the code's own process ends.  A fresh /proc, in a mount namespace of its own,
+  shows the run's processes only.  The process the checker starts stays outside and ends as the code's process
+  ended, so the checker sees its exit status, or the signal that ended it, as before;
+- a memory cgroup of the run's own (cgroup v2: memory.max = the run's memory limit, memory.swap.max = 0,
+  pids.max = 64; on a host whose memory controller is cgroup v1's, its memory limit, its memory-and-swap limit and
+  the pids controller), made before the run and removed after it.  It counts what the address-space limit does not
+  (files in tmpfs, memfd files, shared memory), and the checker ends every process left in it;
+- a seccomp filter (on x86_64 and aarch64, SECCOMP_CALLS): no kernel keyrings, which no namespace separates, and no
+  new user namespaces;
+- the private folders, which come with Landlock and the memory cgroup, or not at all.  A mount namespace of the
+  run's own, every mount made private first (nothing done there reaches the host's mounts), where the whole file
+  system is read-only, and /tmp, /var/tmp, /dev/shm and the other folders every user may write to (PRIVATE_DIRS)
+  are empty folders of one tmpfs that holds 64 MiB in all.  The folders that hold the host's Unix sockets (/run
+  and /var/run, HIDDEN_DIRS) are empty and read-only there; /dev/log, when it is a socket itself, and any socket
+  inside a folder bound back in, are /dev/null.  What the process reads from under those folders (the
+  interpreter's folders, the checker, a folder of installed packages under /tmp) is bound back in at the same
+  path, read-only, and the folders on the way to it keep the host's modes and owners.  TMPDIR, XDG_CACHE_HOME,
+  XDG_CONFIG_HOME and MPLCONFIGDIR point into the private /tmp (HOME stays /nonexistent, as the password database
+  has it), and the file-size limit is 64 MiB.  Landlock lets the process write beneath the private folders (and to /dev/null) and nowhere else,
+  whatever it runs, and keeps it from tracing or reading the files of any process outside it (/proc/<pid>/root and
+  the like) and, from Landlock ABI 6 (Linux 6.12), from signalling one, which the PID namespace prevents on any
+  kernel.
+
+A layer the checker plans for a run and cannot set up there makes the run fail ("the sandbox could not be set up
+for this run"): subprocess reports the failure through its own pipe, which closes when Python starts, so nothing a
+run does can send that report, and no run is ever repeated without a layer.  Where the host does not allow a layer
+(without root: none of these), the run goes without it, `isolation()` says which layers were in force and why the
+others were not, and run_job and run_script say which layers each run had.  Without the private folders nothing
+points to a writable folder, and nothing hides the host's Unix sockets: a program the code starts past the audit
+hook (below) can connect to any that its user may write to.
+
+Inside the process, a Python audit hook (child.audit) refuses file writes, sockets, fork, exec, subprocesses,
+memory maps and changes to environment variables; threads are allowed, and so is an unconnected AF_UNIX socket,
+which an asyncio event loop makes to wake itself (binding, connecting or sending to an address stays refused).
+While a module is being imported (an installed package, a module of the standard library), it lets the import
+change environment variables, map memory (anonymous, or a file it only reads) and write inside the private
+folders, and nowhere else: jax and others set variables when imported,
+polars maps memory, and matplotlib, polars and datasets need a writable configuration, cache or temporary folder.
+The code under test can reach that exception on purpose (it can call its own code through a frame of the import
+system, or import a module of its own making), which is one reason the hook is no boundary.  Where the process
+itself confirms, before any code under test runs, that the checker set it up as root with every layer that holds
+against native code (the unprivileged user, no_new_privs, the private network, the private folders and Landlock),
+the hook does not refuse ctypes (child.NATIVE): installed packages run native code there through their extension
+modules, which the hook cannot see, so refusing ctypes protected nothing those layers do not, and it kept PyTorch,
+the packages built on it, ray and pycryptodome from being imported.  Elsewhere it still refuses ctypes.
+
+What an import may do and a call may not (set environment variables, map memory), and the 1024 open files, reach
+nothing outside the process.  What does not hold is listed in docs/CLAIM_CHECK.md (Limits): among it, os.mknod,
+os.mkfifo, os.setpriority, os.sched_setaffinity, signal.pidfd_send_signal and _posixsubprocess.fork_exec raise no
+audit event, nor does making a subinterpreter with Python 3.13's _interpreters module.  So without the private
+folders the first two make empty files and pipes in the host's world-writable folders; without the PID namespace
+the next three reach other processes of the same user; and a program started through fork_exec, or code run in
+such a subinterpreter, is free of the hook, without root as the checker's own user with only the resource limits
+around it.
 """
 import ctypes
+import itertools
 import json
 import os
+import re
 import resource
+import secrets
 import signal
+import stat
 import subprocess
 import sys
+import threading
+import time
 
 try:
     _LIBC = ctypes.CDLL(None, use_errno=True)
 except OSError:  # pragma: no cover
     _LIBC = None
-PR_SET_NO_NEW_PRIVS = 38
+PR_SET_PDEATHSIG, PR_SET_DUMPABLE, PR_SET_NO_NEW_PRIVS = 1, 4, 38
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BOOT = f"import sys; sys.path.insert(0, {ROOT!r}); from tq.claimcheck.child import main; main()"
 NOBODY = 65534
+OPEN_FILES = 1024   # was 256, which a run of the pilot's pull requests ran out of
+TASKS = 64          # processes and threads: RLIMIT_NPROC of the unprivileged user, and pids.max of a run's cgroup
+
+# The private temporary folder (see above).  The folders every user may write to: /tmp, /var/tmp and /dev/shm,
+# and the others found on the machines the checker was built on (find / -xdev -type d -perm -0002) or that are
+# usual on Linux.  Each one that exists is covered by a folder of one tmpfs; the rest of the file system is
+# read-only, so a folder missing from this list is not writable either.
+PRIVATE_DIRS = ("/tmp", "/var/tmp", "/dev/shm", "/run/lock", "/var/lock", "/var/lib/php/sessions", "/var/crash")
+# The folders that hold the host's Unix sockets (find / -xdev -type s, on the machines the checker was built on and
+# on Linux generally: systemd's, D-Bus's, Docker's, the journal's), hidden behind an empty read-only tmpfs.  The
+# private folders inside one (/run/lock) are made again in it.  Sockets elsewhere stay reachable by path.
+HIDDEN_DIRS = ("/run", "/var/run")
+LOG_SOCKET = "/dev/log"   # the system log: a link into /run under systemd, a socket of its own elsewhere
+PRIVATE_BYTES = 64 << 20   # what the private folders hold in all, and the file-size limit while the layer is in force
+PRIVATE_INODES = 16384     # files and folders they hold in all (these cost kernel memory that the size does not count)
+MS_RDONLY, MS_NOSUID, MS_NODEV, MS_NOEXEC, MS_BIND, MS_REC, MS_PRIVATE = 1, 2, 4, 8, 4096, 16384, 1 << 18
+SYS_MOUNT_SETATTR, AT_FDCWD, AT_RECURSIVE, MOUNT_ATTR_RDONLY = 442, -100, 0x8000, 1   # Linux 5.12; one number on every architecture
+# Landlock (Linux 5.13), which comes with the private folders or neither does: the process may write beneath them (and
+# to /dev/null) and nowhere else, whatever it runs, compiled code included, and it may not trace, read the files of
+# (/proc/<pid>/root and the like) or, from ABI 6 (Linux 6.12), signal any process outside it, another sandbox's included.
+SYS_LANDLOCK_CREATE_RULESET, SYS_LANDLOCK_ADD_RULE, SYS_LANDLOCK_RESTRICT_SELF = 444, 445, 446   # one number everywhere
+LANDLOCK_VERSION, LANDLOCK_PATH_BENEATH = 1, 1
+LANDLOCK_WRITE_FILE, LANDLOCK_REFER, LANDLOCK_TRUNCATE = 1 << 1, 1 << 13, 1 << 14   # REFER: ABI 2; TRUNCATE: ABI 3
+LANDLOCK_WRITES = LANDLOCK_WRITE_FILE | sum(1 << n for n in range(4, 13))   # write a file, remove or make anything
+LANDLOCK_SCOPES = 1 | 2   # abstract Unix sockets and signals of processes outside it
+LANDLOCK_SIGNALS = 6      # the first Landlock ABI that scopes them
+CGROUP_PREFIX = "claimcheck-"   # a run's cgroup: claimcheck-<checker's pid>-<serial>-<random>
+_SERIAL = itertools.count(1)
+# Seccomp (Linux 3.5): the kernel's keyrings, which no namespace separates (a key one run adds to the unprivileged
+# user's keyring would be there for the next, and a key it asks for can start the host's request-key helper as root),
+# and new user namespaces (which would open more of the kernel to the code) are refused (EPERM).  clone3, whose flags
+# a filter cannot read, is reported missing (ENOSYS), so that the C library starts threads with clone instead.
+# For each architecture (AUDIT_ARCH_*), the numbers of: add_key, request_key, keyctl; unshare, clone; clone3.
+PR_SET_SECCOMP, SECCOMP_MODE_FILTER, CLONE_NEWUSER = 22, 2, 0x10000000
+AUDIT_ARCH_X86_64 = 0xC000003E
+SECCOMP_CALLS = {AUDIT_ARCH_X86_64: ((248, 249, 250), (272, 56), 435),   # x86_64, and x32 (the same numbers, bit 30 set)
+                 0x40000003: ((286, 287, 288), (310, 120), 435),          # i386, which x86_64 runs too
+                 0xC00000B7: ((217, 218, 219), (97, 220), 435),           # aarch64
+                 0x40000028: ((309, 310, 311), (337, 120), 435)}          # arm, which aarch64 may run too
+SECCOMP_MACHINES = {"x86_64": (248, 272), "aarch64": (217, 97)}   # where the filter is used: (add_key, unshare)
+
+if _LIBC is not None and sys.platform.startswith("linux"):
+    _LIBC.mount.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p)
 
 
-def _limits(cpu_seconds, memory_mb, drop):
-    def apply():
-        os.setsid()
-        if drop and hasattr(os, "unshare") and os.getuid() == 0:
+class _MountAttr(ctypes.Structure):
+    _fields_ = [("attr_set", ctypes.c_uint64), ("attr_clr", ctypes.c_uint64), ("propagation", ctypes.c_uint64),
+                ("userns_fd", ctypes.c_uint64)]
+
+
+def _under(path, folder):
+    return path == folder or path.startswith(folder.rstrip("/") + "/")
+
+
+def _read(path):
+    with open(path) as handle:
+        return handle.read()
+
+
+def _write(path, text):
+    """Write to a file that exists (a cgroup's), with nothing but system calls (it runs in subprocess's preexec_fn too)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CLOEXEC)
+    try:
+        os.write(fd, text.encode())
+    finally:
+        os.close(fd)
+
+
+def _prctl(option, value):
+    if _LIBC.prctl(ctypes.c_int(option), ctypes.c_ulong(value), ctypes.c_ulong(0), ctypes.c_ulong(0), ctypes.c_ulong(0)) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"prctl({option}): {os.strerror(error)}")
+
+
+class _LandlockRuleset(ctypes.Structure):
+    _fields_ = [("handled_access_fs", ctypes.c_uint64), ("handled_access_net", ctypes.c_uint64), ("scoped", ctypes.c_uint64)]
+
+
+class _LandlockPath(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+
+def landlock_abi():
+    """The version of the kernel's Landlock interface, or 0 where it has none (or has it turned off)."""
+    if _LIBC is None or not sys.platform.startswith("linux"):
+        return 0
+    abi = _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_CREATE_RULESET), None, ctypes.c_size_t(0), ctypes.c_uint32(LANDLOCK_VERSION))
+    return max(abi, 0)
+
+
+# -- the private folders -------------------------------------------------------------------------------------------
+
+def _sockets_in(folder):
+    """The sockets inside `folder` (symbolic links not followed): a folder bound back in brings none (see _private_layer)."""
+    found, stack = [], [folder]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif (not entry.is_file(follow_symlinks=False) and not entry.is_symlink()
+                              and stat.S_ISSOCK(entry.stat(follow_symlinks=False).st_mode)):
+                            found.append(entry.path)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return found
+
+
+def _private_mounts(keep=()):
+    """(plan, None) for the private folders' mounts, or (None, why they cannot be made for this run).  `keep`: paths
+    the process reads (installed packages, a repro script's import path); those under a folder made private or hidden,
+    and the interpreter's and the checker's own, are bound back in, read-only."""
+    covered = []
+    for name in PRIVATE_DIRS:
+        real = os.path.realpath(name)
+        if os.path.isdir(real) and real != "/" and real not in covered:
+            covered.append(real)
+    covered = [d for d in covered if not any(other != d and _under(d, other) for other in covered)]
+    tmp = os.path.realpath("/tmp")
+    if tmp not in covered:
+        return None, "there is no /tmp folder"
+    hidden = []
+    for name in HIDDEN_DIRS:
+        real = os.path.realpath(name)
+        if os.path.isdir(real) and real != "/" and real not in hidden and not any(_under(real, d) for d in covered):
+            hidden.append(real)
+    hidden = [h for h in hidden if not any(other != h and _under(h, other) for other in hidden)]
+    tops = covered + hidden
+    wanted = [os.path.join(ROOT, "tq"), sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix,
+              os.path.dirname(os.path.abspath(sys.executable)), os.path.dirname(os.path.realpath(sys.executable)), *keep]
+    binds = []
+    for path in wanted:
+        if not path or not os.path.exists(path):
+            continue
+        real = os.path.realpath(path)
+        if real in tops:
+            return None, f"the sandbox reads {path}, one of the folders it would {'make private' if real in covered else 'hide'}"
+        if stat.S_ISSOCK(os.stat(real).st_mode):
+            continue   # never a socket
+        if any(_under(real, d) for d in tops) and real not in binds:
+            binds.append(real)
+    binds = [b for b in binds if not any(other != b and _under(b, other) for other in binds)]
+    sockets = [found for b in binds for found in _sockets_in(b)]
+    try:
+        log = os.path.realpath(LOG_SOCKET)
+        if stat.S_ISSOCK(os.stat(log).st_mode) and not any(_under(log, d) for d in tops):
+            sockets.append(log)
+    except OSError:
+        pass
+    state, n = os.path.join(tmp, "xdg"), 0
+    while any(_under(b, state) or _under(state, b) for b in binds):   # a host folder bound back in at that path
+        n += 1
+        state = os.path.join(tmp, f"xdg-{n}")
+    return {"covered": covered, "hidden": hidden, "binds": binds, "sockets": sockets, "tmp": tmp, "state": state}, None
+
+
+def _mount(source, target, fstype, flags, data):
+    if _LIBC.mount(source, target, fstype, flags, data) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"mount {target.decode()}: {os.strerror(error)}")
+
+
+def _mount_setattr(path, flags, attr_set=0, attr_clr=0):
+    attr = _MountAttr(attr_set, attr_clr, 0, 0)
+    if _LIBC.syscall(ctypes.c_long(SYS_MOUNT_SETATTR), ctypes.c_int(AT_FDCWD), ctypes.c_char_p(path), ctypes.c_uint(flags),
+                     ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr))) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"read-only remount of {path.decode()}: {os.strerror(error)}")
+
+
+def _landlock(folders, abi):
+    """Restrict the process with Landlock (see LANDLOCK_WRITES): it may write beneath `folders` and to /dev/null only."""
+    writes = LANDLOCK_WRITES | (LANDLOCK_REFER if abi >= 2 else 0) | (LANDLOCK_TRUNCATE if abi >= 3 else 0)
+    attr = _LandlockRuleset(writes, 0, LANDLOCK_SCOPES if abi >= LANDLOCK_SIGNALS else 0)
+
+    def failed(what):
+        error = ctypes.get_errno()
+        raise OSError(error, f"{what}: {os.strerror(error)}")
+
+    ruleset = _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_CREATE_RULESET), ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)),
+                            ctypes.c_uint32(0))
+    if ruleset < 0:
+        failed("Landlock")
+    try:
+        for path, access in [*((folder, writes) for folder in folders), ("/dev/null", writes & (LANDLOCK_WRITE_FILE | LANDLOCK_TRUNCATE))]:
+            fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
             try:
-                os.unshare(os.CLONE_NEWNET)
+                rule = _LandlockPath(access, fd)
+                if _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_ADD_RULE), ctypes.c_int(ruleset), ctypes.c_int(LANDLOCK_PATH_BENEATH),
+                                 ctypes.byref(rule), ctypes.c_uint32(0)) != 0:
+                    failed(f"Landlock rule for {path}")
+            finally:
+                os.close(fd)
+        if _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_RESTRICT_SELF), ctypes.c_int(ruleset), ctypes.c_uint32(0)) != 0:
+            failed("Landlock")
+    finally:
+        os.close(ruleset)
+
+
+def _parents(path, tops):
+    """The folders between the innermost of `tops` that holds `path` and `path` itself, top first, each with its mode
+    and owners as the host has them."""
+    root = max((folder for folder in tops if _under(path, folder)), key=len)
+    out = []
+    folder = os.path.dirname(path)
+    while folder != root and _under(folder, root):
+        info = os.stat(folder)
+        out.append((folder, stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid))
+        folder = os.path.dirname(folder)
+    return out[::-1]
+
+
+def _make(parents):
+    for folder, mode, uid, gid in parents:
+        if not os.path.isdir(folder):
+            os.mkdir(folder, 0o700)
+            os.chown(folder, uid, gid)
+            os.chmod(folder, mode)
+
+
+def _private_layer(plan, fresh_proc=False):
+    """Set up the private folders (see the module's docstring) in the process about to run the code, while it is still
+    root.  `fresh_proc`: the process is in a PID namespace of its own, whose processes alone a new /proc shows.  Any
+    failure raises, and the run fails (see run)."""
+    os.unshare(os.CLONE_NEWNS)
+    # First of all, so that no mount below can reach the host: a copied mount that is shared would pass
+    # every mount made on top of it to its peers outside.
+    _mount(None, b"/", None, MS_REC | MS_PRIVATE, None)
+    # Before they are covered: what is bound back in, and the folders on the way to it and to each private folder
+    # inside a hidden one, which are made again with the host's modes and owners (a folder the unprivileged user
+    # cannot enter on the host stays so).
+    covered, hidden = plan["covered"], plan["hidden"]
+    tops = (*covered, *hidden)
+    held = [(path, os.open(path, os.O_PATH | os.O_CLOEXEC), _parents(path, tops)) for path in plan["binds"]]
+    inside = [(folder, _parents(folder, hidden)) for folder in covered if any(_under(folder, h) for h in hidden)]
+    # The folders that hold the host's sockets: an empty tmpfs over each, read-only once the rest is set up.
+    for folder in hidden:
+        _mount(b"tmpfs", folder.encode(), b"tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, b"size=64k,nr_inodes=256,mode=755")
+    for folder, parents in inside:
+        _make(parents)
+        os.mkdir(folder, 0o755)
+    # One tmpfs for all the private folders, so that together they hold PRIVATE_BYTES at most, not that much
+    # each: it is mounted on the first, with a folder in it for each, which is bound onto that one.  The
+    # first's is bound last, over the tmpfs's top, where it leaves nothing else in sight.
+    top = covered[0]
+    _mount(b"tmpfs", top.encode(), b"tmpfs", MS_NOSUID | MS_NODEV,
+           f"size={PRIVATE_BYTES},nr_inodes={PRIVATE_INODES},mode=700".encode())
+    parts = [os.path.join(top, str(n)) for n in range(len(covered))]
+    for part in parts:
+        os.mkdir(part, 0o700)
+        os.chmod(part, 0o1777)
+    for part, folder in reversed(list(zip(parts, covered))):   # a binding keeps the nosuid and nodev of its source
+        _mount(part.encode(), folder.encode(), None, MS_BIND, None)
+    for path, fd, parents in held:
+        _make(parents)
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            if not os.path.isdir(path):
+                os.mkdir(path, 0o755)
+        else:
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o644))
+        _mount(b"/proc/self/fd/%d" % fd, path.encode(), None, MS_BIND | MS_REC, None)
+        os.close(fd)
+    # Never a socket: one inside a folder bound back in, and /dev/log when it is one, become /dev/null.
+    for path in plan["sockets"]:
+        _mount(b"/dev/null", path.encode(), None, MS_BIND, None)
+    if fresh_proc:
+        _mount(b"proc", b"/proc", b"proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, None)
+    state = plan["state"]
+    for folder in (state, os.path.join(state, ".cache"), os.path.join(state, ".config")):
+        os.mkdir(folder, 0o700)
+        os.chown(folder, NOBODY, NOBODY)
+    # Then everything read-only, the folders bound back in and the hidden ones included, except the private folders.
+    _mount_setattr(b"/", AT_RECURSIVE, attr_set=MOUNT_ATTR_RDONLY)
+    for folder in covered:
+        _mount_setattr(folder.encode(), 0, attr_clr=MOUNT_ATTR_RDONLY)
+    # Last, Landlock: the mounts are what a process may write to, and Landlock what it may reach.  Without Landlock a
+    # process could write to another one's /tmp, through /proc/<pid>/root, where that one runs as the same user.
+    _landlock(covered, plan["landlock"])
+
+
+# -- the memory cgroup ---------------------------------------------------------------------------------------------
+
+def _mountinfo():
+    """(mount point, the folder of its file system mounted there, file system type, superblock options) of each mount."""
+    def unescape(text):
+        return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), text)
+    found = []
+    with open("/proc/self/mountinfo") as handle:
+        for line in handle:
+            parts = line.split()
+            dash = parts.index("-")
+            found.append((unescape(parts[4]), unescape(parts[3]), parts[dash + 1], parts[dash + 3].split(",")))
+    return found
+
+
+def _own_cgroups():
+    """{controller: the checker's cgroup}, "" for the unified hierarchy (cgroup v2)."""
+    found = {}
+    with open("/proc/self/cgroup") as handle:
+        for line in handle:
+            _, names, path = line.rstrip("\n").split(":", 2)
+            for name in names.split(",") if names else [""]:
+                found[name] = path
+    return found
+
+
+def _own_namespaces():
+    found = {}
+    for name in ("ipc", "mnt", "net", "pid"):
+        try:
+            found[name] = os.readlink(f"/proc/self/ns/{name}")
+        except OSError:
+            pass
+    return found
+
+
+def _swap_total():
+    with open("/proc/meminfo") as handle:
+        for line in handle:
+            if line.startswith("SwapTotal:"):
+                return int(line.split()[1])
+    return 0
+
+
+def _cgroup_places(mounts, own):
+    """Where a run's cgroup could be made, the preferred first: ("v2", [folder]) for the parent of the checker's own
+    cgroup in the unified hierarchy (a cgroup with processes in it cannot give its own children controllers), then
+    for the hierarchy's top; ("v1", [memory folder, pids folder]) for the checker's own cgroups in cgroup v1's memory
+    and pids hierarchies, which allow children of a cgroup with processes."""
+    def folder(point, root, path):
+        if not _under(path, root):
+            return None
+        return os.path.normpath(point + "/" + path[len(root.rstrip("/")):])
+    places = []
+    unified = next(((point, root) for point, root, kind, _ in mounts if kind == "cgroup2"), None)
+    if unified is not None and "" in own:
+        path = own[""]
+        for parent in ([os.path.dirname(path)] if path not in ("", "/") else []) + [unified[1]]:
+            place = folder(*unified, parent)
+            if place and ("v2", [place]) not in places:
+                places.append(("v2", [place]))
+    memory = next(((point, root) for point, root, kind, options in mounts if kind == "cgroup" and "memory" in options), None)
+    pids = next(((point, root) for point, root, kind, options in mounts if kind == "cgroup" and "pids" in options), None)
+    if memory and pids and "memory" in own and "pids" in own:
+        both = [folder(*memory, own["memory"]), folder(*pids, own["pids"])]
+        if all(both):
+            places.append(("v1", both))
+    return places
+
+
+class _Cgroup:
+    """A run's memory cgroup (see the module's docstring), made in the checker before the run, removed after it."""
+
+    def __init__(self, kind, parents, memory_bytes):
+        self.kind, self.dirs, self.procs = kind, [], []
+        self.name = f"{CGROUP_PREFIX}{os.getpid()}-{next(_SERIAL)}-{secrets.token_hex(3)}"
+        try:
+            for parent in parents:
+                folder = os.path.join(parent, self.name)
+                os.mkdir(folder, 0o755)
+                self.dirs.append(folder)
+            if kind == "v2":
+                folder = self.dirs[0]
+                _write(os.path.join(folder, "memory.max"), str(memory_bytes))
+                self._no_swap(os.path.join(folder, "memory.swap.max"), "0")
+                _write(os.path.join(folder, "pids.max"), str(TASKS))
+                if os.path.exists(os.path.join(folder, "memory.oom.group")):   # out of memory, the whole run ends
+                    _write(os.path.join(folder, "memory.oom.group"), "1")
+                self.procs = [os.path.join(folder, "cgroup.procs")]
+            else:
+                memory, pids = self.dirs
+                _write(os.path.join(memory, "memory.limit_in_bytes"), str(memory_bytes))
+                self._no_swap(os.path.join(memory, "memory.memsw.limit_in_bytes"), str(memory_bytes))
+                _write(os.path.join(pids, "pids.max"), str(TASKS))
+                self.procs = [os.path.join(memory, "cgroup.procs"), os.path.join(pids, "cgroup.procs")]
+        except BaseException:
+            self.close()
+            raise
+
+    @staticmethod
+    def _no_swap(path, value):
+        if os.path.exists(path):
+            _write(path, value)
+        elif _swap_total():
+            raise OSError(f"{os.path.basename(path)} is missing, so the cgroup cannot keep a run's memory out of swap")
+
+    def tasks(self):
+        found = set()
+        for path in self.procs:
+            try:
+                found.update(int(pid) for pid in _read(path).split())
             except OSError:
                 pass
-        if _LIBC is not None:
-            _LIBC.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 5))
-        resource.setrlimit(resource.RLIMIT_AS, (memory_mb << 20, memory_mb << 20))
-        resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
-        resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
-        if drop and os.getuid() == 0:
-            os.setgroups([])
-            os.setgid(NOBODY)
-            os.setuid(NOBODY)
-            # Threads are allowed (a thread pool is ordinary code); new processes are refused by the
-            # child's audit hook (os.fork, subprocess, os.exec*, os.posix_spawn) and capped here.
-            resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+        return found
+
+    def kill(self):
+        """End every process left in the cgroup (one a run started in a session of its own, where it had no PID namespace)."""
+        if self.kind == "v2" and self.dirs:
+            try:
+                _write(os.path.join(self.dirs[0], "cgroup.kill"), "1")   # Linux 5.14
+            except OSError:
+                pass
+        for _ in range(200):
+            left = self.tasks()
+            if not left:
+                return
+            for pid in left:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            time.sleep(0.005)
+
+    def close(self):
+        self.kill()
+        for folder in reversed(self.dirs):
+            for _ in range(200):   # a process just ended may hold the cgroup a moment longer
+                try:
+                    os.rmdir(folder)
+                    break
+                except FileNotFoundError:
+                    break
+                except OSError:
+                    time.sleep(0.005)
+
+
+def _clear_stale(parents):
+    """Remove the cgroups that checkers no longer running left behind (one killed in the middle of a run)."""
+    for parent in parents:
+        try:
+            names = os.listdir(parent)
+        except OSError:
+            continue
+        for name in names:
+            parts = name.split("-")
+            stale = len(parts) == 4 and parts[1].isdigit() and not os.path.exists(f"/proc/{parts[1]}")
+            if name.startswith(CGROUP_PREFIX) and stale:
+                try:
+                    os.rmdir(os.path.join(parent, name))
+                except OSError:
+                    pass
+
+
+def _find_cgroup():
+    """((kind, parent folders), None) where this host lets the checker make a run's memory cgroup, or (None, why not)."""
+    try:
+        places = _cgroup_places(_mountinfo(), _own_cgroups())
+    except (OSError, ValueError, IndexError):
+        return None, "this host shows no cgroups"
+    tried = []
+    for kind, parents in places:
+        if kind == "v2":
+            try:
+                enabled = set(_read(os.path.join(parents[0], "cgroup.subtree_control")).split())
+            except OSError as error:
+                tried.append(f"{parents[0]}: {error.strerror}")
+                continue
+            if not {"memory", "pids"} <= enabled:
+                tried.append(f"{parents[0]} gives its cgroups no memory and pids controllers")
+                continue
+        _clear_stale(parents)
+        try:
+            _Cgroup(kind, parents, 64 << 20).close()
+        except OSError as error:
+            tried.append(f"cgroup {kind} in {parents[0]}: {error}")
+            continue
+        return (kind, parents), None
+    return None, ("no memory cgroup can be made here: " + ("; ".join(tried) if tried else
+                  "no cgroup v2 hierarchy with the memory and pids controllers, nor cgroup v1's"))
+
+
+# -- the process: what it gets, set up in subprocess's preexec_fn ---------------------------------------------------
+
+def _close_all_but(keep):
+    for name in os.listdir("/proc/self/fd"):
+        if int(name) != keep:
+            try:
+                os.close(int(name))
+            except OSError:
+                pass
+
+
+def _end_as(status):
+    """End this process as the one whose wait status is `status` ended: with its exit status, or by its signal."""
+    if os.WIFSIGNALED(status):
+        number = os.WTERMSIG(status)
+        try:
+            _prctl(PR_SET_DUMPABLE, 0)   # no core dump of this process, whatever the host's core pattern
+            signal.signal(number, signal.SIG_DFL)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {number})
+        os.kill(os.getpid(), number)
+        os._exit(128 + number)
+    os._exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 255)
+
+
+def _relay(first, status_read, status_write):
+    """The process the checker started, outside the run's PID namespace: it waits for the namespace's first process,
+    then ends as the code's process ended, which that one wrote down for it (see _init).  The checker's time limit
+    kills it, and with it the namespace (PR_SET_PDEATHSIG)."""
+    try:
+        os.close(status_write)
+        _prctl(PR_SET_PDEATHSIG, signal.SIGKILL)   # the checker gone, the run goes too
+        _close_all_but(status_read)
+        _, status = os.waitpid(first, 0)
+        told = os.read(status_read, 4)
+        _end_as(int.from_bytes(told, "little") if len(told) == 4 else status)
+    finally:
+        os._exit(255)
+
+
+def _init(job, status_write):
+    """The first process of the run's PID namespace: it waits for the code's process, its child, taking in every
+    orphan meanwhile, writes down how that one ended, and exits, which ends every process left in the namespace.
+    It blocks every signal (a signal from inside the namespace cannot end it early) and holds no other descriptor."""
+    try:
+        signal.pthread_sigmask(signal.SIG_BLOCK, signal.valid_signals())
+        _close_all_but(status_write)
+        while True:
+            pid, status = os.waitpid(-1, 0)
+            if pid == job:
+                break
+        os.write(status_write, status.to_bytes(4, "little"))
+    finally:
+        os._exit(0)
+
+
+def _enter(setup, procs, fresh_proc=False):
+    """The run's cgroup (before anything else is set up in it), the private folders, no_new_privs.  `fresh_proc`: the
+    process is the first of a PID namespace of its own, whose processes alone a new /proc shows; it gets one in a
+    mount namespace of its own, the private folders' or, without them, one that differs from the host's in that only."""
+    for path in procs:
+        _write(path, "0")
+    if setup["private"] is not None:
+        _private_layer(setup["private"], fresh_proc)
+    elif fresh_proc:
+        os.unshare(os.CLONE_NEWNS)
+        _mount(None, b"/", None, MS_REC | MS_PRIVATE, None)
+        _mount(b"proc", b"/proc", b"proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, None)
+    if _LIBC is not None:
+        _prctl(PR_SET_NO_NEW_PRIVS, 1)
+
+
+class _SockFilter(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_uint16), ("jt", ctypes.c_uint8), ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32)]
+
+
+class _SockProgram(ctypes.Structure):
+    _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.POINTER(_SockFilter))]
+
+
+def seccomp_program():
+    """The seccomp filter (see SECCOMP_CALLS) as (code, jt, jf, k) instructions of classic BPF: for each architecture,
+    a block that the architecture's calls go through and every other one jumps over; calls of an architecture not
+    listed are allowed (no such process runs where the filter is used, SECCOMP_MACHINES)."""
+    load, mask, equal, any_bit, give = 0x20, 0x54, 0x15, 0x45, 0x06
+    allow, eperm, enosys = 0x7FFF0000, 0x00050000 | 1, 0x00050000 | 38
+    program = []
+    for arch, (keyrings, (unshare, clone), clone3) in SECCOMP_CALLS.items():
+        items = [(load, 0)]                       # seccomp_data.nr
+        if arch == AUDIT_ARCH_X86_64:
+            items.append((mask, 0xBFFFFFFF))      # x32's calls: x86_64's numbers with bit 30 set
+        items += [(equal, nr, "eperm") for nr in keyrings]
+        items += [(equal, clone3, "enosys"), (equal, unshare, "flags"), (equal, clone, "flags"), (give, allow),
+                  "flags", (load, 16), (any_bit, CLONE_NEWUSER, "eperm"), (give, allow),   # the low half of args[0]
+                  "eperm", (give, eperm), "enosys", (give, enosys)]
+        where, n = {}, 0
+        for item in items:
+            if isinstance(item, str):
+                where[item] = n
+            else:
+                n += 1
+        block = []
+        for item in items:
+            if not isinstance(item, str):
+                block.append((item[0], where[item[2]] - len(block) - 1 if len(item) > 2 else 0, 0, item[1]))
+        program += [(load, 0, 0, 4), (equal, 0, len(block), arch)] + block   # seccomp_data.arch
+    return program + [(give, 0, 0, allow)]
+
+
+def _seccomp(program):
+    filters = (_SockFilter * len(program))(*(_SockFilter(*instruction) for instruction in program))
+    whole = _SockProgram(len(program), filters)
+    if _LIBC.prctl(ctypes.c_int(PR_SET_SECCOMP), ctypes.c_ulong(SECCOMP_MODE_FILTER), ctypes.byref(whole),
+                   ctypes.c_ulong(0), ctypes.c_ulong(0)) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"seccomp: {os.strerror(error)}")
+
+
+def _restrict(setup):
+    """The resource limits, then the unprivileged user (as root, NOFILE's hard limit can still be raised), then the
+    seccomp filter."""
+    cpu, memory = setup["cpu"], setup["memory"] << 20
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 5))
+    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    size = PRIVATE_BYTES if setup["private"] is not None else 0   # without the private folders, no file can be written
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+    files = OPEN_FILES
+    if os.getuid() != 0:   # only root may raise the hard limit
+        hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+        files = files if hard == resource.RLIM_INFINITY else min(files, hard)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (files, files))
+    if setup["user"]:
+        os.setgroups([])
+        os.setgid(NOBODY)
+        os.setuid(NOBODY)
+        # Threads are allowed (a thread pool is ordinary code); new processes are refused by the
+        # child's audit hook (os.fork, subprocess, os.exec*, os.posix_spawn) and capped here.
+        resource.setrlimit(resource.RLIMIT_NPROC, (TASKS, TASKS))
+    if setup["seccomp"] is not None:
+        _seccomp(setup["seccomp"])
+
+
+def _preexec(setup, procs, report):
+    """The code the new process runs before Python starts (subprocess's preexec_fn).  Any failure is written to
+    `report`, a pipe the checker made for this run, and raised: subprocess then tells the checker through a pipe of
+    its own.  Both close before Python starts (close-on-exec), and the processes that never start Python (the
+    namespace's first process, and the process outside it) close every descriptor but the one they need, so nothing
+    the code under test does can send either report."""
+    def apply():
+        try:
+            os.setsid()
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+            flags = (os.CLONE_NEWNET if setup["network"] else 0) | (os.CLONE_NEWIPC if setup["ipc"] else 0)
+            if flags:
+                os.unshare(flags)
+            if setup["pid"]:
+                os.unshare(os.CLONE_NEWPID)   # for the children of this process, not for itself
+                status_read, status_write = os.pipe()
+                first = os.fork()
+                if first:
+                    _relay(first, status_read, status_write)   # never returns
+                os.close(status_read)
+                _enter(setup, procs, fresh_proc=True)
+                _prctl(PR_SET_PDEATHSIG, signal.SIGKILL)
+                job = os.fork()
+                if job:
+                    _init(job, status_write)   # never returns
+            else:
+                _enter(setup, procs)
+            _restrict(setup)
+        except BaseException as error:
+            try:
+                os.write(report, f"{type(error).__name__}: {error}".encode("utf-8", "replace")[:400])
+            except OSError:
+                pass
+            raise
     return apply
+
+
+# -- which layers a run gets ---------------------------------------------------------------------------------------
+
+_HERE = {}
+_HERE_LOCK = threading.Lock()
+
+
+def layers_here():
+    """What this host gives the sandbox, found once per process (see _find_layers) and kept: "root", "network",
+    "ipc", "pid", "private" (booleans), "cgroup" ((kind, parent folders) or None), "landlock_abi", and "off": why
+    each layer that is not there is not."""
+    with _HERE_LOCK:
+        if not _HERE:
+            _HERE.update(_find_layers())
+    return _HERE
+
+
+def _in_run_cgroup(lines):
+    return any(os.path.basename(line.rstrip("/")).startswith(f"{CGROUP_PREFIX}{os.getpid()}-") for line in lines)
+
+
+def _probe(layers, cgroup, abi):
+    """([the layers that hold], the report or why not): a run of PROBE (the checker's own code, nothing else) with
+    `layers`, which says from inside which of them hold."""
+    setup = {"user": True, "network": "network" in layers, "ipc": "ipc" in layers, "pid": "pid" in layers,
+             "cgroup": cgroup if "cgroup" in layers else None, "private": None, "private_off": None, "cpu": 25, "memory": 2048,
+             "seccomp": seccomp_program() if "seccomp" in layers else None}
+    if "private" in layers:
+        plan, why = _private_mounts()
+        if plan is None:
+            return [], why
+        setup["private"] = dict(plan, landlock=abi)
+    out, code, _ = _run(["-c", PROBE], b"", 20, setup=setup)
+    try:
+        report = json.loads(out.decode())
+    except (AttributeError, UnicodeDecodeError, ValueError):
+        return [], code if isinstance(code, str) else f"the probe exited {code}"
+    if report.get("uid") != NOBODY or report.get("no_new_privs") is not True:
+        return [], "the probe did not run as the unprivileged user with no_new_privs"
+    own, names = _own_namespaces(), report.get("namespaces", {})
+    holds = {"network": report.get("network") == "isolated",
+             "ipc": names.get("ipc") not in (None, own.get("ipc")),
+             "pid": names.get("pid") not in (None, own.get("pid")),
+             "cgroup": _in_run_cgroup(report.get("cgroups", [])),
+             "private": report.get("private_tmp") is True and report.get("landlock") is True,
+             "seccomp": report.get("keyrings") == "refused" and report.get("user_namespaces") == "refused"}
+    return [layer for layer in layers if holds[layer]], report
+
+
+def _find_layers():
+    """Which layers this host gives the sandbox (see layers_here): what it needs (root, Linux, Landlock, a cgroup the
+    checker can make), then one trusted probe run with all of them, and where that fails, one with each alone (the
+    private folders with the cgroup that comes with them).  Nothing a sandboxed run does can change the answer."""
+    abi = landlock_abi()
+    here = {"root": False, "network": False, "ipc": False, "pid": False, "cgroup": None, "private": False, "seccomp": False,
+            "landlock_abi": abi, "off": {}}
+    off = here["off"]
+    if not sys.platform.startswith("linux") or _LIBC is None or not hasattr(os, "O_PATH"):
+        why = "it needs Linux"
+    elif not hasattr(os, "unshare"):
+        why = "it needs Python 3.12 or later (os.unshare)"
+    elif os.getuid() != 0:
+        why = "it needs root"
+    else:
+        why = None
+    if why:
+        off.update(dict.fromkeys(("network", "ipc", "pid", "cgroup", "private", "seccomp"), why))
+        return here
+    here["root"] = True
+    cgroup, cgroup_off = _find_cgroup()
+    wanted = ["network", "ipc", "pid"]
+    if os.uname().machine in SECCOMP_MACHINES:
+        wanted.append("seccomp")
+    else:
+        off["seccomp"] = f"the checker has no seccomp filter for this processor ({os.uname().machine})"
+    if cgroup is not None:
+        wanted.append("cgroup")
+    else:
+        off["cgroup"] = cgroup_off
+    if abi < 1:
+        off["private"] = "it needs Landlock (Linux 5.13 or later, with Landlock turned on), which comes with it"
+    elif cgroup is None:
+        off["private"] = "it needs a memory cgroup, which comes with it (" + cgroup_off + ")"
+    else:
+        plan, plan_off = _private_mounts()
+        if plan is None:
+            off["private"] = plan_off
+        else:
+            wanted.append("private")
+    held, report = _probe(wanted, cgroup, abi)
+    if set(held) != set(wanted):
+        held, reports = [], {}
+        for layer in wanted:
+            if layer == "private" and "cgroup" not in held:
+                continue
+            alone = ["cgroup", "private"] if layer == "private" else [layer]
+            found, reports[layer] = _probe(alone, cgroup, abi)
+            if set(alone) <= set(found):
+                held.append(layer)
+        for layer in wanted:
+            if layer not in held:
+                told = reports.get(layer, report)
+                off[layer] = "the probe found it does not hold here" + (f" ({told})" if isinstance(told, str) else "")
+        if "private" in wanted and "private" not in reports:
+            off["private"] = "it needs a memory cgroup, which comes with it (" + off["cgroup"] + ")"
+    for layer in held:
+        here[layer] = True
+    here["cgroup"] = cgroup if "cgroup" in held else None
+    return here
+
+
+def _setup(drop, keep, cpu_seconds, memory_mb):
+    """What one run gets, decided here, in the checker, from what this host allows (layers_here) and the paths the run
+    reads (see _private_mounts).  Nothing a run does changes it, for that run or a later one."""
+    setup = {"user": False, "network": False, "ipc": False, "pid": False, "cgroup": None, "private": None,
+             "private_off": None, "cpu": cpu_seconds, "memory": memory_mb, "seccomp": None}
+    if not drop:
+        setup["private_off"] = "the code runs without the sandbox"
+        return setup
+    here = layers_here()
+    if not here["root"]:
+        setup["private_off"] = here["off"]["private"]
+        return setup
+    setup.update(user=True, network=here["network"], ipc=here["ipc"], pid=here["pid"], cgroup=here["cgroup"],
+                 seccomp=seccomp_program() if here["seccomp"] else None)
+    if not here["private"]:
+        setup["private_off"] = here["off"]["private"]
+        return setup
+    plan, why = _private_mounts(keep)
+    if plan is None:
+        setup["private_off"] = why
+    else:
+        setup["private"] = dict(plan, landlock=here["landlock_abi"])
+    return setup
+
+
+def _layers_of(setup):
+    """The layers a run had, as the checker set them up (run_job and run_script put this in their result)."""
+    layers = {"user": "nobody" if setup["user"] else None, "network_namespace": setup["network"],
+              "ipc_namespace": setup["ipc"], "pid_namespace": setup["pid"],
+              "memory_cgroup": f"cgroup {setup['cgroup'][0]}" if setup["cgroup"] else None,
+              "private_tmp": setup["private"] is not None,
+              "landlock_abi": setup["private"]["landlock"] if setup["private"] is not None else 0,
+              "seccomp": setup["seccomp"] is not None}
+    if setup["private"] is None:
+        layers["private_tmp_off"] = setup["private_off"]
+    return layers
+
+
+def private_plan(drop, keep=()):
+    """(plan, None) for a run with the private temporary folders, or (None, why it gets none).  `keep`: as in run."""
+    setup = _setup(drop, keep, 0, 0)
+    return (setup["private"], None) if setup["private"] is not None else (None, setup["private_off"])
 
 
 TZ = "XST+3:30"   # local time 3h30 behind UTC, no daylight saving: code that mixes local time and UTC shows it
 
 
 # Variables that numpy (OpenBLAS) and scikit-learn (OpenMP) set for themselves on import when they are missing,
-# with the values they set.  The audit hook refuses a change to the process's environment, so without these the
-# packages, and all that import them, could only be stand-ins.
+# with the values they set.  Set from the start, so that the environment the code sees does not change when one
+# of them is first imported, partway through the runs (and before imports could change the environment at all,
+# these packages could not otherwise be imported).
 SET_ON_IMPORT = {"OPENBLAS_MAIN_FREE": "1", "GOTOBLAS_MAIN_FREE": "1", "KMP_DUPLICATE_LIB_OK": "True", "KMP_INIT_AT_FORK": "FALSE"}
 
 
-def environment(hash_seed, path=()):
+def environment(hash_seed, path=(), private=None):
+    """The sandboxed process's whole environment.  `private`: the plan of the private temporary folders (see
+    _private_mounts), when the process gets them: then the folders packages keep their temporary files, caches and
+    configuration in point into the private /tmp, and CLAIMCHECK_PRIVATE names the private folders, where the audit
+    hook lets an import write (child.audit).  HOME stays /nonexistent, the unprivileged user's home in the password
+    database, so that code which reads one and code which reads the other agree, as they do outside."""
     env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": TZ,
            "PYTHONHASHSEED": str(hash_seed), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8", **SET_ON_IMPORT}
     if path:   # directories a repro script also searches for installed packages (see repro.py)
         env["CLAIMCHECK_PATH"] = os.pathsep.join(path)
+    if private is not None:
+        state = private["state"]
+        env.update({"TMPDIR": private["tmp"], "XDG_CACHE_HOME": os.path.join(state, ".cache"),
+                    "XDG_CONFIG_HOME": os.path.join(state, ".config"),
+                    "MPLCONFIGDIR": os.path.join(state, ".config", "matplotlib"),
+                    "CLAIMCHECK_PRIVATE": os.pathsep.join(private["covered"])})
     return env
 
 
-def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=()):
-    process = subprocess.Popen([sys.executable, "-s", "-P", "-B", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, cwd="/", env=environment(hash_seed, path),
-                               preexec_fn=_limits(int(seconds) + 5, memory_mb, drop))
+def _stop(process, cgroup):
+    """End a run that ran out of time: its process group (the process the checker started and the namespace's first
+    process, whose end ends every process in the run's PID namespace), then whatever is left in its cgroup."""
     try:
-        out, _ = process.communicate(stdin, timeout=seconds + 10)
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    if cgroup is not None:
+        cgroup.kill()
+    try:
+        process.communicate(timeout=5)
     except subprocess.TimeoutExpired:
+        # A process the run started in a session of its own still holds its output.  Without a PID namespace or a
+        # cgroup (the checker without root) nothing here can reach it; the checker stops waiting for it.
+        for stream in (process.stdin, process.stdout):
+            try:
+                stream.close()
+            except (AttributeError, OSError, ValueError):
+                pass
+        process.kill()
+        process.wait()
+
+
+def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), keep=(), setup=None):
+    """(standard output, exit status, layers) of a sandboxed Python process; (None, "timed out", layers) when it ran
+    out of time, and (None, why, layers) when a layer planned for it could not be set up (see _preexec): the run
+    then fails, and nothing runs again without that layer.  `setup`: given by the probes only (see _probe)."""
+    if setup is None:
+        setup = _setup(drop, (*path, *keep), int(seconds) + 5, memory_mb)
+    layers = _layers_of(setup)
+    cgroup = None
+    report_read, report_write = os.pipe()
+    try:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.communicate()
-        return None, "timed out"
-    return out, process.returncode
+            if setup["cgroup"]:
+                cgroup = _Cgroup(*setup["cgroup"], setup["memory"] << 20)
+            process = subprocess.Popen([sys.executable, "-s", "-P", "-B", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, cwd="/", env=environment(hash_seed, path, setup["private"]),
+                                       preexec_fn=_preexec(setup, cgroup.procs if cgroup else (), report_write))
+        except (OSError, subprocess.SubprocessError) as error:
+            os.close(report_write)
+            report_write = None
+            os.set_blocking(report_read, False)
+            try:
+                told = os.read(report_read, 1000).decode("utf-8", "replace")
+            except OSError:
+                told = ""
+            return None, f"the sandbox could not be set up for this run ({told or error})", layers
+        os.close(report_write)
+        report_write = None
+        try:
+            out, _ = process.communicate(stdin, timeout=seconds + 10)
+        except subprocess.TimeoutExpired:
+            _stop(process, cgroup)
+            return None, "timed out", layers
+        return out, process.returncode, layers
+    finally:
+        if report_write is not None:
+            os.close(report_write)
+        os.close(report_read)
+        if cgroup is not None:
+            cgroup.close()
+
+
+def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), keep=()):
+    """(standard output, exit status) of a sandboxed Python process; (None, "timed out") when it ran out of time, and
+    (None, why) when the sandbox could not be set up for it.  `path`: folders a repro script searches for installed
+    packages; those and `keep` are paths the process reads (see _private_mounts)."""
+    out, code, _ = _run(args, stdin, seconds, memory_mb, hash_seed, drop, path, keep)
+    return out, code
 
 
 PROBE = """
-import os, socket, json
+import os, socket, json, resource
 out = {"uid": os.getuid(), "no_new_privs": None, "network": "reachable"}
 try:
     out["no_new_privs"] = open("/proc/self/status").read().split("NoNewPrivs:")[1].split()[0] == "1"
@@ -101,17 +1015,91 @@ except Exception:
 names = [n for _, n in socket.if_nameindex()] if hasattr(socket, "if_nameindex") else []
 out["interfaces"] = names
 out["network"] = "isolated" if names in ([], ["lo"]) else "shared"
+# The private temporary folder: TMPDIR is writable and the rest of the file system is read-only.
+out["private_tmp"] = False
+private = [p for p in os.environ.get("CLAIMCHECK_PRIVATE", "").split(os.pathsep) if p]
+if private and os.environ.get("TMPDIR") in private:
+    try:
+        probe = os.path.join(os.environ["TMPDIR"], ".claimcheck-probe")
+        with open(probe, "w") as handle:
+            handle.write("x")
+        os.remove(probe)
+        out["private_tmp"] = bool(os.statvfs("/").f_flag & os.ST_RDONLY)
+    except OSError:
+        pass
+if out["private_tmp"]:
+    out["private_folders"] = private
+# Landlock: /dev/zero, which every user may write to, opens for reading and not for writing.
+try:
+    os.close(os.open("/dev/zero", os.O_RDONLY))
+    os.close(os.open("/dev/zero", os.O_WRONLY))
+    out["landlock"] = False
+except PermissionError:
+    out["landlock"] = True
+except OSError:
+    out["landlock"] = False
+out["file_size_limit"] = resource.getrlimit(resource.RLIMIT_FSIZE)[0]
+out["open_files"] = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+# The namespaces and cgroups it is in, which the checker compares with its own, and the processes it can see.
+out["namespaces"] = {}
+for name in ("ipc", "mnt", "net", "pid"):
+    try:
+        out["namespaces"][name] = os.readlink("/proc/self/ns/" + name)
+    except OSError:
+        pass
+try:
+    out["cgroups"] = [line.rstrip("\\n").split(":", 2)[2] for line in open("/proc/self/cgroup")]
+except Exception:
+    out["cgroups"] = []
+out["processes_seen"] = len([entry for entry in os.listdir("/proc") if entry.isdigit()])
+# The seccomp filter: a key for this process's own keyring, then a user namespace (last: it would change what follows).
+calls = SECCOMP_MACHINES.get(os.uname().machine)
+if calls:
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    added = libc.syscall(calls[0], b"user", b"claimcheck-probe", b"x", 1, -2)
+    out["keyrings"] = "refused" if added == -1 and ctypes.get_errno() == 1 else "reachable"
+    made = libc.syscall(calls[1], CLONE_NEWUSER)
+    out["user_namespaces"] = "refused" if made == -1 and ctypes.get_errno() == 1 else "allowed"
 print(json.dumps(out))
-"""
+""".replace("SECCOMP_MACHINES", repr(SECCOMP_MACHINES)).replace("CLONE_NEWUSER", str(CLONE_NEWUSER))
 
 
 def isolation(drop=True):
-    """Which operating-system layers the sandbox gets on this host."""
-    out, code = run(["-c", PROBE], b"", 20, drop=drop)
+    """Which operating-system layers the sandbox gets on this host, as a probe run reports them from inside: "uid",
+    "no_new_privs", "network" ("isolated" in a network namespace of its own), "ipc_namespace", "pid_namespace" and
+    "processes_seen" (with a PID namespace, the run's own two), "memory_cgroup" (with "memory_cgroup_kind"),
+    "private_tmp" (with "private_folders" and "sockets_hidden"), "landlock" (in force in the probe) and "landlock_abi"
+    (the kernel's: Landlock scopes signals from ABI 6), "signals_scoped" (by the PID namespace or Landlock),
+    "keyrings" and "user_namespaces" ("refused" by the seccomp filter, on x86_64 and aarch64), "file_size_limit" and
+    "open_files".  For each of private_tmp, memory_cgroup and pid_namespace that is off, "<name>_off" says why."""
+    out, code, layers = _run(["-c", PROBE], b"", 20, drop=drop)
     try:
-        return json.loads((out or b"{}").decode())
-    except json.JSONDecodeError:
-        return {"error": f"probe exited {code}"}
+        report = json.loads((out or b"{}").decode())
+    except (UnicodeDecodeError, ValueError):
+        report = {}
+    if not report:
+        return {"error": code if isinstance(code, str) else f"probe exited {code}"}
+    own, names, groups = _own_namespaces(), report.pop("namespaces", {}), report.pop("cgroups", [])
+    report["ipc_namespace"] = names.get("ipc") not in (None, own.get("ipc"))
+    report["pid_namespace"] = names.get("pid") not in (None, own.get("pid"))
+    report["memory_cgroup"] = layers["memory_cgroup"] is not None and _in_run_cgroup(groups)
+    report["landlock_abi"] = landlock_abi()
+    scoped = report.get("landlock") is True and report["landlock_abi"] >= LANDLOCK_SIGNALS
+    report["signals_scoped"] = report["pid_namespace"] or scoped
+    here = layers_here() if drop else {"off": dict.fromkeys(("private", "cgroup", "pid"), "the code runs without the sandbox")}
+    if report.get("private_tmp"):
+        plan, _ = private_plan(drop)
+        report["sockets_hidden"] = (plan or {}).get("hidden", []) + (plan or {}).get("sockets", [])
+    else:
+        report["private_tmp_off"] = layers.get("private_tmp_off") or "the probe could not write to it"
+    if report["memory_cgroup"]:
+        report["memory_cgroup_kind"] = layers["memory_cgroup"]
+    else:
+        report["memory_cgroup_off"] = here["off"].get("cgroup") or "the probe was in no cgroup of its own"
+    if not report["pid_namespace"]:
+        report["pid_namespace_off"] = here["off"].get("pid") or "the probe was in the checker's PID namespace"
+    return report
 
 
 def unreadable_by_nobody(root=ROOT):
@@ -120,7 +1108,6 @@ def unreadable_by_nobody(root=ROOT):
     When the checker runs as root, the code under test runs as `nobody`, which must be able to import
     the checker itself.  A checkout inside a private directory (mode 700) cannot be, and every check
     would then come back unknown."""
-    import stat
     target = os.path.join(root, "tq", "claimcheck", "child.py")
     path = os.path.sep
     for part in os.path.dirname(target).split(os.path.sep)[1:]:
@@ -137,9 +1124,17 @@ def unreadable_by_nobody(root=ROOT):
 
 
 def run_job(job, seconds=60, memory_mb=2048, drop=True):
-    out, code = run(["-c", BOOT], json.dumps(job, default=repr).encode(), seconds, memory_mb, job.get("hash_seed", 0), drop)
+    """The search's result for one job, with "layers": the operating-system layers its process had (see _layers_of)."""
+    out, code, layers = _run(["-c", BOOT], json.dumps(job, default=repr).encode(), seconds, memory_mb, job.get("hash_seed", 0), drop,
+                             keep=job.get("sys_path") or ())
+    result = _job_result(out, code, drop)
+    result["layers"] = layers
+    return result
+
+
+def _job_result(out, code, drop):
     if out is None:
-        return {"status": "unknown", "reason": "the sandbox process ran out of time"}
+        return {"status": "unknown", "reason": "the sandbox process ran out of time" if code == "timed out" else code}
     try:
         return json.loads(out.decode("utf-8", "replace"))
     except json.JSONDecodeError:
@@ -147,7 +1142,7 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
         if blocked:
             return {"status": "unknown", "reason": f"the sandbox runs the code as the `nobody` user, which cannot read {blocked}:"
                                                    " install the package, or make the checkout world-readable"}
-        if code == -signal.SIGXCPU:   # its processor-time limit (see _limits): the code went on past every time limit
+        if code == -signal.SIGXCPU:   # its processor-time limit (see _restrict): the code went on past every time limit
             return {"status": "unknown", "reason": "the sandbox process ran out of time (the code under test kept running "
                                                    "after the checker's time limits)"}
         if code == -signal.SIGKILL:
@@ -177,29 +1172,37 @@ def _cc_audit(event, args):
 
 
 if SANDBOXED:
-    # Loading ctypes for the first time opens the interpreter's own library, which the hook refuses, and numpy
-    # loads it.  In the search Hypothesis has loaded it before the hook is there; here nothing has.  (Python 3.13
-    # goes on without that library; on 3.12 the import fails, and numpy's with it.)
+    # As in the search's process, where the checker's own modules load ctypes before the code runs, so that the
+    # code meets the same modules loaded.  (Where the hook refuses ctypes, this import is what lets numpy load here
+    # on Python 3.12, whose first import of ctypes asks for ctypes.dlopen.)
     try:
         import ctypes as _cc_ctypes
     except ImportError:
         pass
+    import os as _cc_os
+    if _cc_os.environ.get("CLAIMCHECK_PRIVATE"):
+        # The temporary folder, found before the hook as the search finds it (child.main): code that only asks
+        # for it gets it, rather than a refusal of the test file Python writes there to find it.
+        import tempfile as _cc_tempfile
+        _cc_tempfile.gettempdir()
     _cc_sys.addaudithook(_cc_audit)
 """
 
 
 def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=()):
     """Run a repro script, as the checker confirms a counterexample; return its CLAIMCHECK-RESULT line as
-    data.  Sandboxed runs get the operating-system layers and the checker's audit hook, as the search did."""
+    data, with "layers" (see run_job).  Sandboxed runs get the operating-system layers and the checker's
+    audit hook, as the search did."""
     prelude = REPRO_PRELUDE.replace("SANDBOXED", "True" if drop else "False")
-    out, code = run(["-"], (prelude + script).encode(), seconds, memory_mb, hash_seed, drop, path)
+    out, code, layers = _run(["-"], (prelude + script).encode(), seconds, memory_mb, hash_seed, drop, path)
     if out is None:
-        return {"ran": False, "reason": "timed out"}
+        return {"ran": False, "reason": code, "layers": layers}
     for line in reversed(out.decode("utf-8", "replace").splitlines()):
         if line.startswith("CLAIMCHECK-RESULT "):
             data = json.loads(line[len("CLAIMCHECK-RESULT "):])
             data["ran"] = True
+            data["layers"] = layers
             return data
     if code == -signal.SIGXCPU:
-        return {"ran": False, "reason": "timed out"}
-    return {"ran": False, "reason": f"no result line (exit {code})"}
+        return {"ran": False, "reason": "timed out", "layers": layers}
+    return {"ran": False, "reason": f"no result line (exit {code})", "layers": layers}

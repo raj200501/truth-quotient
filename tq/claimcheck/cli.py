@@ -261,16 +261,18 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
 
 
 FOOTER_ISOLATION = {
-    "sandbox": "each in a sandbox without network or file writes",
-    "audit-hook": ("each in a sandbox that refuses network access and file writes made from Python (without root, the "
-                   "operating system's private network and unprivileged user were not available)"),
+    "sandbox": "each in a sandbox without network or file writes outside temporary folders of its own",
+    "audit-hook": ("each in a sandbox that refuses network access and file writes made from Python, a guard against "
+                   "accidents rather than against code written to get past it (the operating system's layers, which need "
+                   "root, were not all available here)"),
     "none": "without the sandbox (<code>--no-sandbox</code>: the code was trusted)",
 }
 
 
 def isolation_level(sandboxed, layers=None):
-    """How the code ran, for the report: "sandbox" (an unprivileged user in a private network namespace,
-    plus the audit hook), "audit-hook" (the audit hook and resource limits only) or "none"."""
+    """How the code ran, for the report: "sandbox" (the operating-system layers that hold against code written to
+    get out, see isolated, plus the audit hook), "audit-hook" (the audit hook, resource limits and whichever of those
+    layers there were) or "none"."""
     if not sandboxed:
         return "none"
     layers = sandbox.isolation() if layers is None else layers
@@ -334,27 +336,31 @@ def package_folders(folders, exclude=()):
 
 
 def isolated(layers):
-    """Whether the sandbox runs the code as the unprivileged user, with no_new_privs, in a network
-    namespace of its own: what `sandbox.isolation()` reports when the checker runs as root."""
-    return layers.get("uid") == sandbox.NOBODY and layers.get("network") == "isolated" and layers.get("no_new_privs") is True
+    """Whether the sandbox holds against native code, as `sandbox.isolation()` reports it from inside a probe run: the
+    unprivileged user, no_new_privs, a network namespace of its own, the private folders with the memory cgroup that
+    comes with them, and Landlock in force.  The checker sets those up only as root, and child.NATIVE asks for the
+    same before it lets the code call native code itself."""
+    return (layers.get("uid") == sandbox.NOBODY and layers.get("network") == "isolated" and layers.get("no_new_privs") is True
+            and layers.get("private_tmp") is True and layers.get("landlock") is True and layers.get("memory_cgroup") is True)
 
 
 def package_mode(setting, sandboxed=True, layers=None):
     """("installed" | "stand-ins", a note for the terminal or "").  Installed packages are imported for
     real only where the sandbox holds without the audit hook: compiled code in a package (a database
-    driver, an HDF5 reader) can open a socket or read a file without Python seeing it, so it needs the
-    unprivileged user and the private network around it.  With --no-sandbox the code is trusted."""
+    driver, an HDF5 reader) can open a socket or write a file without Python seeing it, so it needs the
+    operating-system layers around it (see isolated).  With --no-sandbox the code is trusted."""
     if setting == "stand-ins" or not sandboxed:
         return ("stand-ins" if setting == "stand-ins" else "installed"), ""
     layers = sandbox.isolation() if layers is None else layers
     if isolated(layers):
         return "installed", ""
     if setting == "installed":
-        return "installed", ("Claim Check: warning: installed packages run for real here without the sandbox's unprivileged "
-                             "user and private network (those need root); compiled code in them is beyond its audit hook.")
-    return "stand-ins", ("Claim Check: installed packages are replaced by stand-ins, because the sandbox here cannot run the "
-                         "code as an unprivileged user without network (that needs root, as in the GitHub Action). "
-                         "Pass --packages installed to import them anyway.")
+        return "installed", ("Claim Check: warning: installed packages run for real here without all of the sandbox's "
+                             "operating-system layers (the unprivileged user, the private network, the private folders and "
+                             "Landlock, which need root); compiled code in them is beyond its audit hook.")
+    return "stand-ins", ("Claim Check: installed packages are replaced by stand-ins, because the sandbox here does not have all "
+                         "of its operating-system layers (an unprivileged user, no network, private folders and Landlock, "
+                         "which need root, as in the GitHub Action). Pass --packages installed to import them anyway.")
 
 
 def main(argv=None):
@@ -388,8 +394,9 @@ def run(argv=None):
     parser.add_argument("--repro-dir", default="claimcheck-repro")
     parser.add_argument("--no-sandbox", action="store_true", help="run without the OS sandbox (trusted code only)")
     parser.add_argument("--packages", choices=("auto", "installed", "stand-ins"), default="auto",
-                        help="auto (default): installed where the sandbox runs the code as an unprivileged user without "
-                             "network (the checker runs as root, as in the GitHub Action), else stand-ins; installed: "
+                        help="auto (default): installed where the sandbox has the operating-system layers that hold "
+                             "against compiled code (the checker runs as root on Linux, as in the GitHub Action), else "
+                             "stand-ins; installed: "
                              "import installed packages for real, inside the sandbox; stand-ins: replace every package "
                              "outside the standard library with a stand-in")
     parser.add_argument("--package-path", action="append", default=[], metavar="DIR",
