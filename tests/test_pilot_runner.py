@@ -113,10 +113,13 @@ def test_the_declared_dependency_runs_for_real_and_the_change_is_found(fixture_p
     [result] = record["functions"]
     assert result["qualname"] == "bump"
     assert result["status"] == "counterexample", result
-    # The layers each sandboxed process had, as the record keeps them: the search's and the two repro runs'.
+    # The layers each sandboxed process had, as the record keeps them: the search's, the two repro runs' of the input
+    # shown, and the two of the smallest input the search found, which a more ordinary one is shown in place of.
     from tq.claimcheck import sandbox
+    counterexample = result["counterexample"]
+    assert counterexample["call"] == "bump(2)" and counterexample["minimal_input"]["call"] == "bump(0)", counterexample
     [seen] = record["sandbox_layers"]
-    assert seen["processes"] == 3 and seen["layers"] == result["layers"], record["sandbox_layers"]
+    assert seen["processes"] == 5 and seen["layers"] == result["layers"], record["sandbox_layers"]
     assert seen["layers"]["private_tmp"] == sandbox.isolation()["private_tmp"], seen
 
 
