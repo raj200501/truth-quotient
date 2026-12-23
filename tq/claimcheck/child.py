@@ -38,12 +38,25 @@ BLOCKED_EVENTS = {
 BLOCKED_PREFIXES = ("socket.", "subprocess.", "ctypes.", "os.exec", "os.spawn", "os.posix_spawn", "shutil.", "winreg.", "_winapi.")
 
 
+def local_socket(event, args):
+    """Whether an audit event is the making of an AF_UNIX socket (`socket.__new__` with that family): asyncio's event
+    loop makes a connected pair of them, through socket.socketpair, to wake itself (see runtime.CoroutineRun).  Such a
+    socket reaches nothing until it is bound, connected or sent through to an address (socket.bind, socket.connect,
+    socket.sendto, socket.sendmsg), all still refused, like every socket of another family (AF_INET, AF_INET6)."""
+    if event != "socket.__new__" or len(args) < 2:
+        return False
+    family = getattr(sys.modules.get("_socket"), "AF_UNIX", None)
+    return family is not None and type(args[1]) is int and args[1] == family
+
+
 def audit(event, args):
     if event == "open":
         path, mode, flags = (list(args) + [None, None, None])[:3]
         if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & WRITE_FLAGS):
             runtime.SANDBOX_BLOCKS.append(f"open for writing {path!r}"[:120])
             raise PermissionError("blocked by the checker's sandbox: writing files")
+        return
+    if local_socket(event, args):
         return
     if event in BLOCKED_EVENTS or event.startswith(BLOCKED_PREFIXES):
         runtime.SANDBOX_BLOCKS.append(event)
@@ -107,10 +120,12 @@ def to_src(value, world=None):
 
 def call_src(name, call_input, world=None, access=None):
     """The call as Python a reader would write.  access: "property" (read without a call),
-    "setter" (assignment) or "deleter" (del), for a property's accessors."""
+    "setter" (assignment) or "deleter" (del), for a property's accessors; "await" for an async
+    function, whose call is awaited."""
     parts = [to_src(a, world) for a in call_input["args"] if a is not OMIT]
     parts += [f"{k}={to_src(v, world)}" for k, v in call_input["kwargs"].items() if v is not OMIT]
     bits = name.split(".")
+    awaited = "await " if access == "await" else ""
     if call_input.get("self") is not None:
         obj = to_src(call_input["self"], world)
         if access in ("setter", "deleter") and len(bits) >= 3:
@@ -120,8 +135,8 @@ def call_src(name, call_input, world=None, access=None):
             return f"obj = {obj}; del obj.{prop}"
         if access == "property":
             return f"{obj}.{bits[-1]}"
-        return f"{obj}.{bits[-1]}({', '.join(parts)})"
-    return f"{name}({', '.join(parts)})"
+        return f"{awaited}{obj}.{bits[-1]}({', '.join(parts)})"
+    return f"{awaited}{name}({', '.join(parts)})"
 
 
 MISSING_TEXT = "<absent>"
@@ -390,6 +405,25 @@ def hang_reason(runs):
             return (f"the new version ran past the time limit on every fresh copy, but there the old version also took "
                     f"{slowest:.2f}s, more than a tenth of the limit")
     return "the new version ran past the time limit on every fresh copy, but the runs did not agree"
+
+
+ORDER_ONLY = ("same items, different order", "only the order of dict items differs")
+
+
+def differs_only_in_order(seen, shifted):
+    """Whether two outcomes of one version differ only in the order of items: both returned, printed the same, and
+    their results and what they left behind are equal or hold the same items in another order (a list, a dict)."""
+    if seen.kind != "return" or shifted.kind != "return" or seen.slow_read or shifted.slow_read:
+        return False
+    if seen.after != shifted.after or output_grade(seen, shifted):
+        return False
+    grades = []
+    if seen.value != shifted.value:
+        grades.append(grade("value", seen.value, shifted.value))
+    state_seen, state_shifted = module_effects(seen.state, shifted.state)
+    if state_seen != state_shifted:
+        grades.append(grade(state_part(state_seen, state_shifted), state_seen, state_shifted))
+    return bool(grades) and all(any(text in str(kind) for text in ORDER_ONLY) for _, kind in grades)
 
 
 def changed_with_depth(seen, shifted):
@@ -721,21 +755,23 @@ def instance_code(op, obj="obj"):
     return f"{obj}.{name} += 'x'"
 
 
-def repeat_call_src(name, call_input, world, between):
-    """The two calls and the change between them, as one line a reader can run."""
+def repeat_call_src(name, call_input, world, between, awaited=False):
+    """The two calls and the change between them, as one line a reader can run (awaited: the calls of an async
+    function, each awaited)."""
     op, instance_op, new_instance = tuple(between or ()) + (None, None, False)[len(between or ()):]
     parts = [to_src(a, world) for a in call_input["args"] if a is not OMIT]
     parts += [f"{k}={to_src(v, world)}" for k, v in call_input["kwargs"].items() if v is not OMIT]
     steps = []
     second = None
+    prefix = "await " if awaited else ""
     if call_input.get("self") is not None:
         built = to_src(call_input['self'], world)
         steps.append(f"obj = {built}")
-        call = f"obj.{name.split('.')[-1]}({', '.join(parts)})"
+        call = f"{prefix}obj.{name.split('.')[-1]}({', '.join(parts)})"
         if new_instance:
-            second = f"{built}.{name.split('.')[-1]}({', '.join(parts)})"
+            second = f"{prefix}{built}.{name.split('.')[-1]}({', '.join(parts)})"
     else:
-        call = f"{name}({', '.join(parts)})"
+        call = f"{prefix}{name}({', '.join(parts)})"
     steps.append(f"result = {call}" if op else call)
     if op:
         steps.append(operation_text((), op))
@@ -941,6 +977,105 @@ def within_rounding(world, target, inputs, old, new, seconds):
 
 def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False,
           before=None, sync=None):
+    """Run both versions on one input and grade the difference (see _judge).  For an async function, the calls a
+    copy makes one after the other (an earlier call and the call after it, or the two calls of `repeat`) run as one
+    program runs them (see _judge_chains)."""
+    arguments = (old_world, new_world, control_world, targets, inputs, seconds)
+    options = {"fresh": fresh, "repeat": repeat, "new_instance": new_instance, "before": before, "sync": sync}
+    if targets["old"].get("coroutine") and (repeat or before is not None):
+        return _judge_chains(*arguments, **options)
+    return _judge(*arguments, **options)
+
+
+def chain_steps(world, make, make_before, repeat, new_instance, seconds, between, decide):
+    """The calls of one judge run in one copy of an async function, as runtime.call_chain asks for them: an earlier
+    call (make_before), then the call, or with repeat the call twice, the first result (and the instance) changed in
+    between as _judge changes them.  `between` holds that change: worked out from this copy's first call when decide
+    is set (the old copy's), else made as the old copy made it.  It stops after an earlier or first call that did not
+    finish (the time limit interrupted it, it met a stand-in): what follows there is no evidence (see _judge)."""
+    if make_before is not None:
+        earlier = yield make_before(world), None, False
+        if earlier.kind not in ("return", "raise"):
+            return
+    if not repeat:
+        yield make(world), None, True
+        return
+    first = yield make(world), None, False
+    if first.kind not in ("return", "raise"):
+        return
+    reuse = None
+    if first.kind == "return" and first.keep is not None:
+        if decide:
+            between["op"] = operation(first.keep[3])
+        if between["op"]:
+            apply_operation(world, first.keep[3], between["op"], seconds)
+        if first.keep[2] is not None and not new_instance:
+            reuse = (first.keep[2], first.keep[4])
+            if decide:
+                between["instance_op"] = instance_operation(first.keep[2])
+                if between["instance_op"] and apply_instance_operation(world, first.keep[2], between["instance_op"],
+                                                                       seconds) is not None:
+                    between["instance_op"] = None
+            elif between["instance_op"]:
+                apply_instance_operation(world, first.keep[2], between["instance_op"], seconds)
+    yield make(world), reuse, True
+
+
+def _judge_chains(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False,
+                  new_instance=False, before=None, sync=None):
+    """_judge for the calls an async function makes one after the other in a copy (an earlier call, or the two calls of
+    repeat): each copy's calls run as one chain (see runtime.call_chain), awaited in turn by one coroutine with no turn
+    of the event loop between them, as `await f(a); await f(b)` runs them, so a task the first call left gets the turns
+    the printed calls give it and no others.  Graded as _judge grades them; the control copy runs its chain only when
+    the two versions differ, as _judge's does."""
+    make = inputs if callable(inputs) else (lambda world: inputs)
+    make_before = None if before is None else (before if callable(before) else (lambda world: before))
+    between = {"op": None, "instance_op": None}
+    calls = (make_before is not None) + (2 if repeat else 1)
+
+    def chain(world, target, decide=False):
+        steps = chain_steps(world, make, make_before, repeat, new_instance, seconds, between, decide)
+        return runtime.call_chain(world, target, steps, seconds)
+
+    olds = chain(old_world, targets["old"], decide=True)
+    news = chain(new_world, targets["new"])
+    held = olds + news   # every run's objects stay alive until the verdict (see _judge)
+    old, new = olds[-1], news[-1]
+    try:
+        if len(olds) < calls or len(news) < calls:
+            return old, new, "excluded", "an earlier call did not finish"
+        op, instance_op = between["op"], between["instance_op"]
+        if repeat:
+            old.between = new.between = (op, instance_op, new_instance)
+        tier, kind = compare(old, new)
+        if repeat and tier in ("strong", "subtle", "weak", "minor"):
+            first = olds[-2]
+            same_instance = instance_op or (first.keep is not None and first.keep[2] is not None)
+            kind = ("second call" + (" on a new instance" if new_instance else " on the same instance" if same_instance else "")
+                    + ": " + str(kind) + (f" (the first result was changed with {operation_text((), op)})" if op else "")
+                    + (f" (after {instance_text(instance_op)})" if instance_op else ""))
+        if before is not None and tier in ("strong", "subtle", "weak", "minor"):
+            kind = "after an earlier call: " + str(kind)
+        if tier in ("strong", "subtle"):
+            if sync is not None:
+                sync()
+            controls = chain(control_world, targets["old"])
+            held += controls
+            if len(controls) < calls:
+                tier, kind = "excluded", "an earlier call did not finish"
+            elif compare(old, controls[-1])[0] != "same":
+                tier, kind = "excluded", "nondeterministic"
+            elif tier == "strong" and not repeat and old.kind == new.kind == "return" \
+                    and within_rounding(control_world, targets["old"], inputs, old, new, seconds):
+                tier, kind = "minor", f"{kind}: floating-point rounding (no larger than the old version's own change when its float inputs move a few steps)"
+        return old, new, tier, kind
+    finally:
+        for outcome in held:
+            outcome.keep = None
+
+
+def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False,
+           before=None, sync=None):
     """Run both versions on one input and grade the difference.
 
     A strong or subtle difference counts only if the old version, run again in a
@@ -1446,6 +1581,7 @@ class Search:
         self.old = World(job["old"], "old", real)
         self.new = World(job["new"], "new", real)
         self.control = World(job["old"], "ctl", real)
+        self.long_lived()
         self.targets = {"old": job["target_old"], "new": job["target_new"]}
         # Line coverage first: it turns on the line events every copy gets as its modules load.
         tracked, free, sources = {}, {}, {}
@@ -1512,6 +1648,12 @@ class Search:
                for r in world.refused if key(r) not in other]
         return out[:3]
 
+    def long_lived(self):
+        """The long-lived copies run input after input; an async function's calls share each copy's event loop (see
+        runtime._Chain.run)."""
+        for world in (self.old, self.new, self.control):
+            world.keeps_loop = True
+
     def fresh(self, version):
         """A new copy of one version (for probes, which change the objects they look at)."""
         self.made += 1
@@ -1542,9 +1684,12 @@ class Search:
         real = self.job.get("real_packages", [])
         for world in (self.old, self.new):
             self.retired.extend(world.stubbed)
+        for world in (self.old, self.new, self.control):
+            runtime.close_event_loop(world)
         self.old = World(self.job["old"], "old", real)
         self.new = World(self.job["new"], "new", real)
         self.control = World(self.job["old"], "ctl", real)
+        self.long_lived()
         for tag, world in (("old", self.old), ("new", self.new)):
             target = self.targets[tag]
             try:
@@ -1634,10 +1779,13 @@ class Search:
         return record
 
     def access(self):
-        """How the target is called: "property", "setter", "deleter" or None (a plain call)."""
+        """How the target is called: "property", "setter", "deleter", "await" (an async function) or None (a
+        plain call)."""
         target = self.targets["old"]
         if target.get("accessor"):
             return target["accessor"]
+        if target.get("coroutine"):
+            return "await"
         if target.get("kind") == "method":
             try:
                 cls = self.old.resolve(target["module"], target["class"])
@@ -1863,11 +2011,14 @@ class Search:
     DEPTH_SHIFT = runtime.DEPTH_SHIFT   # frames less headroom, to see whether an outcome depends on how deep the stack lets code go
 
     def depth_dependent(self, call_input, repeat, record, before=None):
-        """Whether either version's outcome changes on fresh copies when the call has DEPTH_SHIFT frames less
-        recursion headroom: it then depends on how deep the stack lets the code go (code that recurses until
-        RecursionError and reports how far it got), which the checker's own frames can change too."""
+        """(depth, order): whether either version's outcome changes on fresh copies when the call has DEPTH_SHIFT
+        frames less recursion headroom.  depth: it then depends on how deep the stack lets the code go (code that
+        recurses until RecursionError and reports how far it got), which the checker's own frames can change too.
+        order: an outcome changed only in the order of the items of its result or of what it left behind (see
+        differs_only_in_order), which is not recursion: the fresh copies lay memory out another way, and a set of
+        objects hashed by their identity (asyncio.wait's sets of tasks) is iterated in another order."""
         if "timeout" in (record["old"].kind, record["new"].kind):
-            return False
+            return False, False
         real = self.job.get("real_packages", [])
         runtime.HEADROOM_SHIFT[0] = self.DEPTH_SHIFT
         try:
@@ -1876,7 +2027,32 @@ class Search:
                                    repeat=repeat, new_instance=bool(record.get("new_instance")), before=before)
         finally:
             runtime.HEADROOM_SHIFT[0] = 0
-        return changed_with_depth(record["old"], old) or changed_with_depth(record["new"], new)
+        depth = order = False
+        for seen, shifted in ((record["old"], old), (record["new"], new)):
+            if changed_with_depth(seen, shifted):
+                if differs_only_in_order(seen, shifted):
+                    order = True
+                else:
+                    depth = True
+        return depth, order
+
+    def cancel_dependent(self, call_input, repeat, record, before=None):
+        """For an async function: whether the difference comes from the tasks still pending when the calls ended being
+        cancelled, as asyncio.run cancels them (a task the old version started one await short of the line that
+        differs).  When either version's run cancelled tasks, fresh copies run the input again with those tasks given
+        time to finish first (see runtime.DRAIN); a difference that then changes, or goes away, depends on that."""
+        if not self.targets["old"].get("coroutine") or not (record["old"].pending or record["new"].pending):
+            return False
+        real = self.job.get("real_packages", [])
+        runtime.DRAIN[0] = True
+        try:
+            _, _, tier, kind = judge(World(self.job["old"], "oq", real), World(self.job["new"], "nq", real),
+                                     World(self.job["old"], "cq", real), self.targets, call_input, self.timeout,
+                                     fresh=self.fresh, repeat=repeat, new_instance=bool(record.get("new_instance")),
+                                     before=before)
+        finally:
+            runtime.DRAIN[0] = False
+        return (tier, kind) != (record["tier"], record["class"])
 
     MAX_EARLIER = 24
 
@@ -2049,13 +2225,14 @@ class Search:
             name = self.targets["old"]["qualname"]
             call_text = call_src(name, call_input, self.old, self.access())
             if repeat:
-                call_text = repeat_call_src(name, call_input, self.old, record["new"].between)
+                call_text = repeat_call_src(name, call_input, self.old, record["new"].between, self.access() == "await")
             before = record.get("before")
             if before is not None:
                 call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
             old_summary, new_summary = self.outcomes(record)
             hang = ran_past_limit(record["old"], record["new"])
-            deep = stable and not hang and self.depth_dependent(call_input, repeat, record, before)
+            deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
+            cancelled = stable and not hang and self.cancel_dependent(call_input, repeat, record, before)
             result["counterexample"] = {
                 "call": call_text,
                 "class": record["class"],
@@ -2068,6 +2245,8 @@ class Search:
                 "stable": stable,
                 "phase": phase,
                 "depth_dependent": deep,
+                "order_unstable": reordered,
+                "cancel_dependent": cancelled,
                 "reached_missing_code": record["reached"],
                 "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
                 "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
@@ -2219,6 +2398,8 @@ def main():
     no_local_constants()
     no_gc_timing()
     from . import strategies  # noqa: F401
+    if job["target_old"].get("coroutine"):
+        import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
     if job.get("sandbox", True):
         sys.addaudithook(audit)
     try:

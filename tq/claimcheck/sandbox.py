@@ -7,7 +7,8 @@ no_new_privs set, no writable directory, no inherited environment, and limits on
 CPU time, memory, file size (zero: no file can be written), open files and
 processes (at most 64 tasks for the unprivileged user, so thread pools work);
 inside it, a Python audit hook that refuses file writes, sockets, fork, exec,
-subprocesses and ctypes.  The audit hook is not a
+subprocesses and ctypes (it allows an unconnected AF_UNIX socket, which an asyncio
+event loop makes to wake itself).  The audit hook is not a
 security boundary on its own; the operating-system layers are what hold if it is
 bypassed.  Layers the host does not allow (a network namespace needs root) are
 skipped, and `isolation()` reports which ones were in force.
