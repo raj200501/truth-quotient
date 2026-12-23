@@ -321,6 +321,18 @@ def packages_text(results):
     return " ".join(parts)
 
 
+def package_folders(folders, exclude=()):
+    """The --package-path folders that exist, as real paths, without any inside `exclude` (the repository being
+    checked): the repository's modules must come from the version under test, never from disk."""
+    skip = [os.path.realpath(path) for path in exclude]
+    out = []
+    for folder in folders:
+        real = os.path.realpath(folder)
+        if os.path.isdir(real) and not any(real == s or real.startswith(s + os.sep) for s in skip):
+            out.append(real)
+    return list(dict.fromkeys(out))
+
+
 def isolated(layers):
     """Whether the sandbox runs the code as the unprivileged user, with no_new_privs, in a network
     namespace of its own: what `sandbox.isolation()` reports when the checker runs as root."""
@@ -380,6 +392,9 @@ def run(argv=None):
                              "network (the checker runs as root, as in the GitHub Action), else stand-ins; installed: "
                              "import installed packages for real, inside the sandbox; stand-ins: replace every package "
                              "outside the standard library with a stand-in")
+    parser.add_argument("--package-path", action="append", default=[], metavar="DIR",
+                        help="a folder of installed packages (pip install --target) that the sandboxed run imports from "
+                             "too, after this Python's own (only with installed packages; never imported by the checker)")
     parser.add_argument("--fail-on", choices=("A", "B"), default="A",
                         help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
     args = parser.parse_args(argv)
@@ -453,7 +468,8 @@ def run(argv=None):
         sources += [old_tree.read(path) or "", new_tree.read(path) or ""]
     results = []
     real = engine.INSTALLED if packages == "installed" else ()
-    extra = engine.import_paths(exclude=[d for d in (cleanup, None if args.pr else repo) if d]) if real else ()
+    outside = [d for d in (cleanup, None if args.pr else repo) if d]
+    extra = [*engine.import_paths(exclude=outside), *package_folders(args.package_path, exclude=outside)] if real else ()
     for path in paths:
         results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,
                                      sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra)

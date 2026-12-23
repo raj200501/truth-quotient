@@ -1,0 +1,2265 @@
+"""What a project's code needs installed, found without running any of its code.
+
+The GitHub Action (action.py) and the agent-PR study's runner (research/studies/claim_check/run_aidev.py)
+use this to choose what to install before a check, so that code which uses packages runs for real
+(inside the sandbox) instead of against stand-ins.
+
+What a project declares, for the runner's install (`declared`; the Action hands requirements files and pyproject.toml
+to pip itself, and runs the build with `pip install .` where only setup.py, setup.cfg or a build backend declares
+them): a requirements file (REQUIREMENTS); else the dependencies listed in pyproject.toml (or the requirements files
+that `[tool.setuptools.dynamic]` names for them); else the `install_requires` that setup.py passes to setuptools'
+or distutils' setup(), read with `ast` and never run: a literal list or tuple of strings, a name bound to one that
+nothing anywhere in the file may change (no append(), +=, item assignment or call that could, through any name that
+may hold the same list or a dict that holds it), or the lines of a requirements file that it reads line by line from
+a constant path inside the project (`open("requirements.txt").read().splitlines()`, a `Path` read, a comprehension
+or filter that only strips lines and drops blank and comment lines, a function of setup.py's that returns such a
+read; never a file it parses as JSON, INI, YAML or TOML); else `[options] install_requires` in setup.cfg, split and
+cleared of comments as setuptools does.  Everything else there (extras, dependency_links, values computed in other
+ways) is left out, and the result says what was left out and why.  Checking that each requirement is one pip accepts
+is the caller's (`invalid`).
+
+What a guess may never touch (`declared_names`): every project that the repository names as a dependency anywhere
+(requirements and constraints files, pyproject.toml, setup.py, setup.cfg, Pipfile, lock files, tox.ini and conda
+files, in every folder), whatever its version or marker and whether or not it could be installed: a guess would
+bring it in at another version than the one the project pins.  When one of those files cannot be read in full,
+nothing is guessed (`guess`).
+
+What its code imports and nobody declared (`infer`): the modules that the changed Python files import, and
+transitively the project's own modules that they import (at most MAX_FILES files, as they are at the base commit;
+a file too deep for the parser is skipped), less the standard library, optional imports (in a `try:` whose handlers
+catch ImportError, in such a handler, and the like: the code runs without them by design), every name that a
+folder or module file of the project has anywhere in the tree (`local_names`), names that are usually a project's
+own module (USUALLY_LOCAL), and modules already installed.  Each module left is mapped to the distribution that
+provides it (DISTRIBUTIONS for names that differ from their distribution, NAMESPACES for packages such as azure.*
+and google.cloud.*, else the same name, unless NOT_THE_MODULE says that the project of that name is another library)
+and kept only when that distribution is among the most-downloaded projects on PyPI (data/top_pypi_projects.txt): a
+name outside that list could be anybody's package.
+
+Installing is up to the callers: from wheels only (`install_wheels` leaves out what has none), so that
+no package's code runs while it is installed, into a folder that only the sandbox imports, in two groups
+(`stages`): what the changed files import themselves, then the rest.
+"""
+import ast
+import configparser
+import functools
+import importlib
+import json
+import os
+import posixpath
+import re
+from collections import deque
+
+from .slicer import STDLIB, Resolver, Tree, absolute_module, dynamic_import
+
+REQUIREMENTS = ("requirements.txt", "requirements/base.txt", "requirements/main.txt", "requirements/prod.txt")
+TOP_PROJECTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "top_pypi_projects.txt")
+MAX_FILES = 300              # files whose imports are read: the changed ones, then the project's modules they import
+MAX_INFERRED = 50            # distributions installed for imports nobody declared, those imported nearest first
+MAX_SOURCE = 2_000_000       # bytes: a larger file is not read
+MAX_DECLARATIONS = 500       # files read for the projects a repository declares: past that, nothing is guessed
+MAX_LOCK = 30_000_000        # bytes: a larger lock file is not read (and nothing is guessed)
+RETRY_ROUNDS = 25            # joint installs retried without a requirement pip named as having no wheel
+RESUME_RETRIES = 5           # a large download cut off by the network resumes instead of failing the install
+# Test files.  A guess reads the imports of a pull request's other modified Python files (modified_code): the
+# files the runner checks, and the same for the Action.
+TEST_PATH = re.compile(r"(?:^|/)(?:tests?|testing)/|(?:^|/)test_[^/]*\.py$|_test\.py$|(?:^|/)conftest\.py$")
+# Folders that hold an environment or other projects' installed files, not the project's own: left out of the copy's
+# files (_Copy), as is any folder that holds a pyvenv.cfg (a virtual environment under another name).
+ENVIRONMENT_DIRS = frozenset({".git", ".hg", ".svn", ".tox", ".nox", ".venv", "venv", "virtualenv", ".virtualenv",
+                              "site-packages", "dist-packages", "node_modules", "__pycache__", ".eggs"})
+# Endings of files that are, or build, an importable module: sources, stubs, Cython, compiled modules, and the C, C++
+# and Fortran sources of extension modules.
+MODULE_SUFFIXES = (".py", ".pyw", ".pyi", ".pyx", ".pxd", ".pxi", ".pyc", ".so", ".pyd", ".c", ".cc", ".cpp", ".cxx",
+                   ".f", ".f90", ".pyf")
+
+# Modules whose distribution has another name.  The first group is the usual list; each one after it was
+# added because the project that has the module's own name on PyPI is missing, a placeholder, or another
+# library (PyPI's `jwt`, `bson`, `whisper`, `umap` and `imblearn` are not the libraries those imports mean);
+# the last group names the projects that provide parts of vendor packages.
+DISTRIBUTIONS = {
+    "PIL": "pillow", "yaml": "pyyaml", "sklearn": "scikit-learn", "cv2": "opencv-python-headless",
+    "bs4": "beautifulsoup4", "dateutil": "python-dateutil", "Crypto": "pycryptodome", "jwt": "pyjwt",
+    "dotenv": "python-dotenv", "google.protobuf": "protobuf", "attr": "attrs", "OpenSSL": "pyopenssl",
+    "git": "gitpython", "zmq": "pyzmq", "skimage": "scikit-image", "fitz": "pymupdf", "magic": "python-magic",
+    "serial": "pyserial", "docx": "python-docx", "pptx": "python-pptx",
+    "slugify": "python-slugify", "jose": "python-jose", "psycopg2": "psycopg2-binary", "MySQLdb": "mysqlclient",
+    "telegram": "python-telegram-bot", "pkg_resources": "setuptools",
+
+    "Cryptodome": "pycryptodomex", "Bio": "biopython", "nacl": "pynacl", "websocket": "websocket-client",
+    "socketio": "python-socketio", "engineio": "python-engineio", "kafka": "kafka-python", "dns": "dnspython",
+    "OpenGL": "pyopengl", "github": "pygithub", "gitlab": "python-gitlab", "faiss": "faiss-cpu", "umap": "umap-learn",
+    "usb": "pyusb", "Xlib": "python-xlib", "paho": "paho-mqtt", "bson": "pymongo", "gridfs": "pymongo",
+    "grpc": "grpcio", "grpc_tools": "grpcio-tools", "grpc_status": "grpcio-status", "grpc_reflection": "grpcio-reflection",
+    "grpc_health": "grpcio-health-checking", "googleapiclient": "google-api-python-client",
+    "apiclient": "google-api-python-client", "google.auth": "google-auth", "google.oauth2": "google-auth",
+    "google.api": "googleapis-common-protos", "google.rpc": "googleapis-common-protos",
+    "google.type": "googleapis-common-protos", "google.longrunning": "googleapis-common-protos",
+    "google.iam": "grpc-google-iam-v1", "mpl_toolkits": "matplotlib", "pylab": "matplotlib",
+    "rest_framework": "djangorestframework", "corsheaders": "django-cors-headers", "django_filters": "django-filter",
+    "debug_toolbar": "django-debug-toolbar", "decouple": "python-decouple",
+    "crispy_forms": "django-crispy-forms", "storages": "django-storages", "opensearchpy": "opensearch-py",
+    "osgeo": "gdal", "cairo": "pycairo", "pyximport": "cython", "pdfminer": "pdfminer.six",
+    "speech_recognition": "speechrecognition", "telebot": "pytelegrambotapi", "discord": "discord.py",
+    "gi": "pygobject", "ffmpeg": "ffmpeg-python", "whisper": "openai-whisper", "hydra": "hydra-core",
+    "absl": "absl-py", "nmap": "python-nmap", "readability": "readability-lxml",
+    "newspaper": "newspaper3k", "ldap": "python-ldap", "snappy": "python-snappy", "jenkins": "python-jenkins",
+    "opentelemetry": "opentelemetry-api", "mysql.connector": "mysql-connector-python", "argon2": "argon2-cffi",
+    "community": "python-louvain", "slack": "slackclient", "weaviate": "weaviate-client",
+    "tortoise": "tortoise-orm", "strawberry": "strawberry-graphql", "can": "python-can", "factory": "factory-boy",
+    "vcr": "vcrpy", "llama_cpp": "llama-cpp-python", "past": "future", "imblearn": "imbalanced-learn",
+    "MeCab": "mecab-python3",
+
+    "snowflake.connector": "snowflake-connector-python", "snowflake.snowpark": "snowflake-snowpark-python",
+    "snowflake.core": "snowflake-core", "databricks.sdk": "databricks-sdk", "databricks.sql": "databricks-sql-connector",
+    "databricks.connect": "databricks-connect",
+}
+# Namespace packages, split among distributions named after the module path (azure.storage.blob comes from
+# azure-storage-blob): the longest such name on the list wins, with at least this many parts, so that the bare
+# namespace (the deprecated `azure` meta-package, the `azure-storage` and `azure-mgmt` bundles) is never installed.
+NAMESPACES = {"azure": 2, "azure.mgmt": 3, "azure.storage": 3, "azure.keyvault": 3, "google": 2, "google.cloud": 3,
+              "opentelemetry": 2, "zope": 2, "jaraco": 2, "backports": 2, "sphinxcontrib": 2, "ruamel": 2, "oslo": 2,
+              "snowflake": 2, "databricks": 2}
+# Modules whose same-name project on PyPI is not the module, or only one of several projects that provide it, so
+# that the name alone does not say what to install: never installed on a guess.  PyPI's `acme` is the ACME
+# protocol client, and dm-acme provides an `acme` too; `snowflake` is a namespace meta-package and `databricks` a
+# command-line tool; `ConfigParser` is Python 2's own module (the `configparser` project is a backport of
+# Python 3's); `dbt` does not bring dbt-core; `delta` parses durations (Delta Lake's module comes from delta-spark);
+# `environ`, `gnupg`, `mecab`, `multipart`, `opencc` and `whois` are each provided by two unrelated projects, and
+# `fpdf` by the old PyFPDF and by its fork fpdf2, whose API differs.
+NOT_THE_MODULE = frozenset({"acme", "configparser", "databricks", "dbt", "delta", "environ", "fpdf", "gnupg", "mecab",
+                            "multipart", "opencc", "snowflake", "whois"})
+# Other projects that provide the module a guess maps to a project: when the repository declares one of them, the
+# module gets no guess (opencv-python declared, so cv2 does not bring opencv-python-headless).
+ALTERNATIVES = {
+    "cv2": {"opencv-python", "opencv-contrib-python", "opencv-python-headless", "opencv-contrib-python-headless"},
+    "PIL": {"pillow", "pillow-simd", "pil"}, "Crypto": {"pycryptodome", "pycrypto"}, "fpdf": {"fpdf", "fpdf2"},
+    "magic": {"python-magic", "python-magic-bin"}, "discord": {"discord-py", "py-cord"},
+    "psycopg2": {"psycopg2", "psycopg2-binary"}, "faiss": {"faiss-cpu", "faiss-gpu"}, "kafka": {"kafka-python-ng"},
+    "yaml": {"pyyaml"}, "jwt": {"pyjwt"}, "community": {"python-louvain"},
+}
+# Names that are usually a project's own module (a config.py kept out of git, a generated file) even when a
+# project of that name is on PyPI: never installed on a guess.
+USUALLY_LOCAL = frozenset("""
+    api app apps asgi auth base cache cli client common conf config configs const constants core credentials crypto
+    data database dataset db decorators env envs environment errors events exceptions extensions fixtures handlers
+    helper helpers keys lib llm local local_settings log logger main manage middleware misc model models modules plugins
+    private resources result routes run schemas scripts secret secrets security server services settings shared signals
+    src static storage tasks templates test tests tool tools ui urls util utils version views web worker wsgi
+""".split())
+TYPE_CHECKING = {"TYPE_CHECKING"}
+# Exceptions whose handler makes the imports of its `try:` optional: the code runs on without them.
+IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+# Calls that ask whether a module can be imported: imports under an `if` that asks are optional.
+PROBES = {"find_spec", "find_loader", "get_loader", "module_available"}
+NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+LOCKED_NAME = re.compile(r"""\bname\s*=\s*["']([A-Za-z0-9][A-Za-z0-9._-]*)["']""")
+
+
+def canonical(name):
+    """A project name normalized as in PEP 503 (`Typing_Extensions` -> `typing-extensions`)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+@functools.lru_cache(maxsize=4)
+def top_projects(path=TOP_PROJECTS):
+    """The most-downloaded PyPI projects (normalized names) from the vendored list."""
+    with open(path, encoding="utf-8") as handle:
+        return frozenset(canonical(line.strip()) for line in handle if line.strip() and not line.startswith("#"))
+
+
+def scrub(text):
+    """Text for a report with the credentials in any URL (https://user:token@host) hidden, as pip hides them."""
+    return re.sub(r"(?<=://)[^/\s@]+@", "****@", text)
+
+
+def failure_line(output):
+    """The line of a failed install's output that says why: the last pip error, else the last line that
+    is not one of pip's notices."""
+    lines = [line.strip() for line in output.splitlines() if line.strip() and not line.strip().startswith("[notice]")]
+    errors = [line for line in lines if line.startswith("ERROR:")]
+    return scrub((errors or lines or [""])[-1])[:200]
+
+
+def modified_code(changed):
+    """The files whose imports a guess reads, for the runner and the Action alike: the modified Python files of a
+    pull request (`changed`: (status, path) pairs from `git diff --name-status --no-renames`, status M), test files
+    (TEST_PATH) left out."""
+    return sorted({path for status, path in changed
+                   if status == "M" and path.endswith(".py") and not TEST_PATH.search(path)})
+
+
+# --- requirement strings -------------------------------------------------------------------------------------------
+
+@functools.lru_cache(maxsize=1)
+def requirement_class():
+    """packaging's (Requirement, InvalidRequirement): the copy inside pip, which is what pip itself applies, else the
+    packaging project; (None, None) when neither can be imported."""
+    for module in ("pip._vendor.packaging.requirements", "packaging.requirements"):
+        try:
+            loaded = importlib.import_module(module)
+            return loaded.Requirement, loaded.InvalidRequirement
+        except Exception:   # not installed, or a copy that does not import
+            continue
+    return None, None
+
+
+def invalid(requirement):
+    """Why pip would refuse the requirement string `requirement`, or None when packaging's Requirement accepts it."""
+    requirement_type, invalid_type = requirement_class()
+    if requirement_type is None:
+        return "no requirement parser could be imported to check it"
+    try:
+        requirement_type(requirement)
+    except invalid_type as error:
+        return "not a valid requirement (" + (str(error).splitlines() or [""])[0][:100] + ")"
+    except Exception as error:   # a parser that fails in another way: refused all the same
+        return f"not a valid requirement ({type(error).__name__})"
+    return None
+
+
+def parse_strings(strings):
+    """The requirements in strings as setuptools reads them (setup.py's install_requires and extras, setup.cfg's
+    lists; setuptools' _reqs.parse_strings): one per line, blank lines and lines that start with # dropped, a " #"
+    comment cut off, a line that ends in a backslash joined to the next."""
+    lines = (line.strip() for text in strings for line in text.splitlines())
+    lines = iter([line.partition(" #")[0] for line in lines if line and not line.startswith("#")])
+    out = []
+    for item in lines:
+        while item.endswith("\\"):
+            try:
+                item = item[:-2].strip() + next(lines)
+            except StopIteration:
+                return out
+        if item.strip():
+            out.append(item.strip())
+    return out
+
+
+def requirement_name(text):
+    """The canonical name of the project a requirement string or requirements-file line names, or None when it names
+    none that can be told: `name[extra]>=1; marker`, `name @ url`, a URL or path with #egg=name, the file name of a
+    wheel or source archive."""
+    text = text.strip()
+    egg = re.search(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)", text)
+    if egg:
+        return canonical(re.sub(r"-\d.*$", "", egg.group(1)))
+    head = text.split(";")[0].strip()
+    direct = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*@", head)
+    if direct:
+        return canonical(direct.group(1))
+    if "://" in head or head.startswith((".", "/", "~", "\\")) or "/" in head or "\\" in head or \
+            head.lower().endswith((".whl", ".zip", ".tar.gz", ".tgz", ".tar.bz2")):
+        base = re.split(r"[/\\]", head.split("#")[0].split("?")[0].rstrip("/\\"))[-1]
+        wheel = re.match(r"([A-Za-z0-9][A-Za-z0-9._]*)-\d[^-]*(?:-\d[^-]*)?-[^-]+-[^-]+-[^-]+\.whl$", base)
+        if wheel:
+            return canonical(wheel.group(1))
+        archive = re.match(r"(.+?)-\d[^-]*\.(?:tar\.gz|tar\.bz2|tgz|zip)$", base)
+        if archive and NAME.fullmatch(archive.group(1)):
+            return canonical(archive.group(1))
+        return None
+    match = NAME.match(head)
+    return canonical(match.group(0)) if match else None
+
+
+# --- what a project declares ------------------------------------------------------------------------------------
+
+def _toml(path):
+    """The parsed TOML file at `path` (a byte-order mark allowed), or None."""
+    import tomllib
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_SOURCE + 1)
+        if len(data) > MAX_SOURCE:
+            return None
+        return tomllib.loads(data.removeprefix(b"\xef\xbb\xbf").decode("utf-8"))
+    except (OSError, ValueError, RecursionError, MemoryError):   # TOMLDecodeError and UnicodeDecodeError are ValueErrors
+        return None
+
+
+def pyproject(root):
+    """The parsed pyproject.toml at the root, or None."""
+    path = os.path.join(root, "pyproject.toml")
+    if not os.path.isfile(path):
+        return None
+    return _toml(path)
+
+
+def inside(root, path):
+    """`path` (relative to the project root) if it names a file inside the project, else None."""
+    if not isinstance(path, str) or not path or os.path.isabs(path) or "\0" in path:
+        return None
+    real_root = os.path.realpath(root)
+    full = os.path.realpath(os.path.join(real_root, path))
+    if not full.startswith(real_root + os.sep) or not os.path.isfile(full):
+        return None
+    return os.path.relpath(full, real_root).replace(os.sep, "/")
+
+
+def _inside_folder(root, path):
+    """Whether `path` (relative to the project root) names a folder inside the project."""
+    if not isinstance(path, str) or not path or os.path.isabs(path) or "\0" in path:
+        return False
+    real_root = os.path.realpath(root)
+    full = os.path.realpath(os.path.join(real_root, path))
+    return (full == real_root or full.startswith(real_root + os.sep)) and os.path.isdir(full)
+
+
+def declared(root):
+    """What the project at `root` declares, in the order the runner's install takes it:
+    {"source": the file that declares it (None: nothing found), "items": [("req", requirement) | ("file", path
+    of a requirements file inside the project)], "left_out": [what was left out, and why], "complete": whether
+    the dependencies were read in full (extras and links do not count), "build": whether the project declares a
+    build (setup.py, setup.cfg or a pyproject.toml build system)}.  Nothing here runs the project's code, and
+    nothing here checks that a requirement is one pip accepts (`invalid`)."""
+    data = pyproject(root) or {}
+    build = "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg"))
+
+    def result(source, items=(), left_out=(), complete=True):
+        return {"source": source, "items": list(items), "left_out": list(left_out), "complete": complete, "build": build}
+
+    for name in REQUIREMENTS:
+        if os.path.isfile(os.path.join(root, name)):
+            return result(name, [("file", name)])
+    project = data.get("project") if isinstance(data.get("project"), dict) else None
+    dynamic = (project or {}).get("dynamic") if isinstance((project or {}).get("dynamic"), list) else []
+    dependencies = (project or {}).get("dependencies")
+    if isinstance(dependencies, list) and "dependencies" not in dynamic:
+        return result("pyproject.toml", [("req", d.strip()) for d in dependencies if isinstance(d, str) and d.strip()])
+    if "dependencies" in dynamic:
+        tool = data.get("tool") if isinstance(data.get("tool"), dict) else {}
+        listed = ((tool.get("setuptools") or {}).get("dynamic") or {}) if isinstance(tool.get("setuptools"), dict) else {}
+        listed = listed.get("dependencies") if isinstance(listed, dict) else None
+        files = listed.get("file") if isinstance(listed, dict) else None
+        files = [files] if isinstance(files, str) else files
+        if isinstance(files, list) and files and all(isinstance(f, str) for f in files):
+            items, left_out = [], []
+            for name in files:
+                found = inside(root, name)
+                if found:
+                    items.append(("file", found))
+                else:
+                    left_out.append(f"pyproject.toml dependencies file {name[:80]}: not a file inside the project")
+            return result("pyproject.toml", items, left_out, complete=not left_out)
+    setup = read_setup_py(root) if os.path.isfile(os.path.join(root, "setup.py")) else None
+    if setup is not None and (setup["found"] or not setup["complete"]):
+        return result("setup.py", setup["items"], setup["left_out"], setup["complete"])
+    config = read_setup_cfg(root) if os.path.isfile(os.path.join(root, "setup.cfg")) else None
+    if config is not None and (config["found"] or not config["complete"]):
+        return result("setup.cfg", config["items"], (setup or {}).get("left_out", []) + config["left_out"],
+                      config["complete"])
+    left_out = (setup or {}).get("left_out", []) + (config or {}).get("left_out", [])
+    if "dependencies" in dynamic:
+        # The build works them out (setuptools from setup.py, or another backend from its own settings).
+        return result(None, (), left_out + ["pyproject.toml: the dependencies are dynamic and the reader did not find "
+                                            "where they come from"], complete=False)
+    if "build-system" in data and project is None and setup is None and config is None:
+        # A build backend that keeps its dependencies in its own table ([tool.poetry], say): not read.
+        return result(None, (), left_out + ["pyproject.toml declares a build but no dependency list the reader "
+                                            "follows"], complete=False)
+    return result(None, (), left_out)
+
+
+def _reading(found=False):
+    """The record read_setup_py and read_setup_cfg return."""
+    return {"found": found, "items": [], "left_out": [], "complete": True, "names": set(), "names_complete": True,
+            "files": set()}
+
+
+def _count_names(out, items, where):
+    """Add the projects that `items` ([("req", text) | ("file", path)]) name to a read_setup_* record: the names of
+    requirements, and the files, whose own names declared_names reads."""
+    for kind, value in items:
+        if kind == "file":
+            out["files"].add(value)
+            continue
+        name = requirement_name(value)
+        if name is None:
+            out["names_complete"] = False
+            out["left_out"].append(f"{where} item {value[:80]!r}: names no project the reader can tell")
+        else:
+            out["names"].add(name)
+
+
+def read_setup_cfg(root, folder=""):
+    """setup.cfg (in `folder` of the copy at `root`), read as setuptools reads it: {"found": whether it has
+    `[options] install_requires`, "items": its requirements and files, "left_out", "complete", "names": the
+    projects named by install_requires, setup_requires, tests_require, `[options.extras_require]` and the project's
+    own name, "names_complete", "files": the requirements files they name}.  A list is split into lines (at
+    semicolons when it is one line); lines that start with # are dropped and " #" comments cut off; a value that
+    starts with `file:` names files inside the project (setuptools reads them as lists, the runner as requirements
+    files)."""
+    out = _reading()
+    config = configparser.ConfigParser(interpolation=None)
+    config.optionxform = str            # setuptools reads option names as written
+    path = os.path.join(root, folder, "setup.cfg")
+    try:
+        config.read(path, encoding="utf-8-sig")
+    except (configparser.Error, OSError, ValueError, RecursionError, MemoryError) as error:
+        out["left_out"].append(f"setup.cfg could not be read ({type(error).__name__})")
+        out.update(complete=False, names_complete=False)
+        return out
+
+    def get(section, key):
+        for option in (key, key.replace("_", "-")):
+            if config.has_option(section, option):
+                return config.get(section, option)
+        return None
+
+    def parsed(label, value):
+        """([("req", text) | ("file", path)], whether every file named is inside the project) for one list."""
+        if value.startswith("file:"):
+            items, complete = [], True
+            for name in (part.strip() for part in value[len("file:"):].split(",")):
+                found = inside(root, posixpath.join(folder, name)) if name else None
+                if found:
+                    items.append(("file", found))
+                else:
+                    out["left_out"].append(f"setup.cfg {label} file: {name[:80]}: not a file inside the project")
+                    complete = False
+            return items, complete
+        chunks = value.splitlines() if "\n" in value else value.split(";")
+        lines = [chunk.strip() for chunk in chunks if chunk.strip() and not chunk.strip().startswith("#")]
+        return [("req", line) for line in parse_strings(lines)], True
+
+    own = get("metadata", "name")
+    if own and NAME.fullmatch(own.strip()):
+        out["names"].add(canonical(own.strip()))
+    value = get("options", "install_requires")
+    if value is not None:
+        out["found"] = True
+        out["items"], complete = parsed("install_requires", value)
+        if not complete:
+            out.update(complete=False, names_complete=False)
+        _count_names(out, out["items"], "setup.cfg install_requires")
+    for key in ("setup_requires", "tests_require"):
+        value = get("options", key)
+        if value is not None:
+            items, complete = parsed(key, value)
+            out["names_complete"] = out["names_complete"] and complete
+            _count_names(out, items, f"setup.cfg {key}")
+    if config.has_section("options.extras_require"):
+        extras = config.options("options.extras_require")
+        out["left_out"].append("setup.cfg extras_require (extras are not installed): " + ", ".join(sorted(extras))[:100])
+        for extra in extras:
+            items, complete = parsed(f"extras_require {extra}", config.get("options.extras_require", extra))
+            out["names_complete"] = out["names_complete"] and complete
+            _count_names(out, items, f"setup.cfg extras_require {extra}")
+    links = get("options", "dependency_links")
+    if links and links.strip():
+        out["left_out"].append("setup.cfg dependency_links (links are not followed)")
+    return out
+
+
+class _Computed(Exception):
+    """A value that setup.py computes in a way the reader does not follow."""
+
+
+class _Opaque:
+    """An argument of a call of one of setup.py's own functions that the reader does not carry into the function."""
+
+    def __init__(self, text):
+        self.text = text
+
+
+OPENERS = {"open", "io.open", "codecs.open"}
+WRAPPERS = {"list", "tuple", "sorted", "set", "frozenset"}
+MUTATORS = {"append", "extend", "insert", "remove", "pop", "popitem", "clear", "sort", "reverse", "update", "add",
+            "discard", "setdefault", "difference_update", "intersection_update", "symmetric_difference_update",
+            "appendleft", "extendleft", "rotate", "__init__", "__setitem__", "__delitem__", "__setattr__", "__delattr__",
+            "__iadd__", "__imul__", "__ior__", "__iand__", "__isub__", "__ixor__"}
+# Calls that never change what they are given; any other call might (a helper that appends platform extras).
+PURE = {"len", "list", "tuple", "sorted", "set", "frozenset", "str", "repr", "print", "isinstance", "any", "all",
+        "enumerate", "zip", "map", "filter", "min", "max", "sum", "reversed", "iter", "dict", "bool"}
+# Calls whose value holds what their arguments hold (a shallow copy of a dict shares the lists in it).
+COPIES = {"dict", "list", "tuple", "set", "frozenset", "sorted", "reversed", "iter", "next", "copy", "deepcopy", "zip",
+          "map", "filter", "enumerate", "chain"}
+# Calls that can bind or change any name of setup.py: exec() and eval() in its own namespace, and the namespace itself.
+REBINDERS = {"exec", "eval", "globals", "locals", "vars", "setattr", "delattr"}
+# Methods whose result is always a new value (a string, a list of new strings, a number), whatever they are called
+# on, unless setup.py defines a method of that name itself.
+FRESH_METHODS = {"read", "readline", "readlines", "read_text", "read_bytes", "splitlines", "split", "rsplit", "strip",
+                 "lstrip", "rstrip", "decode", "encode", "lower", "upper", "casefold", "title", "replace", "format",
+                 "startswith", "endswith", "count", "find", "rfind", "partition", "rpartition", "join", "joinpath",
+                 "exists", "is_file", "isfile", "isdir", "dirname", "basename", "abspath", "realpath", "normpath"}
+# For the words fallback (_setup_words): modules setup.py may import without bringing in the project's requirement
+# lists (the standard library aside), names of a module of the project's own that it may import (its version and
+# the like), and calls after which setup.py's own text no longer shows what it could declare.
+BUILD_HELPERS = {"setuptools", "distutils", "pkg_resources", "wheel", "setuptools_scm", "versioneer", "Cython",
+                 "numpy", "pybind11", "setuptools_rust", "cffi", "torch", "skbuild", "packaging", "tomli", "toml",
+                 "jupyter_packaging"}
+METADATA_NAMES = {"__version__", "version", "VERSION", "__version_info__", "version_info", "__author__", "__email__",
+                  "__license__", "__url__", "__description__", "__title__", "__doc__", "__copyright__",
+                  "__maintainer__", "__summary__", "__uri__"}
+RUNS_CODE = {"exec", "eval", "compile", "__import__", "import_module", "run_path", "run_module", "execfile"}
+LISTS_FOLDERS = {"glob", "iglob", "listdir", "walk", "scandir", "iterdir", "rglob"}
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+MAX_WORDS_BYTES = 5_000_000
+SETUP_MODULES = ("setuptools", "distutils.core")
+# Prefixes of requirements-file lines that are not requirements by name: a filter that drops only these lines (and
+# blank ones) keeps every line the runner would install.
+SKIPPED_PREFIXES = ("#", "-", "git+", "hg+", "svn+", "bzr+", "http://", "https://", "file:")
+_IMPORTED, _DEFINED = object(), object()
+
+
+def dotted(node):
+    """`os.path.join` for the expression os.path.join, None for anything that is not a chain of names."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.insert(0, node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        return ".".join([node.id] + parts)
+    return None
+
+
+def _show(node):
+    try:
+        return ast.unparse(node)[:80]
+    except Exception:   # an unusual tree: the note says less, nothing fails
+        return type(node).__name__
+
+
+def _names(node):
+    """Every name an expression mentions."""
+    return {sub.id for sub in ast.walk(node) if isinstance(sub, ast.Name)}
+
+
+def _string(node):
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _constant(node):
+    """Whether a bound value can never change: a number or string, or a tuple of them."""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.Tuple):
+        return all(_constant(element) for element in node.elts)
+    return False
+
+
+class _Effects:
+    """What setup.py may do, anywhere in the file (function and lambda bodies, class bodies, decorators and
+    comprehensions included), to the values its names hold: change one in place ("mutated": append(), +=, item
+    assignment, even a mention of a list's append), hand it to a call that might ("passed"), or bind a name in a way
+    a scope's own statements do not show ("rebound": global, :=).  A change reaches every name that may hold the
+    same value (`a = b`, `a = {"k": b}`, `a = b["k"]`, `a = b.get("k")`, `for a in b`, a default argument, a function
+    that returns it).  "anything" says why no name can be trusted at all (exec() of a string in setup.py's own
+    namespace, globals(), setattr())."""
+
+    def __init__(self, tree, is_setup):
+        self.parent = {}
+        self.mutated, self.passed, self.rebound = set(), set(), set()
+        self.anything = None
+        self.is_setup = is_setup
+        # Names setup.py binds itself: what calling one returns may be a value of setup.py's (a function of its own
+        # that returns a list); what a builtin or an imported function returns is new, unless it is given one.
+        self.bound = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                self.bound.add(node.id)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                self.bound.add(node.name)
+            elif isinstance(node, ast.arg):
+                self.bound.add(node.arg)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Return) and sub.value is not None:
+                        self.link(node.name, self.references(sub.value))
+            elif isinstance(node, ast.ClassDef):
+                # A class holds what its body binds, and its instances (`self`, `cls`) hold it too.
+                members = set()
+                for statement in node.body:
+                    members |= {sub.id for sub in ast.walk(statement)
+                                if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store)}
+                    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        members.add(statement.name)
+                        first = (statement.args.posonlyargs + statement.args.args)[:1]
+                        members |= {argument.arg for argument in first}
+                self.link(node.name, members)
+        for node in ast.walk(tree):
+            self.visit(node)
+        self.mutated = self.close(self.mutated)
+        self.passed = self.close(self.passed)
+
+    def find(self, name):
+        root = name
+        while self.parent.get(root, root) != root:
+            root = self.parent[root]
+        while self.parent.get(name, name) != root:
+            self.parent[name], name = root, self.parent[name]
+        return root
+
+    def link(self, name, others):
+        self.parent.setdefault(name, name)
+        for other in others:
+            self.parent.setdefault(other, other)
+            first, second = self.find(name), self.find(other)
+            if first != second:
+                self.parent[first] = second
+
+    def close(self, names):
+        groups = {}
+        for name in list(self.parent):
+            groups.setdefault(self.find(name), set()).add(name)
+        out = set(names)
+        for name in names:
+            if name in self.parent:
+                out |= groups[self.find(name)]
+        return out
+
+    def references(self, node, depth=0):
+        """Names whose value the value of `node` may be or hold."""
+        if depth > 200:
+            raise _Computed("an expression nested too deeply")
+        if isinstance(node, ast.Name):
+            return {node.id}
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                out = {node.func.id} if node.func.id in self.bound else set()
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in FRESH_METHODS \
+                    and node.func.attr not in self.bound:
+                out = set()
+            else:
+                out = self.references(node.func, depth + 1)
+            if (dotted(node.func) or "").rpartition(".")[2] in COPIES:
+                for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+                    out |= self.references(argument, depth + 1)
+            return out
+        if isinstance(node, (ast.Constant, ast.JoinedStr, ast.Compare, ast.UnaryOp)):
+            return set()
+        out = set()
+        for child in ast.iter_child_nodes(node):   # containers, subscripts, attributes, operators, conditionals
+            if isinstance(child, ast.expr):
+                out |= self.references(child, depth + 1)
+            elif isinstance(child, ast.comprehension):
+                out |= self.references(child.iter, depth + 1)
+        return out
+
+    def target(self, target, value, change=False):
+        references = self.references(value) if value is not None else set()
+        for sub in ast.walk(target):
+            if isinstance(sub, ast.Name) and isinstance(sub.ctx, (ast.Store, ast.Del)):
+                self.link(sub.id, references)
+                if change:
+                    self.mutated.add(sub.id)
+            elif isinstance(sub, (ast.Subscript, ast.Attribute)) and isinstance(sub.ctx, (ast.Store, ast.Del)):
+                names = _names(sub.value)
+                self.mutated |= names
+                for name in names:
+                    self.link(name, references)
+
+    def visit(self, node):
+        if isinstance(node, (ast.Assign, ast.AugAssign)) or (isinstance(node, ast.AnnAssign) and node.value is not None):
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
+                self.target(target, node.value, isinstance(node, ast.AugAssign))
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            self.target(node.target, node.iter)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                if item.optional_vars is not None:
+                    self.target(item.optional_vars, item.context_expr)
+        elif isinstance(node, ast.Delete):
+            for target in node.targets:
+                self.target(target, None, True)
+        elif isinstance(node, ast.NamedExpr):
+            self.rebound.add(node.target.id)
+            self.link(node.target.id, self.references(node.value))
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            self.rebound.update(node.names)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            arguments = node.args
+            positional = arguments.posonlyargs + arguments.args
+            pairs = list(zip(positional[len(positional) - len(arguments.defaults):], arguments.defaults))
+            pairs += [(a, d) for a, d in zip(arguments.kwonlyargs, arguments.kw_defaults) if d is not None]
+            for parameter, default in pairs:
+                self.link(parameter.arg, self.references(default))
+        elif isinstance(node, ast.Attribute):
+            if node.attr in MUTATORS:
+                self.mutated |= _names(node.value)
+            elif node.attr in ("__dict__", "__globals__"):
+                self.anything = f"setup.py reaches names through {node.attr}"
+        elif isinstance(node, ast.Call):
+            name = dotted(node.func) or ""
+            last = name.rpartition(".")[2]
+            if last in REBINDERS:
+                namespace = len(node.args) > 1 or any(keyword.arg in ("globals", "locals") for keyword in node.keywords)
+                if last not in ("exec", "eval") or not namespace:
+                    self.anything = f"setup.py calls {last}(), which can bind or change any of its names"
+                    return
+            constant_method = isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Constant)
+            if self.is_setup(node) or (name == last and last in PURE) or constant_method:   # ", ".join(x) changes no x
+                return
+            for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+                self.passed |= _names(argument)
+
+
+class _Scope:
+    """Names a body binds (module level, or a function's own), seen through if/with/try blocks; a name bound in a
+    loop, by unpacking, by an except clause or a match pattern, or changed with += or del counts as computed, and a
+    function or class counts as a binding of its name."""
+
+    def __init__(self, body, params=None):
+        self.values = {}
+        self.changed = set()
+        self.functions = {}
+        self.withs = {}              # name: the with statements that bind it (`with open(...) as f`)
+        self.star = False            # `from module import *` can bind any name
+        self.params = dict(params or {})
+        self._walk(body, loop=False)
+
+    def _bind(self, name, value, loop):
+        if loop:
+            self.changed.add(name)
+        else:
+            self.values.setdefault(name, []).append(value)
+
+    def _walk(self, body, loop):
+        for statement in body:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if isinstance(statement, ast.FunctionDef):
+                    self.functions.setdefault(statement.name, statement)
+                self._bind(statement.name, _DEFINED, loop)
+            elif isinstance(statement, ast.Assign):
+                for target in statement.targets:
+                    if isinstance(target, ast.Name):
+                        self._bind(target.id, statement.value, loop)
+                    else:
+                        for sub in ast.walk(target):
+                            if isinstance(sub, ast.Name):
+                                self.changed.add(sub.id)
+            elif isinstance(statement, ast.AnnAssign):
+                if isinstance(statement.target, ast.Name) and statement.value is not None:
+                    self._bind(statement.target.id, statement.value, loop)
+            elif isinstance(statement, (ast.AugAssign, ast.Delete)):
+                for target in ([statement.target] if isinstance(statement, ast.AugAssign) else statement.targets):
+                    for sub in ast.walk(target):
+                        if isinstance(sub, ast.Name):
+                            self.changed.add(sub.id)
+            elif isinstance(statement, (ast.Import, ast.ImportFrom)):
+                for alias in statement.names:
+                    if alias.name == "*":
+                        self.star = True
+                    else:
+                        self._bind(alias.asname or alias.name.split(".")[0], _IMPORTED, loop)
+            elif isinstance(statement, (ast.With, ast.AsyncWith)):
+                for item in statement.items:
+                    if isinstance(item.optional_vars, ast.Name):
+                        self._bind(item.optional_vars.id, item.context_expr, loop)
+                        self.withs.setdefault(item.optional_vars.id, []).append((statement, item.context_expr))
+                    elif item.optional_vars is not None:
+                        for sub in ast.walk(item.optional_vars):
+                            if isinstance(sub, ast.Name):
+                                self.changed.add(sub.id)
+                self._walk(statement.body, loop)
+            elif isinstance(statement, ast.If):
+                self._walk(statement.body, loop)
+                self._walk(statement.orelse, loop)
+            elif isinstance(statement, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+                self._walk(statement.body, loop)
+                for handler in statement.handlers:
+                    if handler.name:
+                        self.changed.add(handler.name)
+                    self._walk(handler.body, loop)
+                self._walk(statement.orelse, loop)
+                self._walk(statement.finalbody, loop)
+            elif isinstance(statement, (ast.For, ast.AsyncFor, ast.While)):
+                if not isinstance(statement, ast.While):
+                    for sub in ast.walk(statement.target):
+                        if isinstance(sub, ast.Name):
+                            self.changed.add(sub.id)
+                self._walk(statement.body, True)
+                self._walk(statement.orelse, True)
+            elif isinstance(statement, ast.Match):
+                for case in statement.cases:
+                    for sub in ast.walk(case.pattern):
+                        for name in (getattr(sub, "name", None), getattr(sub, "rest", None)):
+                            if isinstance(name, str):
+                                self.changed.add(name)
+                    self._walk(case.body, loop)
+
+
+def _keeps_line(node, var):
+    """Whether `node` is the line `var` at most stripped of whitespace, decoded, or cut at a comment
+    (`line.strip()`, `line.split("#")[0].strip()`), so that it is the requirement pip would read on that line."""
+    for _ in range(20):
+        if isinstance(node, ast.Name):
+            return node.id == var
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and not node.keywords:
+            attr, args = node.func.attr, node.args
+            if attr in ("strip", "rstrip", "lstrip") and (not args or (len(args) == 1 and _string(args[0]) is not None
+                                                                       and not _string(args[0]).strip())):
+                node = node.func.value
+                continue
+            if attr == "decode" and len(args) <= 1 and all(_string(a) is not None for a in args):
+                node = node.func.value
+                continue
+            return False
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == 0 \
+                and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            call = node.value
+            if call.func.attr in ("split", "partition") and 1 <= len(call.args) <= 2 and not call.keywords \
+                    and _string(call.args[0]) in ("#", " #") and all(_constant(a) for a in call.args[1:]):
+                node = call.func.value
+                continue
+        return False
+    return False
+
+
+def _drops_only(node, var):
+    """Whether a condition on the line `var` keeps every line that holds a requirement: it may drop blank lines and
+    lines that start with # or - or a URL or VCS prefix (SKIPPED_PREFIXES), nothing else."""
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
+        return all(_drops_only(value, var) for value in node.values)
+    if _keeps_line(node, var):
+        return True
+    if isinstance(node, ast.Call) and dotted(node.func) == "len" and len(node.args) == 1 and _keeps_line(node.args[0], var):
+        return True
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        subject, other = node.left, node.comparators[0]
+        if isinstance(subject, ast.Constant):
+            subject, other = other, subject
+        measured = _keeps_line(subject, var) or (isinstance(subject, ast.Call) and dotted(subject.func) == "len"
+                                                 and len(subject.args) == 1 and _keeps_line(subject.args[0], var))
+        return measured and isinstance(other, ast.Constant) and other.value in ("", 0, None, "\n") and \
+            isinstance(node.ops[0], (ast.NotEq, ast.Gt, ast.IsNot))
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        test = node.operand
+        if isinstance(test, ast.Call) and isinstance(test.func, ast.Attribute) and test.func.attr == "startswith" \
+                and len(test.args) == 1 and not test.keywords and _keeps_line(test.func.value, var):
+            prefixes = test.args[0].elts if isinstance(test.args[0], ast.Tuple) else [test.args[0]]
+            texts = [_string(prefix) for prefix in prefixes]
+            return bool(texts) and all(text is not None and text.startswith(SKIPPED_PREFIXES) for text in texts)
+    return False
+
+
+def _line_function(node, kind):
+    """Whether `node`, given to filter() ("filter") or map() ("map") over a file's lines, keeps every line that holds
+    a requirement and changes no line beyond stripping it."""
+    name = dotted(node)
+    if kind == "filter" and ((isinstance(node, ast.Constant) and node.value is None)
+                             or name in ("bool", "len", "str.strip", "str.rstrip", "str.lstrip")):
+        return True
+    if kind == "map" and name in ("str.strip", "str.rstrip", "str.lstrip"):
+        return True
+    if isinstance(node, ast.Lambda):
+        arguments = node.args
+        if len(arguments.args) == 1 and not (arguments.posonlyargs or arguments.kwonlyargs or arguments.vararg
+                                             or arguments.kwarg or arguments.defaults):
+            var = arguments.args[0].arg
+            return _drops_only(node.body, var) if kind == "filter" else _keeps_line(node.body, var)
+    return False
+
+
+class _SetupPy:
+    """setup.py's requirement arguments, read with ast (never run).  `root` is the copy, `folder` the folder of the
+    copy that holds this setup.py (paths in it are relative to that folder)."""
+
+    def __init__(self, root, folder, module, is_setup):
+        self.root, self.folder = root, folder
+        self.effects = _Effects(module, is_setup)
+        self.module = _Scope(module.body)
+        self.tree = module
+
+    def lookup(self, name, scopes, kind="value", at=None):
+        """The node bound to `name`, seen from `scopes` (innermost first).  kind "value": a list, dict or file that
+        the reader follows, which nothing may change in place or hand to a call that could; kind "path": a string,
+        which only a new binding could change.  A name bound more than once counts only where the use `at` sits in
+        the body of a with statement of the innermost scope that binds it (`with open(...) as f:` twice) and does
+        not bind it again."""
+        effects = self.effects
+        if effects.anything:
+            raise _Computed(effects.anything)
+        if name in effects.rebound or (kind == "value" and name in effects.mutated):
+            raise _Computed(f"{name} is changed after it is bound, or bound in a loop")
+        for scope in scopes:
+            if name in scope.params:
+                value = scope.params[name]
+            elif name in scope.changed:
+                raise _Computed(f"{name} is changed after it is bound, or bound in a loop")
+            elif scope.star:
+                raise _Computed(f"setup.py imports * from a module, which could bind {name}")
+            elif name in scope.values:
+                values = scope.values[name]
+                value = values[0] if len(values) == 1 else (self.within(name, scope, at) if scope is scopes[0] else None)
+                if value is None:
+                    raise _Computed(f"{name} is bound more than once")
+                if value is _IMPORTED:
+                    raise _Computed(f"{name} is imported from elsewhere")
+                if value is _DEFINED:
+                    raise _Computed(f"{name} is a function or class of setup.py")
+            else:
+                continue
+            if isinstance(value, _Opaque):
+                raise _Computed(f"{name} is an argument the reader does not follow ({value.text})")
+            if kind == "value" and name in effects.passed and not _constant(value):
+                raise _Computed(f"{name} is passed to a function that could change it")
+            return value
+        raise _Computed(f"{name} is not bound in setup.py")
+
+    @staticmethod
+    def within(name, scope, at):
+        """The value of the with statement in `scope` whose body holds the node `at` and binds `name`, or None."""
+        if at is None or not hasattr(at, "lineno"):
+            return None
+        where = (at.lineno, at.col_offset)
+        for statement, value in scope.withs.get(name, []):
+            start = (statement.body[0].lineno, statement.body[0].col_offset)
+            if start <= where <= (statement.end_lineno, statement.end_col_offset) and not any(
+                    isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del))
+                    for body in statement.body for n in ast.walk(body)):
+                return value
+        return None
+
+    def function(self, name, scopes):
+        """The def of setup.py that a call of `name` runs, seen from `scopes`, or None when `name` is not one of its
+        functions; raises _Computed when it is one but could be bound to something else as well."""
+        for scope in scopes:
+            if name in scope.params:
+                return None
+            values = scope.values.get(name)
+            if values:
+                if not any(value is _DEFINED for value in values):
+                    return None
+                if len(values) > 1 or name in self.effects.rebound or name not in scope.functions:
+                    raise _Computed(f"{name} is bound more than once")
+                if self.effects.anything:
+                    raise _Computed(self.effects.anything)
+                return scope.functions[name]
+        return None
+
+    def requirements(self, node, scopes, depth=0):
+        """([("req", text) | ("file", path)], [left-out notes]) for an install_requires value; raises _Computed."""
+        if depth > 30:
+            raise _Computed("the value is nested too deeply")
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return [("req", line) for line in parse_strings([node.value])], []
+        if isinstance(node, (ast.List, ast.Tuple)):
+            items, notes = [], []
+            for element in node.elts:
+                if isinstance(element, ast.Constant) and isinstance(element.value, str):
+                    items += [("req", line) for line in parse_strings([element.value])]
+                elif isinstance(element, ast.Starred):
+                    try:
+                        more, why = self.requirements(element.value, scopes, depth + 1)
+                    except _Computed as error:
+                        notes.append(f"{_show(element)}: {error}")
+                        continue
+                    items += more
+                    notes += why
+                else:
+                    notes.append(f"{_show(element)}: an item that is not a string literal")
+            return items, notes
+        if isinstance(node, ast.Name):
+            return self.requirements(self.lookup(node.id, scopes, at=node), scopes, depth + 1)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            left, left_notes = self.requirements(node.left, scopes, depth + 1)
+            right, right_notes = self.requirements(node.right, scopes, depth + 1)
+            return left + right, left_notes + right_notes
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in WRAPPERS \
+                and len(node.args) == 1 and not node.keywords:
+            try:
+                return self.requirements(node.args[0], scopes, depth + 1)
+            except _Computed:
+                pass
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            function = self.function(node.func.id, scopes)
+            if function is not None:
+                kind, value = self.function_value(function, node, scopes, depth + 1)
+                return value if kind == "items" else ([("file", value[0])], [])
+        found = self.read(node, scopes, depth + 1)
+        if found is not None:
+            return [("file", found[0])], []
+        raise _Computed("computed in a way the reader does not follow")
+
+    def extras(self, node, scopes, depth=0):
+        """The requirements of every extra in an extras_require value (a dict literal, dict(...) or a name bound to
+        one), as requirements() gives them; raises _Computed."""
+        if depth > 10:
+            raise _Computed("the value is nested too deeply")
+        if isinstance(node, ast.Name):
+            return self.extras(self.lookup(node.id, scopes, at=node), scopes, depth + 1)
+        if isinstance(node, ast.Dict) and all(key is not None for key in node.keys):
+            values = node.values
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dict" and not node.args \
+                and all(keyword.arg for keyword in node.keywords):
+            values = [keyword.value for keyword in node.keywords]
+        else:
+            raise _Computed("computed in a way the reader does not follow")
+        items, notes = [], []
+        for value in values:
+            more, why = self.requirements(value, scopes, depth + 1)
+            items += more
+            notes += why
+        return items, notes
+
+    def read(self, node, scopes, depth):
+        """(path, shape) when `node` takes the lines of one requirements file inside the project, shape being what
+        it gives: "file" (a file object, which gives its lines when iterated), "text" or "lines"; None when it reads
+        no file.  Only line by line counts: the text split at line ends (`.splitlines()`, `.split("\\n")`,
+        `.readlines()`, iterating the file), each line at most stripped or cut at a comment, and lines dropped only
+        when blank or when they start with # or - (_keeps_line, _drops_only).  Raises _Computed for a file it cannot
+        name and for a read that does anything else with the file (json.load, a parser, a changed line)."""
+        if depth > 60:
+            raise _Computed("the value is nested too deeply")
+
+        def inner(child, shapes):
+            found = self.read(child, scopes, depth + 1)
+            if found is not None and found[1] not in shapes:
+                raise _Computed(f"{_show(node)} does not take the file's lines")
+            return found
+
+        if isinstance(node, ast.Call) and dotted(node.func) in OPENERS:
+            if not self.reading(node, mode_index=1):
+                raise _Computed(f"opens a file in a way the reader does not follow ({_show(node)})")
+            target = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "file"), None)
+            if target is None:
+                return None
+            return self.checked(self.path(target, scopes, depth + 1)), "file"
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            attr, args, keywords, receiver = node.func.attr, node.args, node.keywords, node.func.value
+            plain = not keywords
+            texts = [_string(a) for a in args]
+            if attr == "readlines" and not args and plain:
+                found = inner(receiver, ("file",))
+                return found and (found[0], "lines")
+            if (attr == "splitlines" and len(args) <= 1 and plain) or \
+                    (attr == "split" and texts in (["\n"], ["\r\n"]) and plain):
+                found = inner(receiver, ("text",))
+                return found and (found[0], "lines")
+            if (attr in ("strip", "rstrip", "lstrip") and plain and all(t is not None and not t.strip() for t in texts)
+                    and len(args) <= 1) or (attr == "decode" and len(args) <= 1 and plain and None not in texts):
+                found = inner(receiver, ("text",))
+                return found and (found[0], "text")
+            if attr == "read" and not args and plain:
+                found = inner(receiver, ("file",))
+                return found and (found[0], "text")
+            if attr in ("read_text", "read_bytes") and not args and all(k.arg in ("encoding", "errors") for k in keywords):
+                return self.checked(self.path(receiver, scopes, depth + 1)), "text"
+            if attr == "open" and self.reading(node, mode_index=0):
+                return self.checked(self.path(receiver, scopes, depth + 1)), "file"
+            return None
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in WRAPPERS \
+                and len(node.args) == 1 and not node.keywords:
+            found = inner(node.args[0], ("lines", "file"))
+            return found and (found[0], "lines")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("filter", "map") \
+                and len(node.args) == 2 and not node.keywords:
+            found = inner(node.args[1], ("lines", "file"))
+            if found is not None and not _line_function(node.args[0], node.func.id):
+                raise _Computed(f"{node.func.id}() changes or drops lines in a way the reader does not follow "
+                                f"({_show(node.args[0])})")
+            return found and (found[0], "lines")
+        if isinstance(node, (ast.ListComp, ast.GeneratorExp, ast.SetComp)):
+            if len(node.generators) != 1 or node.generators[0].is_async or \
+                    not isinstance(node.generators[0].target, ast.Name):
+                return None
+            generator = node.generators[0]
+            found = inner(generator.iter, ("lines", "file"))
+            var = generator.target.id
+            if found is not None and not (_keeps_line(node.elt, var) and all(_drops_only(c, var) for c in generator.ifs)):
+                raise _Computed(f"changes or drops lines in a way the reader does not follow ({_show(node)})")
+            return found and (found[0], "lines")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            function = self.function(node.func.id, scopes)
+            if function is None:
+                return None
+            kind, value = self.function_value(function, node, scopes, depth + 1)
+            if kind != "file":
+                raise _Computed(f"{node.func.id}() returns a list, not the lines of a file")
+            return value
+        if isinstance(node, ast.Name):
+            return self.read(self.lookup(node.id, scopes, at=node), scopes, depth + 1)
+        return None
+
+    @staticmethod
+    def reading(call, mode_index):
+        """Whether an open() call opens its file for reading only (its mode a constant without w, a, x or +)."""
+        mode = call.args[mode_index] if len(call.args) > mode_index else \
+            next((k.value for k in call.keywords if k.arg == "mode"), None)
+        if mode is None:
+            return True
+        text = _string(mode)
+        return text is not None and not set(text) & set("wax+")
+
+    def function_value(self, function, call, scopes, depth):
+        """("file", (path, shape)) or ("items", (items, notes)) for a call of one of setup.py's own functions.  The
+        function may only bind names (with blocks included) before it returns one value, at its end; that value is
+        read in the function's scope, its parameters bound to the call's arguments (a path or a constant; any other
+        argument is not carried in).  Raises _Computed for anything else."""
+        if depth > 30:
+            raise _Computed("the value is nested too deeply")
+        if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) for n in ast.walk(function)
+               if n is not function):
+            raise _Computed(f"{function.name}() defines functions of its own")
+        arguments = function.args
+        given = list(call.args)
+        if any(isinstance(a, ast.Starred) for a in given) or any(k.arg is None for k in call.keywords):
+            raise _Computed(f"{function.name}() is called with unpacked arguments")
+
+        def bound(node):
+            # An argument is a value of the caller's scope: only a path or a constant is carried into the function.
+            try:
+                return ast.Constant(self.path(node, scopes, depth + 1))
+            except _Computed:
+                pass
+            if _constant(node) or (isinstance(node, (ast.List, ast.Tuple))
+                                   and all(isinstance(e, ast.Constant) for e in node.elts)):
+                return node
+            return _Opaque(_show(node))
+
+        positional = arguments.posonlyargs + arguments.args
+        names = [a.arg for a in positional]
+        params = dict(zip(names[len(names) - len(arguments.defaults):], arguments.defaults))
+        params.update({a.arg: d for a, d in zip(arguments.kwonlyargs, arguments.kw_defaults) if d is not None})
+        params.update({name: bound(node) for name, node in zip(names, given)})
+        if arguments.vararg is not None:
+            params[arguments.vararg.arg] = ast.Tuple(elts=[bound(node) for node in given[len(names):]], ctx=ast.Load())
+        elif len(given) > len(names):
+            raise _Computed(f"{function.name}() is called with more arguments than it takes")
+        params.update({k.arg: bound(k.value) for k in call.keywords})
+        value = _returned(function)
+        inner = [_Scope(function.body, params), scopes[-1]]
+        found = self.read(value, inner, depth + 1)
+        if found is not None:
+            return "file", found
+        return "items", self.requirements(value, inner, depth + 1)
+
+    def checked(self, path):
+        found = inside(self.root, posixpath.join(self.folder, path) if self.folder else path)
+        if found is None:
+            raise _Computed(f"reads {path!r}, which is not a file inside the project")
+        return found
+
+    def path(self, node, scopes, depth=0):
+        """The path, relative to setup.py's folder, that a path expression names (`os.path.join(here,
+        "requirements.txt")`, `Path(__file__).parent / "req.txt"`); raises _Computed for one that is not constant."""
+        if depth > 30:
+            raise _Computed("a path nested too deeply")
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.JoinedStr) and all(isinstance(v, ast.Constant) for v in node.values):
+            return "".join(str(v.value) for v in node.values)
+        if isinstance(node, ast.Name):
+            if node.id == "__file__":
+                return "setup.py"
+            return self.path(self.lookup(node.id, scopes, kind="path", at=node), scopes, depth + 1)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            return posixpath.join(self.path(node.left, scopes, depth + 1), self.path(node.right, scopes, depth + 1))
+        if isinstance(node, ast.Attribute) and node.attr == "parent":
+            return _parent(self.path(node.value, scopes, depth + 1))
+        if isinstance(node, ast.Call):
+            name = dotted(node.func) or ""
+            last = name.rpartition(".")[2]
+            if isinstance(node.func, ast.Attribute) and node.func.attr in ("resolve", "absolute") and not node.args:
+                return self.path(node.func.value, scopes, depth + 1)
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "joinpath":
+                parts = [self.path(node.func.value, scopes, depth + 1)] + self.parts(node.args, scopes, depth)
+                return posixpath.join(*parts)
+            if name in ("os.getcwd", "Path.cwd", "pathlib.Path.cwd"):
+                return ""
+            if last in ("join",) and name in ("os.path.join", "path.join", "join", "posixpath.join"):
+                parts = self.parts(node.args, scopes, depth)
+                return posixpath.join(*parts) if parts else ""
+            if last in ("Path", "PurePath", "PosixPath") and name in ("Path", "PurePath", "PosixPath", "pathlib.Path",
+                                                                     "pathlib.PurePath", "pathlib.PosixPath"):
+                parts = self.parts(node.args, scopes, depth)
+                return posixpath.join(*parts) if parts else ""
+            if name in ("os.path.dirname", "path.dirname", "dirname") and len(node.args) == 1:
+                return _parent(self.path(node.args[0], scopes, depth + 1))
+            if name in ("os.path.abspath", "os.path.realpath", "os.path.normpath", "abspath", "realpath", "normpath",
+                        "str", "os.fspath") and len(node.args) == 1:
+                return self.path(node.args[0], scopes, depth + 1)
+        raise _Computed(f"a file path that is not constant ({_show(node)})")
+
+    def parts(self, args, scopes, depth):
+        out = []
+        for argument in args:
+            if isinstance(argument, ast.Starred):
+                value = argument.value
+                if isinstance(value, ast.Name):
+                    value = self.lookup(value.id, scopes, at=value)
+                if not isinstance(value, (ast.List, ast.Tuple)):
+                    raise _Computed("a file path built from unpacked values")
+                out += [self.path(v, scopes, depth + 1) for v in value.elts]
+            else:
+                out.append(self.path(argument, scopes, depth + 1))
+        return out
+
+
+def _returned(function):
+    """The one value a function of setup.py returns: its body may bind names (with blocks included) and call
+    things, and must end in that return (inside with blocks, if any); raises _Computed for any other shape."""
+    if isinstance(function, ast.AsyncFunctionDef) or any(
+            isinstance(n, (ast.Yield, ast.YieldFrom, ast.Await, ast.Global, ast.Nonlocal)) for n in ast.walk(function)):
+        raise _Computed(f"{function.name}() computes its value")
+    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    if len(returns) != 1 or returns[0].value is None:
+        raise _Computed(f"{function.name}() computes its value")
+    plain = (ast.Assign, ast.AnnAssign, ast.Expr, ast.Import, ast.ImportFrom, ast.Pass)
+
+    def straight(block):
+        for statement in block:
+            if isinstance(statement, (ast.With, ast.AsyncWith)):
+                if not straight(statement.body):
+                    return False
+            elif not isinstance(statement, (*plain, ast.Return)):
+                return False
+        return True
+
+    block = function.body
+    while block and isinstance(block[-1], (ast.With, ast.AsyncWith)):
+        block = block[-1].body
+    if not straight(function.body) or not block or block[-1] is not returns[0]:
+        raise _Computed(f"{function.name}() computes its value")
+    return returns[0].value
+
+
+def _parent(path):
+    """The directory of a project-relative path, where "" is the project root and ".." the folder above it."""
+    path = posixpath.normpath(path) if path not in ("", ".") else ""
+    if path in ("", "."):
+        return ".."
+    if path == ".." or path.endswith("/.."):
+        return path + "/.."
+    return posixpath.dirname(path)
+
+
+def _setup_callees(tree):
+    """(names, dotted names) by which setup.py calls setuptools' or distutils' setup(), and the names among them that
+    it also binds to something else (setup = mylog.setup, def setup(...), an import of another module's setup)."""
+    names, dotted_names, bindings = set(), set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if not node.level and node.module in SETUP_MODULES and alias.name in ("setup", "*"):
+                    names.add("setup" if alias.name == "*" else bound)
+                    continue
+                if not node.level and node.module == "distutils" and alias.name == "core":
+                    dotted_names.add(f"{bound}.setup")
+                if alias.name != "*":
+                    bindings.add(bound)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in SETUP_MODULES and alias.asname:
+                    dotted_names.add(f"{alias.asname}.setup")
+                elif alias.name in (*SETUP_MODULES, "distutils"):
+                    dotted_names.add("setuptools.setup" if alias.name == "setuptools" else "distutils.core.setup")
+                bindings.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bindings.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bindings.add(node.name)
+        elif isinstance(node, ast.arg):
+            bindings.add(node.arg)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bindings.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            bindings.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            bindings.add(node.rest)
+    ambiguous = names & bindings
+    return names - ambiguous, dotted_names, ambiguous
+
+
+def _setup_calls(tree, is_setup, ambiguous):
+    """([(call of setuptools' or distutils' setup(), the function it sits in or None)], whether setup.py also calls
+    a name that it binds to that setup() and to something else)."""
+    out, unsure = [], False
+    stack = [(tree, None)]
+    while stack:
+        node, function = stack.pop()
+        for child in reversed(list(ast.iter_child_nodes(node))):
+            if isinstance(child, ast.Call):
+                if is_setup(child):
+                    out.append((child, function))
+                elif isinstance(child.func, ast.Name) and child.func.id in ambiguous:
+                    unsure = True
+            stack.append((child, child if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else function))
+    return out, unsure
+
+
+def read_setup_py(root, folder=""):
+    """setup.py (in `folder` of the copy at `root`), read with ast and never run: {"found": whether a setup() of
+    setuptools or distutils gets install_requires, "items", "left_out", "complete" (for install_requires),
+    "names": the projects named by install_requires, extras_require, tests_require and setup_requires and the
+    project's own name, "names_complete", "files": the requirements files they read}.  Calls of any other setup()
+    (a logging library's, say) are not read.  A file the reader cannot follow (nested too deeply for it, say)
+    counts as computed."""
+    try:
+        return _read_setup_py(root, folder)
+    except Exception as error:   # RecursionError, MemoryError, or a shape the reader did not expect
+        out = _reading()
+        out.update(complete=False, names_complete=False, left_out=[f"setup.py could not be read ({type(error).__name__})"])
+        return out
+
+
+def _read_setup_py(root, folder):
+    out = _reading()
+
+    def unread(note):
+        out.update(complete=False, names_complete=False)
+        out["left_out"].append(note)
+        return out
+
+    try:
+        with open(os.path.join(root, folder, "setup.py"), encoding="utf-8-sig", errors="replace") as handle:
+            source = handle.read(MAX_SOURCE + 1)
+        if len(source) > MAX_SOURCE:
+            raise ValueError("too large")
+        tree = ast.parse(source)
+    except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):
+        return unread("setup.py could not be parsed")
+    _read_setup_tree(root, folder, tree, out, unread)
+    if not out["names_complete"]:
+        # The names still count in full when setup.py's own text shows every word its lists could hold.
+        words, why = _setup_words(root, folder, tree)
+        if why is None:
+            out["names"] |= words
+            out["names_complete"] = True
+    return out
+
+
+def _read_setup_tree(root, folder, tree, out, unread):
+    names, dotted_names, ambiguous = _setup_callees(tree)
+
+    def is_setup(call):
+        return (isinstance(call.func, ast.Name) and call.func.id in names) or dotted(call.func) in dotted_names
+
+    try:
+        reader = _SetupPy(root, folder, tree, is_setup)
+    except _Computed as error:
+        return unread(f"setup.py: {error}")
+    calls, unsure = _setup_calls(tree, is_setup, ambiguous)
+    if unsure:
+        unread("setup.py calls setup through a name that it also binds to something else")
+    if not calls:
+        return unread("setup.py calls no setup() of setuptools or distutils that the reader can see")
+    values, notes = [], []
+    for call, function in calls:
+        scopes = ([_Scope(function.body)] if function is not None else []) + [reader.module]
+        keywords = {k.arg: k.value for k in call.keywords if k.arg}
+        for unpacked in (k.value for k in call.keywords if k.arg is None):
+            try:
+                mapping = _mapping(reader, unpacked, scopes)
+            except _Computed as error:
+                notes.append(f"setup(**{_show(unpacked)}): {error}")
+                out.update(complete=False, names_complete=False)
+                continue
+            for key, value in mapping.items():
+                keywords.setdefault(key, value)
+        if "extras_require" in keywords:
+            notes.append("extras_require (extras are not installed)")
+        if "dependency_links" in keywords:
+            notes.append("dependency_links (links are not followed)")
+        if "install_requires" in keywords:
+            values.append((keywords["install_requires"], scopes))
+        own = _string(keywords.get("name"))
+        if own and NAME.fullmatch(own.strip()):
+            out["names"].add(canonical(own.strip()))
+        for key in ("extras_require", "tests_require", "setup_requires"):
+            if key not in keywords:
+                continue
+            try:
+                items, why = (reader.extras if key == "extras_require" else reader.requirements)(keywords[key], scopes)
+            except _Computed as error:
+                notes.append(f"{key}={_show(keywords[key])}: {error}")
+                out["names_complete"] = False
+                continue
+            notes += [f"{key} item {w}" for w in why]
+            out["names_complete"] = out["names_complete"] and not why
+            _count_names(out, items, key)
+    for node, scopes in values:
+        out["found"] = True
+        try:
+            items, why = reader.requirements(node, scopes)
+        except _Computed as error:
+            notes.append(f"install_requires={_show(node)}: {error}")
+            out.update(complete=False, names_complete=False)
+            continue
+        notes += [f"install_requires item {w}" for w in why]
+        if why:
+            out.update(complete=False, names_complete=False)
+        _count_names(out, items, "install_requires")
+        if out["items"] and items != out["items"]:
+            notes.append("setup() is called more than once with different install_requires; the first is kept")
+            out["complete"] = False
+            continue
+        out["items"] = items
+    out["left_out"] = list(dict.fromkeys(out["left_out"] + notes))
+    return out
+
+
+def _metadata_use(name, parents):
+    """Whether a use of an imported module's name only reads its version or the like (`pkg.about.__version__`)."""
+    node = name
+    while isinstance(parents.get(node), ast.Attribute):
+        node = parents[node]
+    called = isinstance(parents.get(node), ast.Call) and parents[node].func is node
+    return node is not name and node.attr in METADATA_NAMES and not called
+
+
+def _setup_words(root, folder, tree):
+    """(names, None) or (None, why): for a setup.py whose requirement lists the reader cannot follow, a list of
+    names that holds every project they could name, for `guess` to leave alone.  Every word of setup.py's strings
+    counts, and every word of the files inside the project that its strings name (a file, a folder of files, or a
+    pattern such as "requirements/{}.txt"); a README's words come along, which costs guesses, never soundness.  None
+    when setup.py could take names from somewhere its text does not show: running code (exec, eval, an import by
+    name), listing folders, or importing from a module that is neither the standard library nor a build helper
+    (BUILD_HELPERS), beyond names such as its version (METADATA_NAMES)."""
+    import glob
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    texts, patterns = [], []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            last = node.func.attr if isinstance(node.func, ast.Attribute) else \
+                node.func.id if isinstance(node.func, ast.Name) else ""
+            if last in RUNS_CODE:
+                return None, f"setup.py runs code it does not show ({last}())"
+            if last in LISTS_FOLDERS:
+                return None, f"setup.py lists folders ({last}())"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                top = alias.name.split(".")[0]
+                bound = alias.asname or top
+                if top not in STDLIB and top not in BUILD_HELPERS and not all(
+                        _metadata_use(n, parents) for n in ast.walk(tree)
+                        if isinstance(n, ast.Name) and n.id == bound and isinstance(n.ctx, ast.Load)):
+                    return None, f"setup.py imports {alias.name}"
+        elif isinstance(node, ast.ImportFrom):
+            top = (node.module or "").split(".")[0]
+            if (node.level or top not in STDLIB | BUILD_HELPERS) and \
+                    not all(alias.name in METADATA_NAMES for alias in node.names):
+                return None, f"setup.py imports names from {'.' * node.level}{node.module or ''}"
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            texts.append(node.value)
+        elif isinstance(node, ast.JoinedStr):
+            patterns.append("".join(glob.escape(v.value) if isinstance(v, ast.Constant) else "*" for v in node.values))
+    for text in texts:
+        if re.search(r"\{[^{}]*\}|%[(\w]", text):
+            patterns.append(re.sub(r"\{[^{}]*\}|%(?:\([^)]*\))?[-#0 +]*\d*(?:\.\d+)?[a-zA-Z]", "*", glob.escape(text)))
+    real_root = os.path.realpath(root)
+    files, size, words = set(), 0, set()
+    candidates = [posixpath.join(base, text) for text in texts if text.strip() and "\0" not in text and len(text) < 300
+                  for base in dict.fromkeys([folder, ""])]
+    for pattern in patterns:
+        if "*" in pattern and len(pattern) < 300 and "\0" not in pattern:
+            for base in dict.fromkeys([folder, ""]):
+                candidates += [os.path.relpath(found, real_root) for found in
+                               glob.glob(os.path.join(real_root, base, pattern))[:200]]
+    for candidate in candidates:
+        found = inside(root, candidate)
+        if found:
+            files.add(found)
+        elif _inside_folder(root, candidate) and posixpath.normpath(candidate) not in ("", ".", ".."):
+            full = os.path.realpath(os.path.join(real_root, candidate))
+            for directory, dirs, names in os.walk(full):
+                dirs[:] = [d for d in dirs if d not in ENVIRONMENT_DIRS]
+                for name in names:
+                    found = inside(root, os.path.relpath(os.path.join(directory, name), real_root))
+                    if found:
+                        files.add(found)
+                if len(files) > MAX_DECLARATIONS:
+                    return None, "setup.py names more files than the reader reads"
+    for found in sorted(files):
+        try:
+            size += os.path.getsize(os.path.join(real_root, found))
+            if size > MAX_WORDS_BYTES:
+                return None, "setup.py names more files than the reader reads"
+            with open(os.path.join(real_root, found), encoding="utf-8", errors="replace") as handle:
+                texts.append(handle.read(MAX_SOURCE))
+        except OSError:
+            return None, f"setup.py names {found}, which could not be read"
+    for text in texts:
+        words.update(canonical(word) for word in WORD.findall(text))
+    return words, None
+
+
+def _mapping(reader, node, scopes, depth=0):
+    """{keyword: value node} for setup(**node): a dict literal, dict(...) or a name bound to one."""
+    if depth > 10:
+        raise _Computed("nested too deeply")
+    if isinstance(node, ast.Name):
+        return _mapping(reader, reader.lookup(node.id, scopes, at=node), scopes, depth + 1)
+    if isinstance(node, ast.Dict):
+        out = {}
+        for key, value in zip(node.keys, node.values):
+            if key is None or not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                raise _Computed("a dict with keys that are not string literals")
+            out[key.value] = value
+        return out
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dict" and not node.args \
+            and all(k.arg for k in node.keywords):
+        return {k.arg: k.value for k in node.keywords}
+    raise _Computed("keyword arguments the reader does not follow")
+
+
+# --- every project a repository declares, for a guess to leave alone ----------------------------------------------
+
+REQUIREMENT_STEMS = {"requires", "reqs", "deps", "dependencies"}
+REQUIREMENT_FOLDERS = {"requirements", "requirement", "reqs", "deps", "dependencies", "constraints"}
+CONDA_FILES = {"environment.yml", "environment.yaml", "conda.yml", "conda.yaml"}
+TEST_ENVIRONMENTS = {"tox.ini"}
+
+
+def _requirements_file(path):
+    """Whether a file of the copy is a requirements or constraints file by its name: a .txt, .in or .pip file named
+    for requirements or constraints (requirements-dev.txt, constraints.txt, an egg-info's requires.txt) or kept in
+    a requirements/ folder."""
+    folder, _, name = path.rpartition("/")
+    stem, dot, suffix = name.lower().rpartition(".")
+    if not dot or suffix not in ("txt", "in", "pip"):
+        return False
+    return ("requirement" in stem or "constraint" in stem or stem in REQUIREMENT_STEMS
+            or folder.rpartition("/")[2].lower() in REQUIREMENT_FOLDERS)
+
+
+class _Declarations:
+    """The projects a repository declares (declared_names)."""
+
+    def __init__(self, root, copy):
+        self.root, self.copy = root, copy
+        self.names, self.complete, self.notes = set(), True, []
+        self.queue, self.seen = deque(), set()
+        self.builds = {path.rpartition("/")[0] for path in copy.all if path.rpartition("/")[2] in ("setup.py", "setup.cfg")}
+
+    def unread(self, where, why):
+        self.complete = False
+        note = scrub(f"{where}: {why}")[:200]
+        if note not in self.notes and len(self.notes) < 20:
+            self.notes.append(note)
+
+    def own(self, name):
+        if isinstance(name, str) and NAME.fullmatch(name.strip()):
+            self.names.add(canonical(name.strip()))
+
+    def requirement(self, text, where):
+        name = requirement_name(text) if isinstance(text, str) else None
+        if name is None:
+            self.unread(where, f"{str(text).strip()[:80]} names no project the reader can tell")
+        else:
+            self.names.add(name)
+
+    def strings(self, value, where):
+        """Each requirement string of a list in a TOML table; anything else there leaves the declarations unread."""
+        if not isinstance(value, list):
+            self.unread(where, "not a list of requirements")
+            return
+        for item in value:
+            if isinstance(item, str):
+                self.requirement(item, where)
+            elif not (isinstance(item, dict) and "include-group" in item):
+                self.unread(where, "an item that is not a requirement string")
+
+    def table(self, value, where, skip=("python",)):
+        """The keys of a TOML table that names projects as keys (Poetry's, a Pipfile's)."""
+        if value is None:
+            return
+        if not isinstance(value, dict):
+            self.unread(where, "not a table of requirements")
+            return
+        for name in value:
+            if name.lower() not in skip:
+                self.requirement(name, where)
+
+    def refer(self, folder, path, where):
+        found = inside(self.root, posixpath.join(folder, path) if folder else path) if isinstance(path, str) else None
+        if found is None:
+            self.unread(where, f"{str(path)[:80]} is not a file inside the copy")
+        else:
+            self.queue.append(("requirements", found))
+
+    def text(self, path, limit=MAX_SOURCE):
+        found = inside(self.root, path)
+        try:
+            if found is None or os.path.getsize(os.path.join(self.root, found)) > limit:
+                raise OSError("not a regular file inside the copy, or too large")
+            with open(os.path.join(self.root, found), encoding="utf-8-sig", errors="replace") as handle:
+                return handle.read()
+        except OSError:
+            self.unread(path, "could not be read")
+            return None
+
+    def read_all(self):
+        for path in sorted(self.copy.all):
+            folder, _, name = path.rpartition("/")
+            if name == "pyproject.toml":
+                self.queue.append(("pyproject", path))
+            elif name in ("setup.py", "setup.cfg"):
+                self.queue.append((name, folder))
+            elif name in ("Pipfile", "Pipfile.lock", "poetry.lock", "pdm.lock", "uv.lock"):
+                self.queue.append((name, path))
+            elif name.lower() in CONDA_FILES:
+                self.queue.append(("conda", path))
+            elif name in TEST_ENVIRONMENTS:
+                self.queue.append(("tox", path))
+            elif _requirements_file(path):
+                self.queue.append(("requirements", path))
+        count = 0
+        while self.queue:
+            kind, path = self.queue.popleft()
+            if (kind, path) in self.seen:
+                continue
+            self.seen.add((kind, path))
+            count += 1
+            if count > MAX_DECLARATIONS:
+                self.unread("the repository", f"more than {MAX_DECLARATIONS} files declare dependencies; the rest were "
+                                              "not read")
+                break
+            try:
+                self.read_one(kind, path)
+            except (ValueError, TypeError, AttributeError, RecursionError, MemoryError) as error:
+                self.unread(path or ".", f"could not be read ({type(error).__name__})")
+
+    def read_one(self, kind, path):
+        if kind == "requirements":
+            self.requirements_file(path)
+        elif kind == "pyproject":
+            self.pyproject_file(path)
+        elif kind in ("setup.py", "setup.cfg"):
+            found = (read_setup_py if kind == "setup.py" else read_setup_cfg)(self.root, path)
+            self.names |= found["names"]
+            for file in sorted(found["files"]):
+                self.queue.append(("requirements", file))
+            if not found["names_complete"]:
+                self.unread(posixpath.join(path, kind), (found["left_out"] or ["not read in full"])[0])
+        elif kind == "Pipfile":
+            data = _toml(os.path.join(self.root, path))
+            if not isinstance(data, dict):
+                self.unread(path, "could not be parsed")
+                return
+            for key, value in data.items():
+                if key not in ("source", "requires", "scripts", "pipenv"):
+                    self.table(value, f"{path} [{key}]", skip=())
+        elif kind == "Pipfile.lock":
+            text = self.text(path, MAX_LOCK)
+            data = json.loads(text) if text is not None else None
+            if text is not None and not isinstance(data, dict):
+                self.unread(path, "could not be parsed")
+            for key, value in (data or {}).items():
+                if key != "_meta":
+                    self.table(value, f"{path} {key}", skip=())
+        elif kind in ("poetry.lock", "pdm.lock", "uv.lock"):
+            # Every `name = "..."` in the file, package or dependency: lock files can be large, and a name too many
+            # only costs a guess.
+            for name in LOCKED_NAME.findall(self.text(path, MAX_LOCK) or ""):
+                self.names.add(canonical(name))
+        elif kind == "tox":
+            # The dependencies of tox's test environments: names only, as for conda files (a line it cannot tell, or
+            # a substitution, costs nothing: these environments are not what the code is checked in).
+            config = configparser.ConfigParser(interpolation=None, strict=False)
+            try:
+                config.read_string(self.text(path) or "")
+            except configparser.Error:
+                return
+            folder = path.rpartition("/")[0]
+            for section in config.sections():
+                for option in ("deps", "requires"):
+                    for line in (config.get(section, option) if config.has_option(section, option) else "").splitlines():
+                        line = re.sub(r"(^|\s)#.*", "", line).strip()
+                        line = re.sub(r"^[\w.,!{}-]+:\s+", "", line)          # a factor condition: `py312: numpy`
+                        if line.startswith(("-r", "-c")) and "{" not in line:
+                            found = inside(self.root, posixpath.join(folder, line[2:].lstrip(" =")))
+                            if found:
+                                self.queue.append(("requirements", found))
+                        elif line and not line.startswith("-") and "{" not in line:
+                            name = requirement_name(line)
+                            if name:
+                                self.names.add(name)
+        elif kind == "conda":
+            # Conda's names are not always PyPI's; extra names only mean fewer guesses, so a line it cannot tell
+            # costs nothing.
+            for line in (self.text(path) or "").splitlines():
+                match = re.match(r"^\s*-\s*([A-Za-z0-9][A-Za-z0-9._-]*)", line)
+                if match and match.group(1).lower() not in ("pip", "python"):
+                    self.names.add(canonical(match.group(1)))
+
+    def requirements_file(self, path):
+        text = self.text(path)
+        if text is None:
+            return
+        folder = path.rpartition("/")[0]
+        for raw in text.replace("\\\r\n", "").replace("\\\n", "").splitlines():
+            line = re.sub(r"(^|\s)#.*", "", raw).strip()
+            if not line or line.startswith("["):        # a section of an egg-info's requires.txt
+                continue
+            if line.startswith("-"):
+                if line[:2] in ("-r", "-c", "-e") and not line.startswith("--"):
+                    flag, value = line[:2], line[2:].lstrip(" =\t")
+                else:
+                    flag, value = re.match(r"(-[-\w]*)[=\s]*(.*)$", line).groups()
+                if flag in ("-r", "--requirement", "-c", "--constraint"):
+                    self.refer(folder, value.strip().strip("'\""), f"{path} {flag}")
+                elif flag in ("-e", "--editable"):
+                    self.local_or_named(folder, value, path)
+                continue
+            self.local_or_named(folder, re.split(r"\s+--?[A-Za-z]", line)[0].strip(), path)
+
+    def local_or_named(self, folder, requirement, path):
+        """A requirement that names a project, or a folder of the copy (whose own declarations are read where they
+        sit); anything else (a URL without #egg=, a path outside the copy) leaves the declarations unread."""
+        name = requirement_name(requirement)
+        if name is not None:
+            self.names.add(name)
+            return
+        local = re.sub(r"^file:(//)?", "", requirement.split("#")[0].strip())
+        if _inside_folder(self.root, posixpath.join(folder, local) if folder else local):
+            return
+        self.unread(path, f"{requirement[:80]} names no project the reader can tell")
+
+    def pyproject_file(self, path):
+        data = _toml(os.path.join(self.root, path))
+        if not isinstance(data, dict):
+            self.unread(path, "could not be parsed")
+            return
+        folder = path.rpartition("/")[0]
+        tool = data.get("tool") if isinstance(data.get("tool"), dict) else {}
+        build = data.get("build-system") if isinstance(data.get("build-system"), dict) else None
+        project = data.get("project")
+        if isinstance(project, dict):
+            self.own(project.get("name"))
+            if "dependencies" in project:
+                self.strings(project["dependencies"], f"{path} [project] dependencies")
+            optional = project.get("optional-dependencies")
+            if isinstance(optional, dict):
+                for extra, value in optional.items():
+                    self.strings(value, f"{path} [project.optional-dependencies] {extra}")
+            elif optional is not None:
+                self.unread(path, "[project.optional-dependencies] is not a table")
+            dynamic = project.get("dynamic") if isinstance(project.get("dynamic"), list) else []
+            for field in ("dependencies", "optional-dependencies"):
+                if field in dynamic:
+                    self.dynamic(path, folder, field, tool, build)
+        elif project is not None:
+            self.unread(path, "[project] is not a table")
+        groups = data.get("dependency-groups")
+        if isinstance(groups, dict):
+            for group, value in groups.items():
+                self.strings(value, f"{path} [dependency-groups] {group}")
+        if build is not None and "requires" in build:
+            self.strings(build["requires"], f"{path} [build-system] requires")
+        poetry = tool.get("poetry") if isinstance(tool.get("poetry"), dict) else None
+        if poetry is not None:
+            self.own(poetry.get("name"))
+            self.table(poetry.get("dependencies"), f"{path} [tool.poetry.dependencies]")
+            self.table(poetry.get("dev-dependencies"), f"{path} [tool.poetry.dev-dependencies]")
+            group = poetry.get("group")
+            for name, value in (group.items() if isinstance(group, dict) else ()):
+                self.table(value.get("dependencies") if isinstance(value, dict) else value,
+                           f"{path} [tool.poetry.group.{name}.dependencies]")
+        pdm = tool.get("pdm") if isinstance(tool.get("pdm"), dict) else {}
+        for key in ("dev-dependencies",):
+            if isinstance(pdm.get(key), dict):
+                for group, value in pdm[key].items():
+                    self.strings(value, f"{path} [tool.pdm.{key}] {group}")
+        uv = tool.get("uv") if isinstance(tool.get("uv"), dict) else {}
+        for key in ("dev-dependencies", "constraint-dependencies", "override-dependencies"):
+            if key in uv:
+                self.strings(uv[key], f"{path} [tool.uv] {key}")
+        if isinstance(uv.get("sources"), dict):
+            self.table(uv["sources"], f"{path} [tool.uv.sources]", skip=())
+        flit = tool.get("flit") if isinstance(tool.get("flit"), dict) else {}
+        metadata = flit.get("metadata") if isinstance(flit.get("metadata"), dict) else None
+        if metadata is not None:
+            self.own(metadata.get("dist-name") or metadata.get("module"))
+            for key in ("requires", "dev-requires"):
+                if key in metadata:
+                    self.strings(metadata[key], f"{path} [tool.flit.metadata] {key}")
+            extras = metadata.get("requires-extra")
+            for extra, value in (extras.items() if isinstance(extras, dict) else ()):
+                self.strings(value, f"{path} [tool.flit.metadata.requires-extra] {extra}")
+        hatch = tool.get("hatch") if isinstance(tool.get("hatch"), dict) else {}
+        envs = hatch.get("envs") if isinstance(hatch.get("envs"), dict) else {}
+        for name, value in envs.items():
+            for key in ("dependencies", "extra-dependencies"):
+                if isinstance(value, dict) and key in value:
+                    self.strings(value[key], f"{path} [tool.hatch.envs.{name}] {key}")
+        if build is not None and not isinstance(project, dict) and poetry is None and metadata is None \
+                and folder not in self.builds:
+            self.unread(path, "declares a build but no dependency list the reader follows")
+
+    def dynamic(self, path, folder, field, tool, build):
+        """Dependencies that pyproject.toml leaves to the build: the files [tool.setuptools.dynamic] (or Hatch's
+        requirements_txt hook) names, or setup.py and setup.cfg, which are read where they sit."""
+        where = f"{path} dynamic {field}"
+        setuptools = tool.get("setuptools") if isinstance(tool.get("setuptools"), dict) else {}
+        listed = setuptools.get("dynamic") if isinstance(setuptools.get("dynamic"), dict) else {}
+        entry = listed.get(field)
+        specs = [entry] if field == "dependencies" else list(entry.values()) if isinstance(entry, dict) else []
+        files = [spec.get("file") for spec in specs if isinstance(spec, dict) and "file" in spec]
+        if specs and len(files) == len(specs):
+            for value in files:
+                for name in ([value] if isinstance(value, str) else value if isinstance(value, list) else [None]):
+                    self.refer(folder, name, where)
+            return
+        backend = build.get("build-backend") if isinstance(build, dict) else None
+        if backend in (None, "setuptools.build_meta", "setuptools.build_meta:__legacy__") and folder in self.builds:
+            return   # setuptools takes them from setup.py or setup.cfg, read where they sit
+        hatch = tool.get("hatch") if isinstance(tool.get("hatch"), dict) else {}
+        metadata = hatch.get("metadata") if isinstance(hatch.get("metadata"), dict) else {}
+        hooks = metadata.get("hooks") if isinstance(metadata.get("hooks"), dict) else {}
+        requirements_txt = hooks.get("requirements_txt")
+        if field == "dependencies" and isinstance(requirements_txt, dict) and isinstance(requirements_txt.get("files"), list):
+            for name in requirements_txt["files"]:
+                self.refer(folder, name, where)
+            return
+        self.unread(where, "the build works them out, and the reader does not see from where")
+
+
+def declared_names(root, copy=None):
+    """Every project the repository at `root` declares as a dependency anywhere, for `guess` to leave alone:
+    {"names": canonical names, "complete": whether every declaration was read in full, "notes": [what could not be
+    read, and why]}.  Read, never run: requirements and constraints files (a .txt, .in or .pip file named for
+    requirements or constraints or kept in a requirements/ folder, and every file that one of these, setup.py,
+    setup.cfg or pyproject.toml names, -r and -c included), pyproject.toml (the project's dependencies and extras,
+    dependency groups, the build system's requirements, and the dependency tables of Poetry, PDM, uv, Flit and
+    Hatch), setup.py and setup.cfg (install_requires, extras_require, tests_require, setup_requires), Pipfile,
+    Pipfile.lock, poetry.lock, pdm.lock, uv.lock and conda environment files, in every folder of the copy outside
+    environment folders; the project's own name counts too.  A name is a name whatever its version, extras or
+    marker."""
+    found = _Declarations(root, _Copy(root) if copy is None else copy)
+    found.read_all()
+    return {"names": found.names, "complete": found.complete, "notes": found.notes}
+
+
+# --- what the code imports and nobody declared -----------------------------------------------------------------
+
+class _Copy(Tree):
+    """A copy of the project's files on disk: every file under `root`, environment folders (ENVIRONMENT_DIRS, and
+    any folder that holds a pyvenv.cfg) left out; "dirs" are its folders, links to folders included (never
+    followed)."""
+
+    def __init__(self, root):
+        self.root = root
+        self.all, self.dirs = set(), set()
+        for directory, dirs, names in os.walk(root):
+            relative = os.path.relpath(directory, root).replace(os.sep, "/")
+            prefix = "" if relative == "." else relative + "/"
+            kept = []
+            for name in dirs:
+                if name in ENVIRONMENT_DIRS or os.path.isfile(os.path.join(directory, name, "pyvenv.cfg")):
+                    continue
+                self.dirs.add(prefix + name)
+                kept.append(name)
+            dirs[:] = kept
+            for name in names:
+                self.all.add(prefix + name)
+        self.py = {path for path in self.all if path.endswith(".py")}
+
+    def files(self):
+        return self.py
+
+    def read(self, path):
+        found = inside(self.root, path)   # a regular file inside the copy, through links too; never a device
+        if found is None:
+            return None
+        try:
+            full = os.path.join(self.root, found)
+            if os.path.getsize(full) > MAX_SOURCE:
+                return None
+            with open(full, encoding="utf-8-sig", errors="replace") as handle:   # a byte-order mark is not code
+                return handle.read(MAX_SOURCE + 1)
+        except OSError:
+            return None
+
+
+def _type_checking(test):
+    return (isinstance(test, ast.Name) and test.id in TYPE_CHECKING) or \
+           (isinstance(test, ast.Attribute) and test.attr in TYPE_CHECKING)
+
+
+def _catches_import_errors(handler):
+    """Whether an except clause catches a failed import: a bare except, or one that names ImportError,
+    ModuleNotFoundError, Exception or BaseException."""
+    if handler.type is None:
+        return True
+    types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return any((dotted(kind) or "").rpartition(".")[2] in IMPORT_ERRORS for kind in types)
+
+
+def _suppresses_import_errors(expression):
+    """Whether a with item is contextlib.suppress() of a failed import."""
+    return isinstance(expression, ast.Call) and (dotted(expression.func) or "").rpartition(".")[2] == "suppress" and \
+        any((dotted(argument) or "").rpartition(".")[2] in IMPORT_ERRORS for argument in expression.args)
+
+
+def _probes(test):
+    """Whether an if-test asks whether a module can be imported (importlib.util.find_spec(), `"x" in sys.modules`)."""
+    return any((isinstance(node, ast.Call) and (dotted(node.func) or "").rpartition(".")[2] in PROBES)
+               or (isinstance(node, ast.Attribute) and dotted(node) == "sys.modules") for node in ast.walk(test))
+
+
+def imports(tree):
+    """(module, [submodule candidates], ImportFrom node of a relative import or None, optional) for every import in a
+    module, those under `if TYPE_CHECKING:` left out; `importlib.import_module("name")` counts as an import.  An
+    import is optional, the code running on without it by design, when it sits in a `try:` block (or its `else:`)
+    whose handlers catch a failed import (_catches_import_errors), in such a handler, under `with suppress(ImportError)`,
+    or under an `if` that asks whether a module can be found first (_probes)."""
+    out = []
+
+    def visit(node, optional):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.If) and _type_checking(child.test):
+                for statement in child.orelse:
+                    visit_one(statement, optional)
+            elif isinstance(child, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+                guarded = optional or any(_catches_import_errors(handler) for handler in child.handlers)
+                for statement in child.body:
+                    visit_one(statement, guarded)
+                for handler in child.handlers:
+                    visit_one(handler, optional or _catches_import_errors(handler))
+                for statement in child.orelse:
+                    visit_one(statement, guarded)
+                for statement in child.finalbody:
+                    visit_one(statement, optional)
+            elif isinstance(child, (ast.With, ast.AsyncWith)) and \
+                    any(_suppresses_import_errors(item.context_expr) for item in child.items):
+                for statement in child.body:
+                    visit_one(statement, True)
+            elif isinstance(child, ast.If) and _probes(child.test):
+                visit_one(child.test, optional)
+                for statement in child.body + child.orelse:
+                    visit_one(statement, True)
+            else:
+                visit_one(child, optional)
+
+    def visit_one(child, optional):
+        if isinstance(child, ast.Import):
+            out.extend((alias.name, [], None, optional) for alias in child.names)
+        elif isinstance(child, ast.ImportFrom):
+            names = [alias.name for alias in child.names if alias.name != "*"]
+            if child.level:
+                out.append((child.module or "", names, child, optional))
+            elif child.module:
+                out.append((child.module, [f"{child.module}.{name}" for name in names], None, optional))
+        else:
+            name = dynamic_import(child)
+            if name:
+                out.append((name, [], None, optional))
+        visit(child, optional)
+
+    visit(tree, False)
+    return out
+
+
+def local_names(copy):
+    """Every name the project's own code could be imported by: the name of every folder and the stem of every
+    module file (MODULE_SUFFIXES: sources, stubs, Cython, compiled modules and the sources of extension modules)
+    anywhere in the copy, environment folders left out (_Copy).  A namespace package below any folder, a script
+    that imports its neighbour by bare name and a module built at install time all count; a name too many only
+    costs a guess."""
+    names = {path.rpartition("/")[2] for path in copy.dirs}
+    for path in copy.all:
+        name = path.rpartition("/")[2]
+        if name.lower().endswith(MODULE_SUFFIXES):
+            names.add(name.split(".")[0])
+    return {name for name in names if name.isidentifier()}
+
+
+def distribution(module, top=None):
+    """(distribution, the module path it provides) for an imported module (dotted name), or (None, None): for a bare
+    namespace, and for a module whose same-name project is not the module (NOT_THE_MODULE)."""
+    top = top_projects() if top is None else top
+    parts = module.split(".")
+    for count in range(len(parts), 1, -1):
+        prefix = ".".join(parts[:count])
+        if prefix in DISTRIBUTIONS:
+            return DISTRIBUTIONS[prefix], prefix
+    space = next((n for n in sorted(NAMESPACES, key=len, reverse=True) if module == n or module.startswith(n + ".")), None)
+    if space is not None:
+        for count in range(len(parts), NAMESPACES[space] - 1, -1):
+            # The module of an API version (google.cloud.pubsub_v1) comes from the project without it.
+            unversioned = re.sub(r"_v\d+(?:p\d+)?(?:alpha|beta)?\d*$", "", parts[count - 1])
+            for last in dict.fromkeys([parts[count - 1], unversioned]):
+                name = canonical("-".join(parts[:count - 1] + [last]))
+                if last and name in top:
+                    return name, ".".join(parts[:count])
+        if parts[0] in DISTRIBUTIONS:
+            return DISTRIBUTIONS[parts[0]], parts[0]
+        return None, None
+    if parts[0] in DISTRIBUTIONS:
+        return DISTRIBUTIONS[parts[0]], parts[0]
+    if canonical(parts[0]) in NOT_THE_MODULE:
+        return None, None
+    return parts[0], parts[0]
+
+
+def declared_as(project, module, declared):
+    """The name in `declared` (canonical names the repository declares) that may stand for `project`, the
+    distribution a guess maps `module` to, or None: the same project; another that provides the module
+    (ALTERNATIVES); one with the module's name as a part of its own (tensorflow-cpu for tensorflow, the `azure`
+    bundle for azure.storage.blob; for a namespace such as azure.* or google.*, only the bundle of that name); one
+    whose name is all in the project's (azure-storage for azure-storage-blob, google-cloud for google-cloud-storage).
+    Erring on the side of a match costs only a guess."""
+    project = canonical(project)
+    if project in declared:
+        return project
+    first = module.split(".")[0]
+    tokens = set(project.split("-"))
+    namespace = any(space.split(".")[0] == first for space in NAMESPACES)
+    for name in sorted(declared):
+        parts = name.split("-")
+        if name in ALTERNATIVES.get(first, ()) or (len(parts) > 1 and set(parts) <= tokens) \
+                or (canonical(first) in parts and (not namespace or name == canonical(first))):
+            return name
+    return None
+
+
+def present(module, folders):
+    """Whether one of `folders` (a pip --target folder, site-packages) holds the module `module` (a.b.c)."""
+    parts = module.split(".")
+    for folder in folders:
+        base = os.path.join(folder, *parts)
+        if os.path.isdir(base) or os.path.isfile(base + ".py"):
+            return True
+        try:
+            names = os.listdir(os.path.dirname(base))
+        except OSError:
+            continue
+        if any(n.startswith(parts[-1] + ".") and n.endswith((".so", ".pyd")) for n in names):
+            return True
+    return False
+
+
+def infer(root, paths, present_in=(), top=None, limit=MAX_FILES, declared=frozenset(), copy=None):
+    """What to install for imports nobody declared, from the files of the copy at `root` (see the module docstring).
+    `paths`: the changed Python files; `present_in`: folders whose modules count as installed; `declared`: canonical
+    names of projects the repository declares, never kept (declared_as).  Returns a record whose "requirements" are
+    the distributions to install, those imported nearest the changed files first, and whose "direct" are those of
+    them that the changed files import themselves.  A file that cannot be parsed (a syntax error, or nesting too deep
+    for the parser) is skipped and counted, nothing else."""
+    top = top_projects() if top is None else top
+    record = {"files": 0, "requirements": [], "direct": []}
+    copy = _Copy(root) if copy is None else copy
+    origins = [path for path in dict.fromkeys(paths) if path in copy.py]
+    if not origins:
+        return record
+    resolver = Resolver(copy, "-.py")   # a name no file has: each file is placed (and parsed) below, guarded
+    queue = deque((path, 0) for path in origins)
+    queued = set(origins)
+    imported, optional = {}, set()
+
+    def find(name, roots):
+        resolver.roots = roots
+        return resolver.find(name)
+
+    while queue and record["files"] < limit:
+        path, depth = queue.popleft()
+        record["files"] += 1
+        try:
+            found = imports(ast.parse(copy.read(path) or ""))
+            base, module = resolver.place(path)
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            record["files_not_parsed"] = record.get("files_not_parsed", 0) + 1
+            continue
+        roots = [r for r in dict.fromkeys([base, "", "src", "lib", "python"]) if r == "" or r in resolver.dirs]
+        is_package = path.endswith("__init__.py")
+        follow = []
+        for name, also, relative, guarded in found:
+            if guarded:
+                # Optional by design: neither installed nor followed (what a module imported this way imports is
+                # optional too), and so is every other import of it (`if HAS_NUMBA: import numba.cuda`).
+                top_name = name.split(".")[0]
+                if relative is None and top_name not in STDLIB and not find(top_name, roots):
+                    optional.add(top_name)
+                continue
+            if relative is not None:
+                absolute = absolute_module(module, is_package, relative)
+                if absolute:
+                    follow += [find(n, roots) for n in [absolute, *(f"{absolute}.{a}" for a in also)]]
+                continue
+            top_name = name.split(".")[0]
+            if top_name in STDLIB:
+                continue
+            hits = [find(n, roots) for n in [name, *also]]
+            if any(hits) or find(top_name, roots):
+                follow += hits
+                continue
+            for candidate in [name, *also]:
+                imported.setdefault(candidate, depth)
+        for hit in follow:
+            if hit and hit[0].endswith(".py") and hit[0] not in queued:
+                queued.add(hit[0])
+                queue.append((hit[0], depth + 1))
+    local = local_names(copy)
+    declared = {canonical(name) for name in declared}
+    kept, mapped, unmapped, refused = {}, set(), set(), set()
+    notes = {"local": set(), "private": set(), "usually_local": set(), "already_installed": set(), "declared": set(),
+             "not_in_top_list": set()}
+    for name, depth in sorted(imported.items(), key=lambda item: (item[1], item[0])):
+        first = name.split(".")[0]
+        if first in local:
+            notes["local"].add(first)
+            continue
+        if first in optional:
+            continue
+        if first.startswith("_"):
+            notes["private"].add(first)
+            continue
+        if first in USUALLY_LOCAL:
+            notes["usually_local"].add(first)
+            continue
+        project, provides = distribution(name, top)
+        if project is None:
+            (refused if canonical(first) in NOT_THE_MODULE else unmapped).add(name)
+            continue
+        mapped.add(name)
+        if present(provides, present_in):
+            notes["already_installed"].add(provides)
+        elif declared_as(project, provides, declared):
+            notes["declared"].add(canonical(project))
+        elif canonical(project) not in top:
+            notes["not_in_top_list"].add(f"{provides} ({project})" if canonical(project) != canonical(provides) else provides)
+        else:
+            kept.setdefault(canonical(project), (depth, provides))
+
+    def unexplained(names):
+        # A namespace (`google`, `azure`) names no project of its own; it is worth a note only when nothing under it
+        # did.
+        return {name for name in names if not any(other.startswith(name + ".") for other in mapped)
+                and not any(name.startswith(other + ".") for other in names)}
+
+    notes["no_distribution"] = unexplained(unmapped)
+    notes["never_guessed"] = unexplained(refused)
+    notes["optional"] = optional - local
+    ranked = sorted(kept.items(), key=lambda item: (item[1][0], item[0]))
+    record["requirements"] = [project for project, _ in ranked[:MAX_INFERRED]]
+    record["direct"] = [project for project, (depth, _) in ranked[:MAX_INFERRED] if depth == 0]
+    record["modules"] = {provides: project for project, (_, provides) in ranked[:MAX_INFERRED]}
+    if len(ranked) > MAX_INFERRED:
+        record["over_the_cap"] = [project for project, _ in ranked[MAX_INFERRED:]]
+    for key, values in notes.items():
+        if values:
+            record[key] = sorted(values)[:40]
+    if queue:
+        record["files_not_read"] = len(queue)
+    return record
+
+
+def guess(root, paths, present_in=(), top=None, limit=MAX_FILES):
+    """What to install on a guess for the changed files `paths` of the copy at `root`.  The runner and the Action
+    both call this, so that they guess alike: `infer`, with every project that the repository declares anywhere
+    (declared_names) left out whatever its version or marker, and whether or not its own install worked: such a
+    project stays a stand-in rather than come in at another version.  When a declaration could not be read in full,
+    nothing is guessed: the record's "status" is "skipped", and "not_guessed" lists what would have been."""
+    copy = _Copy(root)
+    names = declared_names(root, copy)
+    record = infer(root, paths, present_in=present_in, top=top, limit=limit, declared=names["names"], copy=copy)
+    if names["notes"]:
+        record["declarations_not_read"] = names["notes"][:10]
+    if not names["complete"] and record.get("requirements"):
+        record.update(status="skipped", not_guessed=record["requirements"], requirements=[], direct=[], modules={},
+                      reason="the repository declares dependencies in a form the reader could not read in full without "
+                             "running its build, and a guess could bring in another version of one of them")
+        record.pop("over_the_cap", None)
+    return record
+
+
+def stages(record):
+    """The requirements of an `infer` record in the groups to install them in, one pip call each: those the changed
+    files import themselves, then the rest.  A large distribution among the rest (one that brings a GPU toolkit,
+    say) that runs out the install's time then costs only its own group."""
+    wanted = record.get("requirements") or []
+    direct = set(record.get("direct") or ())
+    return [group for group in ([r for r in wanted if r in direct], [r for r in wanted if r not in direct]) if group]
+
+
+# --- installing, wheels only ---------------------------------------------------------------------------------
+
+NO_WHEEL = re.compile(r"Could not find a version that satisfies the requirement ([A-Za-z0-9][A-Za-z0-9._-]*)[^\n(]*"
+                      r"((?:\([^)\n]*\)\s*)*)")
+
+
+def resume_option():
+    """pip's option to resume a download the network cut off (pip 25.1 and later; older pips have none)."""
+    try:
+        from importlib.metadata import version
+        major, minor = (int(part) for part in version("pip").split(".")[:2])
+    except Exception:
+        return []
+    return ["--resume-retries", str(RESUME_RETRIES)] if (major, minor) >= (25, 1) else []
+
+
+def without_wheel(output, wanted):
+    """The requirements in `wanted` that pip's failure names as having no wheel, directly or through a requirement
+    of theirs ("(from parent)"); empty when the message names none of them."""
+    names = {canonical(re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", r.strip()).group(0)): r for r in wanted}
+    found = []
+    for match in NO_WHEEL.finditer(output):
+        name = canonical(match.group(1))
+        parents = [p.strip() for p in re.findall(r"\(from ([^)\n]*)\)", match.group(2)) if not p.startswith("versions:")]
+        for candidate in [name, *(canonical(re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", p).group(0)) for p in parents
+                                  if re.match(r"[A-Za-z0-9]", p))]:
+            if candidate in names and names[candidate] not in found:
+                found.append(names[candidate])
+                break
+    return found
+
+
+def install_wheels(pip, wanted, fresh=None, rounds=RETRY_ROUNDS):
+    """Install `wanted` with `pip(requirements)` (it returns a CompletedProcess; wheels only, into one folder).
+
+    One requirement without a wheel fails the whole install.  pip names the first such requirement it meets (or
+    the requirement that needs it); that one is left out and the rest are installed together again, into the same
+    folder, so shared dependencies are installed once.  Only when pip's message names none of them (a version
+    conflict, say) are they installed one after another, still into that one folder, where a package already there
+    is kept.  `fresh()`, when given, empties the folder before each retry.  Returns (["requirement: why" for each
+    one not installed], a record: "joint_install" (why the first try failed), "one_at_a_time").  A timeout
+    (subprocess.TimeoutExpired) is the caller's to handle."""
+    record, failed = {}, []
+    wanted = list(wanted)
+
+    def output(done):
+        return (done.stdout or "") + (done.stderr or "")
+
+    done = pip(wanted)
+    if done.returncode != 0:
+        record["joint_install"] = failure_line(output(done))
+    count = 0
+    while done.returncode != 0 and wanted and count < rounds:
+        count += 1
+        left_out = without_wheel(output(done), wanted)
+        if not left_out:
+            break
+        failed += [f"{r}: " + failure_line(output(done))[:150] for r in left_out]
+        wanted = [r for r in wanted if r not in left_out]
+        if fresh:
+            fresh()
+        if wanted:
+            done = pip(wanted)
+    if wanted and done.returncode != 0:
+        record["one_at_a_time"] = True
+        if fresh:
+            fresh()
+        for requirement in wanted:
+            one = pip([requirement])
+            if one.returncode != 0:
+                failed.append(f"{requirement}: " + failure_line(output(one))[:150])
+    return failed, record
+
+
+VERSION = re.compile(r"^(\d+!)?\d+(\.\d+)*((a|b|rc)\d+)?(\.post\d+)?(\.dev\d+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$", re.I)
+
+
+def versions(folders):
+    """{normalized name: version} of the distributions in `folders` (site-packages, pip --target folders), read
+    from their .dist-info folder names, the first folder that has a name winning, as on an import path.  A name
+    with two versions in one folder (pip --target keeps a package already there and adds the new one's metadata)
+    and a version that is not in PEP 440's form are left out: these are constraints for pip, which refuses
+    malformed ones."""
+    out = {}
+    for folder in folders:
+        seen = {}
+        try:
+            entries = os.listdir(folder)
+        except OSError:
+            continue
+        for entry in entries:
+            name, _, version = entry[:-len(".dist-info")].rpartition("-") if entry.endswith(".dist-info") else ("", "", "")
+            if name and re.match(r"^[A-Za-z0-9][A-Za-z0-9._]*$", name) and VERSION.match(version):
+                seen.setdefault(canonical(name), set()).add(version)
+        for name, found in seen.items():
+            if len(found) == 1:
+                out.setdefault(name, next(iter(found)))
+    return out

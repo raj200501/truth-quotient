@@ -15,7 +15,12 @@ The install runs outside the sandbox, so it works on a copy of the base branch's
 the pull request's own files (its requirements, its setup.py) take no part in it.  Not the merge
 base: whoever cuts the branch chooses that, and could point it at any commit in the base branch's
 history.  Like any CI install, it runs the dependencies' own install code, as your CI already trusts
-them.  (On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
+them.  Packages that the changed files (the modified Python files other than tests, as for the study's
+runner) import there but that nothing declares (tq/claimcheck/deps.py, guess) are a guess, so they get
+what the code under test gets: wheels only, an environment without credentials, and a folder of their
+own that only the sandbox imports from (install_inferred).  A guess never brings in a project that the
+repository declares anywhere: a pinned version that did not install stays a stand-in.
+(On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
 a pull request can change any step, this one included; that is why GitHub gives runs for fork pull
 requests a read-only token and no secrets, and can hold them for a maintainer's approval.)
 
@@ -39,15 +44,24 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
+from . import deps
+from .deps import REQUIREMENTS, failure_line, pyproject, scrub  # noqa: F401  (the Action's names for them)
+
 MARKER = "<!-- mainprise-claim-check -->"
 COMMENT_LIMIT = 65000            # GitHub refuses comments longer than 65536 characters
-INSTALL_SECONDS = 900
-REQUIREMENTS = ("requirements.txt", "requirements/base.txt", "requirements/main.txt", "requirements/prod.txt")
+INSTALL_SECONDS = 900            # the install of what the project declares and of what its code imports, together
+INFER_MIN_SECONDS = 30           # the install of imports nobody declared needs at least this much time left
 NO_INSTALL = ("", "none", "false", "no", "off")
 PIP_QUIET = "--disable-pip-version-check"   # else pip's upgrade notice can be the last line of a failed install
+# What the install of imports nobody declared may see of the environment: how to reach the network, nothing else.
+NETWORK_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy",
+                     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "PIP_CERT")
+TOP_PROJECTS = None              # deps.top_projects() (the vendored list); a test may give a smaller set
+INFER_PIP_OPTIONS = ()           # more pip options for that install: tests pass --no-index and --find-links
 
 
 def env(name, default=""):
@@ -128,27 +142,15 @@ def isolation_plan(mode):
     return "user", weaker
 
 
-def pyproject(root):
-    """The parsed pyproject.toml at the root, or None."""
-    path = os.path.join(root, "pyproject.toml")
-    if not os.path.isfile(path):
-        return None
-    import tomllib
-    try:
-        with open(path, "rb") as handle:
-            return tomllib.load(handle)
-    except (OSError, ValueError, RecursionError):   # TOMLDecodeError and UnicodeDecodeError are ValueErrors
-        return None
-
-
 def install_command(setting, root):
     """The command that installs the project's dependencies before the check, or None.
 
     auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
     dependencies listed in pyproject.toml; else, for a project that declares a build (setup.py,
-    setup.cfg, or a pyproject.toml build system), `pip install .`.  Installing the project itself is
-    harmless: its own modules are always taken from the versions under test, never from site-packages.
-    Any other setting except "none" is a shell command."""
+    setup.cfg, or a pyproject.toml build system), `pip install .`, which works the dependencies out by
+    running the build, as your CI does.  Installing the project itself is harmless: its own modules are
+    always taken from the versions under test, never from site-packages.  Any other setting except
+    "none" is a shell command."""
     setting = (setting or "").strip()
     if setting.lower() in NO_INSTALL:
         return None
@@ -161,7 +163,8 @@ def install_command(setting, root):
     project = data.get("project") if isinstance(data.get("project"), dict) else {}
     dependencies = project.get("dependencies")
     if isinstance(dependencies, list) and "dependencies" not in (project.get("dynamic") or []):
-        dependencies = [d for d in dependencies if isinstance(d, str) and d.strip()]
+        # Requirements, never options: a pyproject.toml entry that starts with "-" is left out.
+        dependencies = [d.strip() for d in dependencies if isinstance(d, str) and d.strip() and not d.strip().startswith("-")]
         return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if dependencies else None
     if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
         return [sys.executable, "-m", "pip", "install", PIP_QUIET, "."]
@@ -201,38 +204,125 @@ def base_files(repo, commit):
     return target, ""
 
 
-def install_base_dependencies(setting, repo, commit):
-    """Install the dependencies that `commit` (the base branch's tip) declares, from a copy of its files.
-    The install runs outside the sandbox, so the pull request's own files take no part in it.  Returns a
-    note for the report when it did not work, else ""."""
+def install_base_dependencies(setting, repo, commit, paths=()):
+    """Install the dependencies that `commit` (the base branch's tip) declares, from a copy of its files, and
+    with `install: auto` the packages that the changed files `paths` import there but nothing declares
+    (install_inferred).  The install runs outside the sandbox, so the pull request's own files take no part
+    in it.  Returns (notes for the report, a folder of packages for the sandbox to import from or None)."""
+    started = time.monotonic()
     setting = (setting or "").strip()
     if setting.lower() in NO_INSTALL:
-        return ""
-    if setting.lower() == "auto":
+        return [], None
+    infer = setting.lower() == "auto" and bool(paths)
+    if setting.lower() == "auto" and not infer:
         declared = git(repo, "ls-tree", "--name-only", commit, "--", *REQUIREMENTS, "pyproject.toml", "setup.py", "setup.cfg")
         if declared.returncode == 0 and not declared.stdout.strip():
-            return ""   # nothing declares dependencies: no copy needed
+            return [], None   # nothing declares dependencies: no copy needed
     base, why = base_files(repo, commit)
     if base is None:
-        return ("The base branch's files could not be copied" + (f" ({why})" if why else "") + ", so the project's "
-                "dependencies were not installed and packages that were not already installed were replaced by stand-ins.")
+        return [("The base branch's files could not be copied" + (f" ({why})" if why else "") + ", so the project's "
+                 "dependencies were not installed and packages that were not already installed were replaced by "
+                 "stand-ins.")], None
     try:
-        return install_dependencies(setting, base)
+        notes = [note for note in [install_dependencies(setting, base)] if note]
+        folder = None
+        if infer:
+            note, folder = install_inferred(base, paths, INSTALL_SECONDS - (time.monotonic() - started))
+            notes += [note] if note else []
+        return notes, folder
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
 
-def scrub(text):
-    """Text for the report with the credentials in any URL (https://user:token@host) hidden, as pip hides them."""
-    return re.sub(r"(?<=://)[^/\s@]+@", "****@", text)
+def changed_code(repo, old, head):
+    """The files whose imports a guess reads: the pull request's modified Python files that are not tests, the
+    study's runner's rule (deps.modified_code), so that the Action and the runner guess from the same files."""
+    listed = git(repo, "diff", "--name-status", "--no-renames", old, head)
+    return deps.modified_code(line.partition("\t")[::2] for line in listed.stdout.splitlines()) if listed.returncode == 0 else []
 
 
-def failure_line(output):
-    """The line of a failed install's output that says why: the last pip error, else the last line that
-    is not one of pip's notices."""
-    lines = [line.strip() for line in output.splitlines() if line.strip() and not line.strip().startswith("[notice]")]
-    errors = [line for line in lines if line.startswith("ERROR:")]
-    return scrub((errors or lines or [""])[-1])[:200]
+def install_inferred(base, paths, seconds):
+    """Install the distributions of modules that the changed files (as they are in the copy `base`), and the
+    project's own modules they import, use but that neither the project declares nor this Python has
+    (deps.guess, as the study's runner does: only distributions among the most-downloaded PyPI projects, never one
+    the project declares anywhere, and none at all when its declarations cannot all be read).  Only from wheels, so that no
+    package's code runs while it is installed, with an environment that holds no credentials (how to reach the
+    network only, and no pip configuration files), into a new folder that only the sandbox imports from, after
+    the packages this Python already has: .pth files there are never run and nothing outside the sandbox
+    imports from it.  Returns (a note for the report or "", the folder or None)."""
+    from .engine import import_paths
+    folders = import_paths(exclude=[env("GITHUB_WORKSPACE", os.getcwd())])
+    try:
+        found = deps.guess(base, paths, present_in=folders, top=TOP_PROJECTS)
+    except Exception as error:   # a defect here must cost only this guess, never the check
+        return f"Packages that the changed code imports were not looked for ({type(error).__name__}).", None
+    wanted = found.get("requirements") or []
+    if found.get("status") == "skipped":
+        names = ", ".join(f"`{name}`" for name in found.get("not_guessed") or [])
+        return (f"Packages that the changed code imports and the project does not declare ({names}) were not installed: "
+                "the project declares dependencies in a form that could not be read in full without running its build, "
+                "and a guessed version could differ from one it pins; they were replaced by stand-ins."), None
+    if not wanted:
+        return "", None
+    names = ", ".join(f"`{name}`" for name in wanted)
+    if seconds < INFER_MIN_SECONDS:
+        return (f"The changed code imports packages that the project does not declare ({names}); no time was left to "
+                "install them, so they were replaced by stand-ins."), None
+    # The sandbox's user (nobody) must reach the folder: the system's shared temporary folder, which every user
+    # can pass through, rather than one under the runner's home.
+    folder = tempfile.mkdtemp(prefix="claim-check-packages-", dir="/tmp" if os.path.isdir("/tmp") else None)
+    os.chmod(folder, 0o755)
+    home = tempfile.mkdtemp(prefix="claim-check-pip-")
+    environment = {"PATH": os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin", "HOME": home, "TMPDIR": home,
+                   "LANG": "C.UTF-8", "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_CONFIG_FILE": os.devnull,
+                   **{name: os.environ[name] for name in NETWORK_VARIABLES if os.environ.get(name)}}
+    constraints = os.path.join(home, "constraints.txt")
+    deadline = time.monotonic() + seconds
+    print(f"Claim Check: installing packages that the changed code imports and the project does not declare: "
+          f"{', '.join(wanted)}", flush=True)
+
+    def pip(requirements):
+        left = deadline - time.monotonic()
+        command = [sys.executable, "-m", "pip", "install", PIP_QUIET, "--no-input", "--no-warn-script-location",
+                   "--only-binary=:all:", "--target", folder, "-c", constraints, *INFER_PIP_OPTIONS, *requirements]
+        if left < 5:
+            raise subprocess.TimeoutExpired(command, 0)
+        return subprocess.run(command, cwd=home, env=environment, capture_output=True, text=True, timeout=left, umask=0o022)
+
+    failed, groups, number = [], deps.stages(found), 0
+    try:
+        for number, group in enumerate(groups):
+            # What the changed files import themselves first, then the rest (deps.stages).  What this Python has
+            # comes first on the sandbox's path, then what is in the folder by then, so what pip adds must fit them.
+            with open(constraints, "w", encoding="utf-8") as handle:
+                handle.write("".join(f"{name}=={version}\n" for name, version in
+                                     sorted(deps.versions([*folders, folder]).items())))
+            if deadline - time.monotonic() < INFER_MIN_SECONDS:
+                failed += [f"{name}: no time was left" for rest in groups[number:] for name in rest]
+                break
+            try:
+                failed += deps.install_wheels(pip, group)[0]
+            except subprocess.TimeoutExpired:
+                failed += [f"{name}: the install's limit was reached" for rest in groups[number:] for name in rest]
+                break
+    except OSError as error:   # pip could not start, or the disk is full: this group and those after it
+        reached = {line.split(":")[0] for line in failed}
+        failed += [f"{name}: {scrub(str(error))}" for rest in groups[number:] for name in rest if name not in reached]
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    missing = [line.split(":")[0] for line in failed]
+    done = [name for name in wanted if name not in missing]
+    parts = []
+    if done:
+        parts.append("Packages that the changed code imports and the project does not declare were installed from wheels "
+                     "for the check (" + ", ".join(f"`{name}`" for name in done) + "); they may not be the versions the "
+                     "project uses.")
+    if missing:
+        parts.append("Not installed, so replaced by stand-ins: " + ", ".join(f"`{name}`" for name in missing) + ".")
+    if not done:
+        shutil.rmtree(folder, ignore_errors=True)
+        folder = None
+    return " ".join(parts), folder
 
 
 def project_name(root):
@@ -365,7 +455,12 @@ def check():
     how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
     # Without root the check replaces installed packages with stand-ins (cli.package_mode): installing
     # the project's dependencies would only cost time.
-    installed = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"]) if how != "user" else ""
+    installed, packages = [], None
+    if how != "user":
+        paths = changed_code(repo, old, head)
+        if env("CC_PATHS").split():
+            paths = [path for path in paths if path in set(env("CC_PATHS").split())]
+        installed, packages = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"], paths)
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -380,6 +475,8 @@ def check():
             "--fail-on", fail_on if fail_on in ("A", "B") else "A"]
     for path in env("CC_PATHS").split():
         args += ["--path", path]
+    if packages:
+        args += ["--package-path", packages]
     command = [sys.executable, *(["-P"] if sys.version_info >= (3, 11) else []), "-m", "tq", "claim-check", *args]
     pythonpath = outside_workspace(env("PYTHONPATH"))
     child = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
@@ -390,7 +487,11 @@ def check():
         command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
                    *([f"PYTHONPATH={pythonpath}"] if pythonpath else []), *command]
     print(f"Claim Check: comparing {old[:12]} (merge base) with {head[:12]} (head); sandbox as {how}", flush=True)
-    done = subprocess.run(command, cwd=out, env=child)
+    try:
+        done = subprocess.run(command, cwd=out, env=child)
+    finally:
+        if packages:
+            shutil.rmtree(packages, ignore_errors=True)
     if how == "sudo":
         subprocess.run(["sudo", "-n", "chown", "-R", f"{os.getuid()}:{os.getgid()}", out], capture_output=True)
     if not os.path.exists(results_file):
@@ -401,7 +502,7 @@ def check():
     results = json.load(open(results_file, encoding="utf-8"))["results"]
     verdict = verdict_of(results, fail_on)
     text = open(report, encoding="utf-8").read() if os.path.exists(report) else ""
-    extra = [line for line in (note, installed, weaker) if line]
+    extra = [line for line in (note, *installed, weaker) if line]
     if extra:
         text = text.rstrip("\n") + "\n\n" + "\n\n".join(f"<sub>{line}</sub>" for line in extra) + "\n"
         with open(report, "w", encoding="utf-8") as handle:

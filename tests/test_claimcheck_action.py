@@ -3,6 +3,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -244,6 +245,20 @@ def test_auto_install_picks_requirements_then_pyproject_then_a_build(tmp_path):
     assert action.install_command("auto", project("bare", {"words.py": "x = 1\n"})) is None
     assert action.install_command("none", listed) is None
     assert action.install_command("pip install -e .[test]", listed) == ["bash", "-c", "pip install -e .[test]"]
+    # A project whose only declaration is setup.py, setup.cfg or a build backend gets `pip install .`, whatever the
+    # files say: pip runs the build, as your CI does (the study's runner reads them without running them instead).
+    builds = {"literal": {"setup.py": "from setuptools import setup\nsetup(install_requires=['attrs>=22', 'idna'])\n"},
+              "reads": {"setup.py": "from setuptools import setup\nsetup(install_requires=open('deps/prod.txt').read()"
+                                    ".splitlines())\n", "deps/prod.txt": "attrs\n"},
+              "json": {"setup.py": "import json\nfrom setuptools import setup\ndef requirements():\n    with open('d.json') as f:"
+                                   "\n        return json.load(f)['install']\nsetup(install_requires=requirements())\n",
+                       "d.json": '{"install": ["attrs"]}\n'},
+              "config": {"setup.py": "from setuptools import setup\nsetup()\n",
+                         "setup.cfg": "[options]\ninstall_requires =\n    attrs>=22  # data classes\n    idna>=3\n"}}
+    for name, files in builds.items():
+        assert action.install_command("auto", project(name, files)) == [py, "-m", "pip", "install", action.PIP_QUIET, "."], name
+    options = project("options", {"pyproject.toml": '[project]\nname = "x"\ndependencies = [" attrs ", "--pre"]\n'})
+    assert action.install_command("auto", options) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs"]
 
 
 def test_the_install_runs_on_the_merge_base_files_and_a_failure_is_reported(tmp_path, monkeypatch):
@@ -396,3 +411,154 @@ def test_an_empty_install_setting_installs_nothing(tmp_path, monkeypatch, capsys
     head = repo.commit("words.py", CONTRADICTED, "refactor")
     out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: first_word", CC_INSTALL="")
     assert "installing" not in capsys.readouterr().out and "dependencies" not in summary, summary
+
+
+def hand_wheel(folder, name="tinydep-cc", version="1.0", body="def double(x):\n    return 2 * x\n"):
+    """A pure-Python wheel built by hand (no network, no build backend)."""
+    import zipfile
+    dist = name.replace("-", "_")
+    info = f"{dist}-{version}.dist-info"
+    files = {f"{dist}/__init__.py": body, f"{info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
+             f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+    with zipfile.ZipFile(os.path.join(folder, f"{dist}-{version}-py3-none-any.whl"), "w") as archive:
+        for path, text in files.items():
+            archive.writestr(path, text)
+        archive.writestr(f"{info}/RECORD", "".join(f"{path},,\n" for path in files) + f"{info}/RECORD,,\n")
+
+
+USES = "import tinydep_cc\n\n\ndef bump(x: int) -> int:\n    return tinydep_cc.double(x) + {}\n"
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="installed packages run for real only in the isolated sandbox, which needs root")
+def test_auto_installs_an_import_the_project_does_not_declare_for_the_sandbox_only(tmp_path, monkeypatch):
+    """The changed file imports a package nothing declares: it is installed from a wheel into a folder of its own
+    that only the sandbox imports from, with no credentials in the install's environment, and removed afterwards."""
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    hand_wheel(str(wheels))
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("bump.py", USES.format(1), "base")
+    head = repo.commit("bump.py", USES.format(2), "refactor")
+    monkeypatch.setattr(action, "TOP_PROJECTS", frozenset({"tinydep-cc"}))
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", str(wheels)))
+    monkeypatch.setenv("GH_TOKEN", "secret-value")
+    monkeypatch.setenv("PIP_INDEX_URL", "https://user:secret-value@example.invalid/simple")
+    seen = {}
+    real = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        if "--target" in command:
+            seen["install"] = (list(command), dict(kwargs.get("env") or {}))
+        elif "claim-check" in command:
+            seen["check"] = list(command)
+            folder = command[command.index("--package-path") + 1]
+            seen["installed"] = sorted(os.listdir(folder))
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", spy)
+    out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: tidy bump (no behavior change)")
+    assert out["verdict"] == "contradicted", (out, summary)
+    assert "`tinydep-cc`" in summary and "installed from wheels" in summary, summary
+    command, environment = seen["install"]
+    assert "--only-binary=:all:" in command and command[-1] == "tinydep-cc"
+    assert "secret-value" not in " ".join(environment.values())
+    assert set(environment) <= {"PATH", "HOME", "TMPDIR", "LANG", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_CONFIG_FILE",
+                                *action.NETWORK_VARIABLES}, environment
+    assert environment["PIP_CONFIG_FILE"] == os.devnull
+    assert "tinydep_cc" in seen["installed"], seen
+    folder = seen["check"][seen["check"].index("--package-path") + 1]
+    assert not os.path.exists(folder), "the folder of installed packages was left behind"
+
+
+def test_what_the_changed_files_import_themselves_is_installed_first(tmp_path, monkeypatch):
+    """Two pip calls: the packages the changed file imports itself, then those the project's modules it imports
+    use, so that a second group that runs out of time costs only itself."""
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    hand_wheel(str(wheels))
+    hand_wheel(str(wheels), name="otherdep-cc", body="def half(x):\n    return x // 2\n")
+    base = tmp_path / "base"
+    (base / "pkg").mkdir(parents=True)
+    (base / "pkg" / "__init__.py").write_text("")
+    (base / "pkg" / "helpers.py").write_text("import otherdep_cc\n")
+    (base / "pkg" / "mod.py").write_text("import tinydep_cc\nfrom . import helpers\n")
+    monkeypatch.setattr(action, "TOP_PROJECTS", frozenset({"tinydep-cc", "otherdep-cc"}))
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", str(wheels)))
+    calls = []
+    real = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        calls.append([c for c in command if c.endswith("-cc")])
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", spy)
+    note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600)
+    try:
+        assert calls == [["tinydep-cc"], ["otherdep-cc"]], calls
+        assert {"tinydep_cc", "otherdep_cc"} <= set(os.listdir(folder)), os.listdir(folder)
+        assert "`tinydep-cc`, `otherdep-cc`" in note and "Not installed" not in note, note
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    def slow_second(command, *args, **kwargs):
+        if "otherdep-cc" in command:
+            raise subprocess.TimeoutExpired(command, 1)
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", slow_second)
+    note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600)
+    try:
+        assert os.listdir(folder) and "tinydep_cc" in os.listdir(folder), "the first group was lost"
+        assert "(`tinydep-cc`)" in note and "Not installed, so replaced by stand-ins: `otherdep-cc`." in note, note
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_a_project_the_repository_pins_is_never_guessed_even_when_its_install_failed(tmp_path, monkeypatch):
+    """requirements.txt pins two packages; one pin has no wheel, so `pip install -r` installs neither.  The guess
+    must not bring them in unpinned at their newest versions: they stay stand-ins, as before guesses existed."""
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    hand_wheel(str(wheels), name="fakepin-cc", version="2.0", body="def encode(x):\n    return 'tok' + str(x)\n")
+    hand_wheel(str(wheels), name="otherpin-cc", version="3.0", body="V = 3\n")
+    hand_wheel(str(wheels))
+    base = tmp_path / "base"
+    (base / "pkg").mkdir(parents=True)
+    (base / "requirements.txt").write_text("fakepin-cc==1.0\nOtherPin_CC==1.0 ; python_version >= '3'\n")
+    (base / "pkg" / "__init__.py").write_text("")
+    (base / "pkg" / "mod.py").write_text("import fakepin_cc\nimport otherpin_cc\nimport tinydep_cc\n")
+    monkeypatch.setattr(action, "TOP_PROJECTS", frozenset({"fakepin-cc", "otherpin-cc", "tinydep-cc"}))
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", str(wheels)))
+    calls = []
+    real = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        calls.append([c for c in command if c.endswith("-cc")])
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", spy)
+    note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600)
+    try:
+        assert calls == [["tinydep-cc"]], calls                 # only the import nobody declares
+        assert sorted(n for n in os.listdir(folder) if not n.endswith(".dist-info")) == ["tinydep_cc"], os.listdir(folder)
+        assert "fakepin" not in note and "otherpin" not in note, note
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    # Declarations that cannot be read without running the build could pin anything: nothing is guessed.
+    (base / "requirements.txt").unlink()
+    (base / "setup.py").write_text("from setuptools import setup\nfrom pkg.meta import REQUIRES\nsetup(install_requires=REQUIRES)\n")
+    calls.clear()
+    note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600)
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
+    assert folder is None and calls == [], calls
+    assert "(`fakepin-cc`, `otherpin-cc`, `tinydep-cc`) were not installed" in note and "stand-ins" in note, note
+
+
+def test_a_package_folder_inside_the_repository_is_never_imported(tmp_path):
+    from tq.claimcheck import cli
+    (tmp_path / "repo" / "vendor").mkdir(parents=True)
+    (tmp_path / "packages").mkdir()
+    assert cli.package_folders([str(tmp_path / "repo" / "vendor"), str(tmp_path / "packages"), str(tmp_path / "missing")],
+                               exclude=[str(tmp_path / "repo")]) == [os.path.realpath(tmp_path / "packages")]

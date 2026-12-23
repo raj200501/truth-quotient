@@ -48,7 +48,8 @@ python -m tq claim-check --base main --head HEAD --claim "refactor: no behavior 
 
 In CI it is one step, `uses: raj200501/truth-quotient@main`, after a checkout with `fetch-depth: 0` and
 `persist-credentials: false` ([workflow](docs/claim_check/claim-check.yml)). On every pull request whose title or description claims unchanged
-behavior, it installs the dependencies the base branch declares, keeps one comment up to date, uploads the repro
+behavior, it installs the dependencies the base branch declares (and, from wheels and for the sandbox only, widely used
+packages the changed code imports without declaring them), keeps one comment up to date, uploads the repro
 scripts and fails the check on a tier-A counterexample. The code under test runs in the sandbox with those packages and
 never shares a step with the token. The action is tested on simulated pull-request events,
 not yet on GitHub's own runners. How it works, its sandbox and its limits: [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md). Others run checks of this kind on pull
