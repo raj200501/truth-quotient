@@ -29,7 +29,8 @@ REASONS = [("the change was not exercised", "changed lines ran only in inputs se
            ("no input ran to completion", "no input completed in both versions"),
            ("PR time budget spent", "time budget spent"),
            ("ran out of time", "sandbox process ran out of time"),
-           ("signature changed", "signature changed"), ("async function", "async"),
+           ("signature changed", "signature changed"), ("async function", "async"), ("async generator", "async"),
+           ("async property", "async"), ("async constructor", "async"),
            ("changed between method kinds", "signature changed"), ("moved to another class", "moved to another class"),
            ("construct", "constructor not buildable"), ("did not repeat", "difference did not repeat")]
 

@@ -38,12 +38,25 @@ BLOCKED_EVENTS = {
 BLOCKED_PREFIXES = ("socket.", "subprocess.", "ctypes.", "os.exec", "os.spawn", "os.posix_spawn", "shutil.", "winreg.", "_winapi.")
 
 
+def local_socket(event, args):
+    """Whether an audit event is the making of an AF_UNIX socket (`socket.__new__` with that family): asyncio's event
+    loop makes a connected pair of them, through socket.socketpair, to wake itself (see runtime.CoroutineRun).  Such a
+    socket reaches nothing until it is bound, connected or sent through to an address (socket.bind, socket.connect,
+    socket.sendto, socket.sendmsg), all still refused, like every socket of another family (AF_INET, AF_INET6)."""
+    if event != "socket.__new__" or len(args) < 2:
+        return False
+    family = getattr(sys.modules.get("_socket"), "AF_UNIX", None)
+    return family is not None and type(args[1]) is int and args[1] == family
+
+
 def audit(event, args):
     if event == "open":
         path, mode, flags = (list(args) + [None, None, None])[:3]
         if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & WRITE_FLAGS):
             runtime.SANDBOX_BLOCKS.append(f"open for writing {path!r}"[:120])
             raise PermissionError("blocked by the checker's sandbox: writing files")
+        return
+    if local_socket(event, args):
         return
     if event in BLOCKED_EVENTS or event.startswith(BLOCKED_PREFIXES):
         runtime.SANDBOX_BLOCKS.append(event)
@@ -107,10 +120,12 @@ def to_src(value, world=None):
 
 def call_src(name, call_input, world=None, access=None):
     """The call as Python a reader would write.  access: "property" (read without a call),
-    "setter" (assignment) or "deleter" (del), for a property's accessors."""
+    "setter" (assignment) or "deleter" (del), for a property's accessors; "await" for an async
+    function, whose call is awaited."""
     parts = [to_src(a, world) for a in call_input["args"] if a is not OMIT]
     parts += [f"{k}={to_src(v, world)}" for k, v in call_input["kwargs"].items() if v is not OMIT]
     bits = name.split(".")
+    awaited = "await " if access == "await" else ""
     if call_input.get("self") is not None:
         obj = to_src(call_input["self"], world)
         if access in ("setter", "deleter") and len(bits) >= 3:
@@ -120,8 +135,8 @@ def call_src(name, call_input, world=None, access=None):
             return f"obj = {obj}; del obj.{prop}"
         if access == "property":
             return f"{obj}.{bits[-1]}"
-        return f"{obj}.{bits[-1]}({', '.join(parts)})"
-    return f"{name}({', '.join(parts)})"
+        return f"{awaited}{obj}.{bits[-1]}({', '.join(parts)})"
+    return f"{awaited}{name}({', '.join(parts)})"
 
 
 MISSING_TEXT = "<absent>"
@@ -721,21 +736,23 @@ def instance_code(op, obj="obj"):
     return f"{obj}.{name} += 'x'"
 
 
-def repeat_call_src(name, call_input, world, between):
-    """The two calls and the change between them, as one line a reader can run."""
+def repeat_call_src(name, call_input, world, between, awaited=False):
+    """The two calls and the change between them, as one line a reader can run (awaited: the calls of an async
+    function, each awaited)."""
     op, instance_op, new_instance = tuple(between or ()) + (None, None, False)[len(between or ()):]
     parts = [to_src(a, world) for a in call_input["args"] if a is not OMIT]
     parts += [f"{k}={to_src(v, world)}" for k, v in call_input["kwargs"].items() if v is not OMIT]
     steps = []
     second = None
+    prefix = "await " if awaited else ""
     if call_input.get("self") is not None:
         built = to_src(call_input['self'], world)
         steps.append(f"obj = {built}")
-        call = f"obj.{name.split('.')[-1]}({', '.join(parts)})"
+        call = f"{prefix}obj.{name.split('.')[-1]}({', '.join(parts)})"
         if new_instance:
-            second = f"{built}.{name.split('.')[-1]}({', '.join(parts)})"
+            second = f"{prefix}{built}.{name.split('.')[-1]}({', '.join(parts)})"
     else:
-        call = f"{name}({', '.join(parts)})"
+        call = f"{prefix}{name}({', '.join(parts)})"
     steps.append(f"result = {call}" if op else call)
     if op:
         steps.append(operation_text((), op))
@@ -941,6 +958,19 @@ def within_rounding(world, target, inputs, old, new, seconds):
 
 def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False,
           before=None, sync=None):
+    """Run both versions on one input and grade the difference (see _judge).  For an async function, the calls a
+    copy makes one after the other (an earlier call and the call after it, or the two calls of `repeat`) share
+    an event loop, as in one program (see runtime.chained); every other call has a loop of its own."""
+    arguments = (old_world, new_world, control_world, targets, inputs, seconds)
+    options = {"fresh": fresh, "repeat": repeat, "new_instance": new_instance, "before": before, "sync": sync}
+    if targets["old"].get("coroutine") and (repeat or before is not None):
+        with runtime.chained((old_world, new_world, control_world), (2 if repeat else 1) + (before is not None)):
+            return _judge(*arguments, **options)
+    return _judge(*arguments, **options)
+
+
+def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=None, repeat=False, new_instance=False,
+           before=None, sync=None):
     """Run both versions on one input and grade the difference.
 
     A strong or subtle difference counts only if the old version, run again in a
@@ -1446,6 +1476,7 @@ class Search:
         self.old = World(job["old"], "old", real)
         self.new = World(job["new"], "new", real)
         self.control = World(job["old"], "ctl", real)
+        self.long_lived()
         self.targets = {"old": job["target_old"], "new": job["target_new"]}
         # Line coverage first: it turns on the line events every copy gets as its modules load.
         tracked, free, sources = {}, {}, {}
@@ -1512,6 +1543,12 @@ class Search:
                for r in world.refused if key(r) not in other]
         return out[:3]
 
+    def long_lived(self):
+        """The long-lived copies run input after input; an async function's calls share each copy's event loop (see
+        runtime.run_coroutine)."""
+        for world in (self.old, self.new, self.control):
+            world.keeps_loop = True
+
     def fresh(self, version):
         """A new copy of one version (for probes, which change the objects they look at)."""
         self.made += 1
@@ -1542,9 +1579,12 @@ class Search:
         real = self.job.get("real_packages", [])
         for world in (self.old, self.new):
             self.retired.extend(world.stubbed)
+        for world in (self.old, self.new, self.control):
+            runtime.close_event_loop(world)
         self.old = World(self.job["old"], "old", real)
         self.new = World(self.job["new"], "new", real)
         self.control = World(self.job["old"], "ctl", real)
+        self.long_lived()
         for tag, world in (("old", self.old), ("new", self.new)):
             target = self.targets[tag]
             try:
@@ -1634,10 +1674,13 @@ class Search:
         return record
 
     def access(self):
-        """How the target is called: "property", "setter", "deleter" or None (a plain call)."""
+        """How the target is called: "property", "setter", "deleter", "await" (an async function) or None (a
+        plain call)."""
         target = self.targets["old"]
         if target.get("accessor"):
             return target["accessor"]
+        if target.get("coroutine"):
+            return "await"
         if target.get("kind") == "method":
             try:
                 cls = self.old.resolve(target["module"], target["class"])
@@ -2049,7 +2092,7 @@ class Search:
             name = self.targets["old"]["qualname"]
             call_text = call_src(name, call_input, self.old, self.access())
             if repeat:
-                call_text = repeat_call_src(name, call_input, self.old, record["new"].between)
+                call_text = repeat_call_src(name, call_input, self.old, record["new"].between, self.access() == "await")
             before = record.get("before")
             if before is not None:
                 call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
@@ -2219,6 +2262,8 @@ def main():
     no_local_constants()
     no_gc_timing()
     from . import strategies  # noqa: F401
+    if job["target_old"].get("coroutine"):
+        import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
     if job.get("sandbox", True):
         sys.addaudithook(audit)
     try:

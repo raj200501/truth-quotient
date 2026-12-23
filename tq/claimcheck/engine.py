@@ -81,7 +81,9 @@ def mangled(cls, name):
     return name
 
 
-def target(world, qualname):
+def target(world, qualname, coroutine=False):
+    """What the sandbox calls; coroutine=True for an `async def` function, whose coroutine a call runs to
+    completion (see runtime.CoroutineRun)."""
     module, path = world["entry"]["module"], world["entry"]["path"]
     if "." in qualname:
         cls, name, accessor = split_method(qualname)
@@ -90,8 +92,59 @@ def target(world, qualname):
         out = {"kind": "method", "module": module, "qualname": qualname, "class": cls, "name": name, "path": path}
         if accessor:
             out["accessor"] = accessor
-        return out
-    return {"kind": "function", "module": module, "qualname": qualname, "path": path}
+    else:
+        out = {"kind": "function", "module": module, "qualname": qualname, "path": path}
+    if coroutine:
+        out["coroutine"] = True
+    return out
+
+
+CO_ASYNC_GENERATOR = 0x200   # inspect.CO_ASYNC_GENERATOR
+
+
+def async_generator(node):
+    """Whether an `async def` is an async generator (a `yield` in its own body) rather than a coroutine function, as
+    Python's compiler decides it; when the definition does not compile on its own, a `yield` that belongs to it."""
+    try:
+        code = compile(ast.Module(body=[node], type_ignores=[]), "<definition>", "exec", dont_inherit=True)
+        own = [c for c in code.co_consts if isinstance(c, type(code)) and c.co_name == node.name]
+        if own:
+            return bool(own[0].co_flags & CO_ASYNC_GENERATOR)
+    except (SyntaxError, ValueError):
+        pass
+    stack = list(node.body)
+    while stack:
+        sub = stack.pop()
+        if isinstance(sub, (ast.Yield, ast.YieldFrom)):
+            return True
+        if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            # its body is its own; its defaults and decorators run in this function
+            stack.extend(sub.args.defaults + [d for d in sub.args.kw_defaults if d is not None]
+                         + getattr(sub, "decorator_list", []))
+        elif isinstance(sub, ast.ClassDef):
+            stack.extend(sub.bases + [k.value for k in sub.keywords] + sub.decorator_list)
+        else:
+            stack.extend(ast.iter_child_nodes(sub))
+    return False
+
+
+def async_refusal(qualname, o, n):
+    """Why a definition that is `async def` in either version is not run, or None when both are coroutine
+    functions the checker runs (functions and methods, static and class methods included)."""
+    async_o, async_n = isinstance(o, ast.AsyncFunctionDef), isinstance(n, ast.AsyncFunctionDef)
+    if not (async_o or async_n):
+        return None
+    if async_o != async_n:
+        return "changed between a plain function and an async function (not run)"
+    if async_generator(o) or async_generator(n):
+        return "async generator (not run): only coroutine functions are run"
+    names = decorator_names(o) | decorator_names(n)
+    if {"property", "cached_property", "abstractproperty", "getter", "setter", "deleter"} & names \
+            or qualname.endswith((".setter", ".deleter")):
+        return "async property (not run): only coroutine functions and methods are run"
+    if "." in qualname and split_method(qualname)[1] in ("__init__", "__post_init__", "__new__"):
+        return "async constructor (not run): Python never awaits __init__, __post_init__ or __new__"
+    return None
 
 
 def class_node(context, qualname):
@@ -282,8 +335,10 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     old_q = change["qualname"]
     new_q = change.get("new_qualname") or old_q
     o, n = change["old"], change["new"]
-    if isinstance(o, ast.AsyncFunctionDef) or isinstance(n, ast.AsyncFunctionDef):
-        return None, "async function (not run)"
+    refused = async_refusal(old_q, o, n)
+    if refused:
+        return None, refused
+    coroutine = isinstance(o, ast.AsyncFunctionDef)
     names_o, names_n = decorator_names(o), decorator_names(n)
     if {"property", "cached_property"} & (names_o ^ names_n) or {"staticmethod", "classmethod"} & (names_o ^ names_n):
         return None, "changed between method kinds"
@@ -328,7 +383,8 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
     job = {
         "old": old_world, "new": new_world,
-        "target_old": target(old_world, constructor or old_q), "target_new": target(new_world, constructor or new_q),
+        "target_old": target(old_world, constructor or old_q, coroutine),
+        "target_new": target(new_world, constructor or new_q, coroutine),
         "params": params, "self": self_spec,
         "seeds": infer.seeds(o, n, *slice_statements(old_slicer, module_name), *slice_statements(new_slicer, new_world["entry"]["module"])),
         "explicit": explicit,

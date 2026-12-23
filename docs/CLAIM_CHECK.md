@@ -11,7 +11,7 @@ It answers with one of three things for each changed function:
 |---|---|
 | **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
-| **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
+| **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: an async generator or a change between a plain and an async function, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
 has a bug. Sometimes the new behavior is the better one; the claim that nothing changed is still false.
@@ -106,6 +106,19 @@ flowchart LR
    whose old result does not repeat is set aside as nondeterministic, never reported. The control
    replays every input the old copy ran before it is consulted, so code that keeps state (a registry,
    a counter) is compared with a control that has the same history, not set aside.
+
+   An `async def` function or method (a static or a class method too) is called and its coroutine run to
+   completion in an event loop of its own, as `asyncio.run` runs one: inside the call's time limit, with its
+   state and lines watched as for any call, and the tasks it left pending cancelled at the end; what it
+   returns or raises is the outcome. Every loop is of one class (asyncio's selector loop, whatever event loop
+   policy the code sets), with debugging off, so both versions run under the same loop. Calls the checker
+   makes one after the other in one copy (an earlier call, a second call, the inputs of a long-lived copy)
+   share that copy's loop, as calls in one program do: a lock or an event the first call left bound to its
+   loop still works in the next, and the context variables a call set are set for the next. A task or a
+   future the code returns or keeps is compared by its state and its result or exception, and printed text
+   without the number asyncio names each task with (`Task-12`), which no two runs share. Async generators,
+   async properties and async constructors are not run, nor a function that changed between a plain and an
+   async one.
 5. **Search in phases:** call-site inputs, a sweep of boundaries (`0`, `-1`, empty, one item, values next
    to the code's constants, the ints `0` and `1` where a float is hinted), ordinary generated inputs
    (Hypothesis, aimed at running the changed lines, which also walks it to inputs fresh draws rarely
@@ -205,7 +218,9 @@ Claim Check executes the code under review. Each run is a separate Python proces
 checker runs as root, switches to the unprivileged `nobody` user in its own session and network
 namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size (no
 file can be written), open files and processes. Inside, an audit hook refuses file writes, sockets,
-fork, exec, subprocesses and ctypes; threads are allowed. The audit hook alone is not a security
+fork, exec, subprocesses and ctypes; threads are allowed, and so are unconnected AF_UNIX sockets, which an
+asyncio event loop makes to wake itself (binding, connecting or sending to an address stays refused, as
+does every other socket family). The audit hook alone is not a security
 boundary; the operating-system layers are. Without root the user and network layers are skipped, and
 the JSON result and the comment's footer say which layers were in force. Installed packages are imported inside the same sandbox;
 one that needs something the sandbox refuses when it is imported (writing a cache file, opening a
@@ -263,14 +278,19 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 295 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 312 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
 ## Limits
 
-- **Python functions and methods it can call.** Async functions, changed signatures and constructors it
-  cannot build are reported as unknown. Inputs are generated, so a difference that needs a rare input
+- **Python functions and methods it can call.** Async generators (an `async def` with `yield`, such as an
+  `@asynccontextmanager` function), async properties, async constructors, functions that changed between a
+  plain and an async function, changed signatures and constructors it cannot build are reported as unknown.
+  An async function runs in an event loop as `asyncio.run` runs it; one that needs a loop the program already
+  runs (an object built inside that loop, a task started before the call) is called without it. The event
+  loop policy, and a loop the code makes its policy's current loop, are shared by both versions in one
+  process, like other interpreter settings. Inputs are generated, so a difference that needs a rare input
   can be missed; "no difference on N inputs" is evidence, not a proof.
 - **Inputs are arguments, the instance and module-level data.** Environment variables, files and the
   network are not inputs (a renamed environment variable is missed). State built up by calls is

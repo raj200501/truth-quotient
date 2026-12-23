@@ -109,6 +109,8 @@ def main():
         print("this script needs the installed package(s) " + ", ".join(missing) + ", which this Python cannot find")
         return 2
     import contextlib, io
+    if TARGET_OLD.get("coroutine"):   # an async function: its calls run in event loops, as in the check, which loads
+        import asyncio                # asyncio before its audit hook too
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom

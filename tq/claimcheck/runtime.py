@@ -246,6 +246,8 @@ class World:
         self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
         self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
         self.cut = []      # the getters the checker cut short in this copy, at most three (see read_attribute)
+        self.keeps_loop = False   # whether its calls share one event loop (a long-lived copy, see run_coroutine)
+        self.event_loop = None    # that loop's CoroutineRun, once a call made it
         # The copy's own sys.unraisablehook, in force while its code runs (see enter): a hook one version's
         # module installs does not stay in place for the other, as it would not in a run of its own.
         self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
@@ -1100,6 +1102,12 @@ _COPY_LINE = re.compile(r"""(<cc:[a-z0-9]+>/[^\n"']*?\.py)(?::\d+|(["']), line \
 
 def _no_line(match):
     return match.group(1) + (f"{match.group(2)}, line ?" if match.group(2) else ":?")
+
+
+# The name asyncio gives a task the code did not name, in the task's repr (<Task finished name='Task-12' ...>, as in
+# the message logged for a task whose exception no one retrieved): a count of the tasks the process made, which no
+# two runs agree on.
+_TASK_NAME = re.compile(r"""(name=['"])Task-\d+(['"])""")
 _PREFIX = re.compile(r"_cc_[a-z0-9]+_\.")
 SIMPLE = (datetime.date, datetime.time, datetime.timedelta, datetime.timezone, decimal.Decimal, fractions.Fraction,
           uuid.UUID, pathlib.PurePath, range, slice)
@@ -1125,6 +1133,8 @@ def clean(text):
     # that changes nothing else would print a warning at m.py:197 in one version and m.py:195 in the other.
     if "<cc:" in text:
         text = _COPY_TAG.sub("", _COPY_LINE.sub(_no_line, text))
+    if "Task-" in text:
+        text = _TASK_NAME.sub(r"\1Task-?\2", text)
     text = _PREFIX.sub("", _ADDRESS.sub("", text))
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.
@@ -1449,8 +1459,16 @@ def run_probes(fn, seeds):
         mark = len(TOUCHED)
         try:
             result = fn(*copy.deepcopy(args), **copy.deepcopy(kwargs))
-            probe = Canon(probing=False)
-            out.append(("ret", probe.placed(probe(result, ("probe",)))[0]))
+            try:
+                probe = Canon(probing=False)
+                out.append(("ret", probe.placed(probe(result, ("probe",)))[0]))
+            finally:
+                # A returned async function's coroutine is compared by its name, never run.  Closed here, while nothing
+                # else holds it, it does not report that it was never awaited when it is freed, which Python prints
+                # on standard error only the first time (so in one version's output and not the other's).
+                if inspect.iscoroutine(result) and inspect.getcoroutinestate(result) == "CORO_CREATED" \
+                        and sys.getrefcount(result) <= 2:
+                    result.close()
         except (CallTimeout, RecursionError, MemoryError):
             raise
         except StubTouched:
@@ -1847,6 +1865,21 @@ class Canon:
                 self.getting.pop()
         return tuple(sorted(forms, key=lambda kv: str(kv[0])))
 
+    def future(self, value, depth, path):
+        """An asyncio task or future, by its outcome: its state, and its result or its exception.  Not by its repr,
+        which holds the number asyncio gives each new task ("Task-12": no two runs agree on it), the code's file and
+        line, and the name of the function the coroutine runs, which a caller cannot see (see child.relax); nor by the
+        task's name, which is there for debugging."""
+        state = {"PENDING": "pending", "CANCELLED": "cancelled", "FINISHED": "done"}.get(value._state, str(value._state))
+        attrs = [("state", ("str", state))]
+        if state == "done":
+            error = value._exception   # (value.exception() would also stop the task reporting it was never retrieved)
+            if error is not None:
+                attrs.append(("exception", self.form(error, depth + 1, path + (("a", "exception"),))))
+            else:
+                attrs.append(("result", self.form(value._result, depth + 1, path + (("a", "result"),))))
+        return ("object", type_name(value), tuple(sorted(attrs, key=lambda kv: kv[0])))
+
     def context_manager(self, value, depth, path):
         """What a with-statement does with it: the value the block gets (a snapshot taken inside
         the block) and how it exits.  Kept apart from the registry of shared objects: what the
@@ -1934,12 +1967,20 @@ class Canon:
             return ("iterator", tuple(items))
         if isinstance(value, re.Pattern):
             return ("pattern", value.pattern, value.flags)
+        if type(value) in asyncio_futures():
+            return self.future(value, depth, path)
         if self.consume and is_context_manager(value):
             return self.context_manager(value, depth, path)
         attrs = self.attributes(value, depth, path)
         if attrs or hasattr(value, "__dict__"):
             return ("object", type_name(value), attrs)
         return ("repr", type_name(value), clean(repr(value)))
+
+
+def asyncio_futures():
+    """asyncio's task and future classes, once asyncio is loaded (see Canon.future)."""
+    asyncio = sys.modules.get("asyncio")
+    return (asyncio.Future, asyncio.Task) if asyncio is not None and hasattr(asyncio, "Task") else ()
 
 
 def canon(value):
@@ -2774,10 +2815,243 @@ def codes(value, seen, depth=0):
 def call(world, target, call_input, seconds, reuse=None):
     """Run the function under test in one version on one input.  reuse=(instance, constructor
     arguments) calls a method on an instance from an earlier call instead of a new one.  The call
-    starts at the same depth wherever it is made from (see at_call_depth)."""
+    starts at the same depth wherever it is made from (see at_call_depth).  An event loop the call
+    left behind (its time limit cut a run short, see CoroutineRun) is put away here, after the limit."""
     outcome = world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
+    if _RUNS or loop_state_changed():
+        world.enter(put_away_runs)
     outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
     return outcome
+
+
+# -- coroutine functions ---------------------------------------------------------------------------
+#
+# A call of an `async def` function (a method, a static or a class method included) gives a coroutine, which runs
+# to completion in an event loop of its own, the way asyncio.run runs one (see CoroutineRun), inside the call's time
+# limit, with its state and line coverage watched as for any call; its outcome is what it returns or raises.  Every
+# run gets a new loop of one class (asyncio's selector loop, whatever event loop policy a version set), with
+# debugging off, so both versions run under the same loop and the same scheduling.  The loop wakes itself through a
+# pair of AF_UNIX sockets, which the audit hook allows (see child.local_socket).  Calls the checker makes one after
+# the other in one copy (an earlier call, a second call) share that copy's loop, as calls in one program do (see
+# chained), and so do the calls of a long-lived copy, which runs input after input (see run_coroutine).
+
+_RUNS = []     # runs of the call in progress that did not end as planned (a time limit cut them short): see put_away_runs
+_CHAINS = {}   # id(world) -> [world, the run its chained calls share or None, chained calls still to come]: see chained
+_ASYNCGEN_HOOKS = tuple(sys.get_asyncgen_hooks())   # as the process started, before any event loop ran
+
+
+class CoroutineRun:
+    """An event loop of its own, for one call's coroutine (or for the calls of one chain, see chained)."""
+
+    def __init__(self):
+        import asyncio   # here, not at the top: a check of ordinary functions does not load it
+        self.asyncio = asyncio
+        self.loop = asyncio.SelectorEventLoop()
+        self.loop.set_debug(False)
+
+    def run(self, coroutine, end="close"):
+        """What the coroutine returns or raises, and then, within the call's time limit, how the run ends (see
+        finish).  The coroutine runs as a task in a copy of the calling context (a task always runs in a context of
+        its own), and the context variables it set are set in the calling context afterwards, as a plain call (or
+        an `await` of the coroutine in the caller's task) would have left them: the next call in the copy sees
+        them.  A run that a time limit (or memory) cuts short is left as it is, for put_away_runs."""
+        _RUNS.append(self)   # until it ends as planned
+        context = contextvars.copy_context()
+        try:
+            task = self.loop.create_task(coroutine, context=context)
+        except TypeError:   # Python 3.10: a task takes no context
+            task, context = self.loop.create_task(coroutine), None
+        try:
+            result = self.loop.run_until_complete(task)
+        except BaseException as error:
+            if task.done() and not task.cancelled():
+                task.exception()   # read here, so the task does not report it again when it is freed
+            if not isinstance(error, (CallTimeout, MemoryError, KeyboardInterrupt)):
+                carry_back(context)
+                self.finish(end)
+                _RUNS.remove(self)
+            raise
+        carry_back(context)
+        self.finish(end)
+        _RUNS.remove(self)
+        return result
+
+    def finish(self, end):
+        """End a run as asyncio.run ends one once its coroutine has finished (end="close"): the tasks still pending
+        are cancelled and waited for, async generators closed, the loop's default executor shut down and the loop
+        closed.  end="tasks" (a long-lived copy's call) cancels the tasks and keeps the loop for the copy's next
+        call; end="keep" (a chained call before the last) leaves both to the next call, as a program would."""
+        if end == "keep":
+            return
+        loop, asyncio = self.loop, self.asyncio
+        left = asyncio.all_tasks(loop)
+        if left:
+            for task in left:
+                task.cancel()
+            loop.run_until_complete(asyncio.gather(*left, return_exceptions=True))
+            for task in left:
+                if not task.cancelled() and task.exception() is not None:
+                    loop.call_exception_handler({"message": "unhandled exception during asyncio.run() shutdown",
+                                                 "exception": task.exception(), "task": task})
+        if end == "close":
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.run_until_complete(loop.shutdown_default_executor())
+            loop.close()
+
+    def put_away(self):
+        """Close the loop of a run that did not end as planned, outside any call: the tasks still pending are closed,
+        within a time limit of its own and with what they print going nowhere (freed later, at a time no one
+        controls, perhaps during another call, they would run their `finally` blocks and report that they were never
+        finished), then the loop.  What a loop sets for the thread while it runs is put back by clear_loop_state."""
+        loop = self.loop
+        if loop.is_running():   # run_forever clears its thread on the way out; one cut short may not have
+            loop._thread_id = None
+        sink = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink), timeout(1.0):
+                for task in self.asyncio.all_tasks(loop):
+                    task._log_destroy_pending = False
+                    try:
+                        task.get_coro().close()
+                    except (CallTimeout, KeyboardInterrupt):
+                        raise
+                    except BaseException:
+                        pass
+                loop.close()
+        except KeyboardInterrupt:
+            raise
+        except BaseException:
+            pass
+        if not loop.is_closed():   # the time limit cut the closing short: the loop's files are closed all the same
+            try:
+                loop.close()
+            except Exception:
+                pass
+
+
+_UNSET = object()
+
+
+def carry_back(context):
+    """Set in the current context each context variable whose value differs in `context` (see CoroutineRun.run)."""
+    if context is None:
+        return
+    for variable, value in context.items():
+        if variable.get(_UNSET) is not value:
+            variable.set(value)
+
+
+def loop_state_changed():
+    """Whether a call left an event loop's settings for the thread behind: a running loop, or async generator hooks
+    other than those the process started with.  A loop cut short as it stopped (the code's own asyncio.run, which a
+    time limit interrupted) can leave them, and the next run would fail ("Cannot run the event loop while another
+    loop is running") where it would not in a fresh process."""
+    events = sys.modules.get("asyncio.events")
+    return (events is not None and events._get_running_loop() is not None) \
+        or tuple(sys.get_asyncgen_hooks()) != _ASYNCGEN_HOOKS
+
+
+def clear_loop_state():
+    """Put back what loop_state_changed looks at, as the process started, and mark a loop left running as stopped,
+    as the last lines of its run_forever would have (it may be one the code keeps, such as the event loop policy's)."""
+    events = sys.modules.get("asyncio.events")
+    if events is not None:
+        loop = events._get_running_loop()
+        if loop is not None:
+            events._set_running_loop(None)
+            if getattr(loop, "_thread_id", None) is not None:
+                loop._thread_id = None
+                loop._stopping = False
+    if tuple(sys.get_asyncgen_hooks()) != _ASYNCGEN_HOOKS:
+        sys.set_asyncgen_hooks(*_ASYNCGEN_HOOKS)
+
+
+def put_away_runs():
+    """After a call: put away the event loops it left behind (see CoroutineRun.put_away) and the settings a loop
+    cut short left for the thread (see clear_loop_state).  What that touches or is refused is not the call's."""
+    marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
+    try:
+        while _RUNS:
+            _RUNS.pop().put_away()
+    finally:
+        clear_loop_state()
+        del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
+
+
+@contextlib.contextmanager
+def chained(worlds, calls):
+    """Within the block, the next `calls` coroutine runs in each of the copies `worlds` share one event loop per copy,
+    as calls one after the other in one program do (`await f(); await f()`, run by asyncio.run): an asyncio object
+    that the first call left bound to its loop (a lock it waited on, a task it started) still works in the next
+    call, where a loop of the call's own would refuse it, which no program with one loop shows.  The last of those
+    runs ends as asyncio.run ends; a loop still open when the block ends (a chain cut short) is put away."""
+    keys = []
+    for world in worlds:
+        if id(world) not in _CHAINS:
+            _CHAINS[id(world)] = [world, None, calls]
+            keys.append(id(world))
+    try:
+        yield
+    finally:
+        for key in keys:
+            world, run, _ = _CHAINS.pop(key)
+            if run is not None and not run.loop.is_closed():
+                _RUNS.append(run)
+                world.enter(put_away_runs)
+
+
+def run_coroutine(world, coroutine, second=False):
+    """A coroutine's outcome, from a run in an event loop of the call's own, ended as asyncio.run ends one.  Within a
+    chain (see chained), the copy's chained calls share a loop and the last ends it.  A long-lived copy
+    (world.keeps_loop) keeps one loop for all its calls, each of which cancels the tasks it left: a module-level lock
+    or queue that one input's call left bound to that loop still works in the next input's call, as in a program.
+    What a long-lived copy finds is only reported once fresh copies repeat it (see Search.confirm), each in loops of
+    their own.  second=True: a second call the checker makes during a call (see raised_protocol), which runs in the
+    call's loop while that is open, and does not count as one of a chain's calls.  Every run starts with no loop's
+    settings for the thread (see clear_loop_state)."""
+    chain = _CHAINS.get(id(world)) if world is not None else None
+    if second:
+        if chain is not None and chain[1] is not None and not chain[1].loop.is_closed():
+            end, run = "keep", chain[1]
+        elif world is not None and world.keeps_loop:
+            end, run = "tasks", world.event_loop
+        else:
+            end, run = "close", None
+        chain = None
+    elif chain is not None and chain[2] > 0:
+        chain[2] -= 1
+        end, run = ("close" if chain[2] == 0 else "keep"), chain[1]
+    elif world is not None and world.keeps_loop:
+        chain, end, run = None, "tasks", world.event_loop
+    else:
+        chain, end, run = None, "close", None
+    if run is not None and run.loop.is_closed():   # (a time limit cut its last run short: put away)
+        run = None
+    clear_loop_state()
+    if run is None:
+        try:
+            run = CoroutineRun()
+        except Exception as error:   # no event loop (no files left to open, say): the call is not run
+            coroutine.close()
+            raise _NoLoop(describe(error))
+        if chain is not None:
+            chain[1] = run
+        elif end == "tasks":
+            world.event_loop = run
+    return run.run(coroutine, end)
+
+
+def close_event_loop(world):
+    """Put away the event loop a long-lived copy kept (see run_coroutine), when the copy is retired."""
+    run, world.event_loop = world.event_loop, None
+    if run is not None and not run.loop.is_closed():
+        _RUNS.append(run)
+        world.enter(put_away_runs)
+
+
+class _NoLoop(BaseException):
+    """No event loop could be made for a call's coroutine: the call is not run (an invalid outcome, see _run_call).
+    A BaseException, so that no handler between it and _run_call takes it for the code's own error."""
 
 
 class _Invalid(Exception):
@@ -2859,7 +3133,10 @@ def _run_call(world, target, call_input, seconds, reuse=None):
 
     def again():
         f2, a2, k2, i2, _ = _prepare(world, target, call_input)
-        return f2(*a2, **k2), a2, k2, i2
+        result = f2(*a2, **k2)
+        if target.get("coroutine") and inspect.iscoroutine(result):
+            result = run_coroutine(world, result, second=True)
+        return result, a2, k2, i2
 
     began = time.monotonic()
     opened = []
@@ -2869,8 +3146,10 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             began = time.monotonic()
             result = function(*args, **kwargs)
             if inspect.iscoroutine(result):
-                result.close()
-                return Outcome("invalid", error="coroutine (async functions are not run)")
+                if not target.get("coroutine"):
+                    result.close()
+                    return Outcome("invalid", error="returned a coroutine, but is not an async function (not run)")
+                result = run_coroutine(world, result)   # its outcome is the call's
             READ_ERROR[0] = None
             reading, value = canon_value(result, args, kwargs, opened)
             read_error, READ_ERROR[0] = READ_ERROR[0], None
@@ -2925,6 +3204,8 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     except MemoryError:
         TIMED_OUT[0] += 1
         return Outcome("timeout", error="MemoryError")
+    except _NoLoop as error:
+        return Outcome("invalid", error=f"no event loop to run the coroutine in ({error})")
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt):
             raise
