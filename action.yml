@@ -80,11 +80,13 @@ runs:
 
     # Every python step starts outside the checkout, with PYTHONSAFEPATH set: `python -m` would otherwise put
     # the current directory (the pull request's files) ahead of the standard library and of site-packages.
+    # Hypothesis at the version the published validations ran with (docs/CLAIM_CHECK.md): it generates the inputs,
+    # so another version tries other ones and can change a verdict.
     - name: Install Claim Check
       shell: bash
       env:
         PYTHONSAFEPATH: "1"
-      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]"
+      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]" "hypothesis==6.173.2"
 
     - name: Check the claim
       id: check

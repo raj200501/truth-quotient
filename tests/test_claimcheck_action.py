@@ -2,6 +2,7 @@
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -378,6 +379,14 @@ def test_python_steps_start_outside_the_checkout(monkeypatch):
     assert text.count('PYTHONSAFEPATH: "1"') == 3
     monkeypatch.setenv("GITHUB_WORKSPACE", "/work/repo")
     assert action.outside_workspace("/work/repo/src:/opt/lib:src:/work/repo-other") == "/opt/lib:/work/repo-other"
+
+
+def test_the_action_installs_the_hypothesis_the_validations_ran_with():
+    # Hypothesis generates the inputs: a newer one changed 14 of the validation's 925 verdicts.
+    pin = re.compile(r'"(hypothesis==[0-9.]+)"')
+    runner = os.path.join(ROOT, "research", "studies", "claim_check", "run_aidev.py")
+    pins = [pin.findall(open(path, encoding="utf-8").read()) for path in (os.path.join(ROOT, "action.yml"), runner)]
+    assert len(pins[0]) == 1 and pins[0] == pins[1], pins
 
 
 def test_an_empty_install_setting_installs_nothing(tmp_path, monkeypatch, capsys):
