@@ -11,8 +11,9 @@ KC1 as computed here (PLAN.md, revision 21):
 "Sensitivity" recounts under other readings, so a result near the line shows as one.
 
 "installed_on_a_guess" shows how much of the reach comes from pull requests for which the runner installed packages
-on a guess (run_aidev.install: deps.guess, record["install"]["inferred"]): how many there were, how many of the pull
-requests that reach a verdict they are, and how many of the counterexamples of each tier are theirs.  Then, by
+on a guess (run_aidev.install: deps.guess, record["install"]["inferred"]; not one whose install the disk guard stopped,
+status "too_large", which leaves nothing installed): how many there were, how many of the pull requests that reach a
+verdict they are, and how many of the counterexamples of each tier are theirs.  Then, by
 function: how many function verdicts (a counterexample, or "no difference" as KC1 counts it) came from runs that
 imported a package installed on a guess (the function's "guessed_imports", which the engine fills from what the
 search and the repro runs had loaded), and how many have no such record although their pull request had packages
@@ -76,8 +77,13 @@ def share(count, total):
 def installed_on_a_guess(record):
     """The projects the runner installed on a guess for a pull request: deps.guess named them (record["install"]
     ["inferred"]["requirements"]), a pip call that ran had them ("installs"), and pip did not leave them out
-    ("not_installed", which also lists those the install's time limit cut off)."""
-    inferred = (record.get("install") or {}).get("inferred") or {}
+    ("not_installed", which also lists those the install's time limit cut off).  Nothing when the disk guard stopped the
+    install (status "too_large"): it removed the whole folder, so the pull request ran with nothing installed, although
+    the record still lists the pip calls that had finished before (a first group of the guess, deps.stages)."""
+    install = record.get("install") or {}
+    if install.get("status") == "too_large":
+        return []
+    inferred = install.get("inferred") or {}
     tried = {project for step in inferred.get("installs") or () for project in step.get("requirements") or ()}
     return sorted(tried - set(inferred.get("not_installed") or ()))
 

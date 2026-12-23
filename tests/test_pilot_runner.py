@@ -647,6 +647,12 @@ def test_an_import_nobody_declares_is_installed_when_its_project_is_on_the_list(
     assert install["inferred"]["modules"] == {"tinydep_cc": "tinydep-cc"}, install
     assert install["inferred"]["installed_modules"] == {"tinydep-cc": ["tinydep_cc"]}, install
     assert install["inferred"]["guessed_module_files"] == {"tinydep-cc": 1}, install
+    # The same record keeps the disk guard's and the torch index's fields: the largest size measured, the setting (not
+    # given to pip, which read no index: --no-index) and the URL each installed wheel came from.
+    assert 0 < install["peak_bytes"] < runner.INSTALL_CAP and install["torch_index"] == "cpu", install
+    assert install["torch_index_used"] is False and "torch_index_unreachable" not in install, install
+    assert install["installed_from"] == {
+        "tinydep-cc==1.0": "file://" + os.path.join(vendor, "tinydep_cc-1.0-py3-none-any.whl")}, install
     [result] = record["functions"]
     assert result["status"] == "counterexample" and result["stand_ins"] == [], result
     # The package came on a guess, at its newest version: the counterexample is graded tier B with a caveat that names
@@ -655,6 +661,8 @@ def test_an_import_nobody_declares_is_installed_when_its_project_is_on_the_list(
     assert any(c.startswith("the run imported tinydep-cc (installed on a guess at its newest version")
                for c in result["caveats"]), result
     assert [run["guessed_imports"] for run in result["repro"]["runs"]] == [{"tinydep-cc": ["tinydep_cc"]}] * 2, result
+    summary = load_runner(SUMMARIZE)
+    assert summary.installed_on_a_guess(record) == ["tinydep-cc"] and summary.imported_a_guess(result, record) is True
 
     # Off the list, the same import is not installed: the record says why, and the package gets a stand-in.
     monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"something-else"}))
@@ -1371,6 +1379,42 @@ def test_an_install_waits_for_room_on_the_disk_and_gives_up_after_an_hour(tmp_pa
     assert sites == [] and info["status"] == "no_room", info
     assert 0.2 <= info["room_wait_seconds"] < 5 and info["free_bytes"] == 7 * 4096 and info["needed_bytes"] == needed, info
     assert started == [] and not os.path.exists(tmp_path / "install"), started
+
+
+def test_a_guess_the_guard_stopped_counts_as_nothing_installed_on_a_guess(parent, monkeypatch):
+    # The changed file imports tinydep_cc itself and bigdep_cc through a module of the project's own, so the guess
+    # installs them in two pip calls, tinydep-cc first (deps.stages).  The second goes past the cap: the guard removes
+    # the whole folder and the pull request runs with nothing installed, while the record still lists the first call.
+    # summarize.py counts nothing of it as installed on a guess, and its verdicts as having imported none (with nothing
+    # installed, a result gets no guessed_imports), not as "not known".
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    wheel(wheels)
+    big_wheel(wheels, 8)
+    mod = ("import tinydep_cc\nfrom .heavy import big\n\n\n"
+           "def bump(x: int) -> int:\n    return tinydep_cc.double(x) + {}\n")
+    repo, base, head = committed(parent, {"pkg/__init__.py": "", "pkg/heavy.py": "import bigdep_cc as big\n",
+                                          "pkg/mod.py": mod.format(1)}, {"pkg/mod.py": mod.format(2)})
+    runner = load_runner()
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"tinydep-cc", "bigdep-cc"}))
+    monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+    monkeypatch.setattr(runner, "INSTALL_CAP", 4 << 20)
+    monkeypatch.setattr(runner, "MEASURE_SECONDS", 0.1)
+    sites, info = install_only(runner, parent, repo, base, head, "stopped")
+    assert sites == [] and info["status"] == "too_large" and info["command"].endswith("bigdep-cc"), info
+    assert [step["requirements"] for step in info["inferred"]["installs"]] == [["tinydep-cc"]], info
+    assert "installed_modules" not in info["inferred"], info
+    summary = load_runner(SUMMARIZE)
+    result = {"status": "counterexample", "tier": "A"}
+    record = {"id": 1, "status": "done", "install": info, "functions": [result]}
+    assert summary.installed_on_a_guess(record) == [] and summary.imported_a_guess(result, record) is False
+    whole = summary.summarize([1], {1: {"tier": "A"}}, [record])
+    guessed = whole["installed_on_a_guess"]
+    assert guessed["pull_requests"] == 0, guessed
+    assert guessed["function_verdicts"] == {"total": 1, "imported_a_guess": 0, "not_known": 0}, guessed
+    every = {"count": 1, "of": 1, "share": 1.0}
+    assert guessed["kc1"] == {"as_written": every, "without_those_verdicts": every}, guessed
+    assert whole["funnel_by_install"]["too_large"]["reach_a_verdict"] == 1, whole["funnel_by_install"]
 
 
 # --- PyTorch's index of builds for the CPU alone -------------------------------------------------------------------
