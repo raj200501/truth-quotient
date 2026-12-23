@@ -107,6 +107,7 @@ def test_the_declared_dependency_runs_for_real_and_the_change_is_found(fixture_p
     assert install["left_out"] == ["-e .", "./vendor/tinydep", "git+https://example.invalid/x.git",
                                    "--index-url https://example.invalid/simple"]
     assert any(name.startswith("tinydep_cc-1.0") for name in install["packages"])
+    assert 0 < install["peak_bytes"] < runner.INSTALL_CAP, install      # the disk guard measured the install folder
     if os.getuid() == 0:
         assert install["user"] == f"uid {runner.INSTALL_UID}"
     [result] = record["functions"]
@@ -130,16 +131,16 @@ def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     """The install runs third-party build code: its environment holds the proxy address, nothing secret."""
     runner = load_runner()
     seen = {}
-    real = subprocess.run
 
-    def spy(command, *args, **kwargs):
-        if "pip" in command and "--target" in command:
-            seen["env"] = kwargs.get("env")
-        return real(command, *args, **kwargs)
+    class Spy(subprocess.Popen):    # pip runs under the disk guard, which starts it with Popen
+        def __init__(self, command, *args, **kwargs):
+            if "pip" in command and "--target" in command:
+                seen["env"] = kwargs.get("env")
+            super().__init__(command, *args, **kwargs)
 
     monkeypatch.setenv("GH_TOKEN", "secret-value")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret-value")
-    monkeypatch.setattr(runner.subprocess, "run", spy)
+    monkeypatch.setattr(runner.subprocess, "Popen", Spy)
     parent, repo, base, head = fixture_pr
     from tq.claimcheck.prsource import PullRequest
     copy = os.path.join(parent, "clone-env")
@@ -1139,3 +1140,175 @@ def test_the_guess_is_bounded_and_reads_only_the_copy(tmp_path, monkeypatch):
     assert found["status"] == "skipped" and "extras" not in found["declarations_not_read"][0], found
     assert "get_requirements() defines functions of its own" in found["reason"], found
     assert "lists folders (glob())" in found["declarations_not_read"][0], found
+
+
+# --- the disk guard (run_aidev.Guard): an install may not fill the disk ------------------------------------------------
+# An engineering run of the pilot's pull requests filled 18 GB with one pull request's install.  Every pip call of an install runs in a
+# session of its own while the runner measures the install folder; past INSTALL_CAP the call's process group is
+# killed, the folder removed, and the pull request runs with nothing installed.
+
+def big_wheel(folder, megabytes):
+    """bigdep-cc 1.0: one file of `megabytes` MiB of random bytes, which no compression shrinks, and a module long
+    enough that pip spends seconds byte-compiling it once everything is unpacked, so that pip is still running when
+    the folder is past the cap."""
+    info = "bigdep_cc-1.0.dist-info"
+    texts = {"bigdep_cc/__init__.py": "".join(f"v{i} = {i}\n" for i in range(300_000)),
+             f"{info}/METADATA": "Metadata-Version: 2.1\nName: bigdep-cc\nVersion: 1.0\n",
+             f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+    with zipfile.ZipFile(os.path.join(folder, "bigdep_cc-1.0-py3-none-any.whl"), "w") as archive:
+        with archive.open("bigdep_cc/blob.bin", "w", force_zip64=True) as handle:
+            for _ in range(megabytes):
+                handle.write(os.urandom(1 << 20))
+        for path, text in texts.items():
+            archive.writestr(path, text)
+        archive.writestr(f"{info}/RECORD", "".join(f"{path},,\n" for path in ["bigdep_cc/blob.bin", *texts]) + f"{info}/RECORD,,\n")
+
+
+def processes_naming(text):
+    """The ids of the processes whose command line contains `text`."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as handle:
+                if text.encode() in handle.read():
+                    found.append(int(pid))
+        except OSError:
+            pass
+    return found
+
+
+BIG = "import bigdep_cc\n\n\ndef bump(x: int) -> int:\n    return x + {}\n"
+
+
+def test_an_install_past_the_cap_is_stopped_and_the_pull_request_runs_with_nothing_installed(parent, monkeypatch):
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    big_wheel(wheels, 48)
+    # Nothing declares bigdep-cc: the changed file imports it, so the guess installs it, with --no-index --find-links.
+    repo, base, head = committed(parent, {"pkg/__init__.py": "", "pkg/mod.py": BIG.format(1)}, {"pkg/mod.py": BIG.format(2)})
+    runner = load_runner()
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"bigdep-cc"}))
+    monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+    monkeypatch.setattr(runner, "INSTALL_CAP", 16 << 20)
+    monkeypatch.setattr(runner, "MEASURE_SECONDS", 0.1)
+    from tq.claimcheck.prsource import PullRequest
+    copy = os.path.join(parent, "clone-install-only")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", repo, copy], check=True)
+    pr = PullRequest("owner", "repo", 1, parent)
+    pr.dir, pr.base, pr.head = copy, base, head
+    work = os.path.join(parent, "work-install-only")
+    os.makedirs(work)
+    sites, info = runner.install(pr, work, "auto", paths=["pkg/mod.py"])
+    assert sites == [] and info["status"] == "too_large", info
+    assert info["cap_bytes"] == 16 << 20 and info["size_bytes"] > 16 << 20 and info["peak_bytes"] >= info["size_bytes"], info
+    assert info["killed"] is True, info                  # stopped while pip ran, not after it ended
+    assert "--no-index" in info["command"] and info["command"].endswith("bigdep-cc"), info
+    assert info["inferred"]["requirements"] == ["bigdep-cc"] and "packages" not in info, info
+    assert not os.path.exists(os.path.join(work, "install")), os.listdir(work)       # the install folder is gone
+    assert processes_naming(os.path.join(work, "install")) == []                     # and nothing of pip is left
+
+    # The pull request still runs, with nothing installed: bigdep_cc gets a stand-in, and bump, which does not use it,
+    # gets its result.
+    record = run(runner, parent, repo, base, head, "auto", name="cap")
+    assert record["status"] == "done" and record["install"]["status"] == "too_large", record
+    [result] = record["functions"]
+    assert result["qualname"] == "bump" and result["status"] == "counterexample", result
+
+
+def test_the_guard_measures_what_du_counts_and_kills_the_whole_process_group(tmp_path, monkeypatch):
+    runner = load_runner()
+    folder = tmp_path / "install"
+    folder.mkdir()
+    (folder / "data").write_bytes(os.urandom(1 << 20))
+    os.link(folder / "data", folder / "same-data")                        # a hard link: counted once
+    outside = tmp_path / "outside"
+    outside.write_bytes(os.urandom(4 << 20))
+    os.symlink(outside, folder / "link")                                  # a link: not followed
+    du = subprocess.run(["du", "-s", "-B1", str(folder)], capture_output=True, text=True)
+    assert runner.allocated(str(folder)) == int(du.stdout.split()[0]), du.stdout
+    assert 1 << 20 <= runner.allocated(str(folder)) < 2 << 20
+
+    # A call whose child (in the same process group) outlives it: the guard kills the group, not only the call.
+    monkeypatch.setattr(runner, "INSTALL_CAP", 4 << 20)
+    monkeypatch.setattr(runner, "MEASURE_SECONDS", 0.1)
+    marker = f"claimcheck-guard-{os.getpid()}"
+    grow = ("import os, subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)', {marker!r}])\n"
+            "with open(sys.argv[1], 'wb') as handle:\n"
+            "    while True:\n"
+            "        handle.write(os.urandom(1 << 20)); handle.flush(); time.sleep(0.05)\n")
+    guard = runner.Guard(str(folder))
+    with pytest.raises(runner.TooLarge) as stopped:
+        guard.run([sys.executable, "-c", grow, str(folder / "grows")], timeout=120)
+    assert stopped.value.killed and stopped.value.size > 4 << 20 and guard.peak >= stopped.value.size
+    assert processes_naming(marker) == []
+    # The timeout kills the group as well.
+    os.remove(folder / "grows")
+    with pytest.raises(subprocess.TimeoutExpired):
+        runner.Guard(str(folder)).run([sys.executable, "-c", f"import subprocess, sys, time\nsubprocess.Popen([sys.executable, "
+                                       f"'-c', 'import time; time.sleep(300)', {marker!r}])\ntime.sleep(300)\n"], timeout=1)
+    assert processes_naming(marker) == []
+    # A call that ends with the folder past the cap is stopped too (killed is false: it had ended).
+    with pytest.raises(runner.TooLarge) as ended:
+        runner.Guard(str(folder)).run([sys.executable, "-c", f"open({str(folder / 'big')!r}, 'wb').write(bytes(5 << 20))"],
+                                      timeout=60)
+    assert ended.value.killed is False and ended.value.size > 4 << 20
+
+
+class Clock:
+    """A clock for runner.time: sleep() moves it on."""
+    def __init__(self):
+        self.now, self.sleeps = 1000.0, []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_an_install_waits_for_room_on_the_disk_and_gives_up_after_an_hour(tmp_path, monkeypatch):
+    runner = load_runner()
+    needed = runner.INSTALL_CAP + runner.ROOM_MARGIN
+    free = []
+
+    def statvfs(path):
+        assert path == str(tmp_path)
+        return os.statvfs_result((4096, 4096, 0, 0, free.pop(0) if len(free) > 1 else free[0], 0, 0, 0, 0, 255))
+
+    monkeypatch.setattr(runner.os, "statvfs", statvfs)
+    # Room comes after three checks, ten seconds apart.
+    clock = Clock()
+    monkeypatch.setattr(runner, "time", clock)
+    free[:] = [needed // 4096 - 1] * 3 + [needed // 4096]
+    assert runner.wait_for_room(str(tmp_path)) == (True, 30.0)
+    assert clock.sleeps == [10, 10, 10]
+    # Room never comes: checked every ten seconds for an hour, then given up.
+    clock = Clock()
+    monkeypatch.setattr(runner, "time", clock)
+    free[:] = [1]
+    assert runner.wait_for_room(str(tmp_path)) == (False, 3600.0)
+    assert clock.sleeps == [10] * 360
+    # Room at once: no wait at all.
+    free[:] = [needed // 4096]
+    assert runner.wait_for_room(str(tmp_path)) == (True, 0)
+
+    # An install with no room: status no_room, the seconds waited, nothing installed, and pip never started.
+    monkeypatch.setattr(runner, "time", __import__("time"))
+    monkeypatch.setattr(runner, "ROOM_CHECK_SECONDS", 0.05)
+    monkeypatch.setattr(runner, "ROOM_WAIT_SECONDS", 0.2)
+    started = []
+
+    class Spy(subprocess.Popen):
+        def __init__(self, command, *args, **kwargs):
+            started.append(command)
+            super().__init__(command, *args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", Spy)
+    free[:] = [7]
+    pr = type("PR", (), {"dir": str(tmp_path / "missing"), "base": "0" * 40})()
+    sites, info = runner.install(pr, str(tmp_path), "auto", paths=["pkg/mod.py"])
+    assert sites == [] and info["status"] == "no_room", info
+    assert 0.2 <= info["room_wait_seconds"] < 5 and info["free_bytes"] == 7 * 4096 and info["needed_bytes"] == needed, info
+    assert started == [] and not os.path.exists(tmp_path / "install"), started
