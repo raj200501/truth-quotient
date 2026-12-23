@@ -18,7 +18,7 @@ does something other than what its old version did. You decide two things about 
 - **The code:** the function's old version (before the pull request) and new version (after it), each in full; a
   method under the header line of its class. When the difference is that a module fails to load, the packet shows that
   module's statements in both versions instead (the whole module when it is short, otherwise with the bodies of its
-  functions left out), with line numbers. When the function's own code did not change but a module-level name it reads
+  functions left out, except those the failing line uses), with line numbers. When the function's own code did not change but a module-level name it reads
   did, the packet also shows the module-level statements of its file.
 - **The input:** the call exactly as it was run, in Python.
 - **What each version did:** the value it returned, or the exception it raised with its type and message, or that it

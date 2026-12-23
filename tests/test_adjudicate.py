@@ -364,8 +364,8 @@ def test_each_outcome_kind_reads_in_plain_words(world):
     assert "`<absent>` means that the name or item does not exist after the call." in text
     assert "obj = Box(1, 1)\nobj.size = 3" in text
     _, text = by_name(key, texts, "main")
-    assert "**Exited** through `sys.exit` (it raised `SystemExit`) with the code `2`; exit status 2." in text
-    assert "It did not exit (no `sys.exit`)." in text
+    assert "**Exited:** it raised `SystemExit` with the code `2`; exit status 2." in text
+    assert "It did not exit (no `SystemExit`)." in text
     assert text.count("usage: util") >= 2
     _, text = by_name(key, texts, "pair")
     assert "**After the caller then runs `result.append(<probe>)`:** `[1, 2, <probe>]`" in text
@@ -373,7 +373,9 @@ def test_each_outcome_kind_reads_in_plain_words(world):
     assert "The outcomes below are those of the last call." in text
     pid, text = by_name(key, texts, "big_7")
     assert "**Did not finish** within the time limit given to the call" in text
-    assert "*[cut for length in the record, which keeps only the first 397 characters]*" in text
+    assert "\n```\n\n*[cut for length in the record, which keeps only the first 397 characters]*" in text
+    assert not any(line.startswith("```") and line.strip("`") for line in text.splitlines()
+                   if not line.startswith(("```text", "```python", "````text", "````python")))
     assert key["packets"][pid]["missing"] == ["old outcome: value cut in the record"]
 
 
@@ -401,6 +403,23 @@ def test_module_listing_and_lookup():
     assert adj.module_file(files, "settings", "b/c/app.py") == "b/c/settings.py"
     assert adj.module_file(files, "pkg.sub", "x.py") == "pkg/sub/__init__.py"
     assert adj.module_file(files, "nothing", "x.py") is None
+
+
+def test_a_failing_line_keeps_the_bodies_it_uses():
+    source = ('"""Keys."""\n\n\ndef _load():\n    """Read the keys."""\n    raise Exception("no keys")\n\n\n'
+              'class Store:\n    def __init__(self):\n        self.items = {}\n\n    def get(self, key):\n        return self.items[key]\n\n\n'
+              'KEYS = _load()\nSTORE = Store()\n') + big(3)
+    assert adj.used_at(source, 17) == {"_load"}
+    assert adj.used_at(source, 18) == {"Store.__new__", "Store.__init__", "Store.__post_init__"}
+    assert adj.used_at(source, 0) == set() and adj.used_at("def (", 1) == set()
+    listing, how = adj.module_listing(source, adj.used_at(source, 17), 17)
+    assert '    6 |     raise Exception("no keys")' in listing and "self.items = {}" not in listing
+    assert "total += i" not in listing
+    assert how.endswith("except those of `_load`, which the failing line uses")
+    listing, how = adj.module_listing(source, adj.used_at(source, 18))
+    assert "   11 |         self.items = {}" in listing and "return self.items[key]" not in listing
+    listing, _ = adj.module_listing(source, (), 6)   # a line inside a function keeps that function whole
+    assert '    6 |     raise Exception("no keys")' in listing
 
 
 def test_a_pull_request_that_cannot_be_fetched_still_gets_a_packet(world):

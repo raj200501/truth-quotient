@@ -18,7 +18,8 @@ get different ids); the key lists the packets in id order.  A packet holds:
   an "affected" function (its code unchanged, a module-level name it reads changed) also the module-level statements
   of its file in both versions; when the difference is that a module fails to load, the module-level statements of
   both versions of that module (and of the function's own file when that is another one) instead of the function,
-  or the whole module when it has fewer than WHOLE_MODULE_LINES lines;
+  with the bodies of the functions the failing line uses, or the whole module when it has fewer than
+  WHOLE_MODULE_LINES lines;
 - the input exactly as the record's call shows it;
 - both outcomes in plain words, complete as far as the record keeps them: the value returned, or the exception raised
   with its type and message, the state of the arguments or module after the call where the record has it, what was
@@ -410,24 +411,52 @@ def numbered(number, line):
     return f"{number:>5} | {line}".rstrip()
 
 
-def module_listing(source):
+def used_at(source, line):
+    """The functions of a module whose bodies explain a failure at `line` while it loads: those the innermost
+    statement there names (a function it calls: "f"; a class it makes: "C.__init__" and the like)."""
+    tree = parse(source or "")
+    if tree is None or not line:
+        return set()
+    around = [node for node in ast.walk(tree) if isinstance(node, ast.stmt)
+              and not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+              and node.lineno <= line <= (node.end_lineno or node.lineno)]
+    if not around:
+        return set()
+    statement = min(around, key=lambda node: (node.end_lineno or node.lineno) - node.lineno)
+    names = {node.id for node in ast.walk(statement) if isinstance(node, ast.Name)}
+    out = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names:
+            out.add(node.name)
+        elif isinstance(node, ast.ClassDef) and node.name in names:
+            out.update(f"{node.name}.{method}" for method in ("__new__", "__init__", "__post_init__"))
+    return out
+
+
+def module_listing(source, keep=(), line=None):
     """(text, how): the module numbered line by line, whole when it has fewer than WHOLE_MODULE_LINES lines, else its
-    module-level statements with the bodies of functions and methods left out (a numbered gap says which lines)."""
+    module-level statements with the bodies of functions and methods left out (a numbered gap says which lines),
+    except the functions named in `keep` ("f", "C.m") and one whose body holds `line`."""
     lines = source.splitlines()
     if len(lines) < WHOLE_MODULE_LINES:
-        return "\n".join(numbered(n, line) for n, line in enumerate(lines, 1)), f"the whole module ({len(lines)} lines)"
+        return "\n".join(numbered(n, text) for n, text in enumerate(lines, 1)), f"the whole module ({len(lines)} lines)"
     tree = parse(source)
-    gaps = {}
+    gaps, whole = {}, []
     if tree is not None:
-        def visit(node):
+        def visit(node, prefix):
             for child in ast.iter_child_nodes(node):
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    if prefix + child.name in keep or (line and first_line(child) <= line <= child.end_lineno):
+                        whole.append(prefix + child.name)   # shown whole: it explains the failure
+                        continue
                     end = header_end(lines, child)
                     if child.body and child.body[0].lineno > end and child.end_lineno > end:
                         gaps[end + 1] = (child.end_lineno, child.body[0].col_offset)
+                elif isinstance(child, ast.ClassDef):
+                    visit(child, f"{prefix}{child.name}.")
                 elif isinstance(child, (ast.stmt, ast.excepthandler, getattr(ast, "match_case", ast.excepthandler))):
-                    visit(child)
-        visit(tree)
+                    visit(child, prefix)
+        visit(tree, "")
     out, number = [], 1
     while number <= len(lines):
         if number in gaps:
@@ -437,8 +466,12 @@ def module_listing(source):
             continue
         out.append(numbered(number, lines[number - 1]))
         number += 1
-    how = (f"the module-level statements of the module ({len(lines)} lines), function bodies left out"
-           if tree is not None else f"the module ({len(lines)} lines; it does not parse, so nothing is left out)")
+    if tree is None:
+        how = f"the module ({len(lines)} lines; it does not parse, so nothing is left out)"
+    else:
+        how = f"the module-level statements of the module ({len(lines)} lines), function bodies left out"
+        if whole:
+            how += f" except those of {', '.join(f'`{name}`' for name in whole)}, which the failing line uses"
     if len(out) > LISTING_LINES:
         out = out[:LISTING_LINES] + [f"{'':>5} | # [{len(out) - LISTING_LINES} more lines of this listing cut for length]"]
     return "\n".join(out), how
@@ -484,7 +517,14 @@ def record_cut(text, kept, ellipsis):
 
 
 def cut_note(kept):
-    return f" *[cut for length in the record, which keeps only the first {kept} characters]*"
+    return f"*[cut for length in the record, which keeps only the first {kept} characters]*"
+
+
+def noted(text, note):
+    """A shown text with a note after it: inline after inline text, as a paragraph of its own after a fenced block."""
+    if not note:
+        return text
+    return f"{text}\n\n{note}" if "\n" in text else f"{text} {note}"
 
 
 def exit_status(code_text):
@@ -525,19 +565,20 @@ def outcome_text(outcome, other, counterexample, module_path=None):
             where = f" at line {outcome['line']}" if outcome.get("line") else ""
             where += f" of `{module_path}`" if module_path and where else ""
             message = str(outcome.get("message") or "")
-            parts.append(f"Loading the module raised `{outcome.get('error')}`{where}, with the message: {shown(message) if message else '(empty)'}"
-                         + (cut_note(200) if record_cut(message, 200, False) else ""))
+            parts.append(noted(f"Loading the module raised `{outcome.get('error')}`{where}, with the message: "
+                               f"{shown(message) if message else '(empty)'}",
+                               cut_note(200) if record_cut(message, 200, False) else ""))
             if record_cut(message, 200, False):
                 cut.append("message")
     elif kind == "return":
         value = str(outcome.get("value"))
-        parts.append(f"**Returned:** {shown(value)}" + (cut_note(397) if record_cut(value, 400, True) else ""))
+        parts.append(noted(f"**Returned:** {shown(value)}", cut_note(397) if record_cut(value, 400, True) else ""))
         if record_cut(value, 400, True):
             cut.append("value")
     elif exits(outcome):
         code = outcome.get("exit_code")
         status = exit_status(code) if code is not None else exit_status(outcome.get("message") or "None")
-        words = f"**Exited** through `sys.exit` (it raised `{outcome.get('error') or 'SystemExit'}`)"
+        words = f"**Exited:** it raised `{outcome.get('error') or 'SystemExit'}`"
         if code is not None:
             words += f" with the code {shown(code)}"
         words += f"; exit status {status}"
@@ -546,8 +587,8 @@ def outcome_text(outcome, other, counterexample, module_path=None):
         parts.append(words + ".")
     elif kind == "raise":
         message = str(outcome.get("message") or "")
-        parts.append(f"**Raised** `{outcome.get('error')}` with the message: {shown(message) if message else '(empty)'}"
-                     + (cut_note(200) if record_cut(message, 200, False) else ""))
+        parts.append(noted(f"**Raised** `{outcome.get('error')}` with the message: {shown(message) if message else '(empty)'}",
+                           cut_note(200) if record_cut(message, 200, False) else ""))
         if record_cut(message, 200, False):
             cut.append("message")
     elif kind == "timeout":
@@ -560,7 +601,7 @@ def outcome_text(outcome, other, counterexample, module_path=None):
         note = cut_note(157) if record_cut(after, 160, True) else ""
         if note:
             cut.append("state")
-        parts.append(f"**Afterwards:** {shown(state)}{note}")
+        parts.append(noted(f"**Afterwards:** {shown(state)}", note))
         if "<absent>" in str(state):
             parts.append("(`<absent>` means that the name or item does not exist after the call.)")
     if outcome.get("after_probe") is not None:
@@ -570,7 +611,7 @@ def outcome_text(outcome, other, counterexample, module_path=None):
         note = cut_note(297) if record_cut(after, 300, True) else ""
         if note:
             cut.append("follow-up")
-        parts.append(f"**{label}:** {shown(after)}{note}")
+        parts.append(noted(f"**{label}:** {shown(after)}", note))
     for key, stream in (("printed", "standard output"), ("stderr", "standard error")):
         text = outcome.get(key)
         if text:
@@ -578,12 +619,12 @@ def outcome_text(outcome, other, counterexample, module_path=None):
             if note:
                 cut.append(stream)
             same_words = other.get(key) and other.get(key) != text and str(other.get(key)).split() == text.split()
-            parts.append(f"**Printed on {stream}:**\n\n{fence(text.rstrip(chr(10)))}" + note
-                         + (f"\n\nExactly, as a Python string: `{text!r}`" if same_words else ""))
+            parts.append(noted(f"**Printed on {stream}:**\n\n{fence(text.rstrip(chr(10)))}", note)
+                         + (f"\n\nExactly, as a Python string: {shown(repr(text))}" if same_words else ""))
         else:
             parts.append(f"Printed nothing on {stream}.")
     if not counterexample.get("load") and (exits(outcome) or exits(other)) and not exits(outcome):
-        parts.append("It did not exit (no `sys.exit`).")
+        parts.append("It did not exit (no `SystemExit`).")
     return "\n\n".join(parts), cut
 
 
@@ -633,12 +674,17 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
                 out.append(f"*The file of the module `{module}` was not found in the new version of the repository.*")
                 out.append("")
             files = [p for p in (module_path, path) if p]
+            failing = (counterexample.get("new") or {}).get("line")
+            keep = used_at(new_tree.read(module_path), failing) if module_path else set()
             for file in dict.fromkeys(files):
                 for side, tree, label in (("old", old_tree, "Old version (before the pull request)"),
                                           ("new", new_tree, "New version (after the pull request)")):
                     source = tree.read(file)
                     if source is None:
                         out.append(f"### `{file}`, {label.lower()}\n\n*This version has no such file.*")
+                    elif file == module_path:   # the failing line is the new version's
+                        listing, how = module_listing(source, keep, failing if side == "new" else None)
+                        out.append(f"### `{file}`, {label.lower()}\n\n{how[0].upper() + how[1:]}, numbered:\n\n{fence(listing)}")
                     else:
                         listing, how = module_listing(source)
                         out.append(f"### `{file}`, {label.lower()}\n\n{how[0].upper() + how[1:]}, numbered:\n\n{fence(listing)}")
