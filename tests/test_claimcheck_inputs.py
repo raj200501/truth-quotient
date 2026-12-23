@@ -1615,8 +1615,12 @@ def test_an_attribute_a_finalizer_looks_for_in_vain_sets_the_input_aside(monkeyp
     # run (where a difference in what it printed would otherwise be dropped as resting on a fallback of the code's).
     from tq.claimcheck import runtime
     # The checker's unraisable-exception hook, as the search and the repro script have it (runtime.quiet_unraisable),
-    # in front of the one Python reports with.
-    python_hook = sys.__unraisablehook__ if sys.__unraisablehook__ is not runtime._unraisable else runtime._PREVIOUS_HOOK[0]
+    # in front of one that reports as Python does, to the run's standard error (not pytest's, which keeps reports).
+    import traceback
+
+    def python_hook(unraisable):
+        print(f"Exception ignored in: {unraisable.object!r}", file=sys.stderr)
+        traceback.print_exception(unraisable.exc_type, unraisable.exc_value, unraisable.exc_traceback, file=sys.stderr)
     monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [python_hook])
     monkeypatch.setattr(sys, "unraisablehook", runtime._unraisable)
     monkeypatch.setattr(sys, "__unraisablehook__", runtime._unraisable)
