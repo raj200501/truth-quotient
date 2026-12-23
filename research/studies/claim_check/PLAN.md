@@ -446,8 +446,9 @@ for grading changed):*
   lost a definition of that name, with the same positional parameters and a body at least 70% alike (the rename rule's
   threshold). Each method of a class moved whole is a pair of its own. A pair is compared like a
   modified function, with the whole body of each version as its changed lines, and line coverage follows the new
-  file. A name now taken from the standard library or an installed package, a name bound another way, two candidates
-  and a new module that fails to load are not compared, with the reason.*
+  file. A name now taken from the standard library or an installed package, a name bound another way, two candidates,
+  a new module that fails to load and code that reads where its module is (`__file__`, a part of `__name__`) are not
+  compared, with the reason.*
 - *The runner reads the pull request's added and deleted non-test Python files for this, picks moved definitions with
   the modified and renamed ones, and counts them in the record's `changes` (`moved`; `moved_refused`, a definition
   whose candidate was refused, listed in `moved_refused` with the reason). The `removed` count, as before, is of

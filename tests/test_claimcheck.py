@@ -6111,9 +6111,54 @@ def test_where_a_moved_definition_lives_is_not_a_difference():
         assert runtime.clean("<_cc_new_.pkg.ui.display.Marker object at 0x7f00>") == "<pkg.display.Marker object>"
         assert runtime.clean('File "<cc:new>/pkg/ui/display.py", line 7') == 'File "pkg/display.py", line ?'
         assert runtime.clean("pkg.ui.displayed ui ui.Marker 'ui'") == "pkg.ui.displayed ui old.Marker 'old'"
+        # A file's name on its own, as a log's %(filename)s prints it, where its file was renamed in the move
+        runtime.same_places([["pkg/ui/show.py", "pkg/display.py"], ["show.py", "display.py"]])
+        assert runtime.clean("show.py: shown; pkg/ui/show.py; pkg/ui/reshow.py") == "display.py: shown; pkg/display.py; pkg/ui/reshow.py"
     finally:
         runtime.same_places([])
     assert runtime.clean("pkg.ui.display") == "pkg.ui.display"
+
+
+def test_a_moved_definition_whose_code_reads_where_its_module_is_is_refused():
+    """A path next to the module's own file, or the package it is in, changes with the move itself: not compared."""
+    here = '''
+import pathlib
+HERE = pathlib.Path(__file__).parent
+
+
+def data_file(name: str) -> pathlib.Path:
+    """Where a data file of this package is."""
+    path = HERE / name
+    return path
+'''
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": here},
+                          {"pkg/__init__.py": "", "pkg/core/__init__.py": "", "pkg/core/numbers.py": here})
+    result = results[("pkg/numbers.py", "data_file")]
+    assert result["change"] == "moved" and result["status"] == "unknown", result
+    assert result["reason"].startswith("the moved definition's code reads __file__ (pkg/"), result
+    parent = '''
+def package_of(name: str) -> str:
+    """The package this module is in, and a name."""
+    return __name__.rpartition(".")[0] + ":" + name
+'''
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": parent},
+                          {"pkg/__init__.py": "", "pkg/core/__init__.py": "", "pkg/core/numbers.py": parent})
+    reason = results[("pkg/numbers.py", "package_of")]["reason"]
+    assert "reads a part of __name__" in reason, reason
+    # The module's whole name (a logger's name, say) reads as the old one in what the code prints: no difference.
+    logged = '''
+import logging
+log = logging.getLogger(__name__)
+
+
+def tell(x: int) -> int:
+    """Print the logger's name, and x."""
+    print(f"{log.name}: {x}")
+    return x
+'''
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": logged},
+                          {"pkg/__init__.py": "", "pkg/core/__init__.py": "", "pkg/core/numbers.py": logged})
+    assert_compared_whole(results[("pkg/numbers.py", "tell")], "pkg/numbers.py", "pkg/core/numbers.py")
 
 
 def test_a_moved_definition_that_resolves_to_a_partial_is_refused():

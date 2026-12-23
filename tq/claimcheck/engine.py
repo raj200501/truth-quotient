@@ -317,7 +317,10 @@ def moved_side(new_tree, change, old_slicer, old_module, specs, constructor=None
     defined_in = resolver.origin_name if to["path"] == entry_path else resolver.place(to["path"])[1]
     if to["path"] != entry_path and (resolver.find(defined_in) or (None,))[0] != to["path"]:
         return None, f"moved to {to['path']}, whose module name the checker cannot tell", None
-    aliases, requests, places = [], [(defined_in, new_top)], [[defined_in, old_module], [to["path"], change["moved_from"]["path"]]]
+    from_path = change["moved_from"]["path"]
+    aliases, requests, places = [], [(defined_in, new_top)], [[defined_in, old_module], [to["path"], from_path]]
+    if to["path"].rpartition("/")[2] != from_path.rpartition("/")[2]:   # a file's name on its own (a log's %(filename)s)
+        places.append([to["path"].rpartition("/")[2], from_path.rpartition("/")[2]])
     known = {}
     for old_path, old_name, new_path, new_name, through_package in change.get("aliases", ()):
         known[(old_slicer.resolver.place(old_path)[1], old_name)] = (resolver.place(new_path)[1], new_name, through_package)
@@ -363,6 +366,30 @@ def moved_side(new_tree, change, old_slicer, old_module, specs, constructor=None
         target_new = {"kind": "function", "module": module, "qualname": in_provider}
     target_new.update({"path": to["path"], "defined_in": defined_in, "moved": moved, "same_place": places})
     return slicer, world, target_new
+
+
+LOCATION = {"__file__", "__package__", "__path__", "__spec__", "__cached__", "__loader__"}   # what a module knows of where it is
+
+
+def location_read(slicer, names, other_tree):
+    """(path, line, what) of the first place where the slice's code of a module that moved reads where it is, or None.
+    The modules looked at are `names` (the moved definition's own module) and those whose file the other version does
+    not have; what counts is a read of __file__, __package__, __path__, __spec__, __cached__, __loader__ or
+    co_filename, and a part of the module's name (__name__ indexed, or a method called on it, such as split)."""
+    for name, module in sorted(slicer.modules.items()):
+        if name not in names and other_tree.read(module.path) is not None:
+            continue
+        for index in sorted(slicer.selected.get(name, ())):
+            statement = module.statements[index]
+            parents = {child: node for node in ast.walk(statement) for child in ast.iter_child_nodes(node)}
+            for node in ast.walk(statement):
+                if isinstance(node, ast.Name) and node.id in LOCATION:
+                    return module.path, node.lineno, node.id
+                if isinstance(node, ast.Attribute) and node.attr in LOCATION | {"co_filename"}:
+                    return module.path, node.lineno, node.attr
+                if isinstance(node, ast.Name) and node.id == "__name__" and isinstance(parents.get(node), (ast.Attribute, ast.Subscript)):
+                    return module.path, node.lineno, "a part of __name__"
+    return None
 
 
 def forwards(tree, resolver, module):
@@ -433,8 +460,15 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         new_slicer, new_world, target_new = moved_side(new_tree, change, old_slicer, module_name, specs, constructor)
         if new_slicer is None:
             return None, new_world
-        renamed = {new_q.split(".")[0]: old_q.split(".")[0]} if new_q.split(".")[0] != old_q.split(".")[0] else None
         defined_in = target_new["defined_in"]
+        # Where a moved module is changes with the move: code that reads it (a path next to its own file, the package
+        # it is in) gives other values for that reason alone, which is not what the change did to the definition.
+        for slicer, names, other in ((old_slicer, {module_name}, new_tree), (new_slicer, {defined_in}, old_tree)):
+            read = location_read(slicer, names, other)
+            if read is not None:
+                return None, (f"the moved definition's code reads {read[2]} ({read[0]}, line {read[1]}), which changes with "
+                              "where its module is: not compared")
+        renamed = {new_q.split(".")[0]: old_q.split(".")[0]} if new_q.split(".")[0] != old_q.split(".")[0] else None
         mark_undefined(old_slicer, new_slicer, new_world, renamed, {defined_in: module_name} if defined_in != module_name else None)
         new_module = defined_in
     else:

@@ -1279,9 +1279,10 @@ def same_places(pairs):
     qualname alone.  What the code prints or shows of where it is defined (a traceback, a logger named after its
     module, the default repr of an object, a class or a module) then reads the same in both versions.  A dotted
     module name is replaced wherever it stands as a whole name; a module name without a dot only before an attribute
-    (`name.Point`) or in quotes; a file path wherever it stands.  Both versions' text go through the same
-    replacements, so text that was equal stays equal.  A value the code computes from __file__ or from __name__ is
-    compared as it is (a path next to its own file names another directory once the module moved)."""
+    (`name.Point`) or in quotes; a file path wherever it stands as a whole path (a file's name alone, when it is a
+    pair of its own, only where no directory comes before it).  Both versions' text go through the same
+    replacements, so text that was equal stays equal.  Code that computes values from where its module is
+    (__file__, a part of __name__) is not compared at all (engine.location_read)."""
     _SAME_PLACES[:] = []
     for new, old in pairs or ():
         if not new or not old or new == old:

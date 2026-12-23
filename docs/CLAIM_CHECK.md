@@ -98,7 +98,8 @@ flowchart LR
    A class moved whole is compared method by method. The changed lines are the whole body of each
    version, and line coverage follows the new definition's file. A name now taken from the standard
    library or an installed package, a name bound some other way (a call, a `functools.partial`), two
-   candidates, or a new module that fails to load is not compared, and the reason is given.
+   candidates, a new module that fails to load, or code that reads where its module is (`__file__`,
+   `__package__`, a part of `__name__`) is not compared, and the reason is given.
 2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
    constants, classes, and the repository modules it imports. Installed packages are imported for real
    wherever the sandbox's unprivileged user and private network are in force (see Safety; the GitHub
@@ -312,14 +313,18 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 - **Where a moved definition lives is not compared.** As for a class of the code under test, which is
   compared by its qualified name whatever module defines it, the new module's name and file read as the old
   ones in what a moved definition prints or shows of them (a traceback, a logger named after its module,
-  the default repr of an object, a class or a module). A value the code computes from `__file__` or
-  `__name__` is compared as it is: a moved module that looks for a data file next to itself looks in
-  another directory. Deprecation warnings (`DeprecationWarning`, `PendingDeprecationWarning`) that the
-  forwarding layer gives while the checker looks the name up (a module `__getattr__` that says the name
-  moved) are ignored; every warning the definition itself gives counts. Whether callers can still import
-  the name from the old module is not checked, only what the definition does; and a moved definition
-  whose new modules fail to load is reported as not checked, not as a counterexample, because the old
-  module's statements that the old function did not need were never run.
+  the default repr of an object, a class or a module). Code that computes something from where its module
+  is (`__file__`, `__package__`, `__path__`, `__spec__`, or a part of `__name__` such as
+  `__name__.rpartition(".")`), in the definition's own module or in one that moved with it, is not
+  compared: a path next to its own file names another directory once the module moved, whether or not
+  its data moved too. A log format that prints the module's last name on its own (`%(module)s`) still
+  counts, as a line number printed without its file does. Deprecation warnings (`DeprecationWarning`,
+  `PendingDeprecationWarning`) that the forwarding layer gives while the checker looks the name up (a
+  module `__getattr__` that says the name moved) are ignored; every warning the definition itself gives
+  counts. Whether callers can still import the name from the old module is not checked, only what the
+  definition does; and a moved definition whose new modules fail to load is reported as not checked, not
+  as a counterexample, because the old module's statements that the old function did not need were
+  never run.
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters
