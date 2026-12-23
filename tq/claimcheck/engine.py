@@ -83,7 +83,7 @@ def mangled(cls, name):
 
 def target(world, qualname, coroutine=False):
     """What the sandbox calls; coroutine=True for an `async def` function, whose coroutine a call runs to
-    completion (see runtime.CoroutineRun)."""
+    completion (see runtime.call_chain)."""
     module, path = world["entry"]["module"], world["entry"]["path"]
     if "." in qualname:
         cls, name, accessor = split_method(qualname)
@@ -184,8 +184,12 @@ def provenance(params, self_spec=None):
 SET_METHODS = {"union", "intersection", "difference", "symmetric_difference"}
 
 
+ASYNCIO_SETS = {"wait", "all_tasks"}   # asyncio functions that return sets of tasks
+
+
 def iterates_set(node):
-    """Whether a function builds a set (whose iteration order Python leaves unspecified)."""
+    """Whether a function builds a set (whose iteration order Python leaves unspecified), or gets one from asyncio
+    (asyncio.wait returns the tasks done and those pending as sets, asyncio.all_tasks the tasks as one)."""
     if node is None:
         return False
     for sub in ast.walk(node):
@@ -193,9 +197,12 @@ def iterates_set(node):
             return True
         if isinstance(sub, ast.Call):
             func = sub.func
-            if isinstance(func, ast.Name) and func.id in ("set", "frozenset"):
+            if isinstance(func, ast.Name) and func.id in ("set", "frozenset", *ASYNCIO_SETS):
                 return True
             if isinstance(func, ast.Attribute) and func.attr in SET_METHODS:
+                return True
+            if isinstance(func, ast.Attribute) and func.attr in ASYNCIO_SETS and isinstance(func.value, ast.Name) \
+                    and func.value.id == "asyncio":
                 return True
     return False
 
@@ -257,6 +264,10 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
             caveats.append("the results are equal under ==; " + detail)
     if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node) or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
+    elif counterexample.get("order_unstable"):
+        caveats.append("the order of the items changed when the versions ran again in other fresh copies, which lay memory "
+                       "out another way: it may come from iterating a set of objects hashed by their identity (asyncio.wait "
+                       "returns sets of tasks), which Python leaves unspecified")
     olds = [json.dumps(run.get("old"), sort_keys=True, default=repr) for run in seed_runs if run.get("ran")]
     if len(set(olds)) > 1:
         caveats.append("the old version's own result changes with the hash seed (set or dict ordering)")
@@ -281,6 +292,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("depth_dependent"):
         caveats.append("the result depends on how deep the stack lets the code recurse (it changed when the call had 40 "
                        "frames less room): the checker's own frames, as well as the code's, can make such a difference")
+    if counterexample.get("cancel_dependent"):
+        caveats.append("the difference depends on tasks still pending when the call ended being cancelled, as asyncio.run "
+                       "cancels them: given time to finish first, they changed the difference or made it go away")
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
@@ -465,6 +479,18 @@ def depth_dependent_by_script(job, result, claim, sandboxed, seen):
     return not run.get("ran") or any(run.get(k) != seen.get(k) for k in ("tier", "class", "old", "new"))
 
 
+def cancel_dependent_by_script(job, result, claim, sandboxed, seen):
+    """For a counterexample of an async function that only the repro script's runs saw finish (see finished_given_time),
+    the check the search makes on its own (child.Search.cancel_dependent): whether the script's run changes when the
+    tasks still pending at the end of its calls first get time to finish.  A run that does not finish counts as a
+    change."""
+    if not job["target_old"].get("coroutine"):
+        return False
+    script = repro.script(job, result, claim, drain=True)
+    run = sandbox.run_script(script, seconds=60, hash_seed=0, drop=sandboxed, path=job.get("sys_path", ()))
+    return not run.get("ran") or (run.get("tier"), run.get("class")) != (seen.get("tier"), seen.get("class"))
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
     started = time.monotonic()
@@ -501,6 +527,7 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
             result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
             if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
                 counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0])
+                counterexample["cancel_dependent"] = cancel_dependent_by_script(job, result, claim, sandboxed, runs[0])
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))

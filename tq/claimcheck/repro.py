@@ -115,6 +115,7 @@ def main():
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
     cc.runtime.HEADROOM_SHIFT[0] = EXPECTED.get("headroom_shift", 0)   # (only the checker's depth check sets this)
+    cc.runtime.DRAIN[0] = bool(EXPECTED.get("drain"))   # (only the checker's check of cancelled tasks sets this)
     if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
         cc.runtime.enable_monitoring()
     for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
@@ -182,9 +183,11 @@ def checker_sources():
     return {name: open(os.path.join(HERE, f"{name}.py"), encoding="utf-8").read() for name in EMBEDDED}
 
 
-def script(job, result, claim="", headroom_shift=0):
+def script(job, result, claim="", headroom_shift=0, drain=False):
     """The repro script; headroom_shift: frames less recursion headroom for its calls (the checker's depth
-    check, see engine.depth_dependent_by_script; never in a script it publishes)."""
+    check, see engine.depth_dependent_by_script), drain: the tasks still pending when an async function's calls
+    end get time to finish before they are cancelled (its check of cancelled tasks, see
+    engine.cancel_dependent_by_script); neither in a script it publishes."""
     counterexample = result["counterexample"]
     entry = job["target_old"]
     used = (result.get("packages") or {}).get("used", [])
@@ -206,7 +209,8 @@ def script(job, result, claim="", headroom_shift=0):
         expected=json.dumps({"class": counterexample["class"], "repeat": bool(counterexample.get("repeat")),
                              "new_instance": bool(counterexample.get("new_instance")), "load": bool(counterexample.get("load")),
                              "monitored": bool(result.get("monitored"))}
-                            | ({"headroom_shift": headroom_shift} if headroom_shift else {})),
+                            | ({"headroom_shift": headroom_shift} if headroom_shift else {})
+                            | ({"drain": True} if drain else {})),
         # Exactly the packages the check ran for real, so the script makes the same choices the check made
         # (a package the sandbox would not let import stays a stand-in here, even where it would import).
         packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),

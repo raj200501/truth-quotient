@@ -6354,3 +6354,323 @@ def test_an_async_call_leaves_its_context_variables_set_as_a_plain_call_does():
 
     assert contextvars.copy_context().run(run_all) == (1, 2, 100)
     assert calls.get() == 0
+
+
+def test_garbage_left_in_async_calls_is_collected_at_the_same_points_in_every_copy():
+    # A failing task held in a reference cycle (the closure's dict holds the task, whose exception's traceback holds
+    # the frame that holds the dict) is freed by the cyclic garbage collector, and asyncio prints "Task exception was
+    # never retrieved" then.  The new version allocates more (an equivalent computation): under automatic collection
+    # the collection that frees the cycle came at another allocation, in another call of the copy, and the message
+    # with it, and the versions seemed to differ.  While an async call runs, the collector runs only at the end of
+    # each call, so every copy prints the message in the same call.
+    old = """
+    import asyncio
+
+
+    async def fire(n: int) -> int:
+        state = {"task": None}
+
+        async def boom():
+            state["started"] = True
+            raise ValueError(n)
+        state["task"] = asyncio.create_task(boom())
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        return n % 7
+    """
+    new = old.replace("    return n % 7\n", "    return sorted([(n % 7, i) for i in range(20000)])[0][0]\n")
+    assert new != old
+    result = check(old, new, "fire")
+    assert result["status"] == "no_difference", result
+    assert not result["counts"]["excluded"], result
+    # The message itself is still compared: a task that fails with another error differs (on standard error).
+    result = check(old, old.replace("raise ValueError(n)", "raise TypeError(n)"), "fire")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert "never retrieved" in result["counterexample"]["old"]["stderr"], result["counterexample"]
+
+
+def test_only_async_calls_hold_the_garbage_collector_still():
+    # A plain function's call runs with automatic collection on, as before; an async call with it off.
+    plain = """
+    import gc
+
+
+    def collecting(x: int) -> bool:
+        return gc.isenabled()
+    """
+    result = check(plain, plain.replace("return gc.isenabled()", "return x == x"), "collecting")
+    assert result["status"] == "no_difference", result
+    coroutine = plain.replace("def collecting", "async def collecting")
+    result = check(coroutine, coroutine.replace("return gc.isenabled()", "return x != x"), "collecting")
+    assert result["status"] == "no_difference", result
+
+
+def test_event_loops_are_one_mark_and_asyncio_primitives_are_compared_by_what_they_show():
+    # A lock, a queue or an event that a call used is bound to the loop it ran in, and a timer handle holds that
+    # loop too.  Each copy's loop holds file descriptors of its own (its selector's sockets), so a lock or a handle
+    # read attribute by attribute differed between any two copies, and every input was set aside as nondeterministic.
+    # A loop (or a selector) is now one mark, the same in every copy, and a primitive is compared by what a caller
+    # sees of it.
+    import asyncio
+    from tq.claimcheck import runtime
+    lock = """
+    import asyncio
+
+
+    class Counter:
+        def __init__(self):
+            self._lock = asyncio.Lock()
+            self.n = 0
+
+        async def add(self, k: int) -> int:
+            async def one():
+                async with self._lock:
+                    await asyncio.sleep(0)
+                    self.n += 1
+            await asyncio.gather(one(), one())
+            return self.n + k
+    """
+    result = check(lock, lock.replace("self.n += 1", "self.n = self.n + 1"), "Counter.add")
+    assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    timer = """
+    import asyncio
+
+
+    class Cache:
+        def __init__(self):
+            self.data = {}
+            self._timer = None
+
+        def _expire(self):
+            self.data.clear()
+
+        async def put(self, key: str, value: int) -> int:
+            await asyncio.sleep(0)
+            self.data[key] = value
+            if self._timer is not None:
+                self._timer.cancel()
+            self._timer = asyncio.get_running_loop().call_later(30, self._expire)
+            return len(self.data)
+    """
+    result = check(timer, timer.replace("        self.data[key] = value\n", "        self.data.update({key: value})\n"),
+                   "Cache.put")
+    assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    event = """
+    import asyncio
+
+
+    async def ready(x: int):
+        event = asyncio.Event()
+
+        async def opener():
+            await asyncio.sleep(0)
+            event.set()
+        task = asyncio.create_task(opener())
+        await event.wait()
+        await task
+        return event, x
+    """
+    result = check(event, event.replace("return event, x", "result = (event, x)\n        return result"), "ready")
+    assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    # What a primitive shows is compared: a queue left holding another item differs.
+    queue = """
+    import asyncio
+
+
+    class Mailbox:
+        def __init__(self):
+            self.inbox = asyncio.Queue()
+
+        async def post(self, item: int) -> int:
+            await asyncio.sleep(0)
+            await self.inbox.put(item)
+            return self.inbox.qsize()
+    """
+    result = check(queue, queue.replace("put(item)", "put(item if item < 5 else -item)"), "Mailbox.post")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "inbox" in result["counterexample"]["old"]["state"], result["counterexample"]
+
+    async def forms():
+        loop = asyncio.get_running_loop()
+        held, waiting = asyncio.Lock(), asyncio.Queue()
+        await held.acquire()
+        for item in (3, 1):
+            await waiting.put(item)
+        ranked = asyncio.PriorityQueue()
+        for item in (5, 1, 3):
+            await ranked.put(item)
+        handle = loop.call_later(30, print, "late")
+        try:
+            return [runtime.canon(value) for value in (loop, loop._selector, held, waiting, ranked, handle)]
+        finally:
+            handle.cancel()
+
+    loop_form, selector_form, held, waiting, ranked, handle = asyncio.run(forms())
+    assert loop_form == selector_form == runtime.LOOP_FORM == ("value", "<event loop>", "")
+    assert held == ("object", "asyncio.locks.Lock", (("locked()", ("bool", True)),))
+    assert dict(waiting[2])["<items>"] == ("list", (("int", 3), ("int", 1)))   # in the order get() hands them out
+    assert dict(ranked[2])["<items>"] == ("list", (("int", 1), ("int", 3), ("int", 5)))
+    assert dict(handle[2]) == {"<args>": ("tuple", (("str", "late"),)), "cancelled()": ("bool", False),
+                               "<callback>": ("callable", "builtins.print", "builtin", ())}   # not when it is due
+
+
+def test_calls_one_after_the_other_run_as_one_program_awaits_them():
+    # The changed line of a task the function leaves running comes after the task's first await.  A program that
+    # awaits the function twice, `await handle(0); await handle(0)`, gives that task no turn of the loop between
+    # the two awaits, and asyncio.run cancels it at its first await: the line never runs.  The checker ran each
+    # call in a turn of the loop of its own, which let the first call's task run on, and reported a difference no
+    # such program shows.  The calls of a copy now run in one coroutine that awaits them in turn.
+    old = """
+    import asyncio
+
+    LOG = []
+
+
+    async def handle(x: int) -> int:
+        async def record():
+            await asyncio.sleep(0)
+            LOG.append(x)
+        asyncio.create_task(record())
+        return x
+    """
+    new = old.replace("        LOG.append(x)\n", "        LOG.append(x + 1)\n")
+    result = check(old, new, "handle")
+    assert result["status"] == "unknown" and "not exercised" in result["reason"], result
+    assert result["counts"]["repeat_examples"] > 0, result
+    # A task that runs before the loop stops (it has no await before the line) does run the line: a difference.
+    runs = old.replace("            await asyncio.sleep(0)\n", "")
+    result = check(runs, runs.replace("LOG.append(x)", "LOG.append(x + 1)"), "handle")
+    assert result["status"] == "counterexample" and result["tier"] == "A" and not result["caveats"], result
+
+
+def test_a_coroutine_never_awaited_is_reported_alike_in_every_copy():
+    # Python prints "coroutine ... was never awaited" once per place it is attributed to, and remembers that in the
+    # module of the frame that freed the coroutine.  Where the old version drops the coroutine at once, its own line
+    # is blamed; the new version keeps it in a variable, and asyncio's frame freed it, a module every copy shares:
+    # only the first copy to run printed it.  Every run now starts with no warning remembered, and the warning is
+    # attributed to one place whichever frame freed the coroutine.
+    old = """
+    import asyncio
+
+
+    async def notify(x):
+        await asyncio.sleep(0)
+
+
+    async def handle(x: int) -> int:
+        notify(x)
+        return x * 2
+    """
+    new = old.replace("    notify(x)\n", "    pending = notify(x)\n")
+    assert new != old
+    for a, b in ((old, new), (new, old)):
+        result = check(a, b, "handle")
+        assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    result = check(new, new.replace("return x * 2", "return 2 * x + (x == 7)"), "handle")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    found = result["counterexample"]
+    assert found["call"] == "await handle(7)", found
+    for side in ("old", "new"):
+        assert "sys:1: RuntimeWarning: coroutine 'notify' was never awaited" in found[side]["stderr"], found
+
+
+def test_a_difference_that_rests_on_tasks_cancelled_at_the_end_carries_a_caveat():
+    # The old version leaves a task that would append to LOG after one more turn of the loop; asyncio.run cancels it
+    # first.  The new version awaits once more before it returns, and the task runs to its end.  The difference is
+    # real for a program that ends there, but a longer-lived one (a server) would let the task finish in both:
+    # the checker runs the input again, letting the pending tasks finish first, and as the difference then goes
+    # away it carries a caveat (tier B).
+    old = """
+    import asyncio
+
+    LOG = []
+
+
+    async def record(x):
+        await asyncio.sleep(0)
+        LOG.append(x)
+
+
+    async def handle(x: int) -> int:
+        asyncio.create_task(record(x))
+        return x + 1
+    """
+    new = old.replace("        return x + 1\n", "        await asyncio.sleep(0)\n        return x + 1\n")
+    assert new != old
+    result = check(old, new, "handle")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "module state", result["counterexample"]
+    assert any("still pending when the call ended" in caveat for caveat in result["caveats"]), result["caveats"]
+    # A task kept in module data whose error differs, and a callback the loop runs before it stops: no task is
+    # left to cancel, so no caveat.
+    kept = """
+    import asyncio
+
+    TASKS = []
+
+
+    async def start(x: int) -> int:
+        async def job():
+            raise ValueError("bad input")
+        TASKS.append(asyncio.create_task(job()))
+        await asyncio.sleep(0)
+        return x
+    """
+    result = check(kept, kept.replace('"bad input"', '"wrong input"'), "start")
+    assert result["status"] == "counterexample" and result["tier"] == "A" and not result["caveats"], result
+    soon = """
+    import asyncio
+
+    SEEN = []
+
+
+    async def later(x: int) -> int:
+        asyncio.get_running_loop().call_soon(SEEN.append, x)
+        return x
+    """
+    result = check(soon, soon.replace("call_soon(SEEN.append, x)", "call_soon(SEEN.append, -x)"), "later")
+    assert result["status"] == "counterexample" and result["tier"] == "A" and not result["caveats"], result
+
+
+def test_an_order_that_changes_in_other_copies_is_not_taken_for_recursion_depth():
+    # The depth check runs the input again in fresh copies with less recursion headroom.  An order that comes from a
+    # set of tasks (asyncio.wait returns sets, iterated in the order of the tasks' memory addresses) changes there
+    # too, as memory is laid out another way, and the difference was said to depend on recursion depth.  A change
+    # in order only is not a change in depth: it gets the caveat about iteration order instead.  And a function
+    # that calls asyncio.wait, as one that builds a set, gets that caveat for any difference in order.
+    from tq.claimcheck import child, runtime
+
+    def outcome(value, state=("dict", ()), stderr=""):
+        made = runtime.Outcome("return", value=value, state=state)
+        made.output = ("", stderr)
+        return made
+
+    one = ("list", (("int", 1), ("int", 4), ("int", 1)))
+    other = ("list", (("int", 4), ("int", 1), ("int", 1)))
+    assert child.differs_only_in_order(outcome(one), outcome(other))
+    assert not child.differs_only_in_order(outcome(one), outcome(("list", (("int", 4), ("int", 1)))))
+    assert not child.differs_only_in_order(outcome(one), outcome(other, stderr="printed"))
+    assert not child.differs_only_in_order(outcome(one), outcome(one))
+    tier, caveats, _ = engine.grade({"class": "value: same items, different order", "difference": "strong",
+                                     "order_unstable": True, "depth_dependent": False}, "declared")
+    assert tier == "B" and len(caveats) == 1 and "fresh copies" in caveats[0] and "recurse" not in caveats[0], caveats
+    old = """
+    import asyncio
+
+
+    async def label(x):
+        await asyncio.sleep(0)
+        return x
+
+
+    async def first_done(a: int, b: int) -> list:
+        done, pending = await asyncio.wait([asyncio.create_task(label(a)), asyncio.create_task(label(b))])
+        return [t.result() for t in done]
+    """
+    new = old.replace("    return [t.result() for t in done]\n",
+                      "    return sorted((t.result() for t in done), key=lambda v: (v != a, v))\n")
+    result = check(old, new, "first_done")
+    if result["status"] == "counterexample":   # (or set aside as nondeterministic: the order varies from run to run)
+        assert result["tier"] == "B", result
+        assert not any("recurse" in caveat for caveat in result["caveats"]), result["caveats"]
+        assert any("iterating a set" in caveat for caveat in result["caveats"]), result["caveats"]
