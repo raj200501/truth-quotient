@@ -1996,10 +1996,13 @@ def shared_load_reason(failures, entry):
     """The reason given when every load failure of the new version is one the old version's program shares."""
     first = failures[0]
     message = first["error"].partition(": ")[2]
-    more = f", and {len(failures) - 1} more" if len(failures) > 1 else ""
-    return (f"both versions fail when {first['module']} is loaded (line {first['line']}: {short(first['type'])}: "
-            f"{message[:160]}{more}): only the new version's slice ran the failing statement, but the old version's "
-            f"code runs it too when {entry} is imported, so the failure is not a difference the change made")
+    text = f"both versions fail when {first['module']} is loaded (line {first['line']}: {short(first['type'])}: {message[:160]})"
+    text += "".join(f", and when {f['module']} is loaded (line {f['line']}: {short(f['type'])})" for f in failures[1:4])
+    text += f", and {len(failures) - 4} more" if len(failures) > 4 else ""
+    many = len(failures) > 1
+    return (text + f": only the new version's slice ran the failing statement{'s' if many else ''}, but the old version's code "
+            f"runs {'them' if many else 'it'} too when {entry} is imported, so "
+            f"{'these failures are' if many else 'the failure is'} not a difference the change made")
 
 
 class Search:

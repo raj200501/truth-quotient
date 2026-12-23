@@ -1175,6 +1175,23 @@ def test_a_load_failure_the_old_program_shares_is_unknown_not_a_counterexample()
     assert (result["slice"]["old_modules"], result["slice"]["new_modules"]) == (1, 3), result["slice"]
 
 
+def test_every_load_failure_must_be_shared_for_the_function_to_be_unknown():
+    paths = 'import os\n\nROOT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "paths.txt")).read()\n'
+    old = "from appconfig import SETTINGS\nfrom paths import ROOT\n\n\ndef label(name: str) -> str:\n    return name.strip().title()\n"
+    new = old.replace("    return name.strip()", "    if name in SETTINGS or name == ROOT:\n        return name\n    return name.strip()")
+    result = check(old, new, "label", extra={"appconfig.py": APP_CONFIG, "paths.py": paths})
+    assert result["status"] == "unknown", result
+    assert result["reason"].startswith("both versions fail when appconfig is loaded (line 11: RuntimeError: "), result["reason"]
+    assert (", and when paths is loaded (line 3: FileNotFoundError): only the new version's slice ran the failing "
+            "statements, but the old version's code runs them too when m is imported") in result["reason"], result["reason"]
+    # One failure the old program shares, then one only the new version has (a new import at its top): the
+    # counterexample is the second.
+    result = check(old.replace("from paths import ROOT\n", ""), new, "label", extra={"appconfig.py": APP_CONFIG, "paths.py": paths})
+    assert result["status"] == "counterexample", result
+    assert result["counterexample"]["class"] == "the new version fails when its module is loaded (line 3: FileNotFoundError)"
+    assert result["repro"]["reproduced"], result["repro"]
+
+
 def test_a_failing_import_only_the_new_version_has_stays_a_counterexample():
     plain = "def label(name: str) -> str:\n    return name.strip().title()\n"
     loads = "the new version fails when its module is loaded (line 11: RuntimeError)"
