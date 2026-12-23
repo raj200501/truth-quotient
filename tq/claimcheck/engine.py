@@ -211,6 +211,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
         provenance_label = "call site"
     if counterexample.get("reached_missing_code"):
         caveats.append("the run looked at a stand-in for code the checker does not have: " + ", ".join(counterexample["reached_missing_code"][:2]))
+    if counterexample.get("soft_missed"):   # (see child.soft_misses)
+        caveats.append("the new version looked for attributes the generated objects lack (" + ", ".join(counterexample["soft_missed"][:3])
+                       + ") and used its own fallback; real objects may have them")
     if counterexample.get("cut_short"):
         caveats.append("the checker cut short a getter that ran past the time limit (" + ", ".join(counterexample["cut_short"][:2])
                        + ") in the copies the difference showed in; the code it interrupted may have left state no caller "
@@ -232,11 +235,12 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
     if counterexample.get("fixture_elsewhere") is False:
-        caveats.append("it depends on where the checker's sample folder is: with the folder at another place (the input's "
-                       "paths moved there, as a repro script run elsewhere moves them) the difference did not come back")
+        caveats.append("it depends on where the checker's sample folder is or its permissions: with a copy of the folder at "
+                       "another place, with the permissions a repro script gives its own copy (the input's paths moved "
+                       "there, as a script run elsewhere moves them), the difference did not come back")
     elif "fixture_elsewhere" in counterexample and counterexample["fixture_elsewhere"] is None:
-        caveats.append("it may depend on where the checker's sample folder is: the checker could not make a second copy "
-                       "of the folder at another place to try it there")
+        caveats.append("it may depend on where the checker's sample folder is or its permissions: the checker could not "
+                       "make a second copy of the folder at another place to try it there")
     if counterexample.get("refused_while_loading"):
         caveats.append("the sandbox refused something while loading one version's code (" + counterexample["refused_while_loading"][0]
                        + "), so that version may not be in the state it would be in outside the sandbox")
@@ -388,7 +392,7 @@ def input_classes(params, self_spec):
             walk(part, depth + 1)
         walk(spec.get("k"), depth + 1)
         walk(spec.get("v"), depth + 1)
-        for part in (spec.get("attrs") or {}).values():
+        for part in list((spec.get("attrs") or {}).values()) + list((spec.get("fields") or {}).values()):
             walk(part, depth + 1)
 
     for param in params:
@@ -496,9 +500,10 @@ def confirm_by_script(job, result, claim, sandboxed):
 
 def confirm_elsewhere(job, result, claim, sandboxed):
     """For a counterexample whose input names the fixture folder: whether its repro script gives the same tier and
-    class again with the fixture at another place (fixture.elsewhere), the input's paths moved there, as the script
-    runs for another user or on another machine.  A difference that hangs on the folder's place (the length of a
-    path, its text) does not come back there.  None when no second copy could be made; True for any other input."""
+    class again with the fixture at another place (fixture.elsewhere: a path that shares no folder name with the
+    fixture's, the modes a script's own copy has), the input's paths moved there, as the script runs for another
+    user or on another machine.  A difference that hangs on the folder's place (the length of a path, its text) or
+    its modes does not come back there.  None when no second copy could be made; True for any other input."""
     counterexample = result["counterexample"]
     root = repro.names_fixture(job, counterexample)
     if root is None:
@@ -548,6 +553,7 @@ def path_like(spec, depth=0):
     inner = spec.get("of")
     parts = (inner if isinstance(inner, list) else [inner]) + [spec.get("k"), spec.get("v")]
     parts += list((spec.get("attrs") or {}).values()) + [p.get("spec") for p in spec.get("params") or []]
+    parts += list((spec.get("fields") or {}).values())
     return any(path_like(part, depth + 1) for part in parts)
 
 
@@ -568,7 +574,8 @@ def offer_fixture(job):
 
 
 def fixture_changed(offered):
-    """Whether the fixture folder offered to a check (root, signature) changed, or was replaced, since."""
+    """Whether the fixture folder offered to a check (root, signature) changed, or was replaced, since.  (No other
+    check changes it meanwhile: see "Checks in flight" in fixture.py.)"""
     root, before = offered
     return not fixture.intact(root) or fixture.signature(root) != before
 
@@ -588,52 +595,56 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
         return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3))
     job["sandbox"] = sandboxed
     offered = offer_fixture(job) if sandboxed else None
-    seconds = job["budget"]["seconds"]
-    result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
-    result.update(base)
-    if job.get("notes"):
-        result["notes"] = list(job["notes"])
-    if offered is not None:
-        result["fixture"] = offered[0]   # (reports say what paths under it name)
-    result["inputs_from"] = evidence(job["params"])
-    result["slice"] = {"old_modules": len(job["old"]["modules"]), "new_modules": len(job["new"]["modules"]),
-                       "old_statements": sum(m["statements"] for m in job["old"]["modules"].values()),
-                       "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
-    if result.get("status") == "counterexample" and confirm:
-        result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
-        counterexample = result["counterexample"]
-        finished = finished_given_time(counterexample, runs)
-        if finished is not None:
-            # The search's limit cut a call short that, given the confirmation runs' 10 seconds, finished, and
-            # differs: a slow first call (a table built on first use), not a hang.  The difference is the one
-            # the script shows, and the script is made again for it, and run again.
-            limit = job["budget"].get("call_timeout", 1.0)
-            counterexample.update({"class": finished["class"], "hang": False, "old": finished["old"], "new": finished["new"],
-                                   "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
-                                           "given 10 seconds it finished"})
+    try:
+        seconds = job["budget"]["seconds"]
+        result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
+        result.update(base)
+        if job.get("notes"):
+            result["notes"] = list(job["notes"]) + list(result.get("notes") or [])
+        if offered is not None:
+            result["fixture"] = offered[0]   # (reports say what paths under it name)
+        result["inputs_from"] = evidence(job["params"])
+        result["slice"] = {"old_modules": len(job["old"]["modules"]), "new_modules": len(job["new"]["modules"]),
+                           "old_statements": sum(m["statements"] for m in job["old"]["modules"].values()),
+                           "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
+        if result.get("status") == "counterexample" and confirm:
             result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
-            if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
-                counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0])
-        if not result["repro"]["reproduced"]:
+            counterexample = result["counterexample"]
+            finished = finished_given_time(counterexample, runs)
+            if finished is not None:
+                # The search's limit cut a call short that, given the confirmation runs' 10 seconds, finished, and
+                # differs: a slow first call (a table built on first use), not a hang.  The difference is the one
+                # the script shows, and the script is made again for it, and run again.
+                limit = job["budget"].get("call_timeout", 1.0)
+                counterexample.update({"class": finished["class"], "hang": False, "old": finished["old"], "new": finished["new"],
+                                       "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
+                                               "given 10 seconds it finished"})
+                result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
+                if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
+                    counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0])
+            if not result["repro"]["reproduced"]:
+                result["status"] = "unknown"
+                result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
+            elif repro.names_fixture(job, counterexample):
+                counterexample["fixture_elsewhere"] = confirm_elsewhere(job, result, claim, sandboxed)
+        if offered is not None and result.get("status") in ("counterexample", "no_difference") and fixture_changed(offered):
+            # As root the sandbox's user cannot change the folder; without root, code can still add an entry to it
+            # (os.mkfifo and os.mknod raise no audit event, see fixture.py).  Changed, the versions may have seen
+            # different files, so neither a counterexample nor "no difference" would stand.
             result["status"] = "unknown"
-            result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
-        elif repro.names_fixture(job, counterexample):
-            counterexample["fixture_elsewhere"] = confirm_elsewhere(job, result, claim, sandboxed)
-    if offered is not None and result.get("status") in ("counterexample", "no_difference") and fixture_changed(offered):
-        # As root the sandbox's user cannot change the folder; without root, code can still add an entry to it
-        # (os.mkfifo and os.mknod raise no audit event, see fixture.py).  Changed, the versions may have seen
-        # different files, so neither a counterexample nor "no difference" would stand.
-        result["status"] = "unknown"
-        result["reason"] = "the fixture folder offered to path inputs changed during the check"
-    if result.get("status") == "counterexample":
-        tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
-                                     (result.get("repro") or {}).get("runs", ()),
-                                     [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
-                                     job["budget"].get("call_timeout", 1.0),
-                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}))
-        result["tier"] = tier
-        result["caveats"] = caveats
-        result["counterexample"]["provenance"] = label
+            result["reason"] = "the fixture folder offered to path inputs changed during the check"
+        if result.get("status") == "counterexample":
+            tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
+                                         (result.get("repro") or {}).get("runs", ()),
+                                         [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
+                                         job["budget"].get("call_timeout", 1.0),
+                                         sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}))
+            result["tier"] = tier
+            result["caveats"] = caveats
+            result["counterexample"]["provenance"] = label
+    finally:
+        if offered is not None:   # (see "Checks in flight" in fixture.py)
+            fixture.release()
     result["seconds"] = round(time.monotonic() - started, 3)
     return result
 

@@ -30,10 +30,23 @@ time is set in the future (2038) so that reading a file does not move it on file
 system mounted with `strictatime` every read moves it; a call whose result shows it then differs from the
 control's and is set aside.
 
+Checks in flight.  The signature holds each entry's change time: it is the only time that shows a change made
+with fcntl.ioctl (a file's flags), which code under test can make without root.  Putting access times back
+(reset_times) changes it as well, so one check doing it would end another check in flight as unknown.  ensure()
+therefore takes a shared lock (flock) on a file next to the folder (.fixture-<hash>.lock, 0600: as root, the
+sandbox's user cannot open it), which the process keeps until release(); the engine releases it when the check
+that took the signature has compared it again.  Access times are put back only by an ensure() that can take the
+lock alone, that is when no check is in flight anywhere; otherwise they are left as they are (on `strictatime`
+the calls whose results show them are set aside, as they are there anyway).
+
 Repro scripts carry this module: a script whose input names the folder uses it where the check had it.  If it
 is missing there, the script makes it again: in the same place when that is where the checker keeps it for the
 user running the script, else in a new temporary folder (owner-writable) that the input's paths are moved to,
-and which the script removes when it ends (for_script, moved, discard).  Standard library only.
+and which the script removes when it ends (for_script, moved, discard).  The checker tries such a script on a
+second copy before it reports the counterexample (elsewhere): one in a new folder named as a script names its
+own, with the modes a script's copy has, in a place whose path shares no folder name with the fixture's (/srv,
+/opt or /var/lib as root; it cannot be the temporary folder a script would use, which the sandbox may not see).
+Standard library only.
 """
 import hashlib
 import json
@@ -41,6 +54,12 @@ import os
 import shutil
 import stat
 import tempfile
+import time
+
+try:
+    import fcntl
+except ImportError:   # (repro scripts carry this module, and may run where there is no fcntl)
+    fcntl = None
 
 FILE_MODE = 0o444        # as root (see the module docstring)
 DIR_MODE = 0o555
@@ -50,6 +69,10 @@ ATIME = 2145916800   # 2038-01-01 00:00 UTC, for every entry (see the module doc
 # Folders the sandbox may get as private folders of its own, where it would not see the fixture.
 PRIVATE_TEMP = ("/tmp", "/var/tmp", "/dev/shm")
 SAFE_ROOT = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-")
+# Where a second copy of the fixture can go as root (elsewhere): folders every user can enter and only root can
+# write in, none of them under a folder the sandbox may see as its own (PRIVATE_TEMP), in order of preference.
+ELSEWHERE_BASES = ("/srv", "/opt", "/var/lib")
+COPY_PREFIX = "claimcheck-fixture-"   # the new folder a copy made for a script, or a second copy, goes in
 
 # (path in the folder, contents or None for a folder, modification time).  The folder itself first; parents
 # before their entries.  The times are whole seconds between 2019 and 2023, in no particular order of names.
@@ -80,6 +103,7 @@ def _name():
 
 NAME = _name()
 WHY = [""]   # why the last ensure() gave no folder (see unavailable)
+HELD = [None]   # (root, descriptor) of this process's lock file next to the fixture (see "Checks in flight" above)
 
 
 def modes(writable):
@@ -323,9 +347,11 @@ def held_safely(root):
 
 
 def ensure():
-    """The fixture's root, made or mended if needed, its access times put back; None when it cannot be made at its
-    place (see location), when its holding folder is not safe (held_safely), or, when running as root, the
-    sandbox's user could not reach it.  WHY then says which (see unavailable)."""
+    """The fixture's root, made or mended if needed, its access times put back unless a check may be in flight,
+    held by this process until release() (see "Checks in flight" in the module docstring); None when it cannot be
+    made at its place (see location),
+    when its holding folder is not safe (held_safely), or, when running as root, the sandbox's user could not
+    reach it.  WHY then says which (see unavailable)."""
     WHY[0] = ""
     root = location()
     if root is None:
@@ -347,13 +373,64 @@ def ensure():
     if os.geteuid() == 0 and not reachable_by_all(root):
         WHY[0] = f"the sandbox's user cannot reach {root}: a folder above it is not open to every user"
         return None
-    if times_moved(root):   # reading moved them (a file system mounted with strictatime)
-        try:
-            reset_times(root)
-        except OSError as error:
-            WHY[0] = f"its access times could not be put back ({error})"
-            return None
+    lock = _lock_file(root)
+    if times_moved(root) and lock is not None:   # reading moved them (a file system mounted with strictatime)
+        _flock(lock, "LOCK_UN")   # (this process's own: none of its checks is in flight while it calls this)
+        if _flock(lock, "LOCK_EX"):   # no check in flight anywhere: put them back (see "Checks in flight" above)
+            try:
+                reset_times(root)
+            except OSError as error:
+                _flock(lock, "LOCK_UN")
+                WHY[0] = f"its access times could not be put back ({error})"
+                return None
+    if lock is not None:
+        _flock(lock, "LOCK_SH", wait=HOLD_WAIT)
     return root
+
+
+# How long ensure waits for the shared lock: another checker holds the lock alone only while it puts the access
+# times back.  Without root, code under test runs as the lock file's owner and could keep it; the check then goes
+# on without the lock, and if another check puts the times back meanwhile, it ends unknown.
+HOLD_WAIT = 2.0
+
+
+def release():
+    """Give up this process's lock on the fixture (see "Checks in flight" in the module docstring): the check
+    that took its signature has compared it again."""
+    if HELD[0] is not None:
+        _flock(HELD[0][1], "LOCK_UN")
+
+
+def _lock_file(root):
+    """The descriptor of the lock file next to the fixture at `root`, opened once per process; None where it
+    cannot be had (no fcntl, a folder it cannot be made in)."""
+    if fcntl is None:
+        return None
+    if HELD[0] is None or HELD[0][0] != root:
+        path = os.path.join(os.path.dirname(root), "." + os.path.basename(root) + ".lock")
+        try:
+            descriptor = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        except OSError:
+            return None
+        if HELD[0] is not None:
+            os.close(HELD[0][1])
+        HELD[0] = (root, descriptor)
+    return HELD[0][1]
+
+
+def _flock(descriptor, how, wait=0.0):
+    """Whether fcntl.flock(descriptor, how) succeeded within `wait` seconds (never blocking longer)."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(descriptor, getattr(fcntl, how) | (0 if how == "LOCK_UN" else fcntl.LOCK_NB))
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.01)
+        except OSError:
+            return False
 
 
 def unavailable():
@@ -378,7 +455,7 @@ def for_script(root):
             pass
     folder = None
     try:
-        folder = tempfile.mkdtemp(prefix="claimcheck-fixture-")
+        folder = tempfile.mkdtemp(prefix=COPY_PREFIX)
         moved_root = os.path.join(folder, NAME)
         if set(moved_root) <= SAFE_ROOT:
             build_at(moved_root, public=False, writable=True)
@@ -396,23 +473,54 @@ def discard(root):
     """Remove a copy that for_script made in a new temporary folder, with that folder; nothing else."""
     folder = os.path.dirname(root)
     temporary = {tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())}
-    if os.path.basename(root) == NAME and os.path.basename(folder).startswith("claimcheck-fixture-") \
+    if os.path.basename(root) == NAME and os.path.basename(folder).startswith(COPY_PREFIX) \
             and os.path.dirname(folder) in temporary:
         _remove(folder)
 
 
+def elsewhere_base(root):
+    """The folder a second copy of the fixture at `root` goes in (see elsewhere), or None.  As root, the first of
+    ELSEWHERE_BASES this user alone can write in and every user can reach (the sandbox's user must) whose path
+    shares no folder name with the folders above `root`, or failing that the first such folder at all; for any
+    other user (the sandbox then runs as that user), $XDG_RUNTIME_DIR, or else the home folder, when only that
+    user can write in it.  The folder that holds the fixture (held_safely) comes last: a copy there differs from
+    the fixture in its path's length and its modes, if not in the folders above it."""
+    uid = os.geteuid()
+    candidates = ELSEWHERE_BASES if uid == 0 else (os.environ.get("XDG_RUNTIME_DIR") or "", os.path.expanduser("~"))
+    candidates = tuple(candidates) + (os.path.dirname(root),)
+    taken = {part for part in os.path.dirname(root).split(os.sep) if part}
+    usable = []
+    for base in candidates:
+        if not os.path.isabs(base) or base == "/" or not set(base) <= SAFE_ROOT or under_private_temp(base):
+            continue
+        try:
+            info = os.lstat(base)
+        except OSError:
+            continue
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o022:
+            continue
+        if uid == 0 and not reachable_by_all(os.path.join(base, NAME)):
+            continue
+        usable.append(base)
+    apart = [base for base in usable if not taken & {part for part in base.split(os.sep) if part}]
+    return (apart or usable or [None])[0]
+
+
 def elsewhere(root):
-    """A second copy of the fixture at another place, deeper and under other names, for the checker to confirm a
-    counterexample whose input names the fixture the way a repro script run by another user or on another machine
-    would: with the input's paths moved to its own copy, owner-writable as a script makes it (for_script, moved).
-    It is made in a new folder next to the fixture (the sandbox's user can reach it there); None when it cannot be
-    made.  remove_copy takes it away."""
+    """A second copy of the fixture, for the checker to confirm a counterexample whose input names the fixture the
+    way a repro script run by another user or on another machine would (for_script, moved): with the input's
+    paths moved to a copy at a place whose path shares no folder name with the fixture's (elsewhere_base), in a
+    new folder named as a script names its own, with the modes a script's copy has (owner-writable).  None when
+    it cannot be made.  remove_copy takes it away."""
+    base = elsewhere_base(root)
+    if base is None:
+        return None
     folder = None
     try:
-        folder = tempfile.mkdtemp(prefix="elsewhere-", dir=os.path.dirname(root))
+        folder = tempfile.mkdtemp(prefix=COPY_PREFIX, dir=base)
         public = os.geteuid() == 0
         os.chmod(folder, 0o755 if public else 0o700)
-        copy = os.path.join(folder, "moved", NAME)
+        copy = os.path.join(folder, NAME)
         if set(copy) <= SAFE_ROOT and build_at(copy, public=public, writable=True) == copy and intact(copy):
             return copy
     except OSError:
@@ -423,8 +531,10 @@ def elsewhere(root):
 
 
 def remove_copy(copy):
-    """Remove a copy made by elsewhere, with the folders made for it."""
-    _remove(os.path.dirname(os.path.dirname(copy)))
+    """Remove a copy made by elsewhere, with the folder made for it; nothing else."""
+    folder = os.path.dirname(copy)
+    if os.path.basename(copy) == NAME and os.path.basename(folder).startswith(COPY_PREFIX):
+        _remove(folder)
 
 
 def moved(source, old, new):

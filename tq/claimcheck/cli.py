@@ -139,6 +139,9 @@ def report(results, claim, out=None):
         elif status == "not_compared" and (r.get("change") == "uncovered" or (r.get("change") == "unparsable" and r.get("qualname"))):
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
             print(f"  {r.get('reason')}", file=out)
+        elif status == "not_compared" and r.get("change") == "unparsable":   # the whole file
+            print(f"\nNOT CHECKED  {r.get('path')}", file=out)
+            print(f"  {r.get('reason')}", file=out)
         if status in ("counterexample", "no_difference", "unknown"):
             for note in r.get("notes") or []:
                 print(f"  note: {note}", file=out)
@@ -214,8 +217,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     caveated = [r for r in checked if r["status"] == "counterexample" and not failing(r, fail_on)]
     same = [r for r in checked if r["status"] == "no_difference"]
     unknown = [r for r in checked if r["status"] == "unknown"]
-    unknown += [r for r in results if r.get("status") == "not_compared"
-                and (r.get("change") == "uncovered" or (r.get("change") == "unparsable" and r.get("qualname")))]
+    unknown += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("uncovered", "unparsable")]
     claim_text = " ".join((claim or "behavior unchanged").split())[:200].replace("`", "'")
     lines = []
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
@@ -257,7 +259,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
             f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})" for r in same[:10]))
     if unknown:
         lines.append("")
-        lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {(r.get('reason') or 'unknown')[:120]}"
+                                                 for r in unknown[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
     if gone:

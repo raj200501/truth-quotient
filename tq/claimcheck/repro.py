@@ -128,6 +128,7 @@ def main():
             imported = cc.runtime._import_first(name)
         if not imported:   # the run below then gives it a stand-in, as the check would have
             print("note: importing " + name + " failed here (" + cc.runtime.PACKAGE_FAILED.get(name, "error").split(":")[0] + ")")
+    os.chdir("/")   # the folder every copy starts in, as in the check (the sandbox runs the code from /)
     {fixture_call}old_world = cc.runtime.World(OLD, "old", PACKAGES)
     new_world = cc.runtime.World(NEW, "new", PACKAGES)
     control = cc.runtime.World(OLD, "ctl", PACKAGES)   # the old version again, to show it repeats itself

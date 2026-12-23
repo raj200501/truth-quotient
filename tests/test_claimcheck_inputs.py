@@ -1,6 +1,8 @@
-"""Claim Check input generation: concrete paths, the fixture folder, dict keys, keyword-only fields, abstract and
-generic bases, classes named in annotations, strings a pattern matches, usage through helpers, objects built from
-usage, inference kept per function, and files the checker's tree walks cannot finish.
+"""Claim Check input generation: concrete paths, the fixture folder (its second copy, checks in flight), dict keys and
+TypedDicts, keyword-only fields, abstract and generic bases, classes named in annotations, strings a pattern matches
+(and the time trying a pattern takes), usage through helpers, objects built from usage (what only a class defines, an
+attribute the code handles itself), each copy's own working folder, inference kept per function, and files the
+checker's tree walks, or Python itself, cannot finish.
 
 Each fix has a pair of versions that only inputs of the new kind reach: an equivalent pair, where the check must
 find no difference after running the changed lines, and a differing one, where it must find a counterexample whose
@@ -51,12 +53,13 @@ def no_difference(result):
     assert reached(result) and result["counts"]["old_returned"] > 0, result
 
 
-def run_repro(result, tmp_path, env=None, name="repro.py"):
-    """The counterexample's repro script, run on its own with this Python: (exit status, output)."""
+def run_repro(result, tmp_path, env=None, name="repro.py", cwd=None):
+    """The counterexample's repro script, run on its own with this Python (from `cwd`, default this process's
+    working folder): (exit status, output)."""
     script = tmp_path / name
     script.write_text(result["repro"]["script"])
     run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=180,
-                         env=dict(os.environ, **(env or {})))
+                         env=dict(os.environ, **(env or {})), cwd=cwd)
     return run.returncode, run.stdout + run.stderr
 
 
@@ -200,6 +203,58 @@ def test_dict_keys_reach_the_changed_lines_differing_pair(tmp_path):
     new = swap(DICT_OLD, '"titled " +', '"titled: " +')
     found, _ = counterexample(check(DICT_OLD, new, "label"), tmp_path)
     assert "'title'" in found["call"]
+
+
+TYPED_OLD = """
+    from typing import NotRequired, Required, TypedDict
+
+    class Dated(TypedDict, total=False):
+        year: int
+
+    class Movie(Dated):
+        title: str
+        rating: NotRequired[float]
+
+    class Draft(TypedDict, total=False):
+        title: Required["str"]
+        notes: list[str]
+
+    def label(record: Movie) -> str:
+        if "title" in record:
+            return "titled " + str(record["title"]).strip()
+        return "untitled"
+
+    def draft(record: Draft) -> str:
+        return str(record["title"]).strip() + "".join(record.get("notes", []))
+    """
+
+
+def test_typed_dicts_get_each_fields_type_and_its_required_keys():
+    movie, draft = spec_of(TYPED_OLD, "label")["record"], spec_of(TYPED_OLD, "draft")["record"]
+    assert movie["fields"] == {"year": {"t": "int"}, "title": {"t": "str"}, "rating": {"t": "float"}}
+    assert movie["required"] == ["title"] and draft["required"] == ["title"]
+    assert draft["fields"] == {"title": {"t": "str"}, "notes": {"t": "list", "of": {"t": "str"}}}
+    seeds = {"ints": [], "floats": [], "strs": []}
+    values = draws(strategies.build(movie, seeds), 150)
+    assert all(isinstance(v["title"], str) and set(v) <= {"year", "title", "rating"} for v in values)
+    assert all(type(v.get("year", 0)) is int and list(v) == [k for k in movie["fields"] if k in v] for v in values)
+    assert any(set(v) == {"title"} for v in values) and any(set(v) == {"year", "title", "rating"} for v in values)
+    notes = [v["notes"] for v in draws(strategies.build(draft, seeds), 150) if "notes" in v]
+    assert notes and all(isinstance(n, list) and all(isinstance(i, str) for i in n) for n in notes)
+
+
+def test_typed_dict_fields_reach_the_changed_lines_equivalent_pair():
+    # str() of a field declared str changes nothing for any value of that type.
+    new = swap(swap(TYPED_OLD, 'return "titled " + str(record["title"]).strip()', 'return "titled " + record["title"].strip()'),
+               'return str(record["title"]).strip()', 'return record["title"].strip()')
+    no_difference(check(TYPED_OLD, new, "label"))
+    no_difference(check(TYPED_OLD, new, "draft"))
+
+
+def test_typed_dict_fields_reach_the_changed_lines_differing_pair(tmp_path):
+    new = swap(TYPED_OLD, '"".join(record.get("notes", []))', '" ".join(record.get("notes", []))')
+    found, _ = counterexample(check(TYPED_OLD, new, "draft"), tmp_path)
+    assert "'notes'" in found["call"]
 
 
 # -- 3. the fixture folder ---------------------------------------------------------------------
@@ -422,6 +477,27 @@ def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
     assert fixture.intact(root, owner=os.geteuid())
 
 
+def test_a_check_in_flight_is_not_ended_by_another_check_putting_times_back():
+    # Putting access times back changes the change time, which a check compares when it ends.  While this process
+    # holds the folder (a check in flight), another process's ensure() leaves the times as they are; once no check
+    # holds it, an ensure() puts them back.
+    root = fixture.ensure()
+    notes = os.path.join(root, "notes.txt")
+    os.utime(notes, (time.time(), os.stat(notes).st_mtime))      # what a read does on a strictatime mount
+    offered = (root, fixture.signature(root))
+    other = [sys.executable, "-B", "-c", f"import sys; sys.path.insert(0, {os.getcwd()!r}); from tq.claimcheck import fixture; "
+             "print(fixture.ensure())"]
+    try:
+        run = subprocess.run(other, capture_output=True, text=True, timeout=60)
+        assert run.stdout.strip() == root, run.stdout + run.stderr
+        assert fixture.times_moved(root) and not engine.fixture_changed(offered)
+    finally:
+        fixture.release()
+    run = subprocess.run(other, capture_output=True, text=True, timeout=60)
+    assert run.stdout.strip() == root and not fixture.times_moved(root), run.stdout + run.stderr
+    assert fixture.intact(root, owner=os.geteuid())
+
+
 def test_copies_for_ordinary_users_and_scripts_can_be_removed_by_their_owner(tmp_path):
     def mode_set(base):
         found = set()
@@ -453,6 +529,47 @@ def test_copies_for_ordinary_users_and_scripts_can_be_removed_by_their_owner(tmp
         assert os.listdir(tmp_path / "temporary") == []
     finally:
         tempfile.tempdir = original
+
+
+def test_a_second_copy_goes_where_its_path_shares_no_folder_name_with_the_fixtures(tmp_path, monkeypatch):
+    # The place a repro script run elsewhere puts its copy (the temporary folder) shares no folder name with the
+    # checker's: neither does the second copy the checker tries the script on.
+    monkeypatch.setattr(fixture, "under_private_temp", lambda path: False)
+    monkeypatch.setattr(fixture, "reachable_by_all", lambda path: True)
+    near, apart = tmp_path / "cache", tmp_path / "srv"
+    for folder in (near, apart):
+        folder.mkdir()
+        os.chmod(folder, 0o755)
+    root = "/nowhere/cache/claimcheck/" + fixture.NAME
+    if os.geteuid() == 0:
+        monkeypatch.setattr(fixture, "ELSEWHERE_BASES", (str(near), str(apart)))
+    else:
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(near))
+        monkeypatch.setenv("HOME", str(apart))
+    assert fixture.elsewhere_base(root) == str(apart)
+    os.chmod(apart, 0o775)   # others could swap the copy: not used
+    assert fixture.elsewhere_base(root) == str(near)
+    # Failing every other place, the folder that holds the fixture: the copy's path differs in length all the same.
+    os.chmod(near, 0o775)
+    holding = tmp_path / "holding"
+    holding.mkdir()
+    os.chmod(holding, 0o755)
+    assert fixture.elsewhere_base(root) is None   # (no folder holds the fixture at /nowhere)
+    assert fixture.elsewhere_base(str(holding / fixture.NAME)) == str(holding)
+    monkeypatch.undo()
+    # Where the checker makes it here: owner-writable, as a script's copy is, and removed with its folder.
+    root = fixture.ensure()
+    copy = fixture.elsewhere(root)
+    assert copy is not None or os.geteuid() != 0   # (as root the folder that holds the fixture will always do)
+    if copy is not None:
+        try:
+            above = lambda path: {part for part in os.path.dirname(path).split(os.sep) if part}
+            if os.geteuid() == 0 and os.path.dirname(os.path.dirname(copy)) != os.path.dirname(root):
+                assert not above(root) & above(os.path.dirname(copy)), (root, copy)
+            assert fixture.intact(copy, writable=True) and os.path.basename(os.path.dirname(copy)).startswith("claimcheck-fixture-")
+        finally:
+            fixture.remove_copy(copy)
+        assert not os.path.exists(os.path.dirname(copy))
 
 
 def test_the_fixture_folder_is_named_by_what_it_holds(monkeypatch):
@@ -585,7 +702,8 @@ def test_a_difference_that_hangs_on_the_sample_folders_place_carries_a_caveat(tm
     result = check(old, swap(old, f"<= {width}", f"< {width}"), "short_name")
     assert result["status"] == "counterexample" and result["repro"]["reproduced"], result.get("reason")
     assert root in result["counterexample"]["call"] and result["counterexample"]["fixture_elsewhere"] is False
-    assert result["tier"] == "B" and any("depends on where the checker's sample folder is" in c for c in result["caveats"])
+    assert result["tier"] == "B" and any("depends on where the checker's sample folder is or its permissions" in c
+                                         for c in result["caveats"])
     # A difference that does not hang on the folder's place comes back with the folder elsewhere: tier A.
     new = swap(READ_OLD, "readline().strip()", "readline().strip().upper()")
     result = check(READ_OLD, new, "first_line")
@@ -626,6 +744,129 @@ def test_a_call_that_changes_the_working_folder_leaves_later_calls_alone(tmp_pat
     assert tier == "same" and os.getcwd() == here
     found, out = counterexample(check(CHDIR_OLD, swap(CHDIR_OLD, "return previous", "return previous + '/'"), "enter"), tmp_path)
     assert os.getcwd() == here
+
+
+CHDIR_LOAD_OLD = """
+    import os
+
+    os.chdir(os.path.dirname(os.__file__))   # a script that works from its own folder
+
+    def count(suffix: str) -> int:
+        return len([name for name in os.listdir(".") if name.endswith(suffix)])
+    """
+
+
+def test_the_folder_a_module_moves_to_as_it_loads_is_where_its_calls_run():
+    # As in a process of its own: each copy keeps its own working folder, so the folder its module moved to as it
+    # loaded is where its calls run, and naming that folder outright instead changes nothing.
+    new = swap(CHDIR_LOAD_OLD, 'os.listdir(".")', "os.listdir(os.path.dirname(os.__file__))")
+    result = check(CHDIR_LOAD_OLD, new, "count")
+    no_difference(result)
+    assert result["counts"]["excluded"] == 0
+
+
+SHELL_OLD = """
+    import os
+
+    class Shell:
+        def __init__(self):
+            self._where = os.getcwd()
+
+        def cd(self, directory: str) -> str:
+            left = os.getcwd()
+            os.chdir(directory)
+            self._where = os.getcwd()
+            return left
+    """
+
+
+def test_the_folder_a_call_moves_to_is_where_the_copys_next_call_starts():
+    # A second call on the same instance starts where the first left the copy, so asking the process where it is and
+    # remembering where it went agree, as they do in real use (the fixture's folders are places to move to).
+    result = check(SHELL_OLD, swap(SHELL_OLD, "left = os.getcwd()", "left = self._where"), "Shell.cd")
+    no_difference(result)
+    assert result["counts"].get("repeat_examples", 0) > 0
+
+
+MOVED_OLD = """
+    import os
+
+    def where(name: str) -> str:
+        return os.path.join(os.getcwd(), name)
+    """
+
+
+def test_one_copys_move_never_moves_another_copy_or_the_checker():
+    from tq.claimcheck import runtime
+    here = os.getcwd()
+    library = os.path.dirname(os.__file__)
+    new = swap(MOVED_OLD, "import os\n", "import os\n\n    os.chdir(os.path.dirname(os.__file__))\n")
+    job = job_for(MOVED_OLD, new, "where")
+    worlds = (runtime.World(job["old"], "mo"), runtime.World(job["new"], "mn"), runtime.World(job["old"], "mc"))
+    targets = {"old": job["target_old"], "new": job["target_new"]}
+    for _ in range(2):   # the new copy stays where its module took it; the old copies stay where they started
+        old, new_outcome, tier, _ = child.judge(*worlds, targets, {"args": ["x"], "kwargs": {}, "self": None}, 1.0)
+        assert tier == "strong" and os.getcwd() == here
+        assert old.summary()["value"] == repr(os.path.join(here, "x")), old.summary()
+        assert new_outcome.summary()["value"] == repr(os.path.join(library, "x")), new_outcome.summary()
+
+
+def test_the_folders_of_copies_that_are_gone_are_let_go_of_without_running_code_in_the_collector():
+    # A copy holds its folder open until it is gone.  The garbage collector can find it gone deep in a recursion,
+    # with no room left for a Python frame: what it calls then runs no Python code, and the next copy lets go.
+    import gc
+    from tq.claimcheck import runtime
+    empty = {"modules": {}}   # (a copy with no code: only its folder matters here)
+    held = lambda: sum(count for _, count in runtime._HELD.values())
+    gc.collect()
+    runtime._let_go_of_gone()   # (copies earlier tests left)
+    unraisable, hook, collecting = [], sys.unraisablehook, gc.isenabled()
+    others = gc.callbacks[:]   # (other libraries' own, such as Hypothesis's timing of the collector, are not ours)
+    gc.disable()   # the collector runs only where this test runs it
+    try:
+        before = held()
+        worlds = [runtime.World(empty, f"g{i}") for i in range(4)]
+        assert held() == before + 4
+        for world in worlds:
+            world.me = world   # a cycle: only the collector frees it
+        del worlds, world
+        sys.unraisablehook = unraisable.append
+        gc.callbacks.clear()
+
+        def deep():
+            try:
+                deep()
+            except RecursionError:   # the deepest frame there is room for: the collector runs here
+                gc.collect()
+        deep()
+    finally:
+        sys.unraisablehook = hook
+        gc.callbacks[:] = others
+        if collecting:
+            gc.enable()
+    assert unraisable == [] and len(runtime._GONE) >= 4
+    runtime.World(empty, "g-next")
+    assert held() <= before + 1 and not runtime._GONE
+
+
+JOIN_OLD = """
+    import os
+
+    def absolute(name: str) -> str:
+        if name.startswith("/"):
+            return name
+        return os.getcwd() + "/" + name
+    """
+
+
+def test_a_difference_only_the_starting_folder_shows_reproduces_from_any_folder(tmp_path):
+    # The check runs the code from /, where os.getcwd() + "/" doubles the slash; the repro script starts every copy
+    # there too, so the difference shows wherever a developer runs it.
+    result = check(JOIN_OLD, swap(JOIN_OLD, 'os.getcwd() + "/" + name', "os.path.join(os.getcwd(), name)"), "absolute")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result.get("reason")
+    assert "'//" in result["counterexample"]["old"]["value"], result["counterexample"]
+    code, out = run_repro(result, tmp_path, cwd=str(tmp_path))
+    assert code == 1 and "the versions differ" in out, out
 
 
 # -- 4. keyword-only dataclass fields ----------------------------------------------------------
@@ -1006,6 +1247,43 @@ def test_slow_patterns_are_skipped_or_cut_short_within_the_checks_time(monkeypat
     assert time.monotonic() - started < 40
 
 
+def test_patterns_with_very_wide_classes_are_skipped_and_every_try_keeps_its_time(tmp_path):
+    import re
+    assert strategies.too_wide("[\\U00010000-\\U0010ffff]", 0) and strategies.too_wide("[\\x00-\\U0010ffff]", re.I)
+    assert strategies.too_wide("[\\u0100-\\uffff][\\u0100-\\uffff]", 0)   # two of 65,280 characters each
+    assert not strategies.too_wide("[\\u4e00-\\u9fff]+", 0) and not strategies.too_wide("[\\U0001F600-\\U0001F64F]+", 0)
+    assert not strategies.too_wide("[^/]+|\\w+|.", 0)
+    # In a fresh process that has no tables of Hypothesis's kept on disk, as in the sandbox (its user has no home
+    # folder): the first pattern waits for Hypothesis's own preparation, within its limit; then each try, from
+    # reading the pattern to the first string, stays within its own, and all of them within the check's.
+    script = tmp_path / "probe.py"
+    script.write_text(textwrap.dedent(f"""
+        import json, re, sys, time
+        sys.path.insert(0, {os.getcwd()!r})
+        from tq.claimcheck import strategies
+        began = time.monotonic()
+        wide = [strategies.pattern_strings(p, f) is None for p, f in (("[\\U00010000-\\U0010ffff]", 0),
+                ("[\\x00-\\U0010ffff]" * 11, re.I), ("[\\u0100-\\U0010ffff]+", re.I))]
+        warmed = time.monotonic()
+        cut = strategies.pattern_strings("[\\u0100-\\uffff]{{2}}", 0, seconds=0.02) is None   # wide enough to take longer
+        ordinary = strategies.pattern_strings("[0-9a-f]{{8}}-[0-9a-f]{{4}}", 0) is not None
+        print(json.dumps({{"wide": wide, "cut": cut, "ordinary": ordinary, "spent": strategies.PROBE_SPENT[0],
+                          "after_warm_up": time.monotonic() - warmed, "total": time.monotonic() - began}}))
+        """))
+    env = dict(os.environ, HOME="/nonexistent", HYPOTHESIS_STORAGE_DIRECTORY=str(tmp_path / "unwritten"))
+    os.chmod(tmp_path, 0o555)
+    try:
+        run = subprocess.run([sys.executable, "-B", str(script)], capture_output=True, text=True, timeout=120, env=env,
+                             cwd=str(tmp_path))
+    finally:
+        os.chmod(tmp_path, 0o755)
+    assert run.returncode == 0, run.stderr
+    seen = json.loads(run.stdout.strip().splitlines()[-1])
+    assert seen["wide"] == [True, True, True] and seen["cut"] and seen["ordinary"], seen
+    assert seen["spent"] <= strategies.CHECK_PROBE_SECONDS + 0.2 and seen["after_warm_up"] < 1.5, seen
+    assert seen["total"] < strategies.WARM_SECONDS + strategies.CHECK_PROBE_SECONDS + 1, seen
+
+
 # -- 8. usage through helpers of the same module -----------------------------------------------
 
 HELPER_OLD = """
@@ -1197,13 +1475,20 @@ def test_an_object_built_from_usage_notes_the_attributes_it_lacks():
         assert type(clone) is runtime.StandIn and clone == shape
     assert copy.deepcopy(shape).height is not shape.height
     assert runtime.MISSES == []
-    # What it lacks, however the code looks for it, is noted.
-    assert getattr(shape, "colour", None) is None and not hasattr(shape, "label")
-    with pytest.raises(AttributeError, match="^'types.SimpleNamespace' object has no attribute 'area'$"):
-        shape.area()
-    with pytest.raises(AttributeError, match="^'types.SimpleNamespace' object has no attribute 'gone'$"):
-        del shape.gone
-    assert runtime.MISSES == ["colour", "label", "area", "gone"]
+    # What it lacks, however code under test looks for it, is noted; the checker's own looks are not.
+    assert not hasattr(shape, "__next__") and getattr(type(shape), "area", None) is None and runtime.MISSES == []
+    runtime.RECORDING[0] += 1
+    try:
+        assert getattr(shape, "colour", None) is None and not hasattr(shape, "label")
+        with pytest.raises(AttributeError, match="^'types.SimpleNamespace' object has no attribute 'area'$") as raised:
+            shape.area()
+        assert runtime.stand_in_error(raised.value) == ("attribute", "area")
+        with pytest.raises(AttributeError, match="^'types.SimpleNamespace' object has no attribute 'gone'$"):
+            del shape.gone
+        assert getattr(type(shape), "perimeter", None) is None
+    finally:
+        runtime.RECORDING[0] -= 1
+    assert runtime.MISSES == ["colour", "label", "area", "gone", "perimeter"]
 
 
 def test_an_attribute_only_the_new_version_looks_for_sets_the_input_aside(tmp_path):
@@ -1257,6 +1542,157 @@ def test_a_difference_on_attributes_both_versions_read_is_still_found(tmp_path):
     new = swap(AREA_OLD, 'return "small"', 'return "tiny" if shape.height * shape.width < 10 else "small"')
     found, _ = counterexample(check(AREA_OLD, new, "describe"), tmp_path)
     assert "SimpleNamespace(" in found["call"]
+
+
+def test_an_object_built_from_usage_notes_what_only_a_class_defines():
+    # str(), len(), ==, hash() and the like never ask the object for an attribute: the object notes them itself,
+    # and meets them exactly as a types.SimpleNamespace does.
+    import types
+    from tq.claimcheck import runtime
+    world = runtime.World(job_for(AREA_OLD, AREA_NEW, "describe")["old"], "u2")
+    shape, plain = world.materialize(types.SimpleNamespace(width=2)), types.SimpleNamespace(width=2)
+
+    def outcome(action, obj):
+        try:
+            return ("returned", repr(action(obj)))
+        except Exception as error:
+            return ("raised", type(error), str(error))
+    actions = {"str()": str, "repr()": repr, "format()": lambda o: f"{o}!", "format() with a spec": lambda o: format(o, "x"),
+               "bool()": bool, "==": lambda o: o == plain, "len()": len, "iter()": iter, "in": lambda o: 1 in o,
+               "hash()": hash, "[]": lambda o: o["width"], "int()": int, "with": runtime._with, "dir()": dir,
+               "isinstance": lambda o: isinstance(o, (int, str))}
+    del runtime.MISSES[:], runtime.USES[:]
+    for name, action in actions.items():   # the checker's own: nothing is noted
+        assert outcome(action, shape) == outcome(action, plain), name
+    assert runtime.MISSES == [] and runtime.USES == [] and not runtime.REFUSALS
+    runtime.RECORDING[0] += 1
+    try:
+        for name, action in actions.items():
+            del runtime.USES[:]
+            seen = outcome(action, shape)
+            assert seen == outcome(action, plain) and runtime.USES, name
+            if seen[0] == "raised":   # an error of the object's doing, told apart from the code's own
+                try:
+                    action(shape)
+                except Exception as error:
+                    assert runtime.stand_in_error(error) == ("operation", runtime.USES[-1]), name
+        # Operators Python itself refuses: the same error, named for the object built from usage.
+        with pytest.raises(TypeError) as raised:
+            shape + 1
+        with pytest.raises(TypeError) as real:
+            plain + 1
+        assert runtime.USES[-1] == "+" and runtime.stand_in_error(raised.value) == ("operation", "an operator")
+        assert runtime.stand_in_error(real.value) is None
+        # Two of them ordered (sorted, max): a types.SimpleNamespace compares their attribute dicts and fails, a
+        # failure of the objects' doing; the same for one unpacked with ** (not a mapping).
+        other = world.materialize(types.SimpleNamespace(width=3))
+        for action, operation in ((lambda: sorted([shape, other]), "<"), (lambda: max(shape, other), ">"),
+                                  (lambda: dict(**shape), "an operation")):
+            with pytest.raises(TypeError) as raised:
+                action()
+            assert runtime.stand_in_error(raised.value) == ("operation", operation)
+        with pytest.raises(TypeError) as real:
+            sorted([plain, types.SimpleNamespace(width=3)])
+        assert runtime.stand_in_error(real.value) is None
+    finally:
+        runtime.RECORDING[0] -= 1
+
+
+SIZE_OLD = """
+    class Basket:
+        def __init__(self, items):
+            self.items = list(items)
+
+        def __len__(self):
+            return len(self.items)
+
+        def __bool__(self):
+            return bool(self.items)
+
+    def is_big(basket) -> bool:
+        return len(basket.items) > 3
+
+    def status(basket) -> str:
+        return "full" if basket.items else "empty"
+    """
+SIZE_NEW = swap(swap(SIZE_OLD, "return len(basket.items) > 3", "return len(basket) > 3"),
+                'return "full" if basket.items else "empty"', 'return "full" if basket else "empty"')
+
+
+def test_a_difference_that_rests_on_what_only_a_class_defines_is_set_aside():
+    import types
+    # len() on the object: refused as a types.SimpleNamespace refuses it, which no real Basket does.
+    job = job_for(SIZE_OLD, SIZE_NEW, "is_big")
+    old, new, tier, kind = judged(job, {"args": [types.SimpleNamespace(items=[1])], "kwargs": {}, "self": None}, "z1")
+    assert (tier, kind) == ("excluded", child.STAND_IN_PROTOCOL) and new.stand_in == ("operation", "len()"), (tier, kind)
+    # Its truth value: the object answers as a types.SimpleNamespace does (true), a real empty Basket would not.
+    job = job_for(SIZE_OLD, SIZE_NEW, "status")
+    old, new, tier, kind = judged(job, {"args": [types.SimpleNamespace(items=[])], "kwargs": {}, "self": None}, "z2")
+    assert (tier, kind) == ("excluded", child.STAND_IN_PROTOCOL) and new.uses == ("bool()",) and old.uses == ()
+    # Where the versions agree on an input the old version returned on, the input counts.
+    _, _, tier, _ = judged(job, {"args": [types.SimpleNamespace(items=[1])], "kwargs": {}, "self": None}, "z3")
+    assert tier == "same"
+    # A whole check: nothing to compare, and the report says why.
+    helper = """
+        def _name(user):
+            return user.name
+
+        def greet(user) -> str:
+            return "Hello, " + _name(user)
+        """
+    result = check(helper, swap(helper, "_name(user)\n", "str(user)\n"), "greet")
+    assert result["status"] == "unknown" and "str()" in result["reason"], result.get("counterexample") or result
+    assert set(result["excluded"]) == {child.STAND_IN_PROTOCOL} and result["stand_in_operations"] == ["str()"]
+
+
+def test_the_checkers_own_reading_of_a_result_notes_nothing():
+    # The new version returns the object wrapped in an adapter that hands on attribute reads: reading the result
+    # (is it an iterator? what does it hold?) goes through the adapter to the object, and is not the code's doing.
+    import types
+    old = """
+        class Adapter:
+            def __init__(self, obj):
+                self._obj = obj
+
+            def __getattr__(self, name):
+                return getattr(self._obj, name)
+
+        def pick(item):
+            if item.enabled:
+                return item
+            return None
+        """
+    job = job_for(old, swap(old, "return item\n", "return Adapter(item)\n"), "pick")
+    old, new, tier, kind = judged(job, {"args": [types.SimpleNamespace(enabled=True)], "kwargs": {}, "self": None}, "z4")
+    assert tier == "strong", (tier, kind)
+    assert (old.missed, new.missed, old.uses, new.uses, old.stand_in, new.stand_in) == ((), (), (), (), None, None)
+
+
+def test_an_attribute_the_new_version_handles_itself_leaves_the_input_compared_with_a_caveat(tmp_path):
+    old = """
+        def cost(line) -> int:
+            return line.price * line.qty
+        """
+    new = """
+        def cost(line) -> int:
+            discount = getattr(line, "discount", 0)
+            return line.price * line.qty - discount + 1
+        """
+    result = check(old, new, "cost")
+    found, _ = counterexample(result, tmp_path)
+    assert result["tier"] == "B" and found["soft_missed"] == ["discount"], result
+    assert ("the new version looked for attributes the generated objects lack (discount) and used its own fallback; "
+            "real objects may have them") in result["caveats"]
+    # The same in a type-level look-up the code checks itself (getattr(type(obj), name, None)).
+    job = job_for(AREA_OLD, swap(AREA_NEW, "if shape.area() > 50:", "if getattr(type(shape), 'area', None) is None:\n"
+                                 "            raise TypeError('needs area()')\n        if shape.area() > 50:"), "describe")
+    old_outcome, new_outcome, tier, _ = judged(job, {"args": [types_namespace(width=8, height=9)], "kwargs": {}, "self": None}, "z5")
+    assert tier == "strong" and child.soft_misses(old_outcome, new_outcome) == ["area"] and new_outcome.stand_in is None
+
+
+def types_namespace(**attributes):
+    import types
+    return types.SimpleNamespace(**attributes)
 
 
 # -- 10. inference kept per function, and files the tree walks cannot finish ----------------------
@@ -1355,6 +1791,37 @@ def test_a_function_nested_too_deeply_leaves_the_rest_of_the_file_checked():
     rows = functions.changes(deep_value + small, deep_value.replace("+ 1\n", "+ 2\n") + small)
     assert [(r["qualname"], r["status"]) for r in rows] == [("LIMIT", "uncovered")], rows
     assert functions.changes(deep_value + small, deep_value + small) == []
+
+
+def test_a_file_python_cannot_parse_for_its_nesting_is_reported_and_the_rest_checked(tmp_path, capsys):
+    # A sum of 30,000 terms: the parser itself runs out of recursion (or memory); a chain of 10,000 minus signs
+    # overflows its stack (MemoryError).  Either file is reported as not parsed, and the other files keep their
+    # results: the command does not end in an internal error.
+    from tq.claimcheck import cli, functions
+    for deep in ("X = " + "+".join(["2"] * 30000) + "\n", "Y = " + "-" * 10000 + "2\n"):
+        rows = functions.changes(deep, deep.replace("2\n", "3\n"))
+        assert [(r["qualname"], r["status"]) for r in rows] == [(None, "unparsable")], rows
+        assert rows[0]["reason"].startswith("the file could not be parsed"), rows
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, check=True)
+    run("init", "-q")
+    (repo / "a.py").write_text("def clamp(x: int, lo: int, hi: int) -> int:\n    return max(lo, min(x, hi))\n")
+    (repo / "big.py").write_text("X = " + "+".join(["2"] * 30000) + "\n")
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one")
+    (repo / "a.py").write_text("def clamp(x: int, lo: int, hi: int) -> int:\n    return min(hi, max(x, lo))\n")
+    (repo / "big.py").write_text("X = " + "+".join(["2"] * 30000) + "+3\n")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "two")
+    capsys.readouterr()
+    status = cli.main(["--repo", str(repo), "--no-sandbox", "--markdown", str(tmp_path / "report.md"),
+                       "--repro-dir", str(tmp_path / "repro")])
+    shown = capsys.readouterr().out
+    assert status in (0, 1), shown
+    assert "NOT CHECKED  big.py" in shown and "nested too deeply for Python to parse" in shown, shown
+    assert "a.py::clamp" in shown, shown
+    report = (tmp_path / "report.md").read_text()
+    assert "`big.py`" in report and "clamp" in report, report
 
 
 def cli_text(results):

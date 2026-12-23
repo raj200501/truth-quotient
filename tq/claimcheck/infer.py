@@ -280,13 +280,62 @@ def class_spec(name, context, depth=0):
     bases = base_names(node)
     if bases & ENUM_BASES:
         return {"t": "enum", "module": module, "qualname": node.name}
-    if "TypedDict" in bases:
-        keys = [s.target.id for s in node.body if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)]
-        return {"t": "dict", "k": {"t": "str"}, "v": {"t": "any"}, "keys": keys}
+    fields = typeddict_fields(node, context, depth)
+    if fields is not None:
+        specs = {name: spec for name, (spec, _) in fields.items()}
+        return {"t": "dict", "k": {"t": "str"}, "v": {"t": "any"}, "keys": list(fields), "fields": specs,
+                "required": [name for name, (_, required) in fields.items() if required]}
     params = constructor_params(node, context, depth)
     if params is None:
         return None
     return {"t": "class", "module": module, "qualname": node.name, "params": params}
+
+
+def typeddict_fields(node, context, depth=0, seen=()):
+    """{field: (spec, required)} for a TypedDict class (one that names TypedDict among its bases, or a TypedDict
+    class of the module among them), in the order a type checker reads them, its bases' fields first; None for
+    any other class.  Each field is built from its declared type ("any" when the checker cannot build that
+    type); it is required unless the class says total=False, and Required[] or NotRequired[] around its type
+    says otherwise for that field."""
+    if depth > 5 or node.name in seen:
+        return None
+    fields, typed = {}, "TypedDict" in base_names(node)
+    for base in node.bases:
+        found = context.find_class(base.id) if context and isinstance(base, ast.Name) and base.id != "TypedDict" else None
+        inherited = typeddict_fields(found[1], context, depth + 1, seen + (node.name,)) if found else None
+        if inherited is not None:
+            fields.update(inherited)
+            typed = True
+    if not typed:
+        return None
+    total = next((k.value.value for k in node.keywords if k.arg == "total" and isinstance(k.value, ast.Constant)), True)
+    for statement in node.body:
+        if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            marked = required_mark(statement.annotation)
+            spec = hint_spec(statement.annotation, context, depth + 1) or {"t": "any"}
+            fields[statement.target.id] = (spec, bool(total) if marked is None else marked)
+    return fields
+
+
+def required_mark(node, depth=0):
+    """True for a TypedDict field's type wrapped in Required[], False for NotRequired[] (through Annotated[] and
+    ReadOnly[], and in a string), else None."""
+    if depth > 5:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        try:
+            return required_mark(ast.parse(node.value, mode="eval").body, depth + 1)
+        except SyntaxError:
+            return None
+    if not isinstance(node, ast.Subscript):
+        return None
+    head = node.value.id if isinstance(node.value, ast.Name) else getattr(node.value, "attr", None)
+    if head in ("Required", "NotRequired"):
+        return head == "Required"
+    if head in ("Annotated", "ReadOnly"):
+        inner = node.slice.elts[0] if isinstance(node.slice, ast.Tuple) and node.slice.elts else node.slice
+        return required_mark(inner, depth + 1)
+    return None
 
 
 def neutral_bases(node, context):
@@ -1146,7 +1195,7 @@ def call_sites(sources, name, limit=20):
     for source in sources:
         try:
             tree = ast.parse(source or "")
-        except SyntaxError:
+        except (SyntaxError, RecursionError, MemoryError):   # (a file Python cannot parse has no calls to read)
             continue
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):

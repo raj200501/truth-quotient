@@ -309,6 +309,13 @@ def global_reads(node):
     return out
 
 
+def parse_failure(error):
+    """Why Python could not parse a version of a file, in words for a report."""
+    if isinstance(error, SyntaxError):
+        return f"the file could not be parsed: {error}"
+    return f"the file could not be parsed: it is nested too deeply for Python to parse ({type(error).__name__})"
+
+
 def changes(old_source, new_source):
     """Definitions that differ between two versions of a module (ignoring docstrings and formatting).
 
@@ -320,8 +327,8 @@ def changes(old_source, new_source):
     try:
         old_tree = ast.parse(old_source or "")
         new_tree = ast.parse(new_source or "")
-    except SyntaxError as error:
-        return [{"qualname": None, "status": "unparsable", "reason": str(error)}]
+    except (SyntaxError, RecursionError, MemoryError) as error:   # (the last two for nesting Python cannot parse)
+        return [{"qualname": None, "status": "unparsable", "reason": parse_failure(error)}]
     old_defs, new_defs = definitions(old_tree), definitions(new_tree)
     dumps = {}   # each definition's dump, made once (see dump)
     text = lambda node: dumps[id(node)] if id(node) in dumps else dumps.setdefault(id(node), dump(node))
