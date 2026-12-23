@@ -209,8 +209,11 @@ mount made private first: there the whole file system is read-only, and `/tmp`, 
 and the other folders every user may write to are empty folders of a tmpfs of its own, 64 MiB in all,
 that goes away when the run ends. Folders the run reads from under them (the interpreter's, the
 checker's, the installed packages') are bound back in, read-only, and `HOME`, `TMPDIR` and the usual
-cache and configuration folders point into the private `/tmp`. Where that layer cannot be set up, the file-size
-limit is zero and no file can be written at all.
+cache and configuration folders point into the private `/tmp`. Landlock comes with that layer, or neither
+does: the run may write beneath its private folders (and to `/dev/null`) and nowhere else, whatever it
+runs, compiled code included, and it may not trace, read the files of or signal any process outside it,
+another run's included. Where that layer cannot be set up (no root, no mount namespace, a kernel before
+5.13 or without Landlock), the file-size limit is zero and no file can be written at all.
 
 Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
 environment variables; threads are allowed. While a module is being imported (an installed package, or a
@@ -218,13 +221,14 @@ module of the standard library), the hook lets the import change environment var
 (anonymous, or a file it only reads) and write inside the private folders, and nowhere else: jax sets
 variables when it is imported, polars maps memory, and matplotlib, polars and datasets need a writable
 configuration, cache or temporary folder. The code under test, outside an
-import, can do neither, and the checker loads the code's own modules itself, not as imports. The hook
-does not refuse ctypes: installed packages already run native code through their extension modules,
-which the hook cannot see, so refusing ctypes protected nothing the operating-system layers do not,
-and it kept PyTorch, the packages built on it, ray and pycryptodome from being imported. The audit hook
-alone is not a security boundary; the operating-system layers are. Without root the user, network and
-private-folder layers are skipped, and the JSON result and the comment's footer say which layers were
-in force. Installed packages are imported inside the same sandbox; one that needs something the sandbox
+import, can do neither, and the checker loads the code's own modules itself, not as imports. Where the
+unprivileged user and private network are in force, the hook does not refuse ctypes: installed packages
+run native code there through their extension modules, which the hook cannot see, so refusing ctypes
+protected nothing the operating-system layers do not, and it kept PyTorch, the packages built on it, ray
+and pycryptodome from being imported. Without them the hook is all that stands between the code and
+the host, and it still refuses ctypes. The audit hook alone is not a security boundary; the
+operating-system layers are. Without root the user, network, private-folder and Landlock layers are
+skipped, and the JSON result and the comment's footer say which layers were in force. Installed packages are imported inside the same sandbox; one that needs something the sandbox
 refuses when it is imported (writing a file outside the private folders, opening a socket) gets a
 stand-in, and every first import has its own time limit, apart from the call's.
 Compiled code in a package (a database driver, an HDF5 reader) can open a socket or read a file

@@ -38,9 +38,30 @@ BLOCKED_EVENTS = {
     "poplib.connect", "imaplib.open", "telnetlib.Telnet.open", "nntplib.connect", "http.client.connect",
     "urllib.Request", "mmap.__new__", "msvcrt.locking", "sys._current_frames", "resource.setrlimit", "resource.prlimit",
 }
-# Not ctypes: installed packages run native code through their extension modules anyway, and the operating-system
-# layers, not this hook, are what holds against native code (see sandbox.py).
 BLOCKED_PREFIXES = ("socket.", "subprocess.", "os.exec", "os.spawn", "os.posix_spawn", "shutil.", "winreg.", "_winapi.")
+NOBODY = 65534   # sandbox.NOBODY
+
+
+def _native_allowed():
+    """Whether the code may call native code itself, through ctypes: only where the operating system, not this hook,
+    is what holds against native code, as for the compiled code of installed packages, which run for real only there
+    (cli.package_mode).  That is a process running as the unprivileged user, with no_new_privs, in a network namespace
+    of its own: what sandbox.isolation() reports when the checker runs as root.  Elsewhere (the checker without root)
+    this hook is all that stands between the code and the host, so ctypes stays refused.  Read when this module loads,
+    before any code under test runs."""
+    try:
+        if os.getuid() != NOBODY or os.geteuid() != NOBODY:
+            return False
+        with open("/proc/self/status") as handle:
+            if handle.read().split("NoNewPrivs:")[1].split()[0] != "1":
+                return False
+        import socket
+        return [name for _, name in socket.if_nameindex()] in ([], ["lo"])
+    except Exception:
+        return False
+
+
+NATIVE = _native_allowed()
 
 # What an import may do that the code under test may not (see sandbox.py): change environment variables, map memory
 # (anonymous, or a file it only reads: polars runs a processor check from memory it maps), and write inside the private
@@ -172,7 +193,7 @@ def audit(event, args):
         return
     if event == "mmap.__new__" and import_maps(args):
         return
-    if event in BLOCKED_EVENTS or event.startswith(BLOCKED_PREFIXES):
+    if event in BLOCKED_EVENTS or event.startswith(BLOCKED_PREFIXES) or (not NATIVE and event.startswith("ctypes.")):
         runtime.SANDBOX_BLOCKS.append(event)
         raise PermissionError(f"blocked by the checker's sandbox: {event}")
 

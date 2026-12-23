@@ -16,10 +16,14 @@ all (memory the process's own limit does not count), gone when the process exits
 folders, the checker, a folder of installed packages under /tmp) is bound back in at
 the same path, read-only, and the folders on the way to it keep the host's modes and
 owners.  HOME, TMPDIR and the XDG and matplotlib folders point into the private /tmp,
-and the file-size limit is 64 MiB.  Where that layer cannot be set up (not root, no
-mount namespace, a kernel before 5.12), no file can be written at all, as before: the
-file-size limit is zero and nothing in the environment points to a writable folder.
-`isolation()` says which applied, and why.
+and the file-size limit is 64 MiB.  Landlock comes with it, or neither does: the
+process may write beneath the private folders (and to /dev/null) and nowhere else,
+whatever it runs, and it may not trace, read the files of (through /proc/<pid>/root
+and the like) or signal any process outside it, another sandbox's included.  Where
+that layer cannot be set up (not root, no mount namespace, a kernel before 5.13 or
+without Landlock), no file can be written at all, as before: the file-size limit is
+zero and nothing in the environment points to a writable folder.  `isolation()` says
+which applied, and why.
 
 Inside the process, a Python audit hook (child.audit) refuses file writes, sockets,
 fork, exec, subprocesses, memory maps and changes to environment variables.  While a
@@ -28,11 +32,14 @@ lets the import change environment variables, map memory (anonymous, or a file i
 reads) and write inside the private folders, and nowhere else: jax and others set
 variables when imported, polars maps memory, and matplotlib, polars and datasets need
 a writable configuration, cache or temporary folder.  The code under test itself,
-outside an import, can do neither.  The hook does not refuse ctypes: installed packages
-already run native code through their extension modules, which the hook cannot see,
-so refusing ctypes, as the hook once did, protected nothing the operating-system layers
-do not, and it kept PyTorch, the packages built on it, ray and pycryptodome from being
-imported.  The audit hook is not a security boundary on its own; the
+outside an import, can do neither.  Where the unprivileged user and private network
+are in force, the hook does not refuse ctypes: installed packages run native code there
+through their extension modules, which the hook cannot see, so refusing ctypes, as the
+hook once did, protected nothing the operating-system layers do not, and it kept
+PyTorch, the packages built on it, ray and pycryptodome from being imported.  Without
+them (the checker without root) the hook is all that stands between the code and the
+host, and it still refuses ctypes (child.NATIVE).  The audit hook is not a security
+boundary on its own; the
 operating-system layers are what hold if it is bypassed.  Layers the host does not
 allow (a network namespace needs root) are skipped, and `isolation()` reports which
 ones were in force.
@@ -66,6 +73,14 @@ PRIVATE_BYTES = 64 << 20   # what the private folders hold in all, and the file-
 PRIVATE_INODES = 16384     # files and folders they hold in all (these cost kernel memory that the size does not count)
 MS_RDONLY, MS_NOSUID, MS_NODEV, MS_BIND, MS_REC, MS_PRIVATE = 1, 2, 4, 4096, 16384, 1 << 18
 SYS_MOUNT_SETATTR, AT_FDCWD, AT_RECURSIVE, MOUNT_ATTR_RDONLY = 442, -100, 0x8000, 1   # Linux 5.12; one number on every architecture
+# Landlock (Linux 5.13), which comes with the private folders or neither does: the process may write beneath them (and
+# to /dev/null) and nowhere else, whatever it runs, compiled code included, and it may not trace, read the files of
+# (/proc/<pid>/root and the like) or, from Linux 6.12, signal any process outside it, another sandbox's included.
+SYS_LANDLOCK_CREATE_RULESET, SYS_LANDLOCK_ADD_RULE, SYS_LANDLOCK_RESTRICT_SELF = 444, 445, 446   # one number everywhere
+LANDLOCK_VERSION, LANDLOCK_PATH_BENEATH = 1, 1
+LANDLOCK_WRITE_FILE, LANDLOCK_REFER, LANDLOCK_TRUNCATE = 1 << 1, 1 << 13, 1 << 14   # REFER: ABI 2; TRUNCATE: ABI 3
+LANDLOCK_WRITES = LANDLOCK_WRITE_FILE | sum(1 << n for n in range(4, 13))   # write a file, remove or make anything
+LANDLOCK_SCOPES = 1 | 2   # abstract Unix sockets and signals of processes outside it (ABI 6)
 LAYER_FAILED = b"\0claimcheck-private-folder-failed: "   # what the process writes when the layer cannot be set up
 LAYER_EXIT = 113
 _LAYER = {"failed": None}   # why the layer could not be set up on this host, once a run found out
@@ -83,6 +98,23 @@ def _under(path, folder):
     return path == folder or path.startswith(folder.rstrip("/") + "/")
 
 
+class _LandlockRuleset(ctypes.Structure):
+    _fields_ = [("handled_access_fs", ctypes.c_uint64), ("handled_access_net", ctypes.c_uint64), ("scoped", ctypes.c_uint64)]
+
+
+class _LandlockPath(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+
+def landlock_abi():
+    """The version of the kernel's Landlock interface, or 0 where it has none (or has it turned off)."""
+    if _LIBC is None or not sys.platform.startswith("linux"):
+        return 0
+    abi = _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_CREATE_RULESET), None, ctypes.c_size_t(0), ctypes.c_uint32(LANDLOCK_VERSION))
+    return max(abi, 0)
+
+
 def private_plan(drop, keep=()):
     """(plan, None) for a run with the private temporary folder, or (None, why it is off).  `keep`: paths
     the process reads (installed packages, a repro script's import path); those under a folder made private,
@@ -95,6 +127,9 @@ def private_plan(drop, keep=()):
         return None, "it needs Python 3.12 or later (os.unshare)"
     if os.getuid() != 0:
         return None, "it needs root (a mount namespace of the sandbox's own)"
+    abi = landlock_abi()
+    if abi < 1:
+        return None, "it needs Landlock (Linux 5.13 or later, with Landlock turned on)"
     if _LAYER["failed"]:
         return None, _LAYER["failed"]
     covered = []
@@ -122,7 +157,7 @@ def private_plan(drop, keep=()):
     while any(_under(b, home) or _under(home, b) for b in binds):   # a host folder bound back in at that path
         n += 1
         home = os.path.join(tmp, f"home-{n}")
-    return {"covered": covered, "binds": binds, "tmp": tmp, "home": home}, None
+    return {"covered": covered, "binds": binds, "tmp": tmp, "home": home, "landlock": abi}, None
 
 
 def _mount(source, target, fstype, flags, data):
@@ -137,6 +172,35 @@ def _mount_setattr(path, flags, attr_set=0, attr_clr=0):
                      ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr))) != 0:
         error = ctypes.get_errno()
         raise OSError(error, f"read-only remount of {path.decode()}: {os.strerror(error)}")
+
+
+def _landlock(folders, abi):
+    """Restrict the process with Landlock (see LANDLOCK_WRITES): it may write beneath `folders` and to /dev/null only."""
+    writes = LANDLOCK_WRITES | (LANDLOCK_REFER if abi >= 2 else 0) | (LANDLOCK_TRUNCATE if abi >= 3 else 0)
+    attr = _LandlockRuleset(writes, 0, LANDLOCK_SCOPES if abi >= 6 else 0)
+
+    def failed(what):
+        error = ctypes.get_errno()
+        raise OSError(error, f"{what}: {os.strerror(error)}")
+
+    ruleset = _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_CREATE_RULESET), ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)),
+                            ctypes.c_uint32(0))
+    if ruleset < 0:
+        failed("Landlock")
+    try:
+        for path, access in [*((folder, writes) for folder in folders), ("/dev/null", writes & (LANDLOCK_WRITE_FILE | LANDLOCK_TRUNCATE))]:
+            fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+            try:
+                rule = _LandlockPath(access, fd)
+                if _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_ADD_RULE), ctypes.c_int(ruleset), ctypes.c_int(LANDLOCK_PATH_BENEATH),
+                                 ctypes.byref(rule), ctypes.c_uint32(0)) != 0:
+                    failed(f"Landlock rule for {path}")
+            finally:
+                os.close(fd)
+        if _LIBC.syscall(ctypes.c_long(SYS_LANDLOCK_RESTRICT_SELF), ctypes.c_int(ruleset), ctypes.c_uint32(0)) != 0:
+            failed("Landlock")
+    finally:
+        os.close(ruleset)
 
 
 def _parents(path, covered):
@@ -196,6 +260,9 @@ def _private_layer(plan):
     _mount_setattr(b"/", AT_RECURSIVE, attr_set=MOUNT_ATTR_RDONLY)
     for folder in covered:
         _mount_setattr(folder.encode(), 0, attr_clr=MOUNT_ATTR_RDONLY)
+    # Last, Landlock: the mounts are what a process may write to, and Landlock what it may reach.  Without Landlock a
+    # process could write to another one's /tmp, through /proc/<pid>/root, where that one runs as the same user.
+    _landlock(covered, plan["landlock"])
 
 
 def _limits(cpu_seconds, memory_mb, drop, private=None):
@@ -318,6 +385,14 @@ if private and os.environ.get("TMPDIR") in private:
         pass
 if out["private_tmp"]:
     out["private_folders"] = private
+# Landlock: /dev/zero, which every user may write to, cannot be opened for writing.
+try:
+    os.close(os.open("/dev/zero", os.O_WRONLY))
+    out["landlock"] = False
+except PermissionError:
+    out["landlock"] = True
+except OSError:
+    out["landlock"] = False
 out["file_size_limit"] = resource.getrlimit(resource.RLIMIT_FSIZE)[0]
 out["open_files"] = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
 print(json.dumps(out))
@@ -401,8 +476,9 @@ def _cc_audit(event, args):
 
 if SANDBOXED:
     # As in the search's process, where the checker's own modules load ctypes before the code runs, so that the
-    # code meets the same modules loaded.  (The hook allows ctypes now; when it refused it, this import was what
-    # let numpy load here on Python 3.12, whose first import of ctypes asks for ctypes.dlopen.)
+    # code meets the same modules loaded.  (Where the hook refuses ctypes, without the unprivileged user and private
+    # network, this import is what lets numpy load here on Python 3.12, whose first import of ctypes asks for
+    # ctypes.dlopen.)
     try:
         import ctypes as _cc_ctypes
     except ImportError:

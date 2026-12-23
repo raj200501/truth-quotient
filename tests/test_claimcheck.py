@@ -1579,22 +1579,35 @@ def private_tmp():
     return report
 
 
-def sandboxed(script, keep=(), hook=True):
+@pytest.fixture(scope="module")
+def native_layers():
+    """The sandbox's unprivileged user and private network, where this host gives them (root): only there may the
+    code call native code itself (child.NATIVE).  The tests that use it are marked `root`."""
+    from tq.claimcheck import cli
+    report = sandbox.isolation()
+    if not cli.isolated(report):
+        pytest.skip(f"the sandbox has no unprivileged user and private network here: {report}")
+    return report
+
+
+def sandboxed(script, keep=(), hook=True, drop=True):
     """The last line a sandboxed Python process prints, read as JSON.  With `hook`, the process has the checker's
     audit hook, set up as the search's process sets it up (child.main)."""
     prelude = "import json, os, sys, tempfile\n"
     if hook:
         prelude += (f"sys.path.insert(0, {sandbox.ROOT!r})\nfrom tq.claimcheck import child\n"
                     "if child.PRIVATE:\n    tempfile.gettempdir()\nsys.addaudithook(child.audit)\n")
-    out, code = sandbox.run(["-c", prelude + textwrap.dedent(script)], b"", 60, keep=keep)
+    out, code = sandbox.run(["-c", prelude + textwrap.dedent(script)], b"", 60, keep=keep, drop=drop)
     assert out is not None and code == 0, (out, code)
     return json.loads(out.decode().strip().splitlines()[-1])
 
 
-def test_code_may_call_a_c_library_through_ctypes_in_the_sandbox():
+@pytest.mark.root
+def test_code_may_call_a_c_library_through_ctypes_in_the_sandbox(native_layers):
     # The audit hook refused ctypes, which kept PyTorch, the packages built on it, ray and pycryptodome from being
-    # imported.  Installed packages run native code through their extension modules anyway, so refusing it
-    # protected nothing the operating-system layers do not.
+    # imported.  Where the unprivileged user and private network are in force, installed packages run native code
+    # through their extension modules anyway, so refusing it there protected nothing the operating-system layers
+    # do not.
     old = """
     import ctypes
 
@@ -1611,6 +1624,21 @@ def test_code_may_call_a_c_library_through_ctypes_in_the_sandbox():
     assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
     same = check(old, new.replace(" + (n % 1000 == 7)", ""), "magnitude")
     assert same["status"] == "no_difference" and same["counts"]["excluded"] == 0, same
+
+
+def test_without_the_unprivileged_user_and_private_network_the_code_may_not_call_ctypes():
+    # There the audit hook is all that stands between the code and the host (installed packages are stand-ins there
+    # too), so ctypes stays refused.  As root, drop=False gives the hook without those layers, as a run without root.
+    seen = sandboxed("""
+        try:
+            import ctypes
+            ctypes.CDLL(None).abs(-3)
+            out = "called"
+        except PermissionError as error:
+            out = "refused" if "checker's sandbox" in str(error) else "denied"
+        print(json.dumps({"ctypes": out, "native": child.NATIVE}))
+        """, drop=os.getuid() != 0)
+    assert seen == {"ctypes": "refused", "native": False}, seen
 
 
 def test_a_package_may_set_environment_variables_while_it_is_imported_and_a_call_may_not(site_dir):
@@ -1782,6 +1810,40 @@ def test_the_private_folders_hide_the_hosts_and_leave_them_untouched(site_dir, p
 
 
 @pytest.mark.root
+def test_the_sandbox_reaches_no_other_process_and_writes_nowhere_but_its_folders(private_tmp):
+    # Landlock, without the audit hook: a process may reach the files of any process it may trace, through
+    # /proc/<pid>/root, as one of the same user outside the sandbox, and there write to that one's /tmp.  It could
+    # also write to /dev/zero and the like, which every user may write to and a read-only mount does not cover.
+    assert private_tmp["landlock"] is True, private_tmp
+    helper = subprocess.Popen(["sleep", "60"], preexec_fn=lambda: (os.setgroups([]), os.setgid(sandbox.NOBODY),
+                                                                   os.setuid(sandbox.NOBODY)))
+    name = f"claimcheck-landlock-{helper.pid}"
+    try:
+        seen = sandboxed(f"""
+            def attempt(action):
+                try:
+                    action()
+                    return "done"
+                except OSError as error:
+                    return f"errno {{error.errno}}"
+            print(json.dumps({{
+                "its own /tmp": attempt(lambda: open("/tmp/x", "w").close()),
+                "the other's /tmp": attempt(lambda: open("/proc/{helper.pid}/root/tmp/{name}", "w").close()),
+                "signal the other": attempt(lambda: os.kill({helper.pid}, 0)),
+                "/dev/zero": attempt(lambda: os.close(os.open("/dev/zero", os.O_WRONLY))),
+                "/dev/null": attempt(lambda: os.close(os.open("/dev/null", os.O_WRONLY))),
+            }}))
+            """, hook=False)
+        signal = "errno 1" if sandbox.landlock_abi() >= 6 else "done"   # signals are scoped from Landlock's ABI 6
+        assert seen == {"its own /tmp": "done", "the other's /tmp": "errno 13", "signal the other": signal,
+                        "/dev/zero": "errno 13", "/dev/null": "done"}, seen
+        assert not os.path.exists(os.path.join("/tmp", name))
+    finally:
+        helper.kill()
+        helper.wait()
+
+
+@pytest.mark.root
 @pytest.mark.skipif(os.getuid() != 0, reason="the private temporary folder needs root")
 def test_where_the_private_folder_cannot_be_set_up_nothing_can_be_written_as_before(site_dir, monkeypatch):
     monkeypatch.setattr(sandbox, "SYS_MOUNT_SETATTR", -1)   # the kernel refuses the read-only remount
@@ -1789,6 +1851,10 @@ def test_where_the_private_folder_cannot_be_set_up_nothing_can_be_written_as_bef
     report = sandbox.isolation()
     assert report["private_tmp"] is False and report["file_size_limit"] == 0, report
     assert report["private_tmp_off"].startswith("it could not be set up here"), report
+    assert report["landlock"] is False, report   # the private folders come with Landlock or not at all
+    with monkeypatch.context() as patch:
+        patch.setattr(sandbox, "landlock_abi", lambda: 0)
+        assert sandbox.private_plan(True) == (None, "it needs Landlock (Linux 5.13 or later, with Landlock turned on)")
     env = sandboxed("print(json.dumps({k: os.environ.get(k) for k in ('HOME', 'TMPDIR', 'CLAIMCHECK_PRIVATE')}))", hook=False)
     assert env == {"HOME": "/nonexistent", "TMPDIR": None, "CLAIMCHECK_PRIVATE": None}, env
     path = site_dir("warmlib", "import os, tempfile\nopen(os.path.join(tempfile.gettempdir(), 'w'), 'w').close()\n\n"

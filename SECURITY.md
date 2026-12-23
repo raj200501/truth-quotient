@@ -9,7 +9,8 @@ What is in scope, in particular:
 - **Claim Check runs the code of the pull request it checks.** It does so inside the sandbox described in
   [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md) (when it runs as root or through sudo, an unprivileged user, no
   network, and a read-only file system whose only writable folders are private temporary ones, gone when the run
-  ends; always, CPU and memory limits, and no file writes outside those private folders). A way out of that sandbox,
+  ends, with Landlock keeping it to those and away from every other process; always, CPU and memory limits, and no
+  file writes outside those private folders). A way out of that sandbox,
   or a way for a pull request to change what the check reports about it, is in scope.
 - **`tq optimize` and `tq security-check` run functions extracted from the repository they analyse,** in the same
   process, after checking that each function stays inside the subset they model. They are not sandboxes: run them
