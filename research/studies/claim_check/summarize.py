@@ -12,8 +12,13 @@ KC1 as computed here (PLAN.md, revision 21):
 
 "installed_on_a_guess" shows how much of the reach comes from pull requests for which the runner installed packages
 on a guess (run_aidev.install: deps.guess, record["install"]["inferred"]): how many there were, how many of the pull
-requests that reach a verdict they are, and how many of the counterexamples of each tier are theirs.  It changes no
-other key and no part of KC1.
+requests that reach a verdict they are, and how many of the counterexamples of each tier are theirs.  Then, by
+function: how many function verdicts (a counterexample, or "no difference" as KC1 counts it) came from runs that
+imported a package installed on a guess (the function's "guessed_imports", which the engine fills from what the
+search and the repro runs had loaded), and how many have no such record although their pull request had packages
+installed on a guess (records made before the runner kept it, or a run that could not list its modules: "not
+known"); KC1 computed as written and again without both kinds of verdict; and the counterexamples of each tier with
+and without them.  It changes no other key and no part of KC1: its decision stays the one computed as written.
 
 Usage: python summarize.py IDS.txt RECORDS.jsonl [--frame FRAME.jsonl] [--out SUMMARY.json]
 """
@@ -77,6 +82,21 @@ def installed_on_a_guess(record):
     return sorted(tried - set(inferred.get("not_installed") or ()))
 
 
+def imported_a_guess(function, record):
+    """Whether a function's runs (the search and the repro runs) imported a package installed on a guess: True, False,
+    or None when that is not known: its pull request had packages installed on a guess (installed_on_a_guess, or the
+    distributions the guess put in the folder, installed_modules) but the result has no "guessed_imports" (a record
+    made before the runner kept it) or names a run that could not list its modules ("guessed_imports_error")."""
+    if function.get("guessed_imports"):
+        return True
+    inferred = (record.get("install") or {}).get("inferred") or {}
+    if not installed_on_a_guess(record) and not inferred.get("installed_modules"):
+        return False
+    if "guessed_imports" not in function or function.get("guessed_imports_error"):
+        return None
+    return False
+
+
 def summarize(ids, frame, records):
     by_id = {}
     for record in records:
@@ -110,6 +130,10 @@ def summarize(ids, frame, records):
     guessed = [r for r in done if installed_on_a_guess(r)]
     counterexamples = lambda group, tier: sum(f.get("status") == "counterexample" and f.get("tier") == tier   # noqa: E731
                                               for r in group for f in functions(r))
+    # Function verdicts whose runs imported a package installed on a guess (True), or of which that is not known (None).
+    clean = lambda f, r: imported_a_guess(f, r) is False   # noqa: E731
+    verdicts = [(f, r) for r in done for f in functions(r) if verdict(f)]
+    without = sum(any(verdict(f) and clean(f, r) for f in functions(r)) for r in done)
     return {
         "made_with": [json.loads(m) for m in sorted(made)],
         "complete": missing == 0, "not_run": missing,
@@ -128,7 +152,17 @@ def summarize(ids, frame, records):
         "installed_on_a_guess": {
             "pull_requests": len(guessed),
             "reach_a_verdict": share(reaching(verdict, guessed), reached),
-            "counterexamples": {t: share(counterexamples(guessed, t), counterexamples(done, t)) for t in ("A", "B")}},
+            "counterexamples": {t: share(counterexamples(guessed, t), counterexamples(done, t)) for t in ("A", "B")},
+            # By function: verdicts whose runs imported a package installed on a guess, and those of which that is not
+            # known; KC1's share and the counterexamples of each tier with them (as written) and without both kinds.
+            "function_verdicts": {"total": len(verdicts),
+                                  "imported_a_guess": sum(imported_a_guess(f, r) is True for f, r in verdicts),
+                                  "not_known": sum(imported_a_guess(f, r) is None for f, r in verdicts)},
+            "kc1": {"as_written": share(reached, total), "without_those_verdicts": share(without, total)},
+            "counterexamples_by_tier": {
+                t: {"as_written": counterexamples(done, t),
+                    "without_those_verdicts": sum(f.get("status") == "counterexample" and f.get("tier") == t and clean(f, r)
+                                                  for r in done for f in functions(r))} for t in ("A", "B")}},
         "functions": dict(collections.Counter(f.get("status") for f in every)),
         "functions_not_checkable": dict(collections.Counter(reason(f) for f in unknown).most_common()),
         "functions_not_checkable_with_a_stand_in": sum(bool(f.get("stand_ins")) for f in unknown),

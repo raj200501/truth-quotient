@@ -29,6 +29,7 @@ import itertools
 import logging
 import math
 import operator
+import os
 import pathlib
 import random
 import re
@@ -150,6 +151,52 @@ def package_report(stubbed=()):
     if own:
         report["project"] = own
     return report
+
+
+_MODULE_NAMESPACE = types.ModuleType.__dict__["__dict__"]   # a module's own namespace, whatever its class defines
+
+
+def _module_file(module):
+    """The file a module was loaded from, or None: its __file__, else its spec's origin when that is a path.  Read
+    from the module's own namespace (through ModuleType's own __dict__, or inspect.getattr_static for an object in
+    sys.modules that is no module), never through getattr, so that no code of the module's runs (a module
+    __getattr__, a property of its class)."""
+    if is_stub(module):
+        return None
+    if isinstance(module, types.ModuleType):
+        namespace = _MODULE_NAMESPACE.__get__(module)
+        file, spec = namespace.get("__file__"), namespace.get("__spec__")
+    else:
+        file, spec = inspect.getattr_static(module, "__file__", None), None
+    if not isinstance(file, str) and type(spec) is importlib.machinery.ModuleSpec:
+        file = vars(spec).get("origin")
+    return file if isinstance(file, str) and os.path.isabs(file) else None
+
+
+def module_files(folders):
+    """{module name: the real path of its file} for each module in sys.modules whose file (see _module_file) is
+    inside one of `folders` (package folders).  A namespace package has no file; its loaded submodules count with
+    theirs.  The snapshot taken at the end of a search (child.main) and of each run of a repro script (repro.py),
+    from which guessed.attribute tells whether the run imported a package installed on a guess."""
+    roots = set()
+    for folder in folders or ():
+        if isinstance(folder, str) and os.path.isabs(folder):
+            roots.update((os.path.normpath(folder) + os.sep, os.path.realpath(folder) + os.sep))
+    out = {}
+    if not roots:
+        return out
+    roots = tuple(sorted(roots))
+    for name, module in sys.modules.copy().items():
+        try:
+            file = _module_file(module)
+        except Exception:   # an object in sys.modules that cannot be read without running its code
+            continue
+        if not isinstance(name, str) or file is None:
+            continue
+        normal = os.path.normpath(file)
+        if normal.startswith(roots):
+            out[name] = os.path.realpath(normal)
+    return out
 
 
 class CallTimeout(BaseException):

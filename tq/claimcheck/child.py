@@ -2549,9 +2549,24 @@ def no_gc_timing():
         junkdrawer._gc_initialized = True
 
 
+def guessed_imports(job, result):
+    """Record in `result` which packages installed on a guess the job's modules came from, at its end, after both
+    versions and the control copies ran: "guessed_imports", {project: [modules]} (guessed.attribute, with the table
+    the job carries), or, if the snapshot failed, "guessed_imports_error"."""
+    from . import guessed
+    try:
+        files = runtime.module_files([*guessed.folders(job["guessed"]), *(job.get("sys_path") or ())])
+        result["guessed_imports"] = guessed.attribute(files, job["guessed"])
+    except Exception as error:   # the result must still be written; the engine treats this as unknown
+        result.pop("guessed_imports", None)
+        result["guessed_imports_error"] = describe(error)[:200]
+
+
 def main():
     job = json.loads(sys.stdin.read())
     runtime.configure_packages(job)
+    if job.get("guessed"):
+        from . import guessed  # noqa: F401  (loaded now, before the audit hook and the code under test)
     results = os.fdopen(os.dup(1), "w")
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
@@ -2583,6 +2598,8 @@ def main():
         result = Search(job).run()
     except BaseException as error:  # the harness itself failed
         result = {"status": "unknown", "reason": f"checker error: {describe(error)}"}
+    if job.get("guessed"):
+        guessed_imports(job, result)
     results.write(json.dumps(result, default=repr))
     results.flush()
     os._exit(0)

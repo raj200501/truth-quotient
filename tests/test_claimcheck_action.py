@@ -446,7 +446,9 @@ USES = "import tinydep_cc\n\n\ndef bump(x: int) -> int:\n    return tinydep_cc.d
 @pytest.mark.skipif(os.geteuid() != 0, reason="installed packages run for real only in the isolated sandbox, which needs root")
 def test_auto_installs_an_import_the_project_does_not_declare_for_the_sandbox_only(tmp_path, monkeypatch):
     """The changed file imports a package nothing declares: it is installed from a wheel into a folder of its own
-    that only the sandbox imports from, with no credentials in the install's environment, and removed afterwards."""
+    that only the sandbox imports from, with no credentials in the install's environment, and removed afterwards.
+    The check reads guessed.json (--guessed): the counterexample came from a run that imported the guessed package,
+    which came at its newest version, so it is graded tier B with a caveat that names it, not "contradicted"."""
     wheels = tmp_path / "wheels"
     wheels.mkdir()
     hand_wheel(str(wheels))
@@ -471,8 +473,14 @@ def test_auto_installs_an_import_the_project_does_not_declare_for_the_sandbox_on
 
     monkeypatch.setattr(action.subprocess, "run", spy)
     out, summary = run_check(tmp_path, monkeypatch, repo, base, head, "refactor: tidy bump (no behavior change)")
-    assert out["verdict"] == "contradicted", (out, summary)
+    assert out["verdict"] == "caveat" and out["exit-code"] == "0", (out, summary)
     assert "`tinydep-cc`" in summary and "installed from wheels" in summary, summary
+    assert "tier B: the run imported tinydep-cc (installed on a guess at its newest version" in summary, summary
+    guessed_file = str(tmp_path / "runner-temp" / "claim-check" / "guessed.json")
+    assert seen["check"][seen["check"].index("--guessed") + 1] == guessed_file, seen["check"]
+    results = json.loads((tmp_path / "runner-temp" / "claim-check" / "results.json").read_text())["results"]
+    assert [(r["tier"], r["guessed_imports"]) for r in results] == [("B", {"tinydep-cc": ["tinydep_cc"]})], results
+    assert all(run["guessed_imports"] == {"tinydep-cc": ["tinydep_cc"]} for run in results[0]["repro"]["runs"]), results
     command, environment = seen["install"]
     assert "--only-binary=:all:" in command and command[-1] == "tinydep-cc"
     assert "secret-value" not in " ".join(environment.values())

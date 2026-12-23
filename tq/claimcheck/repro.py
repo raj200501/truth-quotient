@@ -83,6 +83,16 @@ def build_input(runtime, world, target, source=None):
             "self": instance}}
 
 
+def loaded(cc):
+    # The modules this run imported from the folders CLAIMCHECK_PATH names, with their files (none when it is not
+    # set): from them the checker tells whether its confirmation runs imported a package installed on a guess.
+    import os
+    try:
+        return cc.runtime.module_files([e for e in os.environ.get("CLAIMCHECK_PATH", "").split(os.pathsep) if e])
+    except Exception:
+        return None
+
+
 def main():
     sys.setrecursionlimit(4000)   # the checker's own limit; each call under test sets its own, as in the check
     import threading
@@ -148,7 +158,7 @@ def main():
         tier = "strong" if fresh else "same"
         print("verdict: " + ("the new version fails when its module is loaded" if fresh else "both versions load"))
         print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": EXPECTED.get("class"), "old": None,
-                                                 "new": fresh[:1]}}, default=repr))
+                                                 "new": fresh[:1], "modules": loaded(cc)}}, default=repr))
         return 1 if fresh else 0
     make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world.data is OLD else TARGET_NEW)
     before = None
@@ -166,7 +176,8 @@ def main():
         print("verdict: the results are equal under == but differ in another way a caller can see (" + str(kind) + ")")
     else:
         print("verdict: no difference found on this input (" + tier + ")")
-    print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": kind, "old": old.summary(), "new": new.summary()}}, default=repr))
+    print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": kind, "old": old.summary(), "new": new.summary(),
+                                             "modules": loaded(cc)}}, default=repr))
     return 1 if tier in ("strong", "subtle") else 0
 
 

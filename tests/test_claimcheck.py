@@ -1362,6 +1362,7 @@ def test_installed_packages_run_for_real_and_reach_what_stand_ins_cannot(site_di
     real = check(old, new, "total", real_packages=engine.INSTALLED, extra_paths=[path])
     assert real["status"] == "counterexample" and real["tier"] == "A", real
     assert real["packages"]["used"] == ["fancylib"] and real["repro"]["reproduced"], real
+    assert "guessed_imports" not in real, real   # no packages installed on a guess: the result has no such field
     assert "installed package(s) the check imported for real: fancylib" in real["repro"]["script"]
 
 
@@ -1398,6 +1399,283 @@ def test_the_projects_own_modules_never_come_from_an_installed_copy(site_dir):
     new = old.replace("return importlib", "module = importlib").replace(".act()\n", "\n    return module.act()\n")
     result = check(old, new, "run", path="app.py", extra=files, real_packages=engine.INSTALLED, extra_paths=[path])
     assert "plugins" not in result["packages"]["used"], result
+
+
+# -- packages installed on a guess: a counterexample that depends on one is graded at most tier B ---------------------
+
+GUESSED_GPKG = ("the run imported gpkg (installed on a guess at its newest version, since nothing in the repository "
+                "names a version; the project's users may run another version)")
+USES_GPKG = "import gpkg\n\ndef bump(x: int) -> int:\n    return gpkg.scale(x) + 1\n"
+
+
+def hand_wheel(folder, name, files, version="1.0"):
+    """A pure-Python wheel built by hand, with its RECORD (no network, no build backend)."""
+    import zipfile
+    dist = name.replace("-", "_")
+    info = f"{dist}-{version}.dist-info"
+    files = {**files, f"{info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
+             f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+    with zipfile.ZipFile(os.path.join(folder, f"{dist}-{version}-py3-none-any.whl"), "w") as archive:
+        for path, text in files.items():
+            archive.writestr(path, text)
+        archive.writestr(f"{info}/RECORD", "".join(f"{path},,\n" for path in files) + f"{info}/RECORD,,\n")
+
+
+@pytest.fixture(scope="module")
+def guess_sites():
+    """Folders that pip --target filled from wheels built here (pip --no-index --find-links), readable by the sandbox's
+    unprivileged user.  "site", as the study's runner fills it: what the repository declares (dpkg, which uses gpkg when
+    it is there), then the guess (gpkg) with a second pip call into the same folder.  "namespace": one pip call put
+    there two distributions whose modules share the namespace package nsp."""
+    import shutil
+    import tempfile
+    root = tempfile.mkdtemp(prefix="claimcheck-guess-")
+    wheels = os.path.join(root, "wheels")
+    os.makedirs(wheels)
+    hand_wheel(wheels, "gpkg", {"gpkg/__init__.py": "def scale(x):\n    return 2 * x\n"})
+    hand_wheel(wheels, "dpkg", {"dpkg/__init__.py": "try:\n    import gpkg\nexcept ImportError:\n    gpkg = None\n\n\n"
+                                                    "def scale(x):\n    return gpkg.scale(x) if gpkg else x\n"})
+    hand_wheel(wheels, "ns-declared", {"nsp/declared_part/__init__.py": "def scale(x):\n    return 3 * x\n"})
+    hand_wheel(wheels, "ns-guessed", {"nsp/guessed_part/__init__.py": "def scale(x):\n    return 5 * x\n"})
+
+    def pip(target, *names):
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-index",
+                        "--find-links", wheels, "--target", target, *names], check=True, capture_output=True)
+
+    site, namespace = os.path.join(root, "site"), os.path.join(root, "namespace")
+    pip(site, "dpkg")
+    pip(site, "gpkg")
+    pip(namespace, "ns-declared", "ns-guessed")
+    for top, _, files in os.walk(root):
+        os.chmod(top, 0o755)
+        for name in files:
+            os.chmod(os.path.join(top, name), 0o644)
+    yield {"site": site, "namespace": namespace}
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def check_guessed(old, new, folder, projects, name="bump"):
+    """check() with the packages of `folder` imported for real, `projects` of them installed on a guess."""
+    return check(old, new, name, real_packages=engine.INSTALLED, extra_paths=[folder],
+                 guessed=engine.guessed_table([folder], projects))
+
+
+def test_a_counterexample_whose_run_imported_a_package_installed_on_a_guess_is_tier_b(guess_sites):
+    site = guess_sites["site"]
+    table = engine.guessed_table([site], {"gpkg": ["gpkg"]})
+    assert table == {"files": {os.path.realpath(site): {"gpkg": ["gpkg/__init__.py"]}}, "missing": []}, table
+    result = check_guessed(USES_GPKG, USES_GPKG.replace("+ 1", "+ 2"), site, {"gpkg": ["gpkg"]})
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["caveats"] == [GUESSED_GPKG] and result["guessed_imports"] == {"gpkg": ["gpkg"]}, result
+    assert result["repro"]["reproduced"] and [run["guessed_imports"] for run in result["repro"]["runs"]] == [
+        {"gpkg": ["gpkg"]}] * 2, result
+    # The same package declared, not guessed (the guess installed another project): tier A.
+    declared = check_guessed(USES_GPKG, USES_GPKG.replace("+ 1", "+ 2"), site, {"ns-guessed": ["nsp"]})
+    assert declared["tier"] == "A" and declared["caveats"] == [] and declared["guessed_imports"] == {}, declared
+
+
+def test_a_package_installed_on_a_guess_that_only_a_declared_package_imports_still_caps_the_tier(guess_sites):
+    old = "import dpkg\n\ndef bump(x: int) -> int:\n    return dpkg.scale(x) + 1\n"
+    result = check_guessed(old, old.replace("+ 1", "+ 2"), guess_sites["site"], {"gpkg": ["gpkg"]})
+    assert result["packages"]["used"] == ["dpkg"], result      # the code imports the declared package only
+    assert result["tier"] == "B" and result["caveats"] == [GUESSED_GPKG], result
+    assert result["guessed_imports"] == {"gpkg": ["gpkg"]}, result
+
+
+def test_a_namespace_package_shared_with_a_declared_project_caps_only_when_the_guessed_part_loaded(guess_sites):
+    # nsp/ holds a module of each distribution; only the files the guessed one installed count.
+    folder = guess_sites["namespace"]
+    table = engine.guessed_table([folder], {"ns-guessed": ["nsp"]})
+    assert table["files"] == {os.path.realpath(folder): {"ns-guessed": ["nsp/guessed_part/__init__.py"]}}, table
+    source = "import nsp.{0}\n\ndef bump(x: int) -> int:\n    return nsp.{0}.scale(x) + {1}\n"
+    declared = check_guessed(source.format("declared_part", 1), source.format("declared_part", 2), folder,
+                             {"ns-guessed": ["nsp"]})
+    assert declared["tier"] == "A" and declared["guessed_imports"] == {}, declared
+    guessed = check_guessed(source.format("guessed_part", 1), source.format("guessed_part", 2), folder,
+                            {"ns-guessed": ["nsp"]})
+    assert guessed["tier"] == "B" and guessed["guessed_imports"] == {"ns-guessed": ["nsp.guessed_part"]}, guessed
+    assert guessed["caveats"][0].startswith("the run imported ns-guessed's nsp.guessed_part (installed on a guess"), guessed
+
+
+def test_a_run_that_never_imports_the_package_installed_on_a_guess_keeps_tier_a(guess_sites):
+    old = "def bump(x: int) -> int:\n    return x + 1\n"
+    result = check_guessed(old, old.replace("+ 1", "+ 2"), guess_sites["site"], {"gpkg": ["gpkg"]})
+    assert result["tier"] == "A" and result["caveats"] == [] and result["guessed_imports"] == {}, result
+    assert [run["guessed_imports"] for run in result["repro"]["runs"]] == [{}, {}], result
+
+
+def test_a_confirmation_run_that_imported_a_package_installed_on_a_guess_caps_the_tier(guess_sites, monkeypatch):
+    # The search's own list is emptied here, so that only what the repro script's runs loaded can cap the tier.
+    real = engine.sandbox.run_job
+
+    def search(job, *args, **kwargs):
+        result = real(job, *args, **kwargs)
+        assert result["guessed_imports"] == {"gpkg": ["gpkg"]}, result
+        result["guessed_imports"] = {}
+        return result
+
+    monkeypatch.setattr(engine.sandbox, "run_job", search)
+    result = check_guessed(USES_GPKG, USES_GPKG.replace("+ 1", "+ 2"), guess_sites["site"], {"gpkg": ["gpkg"]})
+    assert result["tier"] == "B" and result["caveats"] == [GUESSED_GPKG], result
+    assert result["guessed_imports"] == {"gpkg": ["gpkg"]}, result
+
+
+def test_no_difference_on_a_package_installed_on_a_guess_keeps_its_verdict_with_a_note(guess_sites):
+    import io
+    from tq.claimcheck import cli
+    new = "import gpkg\n\ndef bump(x: int) -> int:\n    doubled = gpkg.scale(x)\n    return doubled + 1\n"
+    result = check_guessed(USES_GPKG, new, guess_sites["site"], {"gpkg": ["gpkg"]})
+    assert result["status"] == "no_difference" and "tier" not in result, result
+    assert result["guessed_imports"] == {"gpkg": ["gpkg"]}, result
+    assert result["guessed_note"] == ("the run imported gpkg (installed on a guess at its newest version, since nothing in "
+                                      "the repository names a version; the project's users may run another version, on "
+                                      "which the old and the new code may differ where they did not here)"), result
+    out = io.StringIO()
+    cli.report([result], "refactor", out=out)
+    assert f"  note: {result['guessed_note']}" in out.getvalue(), out.getvalue()
+    comment = cli.markdown_report([result], "refactor")
+    assert "no difference found" in comment and f"; note: {result['guessed_note']})" in comment, comment
+
+
+def test_the_cli_reads_the_guessed_projects_and_makes_their_table_once(guess_sites, tmp_path, monkeypatch, capsys):
+    from tq.claimcheck import cli
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                     *a], capture_output=True, check=True)
+    git("init", "-q")
+    (repo / "m.py").write_text(USES_GPKG)
+    (repo / "n.py").write_text("def same(x: int) -> int:\n    return x\n")
+    git("add", ".")
+    git("commit", "-qm", "one")
+    (repo / "m.py").write_text(USES_GPKG.replace("+ 1", "+ 2"))
+    (repo / "n.py").write_text("def same(x: int) -> int:\n    y = x\n    return y\n")
+    git("commit", "-qam", "refactor: no behavior change")
+    guessed = tmp_path / "guessed.json"     # as the GitHub Action writes it, plus a project no folder holds
+    guessed.write_text(json.dumps({"projects": {"gpkg": ["gpkg"], "absent-cc": ["absent_cc"]}}))
+    tables, real = [], cli.engine.guessed_table
+    monkeypatch.setattr(cli.engine, "guessed_table", lambda *args: tables.append(args) or real(*args))
+    argv = ["--repo", str(repo), "--packages", "installed", "--package-path", guess_sites["site"], "--examples", "100",
+            "--seconds", "4", "--json", str(tmp_path / "results.json"), "--markdown", str(tmp_path / "comment.md"),
+            "--repro-dir", str(tmp_path / "repro")]
+    assert cli.main(argv + ["--guessed", str(guessed)]) == 0      # tier B does not fail the check by default
+    assert len(tables) == 1 and tables[0][0] == [os.path.realpath(guess_sites["site"])], tables
+    results = {r["qualname"]: r for r in json.loads((tmp_path / "results.json").read_text())["results"]}
+    assert results["bump"]["tier"] == "B" and results["bump"]["guessed_imports"] == {"gpkg": ["gpkg"]}, results
+    assert results["same"]["status"] == "no_difference" and results["same"]["guessed_imports"] == {}, results
+    assert "guessed_note" not in results["same"], results
+    comment = (tmp_path / "comment.md").read_text()
+    assert "is contradicted" not in comment and f"tier B: {GUESSED_GPKG}" in comment, comment
+    printed = capsys.readouterr()
+    assert f"caveat: {GUESSED_GPKG}" in printed.out, printed.out
+    assert "no --package-path folder holds: absent-cc" in printed.err, printed.err
+    # Without --guessed the same check knows of no guess: tier A, and the results have no such field.
+    assert cli.main(argv) == 1
+    results = {r["qualname"]: r for r in json.loads((tmp_path / "results.json").read_text())["results"]}
+    assert results["bump"]["tier"] == "A" and "guessed_imports" not in results["bump"], results
+    for text in ("[1]", "{\"projects\": {\"gpkg\": \"gpkg\"}}", "not json"):   # an invalid file: exit 2, nothing checked
+        guessed.write_text(text)
+        with pytest.raises(SystemExit) as stop:
+            cli.main(["--repo", str(repo), "--no-sandbox", "--guessed", str(guessed)])
+        assert stop.value.code == 2, text
+
+
+def test_the_guessed_table_takes_module_files_from_each_guessed_distributions_record(tmp_path):
+    from tq.claimcheck import guessed
+    site = tmp_path / "site"
+    files = {"alpha/__init__.py": "", "alpha/core.py": "", "alpha/data.json": "{}", "shared/__init__.py": "",
+             "beta/__init__.py": "", "gamma_x/__init__.py": "", "gamma_x/sub/mod.py": ""}
+    for path, text in files.items():
+        (site / path).parent.mkdir(parents=True, exist_ok=True)
+        (site / path).write_text(text)
+    records = {"alpha-1.0.dist-info": ["alpha/__init__.py", "alpha/core.py", "alpha/__pycache__/core.cpython-313.pyc",
+                                       "alpha/data.json", "shared/__init__.py", "../outside.py", "alpha-1.0.dist-info/RECORD"],
+               "beta-2.0.dist-info": ["beta/__init__.py", "shared/__init__.py", "beta-2.0.dist-info/RECORD"],
+               "gamma_x-1.0.dist-info": None}       # no RECORD: the files under its top-level module count
+    for info, listed in records.items():
+        (site / info).mkdir()
+        if listed is not None:
+            (site / info / "RECORD").write_text("".join(f"{path},,\n" for path in listed))
+    table = guessed.table([str(site), str(tmp_path / "gone")], {"alpha": ["alpha", "shared"], "Gamma.X": ["gamma_x"],
+                                                               "missing-cc": ["missing_cc"]})
+    # shared/__init__.py is beta's too (declared, installed first): it is left out of alpha's files, as are the
+    # cached bytecode, the data file and a path outside the folder.
+    real = os.path.realpath(site)
+    assert table == {"files": {real: {"alpha": ["alpha/__init__.py", "alpha/core.py"],
+                                      "gamma-x": ["gamma_x/__init__.py", "gamma_x/sub/mod.py"]}},
+                     "missing": ["missing-cc"]}, table
+    loaded = {"alpha": f"{real}/alpha/__init__.py", "alpha.core": f"{real}/alpha/core.py", "shared": f"{real}/shared/__init__.py",
+              "beta": f"{real}/beta/__init__.py", "gamma_x.sub.mod": f"{real}/gamma_x/sub/mod.py"}
+    found = guessed.attribute(loaded, table)
+    assert found == {"alpha": ["alpha"], "gamma-x": ["gamma_x.sub.mod"]}, found
+    assert guessed.merge(found, {"alpha": ["alpha.core"], "delta": ["delta"]}) == {
+        "alpha": ["alpha"], "delta": ["delta"], "gamma-x": ["gamma_x.sub.mod"]}
+    assert guessed.caveat({"polars": ["polars"]}) == (
+        "the run imported polars (installed on a guess at its newest version, since nothing in the repository names a "
+        "version; the project's users may run another version)")
+    assert guessed.caveat({"polars": ["polars"], "pyyaml": ["yaml"]}).startswith(
+        "the run imported polars and pyyaml's yaml (installed on a guess at their newest versions, since nothing")
+    assert guessed.names({f"p{i}": [f"p{i}"] for i in range(6)}) == "p0, p1, p2, p3 and 2 more"
+
+
+def test_the_snapshot_lists_modules_by_their_files_without_running_their_code(tmp_path, monkeypatch):
+    import importlib.machinery
+    import types
+    from tq.claimcheck import runtime
+    site = tmp_path / "site"
+    (site / "snap_pkg").mkdir(parents=True)
+    (site / "snap_pkg" / "__init__.py").write_text("")
+    (site / "snap_spec.py").write_text("")
+    calls = []
+
+    def module(name, **namespace):
+        made = types.ModuleType(name)
+        made.__dict__.update(namespace)
+        monkeypatch.setitem(sys.modules, name, made)
+        return made
+
+    module("cc_snap_pkg", __file__=str(site / "snap_pkg" / "__init__.py"),
+           __getattr__=lambda attribute: calls.append(attribute))
+    module("cc_snap_namespace", __file__=None, __spec__=importlib.machinery.ModuleSpec("cc_snap_namespace", None))
+    module("cc_snap_spec", __spec__=importlib.machinery.ModuleSpec("cc_snap_spec", None, origin=str(site / "snap_spec.py")))
+    module("cc_snap_code", __file__="pkg/mod.py")          # the code under test: a path inside the repository
+    module("cc_snap_elsewhere", __file__=str(tmp_path / "other.py"))
+    monkeypatch.setitem(sys.modules, "cc_snap_stub", Stub("cc_snap_stub"))
+
+    class Odd(types.ModuleType):
+        @property
+        def __file__(self):
+            calls.append("property")
+            return str(site / "snap_pkg" / "__init__.py")
+
+    odd = Odd("cc_snap_odd")
+    monkeypatch.setitem(sys.modules, "cc_snap_odd", odd)
+    found = runtime.module_files([str(site)])
+    assert found == {"cc_snap_pkg": os.path.realpath(site / "snap_pkg" / "__init__.py"),
+                     "cc_snap_spec": os.path.realpath(site / "snap_spec.py")}, found
+    assert calls == [] and runtime.module_files([]) == {}
+
+
+def test_a_check_that_cannot_tell_what_its_runs_imported_caps_the_tier_too(monkeypatch):
+    job = {"guessed": {"files": {"/site": {"p": ["p/__init__.py", "p/sub.py"]}}}, "sys_path": ["/site"]}
+    imports, why = engine.guessed_imports(job, {"status": "counterexample"}, [{"ran": True, "guessed_imports": {}}])
+    assert imports == {} and why == "the search did not list the modules it imported"
+    imports, why = engine.guessed_imports(job, {"status": "counterexample", "guessed_imports": {"p": ["p.sub"]}},
+                                          [{"ran": True, "guessed_imports": {"p": ["p"]}},
+                                           {"ran": True, "guessed_imports_error": "could not list them"}])
+    assert imports == {"p": ["p"]} and why == "could not list them"
+    tier, caveats, _ = engine.grade({"class": "value", "difference": "strong"}, "declared", guessed_unknown=True)
+    assert tier == "B" and caveats == [engine.GUESSED_UNKNOWN], caveats
+    # A repro run lists the modules it loaded; the engine names the guessed ones and keeps no paths.
+    runs = iter([{"ran": True, "tier": "strong", "modules": {"p.sub": "/site/p/sub.py", "q": "/site/q.py"}},
+                 {"ran": True, "tier": "strong", "modules": None}, {"ran": False, "reason": "timed out"}])
+    monkeypatch.setattr(engine.sandbox, "run_script", lambda *args, **kwargs: next(runs))
+    first, second, third = (engine.run_script(job, "script", True) for _ in range(3))
+    assert first == {"ran": True, "tier": "strong", "guessed_imports": {"p": ["p.sub"]}}, first
+    assert second["guessed_imports_error"] == "the run could not list the modules it imported" and "modules" not in second
+    assert "guessed_imports" not in third and "guessed_imports_error" not in third, third
+    assert engine.run_record(first)["guessed_imports"] == {"p": ["p.sub"]}
+    assert engine.run_record(second)["guessed_imports_error"] == second["guessed_imports_error"]
 
 
 def test_a_slow_first_import_has_its_own_time_limit(tmp_path, monkeypatch):

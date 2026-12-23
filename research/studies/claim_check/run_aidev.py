@@ -50,7 +50,13 @@ indexes, extras, dependency links and dependencies that only the project's build
 install_requires) are left out and recorded.  Each record says where each requirement came from (the file
 that declares it, "setup.py, read without running it", "setup.cfg" or "inferred from imports"), and the
 guess's record (install.inferred) gives, for each distribution the guess installed, the modules it provides
-(installed_modules).  The install
+(installed_modules).  A package installed on a guess comes at its newest version, which may not be the one the
+project's users run, so the runner hands the checker a table of the module files each of those distributions
+installed (engine.guessed_table, read from their RECORD in the folder once per pull request; how many files each
+has is in install.inferred.guessed_module_files): a counterexample whose search or confirmation runs imported one
+is graded at most tier B, with a caveat that names it, and a "no difference" result whose run imported one keeps
+its verdict with a note (guessed_note); every function's result of such a pull request says which ones its runs
+imported (guessed_imports, {project: [modules]}).  The install
 also runs as a user id that nothing else uses (when the runner is root) and with an environment that holds
 no credentials: PATH, HOME, the proxy address and its certificate only.  The installed packages are
 imported only inside the sandbox (no network, unprivileged user), through engine.INSTALLED and extra
@@ -486,6 +492,14 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
             sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
         started += record["install"].get("seconds", 0)   # the 15 minutes for checks start when the install ends
         packages = {"real_packages": engine.INSTALLED, "extra_paths": sites} if setting != "none" else {}
+        inferred = record["install"].get("inferred") or {}
+        if packages and inferred.get("installed_modules"):
+            # Which module files a guess installed, read once from the folder's metadata (no package code runs): a
+            # result whose search or confirmation runs imported one is graded at most tier B, or gets a note.
+            packages["guessed"] = engine.guessed_table(sites, inferred["installed_modules"])
+            inferred["guessed_module_files"] = {project: sum(len(files.get(project, ())) for files in
+                                                             packages["guessed"]["files"].values())
+                                                for project in sorted(inferred["installed_modules"])}
         old_tree, new_tree = pr.trees()
         record["base"], record["head"], record["base_rule"] = pr.base, pr.head, pr.base_rule
         record["base_check"] = {"expected_modified_py": len(expected), "found_modified_py": len(paths),

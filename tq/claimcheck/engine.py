@@ -6,6 +6,8 @@ import sys
 import time
 
 from . import functions, infer, repro, sandbox
+from .guessed import UNKNOWN as GUESSED_UNKNOWN, attribute as attribute_guessed, caveat as guessed_caveat
+from .guessed import merge as merge_guessed, note as guessed_note, table as guessed_table  # noqa: F401  (the API)
 from .slicer import Resolver, Slicer, attribute_stores, scope_names, top_bindings
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
@@ -245,8 +247,12 @@ def mark_sorted(params, names):
     return params
 
 
-def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=()):
-    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat."""
+def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
+          guessed=None, guessed_unknown=False):
+    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat.
+    `guessed`: the packages installed on a guess that the search or the confirmation runs imported ({project:
+    [modules]}, see guessed.attribute); `guessed_unknown`: a run could not tell.  Either caps the tier at B: such a
+    package came at its newest version, which may not be the one the project's users run."""
     caveats = []
     if removed:   # names left undefined in the new version (see mark_undefined)
         names = ", ".join(removed[:6]) + (f" and {len(removed) - 6} more" if len(removed) > 6 else "")
@@ -301,6 +307,10 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("refused_while_loading"):
         caveats.append("the sandbox refused something while loading one version's code (" + counterexample["refused_while_loading"][0]
                        + "), so that version may not be in the state it would be in outside the sandbox")
+    if guessed:
+        caveats.append(guessed_caveat(guessed))
+    elif guessed_unknown:
+        caveats.append(GUESSED_UNKNOWN)
     return ("A" if not caveats else "B"), caveats, provenance_label
 
 
@@ -443,18 +453,33 @@ def not_reproduced(runs, expected, klass=None):
 def run_record(run):
     """What a result keeps of a confirmation run: with "layers", the operating-system layers its process had
     (sandbox.run_script), and for a run that gave no result, "stderr_tail": the end of its standard error, kept
-    apart from its reason (sandbox.stderr_tail)."""
+    apart from its reason (sandbox.stderr_tail); for a check with packages installed on a guess, which of them the
+    run imported ("guessed_imports", or "guessed_imports_error"; see run_script)."""
     record = {k: run.get(k) for k in ("ran", "tier", "class", "reason", "old", "new", "layers")}
-    if run.get("stderr_tail"):
-        record["stderr_tail"] = run["stderr_tail"]
+    for key in ("stderr_tail", "guessed_imports", "guessed_imports_error"):
+        if key in run and (run[key] or key == "guessed_imports"):
+            record[key] = run[key]
     return record
+
+
+def run_script(job, script, sandboxed, hash_seed=0):
+    """One run of a repro script in a fresh sandboxed process (sandbox.run_script).  When the job carries the table of
+    packages installed on a guess, the run gets "guessed_imports": those that the modules the script listed at its
+    end came from (guessed.attribute), or "guessed_imports_error" when it listed none; the list itself is dropped."""
+    run = sandbox.run_script(script, seconds=60, hash_seed=hash_seed, drop=sandboxed, path=job.get("sys_path", ()))
+    modules = run.pop("modules", None)
+    if job.get("guessed") and run.get("ran"):
+        if isinstance(modules, dict):
+            run["guessed_imports"] = attribute_guessed(modules, job["guessed"])
+        else:
+            run["guessed_imports_error"] = "the run could not list the modules it imported"
+    return run
 
 
 def confirm_by_script(job, result, claim, sandboxed):
     """(repro record, runs): the counterexample's repro script, run twice in fresh processes (hash seeds 0 and 1)."""
     script = repro.script(job, result, claim)
-    runs = [sandbox.run_script(script, seconds=60, hash_seed=seed, drop=sandboxed, path=job.get("sys_path", ()))
-            for seed in (0, 1)]
+    runs = [run_script(job, script, sandboxed, hash_seed=seed) for seed in (0, 1)]
     expected = result["counterexample"].get("difference", "strong")
     klass = result["counterexample"].get("class")
     record = {
@@ -480,29 +505,51 @@ def finished_given_time(counterexample, runs):
     return first
 
 
-def depth_dependent_by_script(job, result, claim, sandboxed, seen):
+def depth_dependent_by_script(job, result, claim, sandboxed, seen, runs=None):
     """For a counterexample only the repro script's runs saw finish (see finished_given_time), the check the
     search makes on its own (child.Search.depth_dependent): whether the script's run changes when its calls
-    have DEPTH_SHIFT frames less recursion headroom.  A run that does not finish counts as a change."""
+    have DEPTH_SHIFT frames less recursion headroom.  A run that does not finish counts as a change.  The run is
+    added to `runs`, when given."""
     script = repro.script(job, result, claim, headroom_shift=repro.DEPTH_SHIFT)
-    run = sandbox.run_script(script, seconds=60, hash_seed=0, drop=sandboxed, path=job.get("sys_path", ()))
+    run = run_script(job, script, sandboxed)
+    if runs is not None:
+        runs.append(run)
     return not run.get("ran") or any(run.get(k) != seen.get(k) for k in ("tier", "class", "old", "new"))
 
 
-def cancel_dependent_by_script(job, result, claim, sandboxed, seen):
+def cancel_dependent_by_script(job, result, claim, sandboxed, seen, runs=None):
     """For a counterexample of an async function that only the repro script's runs saw finish (see finished_given_time),
     the check the search makes on its own (child.Search.cancel_dependent): whether the script's run changes when the
     tasks still pending at the end of its calls first get time to finish.  A run that does not finish counts as a
-    change."""
+    change.  The run is added to `runs`, when given."""
     if not job["target_old"].get("coroutine"):
         return False
     script = repro.script(job, result, claim, drain=True)
-    run = sandbox.run_script(script, seconds=60, hash_seed=0, drop=sandboxed, path=job.get("sys_path", ()))
+    run = run_script(job, script, sandboxed)
+    if runs is not None:
+        runs.append(run)
     return not run.get("ran") or (run.get("tier"), run.get("class")) != (seen.get("tier"), seen.get("class"))
 
 
+def guessed_imports(job, result, runs):
+    """(the packages installed on a guess that the search and the repro script's runs `runs` imported, merged
+    ({project: [modules]}); why that may be incomplete, or None): each run lists the modules it holds at its end
+    (child.guessed_imports, run_script).  A search that did not list them (its process gave no result: it ran out of
+    time, say) or could not, or a run of the script that ran and could not, makes it incomplete."""
+    found = [result.get("guessed_imports")] + [run.get("guessed_imports") for run in runs]
+    errors = [result.get("guessed_imports_error")] + [run.get("guessed_imports_error") for run in runs]
+    if job.get("guessed") and "guessed_imports" not in result:
+        errors.append("the search did not list the modules it imported")
+    return merge_guessed(*found), next((error for error in errors if error), None)
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
-                 confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
+                 confirm=True, real_packages=REAL_PACKAGES, extra_paths=(), guessed=None):
+    """The result for one changed definition.  `guessed`: for a check whose `extra_paths` hold packages installed on a
+    guess, the table of their files (guessed.table, made once per check by whoever installed them).  The result then
+    has "guessed_imports": which of them the search and the confirmation runs imported ({project: [modules]}; see
+    guessed_imports), and a counterexample that imported one is graded at most tier B, with a caveat that names them
+    (grade); a "no difference" result that imported one keeps its verdict and gets "guessed_note"."""
     started = time.monotonic()
     base = {"path": path, "qualname": change["qualname"], "new_qualname": change.get("new_qualname"),
             "change": change["status"], "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])}}
@@ -515,6 +562,9 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     if job is None:
         return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3))
     job["sandbox"] = sandboxed
+    tracked = guessed is not None and real_packages == INSTALLED
+    if tracked and (guessed.get("files") or {}):
+        job["guessed"] = guessed
     seconds = job["budget"]["seconds"]
     result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
     result.update(base)
@@ -522,8 +572,10 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     result["slice"] = {"old_modules": len(job["old"]["modules"]), "new_modules": len(job["new"]["modules"]),
                        "old_statements": sum(m["statements"] for m in job["old"]["modules"].values()),
                        "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
+    script_runs = []   # every run of a repro script for this result, for which modules they imported
     if result.get("status") == "counterexample" and confirm:
         result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
+        script_runs += runs
         counterexample = result["counterexample"]
         finished = finished_given_time(counterexample, runs)
         if finished is not None:
@@ -535,28 +587,41 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
                                    "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
                                            "given 10 seconds it finished"})
             result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
+            script_runs += runs
             if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
-                counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0])
-                counterexample["cancel_dependent"] = cancel_dependent_by_script(job, result, claim, sandboxed, runs[0])
+                counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0],
+                                                                              script_runs)
+                counterexample["cancel_dependent"] = cancel_dependent_by_script(job, result, claim, sandboxed, runs[0],
+                                                                                script_runs)
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
+    imports, incomplete = None, None
+    if tracked:
+        imports, incomplete = guessed_imports(job, result, script_runs)
+        result["guessed_imports"] = imports
+        result.pop("guessed_imports_error", None)
+        if incomplete:
+            result["guessed_imports_error"] = incomplete
     if result.get("status") == "counterexample":
         tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
                                      (result.get("repro") or {}).get("runs", ()),
                                      [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
                                      job["budget"].get("call_timeout", 1.0),
-                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}))
+                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
+                                     guessed=imports, guessed_unknown=bool(incomplete))
         result["tier"] = tier
         result["caveats"] = caveats
         result["counterexample"]["provenance"] = label
+    elif result.get("status") == "no_difference" and (imports or incomplete):
+        result["guessed_note"] = guessed_note(imports) if imports else GUESSED_UNKNOWN
     result["seconds"] = round(time.monotonic() - started, 3)
     return result
 
 
 def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sandboxed=True, real_packages=REAL_PACKAGES,
-               extra_paths=()):
-    """Results for every changed definition in one file."""
+               extra_paths=(), guessed=None):
+    """Results for every changed definition in one file (`guessed`: see check_change)."""
     old_source, new_source = old_tree.read(path), new_tree.read(path)
     if old_source is None or new_source is None:
         added = old_source is None
@@ -570,7 +635,7 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
             continue
         if change["status"] in ("modified", "renamed", "affected"):
             out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
-                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths))
+                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
         else:
             out.append({"path": path, "qualname": change.get("qualname"), "change": change["status"], "status": "not_compared",
                         "reason": change.get("reason") or change["status"]})

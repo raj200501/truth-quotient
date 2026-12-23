@@ -8,8 +8,14 @@
 The code under test runs in a sandboxed subprocess (see tq/claimcheck/sandbox.py).
 Exit status: 1 if a changed function has a reproduced tier-A counterexample (with --fail-on B, also one
 with a caveat); 2 if the check could not run: an invalid argument, a --pr URL, --repo, --base or --head
-that cannot be read, a --claim-body-file that cannot be read when --require-claim is given, a pull request
-that could not be fetched, or an internal error; else 0 (also when nothing could be checked).
+that cannot be read, a --claim-body-file that cannot be read when --require-claim is given, a --guessed file
+that cannot be read or names no projects, a pull request that could not be fetched, or an internal error;
+else 0 (also when nothing could be checked).
+
+With --package-path folders that a guess filled (packages the code imports but nothing in the repository
+declares, installed at their newest version), --guessed names those projects: a counterexample whose search
+or confirmation runs imported one is graded at most tier B, with a caveat that names it, and a "no
+difference" result whose run imported one gets a note (engine.check_change).
 """
 import argparse
 import json
@@ -129,6 +135,8 @@ def report(results, claim, out=None):
                 w = r["weak"][0]
                 print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
                       f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
+            if r.get("guessed_note"):
+                print(f"  note: {r['guessed_note']}", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
             print(f"  {r.get('reason')}", file=out)
@@ -188,6 +196,11 @@ def difference_rows(rows):
     return lines
 
 
+# What a caveat can be, for the comment's text about differences that carry one.
+CAVEAT_KINDS = ("such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
+                "package installed on a guess")
+
+
 def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
     """A pull request comment: what was contradicted, with inputs, and what was not checked.  Differences
     that carry a caveat (tier B, unless fail_on is "B") are listed apart, folded, so that they do not
@@ -214,8 +227,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
         lines.append(reproduced)
         if caveated:
             lines.append("")
-            lines.append(f"<details><summary>{len(caveated)} more function(s) differ only with a caveat (an edge-case input, a "
-                         "difference <code>==</code> does not see, or a stand-in for missing code)</summary>")
+            lines.append(f"<details><summary>{len(caveated)} more function(s) differ only with a caveat ({CAVEAT_KINDS})</summary>")
             lines.append("")
             lines += difference_rows(caveated)
             lines.append("")
@@ -223,8 +235,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     elif caveated:
         lines.append(f"### Claim Check: differences with a caveat for \"{claim_text}\"")
         lines.append("")
-        lines.append(f"No changed function differs on an ordinary input in a way <code>==</code> sees; {len(caveated)} of "
-                     f"{len(checked)} differ with a caveat. Whether that matters is for the reviewer to judge.")
+        lines.append(f"No changed function differs without a caveat; {len(caveated)} of {len(checked)} differ with one "
+                     f"({CAVEAT_KINDS}). Whether that matters is for the reviewer to judge.")
         lines.append("")
         lines += difference_rows(caveated)
         lines.append("")
@@ -236,7 +248,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     if same:
         lines.append("")
         lines.append("No difference found (not a proof): " + ", ".join(
-            f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})" for r in same[:10]))
+            f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)}"
+            + (f"; note: {r['guessed_note']}" if r.get("guessed_note") else "") + ")" for r in same[:10]))
     if unknown:
         lines.append("")
         lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
@@ -335,6 +348,20 @@ def package_folders(folders, exclude=()):
     return list(dict.fromkeys(out))
 
 
+def guessed_projects(path):
+    """The projects a --guessed file names: {project: [top-level modules]}, from {"projects": {...}} (the GitHub
+    Action's guessed.json) or {"projects": [names]}.  ValueError when it holds neither."""
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if isinstance(projects, list) and all(isinstance(name, str) for name in projects):
+        return {name: [] for name in projects}
+    if isinstance(projects, dict) and all(isinstance(name, str) and isinstance(modules, list)
+                                          for name, modules in projects.items()):
+        return {name: [m for m in modules if isinstance(m, str)] for name, modules in projects.items()}
+    raise ValueError(f'{path} does not hold {{"projects": {{project: [modules]}}}}')
+
+
 def isolated(layers):
     """Whether the sandbox holds against native code, as `sandbox.isolation()` reports it from inside a probe run: the
     unprivileged user, no_new_privs, a network namespace of its own, the private folders with the memory cgroup that
@@ -402,6 +429,11 @@ def run(argv=None):
     parser.add_argument("--package-path", action="append", default=[], metavar="DIR",
                         help="a folder of installed packages (pip install --target) that the sandboxed run imports from "
                              "too, after this Python's own (only with installed packages; never imported by the checker)")
+    parser.add_argument("--guessed", default=None, metavar="FILE",
+                        help="a JSON file naming the projects that a guess installed into the --package-path folders, as "
+                             "the GitHub Action writes it ({\"projects\": {project: [modules]}}): they come at their newest "
+                             "version, so a counterexample whose run imported one is graded at most tier B, with a caveat "
+                             "that names it, and a no-difference result whose run imported one gets a note")
     parser.add_argument("--fail-on", choices=("A", "B"), default="A",
                         help="exit 1 for counterexamples of this tier or stronger: A (default) or B (also those with a caveat)")
     args = parser.parse_args(argv)
@@ -411,6 +443,12 @@ def run(argv=None):
         except (AttributeError, ValueError):
             pass
     budget = {"max_examples": args.examples, "seconds": args.seconds}
+    projects = None
+    if args.guessed:
+        try:
+            projects = guessed_projects(args.guessed)
+        except (OSError, ValueError) as error:
+            parser.error(f"cannot read --guessed: {error}")
     layers = sandbox.isolation() if not args.no_sandbox else {}
     packages, note = package_mode(args.packages, sandboxed=not args.no_sandbox, layers=layers)
     level = isolation_level(not args.no_sandbox, layers)
@@ -476,10 +514,18 @@ def run(argv=None):
     results = []
     real = engine.INSTALLED if packages == "installed" else ()
     outside = [d for d in (cleanup, None if args.pr else repo) if d]
-    extra = [*engine.import_paths(exclude=outside), *package_folders(args.package_path, exclude=outside)] if real else ()
+    folders = package_folders(args.package_path, exclude=outside)
+    extra = [*engine.import_paths(exclude=outside), *folders] if real else ()
+    table = None
+    if real and projects is not None:
+        # Made once, here, from the folders' metadata (no package code runs), and handed to every check.
+        table = engine.guessed_table(folders, projects)
+        if table["missing"]:
+            print("Claim Check: warning: --guessed names projects that no --package-path folder holds: "
+                  + ", ".join(table["missing"][:10]), file=sys.stderr)
     for path in paths:
         results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,
-                                     sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra)
+                                     sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra, guessed=table)
     for r in results:
         repro = r.get("repro")
         if repro and r.get("status") == "counterexample":
