@@ -2468,6 +2468,7 @@ def main():
     from . import strategies  # noqa: F401
     if job["target_old"].get("coroutine"):
         import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
+        runtime.freeze_checker()   # the checker's own objects, before any module of the code under test loads
     if job.get("sandbox", True):
         sys.addaudithook(audit)
     try:

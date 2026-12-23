@@ -6463,8 +6463,8 @@ def test_async_calls_run_with_the_garbage_collector_as_a_program_has_it():
     """
     result = check(saved, saved.replace("        return was and total >= 0", "        return total >= 0"), "quiet")
     assert result["status"] == "no_difference", result
-    # Nothing is frozen: the count is what it was when the module loaded (not 0 on Python 3.12, whose collector moves
-    # the immortal objects it meets to the frozen generation).
+    # None of the code's objects is frozen, and nothing is frozen during the run: the count is what it was when the
+    # module loaded (the checker's own objects, frozen before it loaded).
     frozen = """
     import gc
 
@@ -6496,6 +6496,26 @@ def test_async_calls_run_with_the_garbage_collector_as_a_program_has_it():
         return ref() is None or x < -10**9
     """
     result = check(cycles, cycles.replace("        return ref() is None or x < -10**9", "        return True"), "churn")
+    assert result["status"] == "no_difference", result
+
+
+def test_an_async_check_freezes_the_checker_s_own_objects_and_a_plain_one_nothing():
+    # For an async function the search process freezes the objects it holds before any module of the code under test
+    # loads, and so does the repro script (runtime.freeze_checker): the two full collections each async run takes go
+    # through what was made since.  The code sees a frozen count that is not 0 in both; its own objects are not frozen
+    # (see the next test).  A plain function's check freezes nothing (Python 3.12 keeps its immortal objects there).
+    frozen = """
+    import gc
+
+
+    async def frozen(x: int) -> bool:
+        return gc.get_freeze_count() > 1000 and x >= 0
+    """
+    result = check(frozen, frozen.replace("x >= 0", "x > 0"), "frozen")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    assert (result["counterexample"]["old"]["value"], result["counterexample"]["new"]["value"]) == ("True", "False"), result
+    plain = frozen.replace("async def", "def")
+    result = check(plain, plain.replace("x >= 0", "x > 0"), "frozen")
     assert result["status"] == "no_difference", result
 
 
@@ -6906,7 +6926,8 @@ def test_a_constructor_that_runs_its_own_event_loop_is_named_as_the_reason_for_u
 
 def test_an_async_run_puts_the_collector_and_the_streams_back_however_it_ends():
     # The run's window (collector on, its callback in gc.callbacks, sys.stdout and sys.stderr routed) closes after a
-    # time limit, KeyboardInterrupt and SystemExit, and after code that changes the collector itself.
+    # time limit, KeyboardInterrupt and SystemExit, and after code that changes the collector itself: what the code
+    # froze, in the run, in a run cut short, or while its result was read, is unfrozen.
     import gc
     from tq.claimcheck import child, functions, runtime
     from tq.claimcheck.slicer import DictTree
@@ -6919,6 +6940,9 @@ def test_an_async_run_puts_the_collector_and_the_streams_back_however_it_ends():
                                 "    asyncio.create_task(t())\n    await asyncio.sleep(0)\n    await asyncio.sleep(0)\n    return x\n"),
         "freeze and disable": "import gc\n\nasync def f(x: int) -> int:\n    gc.freeze()\n    gc.disable()\n    return x\n",
         "unfreeze, then interrupt": "import gc\n\nasync def f(x: int) -> int:\n    gc.unfreeze()\n    raise KeyboardInterrupt\n",
+        "freeze, then a time limit": "import gc\n\nasync def f(x: int) -> int:\n    gc.freeze()\n    while True:\n        pass\n",
+        "freeze as the result is read": ("import gc\n\nasync def f(x: int) -> int:\n    def numbers():\n        gc.freeze()\n"
+                                         "        yield x\n    return numbers()\n"),
     }
     for label, old in cases.items():
         new = old.replace("async def f(x: int) -> int:\n", "async def f(x: int) -> int:\n    y = 1\n")

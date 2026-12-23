@@ -39,6 +39,7 @@ import time
 import types
 import uuid
 import warnings
+import weakref
 
 from . import astutil
 from .stubs import REACHED, Stub, StubBase, StubMeta, StubTouched, TOUCHED, exception_types, is_stub, stub_name
@@ -3244,14 +3245,31 @@ def collecting():
     return next(reversed(_GC_PHASES)) == "start"
 
 
-def settle_garbage():
+def freeze_checker():
+    """For an async function's check, once, before any module of the code under test loads (child.main; the repro
+    script does the same): one collection, then gc.freeze(), which puts the objects the process holds then (the
+    checker's own, Hypothesis's above all, and the standard library's) out of the collector's way.  The two full
+    collections each async run takes (settle_garbage, _Garbage.collect) then go through what was made since: the
+    code's modules and objects, the runs, the inputs.  None of the code's objects is frozen.  What a program could see
+    of it: gc.get_freeze_count() is not 0, and gc.unfreeze() in the code unfreezes the checker's objects (the
+    collections then take longer), which changes nothing for the code's own; what the code freezes itself is unfrozen
+    when its run ends (see _Garbage), and the checker's objects with it."""
+    gc.collect()
+    gc.freeze()
+
+
+def settle_garbage(canary=None):
     """Collect the garbage there is now, before an async run starts, with what its finalizers print going nowhere:
     what earlier runs, other copies (a result released once its verdict was made, a copy put away) and the checker
     left is not this run's to print, and a collection would free it at a point that depends on everything allocated
     since.  A program can have a collection at that point too.  The warnings it raises are ignored, and so not
     remembered either (the filters are swapped in place, so no module forgets what it printed before); an error in a
     finalizer goes to the checker's own unraisable-exception hook, not to one the code installed; within a time limit
-    of its own; what it touches, reaches or is refused is not the run's."""
+    of its own; what it touches, reaches or is refused is not the run's.
+
+    With canary, the weak reference to the canary of a run that has just ended (see _Garbage), it looks for a freeze
+    instead: the young generations are collected, the whole heap only if they did not hold the canary, and if that
+    does not free it either, the code froze objects, which are unfrozen and collected the same way."""
     marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
     sink = io.StringIO()
     filters = warnings.filters[:]
@@ -3260,7 +3278,12 @@ def settle_garbage():
     sys.unraisablehook = _unraisable
     try:
         with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink), timeout(1.0):
-            gc.collect()
+            if canary is None:
+                gc.collect()
+            else:
+                gc.collect(1)
+                if canary() is not None:
+                    gc.collect()
     except KeyboardInterrupt:
         raise
     except BaseException:
@@ -3269,13 +3292,25 @@ def settle_garbage():
         _set_unraisablehook(hook)
         warnings.filters[:] = filters
         del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
+    if canary is not None and canary() is not None:   # out of a full collection's reach: frozen
+        gc.unfreeze()
+        settle_garbage()
 
 
 class _Garbage:
     """What an async run's code printed while the garbage collector ran (see the comment above), on each stream, while
     the run lasts: the window opens here, with the collector on (as a program starts) and sys.stdout and sys.stderr
     routed (see _Routed); a call's own output is routed too (see _Captured).  When the window closes, the collector's
-    settings are put back as they were if the code changed them (gc.disable, gc.freeze), and so are the streams."""
+    settings are put back as they were if the code changed them (gc.disable, gc.freeze), and so are the streams.
+
+    Whether the code froze objects is told by a canary, an object only the window holds, in a reference cycle of its
+    own: once let go of, a collection frees it, unless gc.freeze() put it out of reach with everything else.  (Asking
+    gc.get_freeze_count() goes through every frozen object, the checker's own among them (see freeze_checker): it took
+    as long as a full collection, twice a run.)  The run's canary is looked at by the run's last collection (see
+    collect).  A second one, made then, is looked at when the window closes, which tells a freeze while the result was
+    read (see _Chain.read); so is the run's own canary if the run was cut short before its last collection.  There the
+    young generations are collected first, and the whole heap only if they did not hold the canary (see
+    settle_garbage); those collections print nothing."""
 
     def __init__(self):
         self.out, self.err = io.StringIO(), io.StringIO()
@@ -3284,13 +3319,17 @@ class _Garbage:
         self.last = {"out": (None, "\n"), "err": (None, "\n")}   # per stream: the collection that wrote last, its last character
         self.nested = False
         self.saved = None
+        self.canary = self.canary_ref = None   # the canary, and a weak reference to it
+        self.froze = None   # once the run's last collection is over: whether the code froze objects
 
     def __enter__(self):
         if _GARBAGE[0] is not None:   # (a run inside a run: the outer one's window holds)
             self.nested, self.open = True, False
             return self
-        self.enabled, self.frozen = gc.isenabled(), gc.get_freeze_count()
+        self.enabled = gc.isenabled()
         gc.enable()
+        self.canary = _canary()
+        self.canary_ref = weakref.ref(self.canary)
         _GC_PHASES.move_to_end("stop")
         if _GC_WATCH not in gc.callbacks:
             gc.callbacks.append(_GC_WATCH)
@@ -3317,8 +3356,11 @@ class _Garbage:
                 setattr(sys, name, saved)
         if gc.isenabled() != self.enabled:   # as it was, whatever the code did to it
             gc.enable() if self.enabled else gc.disable()
-        if gc.get_freeze_count() > self.frozen:   # the code froze objects (other copies' too): they are collectable again
+        canary, self.canary = self.canary_ref, None
+        if self.froze:   # the code froze objects during the run (other copies' too): they are collectable again
             gc.unfreeze()
+        else:   # or since (as the result was read), or in a run cut short before its last collection
+            settle_garbage(canary)
         return False
 
     def write(self, stream, text):
@@ -3338,11 +3380,17 @@ class _Garbage:
 
     def collect(self):
         """The collection that ends the run (see _Chain.complete): what the garbage left in it prints is the run's.
-        Then the window's output stops counting."""
+        Then the window's output stops counting.  The run's canary, let go of first, is freed by it unless the code
+        froze objects during the run; another one is made for what runs after (see _Garbage)."""
+        self.canary = None
         try:
             gc.collect()
         finally:
             self.open = False
+            if not self.nested:
+                self.froze = self.canary_ref() is not None
+                self.canary = _canary()
+                self.canary_ref = weakref.ref(self.canary)
 
     def lines(self):
         """(stdout lines, stderr lines) printed while garbage was collected, each sorted, so that the order of the
@@ -3351,6 +3399,18 @@ class _Garbage:
             return (), ()
         return tuple(tuple(sorted(line[:300] for line in clean(buffer.getvalue()).splitlines())[:200])
                      for buffer in (self.out, self.err))
+
+
+class _Canary:
+    """See _Garbage."""
+    __slots__ = ("me", "__weakref__")
+
+
+def _canary():
+    """A canary (see _Garbage): an object in a reference cycle of its own, so that only a collection frees it."""
+    canary = _Canary()
+    canary.me = canary
+    return canary
 
 
 class _Routed:
