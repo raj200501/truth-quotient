@@ -431,6 +431,10 @@ for grading changed):*
 - *These 60 pull requests have been seen, so runs on them with the changed runner are engineering only: they enter no
   number of this study, and KC1's outcome (revision 22) stands. Measuring again needs a revised plan and a fresh draw
   ([`README.md`](README.md#pilot-result)).*
+- *That engineering run (engine `d9747d0`, two pull requests at a time) gave the same funnel at every stage as the
+  pilot, and the same function verdicts ([`results/pilot_rerun_summary.json`](results/pilot_rerun_summary.json)):
+  the runner defect cost disk, not verdicts. Its records show why packages failed inside the sandbox; the README's
+  pilot section gives the counts.*
 
 ## Question
 

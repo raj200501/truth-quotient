@@ -1,0 +1,148 @@
+{
+ "made_with": [
+  {
+   "engine_commit": "d9747d0fec0be492b1246f42595ac82e370375ee",
+   "engine_dirty": false,
+   "hypothesis": "6.173.2",
+   "python": "3.13.18"
+  }
+ ],
+ "complete": true,
+ "not_run": 0,
+ "kc1": {
+  "count": 19,
+  "of": 60,
+  "share": 0.3167,
+  "threshold": 0.4,
+  "result": "fires: publish the funnel only"
+ },
+ "kc1_sensitivity": {
+  "of pull requests with a function to check": {
+   "count": 19,
+   "of": 51,
+   "share": 0.3725
+  },
+  "every function must reach a verdict": {
+   "count": 0,
+   "of": 60,
+   "share": 0.0
+  },
+  "any number of inputs, any lines": {
+   "count": 21,
+   "of": 60,
+   "share": 0.35
+  },
+  "50 inputs instead of 200": {
+   "count": 19,
+   "of": 60,
+   "share": 0.3167
+  }
+ },
+ "funnel": {
+  "pull_requests": 60,
+  "fetched": 59,
+  "with_a_function_to_check": 51,
+  "checkable": 21,
+  "reach_a_verdict": 19,
+  "with_a_counterexample": 10,
+  "with_a_tier_A_counterexample": 9
+ },
+ "funnel_by_claim_tier": {
+  "A": {
+   "pull_requests": 30,
+   "fetched": 30,
+   "with_a_function_to_check": 26,
+   "checkable": 8,
+   "reach_a_verdict": 6,
+   "with_a_counterexample": 5,
+   "with_a_tier_A_counterexample": 5
+  },
+  "B": {
+   "pull_requests": 30,
+   "fetched": 29,
+   "with_a_function_to_check": 25,
+   "checkable": 13,
+   "reach_a_verdict": 13,
+   "with_a_counterexample": 5,
+   "with_a_tier_A_counterexample": 4
+  }
+ },
+ "funnel_by_install": {
+  "build_only": {
+   "pull_requests": 7,
+   "fetched": 7,
+   "with_a_function_to_check": 5,
+   "checkable": 2,
+   "reach_a_verdict": 2,
+   "with_a_counterexample": 0,
+   "with_a_tier_A_counterexample": 0
+  },
+  "installed": {
+   "pull_requests": 27,
+   "fetched": 27,
+   "with_a_function_to_check": 24,
+   "checkable": 8,
+   "reach_a_verdict": 6,
+   "with_a_counterexample": 4,
+   "with_a_tier_A_counterexample": 3
+  },
+  "none": {
+   "pull_requests": 1,
+   "fetched": 0,
+   "with_a_function_to_check": 0,
+   "checkable": 0,
+   "reach_a_verdict": 0,
+   "with_a_counterexample": 0,
+   "with_a_tier_A_counterexample": 0
+  },
+  "nothing_declared": {
+   "pull_requests": 13,
+   "fetched": 13,
+   "with_a_function_to_check": 12,
+   "checkable": 6,
+   "reach_a_verdict": 6,
+   "with_a_counterexample": 4,
+   "with_a_tier_A_counterexample": 4
+  },
+  "partly_installed": {
+   "pull_requests": 11,
+   "fetched": 11,
+   "with_a_function_to_check": 9,
+   "checkable": 5,
+   "reach_a_verdict": 5,
+   "with_a_counterexample": 2,
+   "with_a_tier_A_counterexample": 2
+  },
+  "timed_out": {
+   "pull_requests": 1,
+   "fetched": 1,
+   "with_a_function_to_check": 1,
+   "checkable": 0,
+   "reach_a_verdict": 0,
+   "with_a_counterexample": 0,
+   "with_a_tier_A_counterexample": 0
+  }
+ },
+ "functions": {
+  "no_difference": 55,
+  "counterexample": 25,
+  "unknown": 374
+ },
+ "functions_not_checkable": {
+  "no input completed in both versions": 121,
+  "async": 74,
+  "the old version raised on every input": 64,
+  "other": 57,
+  "signature changed": 29,
+  "changed lines ran only in inputs set aside": 14,
+  "constructor not buildable": 13,
+  "sandbox process ran out of time": 2
+ },
+ "functions_not_checkable_with_a_stand_in": 188,
+ "functions_over_the_cap": 89,
+ "changed_file_list_differs_from_aidev": 5,
+ "seconds": {
+  "total": 7991,
+  "longest": 1390.8
+ }
+}
