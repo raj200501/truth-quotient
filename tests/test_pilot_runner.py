@@ -303,10 +303,17 @@ def test_the_summary_counts_the_reach_of_pull_requests_with_packages_installed_o
     ids = [r["id"] for r in records]
     assert [summary.installed_on_a_guess(r) for r in records] == [["pyyaml"], [], [], ["requests"], [], ["attrs"], []]
     whole = summary.summarize(ids, {i: {"tier": "A"} for i in ids}, records)
+    # These records predate "guessed_imports": whether the verdicts of pull requests with a package installed on a
+    # guess (0 and 3) imported it is not known, so they are left out of the counts without such verdicts.
     assert whole["installed_on_a_guess"] == {
         "pull_requests": 3,
         "reach_a_verdict": {"count": 2, "of": 5, "share": 0.4},
-        "counterexamples": {"A": {"count": 1, "of": 1, "share": 1.0}, "B": {"count": 1, "of": 3, "share": 0.3333}}}
+        "counterexamples": {"A": {"count": 1, "of": 1, "share": 1.0}, "B": {"count": 1, "of": 3, "share": 0.3333}},
+        "function_verdicts": {"total": 6, "imported_a_guess": 0, "not_known": 3},
+        "kc1": {"as_written": {"count": 5, "of": 7, "share": 0.7143},
+                "without_those_verdicts": {"count": 3, "of": 7, "share": 0.4286}},
+        "counterexamples_by_tier": {"A": {"as_written": 1, "without_those_verdicts": 0},
+                                    "B": {"as_written": 3, "without_those_verdicts": 2}}}
     assert whole["kc1"]["count"] == 5 and whole["kc1"]["of"] == 7
     unguessed = [dict(r, install={k: v for k, v in r["install"].items() if k != "inferred"}) if "install" in r else r
                  for r in records]
@@ -314,6 +321,48 @@ def test_the_summary_counts_the_reach_of_pull_requests_with_packages_installed_o
     assert without.pop("installed_on_a_guess")["pull_requests"] == 0
     whole.pop("installed_on_a_guess")
     assert whole == without   # every other key, KC1 among them, is as it was
+
+
+def test_the_summary_counts_reach_and_counterexamples_without_verdicts_that_imported_a_guessed_package():
+    # KC1 as written and again without every function verdict whose runs imported a package installed on a guess (the
+    # result's "guessed_imports") or of which that is not known, and the counterexamples of each tier with and without
+    # them.  KC1's decision stays the one computed as written.
+    summary = load_runner(SUMMARIZE)
+
+    def function(status, tier=None, **more):
+        return {"status": status, "tier": tier, "counts": {"examples": 300}, "excluded": {}, "monitored": True,
+                "coverage": {"<cc:old>/m.py": {"reached": 1, "changed": 1}, "<cc:new>/m.py": {"reached": 1, "changed": 1}},
+                **more}
+
+    guess = {"status": "installed", "inferred": {"requirements": ["polars"], "installs": [{"requirements": ["polars"]}],
+                                                 "not_installed": [], "installed_modules": {"polars": ["polars"]}}}
+    records = [
+        # The counterexample's runs imported the guessed package (so it is tier B); the no-difference verdict's did not.
+        {"id": 0, "status": "done", "install": guess,
+         "functions": [function("counterexample", "B", guessed_imports={"polars": ["polars"]}),
+                       function("no_difference", guessed_imports={})]},
+        # Its only verdict imported the guessed package: without it, this pull request reaches none.
+        {"id": 1, "status": "done", "install": guess,
+         "functions": [function("no_difference", guessed_imports={"polars": ["polars.io"]}, guessed_note="note")]},
+        # A run could not list its modules: not known, so it is left out too.
+        {"id": 2, "status": "done", "install": guess,
+         "functions": [function("counterexample", "B", guessed_imports={},
+                                guessed_imports_error="the run could not list the modules it imported")]},
+        # A package installed on a guess that the runs never imported: the verdict stays.
+        {"id": 3, "status": "done", "install": guess, "functions": [function("counterexample", "A", guessed_imports={})]},
+        # Nothing installed on a guess, so no table and no field: the verdict stays.
+        {"id": 4, "status": "done", "install": {"status": "installed"}, "functions": [function("counterexample", "A")]},
+        {"id": 5, "status": "unavailable"}]
+    ids = [r["id"] for r in records]
+    whole = summary.summarize(ids, {i: {"tier": "A"} for i in ids}, records)
+    guessed = whole["installed_on_a_guess"]
+    assert guessed["pull_requests"] == 4, guessed
+    assert guessed["function_verdicts"] == {"total": 6, "imported_a_guess": 2, "not_known": 1}, guessed
+    assert guessed["kc1"] == {"as_written": {"count": 5, "of": 6, "share": 0.8333},
+                              "without_those_verdicts": {"count": 3, "of": 6, "share": 0.5}}, guessed
+    assert guessed["counterexamples_by_tier"] == {"A": {"as_written": 2, "without_those_verdicts": 2},
+                                                  "B": {"as_written": 2, "without_those_verdicts": 0}}, guessed
+    assert whole["kc1"] == {"count": 5, "of": 6, "share": 0.8333, "threshold": 0.4, "result": "passes"}, whole["kc1"]
 
 
 # --- installs that leave a requirement out share one folder (PLAN.md, revision 23) -----------------------------------
@@ -568,6 +617,8 @@ def test_a_requirements_file_that_setup_py_reads_is_installed(parent):
     assert install["status"] == "installed" and install["declared_in"] == "setup.py", install
     assert install["requirement_sources"] == {"tinydep-cc==1.0": "setup.py, read without running it (deps/base.txt)"}
     assert [f["status"] for f in record["functions"]] == ["counterexample"], record
+    # Declared, not guessed: no table, no field, and the counterexample keeps tier A.
+    assert record["functions"][0]["tier"] == "A" and "guessed_imports" not in record["functions"][0], record
 
 
 def test_an_import_nobody_declares_is_installed_when_its_project_is_on_the_list(parent, monkeypatch):
@@ -594,8 +645,15 @@ def test_an_import_nobody_declares_is_installed_when_its_project_is_on_the_list(
     # Which modules came from the guess: each distribution the guess installed, with the modules it provides.
     assert install["inferred"]["modules"] == {"tinydep_cc": "tinydep-cc"}, install
     assert install["inferred"]["installed_modules"] == {"tinydep-cc": ["tinydep_cc"]}, install
+    assert install["inferred"]["guessed_module_files"] == {"tinydep-cc": 1}, install
     [result] = record["functions"]
     assert result["status"] == "counterexample" and result["stand_ins"] == [], result
+    # The package came on a guess, at its newest version: the counterexample is graded tier B with a caveat that names
+    # it, and the result and each repro run say which guessed modules the runs imported.
+    assert result["tier"] == "B" and result["guessed_imports"] == {"tinydep-cc": ["tinydep_cc"]}, result
+    assert any(c.startswith("the run imported tinydep-cc (installed on a guess at its newest version")
+               for c in result["caveats"]), result
+    assert [run["guessed_imports"] for run in result["repro"]["runs"]] == [{"tinydep-cc": ["tinydep_cc"]}] * 2, result
 
     # Off the list, the same import is not installed: the record says why, and the package gets a stand-in.
     monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"something-else"}))
@@ -603,6 +661,7 @@ def test_an_import_nobody_declares_is_installed_when_its_project_is_on_the_list(
     assert record["install"]["status"] == "nothing_declared", record["install"]
     assert record["install"]["inferred"]["not_in_top_list"] == ["tinydep_cc"], record["install"]
     assert record["functions"][0]["status"] != "counterexample", record["functions"]
+    assert "guessed_imports" not in record["functions"][0], record["functions"]   # nothing installed on a guess
 
 
 def test_imports_that_are_the_standard_library_the_project_or_already_installed_are_not_inferred(tmp_path):

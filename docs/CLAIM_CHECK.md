@@ -9,8 +9,8 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
-| **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
+| **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. A run that imported a package installed on a guess keeps this answer, with a note that names the package. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: an async generator or a change between a plain and an async function, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
@@ -36,7 +36,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/
 >
-> <details><summary>1 more function(s) differ only with a caveat (an edge-case input, a difference <code>==</code> does not see, or a stand-in for missing code)</summary>
+> <details><summary>1 more function(s) differ only with a caveat (such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
@@ -229,7 +229,22 @@ flowchart LR
    that differs, trying earlier inputs that share argument values with the current one first, and is
    replayed and confirmed the same way: `Pricer(1).price(1); Pricer(0).price(1)  # the second call
    differs`. A "no difference" answer counts only if the inputs compared ran at least one changed line of
-   each version that has one; the report gives how many ran.
+   each version that has one; the report gives how many ran. Where packages were installed on a guess (see
+   [Limits](#limits)), whoever installed them (the GitHub Action, the study's runner, the command line's
+   `--guessed`) gives the checker the projects and their folder, and the checker reads, once per check and
+   outside the sandbox, which module files each of those distributions installed (its `RECORD`). At its end,
+   after both versions and the fresh copies ran, the search's process lists the modules it holds whose file
+   lies in a package folder, and so does each run of the repro script; a module whose file a guessed
+   distribution installed means the run imported that project. A counterexample whose search or
+   confirmation runs imported one is graded at most tier B, with a caveat that names it, such as "the run
+   imported polars (installed on a guess at its newest version, since nothing in the repository names a
+   version; the project's users may run another version)"; so is one whose runs could not say. A "no
+   difference" answer whose run imported one keeps its verdict, with a note that names the projects. By
+   file, not by name: a namespace package that a guessed project shares with a declared one (`google`,
+   `azure`) counts only when a module the guessed project installed was loaded, and a package that only a
+   declared package imports counts too. The checker's own modules are not in package folders, and a
+   stand-in is not a module, so neither counts. Each result keeps the list (`guessed_imports`, the projects
+   and their modules), as does each repro run.
 
 ## Safety
 
@@ -367,7 +382,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 - **Input generator:** Hypothesis 6.173.2, which the GitHub Action installs. It generates the inputs, so another version
   tries other ones: with 6.177.1 (22 Dec, engine `329682e`), 14 more of the 925 standard-library verdicts moved, all of
   them without input inference, and no false positive appeared. The package itself accepts any version from 6.100.
-- **Tests:** 341 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 351 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 27 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
@@ -429,7 +444,9 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   project that did not install needs, read from PyPI's metadata two levels deep, and guesses nothing when
   that metadata cannot be had. A package installed on such a guess is the latest release with a wheel, which
   may not be the version, or for an unusual module name even the project, the code was written for; the
-  report names each one. Installed packages are shared by the two
+  report names each one, and a counterexample whose runs imported one (or a package it brought with it) is
+  graded at most tier B, with a caveat that names it, while a "no difference" answer whose run imported one
+  gets a note (see How it works, step 7). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.
 - **Names the code reads that nothing binds.** Such a name gets a stand-in, like a missing package,
@@ -535,7 +552,9 @@ that code using them runs for real. Then, from wheels only and into a folder tha
 only the sandbox imports from, it installs packages that the changed files import there but that nothing
 declares or has installed, when their project is one of the 8,000 most downloaded on PyPI (see
 Limits; nothing is guessed when the declared install failed); the report names them, and
-`$RUNNER_TEMP/claim-check/guessed.json` lists each with the modules it provides. `install: none` skips both, and any other
+`$RUNNER_TEMP/claim-check/guessed.json` lists each with the modules it provides. The check reads that file
+(`--guessed`), so a counterexample whose runs imported one of them is tier B at most, with a caveat that
+names it. `install: none` skips both, and any other
 value is a command to run instead of both, in a copy of those files. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs in
@@ -562,12 +581,18 @@ real when the sandbox's user and network layers are in force (the checker runs a
 Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
 `--packages stand-ins` replaces every package outside the standard library with a stand-in. With
 `--no-sandbox` (trusted code only) they are imported for real, and the comment says the code ran
-without the sandbox.
+without the sandbox. `--package-path DIR` (repeatable) adds a folder that `pip install --target` filled, which
+the sandboxed run imports from after the checker's own Python. `--guessed FILE` names the projects in those
+folders that were installed on a guess, as the Action's `guessed.json` does (`{"projects": {"polars":
+["polars"]}}`): a counterexample whose runs imported one is graded at most tier B, with a caveat that names
+it, and a "no difference" answer whose run imported one gets a note. A file it cannot read, or that holds
+no such list, is an argument it cannot read (exit status 2); a project that no `--package-path` folder holds
+gets a warning.
 `--require-claim` checks only pull requests whose title or description claims unchanged behavior
 ([`tq/claimcheck/claims.py`](../tq/claimcheck/claims.py)). Exit status 1 means a tier-A counterexample was
 reproduced; `--fail-on B` counts those with a caveat too. Exit status 2 means the check could not run: an
-argument it cannot read (a `--repo`, `--base`, `--head` or `--pr` URL, or a `--claim-body-file` given with
-`--require-claim`), a pull request it could not fetch, or an internal error. Otherwise it exits 0, also when
+argument it cannot read (a `--repo`, `--base`, `--head` or `--pr` URL, a `--guessed` file, or a
+`--claim-body-file` given with `--require-claim`), a pull request it could not fetch, or an internal error. Otherwise it exits 0, also when
 nothing could be checked (every function unknown or not checked), when only tier-B differences were found
 without `--fail-on B`, and, with `--require-claim`, when no claim of unchanged behavior is found. In the comment, tier-B differences are listed
 apart and folded, so that a dict-order or `-0.0` difference does not read as the headline.

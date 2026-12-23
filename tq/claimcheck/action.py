@@ -21,7 +21,10 @@ what the code under test gets: wheels only, an environment without credentials, 
 own that only the sandbox imports from (install_inferred).  A guess never brings in a project that the
 repository declares anywhere: a pinned version that did not install stays a stand-in.  Nor is anything guessed
 when the install of what the project declares failed: that install is all or nothing, so the versions it would
-have brought in are unknown, and a guess could bring in another.
+have brought in are unknown, and a guess could bring in another.  What a guess installed comes at its newest
+version, which may not be the one the project's users run: the step lists it in guessed.json and hands that to
+the check (--guessed), so that a counterexample whose runs imported one of those packages is graded at most
+tier B, with a caveat that names it.
 (On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
 a pull request can change any step, this one included; that is why GitHub gives runs for fork pull
 requests a read-only token and no secrets, and can hold them for a maintainer's approval.)
@@ -499,10 +502,12 @@ def check():
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
+    guessed_file = os.path.join(out, "guessed.json")
     if packages:
-        # Everything in that folder came from a guess: each distribution with the top-level modules it provides.
+        # Everything in that folder came from a guess: each distribution with the top-level modules it provides.  The
+        # check reads it (--guessed), so that a result whose run imported one of them says so (engine.check_change).
         guessed = deps.provided_modules(packages)
-        with open(os.path.join(out, "guessed.json"), "w", encoding="utf-8") as handle:
+        with open(guessed_file, "w", encoding="utf-8") as handle:
             json.dump({"projects": guessed}, handle, indent=1, sort_keys=True)
     body_file, report, results_file, repro = (os.path.join(out, name) for name in ("pr-body.md", "report.md", "results.json", "repro"))
     with open(body_file, "w", encoding="utf-8") as handle:
@@ -516,7 +521,7 @@ def check():
     for path in env("CC_PATHS").split():
         args += ["--path", path]
     if packages:
-        args += ["--package-path", packages]
+        args += ["--package-path", packages, "--guessed", guessed_file]
     command = [sys.executable, *(["-P"] if sys.version_info >= (3, 11) else []), "-m", "tq", "claim-check", *args]
     pythonpath = outside_workspace(env("PYTHONPATH"))
     child = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
