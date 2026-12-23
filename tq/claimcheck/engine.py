@@ -510,6 +510,9 @@ def not_reproduced(runs, expected, klass=None):
                 "(writing a file, opening a socket or a database, starting a process)")
     if not any(r.get("ran") for r in runs):
         return "the confirmation runs did not finish (" + "; ".join(sorted({str(r.get("reason")) for r in runs})) + ")"
+    if any(r.get("ran") and r.get("tier") == "excluded" and "resource" in str(r.get("class")) for r in runs):
+        return ("a confirmation run was set aside: in it a version ran into a resource limit (it could not start a "
+                "thread or a process, or ran out of memory or open files), which says nothing about the code")
     seen = sorted({f"{r.get('tier')}: {r.get('class')}" if r.get("class") else str(r.get("tier")) for r in runs if r.get("ran")})
     wanted = f"{expected}: {klass}" if klass else expected
     return f"counterexample did not reproduce in a fresh process (expected {wanted[:200]}; the fresh runs saw {'; '.join(seen)[:200]})"
@@ -583,6 +586,8 @@ def cancel_dependent_by_script(job, result, claim, sandboxed, seen):
             return False, "made the run vary"
         if "timeout" in kind:
             return False, "made a call run past the time limit"
+        if "resource" in kind:
+            return False, "made a version run into a resource limit"
         if kind == "sandbox":
             return False, "made the code try something the sandbox refuses"
         return False, f"left no outcome to compare ({kind})"

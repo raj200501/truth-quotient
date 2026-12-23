@@ -39,12 +39,14 @@ def changed_python_files(repo, base, head):
             if status in CHECKED_STATUSES and path.endswith(".py")]
 
 
-SET_ASIDE = {"timeout": "ran past the time limit", "unavailable": "needed a stand-in", "invalid": "the input could not be built"}
+SET_ASIDE = {"timeout": "ran past the time limit", "unavailable": "needed a stand-in", "invalid": "the input could not be built",
+             "resources": "ran into a resource limit (it could not start a thread or a process, or ran out of memory or open files)"}
 
 
 def set_aside(result):
-    """(number of inputs set aside, why) for a result: inputs on which a version ran past the time limit,
-    needed a stand-in or met the sandbox's refusal, or the old version did not repeat itself."""
+    """(number of inputs set aside, why) for a result: inputs on which a version ran past the time limit, ran
+    into a resource limit, needed a stand-in or met the sandbox's refusal, or the old version did not repeat
+    itself."""
     excluded = result.get("excluded") or {}
     total = sum(excluded.values())
     reasons = {}
@@ -269,14 +271,33 @@ FOOTER_ISOLATION = {
 }
 
 
-def isolation_level(sandboxed, layers=None):
+def isolation_level(sandboxed, layers=None, results=()):
     """How the code ran, for the report: "sandbox" (the operating-system layers that hold against code written to
     get out, see isolated, plus the audit hook), "audit-hook" (the audit hook, resource limits and whichever of those
-    layers there were) or "none"."""
+    layers there were) or "none".  The weakest run decides: with `results`, "sandbox" only if every run behind them
+    (each search, each confirming run of a repro script) had those layers, as the checker set them up for it."""
     if not sandboxed:
         return "none"
     layers = sandbox.isolation() if layers is None else layers
-    return "sandbox" if isolated(layers) else "audit-hook"
+    return "sandbox" if isolated(layers) and not short_runs(results) else "audit-hook"
+
+
+def run_layers(results):
+    """The layers each run behind the results had (see sandbox._layers_of): every search's and every confirming run's."""
+    for result in results:
+        if result.get("layers"):
+            yield result["layers"]
+        for run in (result.get("repro") or {}).get("runs") or []:
+            if run.get("layers"):
+                yield run["layers"]
+
+
+def short_runs(results):
+    """The layers of the runs that went without one that `isolated` asks of the probe."""
+    return [layers for layers in run_layers(results)
+            if not (layers.get("user") == "nobody" and layers.get("network_namespace") is True
+                    and layers.get("private_tmp") is True and (layers.get("landlock_abi") or 0) >= 1
+                    and bool(layers.get("memory_cgroup")))]
 
 
 def aside_text(result):
@@ -413,7 +434,6 @@ def run(argv=None):
     budget = {"max_examples": args.examples, "seconds": args.seconds}
     layers = sandbox.isolation() if not args.no_sandbox else {}
     packages, note = package_mode(args.packages, sandboxed=not args.no_sandbox, layers=layers)
-    level = isolation_level(not args.no_sandbox, layers)
     if note:
         print(note, file=sys.stderr)
     if args.require_claim:
@@ -480,6 +500,8 @@ def run(argv=None):
     for path in paths:
         results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,
                                      sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra)
+    level = isolation_level(not args.no_sandbox, layers, results)   # the weakest run's, now that they ran
+    short = short_runs(results) if not args.no_sandbox else []
     for r in results:
         repro = r.get("repro")
         if repro and r.get("status") == "counterexample":
@@ -500,7 +522,8 @@ def run(argv=None):
                 r["repro"] = {k: v for k, v in r["repro"].items() if k != "script"}
             slim.append(r)
         with open(args.json, "w", encoding="utf-8") as handle:
-            json.dump({"claim": claim, "isolation": {"level": level, "layers": layers, "packages": packages},
+            runs = {"runs_short_of_a_layer": len(short)} | ({"weakest_run": short[0]} if short else {})
+            json.dump({"claim": claim, "isolation": {"level": level, "layers": layers, "packages": packages, **runs},
                        "results": slim}, handle, indent=1, default=repr)
     report(results, claim)
     if cleanup:

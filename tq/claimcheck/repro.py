@@ -9,6 +9,8 @@ import hashlib
 import json
 import os
 
+from . import sandbox
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 EMBEDDED = ("stubs", "astutil", "runtime", "child")
 DEPTH_SHIFT = 40   # runtime.DEPTH_SHIFT (the engine does not import the runtime, which changes the import system)
@@ -42,6 +44,7 @@ INPUT = json.loads({input!r})
 BEFORE = json.loads({before!r})   # an earlier call made first in every copy, or null
 EXPECTED = json.loads({expected!r})
 PACKAGES = json.loads({packages!r})   # the installed packages the check imported for real; every other one is a stand-in
+UNSET = json.loads({unset!r})   # variables the check's sandbox does not set, so neither does this run
 
 
 def checker():
@@ -101,6 +104,11 @@ def main():
     os.environ["TZ"] = "XST+3:30"   # the checker's time zone (3h30 behind UTC), so local-time differences show
     if hasattr(time, "tzset"):
         time.tzset()
+    removed = [name for name in UNSET if name in os.environ]
+    for name in removed:   # where to keep temporary files, caches and configuration: the check's runs had none of these
+        del os.environ[name]
+    if removed:
+        print("note: " + ", ".join(removed) + " removed from the environment, as the check ran without them")
     for entry in os.environ.get("CLAIMCHECK_PATH", "").split(os.pathsep):   # where those packages are, if not on the path
         if entry and entry not in sys.path:
             sys.path.append(entry)
@@ -114,6 +122,7 @@ def main():
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
+    cc.runtime.watch_thread_starts()   # and a thread a resource limit keeps from starting sets the run aside, as there
     cc.runtime.HEADROOM_SHIFT[0] = EXPECTED.get("headroom_shift", 0)   # (only the checker's depth check sets this)
     cc.runtime.DRAIN[0] = bool(EXPECTED.get("drain"))   # (only the checker's check of cancelled tasks sets this)
     if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
@@ -166,6 +175,9 @@ def main():
         print("verdict: the versions differ (" + str(kind) + ")")
     elif tier == "subtle":
         print("verdict: the results are equal under == but differ in another way a caller can see (" + str(kind) + ")")
+    elif tier == "excluded" and "resource" in str(kind):
+        print("verdict: set aside: a version ran into a resource limit here (it could not start a thread or a process, or "
+              "ran out of memory or open files), which says nothing about the code; run it again with more to spare")
     else:
         print("verdict: no difference found on this input (" + tier + ")")
     print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": kind, "old": old.summary(), "new": new.summary()}}, default=repr))
@@ -216,6 +228,7 @@ def script(job, result, claim="", headroom_shift=0, drain=False):
         # Exactly the packages the check ran for real, so the script makes the same choices the check made
         # (a package the sandbox would not let import stays a stand-in here, even where it would import).
         packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),
+        unset=json.dumps(sandbox.REPRO_UNSET),
     )
     return body
 

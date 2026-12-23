@@ -1710,7 +1710,7 @@ def test_a_package_may_write_in_the_private_temporary_folder_while_it_is_importe
         with open(CACHE + ".part", "w") as handle:
             handle.write("3")
         os.replace(CACHE + ".part", CACHE)
-        os.makedirs(os.path.join(os.environ["XDG_CACHE_HOME"], "warmlib"), exist_ok=True)
+        os.makedirs(os.path.join(tempfile.gettempdir(), ".cache", "warmlib"), exist_ok=True)
 
         def factor():
             with open(CACHE) as handle:
@@ -1743,7 +1743,8 @@ def test_an_import_may_write_only_inside_the_private_folders_and_a_call_nowhere(
         TMP = tempfile.gettempdir()
         AT_IMPORT = {
             "tmp": attempt(lambda: open(os.path.join(TMP, "a"), "w").close()),
-            "cache": attempt(lambda: open(os.path.join(os.environ["XDG_CACHE_HOME"], "b"), "w").close()),
+            "cache": attempt(lambda: (os.makedirs(os.path.join(TMP, ".cache"), exist_ok=True),
+                                      open(os.path.join(TMP, ".cache", "b"), "w").close())),
             "shm": attempt(lambda: open("/dev/shm/c", "w").close()),
             "mkdir": attempt(lambda: os.mkdir(os.path.join(TMP, "d"))),
             "rename": attempt(lambda: os.rename(os.path.join(TMP, "d"), os.path.join(TMP, "e"))),
@@ -2142,15 +2143,17 @@ def test_the_hosts_unix_sockets_are_out_of_reach(site_dir, private_tmp):
 
 @pytest.mark.root
 def test_home_is_the_password_databases_and_packages_keep_their_state_in_the_private_folder(private_tmp):
+    # No variable points into the private folders (a repro script would not set it for the user, see
+    # test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_variables): tempfile finds the
+    # private /tmp by itself, and so does matplotlib, which keeps its configuration in a folder of its own there.
     seen = sandboxed("""
-        import pathlib, pwd
-        state = [os.environ[name] for name in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "MPLCONFIGDIR")]
+        import pathlib, pwd, tempfile
         print(json.dumps({"HOME": os.environ["HOME"], "home": str(pathlib.Path.home()), "pwd": pwd.getpwuid(os.getuid()).pw_dir,
-                          "TMPDIR": os.environ["TMPDIR"], "state in tmp": all(s.startswith("/tmp/") for s in state),
-                          "cache is theirs": os.stat(os.environ["XDG_CACHE_HOME"]).st_uid == os.getuid()}))
+                          "set": [name for name in ("TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "MPLCONFIGDIR") if name in os.environ],
+                          "tempfile": tempfile.gettempdir(), "tmp is theirs to write": os.access("/tmp", os.W_OK)}))
         """, hook=False)
-    assert seen == {"HOME": "/nonexistent", "home": "/nonexistent", "pwd": "/nonexistent", "TMPDIR": "/tmp", "state in tmp": True,
-                    "cache is theirs": True}, seen
+    assert seen == {"HOME": "/nonexistent", "home": "/nonexistent", "pwd": "/nonexistent", "set": [], "tempfile": "/tmp",
+                    "tmp is theirs to write": True}, seen
     # Code that reads one and code that reads the other agree in the sandbox, as they do outside.
     old = "from pathlib import Path\n\ndef config_path(name: str) -> str:\n    return str(Path.home()) + '/' + name\n"
     new = "import os, pwd\n\ndef config_path(name: str) -> str:\n    return pwd.getpwuid(os.getuid()).pw_dir + '/' + name\n"
@@ -2240,6 +2243,604 @@ def test_a_process_that_gives_no_result_keeps_the_end_of_its_standard_error_apar
     shown = cli.markdown_report([result], "") + text.getvalue()
     assert "the sandbox process exited (1) without a result" in shown
     assert "TypeError" not in shown and "configure_packages" not in shown, shown
+
+
+# -- what a run had, and what it could not have -----------------------------------------------------------------------
+
+def test_the_weakest_run_decides_the_isolation_level_the_report_claims():
+    # The level, and with it the comment's footer, came from the probe alone: a run that went without the private
+    # folders and Landlock (one whose import path held /tmp) was still reported with every layer.
+    from tq.claimcheck import cli
+    probe = {"uid": sandbox.NOBODY, "network": "isolated", "no_new_privs": True, "private_tmp": True, "landlock": True,
+             "memory_cgroup": True}
+    every = {"user": "nobody", "network_namespace": True, "ipc_namespace": True, "pid_namespace": True,
+             "memory_cgroup": "cgroup v2", "private_tmp": True, "landlock_abi": 6, "seccomp": True}
+    short = dict(every, private_tmp=False, landlock_abi=0, private_tmp_off="the sandbox reads /tmp")
+    whole = {"layers": every, "repro": {"runs": [{"layers": every}, {"layers": every}]}}
+    assert cli.isolation_level(True, probe, [whole]) == "sandbox"
+    assert cli.isolation_level(True, probe, [whole, {"layers": every, "repro": {"runs": [{"layers": short}]}}]) == "audit-hook"
+    assert cli.isolation_level(True, probe, [{"layers": short}]) == "audit-hook"
+    assert cli.short_runs([whole, {"layers": short}]) == [short]
+    assert cli.isolation_level(False, probe, [{"layers": short}]) == "none"
+
+
+@pytest.mark.root
+def test_a_folder_the_sandbox_makes_private_on_the_import_path_costs_no_run_a_layer(private_tmp):
+    # A script run from /tmp put /tmp on the import path, and every run then went without the private folders and
+    # Landlock.  Such a folder is left out now: the run reads its own empty one there, with every layer.
+    plan, why = sandbox._private_mounts(keep=["/tmp", "/run", "/var/tmp"])
+    assert why is None and not {"/tmp", "/run", "/var/tmp"} & set(plan["binds"]), (plan, why)
+    result = sandbox.run_script('import json\nprint("CLAIMCHECK-RESULT " + json.dumps({"tier": "none"}))', seconds=20,
+                                path=("/tmp",))
+    assert result["layers"]["private_tmp"] is True and result["layers"]["landlock_abi"] >= 1, result
+
+
+def test_the_checker_keeps_at_most_64_mib_of_what_a_run_writes(tmp_path):
+    # It read a run's whole output into memory: a run that wrote 1 GiB took the checker to 2 GiB.  It reads it in
+    # pieces now, and past 64 MiB it stops the run and says why.
+    probe = tmp_path / "probe.py"
+    probe.write_text(textwrap.dedent(f"""
+        import json, sys
+        sys.path.insert(0, {sandbox.ROOT!r})
+        from tq.claimcheck import sandbox
+        flood = "import os\\nchunk = bytes(1 << 20)\\nfor _ in range(1024):\\n    os.write(1, chunk)\\n"
+        out, why = sandbox.run(["-c", flood], b"", 60)
+        peak = [int(line.split()[1]) for line in open("/proc/self/status") if line.startswith("VmHWM:")][0]
+        print(json.dumps({{"out": out, "why": why, "peak_mib": peak >> 10}}))
+        """))
+    run = subprocess.run([sys.executable, str(probe)], capture_output=True, text=True, timeout=300)
+    seen = json.loads(run.stdout.strip().splitlines()[-1])
+    assert seen["out"] is None and seen["why"] == "the run wrote more than 64 MiB of output", seen
+    assert seen["peak_mib"] < 64 + 100, seen
+    assert sandbox._job_result(None, seen["why"], True) == {"status": "unknown", "reason": seen["why"]}
+    small = sandbox.run(["-c", "import sys\nsys.stdout.write(sys.stdin.read()[::-1])"], b"x" * (3 << 20) + b"y", 60)
+    assert small == (b"y" + b"x" * (3 << 20), 0)   # what it is given and what it writes, both larger than a pipe holds
+
+
+def test_what_a_run_writes_to_its_standard_error_counts_toward_the_64_mib_and_its_end_is_kept(tmp_path):
+    # The standard error comes through a pipe of its own, for the end a run that gives no result leaves (stderr_tail).
+    # It is read in pieces with the output, and the cap counts the two together: a run that floods its standard error
+    # is stopped there too.  Of it the checker keeps only the end (sandbox.STDERR_KEPT bytes), also of a run it
+    # stopped, for the cap or the time, where what was left in the pipe is read after the stop.
+    probe = tmp_path / "probe.py"
+    probe.write_text(textwrap.dedent(f"""
+        import json, sys
+        sys.path.insert(0, {sandbox.ROOT!r})
+        from tq.claimcheck import sandbox
+        flood = "import os\\nos.write(2, b'start')\\nchunk = b'y' * (1 << 20)\\nfor _ in range(100):\\n    os.write(2, chunk)\\n"
+        run = sandbox.run_script(flood, seconds=60)
+        peak = [int(line.split()[1]) for line in open("/proc/self/status") if line.startswith("VmHWM:")][0]
+        print(json.dumps({{"run": run, "peak_mib": peak >> 10}}))
+        """))
+    done = subprocess.run([sys.executable, str(probe)], capture_output=True, text=True, timeout=300)
+    seen = json.loads(done.stdout.strip().splitlines()[-1])
+    run = seen["run"]
+    assert run["ran"] is False and run["reason"] == "the run wrote more than 64 MiB of output", run
+    assert run["stderr_tail"] == "y" * sandbox.STDERR_TAIL, run
+    assert seen["peak_mib"] < 64 + 100, seen
+    # Out of time: what it wrote before the time ran out is kept.
+    script = "import os, time\nos.write(2, b'a' * 70000 + b'waiting')\ntime.sleep(60)"
+    process = subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, start_new_session=True)
+    out, err, why = sandbox._talk(process, b"", 2)
+    assert (out, why) == (None, "timed out") and err == (b"a" * 70000 + b"waiting")[-sandbox.STDERR_KEPT:], (out, why, err[-50:])
+    assert sandbox._stop(process, None) == b"" and process.returncode is not None
+    # Stopped with its standard error unread: the stop reads the end of it, and drops what is left of its output.
+    script = "import os, time\nos.write(2, b'b' * 20000 + b'end')\nos.write(1, b'ready')\nos.write(1, b'o' * 30000)\ntime.sleep(60)"
+    process = subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, start_new_session=True)
+    assert os.read(process.stdout.fileno(), 5) == b"ready"
+    assert sandbox._stop(process, None) == (b"b" * 20000 + b"end")[-sandbox.STDERR_KEPT:]
+    assert process.returncode == -signal.SIGKILL
+
+
+def seccomp_verdict(program, arch, nr, args=()):
+    """What the seccomp filter (classic BPF, as sandbox.seccomp_program writes it) answers for one call."""
+    import struct
+    args = tuple(args) + (0,) * (6 - len(args))
+    data = struct.pack("<iIQ6Q", nr - (1 << 32) if nr >= 1 << 31 else nr, arch, 0, *args)
+    pc, accumulator = 0, 0
+    while True:
+        code, jt, jf, k = program[pc]
+        if code == 0x20:     # load a word of seccomp_data
+            accumulator = struct.unpack_from("<I", data, k)[0]
+        elif code == 0x54:   # and
+            accumulator &= k
+        elif code == 0x15:   # jump if equal
+            pc += jt if accumulator == k else jf
+        elif code == 0x45:   # jump if any of the bits is set
+            pc += jt if accumulator & k else jf
+        elif code == 0x06:   # return
+            return k
+        else:
+            raise AssertionError(f"an instruction the filter does not use: {code:#x}")
+        pc += 1
+
+
+def test_the_seccomp_filter_refuses_the_same_calls_by_every_entry_it_covers():
+    # io_uring, userfaultfd and perf_event_open, and sockets of any family but Unix, IPv4, IPv6 and netlink (AF_VSOCK
+    # reaches a virtual machine's host past the network namespace), on each architecture's numbers: x86_64's and
+    # x32's (bit 30 set), i386's (int 0x80; socketcall cannot make a socket), aarch64's and arm's.
+    program = sandbox.seccomp_program()
+    assert all(0 <= jt < 256 and 0 <= jf < 256 for _, jt, jf, _ in program) and program[-1] == (0x06, 0, 0, 0x7FFF0000)
+    allow, eperm, enosys, eafnosupport = 0x7FFF0000, 0x50001, 0x50026, 0x50061
+    ordinary = {sandbox.AUDIT_ARCH_X86_64: (0, 1, 39, 202), 0x40000003: (3, 4, 20, 240), 0xC00000B7: (63, 64, 172, 98),
+                0x40000028: (3, 4, 20, 240)}   # read, write, getpid, futex
+    assert set(ordinary) == set(sandbox.SECCOMP_CALLS)
+    for arch, (refused, flagged, sockets, socketcall, clone3) in sandbox.SECCOMP_CALLS.items():
+        assert len(refused) == 8 and {425, 426, 427} <= set(refused), refused
+        for entry in ((0, 0x40000000) if arch == sandbox.AUDIT_ARCH_X86_64 else (0,)):
+            def verdict(nr, *args):
+                return seccomp_verdict(program, arch, entry | nr, args)
+            assert [verdict(nr) for nr in refused] == [eperm] * 8, (hex(arch), entry)
+            assert verdict(clone3) == enosys
+            for nr in flagged:   # unshare, clone: no new user namespace (the flags are the low half of args[0])
+                assert verdict(nr, sandbox.CLONE_NEWUSER | 0x11) == eperm and verdict(nr, (1 << 32) | 0x11) == allow
+            for nr in sockets:   # socket, socketpair
+                assert [verdict(nr, family, 1) for family in (1, 2, 10, 16)] == [allow] * 4, (hex(arch), nr)
+                assert [verdict(nr, family, 1) for family in (40, 0, 3, 17, 38, 44, 255, 1 << 31)] == [eafnosupport] * 8
+                assert verdict(nr, (40 << 32) | 1) == allow and verdict(nr, (1 << 32) | 40) == eafnosupport   # an int
+            if socketcall is not None:   # i386: SYS_SOCKET and SYS_SOCKETPAIR refused, SYS_CONNECT (on a socket it has) not
+                assert (verdict(socketcall, 1), verdict(socketcall, 8), verdict(socketcall, 3)) == (eafnosupport, eafnosupport, allow)
+            assert [verdict(nr) for nr in ordinary[arch]] == [allow] * 4
+    assert seccomp_verdict(program, 0x40000015, 250) == allow   # an architecture the filter does not cover
+
+
+SURFACE = r"""
+import ctypes, socket
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+libc.mmap.restype = ctypes.c_void_p
+libc.mmap.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long)
+
+
+def native(nr, *args):
+    result = libc.syscall(ctypes.c_long(nr), *(ctypes.c_long(a) for a in args))
+    return result if result >= 0 else -ctypes.get_errno()
+
+
+page = libc.mmap(None, 4096, 7, 0x22 | 0x40, -1, 0)   # read, write, run; below 2 GiB (MAP_32BIT), where i386 code reaches
+
+
+def int80(nr, a=0, b=0, c=0):   # the call by i386's entry, int 0x80: push rbx; eax, ebx, ecx, edx; int 0x80; pop rbx; ret
+    word = lambda n: n.to_bytes(4, "little", signed=n < 0)
+    code = b"\x53\xb8" + word(nr) + b"\xbb" + word(a) + b"\xb9" + word(b) + b"\xba" + word(c) + b"\xcd\x80\x5b\xc3"
+    ctypes.memmove(page, code, len(code))
+    return ctypes.CFUNCTYPE(ctypes.c_int)(page)()
+
+
+block = page + 2048   # socketcall's arguments: AF_VSOCK, SOCK_STREAM, 0
+ctypes.memmove(block, (40).to_bytes(4, "little") + (1).to_bytes(4, "little") + bytes(4), 12)
+X32 = 0x40000000
+out = {"io_uring": [native(425, 1, 0), native(426, 0, 0, 0, 0, 0, 0), native(427, 0, 0, 0, 0)],
+       "userfaultfd": native(323, 0), "perf_event_open": native(298, 0, 0, -1, -1, 0),
+       "vsock": [native(41, 40, 1, 0), native(53, 40, 1, 0, 0)],
+       "x32": [native(X32 | 425, 1, 0), native(X32 | 323, 0), native(X32 | 298, 0, 0, -1, -1, 0), native(X32 | 41, 40, 1, 0)],
+       "i386": [int80(425, 1, 0), int80(374, 0), int80(336, 0, 0, -1), int80(359, 40, 1, 0), int80(360, 40, 1, 0),
+                int80(102, 1, block)]}
+out["made"] = made()
+a, b = socket.socketpair()
+print(json.dumps(out))
+"""
+MADE = """
+def made():   # the families the filter lets code make sockets of, as this kernel answers for each
+    import socket
+    out = []
+    for family, kind in ((socket.AF_UNIX, socket.SOCK_STREAM), (socket.AF_INET, socket.SOCK_DGRAM),
+                         (socket.AF_INET6, socket.SOCK_DGRAM), (socket.AF_NETLINK, socket.SOCK_DGRAM)):
+        try:
+            socket.socket(family, kind).close()
+            out.append("made")
+        except OSError as error:   # a kernel without IPv6, say
+            out.append(error.errno)
+    return out
+"""
+
+
+@pytest.mark.root
+def test_kernel_interfaces_ordinary_code_does_not_use_are_refused_by_every_entry(all_layers):
+    if os.uname().machine != "x86_64":
+        pytest.skip("the calls below are x86_64's")
+    assert all_layers["kernel_interfaces"] == "refused" and all_layers["vsock"] == "refused", all_layers
+    seen = sandboxed(MADE + SURFACE, hook=False)
+    assert seen["io_uring"] == [-1, -1, -1] and seen["userfaultfd"] == -1 and seen["perf_event_open"] == -1, seen   # EPERM
+    assert seen["vsock"] == [-97, -97], seen   # EAFNOSUPPORT
+    assert seen["x32"] == [-1, -1, -1, -97] and seen["i386"] == [-1, -1, -1, -97, -97, -97], seen   # not ENOSYS: the filter's
+    here = {}
+    exec(MADE, here)
+    assert seen["made"] == here["made"]() and seen["made"][:2] == ["made", "made"] and seen["made"][3] == "made", seen
+
+
+@pytest.mark.root
+def test_a_run_cannot_take_the_hosts_terminals(all_layers):
+    # It could open /dev/ptmx for reading (which Landlock allows), and each open took one of the few thousand ptys
+    # every user of the host shares.  The multiplexers are /dev/null in the run now.
+    assert all_layers["ptys"] == "refused", all_layers
+    with open("/proc/sys/kernel/pty/nr") as handle:
+        before = int(handle.read())
+    seen = sandboxed("""
+        held = [os.open("/dev/ptmx", os.O_RDONLY | os.O_NOCTTY) for _ in range(20)]
+        try:
+            os.openpty()
+            pty = "opened"
+        except OSError as error:
+            pty = error.errno
+        with open("/proc/sys/kernel/pty/nr") as handle:
+            print(json.dumps({"null": os.stat("/dev/ptmx").st_rdev == os.stat("/dev/null").st_rdev, "openpty": pty,
+                              "host's": int(handle.read())}))
+        """, hook=False)
+    assert seen["null"] is True and seen["openpty"] != "opened" and seen["host's"] - before < 20, (before, seen)
+
+
+# -- resource limits: never a difference ------------------------------------------------------------------------------
+
+THREADS_OLD = """
+def total(n: int) -> int:
+    return sum(range(abs(n) % 200))
+"""
+THREADS_NEW = """
+import threading
+
+def total(n: int) -> int:
+    n = abs(n) % 200
+    gate = threading.Event()
+    parts = [0] * n
+
+    def work(i):
+        gate.wait()
+        parts[i] = i
+
+    started = []
+    try:
+        for i in range(n):
+            thread = threading.Thread(target=work, args=(i,))
+            thread.start()
+            started.append(thread)
+    finally:
+        gate.set()
+        for thread in started:
+            thread.join()
+    return sum(parts)
+"""
+THREADS_CAUGHT = THREADS_NEW.replace("""
+            thread.start()
+""", """
+            try:
+                thread.start()
+            except RuntimeError:   # the threads it has will do
+                break
+""")
+
+
+def test_what_a_resource_limit_refuses_is_told_apart_from_what_the_code_does():
+    import errno as codes
+    from tq.claimcheck import runtime
+    assert runtime.lacked(RuntimeError("can't start new thread")) == "a thread"
+    assert runtime.lacked(MemoryError()) == "memory"
+    assert runtime.lacked(OSError(codes.ENOMEM, "Cannot allocate memory")) == "memory"
+    assert runtime.lacked(OSError(codes.EMFILE, "Too many open files")) == "open files"
+    assert runtime.lacked(OSError(codes.ENFILE, "Too many open files in system")) == "open files"
+    for error in (RuntimeError("can't start new thread, ever"), ValueError("can't start new thread"),
+                  OSError(codes.ENOENT, "No such file or directory"), KeyError("x")):
+        assert runtime.lacked(error) is None, error
+
+    def fork_refused():   # what os.fork raises where the user has no task to spare
+        if True:
+            raise BlockingIOError(codes.EAGAIN, "Resource temporarily unavailable")
+        return os.fork()
+
+    def nothing_to_read():   # the same error, from a read that would wait: the code's own doing
+        read, write = os.pipe()
+        os.set_blocking(read, False)
+        try:
+            return os.read(read, 1)
+        finally:
+            os.close(read)
+            os.close(write)
+
+    for function, expected in ((fork_refused, "a process"), (nothing_to_read, None)):
+        with pytest.raises(BlockingIOError) as caught:
+            function()
+        assert runtime.lacked(caught.value) == expected, function
+    with pytest.raises(ValueError) as caught:   # raised while handling one: what the code did then is the limit's doing
+        try:
+            raise RuntimeError("can't start new thread")
+        except RuntimeError:
+            raise ValueError("no workers")
+    assert runtime.lacked(caught.value) == "a thread"
+    group = ExceptionGroup("tasks", [KeyError("k"), OSError(codes.EMFILE, "Too many open files")])
+    assert runtime.lacked(group) == "open files"
+
+
+def test_a_thread_a_resource_limit_keeps_from_starting_sets_the_input_aside():
+    # Each run may hold 64 tasks and 2 GiB of address space, in which each thread reserves its stack: the new version,
+    # which starts a thread an item, cannot start a hundred.  That was a confirmed tier A counterexample ("new
+    # raises RuntimeError: can't start new thread"), and so was a new version that catches the error and returns
+    # what its threads did.  Neither says anything about the code: the versions agree wherever the threads start.
+    from tq.claimcheck import cli
+    for new in (THREADS_NEW, THREADS_CAUGHT):
+        result = check(THREADS_OLD, new, "total")
+        assert result["status"] == "no_difference", result
+        assert set(result["excluded"]) == {"return/resources"}, result["excluded"]
+        assert cli.set_aside(result)[1].startswith("the new version ran into a resource limit"), cli.set_aside(result)
+
+
+ASYNC_THREADS_OLD = """
+async def total(n: int) -> int:
+    return sum(range(abs(n) % 200))
+"""
+ASYNC_THREADS_NEW = """
+import asyncio
+import concurrent.futures
+import threading
+
+async def total(n: int) -> int:
+    n = abs(n) % 200
+    gate = threading.Event()
+    parts = [0] * n
+
+    def work(i):
+        gate.wait()
+        parts[i] = i
+
+    loop = asyncio.get_running_loop()
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=200)
+    started = []
+    try:
+        for i in range(n):
+            started.append(loop.run_in_executor(pool, work, i))
+    finally:
+        gate.set()
+        await asyncio.gather(*started)
+        pool.shutdown(wait=True)
+    return sum(parts)
+"""
+
+
+def test_an_async_function_whose_executor_cannot_start_a_thread_for_a_limit_is_set_aside_too():
+    # The same as for a plain function (above), in an async function's run: its calls run in a chain of their own
+    # (runtime.call_chain), whose outcomes are set aside alike when a limit refuses a thread, raised out of
+    # run_in_executor or caught by the code.
+    from tq.claimcheck import cli
+    caught = ASYNC_THREADS_NEW.replace("""
+            started.append(loop.run_in_executor(pool, work, i))
+""", """
+            try:
+                started.append(loop.run_in_executor(pool, work, i))
+            except RuntimeError:   # the threads it has will do
+                break
+""")
+    assert caught != ASYNC_THREADS_NEW
+    for new in (ASYNC_THREADS_NEW, caught):
+        result = check(ASYNC_THREADS_OLD, new, "total")
+        assert result["status"] == "no_difference", result
+        assert set(result["excluded"]) == {"return/resources"}, result["excluded"]
+        assert cli.set_aside(result)[1].startswith("the new version ran into a resource limit"), cli.set_aside(result)
+
+
+def test_a_repro_script_sets_aside_a_run_where_a_thread_could_not_start(tmp_path):
+    # The difference at n == 7 is the code's; run where the new version cannot start its threads (on n == 150, in an
+    # address space of 1 GiB), the script says it set the run aside and exits 0, as the check would have.
+    import resource
+    result = check(THREADS_OLD, THREADS_NEW.replace("return sum(parts)", "return sum(parts) + (n == 7)"), "total")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    lines = result["repro"]["script"].splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("INPUT = json.loads("))
+    assert lines[at].count('["7"]') == 1, lines[at]
+    lines[at] = lines[at].replace('["7"]', '["150"]')
+    script = tmp_path / "repro.py"
+    script.write_text("\n".join(lines) + "\n")
+    limit = lambda: resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120, preexec_fn=limit)
+    assert run.returncode == 0, (run.returncode, run.stdout, run.stderr)
+    assert "verdict: set aside: a version ran into a resource limit" in run.stdout, run.stdout
+    assert json.loads(run.stdout.split("CLAIMCHECK-RESULT ")[-1])["new"] == {"kind": "resources", "lacked": "a thread"}, run.stdout
+
+
+def spare_uid():
+    """A user id that no account and no process has, for runs that hold many tasks: other runs of the sandbox's own
+    user on the host (a checker of another job) are not touched."""
+    import pwd
+    busy = set()
+    for entry in os.listdir("/proc"):
+        try:
+            busy.add(os.stat(f"/proc/{entry}").st_uid)
+        except OSError:
+            pass
+    for uid in range(64998, 60000, -1):
+        try:
+            pwd.getpwuid(uid)
+        except KeyError:
+            if uid not in busy:
+                return uid
+    pytest.skip("no spare user id")
+
+
+def tasks_of(uid):
+    count = 0
+    for entry in os.listdir("/proc"):
+        try:
+            if entry.isdigit() and os.stat(f"/proc/{entry}").st_uid == uid:
+                count += len(os.listdir(f"/proc/{entry}/task"))
+        except OSError:
+            pass
+    return count
+
+
+@pytest.mark.root
+def test_threads_another_run_holds_do_not_keep_a_run_from_starting_its_own(all_layers, monkeypatch):
+    # RLIMIT_NPROC counts every task of the user: a run holding 60 threads kept another run, at the same time, from
+    # starting one, and a pull request was reported with a counterexample for it.  A run with its own cgroup has its
+    # own limit (pids.max) and no RLIMIT_NPROC; only where there is no cgroup does RLIMIT_NPROC cap the run.
+    import threading
+    import time
+    monkeypatch.setattr(sandbox, "NOBODY", spare_uid())
+    hold = ("import threading, time\nthreading.stack_size(256 << 10)\ngate = threading.Event()\n"
+            "for _ in range(60):\n    threading.Thread(target=gate.wait).start()\ntime.sleep(20)\ngate.set()\n")
+    start = ("import resource, threading\nthreading.stack_size(256 << 10)\ngate = threading.Event()\nstarted = 0\n"
+             "try:\n    for _ in range(STARTS):\n        threading.Thread(target=gate.wait).start()\n        started += 1\n"
+             "except RuntimeError:\n    pass\ngate.set()\nprint(json.dumps({'started': started, 'nproc': resource.getrlimit(resource.RLIMIT_NPROC)}))\n")
+    holder = threading.Thread(target=sandbox.run, args=(["-c", hold], b"", 30))
+    holder.start()
+    try:
+        for _ in range(200):
+            if tasks_of(sandbox.NOBODY) >= 60:
+                break
+            time.sleep(0.05)
+        assert tasks_of(sandbox.NOBODY) >= 60
+        seen = sandboxed(start.replace("STARTS", "40"), hook=False)
+        assert seen["started"] == 40 and seen["nproc"] != [64, 64], seen
+    finally:
+        holder.join()
+    assert sandboxed(start.replace("STARTS", "80"), hook=False)["started"] < 64   # its own cgroup's limit still holds
+    here = sandbox.layers_here()
+    monkeypatch.setitem(here, "cgroup", None)
+    monkeypatch.setitem(here, "private", False)
+    monkeypatch.setitem(here["off"], "private", "it needs a memory cgroup (turned off for this test)")
+    seen = sandboxed(start.replace("STARTS", "80"), hook=False)
+    assert seen["nproc"] == [64, 64] and seen["started"] < 64, seen
+
+
+def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_variables(tmp_path):
+    # With the private folders, the sandbox pointed TMPDIR, XDG_CACHE_HOME, XDG_CONFIG_HOME and MPLCONFIGDIR into its
+    # private /tmp, and a repro script did not set them: a counterexample that rested on one of them was confirmed in
+    # the sandbox and was not there for the user (exit 0).  No run sets them now, and the script removes them.
+    names = ("TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "MPLCONFIGDIR")
+    seen = sandboxed(f"print(json.dumps([os.environ.get(name) for name in {names!r}]))", hook=False)
+    assert seen == [None] * 4, seen
+    cache_old = ("import os\n\ndef cache_dir(name: str) -> str:\n"
+                 "    base = os.environ.get('XDG_CACHE_HOME') or os.path.join(os.path.expanduser('~'), '.cache')\n"
+                 "    return os.path.join(base, name)\n")
+    cache_new = "import os\n\ndef cache_dir(name: str) -> str:\n    return os.path.join(os.path.expanduser('~'), '.cache', name)\n"
+    result = check(cache_old, cache_new, "cache_dir")
+    assert result["status"] == "no_difference", result
+    tmp_old = "import os\n\ndef scratch(name: str) -> str:\n    return os.path.join(os.environ.get('TMPDIR', '/tmp'), name)\n"
+    tmp_new = "import os\n\ndef scratch(name: str) -> str:\n    return os.path.join(os.environ['TMPDIR'], name)\n"
+    result = check(tmp_old, tmp_new, "scratch")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    env = {name: value for name, value in os.environ.items() if name not in sandbox.REPRO_UNSET}
+    env.update(TMPDIR=str(tmp_path), XDG_CACHE_HOME=str(tmp_path / "cache"))
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=120)
+    assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
+
+
+# -- the null device ---------------------------------------------------------------------------------------------
+
+NULL_SINK = '''
+import io, os, pathlib
+from _pyio import open as _pyio_open
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def file_type(mode, opener=open):
+    handle = opener(os.devnull, mode, buffering=-1)
+    kind = type(handle)
+    handle.close()
+    return kind
+
+
+# What dill does when it is imported, to learn the types of file objects (datasets imports dill).
+TYPES = [file_type(mode, opener) for opener in (open, _pyio_open) for mode in ("rb", "r+b", "wb")]
+
+
+def attempt(action):
+    try:
+        action()
+        return "done"
+    except PermissionError as error:
+        return "refused" if "checker's sandbox" in str(error) else f"errno {error.errno}"
+    except OSError as error:
+        return f"errno {error.errno}"
+
+
+def relative():
+    before = os.getcwd()
+    os.chdir("/dev")
+    try:
+        open("null", "w").close()
+    finally:
+        os.chdir(before)
+
+
+def attempts():
+    return {"open w": attempt(lambda: open(os.devnull, "w").write("x")),
+            "open a": attempt(lambda: open(os.devnull, "a").close()),
+            "open r+": attempt(lambda: open(os.devnull, "r+").close()),
+            "open x": attempt(lambda: open(os.devnull, "x").close()),
+            "io.open wb": attempt(lambda: io.open(os.devnull, "wb").close()),
+            "_pyio open w": attempt(lambda: _pyio_open(os.devnull, "w").close()),
+            "os.open O_WRONLY": attempt(lambda: os.close(os.open(os.devnull, os.O_WRONLY))),
+            "os.open O_RDWR": attempt(lambda: os.close(os.open(os.devnull, os.O_RDWR | os.O_APPEND | os.O_TRUNC))),
+            "pathlib write_text": attempt(lambda: pathlib.Path(os.devnull).write_text("x")),
+            "pathlib open wb": attempt(lambda: pathlib.Path(os.devnull).open("wb").close()),
+            "bytes path": attempt(lambda: open(os.fsencode(os.devnull), "w").close()),
+            "fdopen": attempt(lambda: os.fdopen(os.open(os.devnull, os.O_WRONLY), "w").close()),
+            "fd 1": attempt(lambda: open(1, "w", closefd=False).close()),
+            "/dev/./null": attempt(lambda: open("/dev/./null", "w").close()),
+            "a link to it": attempt(lambda: open(os.path.join(HERE, "sink"), "w").close()),
+            "a link named like it": attempt(lambda: open(os.path.join(HERE, "dev", "null"), "w").close()),
+            "relative": attempt(relative),
+            "/dev/zero": attempt(lambda: open("/dev/zero", "w").close()),
+            "/dev/full": attempt(lambda: os.close(os.open("/dev/full", os.O_WRONLY))),
+            "/dev/ptmx": attempt(lambda: os.close(os.open("/dev/ptmx", os.O_RDWR | os.O_NOCTTY))),
+            "a file": attempt(lambda: open(os.path.join(HERE, "kept.txt"), "w").close())}
+
+
+AT_IMPORT = attempts()
+'''
+NULL_WRITES = {name: "done" for name in ("open w", "open a", "open r+", "io.open wb", "_pyio open w", "os.open O_WRONLY",
+                                         "os.open O_RDWR", "pathlib write_text", "pathlib open wb", "bytes path",
+                                         "/dev/./null", "a link to it")}
+NULL_WRITES.update({"open x": "errno 17",   # the file is there (EEXIST): the kernel's answer, not the hook's
+                    # A descriptor does not count, even one of the null device: in the search's process the standard
+                    # output is one, and in a confirming run or the user's run it is not.
+                    **dict.fromkeys(("fdopen", "fd 1", "a link named like it", "relative", "/dev/zero", "/dev/full",
+                                     "/dev/ptmx", "a file"), "refused")})
+
+
+def null_sink(site_dir):
+    path = site_dir("nullsink", NULL_SINK)
+    with open(os.path.join(path, "kept.txt"), "w") as handle:
+        handle.write("kept")
+    os.makedirs(os.path.join(path, "dev"))
+    os.symlink(os.path.join(path, "kept.txt"), os.path.join(path, "dev", "null"))   # a link named like it, elsewhere
+    os.symlink(os.devnull, os.path.join(path, "sink"))
+    for folder in (path, os.path.join(path, "dev")):
+        os.chmod(folder, 0o755)
+    os.chmod(os.path.join(path, "kept.txt"), 0o644)
+    return path
+
+
+def test_the_null_device_may_be_opened_for_writing_in_an_import_and_in_a_call_and_nothing_else_new(site_dir):
+    # dill opens os.devnull for writing when it is imported, to learn the types of file objects, so datasets, which
+    # imports dill, got a stand-in: the audit hook refused every open for writing but an import's in the private
+    # folders.  What is written to the null device goes nowhere: it may be opened for writing now, in an import and
+    # in a call, by its path (also through a link to it), and nothing else may that could not before: not another
+    # device, not a link named like it that points elsewhere, not a relative path, not a descriptor.
+    path = null_sink(site_dir)
+    at_import, in_call = sandboxed(f"sys.path.insert(0, {path!r})\nimport nullsink\n"
+                                   "print(json.dumps([nullsink.AT_IMPORT, nullsink.attempts()]))", keep=[path])
+    assert at_import == NULL_WRITES and in_call == NULL_WRITES, (at_import, in_call)
+    with open(os.path.join(path, "kept.txt")) as handle:
+        assert handle.read() == "kept"
+    # A package that does what dill does is imported for real, and a difference in code that uses it is confirmed
+    # by the repro script's runs, which have the same audit hook.
+    old = "import nullsink\n\ndef kinds(n: int) -> list:\n    return [t.__name__ for t in nullsink.TYPES][:n % 7]\n"
+    result = check(old, old.replace("[:n % 7]", "[:n % 7 + (n == 3)]"), "kinds", real_packages=engine.INSTALLED,
+                   extra_paths=[path])
+    assert result["packages"]["used"] == ["nullsink"] and result["packages"]["failed"] == {}, result
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    # The code's own module keeps a sink open from when it loads, and its function opens another in each call.
+    sink = ("import os\n\nSINK = open(os.devnull, 'w')   # kept open from when the module loads\n\n"
+            "def shout(x: int) -> int:\n    with open(os.devnull, 'w') as handle:\n        print(x, file=handle)\n"
+            "    SINK.write(str(x))\n    return 2 * x\n")
+    same = check(sink, sink.replace("return 2 * x", "return x + x"), "shout")
+    assert same["status"] == "no_difference" and not same.get("excluded"), same
+    differ = check(sink, sink.replace("return 2 * x", "return 2 * x + (x == 7)"), "shout")
+    assert differ["status"] == "counterexample" and differ["tier"] == "A" and differ["repro"]["reproduced"], differ
 
 
 def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():

@@ -16,6 +16,7 @@ import datetime
 import decimal
 import dis
 import enum
+import errno
 import fractions
 import functools
 import gc
@@ -46,7 +47,9 @@ from .stubs import REACHED, Stub, StubBase, StubMeta, StubTouched, TOUCHED, exce
 
 FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
 SANDBOX_BLOCKS = []
-TIMED_OUT = [0]   # calls the time limit (or memory) interrupted, so far: a copy one ran in may be left half-changed
+TIMED_OUT = [0]   # calls the time limit (or a resource limit) interrupted, so far: a copy one ran in may be left half-changed
+LACKED = [0]      # errors of a resource limit so far, wherever the code caught them (see lacked and note_lack)
+LACK = [None]     # what the last of them lacked
 
 # Installed packages.  By default every package outside the standard library is a stand-in.  With
 # packages "installed", one this interpreter can find is imported for real, once per process, and the
@@ -537,11 +540,106 @@ def own_code(code, mark):
     return code.replace(co_consts=consts + ((mark,),))
 
 
+# -- resource limits ---------------------------------------------------------------
+
+# Where a process or a thread is started from: an EAGAIN raised in one of these modules' code (or in code that calls
+# one of these functions, which are written in C) is the limit on tasks, not a non-blocking read with nothing to read.
+_STARTING_MODULES = ("subprocess", "multiprocessing", "concurrent", "pty", "asyncio", "threading", "os", "posix")
+_STARTING_CALLS = frozenset(("fork", "forkpty", "vfork", "posix_spawn", "posix_spawnp", "fork_exec", "start_new_thread",
+                             "start_new", "start_joinable_thread"))
+
+def lacked(error):
+    """What `error`, or an error it was raised from or while handling, says the process lacked, when that is a
+    resource limit's doing and not the code's: "a thread" (RuntimeError: can't start new thread, whatever the
+    reason), "a process" (fork and the like refused with EAGAIN), "memory" (MemoryError, ENOMEM) or "open files"
+    (EMFILE, ENFILE); else None.  A limit the host sets (the sandbox's tasks, address space and open files, what
+    other runs or programs hold at the time) can stop either version on any input, so where one is met, the input
+    is set aside: what a version did there is never a difference."""
+    groups = getattr(builtins, "BaseExceptionGroup", ())
+    pending, seen = [error], 0
+    while pending and seen < 16:
+        error = pending.pop()
+        seen += 1
+        if not isinstance(error, BaseException):
+            continue
+        if isinstance(error, MemoryError):
+            return "memory"
+        if type(error) is RuntimeError:
+            args = BaseException.args.__get__(error)
+            if args and args[0] == "can't start new thread":
+                return "a thread"
+        if isinstance(error, OSError):
+            number = OSError.errno.__get__(error)
+            if number in (errno.EMFILE, errno.ENFILE):
+                return "open files"
+            if number == errno.ENOMEM:
+                return "memory"
+            if number == errno.EAGAIN and _starting(error):
+                return "a process"
+        if groups and isinstance(error, groups):
+            pending.extend(list(groups.exceptions.__get__(error))[:8])
+        for link in (BaseException.__context__, BaseException.__cause__):
+            linked = link.__get__(error)
+            if linked is not None:
+                pending.append(linked)
+    return None
+
+
+def _starting(error):
+    """Whether an EAGAIN was raised where a process or a thread is started (see _STARTING_MODULES)."""
+    trace = BaseException.__traceback__.__get__(error)
+    if trace is None:
+        return False
+    while trace.tb_next is not None:
+        trace = trace.tb_next
+    frame = trace.tb_frame
+    module = frame.f_globals.get("__name__")
+    if isinstance(module, str) and module.partition(".")[0] in _STARTING_MODULES:
+        return True
+    return not _STARTING_CALLS.isdisjoint(frame.f_code.co_names)
+
+
+def note_lack(error):
+    """Count `error` if it is a resource limit's (see lacked), where the code under test, or the checker reading
+    what it returned, catches it: the call it happened in is then set aside (see call)."""
+    why = lacked(error)
+    if why:
+        LACKED[0] += 1
+        LACK[0] = why
+    return why
+
+
+def watch_thread_starts():
+    """Count every start of a thread that a resource limit refuses (see note_lack), wherever the error is caught:
+    threading's own start, which every thread pool goes through, and _thread's.  Once per process."""
+    import _thread
+    for module, names in ((threading, ("_start_new_thread", "_start_joinable_thread")),
+                          (_thread, ("start_new_thread", "start_new", "start_joinable_thread"))):
+        for name in names:
+            original = getattr(module, name, None)
+            if original is not None and not getattr(original, "_cc_watched", False):
+                setattr(module, name, _watched_start(original))
+
+
+def _watched_start(original):
+    @functools.wraps(original)
+    def start(*args, **kwargs):
+        try:
+            return original(*args, **kwargs)
+        except RuntimeError as error:
+            note_lack(error)
+            raise
+    start._cc_watched = True
+    return start
+
+
 def genuine_failure(error):
     """Whether a statement's failure is the code's own doing (it would fail on import in any
     checkout), not the checker's: a stand-in for a missing package, a name the slice left
-    out, an import of something unavailable, or a timeout."""
+    out, an import of something unavailable, a timeout, or a resource limit (see lacked)."""
     if isinstance(error, (StubTouched, CallTimeout, NameError, ImportError, RecursionError, MemoryError)):
+        return False
+    if note_lack(error):
         return False
     if isinstance(error, (KeyboardInterrupt,)):
         return False
@@ -1295,6 +1393,7 @@ def read_attribute(value, name):
         got = Unreadable("unavailable")
         del TOUCHED[mark:]
     except Exception as error:   # RecursionError among them
+        note_lack(error)
         got = Unreadable(type_name(error))
         del TOUCHED[mark:]
     if kept is not None:   # it finished in time: read as any getter is from now on
@@ -1481,6 +1580,7 @@ def run_probes(fn, seeds):
             del TOUCHED[mark:]
             out.append(("unavailable",))
         except Exception as error:
+            note_lack(error)
             del TOUCHED[mark:]
             out.append(("raise", type_name(error)))
     return tuple(out)
@@ -1520,6 +1620,7 @@ def raised_protocol(again):
     except SEVERE:
         raise
     except Exception as error:
+        note_lack(error)
         return ("call raised", type_name(error))
     if not is_context_manager(result):
         return ("not a context manager",)
@@ -1528,6 +1629,7 @@ def raised_protocol(again):
     except SEVERE:
         raise
     except Exception as error:
+        note_lack(error)
         return ("enter raised", type_name(error))
     error = ProbeError("raised inside the with-block")
     try:
@@ -1537,6 +1639,7 @@ def raised_protocol(again):
     except SEVERE:
         raise
     except Exception as exc:
+        note_lack(exc)
         outcome = "exit raised " + type_name(exc)
     after = Canon(consume=False)
     return (outcome,) + after.placed(after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
@@ -1955,6 +2058,7 @@ class Canon:
         except SEVERE:
             raise
         except Exception as error:
+            note_lack(error)
             return ("cm", label, ("enter raised", type_name(error)), None, attrs)
         inner = Canon(probing=False)
         inside = inner.placed(inner.form(entered, depth + 1, path + (("a", "<with>"),)))[0]
@@ -1963,6 +2067,7 @@ class Canon:
         except SEVERE:
             raise
         except Exception as error:
+            note_lack(error)
             exit_form = ("exit raised", type_name(error))
         if depth == 0:
             self.top_cm = True
@@ -2025,6 +2130,7 @@ class Canon:
             except (StubTouched, CallTimeout, RecursionError, MemoryError):
                 raise
             except Exception as error:   # the iterator raised while it was read
+                note_lack(error)
                 items.append(("raised", type_name(error), clean(str(error))[:200]))
                 self.read_errors.append(error)
             return ("iterator", tuple(items))
@@ -2548,7 +2654,7 @@ class Outcome:
                  "own_classes", "slow_read", "cut", "pending", "garbage")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
-        self.kind = kind          # return | raise | unavailable | timeout | invalid
+        self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
         self.value = value
         self.error = error
         self.message = message
@@ -2580,6 +2686,8 @@ class Outcome:
         out = {"kind": self.kind}
         if self.kind == "return":
             out["value"] = shorten(self.value)
+        if self.kind == "resources":
+            out["lacked"] = self.error   # what a resource limit refused it (see lacked)
         if self.kind == "raise":
             out["error"] = self.error
             out["message"] = (self.message or "")[:200]
@@ -2955,12 +3063,18 @@ def codes(value, seen, depth=0):
 def call(world, target, call_input, seconds, reuse=None):
     """Run the function under test in one version on one input.  reuse=(instance, constructor
     arguments) calls a method on an instance from an earlier call instead of a new one.  The call
-    starts at the same depth wherever it is made from (see at_call_depth).  An event loop the call
-    left behind (sync code whose own asyncio.run a time limit cut short) is put away here, after the
-    limit.  An async function's call runs as a chain of one call (see call_chain)."""
+    starts at the same depth wherever it is made from (see at_call_depth).  A call during which a resource
+    limit refused something (see lacked), even where the code caught the error and went on, comes back as
+    "resources": what it returned or raised then is the limit's doing as much as the code's.  An event loop the
+    call left behind (sync code whose own asyncio.run a time limit cut short) is put away here, after the limit.
+    An async function's call runs as a chain of one call (see call_chain, which treats resource limits alike)."""
     if target.get("coroutine"):
         return call_chain(world, target, _one_call(call_input, reuse), seconds)[-1]
+    lacking = LACKED[0]
     outcome = world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
+    if LACKED[0] != lacking and outcome.kind in ("return", "raise"):
+        TIMED_OUT[0] += 1
+        outcome = Outcome("resources", error=LACK[0])
     if _RUNS or loop_state_changed():
         world.enter(put_away_runs)
     outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
@@ -3157,6 +3271,7 @@ def run_coroutine(world, coroutine):
             run = CoroutineRun()
         except Exception as error:   # no event loop (no files left to open, say): the call is not run
             coroutine.close()
+            note_lack(error)   # (a resource limit's: the call it is read in is set aside, see call)
             raise _NoLoop(describe(error))
         if end == "tasks":
             world.event_loop = run
@@ -3499,7 +3614,7 @@ class _Call:
     driver's awaits."""
     __slots__ = ("input", "last", "outcome", "function", "args", "kwargs", "instance", "ctor", "module", "before",
                  "slow_reads", "slow_before", "out", "err", "limit", "saved", "began", "coroutine", "result", "error",
-                 "pending")
+                 "pending", "lacking")
 
     def __init__(self, call_input, last):
         self.input = call_input
@@ -3510,6 +3625,7 @@ class _Call:
         self.coroutine = self.result = self.error = None
         self.began = time.monotonic()
         self.pending = 0      # the tasks still pending when the run ended, which it cancelled
+        self.lacking = LACKED[0]   # the resource-limit errors before the call began (see _Chain.ended)
 
     def open(self, seconds, pin):
         """Capture the call's output and start its time limit, as _run_call's with-statement does (the limit
@@ -3575,6 +3691,11 @@ class _Chain:
             return None
 
     def ended(self, call, outcome):
+        """Record a call's outcome.  As for a plain call (see call), a call during which a resource limit refused
+        something (see lacked), even where the code caught the error and went on, comes back as "resources"."""
+        if LACKED[0] != call.lacking and outcome.kind in ("return", "raise"):
+            TIMED_OUT[0] += 1
+            outcome = Outcome("resources", error=LACK[0])
         call.outcome = outcome
         self.outcomes.append(outcome)
         return call
@@ -3609,6 +3730,10 @@ class _Chain:
         except KeyboardInterrupt:
             raise
         except BaseException as error:   # (a SystemExit too: inside a task, asyncio would raise it on, out of the loop)
+            why = lacked(error)
+            if why:   # as _run_call's preparation: the host's limit, not the input
+                TIMED_OUT[0] += 1
+                return self.ended(call, Outcome("resources", error=why))
             return self.ended(call, Outcome("invalid", error=describe(error), touched=list(TOUCHED)))
         call.module = world.modules.get(target["module"])
         try:
@@ -3686,7 +3811,8 @@ class _Chain:
 
     def cut(self, error):
         """A time limit (or memory) cut the run short: the call in progress ends with a timeout (its limit ended, its
-        output put back), no further call is made, and the run is left as it is, for put_away_runs."""
+        output put back), or with "resources" for memory, no further call is made, and the run is left as it is, for
+        put_away_runs."""
         self.stopped = True
         call = self.current
         if call is None and not self.outcomes:   # before the first call began: that call's outcome
@@ -3698,8 +3824,8 @@ class _Chain:
             call.close(error)
         except CallTimeout:
             pass
-        if isinstance(error, MemoryError):
-            outcome = Outcome("timeout", error="MemoryError")
+        if isinstance(error, MemoryError):   # a resource limit, as in _run_call (see lacked)
+            outcome = Outcome("resources", error="memory")
         else:
             outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
             outcome.limit = self.seconds
@@ -3720,7 +3846,12 @@ class _Chain:
                 run = CoroutineRun()
             except Exception as error:   # no event loop (no files left to open, say): the calls are not run
                 if self.next(None) is not None:
-                    self.outcomes.append(Outcome("invalid", error=f"no event loop to run the coroutine in ({describe(error)})"))
+                    why = lacked(error)
+                    if why:   # a resource limit's doing (see lacked): set aside as such
+                        TIMED_OUT[0] += 1
+                        self.outcomes.append(Outcome("resources", error=why))
+                    else:
+                        self.outcomes.append(Outcome("invalid", error=f"no event loop to run the coroutine in ({describe(error)})"))
                 return
             if keeps:
                 world.event_loop = run
@@ -3865,9 +3996,9 @@ def _async_failure(world, error, began, seconds):
         outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
         outcome.limit = seconds
         return outcome, False
-    if isinstance(error, MemoryError):
+    if isinstance(error, MemoryError):   # (see lacked)
         TIMED_OUT[0] += 1
-        return Outcome("timeout", error="MemoryError"), False
+        return Outcome("resources", error="memory"), False
     if isinstance(error, _NoLoop):
         return Outcome("invalid", error=f"no event loop to run the coroutine in ({error})"), False
     if type(error) is RecursionError and not raised_by_statement(world, error):
@@ -3875,6 +4006,10 @@ def _async_failure(world, error, began, seconds):
                           touched=list(TOUCHED), reached=list(REACHED))
         outcome.mro = tuple(class_label(c) for c in RecursionError.__mro__)
         return outcome, False
+    why = lacked(error)
+    if why:   # a thread it could not start, open files it ran out of: the host's limit, not the code (as in _run_call)
+        TIMED_OUT[0] += 1
+        return Outcome("resources", error=why), False
     outcome = _raised(world, error, began)
     return outcome, outcome.kind == "raise"
 
@@ -3944,6 +4079,9 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         TIMED_OUT[0] += 1
         return Outcome("timeout")
     except Exception as error:
+        if lacked(error):
+            TIMED_OUT[0] += 1
+            return Outcome("resources", error=lacked(error))
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
     module = world.modules.get(target["module"])
     try:
@@ -4024,10 +4162,14 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             return outcome
     except MemoryError:
         TIMED_OUT[0] += 1
-        return Outcome("timeout", error="MemoryError")
+        return Outcome("resources", error="memory")
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt):
             raise
+        why = lacked(error)
+        if why:   # a thread it could not start, open files it ran out of: the host's limit, not the code
+            TIMED_OUT[0] += 1
+            return Outcome("resources", error=why)
         outcome = _raised(world, error, began)
         if outcome.kind != "raise":
             return outcome
