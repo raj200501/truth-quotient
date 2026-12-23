@@ -10,10 +10,17 @@ Each `pub fn` becomes a module: one variable per local, a program counter, one a
 too, so no contract is transcribed by hand.  Calls to functions of the same file are inlined (recursion is refused).
 Anything outside the subset raises Unsupported: nothing is skipped silently.
 
+Given proofs/Invariants.antt, a second module per function, NAME_inductive, checks the loops the way a Rattle proof has
+to: it also starts at the head of every loop from every state the loop's invariant allows (a loop keeps only what its
+invariant says), and a call is replaced by the callee's contract (a caller never sees a body).  It adds
+
+  Invariant_x  loop x's invariant holds whenever its head is reached: on entry, and after a pass from any state it allows
+  Measure_x    loop x's measure is smaller at the end of every pass than at its start
+
 Subset: `&[u64]`, `Vec<u64>`, `u64`, `usize`, `bool`; let, assignment, `+=`, `-=`, while, `for &x in`, if/else, return,
 indexing, len, Vec::new, push, sort_unstable; + - comparisons ! && ||.
 
-Usage: python rattle2tla.py SRC.rt SPECS.antt OUT_DIR
+Usage: python rattle2tla.py SRC.rt SPECS.antt INVARIANTS.antt OUT_DIR
 """
 import os
 import re
@@ -264,7 +271,7 @@ def parse_args(t):
 
 # -- AnTT: clauses and specs -------------------------------------------------------------------------------------------
 
-ANTT = re.compile(r"\s+|(?P<num>\d+)(?![\w.])|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(?P<op>[():ℕ→↔×⊎≡≢≤≥<>λ.])")
+ANTT = re.compile(r"\s+|(?P<num>\d+)(?![\w.])|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(?P<op>\+\+|[-+():ℕ→↔×⊎≡≢≤≥<>λ.])")
 RELATIONS = {"≡": "=", "≢": "#", "≤": "<=", "≥": ">=", "<": "<", ">": ">"}
 KNOWN = {"take": ("Take", 2), "drop": ("Drop", 2), "length": ("Len", 1), "Mem": ("Mem", 2), "Perm": ("Perm", 2)}
 
@@ -348,13 +355,31 @@ class Clause:
         return left
 
     def relation(self):
-        left = self.apply()
+        left = self.sum()
         if self.peek() in RELATIONS:
             sign = RELATIONS[self.next()]
-            left = f"({left} {sign} {self.apply()})"
+            left = f"({left} {sign} {self.sum()})"
             if self.peek() in RELATIONS:
                 raise Unsupported(f"clause {self.text!r}: chained relation")
         return left
+
+    def sum(self):
+        left = self.apply()
+        while self.peek() in ("+", "-", "++"):
+            sign, right = self.next(), self.apply()
+            left = f"Monus({left}, {right})" if sign == "-" else f"({left} {'+' if sign == '+' else chr(92) + 'o'} {right})"
+        return left
+
+    def conjuncts(self):
+        """The parts of a top-level A × B × .., each as TLA+."""
+        parts = [self.relation()]
+        while self.peek() == "×":
+            self.next()
+            parts.append(self.relation())
+        if self.at != len(self.items):   # not a plain product: one part
+            self.at = 0
+            return [self.tla()]
+        return parts
 
     def apply(self):
         name = self.peek()
@@ -418,15 +443,66 @@ def compile_specs(text):
     return counts, out
 
 
+def parse_invariants(text):
+    """{function: {field: the text after `λ now.`}} of a proofs/Invariants.antt."""
+    text, out = re.sub(r"--[^\n]*", "", text), {}
+    for match in re.finditer(r"^abbrev pub (\w+) [^\n]*\n\1 = record \{\n(.*?)^\}", text, re.S | re.M):
+        fields = {}
+        for field in filter(None, (f.strip() for f in match.group(2).split(";"))):
+            parts = re.fullmatch(r"(loop-\w+(?:-measure)?) = λ now\.(?=\s)(.*)", field, re.S)
+            if parts is None or parts.group(1) in fields:
+                raise Unsupported(f"invariants of {match.group(1)}: {field[:60]!r}")
+            fields[parts.group(1)] = " ".join(parts.group(2).split())
+        out[match.group(1)] = fields
+    if len(out) != len(re.findall(r"= record \{", text)):
+        raise Unsupported("invariants: a record this does not read")
+    return out
+
+
 # -- code generation ---------------------------------------------------------------------------------------------------
+
+DOMAINS = {"int": "Nats", "list": "Lists", "bool": "BOOLEAN"}
+
+
+def first_variable(e):
+    """The first variable of a loop's condition, after which Rattle names the loop."""
+    if e[0] == "var":
+        return e[2]
+    for part in e[2:]:
+        for inner in part if isinstance(part, list) else [part]:
+            found = first_variable(inner) if isinstance(inner, tuple) else None
+            if found:
+                return found
+    return None
+
 
 class Function:
     """One function as a state machine.  A node is one atomic step: it checks its obligations in order, then either
     updates variables and goes to one label, or branches."""
 
-    def __init__(self, functions, root, specs):
+    def __init__(self, functions, root, specs, invariants=None):
         self.functions, self.root, self.specs = functions, functions[root], specs
-        self.nodes, self.variables = [], []
+        self.nodes, self.variables, self.loops = [], [], []
+        self.modular = invariants is not None    # calls by contract, and loops from any state their invariant allows
+        self.invariants = dict(invariants or {})
+
+    def loop(self, name, env, line):
+        """Record a loop; in a modular module, read its invariant and measure.  `env`: what is in scope at its head."""
+        if not self.modular:
+            return None
+        if name in [known["name"] for known in self.loops]:
+            raise Unsupported(f"line {line}: two loops named {name}")
+        names = {f"now.{n}" + (".now" if n in dict(self.root["params"]) and t == "list" else ""): v for n, (v, t) in env.items()}
+        if f"loop-{name}" not in self.invariants:
+            raise Unsupported(f"line {line}: no invariant for loop-{name}")
+        loop = {"name": name, "scope": list(env.values()), "head": None, "measure": None,
+                "parts": Clause(self.invariants.pop(f"loop-{name}"), names, self.specs).conjuncts()}
+        measure = self.invariants.pop(f"loop-{name}-measure", None)
+        if measure is not None:   # a measure sees a `&` variable's value without the last .now
+            loop["measure"] = Clause(measure, {**names, **{f"now.{n}": v for n, (v, _) in env.items()}}, self.specs).tla()
+            loop["bound"] = self.variable(f"bound_{name}")
+        self.loops.append(loop)
+        return loop
 
     def variable(self, name):
         base, number = re.sub(r"_+$", "", name) or "v", 1
@@ -566,22 +642,34 @@ class Function:
             return lambda after: self.node(line, obligations, {}, (test, then(after), other(after)))
         if kind == "while":
             test, obligations = self.typed(s[2], env, "bool")
+            loop = self.loop(first_variable(s[2]), env, line)
+            if loop and self.root["total"] and loop["measure"] is None:
+                raise Unsupported(f"line {line}: no measure for loop-{loop['name']}")
             body = self.scope(s[3], env, returns, False)
 
             def emit_while(after):
                 head = self.node(line, obligations, {}, None)
                 node = self.nodes[-1]
+                if loop:
+                    loop["head"] = head
+                    if loop["measure"]:   # remembered while a pass runs, to compare at its end
+                        node["updates"][loop["bound"]] = ("=", f"(IF {test} THEN {loop['measure']} ELSE Undef)")
                 node["target"] = (test, body(head), after)
                 return head
             return emit_while
         if kind == "for":
             items, obligations = self.typed(s[3], env, "list")
             rest, item = self.variable(f"{s[2]}_iterator"), self.variable(s[2])
+            loop = self.loop(s[2], {**env, f"{s[2]}-iterator": (rest, "list")}, line)
+            if loop and loop["measure"]:
+                raise Unsupported(f"line {line}: a `for` takes no measure here")
             body = self.scope(s[4], {**env, s[2]: (item, "int")}, returns, False)
 
             def emit_for(after):
                 head = self.node(line, [], {}, None)
                 node = self.nodes[-1]
+                if loop:
+                    loop["head"] = head
                 step = self.node(line, [], {item: ("=", f"Head({rest})"), rest: ("=", f"Tail({rest})")}, body(head))
                 node["target"] = (f"{rest} # <<>>", step, after)
                 return self.node(line, obligations, {rest: ("=", items)}, head)
@@ -608,6 +696,13 @@ class Function:
         names = {f"{p}.now": n for p, (n, t) in inner.items() if t == "list"} | {p: n for p, (n, t) in inner.items() if t != "list"}
         required = [(Clause(text, names, self.specs).tla(), f"{e[2]} called without its requires, line {e[1]}")
                     for text in callee["requires"]]
+        if self.modular:
+            wanted = callee["result"]
+            promised = [Clause(text, {**names, "result": "r_"}, self.specs).tla() for text in callee["ensures"]]
+            allowed = f"{{r_ \\in {DOMAINS[wanted]} : {' /\\ '.join(promised) or 'TRUE'}}}"
+            required.append((f"{allowed} # {{}}", f"no result in the bounds meets {e[2]}'s ensures, line {e[1]}"))
+            return wanted, lambda name, after: self.node(e[1], obligations, copies, self.node(
+                e[1], required, {name: ("\\in", allowed)}, after))
         target = {}
         inside = (Later(target, "name"), lambda: target["label"], callee["result"], returns[3] | {e[2]})
         body = self.scope(callee["body"], inner, inside, True)
@@ -632,20 +727,60 @@ class Function:
         requires = [Clause(text, names, self.specs).tla() for text in root["requires"]]
         ensures = [Clause(text, {**names, "result": result}, self.specs).tla() for text in root["ensures"]]
         everything = ["pc", "fault", *self.variables]
-        domain = {"int": "Nats", "list": "Lists", "bool": "BOOLEAN"}
         types = {env[name][0]: type_ for name, type_ in root["params"]}
+        if self.modular:
+            return self.inductive(env, start, requires, ensures, everything)
         lines = [f"---- MODULE {root['name']} ----", "(* Written by rattle2tla.py; do not edit. *)", "EXTENDS RattlePrelude", "",
                  f"VARIABLES {', '.join(everything)}", f"vars == <<{', '.join(everything)}>>", "", *self.spec_lines, "",
                  "Requires == " + (" /\\ ".join(requires) or "TRUE"), "", "Init ==", f'  /\\ pc = "{start}"', '  /\\ fault = "none"']
-        lines += [f"  /\\ {v} \\in {domain[types[v]]}" if v in params else f"  /\\ {v} = Undef" for v in self.variables]
+        lines += [f"  /\\ {v} \\in {DOMAINS[types[v]]}" if v in params else f"  /\\ {v} = Undef" for v in self.variables]
         lines += ["  /\\ Requires", ""]
-        for node in sorted(self.nodes, key=lambda n: (n["line"], n["label"])):
-            lines += self.action(node) + [""]
-        lines += ["Next ==", *[f"  \\/ {n['label']}" for n in sorted(self.nodes, key=lambda n: (n["line"], n["label"]))], "",
-                  "Spec == Init /\\ [][Next]_vars /\\ WF_vars(Next)", "", 'NoFault == pc # "fault"',
+        lines += self.steps()
+        lines += ["Spec == Init /\\ [][Next]_vars /\\ WF_vars(Next)", "", 'NoFault == pc # "fault"',
                   'Ensures == pc = "done" => ' + ("(" + " /\\ ".join(ensures) + ")" if ensures else "TRUE"),
                   'Terminates == <>(pc = "done")', "===="]
         return "\n".join(lines) + "\n"
+
+    def steps(self):
+        lines = []
+        for node in sorted(self.nodes, key=lambda n: (n["line"], n["label"])):
+            lines += self.action(node) + [""]
+        return lines + ["Next ==", *[f"  \\/ {n['label']}" for n in sorted(self.nodes, key=lambda n: (n["line"], n["label"]))], ""]
+
+    def starts(self, scope, parts):
+        """Conditions that give each variable of `scope` ([(variable, type)]) any value of its type that `parts` allow.
+        Lists come first and each part is tested as soon as its variables have values, which only saves time."""
+        out, given, left = [], set(), list(parts)
+        for name, type_ in sorted(scope, key=lambda v: v[1] != "list"):
+            out.append(f"{name} \\in {DOMAINS[type_]}")
+            given.add(name)
+            ready = [p for p in left if not (set(re.findall(r"\w+", p)) & set(self.variables)) - given]
+            out += ready
+            left = [p for p in left if p not in ready]
+        if left:
+            raise Unsupported(f"{self.root['name']}: {left[0]} is about something out of scope")
+        return out + [f"{v} = Undef" for v in self.variables if v not in given]
+
+    def inductive(self, env, start, requires, ensures, everything):
+        root = self.root
+        if self.invariants:
+            raise Unsupported(f"{root['name']}: no loop for {', '.join(self.invariants)}")
+        lines = [f"---- MODULE {root['name']}_inductive ----", "(* Written by rattle2tla.py; do not edit. *)", "EXTENDS RattlePrelude", "",
+                 f"VARIABLES {', '.join(everything)}", f"vars == <<{', '.join(everything)}>>", "", *self.spec_lines, ""]
+        entries = [("Entry", start, list(env.values()), requires)]
+        for loop in self.loops:
+            entries.append((f"Head_{loop['name']}", loop["head"], loop["scope"], loop["parts"]))
+        for name, label, scope, parts in entries:
+            lines += [f"{name} ==", f'  /\\ pc = "{label}"', '  /\\ fault = "none"', *[f"  /\\ {c}" for c in self.starts(scope, parts)], ""]
+        lines += ["Init == " + " \\/ ".join(name for name, *_ in entries), "", *self.steps(),
+                  "Spec == Init /\\ [][Next]_vars", "", 'NoFault == pc # "fault"',
+                  'Ensures == pc = "done" => ' + ("(" + " /\\ ".join(ensures) + ")" if ensures else "TRUE")]
+        for loop in self.loops:
+            lines.append(f"Invariant_{loop['name']} == pc = \"{loop['head']}\" => ({f' {AND} '.join(loop['parts'])})")
+            if loop["measure"]:
+                lines.append(f"Measure_{loop['name']} == pc = \"{loop['head']}\" /\\ {loop['bound']} # Undef => "
+                             f"{loop['measure']} < {loop['bound']}")
+        return "\n".join([*lines, "===="]) + "\n"
 
     def action(self, node):
         out = [f"{node['label']} ==   \\* line {node['line']}", f'  /\\ pc = "{node["label"]}"']
@@ -676,6 +811,20 @@ class Later:
         return self.target[self.key]
 
 
+def compile_inductive(source, specs_text, invariants_text):
+    """{function name: its _inductive module}"""
+    functions, given = parse_file(source), parse_invariants(invariants_text)
+    specs, lines = compile_specs(specs_text)
+    if set(given) - set(functions):
+        raise Unsupported(f"invariants for {sorted(set(given) - set(functions))}, which the crate does not have")
+    out = {}
+    for name in functions:
+        function = Function(functions, name, specs, given.get(name, {}))
+        function.spec_lines = lines
+        out[name] = function.module()
+    return out
+
+
 def compile_source(source, specs_text):
     """{function name: (TLA+ module, whether it is #[total])}"""
     functions = parse_file(source)
@@ -689,18 +838,22 @@ def compile_source(source, specs_text):
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
-    with open(sys.argv[1], encoding="utf-8") as code, open(sys.argv[2], encoding="utf-8") as specs:
-        try:
-            modules = compile_source(code.read(), specs.read())
-        except Unsupported as error:
-            sys.exit(f"not in the subset: {error}")
-    os.makedirs(sys.argv[3], exist_ok=True)
-    for name, (text, _) in modules.items():
-        with open(os.path.join(sys.argv[3], f"{name}.tla"), "w", encoding="utf-8") as handle:
+    texts = []
+    for path in sys.argv[1:4]:
+        with open(path, encoding="utf-8") as handle:
+            texts.append(handle.read())
+    try:
+        modules = {name: text for name, (text, _) in compile_source(*texts[:2]).items()}
+        modules.update({f"{name}_inductive": text for name, text in compile_inductive(*texts).items()})
+    except Unsupported as error:
+        sys.exit(f"not in the subset: {error}")
+    os.makedirs(sys.argv[4], exist_ok=True)
+    for name, text in modules.items():
+        with open(os.path.join(sys.argv[4], f"{name}.tla"), "w", encoding="utf-8") as handle:
             handle.write(text)
-        print(os.path.join(sys.argv[3], f"{name}.tla"))
+        print(os.path.join(sys.argv[4], f"{name}.tla"))
 
 
 if __name__ == "__main__":

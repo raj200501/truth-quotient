@@ -20,6 +20,21 @@ Lists of up to 5 items from 0..3, `k` from 0 to 6 ([`check.log`](check.log)):
 So on these inputs the draft's code meets the contracts it states, which nothing had checked before. The AnTT proofs in
 [`../antt/`](../antt/src/TopK.antt) are about the mathematics, not about these loops.
 
+## Loop invariants for the Rattle proof
+
+A Rattle proof needs an invariant for each loop and a measure for each `while`. They are written in
+[`../rattle/proofs/Invariants.antt`](../rattle/proofs/Invariants.antt), and a bad one is much cheaper to find here than in
+AnTT. The `*_inductive` modules check them the way a proof has to use them: a loop starts from *every* state its invariant
+allows, not only those the program reaches, and a call is known only by its contract.
+
+On lists of up to 4 items from 0..2 and numbers up to 5, all five invariants hold on entry, are kept by every pass and
+are enough for the contracts, and all four measures fall. None of the 19 parts can be left out: without it, something
+fails. The first version had five more parts, which this showed were not needed.
+
+AnTT has not read that file, since its types come from Rattle's toolchain. Its header follows the examples in Rattle's
+reference. `top_k_prefix` repeats its `requires` in its invariant, because Rattle says a loop keeps only what its
+invariant says; if the prover keeps the `requires` anyway, that part can go.
+
 ## How the compiler is checked
 
 - **Against rustc.** With its clauses removed the crate is plain Rust. Built with overflow checks, it gives the same
@@ -52,12 +67,13 @@ Needs Java, rustc and `tla2tools.jar` from TLA+ v1.7.4 (sha256
 
 ```sh
 cd research/studies/rattle_port/tla
-python rattle2tla.py ../rattle/src/lib.rt ../rattle/specs/Lib.antt generated   # write the modules again
-python check.py /path/to/tla2tools.jar --log check.log                         # about a minute on 4 cores
+python rattle2tla.py ../rattle/src/lib.rt ../rattle/specs/Lib.antt \
+    ../rattle/proofs/Invariants.antt generated                           # write the modules again
+python check.py /path/to/tla2tools.jar --log check.log                         # about 75 seconds on 4 cores
 ```
 
 ## Next steps
 
-1. Write the loop invariants a Rattle proof needs and check here that each one is inductive on small states, before
-   spending time on them in AnTT.
+1. Build the crate with Rattle's toolchain on a machine with 32 GiB, with these invariants, and see which goals its
+   tactic leaves open.
 2. Compile more of Rattle: slices written in place, `match` on `Option`, `for` over ranges.

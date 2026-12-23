@@ -13,6 +13,7 @@ Nats  == 0..UMax
 Lists == UNION {[1..n -> 0..MaxKey] : n \in 0..MaxLen}
 
 Min(a, b) == IF a < b THEN a ELSE b
+Monus(a, b) == IF a > b THEN a - b ELSE 0   \* AnTT's subtraction on numbers stops at 0
 Take(k, s) == SubSeq(s, 1, Min(k, Len(s)))
 Drop(k, s) == SubSeq(s, k + 1, Len(s))
 Mem(a, s) == \E i \in 1..Len(s) : s[i] = a

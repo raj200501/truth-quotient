@@ -1,0 +1,51 @@
+-- Loop invariants and measures for the draft crate. AnTT has not checked this file (that needs the Rattle
+-- toolchain). TLC has checked, on small states only, that each invariant holds on entry, is kept by every pass, and is
+-- enough for the contracts, that each measure falls, and that no part can be left out: see ../../tla/README.md.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.topk.crate.given use meets_b-given, top_k-given, top_k_prefix-given
+from Rattle.topk.specs use B, Separated, Sorted
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+from native.List use drop, length, take
+from std.List use Perm, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub top_k_prefix {𝓁} : top_k_prefix-given {𝓁, _}
+top_k_prefix = record {
+  loop-i = λ now.
+      B now.keys.now now.k
+      × (now.i ≤ now.k)
+      × (now.out ≡ take now.i now.keys.now);
+  loop-i-measure = λ now. now.k - now.i;
+}
+
+abbrev pub meets_b {𝓁} : meets_b-given {𝓁, _}
+meets_b = record {
+  loop-i = λ now.
+      (now.n ≡ length now.keys.now)
+      × (take now.m now.keys.now ≡ take now.k now.keys.now)
+      × (now.m ≤ now.n)
+      × (1 ≤ now.i)
+      × Sorted (take now.i now.keys.now);
+  loop-i-measure = λ now. now.m - now.i;
+  loop-j = λ now.
+      (now.n ≡ length now.keys.now)
+      × (take now.m now.keys.now ≡ take now.k now.keys.now)
+      × (0 < now.m)
+      × (now.m ≤ now.j)
+      × Sorted (take now.m now.keys.now)
+      × Separated (take now.m now.keys.now) (drop now.m (take now.j now.keys.now));
+  loop-j-measure = λ now. now.n - now.j;
+}
+
+abbrev pub top_k {𝓁} : top_k-given {𝓁, _}
+top_k = record {
+  loop-x = λ now. now.copy ++ now.x-iterator ≡ now.keys.now;
+  loop-i = λ now.
+      Perm now.keys.now now.copy
+      × Sorted now.copy
+      × (now.i ≤ now.k)
+      × (now.out ≡ take now.i now.copy);
+  loop-i-measure = λ now. now.k - now.i;
+}

@@ -7,6 +7,9 @@
    The inputs TLC finished and their results must be exactly the program's.
 3. Planted bugs: small changes to the source or the spec, each with the property TLC has to report; and rewrites that
    change nothing, which have to pass.
+4. Invariants (../rattle/proofs/Invariants.antt), checked the way a proof has to use them (see rattle2tla.py): each holds
+   on entry, is kept by a pass from every state it allows, and is enough for the contract; each measure falls.  Then each
+   part of each invariant is left out in turn, which must break something, or the part is not needed.
 Needs Java and rustc.  Exit status 1 if anything is not as expected.
 """
 import argparse
@@ -47,13 +50,29 @@ CHANGES = [
 ]
 
 
-def tlc(jar, module, name, total, bounds, workers, dump=False):
+SMALL = (3, 2, 4)      # bounds for the planted bugs
+HEADS = (4, 2, 5)      # and for the invariants, where a loop also starts from every state its invariant allows
+
+
+def without_each_part(text):
+    """(what is left out, the file without it) for each part of each loop's invariant."""
+    for record in re.finditer(r"^(\w+) = record \{\n(.*?)^\}", text, re.S | re.M):
+        for field in re.finditer(r"(loop-\w+) = λ now\.([^;]*);", record.group(2)):
+            parts = field.group(2).split("×")
+            for i, part in enumerate(parts):
+                rest = " ×".join(parts[:i] + parts[i + 1:]) or " 0 ≤ 0"
+                start = record.start(2) + field.start(2)
+                yield (record.group(1), f"{record.group(1)}, {field.group(1)}, without {' '.join(part.split())}",
+                       text[:start] + " " + rest + text[start + len(field.group(2)):])
+
+
+def tlc(jar, module, name, total, bounds, workers, dump=False, properties=("NoFault", "Ensures")):
     """{"result": None or the property that failed, "states": .., "why": .., "done": {input: result}}"""
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(HERE, "RattlePrelude.tla")) as handle:
             prelude = handle.read()
         config = ("SPECIFICATION Spec\nCONSTANTS\n  MaxLen = {}\n  MaxKey = {}\n  UMax = {}\n  Undef = Undef\n".format(*bounds)
-                  + "INVARIANT NoFault\nINVARIANT Ensures\n" + ("PROPERTY Terminates\n" if total else "") + "CHECK_DEADLOCK FALSE\n")
+                  + "".join(f"INVARIANT {p}\n" for p in properties) + ("PROPERTY Terminates\n" if total else "") + "CHECK_DEADLOCK FALSE\n")
         for file, text in (("RattlePrelude.tla", prelude), (f"{name}.tla", module), (f"{name}.cfg", config)):
             with open(os.path.join(folder, file), "w", encoding="utf-8") as handle:
                 handle.write(text)
@@ -76,8 +95,8 @@ def tlc(jar, module, name, total, bounds, workers, dump=False):
             last = run.stdout[run.stdout.rfind("\nState "):]
             value = lambda v: (re.search(rf"/\\ {v} = (.*)", last) or [None, "?"])[1]   # noqa: E731
             out["why"] = f"keys = {value('keys')}, k = {value('k')}: " + (
-                value("fault").strip('"') if out["result"] == "NoFault" else f"result {value('result')}" if out["result"] == "Ensures"
-                else "runs for ever")
+                value("fault").strip('"') if out["result"] == "NoFault" else "runs for ever" if out["result"] == "Terminates"
+                else f"result {value('result')}" if out["result"] == "Ensures" else "at the loop's head")
         if dump:
             with open(os.path.join(folder, "states.dump")) as handle:
                 states = handle.read().split("\nState ")
@@ -165,11 +184,30 @@ def main():
             return False, f"{what}: the text to change is not there"
         changed = source.replace(old, new, 1)
         module, total = rattle2tla.compile_source(*((changed, specs) if where == CODE else (code, changed)))[name]
-        run = tlc(args.jar, module, name, total, (3, 2, 4), 1)
+        run = tlc(args.jar, module, name, total, SMALL, 1)
         return run["result"] == expected, f"{what}: " + (f"{run['result']} fails: {run['why']}" if run["result"] else "passes")
 
+    with open(os.path.join(CRATE, "proofs", "Invariants.antt"), encoding="utf-8") as handle:
+        invariants = handle.read()
+
+    def inductive(name, text, bounds):
+        module = rattle2tla.compile_inductive(code, specs, text)[name]
+        properties = re.findall(r"^(NoFault|Ensures|Invariant_\w+|Measure_\w+) ==", module, re.M)
+        return tlc(args.jar, module, f"{name}_inductive", False, bounds, 1, properties=properties), properties
+
+    def kept(name):
+        run, properties = inductive(name, invariants, HEADS)
+        return run["result"] is None, f"{name}, by its invariants: {', '.join(properties)}: " + (
+            f"{run['result']} fails: {run['why']}" if run["result"] else f"hold in all {run['states']:,} states")
+
+    def needed(variant):
+        name, what, text = variant
+        run, _ = inductive(name, text, SMALL)
+        return run["result"] is not None, f"{what}: " + (f"{run['result']} fails: {run['why']}" if run["result"] else "NOT NEEDED")
+
     with ThreadPoolExecutor(4) as pool:
-        for ok, text in pool.map(planted, CHANGES):
+        for ok, text in itertools.chain(pool.map(planted, CHANGES), pool.map(kept, compiled),
+                                        pool.map(needed, without_each_part(invariants))):
             say(ok, text)
     lines.append(f"{bad} not as expected")
     print(lines[-1])

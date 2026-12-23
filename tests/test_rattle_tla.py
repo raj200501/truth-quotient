@@ -17,6 +17,7 @@ def read(*parts):
 
 
 CODE, SPECS = read("rattle", "src", "lib.rt"), read("rattle", "specs", "Lib.antt")
+INVARIANTS = read("rattle", "proofs", "Invariants.antt")
 
 
 def compile_body(body, result="usize", clauses="", params="keys: &[u64], k: usize"):
@@ -26,10 +27,13 @@ def compile_body(body, result="usize", clauses="", params="keys: &[u64], k: usiz
 
 def test_the_committed_modules_are_the_compilers_output():
     modules = rattle2tla.compile_source(CODE, SPECS)
-    assert sorted(os.listdir(os.path.join(PORT, "tla", "generated"))) == sorted(f"{name}.tla" for name in modules)
-    for name, (text, total) in modules.items():
-        assert text == read("tla", "generated", f"{name}.tla"), f"{name}: run rattle2tla.py again"
-        assert total
+    assert all(total for _, total in modules.values())
+    wanted = {f"{name}.tla": text for name, (text, _) in modules.items()}
+    wanted.update({f"{name}_inductive.tla": text for name, text in
+                   rattle2tla.compile_inductive(CODE, SPECS, INVARIANTS).items()})
+    assert sorted(os.listdir(os.path.join(PORT, "tla", "generated"))) == sorted(wanted)
+    for name, text in wanted.items():
+        assert text == read("tla", "generated", name), f"{name}: run rattle2tla.py again"
 
 
 def test_the_right_side_of_a_short_circuit_is_an_obligation_only_when_it_runs():
@@ -71,3 +75,17 @@ def test_a_clause_outside_the_subset_is_refused(clauses, why):
 def test_a_crate_that_does_not_fix_the_width_of_usize_is_refused():
     with pytest.raises(rattle2tla.Unsupported, match="targets"):
         rattle2tla.compile_source(CODE.replace('#![targets("x86_64-linux")]', ""), SPECS)
+
+
+@pytest.mark.parametrize("old, new, why", [
+    ("  loop-j-measure = λ now. now.n - now.j;\n", "", "no measure for loop-j"),
+    ("  loop-x = λ now. now.copy ++ now.x-iterator ≡ now.keys.now;\n", "", "no invariant for loop-x"),
+    ("  loop-x = ", "  loop-y = ", "no invariant for loop-x"),
+    ("  loop-x = ", "  loop-y = λ now. 0 ≤ 0;\n  loop-x = ", "no loop for loop-y"),
+    ("× (1 ≤ now.i)", "× (1 ≤ now.j)", "now.j' is not in scope"),
+    ("abbrev pub top_k {𝓁} : top_k-given {𝓁, _}\ntop_k =", "abbrev pub other {𝓁} : top_k-given {𝓁, _}\nother =", "does not have"),
+])
+def test_invariants_that_do_not_fit_the_code_are_refused(old, new, why):
+    assert INVARIANTS.count(old) == 1
+    with pytest.raises(rattle2tla.Unsupported, match=why):
+        rattle2tla.compile_inductive(CODE, SPECS, INVARIANTS.replace(old, new))

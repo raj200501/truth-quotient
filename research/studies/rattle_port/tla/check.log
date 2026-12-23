@@ -20,4 +20,26 @@ ok   top_k: the copy is not sorted: Ensures fails: keys = <<1, 0>>, k = 1: resul
 ok   top_k: the shortcut is always taken: NoFault fails: keys = <<1, 0>>, k = 1: top_k_prefix called without its requires, line 67
 ok   same: the loop's two conditions swapped: passes
 ok   same: top_k always sorts: passes
+ok   top_k_prefix, by its invariants: NoFault, Ensures, Invariant_i, Measure_i: hold in all 3,744 states
+ok   meets_b, by its invariants: NoFault, Ensures, Invariant_i, Measure_i, Invariant_j, Measure_j: hold in all 36,930 states
+ok   top_k, by its invariants: NoFault, Ensures, Invariant_x, Invariant_i, Measure_i: hold in all 54,546 states
+ok   top_k_prefix, loop-i, without B now.keys.now now.k: Ensures fails: keys = <<1, 0>>, k = 1: result <<1>>
+ok   top_k_prefix, loop-i, without (now.i ≤ now.k): Ensures fails: keys = <<0>>, k = 0: result <<0>>
+ok   top_k_prefix, loop-i, without (now.out ≡ take now.i now.keys.now): Ensures fails: keys = << >>, k = 0: result <<0>>
+ok   meets_b, loop-i, without (now.n ≡ length now.keys.now): NoFault fails: keys = << >>, k = 0: index out of bounds, line 41
+ok   meets_b, loop-i, without (take now.m now.keys.now ≡ take now.k now.keys.now): Invariant_j fails: keys = <<0>>, k = 0: at the loop's head
+ok   meets_b, loop-i, without (now.m ≤ now.n): NoFault fails: keys = << >>, k = 0: index out of bounds, line 41
+ok   meets_b, loop-i, without (1 ≤ now.i): NoFault fails: keys = <<0>>, k = 1: subtraction below zero, line 41
+ok   meets_b, loop-i, without Sorted (take now.i now.keys.now): Invariant_j fails: keys = <<1, 0>>, k = 2: at the loop's head
+ok   meets_b, loop-j, without (now.n ≡ length now.keys.now): NoFault fails: keys = << >>, k = 0: index out of bounds, line 50
+ok   meets_b, loop-j, without (take now.m now.keys.now ≡ take now.k now.keys.now): Ensures fails: keys = <<0, 1, 0>>, k = 2: result TRUE
+ok   meets_b, loop-j, without (0 < now.m): NoFault fails: keys = <<0>>, k = 0: subtraction below zero, line 50
+ok   meets_b, loop-j, without (now.m ≤ now.j): NoFault fails: keys = <<0>>, k = 1: index out of bounds, line 50
+ok   meets_b, loop-j, without Sorted (take now.m now.keys.now): Ensures fails: keys = <<1, 0>>, k = 2: result TRUE
+ok   meets_b, loop-j, without Separated (take now.m now.keys.now) (drop now.m (take now.j now.keys.now)): Ensures fails: keys = <<1, 0>>, k = 1: result TRUE
+ok   top_k, loop-x, without now.copy ++ now.x-iterator ≡ now.keys.now: Invariant_i fails: keys = << >>, k = 0: at the loop's head
+ok   top_k, loop-i, without Perm now.keys.now now.copy: Ensures fails: keys = << >>, k = 1: result <<0>>
+ok   top_k, loop-i, without Sorted now.copy: Ensures fails: keys = <<0, 1>>, k = 1: result <<1>>
+ok   top_k, loop-i, without (now.i ≤ now.k): Ensures fails: keys = <<0>>, k = 0: result <<0>>
+ok   top_k, loop-i, without (now.out ≡ take now.i now.copy): Ensures fails: keys = << >>, k = 0: result <<0>>
 0 not as expected
