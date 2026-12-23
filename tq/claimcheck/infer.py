@@ -732,23 +732,49 @@ def rebound(function, name):
     return False
 
 
+def local_names(function):
+    """(names the function binds in its body: assignments, deletions, imports, nested definitions and their
+    parameters, global and nonlocal declarations; the function's own parameters).  Either shadows a module-level
+    function of the same name."""
+    args = function.args
+    own = [a for a in args.posonlyargs + args.args + args.kwonlyargs] + [a for a in (args.vararg, args.kwarg) if a is not None]
+    own_ids = {id(a) for a in own}
+    bound = set()
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            bound |= {(alias.asname or alias.name).split(".")[0] for alias in node.names}
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node is not function:
+            bound.add(node.name)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            bound |= set(node.names)
+        elif isinstance(node, ast.arg) and id(node) not in own_ids:
+            bound.add(node.arg)       # a parameter of a lambda or nested function
+    return bound, [a.arg for a in own]
+
+
 def helper_calls(function, name, context):
     """(helper, its parameter name) for each call in the function's own body that passes the parameter `name`
-    unchanged to a function of the same module (called by name) or to a method of the same class (called as
-    self.method or cls.method).  None of them is the function itself."""
+    unchanged to a function of the same module (called by a name the function does not bind itself) or to a
+    method of the same class (called through the method's own first parameter, self or cls, never rebound).
+    None of them is the function itself."""
     if context is None or not hasattr(function, "args") or rebound(function, name):
         return []
+    bound, params = local_names(function)
     owner = context.owner(function)
     methods = {m.name: m for m in owner.body if isinstance(m, ast.FunctionDef)} if owner is not None else {}
+    receiver = params[0] if owner is not None and params and params[0] in ("self", "cls") and not is_static(function) \
+        and not rebound(function, params[0]) else None
     out, seen = [], set()
     for node in own_nodes(function):
         if not isinstance(node, ast.Call):
             continue
         func, target, offset = node.func, None, 0
-        if isinstance(func, ast.Name) and func.id in context.functions:
+        if isinstance(func, ast.Name) and func.id in context.functions and func.id not in bound and func.id not in params:
             target = context.functions[func.id]
-        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in ("self", "cls") \
-                and func.attr in methods:
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and receiver is not None \
+                and func.value.id == receiver and func.attr in methods:
             target = methods[func.attr]
             offset = 0 if is_static(target) else 1
         if target is None or target is function:

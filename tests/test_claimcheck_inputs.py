@@ -783,6 +783,33 @@ def test_usage_through_helpers_is_merged_one_level():
                 return d["inner"]
         """, "run", method=True)
     assert method["data"]["keys"] == ["inner"]
+    # A name the caller binds itself is not the module's function, and a rebound self is not the instance.
+    shadowed = """
+        def _keys(cfg):
+            return cfg["host"]
+
+        def by_default(c, _keys=_keys):
+            return _keys(c)
+
+        def by_import(c):
+            from elsewhere import _keys
+            return _keys(c)
+
+        def by_assignment(c):
+            _keys = len
+            return _keys(c)
+
+        class Service:
+            def _inner(self, d):
+                return d["inner"]
+
+            def rebinds(self, data: dict):
+                self = Service()
+                return self._inner(data)
+        """
+    for name in ("by_default", "by_import", "by_assignment"):
+        assert "keys" not in str(spec_of(shadowed, name)["c"]), name
+    assert "keys" not in spec_of(shadowed, "rebinds", method=True)["data"]
 
 
 def test_usage_through_helpers_equivalent_pair():
