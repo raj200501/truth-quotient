@@ -588,7 +588,7 @@ def differs_only_in_order(seen, shifted):
     their results and what they left behind are equal or hold the same items in another order (a list, a dict)."""
     if seen.kind != "return" or shifted.kind != "return" or seen.slow_read or shifted.slow_read:
         return False
-    if seen.after != shifted.after or output_grade(seen, shifted):
+    if seen.after != shifted.after or output_grade(seen, shifted) or garbage_grade(seen, shifted):
         return False
     grades = []
     if seen.value != shifted.value:
@@ -649,7 +649,7 @@ def compare(old, new):
         if printed:
             grades.append(printed)
         if not grades:
-            return "same", None
+            return garbage_grade(old, new) or ("same", None)
         if old.slow_read != new.slow_read:
             # A getter ran out of time in one version's reading and not in the other's.  While the result was read:
             # the one that finished may have changed what was read after it (a cache it filled) or printed
@@ -704,7 +704,10 @@ def compare(old, new):
             return "weak", f"{printed[1]} before the same {short(old.error)} in both versions"
         if code_differs:
             return code_differs
-        return "same", None
+        collected = garbage_grade(old, new)
+        if collected and not deliberate(old):
+            return "weak", f"{collected[1]}, with the same {short(old.error)} in both versions"
+        return collected or ("same", None)
     if old.error in (new.mro or ()):
         if old.exit_status is not None and new.exit_status is not None and old.exit_status != new.exit_status:
             return "strong", f"exit status differs: {old.exit_status} -> {new.exit_status}"
@@ -762,6 +765,23 @@ def output_grade(old, new):
         return "strong", "printed output differs"
     if err_old != err_new:
         return "subtle", "error output differs (warnings or log messages on stderr)"
+    return None
+
+
+GARBAGE_PRINTED = "output printed while garbage was collected differs"
+GARBAGE_STDERR = "error output written while garbage was collected differs (warnings or log messages on stderr)"
+
+
+def garbage_grade(old, new):
+    """What an async call's run printed while the garbage collector ran (see runtime._Garbage), compared only when
+    nothing else differs: the lines of the whole run, in any order, since a collection comes wherever allocations
+    take it.  Subtle at most, on either stream (engine.grade gives it a caveat): when a collection runs, and so
+    whether a program prints these lines before it exits, depends on how much each version allocates."""
+    (out_old, err_old), (out_new, err_new) = old.garbage or ((), ()), new.garbage or ((), ())
+    if out_old != out_new:
+        return "subtle", GARBAGE_PRINTED
+    if err_old != err_new:
+        return "subtle", GARBAGE_STDERR
     return None
 
 
@@ -1723,6 +1743,42 @@ def unreached_text(names):
                      for path, found in sorted(sides.items()))
 
 
+LOOP_REFUSALS = ("cannot be called from a running event loop", "while another loop is running",
+                 "This event loop is already running")
+
+
+def loop_refused(outcome):
+    """Whether a call could not start because building its arguments or instance ran an event loop of its own inside
+    the running one (asyncio.run, run_until_complete), which Python refuses."""
+    return outcome.kind == "invalid" and any(text in (outcome.error or "") for text in LOOP_REFUSALS)
+
+
+def drained_effect(tier, kind, seen_tier, seen_kind):
+    """(dependent, unchecked) from the run that gave the pending tasks time to finish (see Search.cancel_dependent).
+    dependent: "went away" or "changed" when that run gave a definite outcome (the same, or a difference of another
+    tier or class), False when it gave the same difference.  A run set aside (its control did not repeat it, a call
+    ran past the time limit) says nothing either way: unchecked is then what letting the tasks finish did, said so
+    in the counterexample's caveat, and the difference is not taken to depend on the tasks."""
+    if tier == "excluded":
+        return False, unchecked_reason(kind)
+    if (tier, kind) == (seen_tier, seen_kind):
+        return False, None
+    return ("went away" if tier == "same" else "changed"), None
+
+
+def unchecked_reason(kind):
+    """What letting the pending tasks finish did to a run that was set aside for `kind` (see drained_effect; the engine
+    words a repro script's run the same way, see engine.cancel_dependent_by_script)."""
+    kind = str(kind)
+    if kind == "nondeterministic":
+        return "made the run vary"
+    if "timeout" in kind:
+        return "made a call run past the time limit"
+    if kind == "sandbox":
+        return "made the code try something the sandbox refuses"
+    return f"left no outcome to compare ({kind})"
+
+
 class Search:
     def __init__(self, job):
         self.job = job
@@ -1747,6 +1803,7 @@ class Search:
         self.backlog = []        # inputs the long-lived old copy ran without its control copy
         self.synced = False
         self.made = 0
+        self.loop_refused = 0    # inputs on which both versions' arguments or instance failed to build for that (see loop_refused)
 
     def setup(self):
         job = self.job
@@ -1927,6 +1984,8 @@ class Search:
                 self.refused_example = (old.blocked or new.blocked or [""])[0]
         if old.kind == "return":
             self.counts["old_returned"] += 1
+        if loop_refused(old) and loop_refused(new):
+            self.loop_refused += 1
         record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": hits,
                   "reached": sorted(set(old.reached + new.reached))[:5]}
         if hang:
@@ -2210,12 +2269,13 @@ class Search:
         return depth, order
 
     def cancel_dependent(self, call_input, repeat, record, before=None):
-        """For an async function: whether the difference comes from the tasks still pending when the calls ended being
-        cancelled, as asyncio.run cancels them (a task the old version started one await short of the line that
-        differs).  When either version's run cancelled tasks, fresh copies run the input again with those tasks given
-        time to finish first (see runtime.DRAIN); a difference that then changes, or goes away, depends on that."""
+        """For an async function: (dependent, unchecked), whether the difference comes from the tasks still pending
+        when the calls ended being cancelled, as asyncio.run cancels them (a task the old version started one await
+        short of the line that differs).  When either version's run cancelled tasks, fresh copies run the input again
+        with those tasks given time to finish first (see runtime.DRAIN), and drained_effect reads what that run
+        gave."""
         if not self.targets["old"].get("coroutine") or not (record["old"].pending or record["new"].pending):
-            return False
+            return False, None
         real = self.job.get("real_packages", [])
         runtime.DRAIN[0] = True
         try:
@@ -2225,7 +2285,7 @@ class Search:
                                      before=before)
         finally:
             runtime.DRAIN[0] = False
-        return (tier, kind) != (record["tier"], record["class"])
+        return drained_effect(tier, kind, record["tier"], record["class"])
 
     MAX_EARLIER = 24
 
@@ -2405,7 +2465,8 @@ class Search:
             old_summary, new_summary = self.outcomes(record)
             hang = ran_past_limit(record["old"], record["new"])
             deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
-            cancelled = stable and not hang and self.cancel_dependent(call_input, repeat, record, before)
+            cancelled, cancel_unchecked = (self.cancel_dependent(call_input, repeat, record, before)
+                                           if stable and not hang else (False, None))
             result["counterexample"] = {
                 "call": call_text,
                 "class": record["class"],
@@ -2420,6 +2481,7 @@ class Search:
                 "depth_dependent": deep,
                 "order_unstable": reordered,
                 "cancel_dependent": cancelled,
+                "cancel_unchecked": cancel_unchecked,
                 "reached_missing_code": record["reached"],
                 "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
                 "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
@@ -2448,6 +2510,12 @@ class Search:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
             result["reason"] = f"no input ran to completion in both versions ({reasons or 'no inputs'})"
+            if self.loop_refused and self.loop_refused == self.excluded.get("invalid/invalid", 0) == sum(self.excluded.values()):
+                result["reason"] = (
+                    "the call's arguments or instance could not be built on any input: a constructor runs an event "
+                    "loop of its own (asyncio.run or run_until_complete), which Python refuses inside a running loop, "
+                    "and an async function's arguments and instance are built inside the loop its call runs in, as a "
+                    f"program builds them inside asyncio.run(main()) ({reasons})")
             if self.refused_example:
                 result["reason"] += f"; the sandbox refused {self.refused_example}"
             refused = [f"{tag} version, {r['module']} line {r['line']}: {r['refused'][0]}"
@@ -2573,6 +2641,7 @@ def main():
     from . import strategies  # noqa: F401
     if job["target_old"].get("coroutine"):
         import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
+        runtime.freeze_checker()   # the checker's own objects, before any module of the code under test loads
     if job.get("sandbox", True):
         if PRIVATE:
             # The temporary folder, found now: code that only asks for it (tempfile.gettempdir()) then gets it, rather
