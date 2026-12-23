@@ -10,7 +10,7 @@ It answers with one of three things for each changed function:
 | Answer | Meaning |
 |---|---|
 | **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
-| **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
+| **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit, ran into a resource limit (it could not start a thread or a process, or ran out of memory or open files), needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
@@ -207,11 +207,14 @@ keeps a write or a socket made by accident from changing the comparison, and is 
 
 Always, the process has a session of its own, no_new_privs, no inherited environment, and limits on CPU
 time, address space, file size (zero: no file it writes can get content), open files (1024) and core
-dumps. As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
+dumps, and the checker reads at most 64 MiB of what it writes: past that it stops the run, and the
+answer is unknown ("the run wrote more than 64 MiB of output"). As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
 also gets the layers the host allows, which the checker finds once, with probe runs of its own code,
 never from anything a run does:
 
-- the unprivileged `nobody` user, with at most 64 tasks;
+- the unprivileged `nobody` user, with at most 64 tasks: the limit of its own cgroup (below), or, on a host
+  where the checker cannot make one, `RLIMIT_NPROC`, which counts every task of the user, so that runs at
+  the same time share it there;
 - a network namespace (no network) and an IPC namespace (System V and POSIX IPC objects end with the run);
 - a PID namespace, with a `/proc` of its own: the run sees and reaches only its own processes (signals,
   priorities, processor affinity, ptrace, pidfds), and every process it starts ends when it ends;
@@ -219,17 +222,27 @@ never from anything a run does:
   the run's memory limit, with no swap, and 64 tasks. It counts what the address-space limit does not
   (files in memory, tmpfs files, shared memory), and the checker ends what is left in it and removes it
   after the run;
-- a seccomp filter (x86_64 and aarch64): no kernel keyrings, which no namespace separates, and no new user
-  namespaces;
+- a seccomp filter (x86_64 and aarch64): no kernel keyrings, which no namespace separates; no new user
+  namespaces; no io_uring, userfaultfd or perf_event_open, large parts of the kernel that ordinary code does
+  not use; and sockets of the Unix, IPv4, IPv6 and netlink families only (`AF_VSOCK`, which reaches a
+  virtual machine's host past any network namespace, and every other family are refused, as by a kernel
+  without them). It covers every way into the kernel the processor has: on x86_64 also x32's calls and
+  i386's (`int 0x80`, whose `socketcall` makes no socket at all), on aarch64 also arm's;
 - the private folders, which come with Landlock and the memory cgroup, or not at all. In a mount namespace
   of its own, with every mount made private first, the whole file system is read-only, and `/tmp`,
   `/var/tmp`, `/dev/shm` and the other folders every user may write to are empty folders of a tmpfs of
   its own, 64 MiB in all, gone when the run ends. `/run` and `/var/run`, where the host keeps its Unix
   sockets, are empty and read-only; `/dev/log`, when it is a socket, and any socket inside a folder bound
-  back in are `/dev/null`. Folders the run reads from under those (the interpreter's, the checker's, the
-  installed packages') are bound back in, read-only. `TMPDIR` and the usual cache and configuration
-  folders (`XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `MPLCONFIGDIR`) point into the private `/tmp`; `HOME`
-  stays `/nonexistent`, as the password database has it. The file-size limit is then 64 MiB. Landlock
+  back in are `/dev/null`, and so are `/dev/ptmx` and `/dev/pts/ptmx`, which would hand the run one of the
+  host's ptys. Folders the run reads from under those (the interpreter's, the checker's, the installed
+  packages') are bound back in, read-only; a folder it would read that is itself one of them (`/tmp` on the
+  import path, where a script in `/tmp` started the checker) is left out, and the run reads its own empty
+  one there. No variable points into the private folders: `tempfile`, and the packages that look for a
+  temporary folder, find the private `/tmp` by themselves (matplotlib keeps its configuration in a folder
+  it makes there), and a repro script removes `TMPDIR`, `TEMP`, `TMP`, the XDG folders and `MPLCONFIGDIR`
+  before it runs the code, and says so, so that the user's run sees what the search and the confirming
+  runs saw. `HOME` stays `/nonexistent`, as the password database has it. The file-size limit is then
+  64 MiB. Landlock
   lets the run write beneath its private folders (and to `/dev/null`) and nowhere else, whatever it
   runs, compiled code included, and keeps it from tracing or reading the files of any process outside
   it. Landlock scopes signals from its ABI 6 (Linux 6.12); the PID namespace scopes them on any kernel.
@@ -240,7 +253,23 @@ code starts, so a run cannot fake it, and no run is repeated without the layer. 
 layer (without root, all of them), runs go without it. The JSON result's `isolation.layers` is what a
 probe run had (`sandbox.isolation()`: each layer, the Landlock ABI, and why a layer is off), each
 function's result and each repro run carry the layers their own process had (`layers`), and the
-comment's footer says whether the layers that hold against native code were all in force.
+comment's footer says whether the layers that hold against native code were all in force. The weakest
+run decides: the footer, and `isolation.level`, claim those layers only if every run had them
+(`isolation.runs_short_of_a_layer` counts the runs that did not).
+
+A limit can stop either version on any input, whatever the code: one run's 64 tasks and 2 GiB of address
+space (in which each thread reserves its stack), what other runs and programs hold at the same time.
+So where a version could not start a thread or a process for a limit (`RuntimeError: can't start new
+thread`, `EAGAIN` from `fork`, `subprocess` or `threading`) or ran out of memory or open files
+(`MemoryError`, `ENOMEM`, `EMFILE`, `ENFILE`), raised or caught by the code, the input is set aside with
+that reason and counted, in the search, the confirming runs and the repro script alike (which then
+prints "set aside" and exits 0).
+
+The layers keep the code in; they do not keep it honest. The code under test runs in the same process as
+the comparison of its results, so code written to deceive the check can change what the check reports
+(it can write to the pipe the search's result goes back through, or print a result line of its own in a
+confirming run). The check is evidence about ordinary code, not a defence against code that targets it
+([SECURITY.md](../SECURITY.md)).
 
 Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
 environment variables; threads are allowed. While a module is being imported (an installed package, or a
@@ -315,7 +344,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 295 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 327 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
@@ -404,10 +433,21 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   ends the run). Without the private folders, nothing hides the host's Unix sockets: a program or a
   subinterpreter started this way can connect to any that its user may write to. With every layer in force, a
   Unix socket of the host outside the folders the sandbox hides (`/run`, `/var/run`) and the private ones is
-  still reachable by path if `nobody` may write to it; runs that run at the same time share `nobody`'s limit of
-  64 tasks, so one can keep another from starting a thread; a run can read the checker's command line (the first
+  still reachable by path if `nobody` may write to it; a run can read the checker's command line (the first
   process of its PID namespace is a copy of the checker); the seccomp filter exists for x86_64 and aarch64 only;
   and the kernel itself is the boundary, as for any sandbox of its kind.
+- **Runs at the same time share the user's kernel limits** that no namespace or cgroup divides: inotify
+  instances and watches (128 instances per user by default), the pipe-buffer allowance (past
+  `fs.pipe-user-pages-soft`, a new pipe holds 8 KiB instead of 64 KiB), POSIX message-queue bytes and pending signals; and,
+  on a host where the checker cannot make a cgroup, the 64 tasks (`RLIMIT_NPROC`). A run can use one of
+  these up while another runs. Where that makes a version fail (`EMFILE` from `inotify_init`, a thread it
+  could not start), the input is set aside, not compared (see [Safety](#safety)); where it only changes
+  timing (a smaller pipe buffer), nothing tells. One cheap measure is in place: a run gets no pty of the
+  host's.
+- **Code that keeps many threads alive at once.** Each thread reserves its 32 MiB stack, and its share of
+  the C library's memory arenas, in the run's 2 GiB of address space, so a run starts about twenty threads
+  at a time before one fails to start: a version that keeps more alive is set aside on those inputs, and a
+  function whose every input needs more is unknown ("no input ran to completion in both versions").
 
 ## Use
 

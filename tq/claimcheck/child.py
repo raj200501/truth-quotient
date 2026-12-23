@@ -350,7 +350,9 @@ def state_difference(old_state, new_state):
 
 # -- comparing two outcomes ---------------------------------------------------------
 
-EXCLUDED = ("unavailable", "invalid", "timeout")
+EXCLUDED = ("unavailable", "invalid", "timeout", "resources")
+LIMITED = "an earlier call ran into a resource limit"   # (see runtime.lacked)
+CONTROL_LIMITED = "the old version, run again to see that it repeats itself, ran into a resource limit"
 
 
 def ref_sites(form, path, out):
@@ -533,11 +535,11 @@ HANG = "the new version did not finish within the time limit, on an input the ol
 
 
 def ran_past_limit(old, new):
-    """Whether the new version ran past the call's time limit (not out of memory, and not while the sandbox
+    """Whether the new version ran past the call's time limit (not while the sandbox
     refused it something it might have waited on) on an input the old version handled in a tenth of that
     time or less.  The confirmation runs allow ten times as long (10 s), so only a version that hangs, or
     that is a hundred times slower, is reported."""
-    return (new.kind == "timeout" and new.error is None and new.limit and not new.blocked and not old.blocked
+    return (new.kind == "timeout" and new.limit and not new.blocked and not old.blocked
             and (old.kind == "return" or (old.kind == "raise" and deliberate(old)))
             and old.elapsed is not None and old.elapsed * 10 <= new.limit)
 
@@ -545,7 +547,7 @@ def ran_past_limit(old, new):
 def hang_reason(runs):
     """Why a hang the search saw did not confirm, from the fresh copies' runs (see Search.settle)."""
     limit = next((new.limit for _, new, _, _ in runs if new.limit), None)
-    hung = [(old, new) for old, new, _, _ in runs if new.kind == "timeout" and new.error is None]
+    hung = [(old, new) for old, new, _, _ in runs if new.kind == "timeout"]
     if not hung:
         return "the new version ran past the time limit in the search, but on none of the fresh copies"
     if len(hung) < len(runs):
@@ -554,6 +556,9 @@ def hang_reason(runs):
     for old, new in hung:   # it hung every time: what the old version did there
         if old.kind == "timeout":
             return "the new version ran past the time limit on every fresh copy, but there the old version did too"
+        if old.kind == "resources":
+            return ("the new version ran past the time limit on every fresh copy, but there the old version ran into a "
+                    "resource limit")
         if old.blocked or new.blocked:
             return "the new version ran past the time limit on every fresh copy, but the sandbox refused one of them something"
         if old.kind == "raise" and not deliberate(old):
@@ -574,9 +579,9 @@ def changed_with_depth(seen, shifted):
 
 
 def timed_out(record):
-    """Whether either version's call in a search record ran past the time limit (or out of memory) just
+    """Whether either version's call in a search record ran past the time limit (or into a resource limit) just
     now: not an input already known to hang, which was not run again (see Search.run_one)."""
-    return not record.get("known") and "timeout" in (record["old"].kind, record["new"].kind)
+    return not record.get("known") and bool({"timeout", "resources"} & {record["old"].kind, record["new"].kind})
 
 
 def input_key(call_input):
@@ -1148,7 +1153,7 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             earlier = call(world, target, make_before(world), seconds)
             earlier.keep = None
             if earlier.kind not in ("return", "raise"):
-                return earlier, earlier, "excluded", "an earlier call did not finish"
+                return earlier, earlier, "excluded", LIMITED if earlier.kind == "resources" else "an earlier call did not finish"
             firsts.append(earlier)
         if len({first.slow_read for first in firsts}) > 1:   # a getter stopped partway in some copies only
             return earlier, earlier, "excluded", "an earlier call's result could not be read in time in every copy"
@@ -1176,7 +1181,8 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             for outcome in firsts:
                 outcome.keep = None
             old.keep = new.keep = None
-            return old, new, "excluded", "an earlier call did not finish"
+            limited = any(first.kind == "resources" for first in firsts)
+            return old, new, "excluded", LIMITED if limited else "an earlier call did not finish"
         if firsts[0].slow_read != firsts[1].slow_read:   # a getter stopped partway reading one first result only
             for outcome in firsts:
                 outcome.keep = None
@@ -1201,20 +1207,24 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     if tier in ("strong", "subtle"):
         if sync is not None and probe is None:
             sync()
-        unfinished = False
+        unfinished = limited = False
         if probe is not None:
             control = replay(fresh("old"), targets["old"], make, probe["steps"], seconds)
             stable = control is not None and probe["old_after"] is not None and control == probe["old_after"]
         elif repeat:
             control_first, again = run_twice(control_world, targets["old"], make, seconds, op, instance_op, new_instance)
             unfinished = control_first.kind not in ("return", "raise")
+            limited = "resources" in (control_first.kind, again.kind)
             stable = not unfinished and compare(old, again)[0] == "same"
             control_first.keep = again.keep = None
         else:
             again = call(control_world, targets["old"], make(control_world), seconds)
+            limited = again.kind == "resources"
             stable = compare(old, again)[0] == "same"
             again.keep = None
-        if unfinished:
+        if limited:   # the control, run to see that the old version repeats itself, could not tell
+            tier, kind = "excluded", CONTROL_LIMITED
+        elif unfinished:
             tier, kind = "excluded", "an earlier call did not finish"
         elif not stable:
             tier, kind = "excluded", "nondeterministic"
@@ -2019,7 +2029,7 @@ class Search:
         look = not twice and (not ok or (candidate[1]["tier"] == "strong" and first[2] != "strong"))
         if not ok and ran_past_limit(candidate[1]["old"], candidate[1]["new"]):
             notes["reason"] = hang_reason(runs)
-            hung = sum(1 for _, new, _, _ in runs if new.kind == "timeout" and new.error is None)
+            hung = sum(1 for _, new, _, _ in runs if new.kind == "timeout")
             if 0 < hung < len(runs):
                 look = False
         if look:
@@ -2039,7 +2049,7 @@ class Search:
         """Whether either version's outcome changes on fresh copies when the call has DEPTH_SHIFT frames less
         recursion headroom: it then depends on how deep the stack lets the code go (code that recurses until
         RecursionError and reports how far it got), which the checker's own frames can change too."""
-        if "timeout" in (record["old"].kind, record["new"].kind):
+        if {"timeout", "resources"} & {record["old"].kind, record["new"].kind}:
             return False
         real = self.job.get("real_packages", [])
         runtime.HEADROOM_SHIFT[0] = self.DEPTH_SHIFT
@@ -2384,6 +2394,7 @@ def main():
     raise_stack()   # before the audit hook, which refuses resource.setrlimit to the code under test
     runtime.guard_signals()   # the time limits keep SIGALRM and the real-time timer to themselves
     runtime.pad_threads()   # a thread the code starts has the call's recursion headroom
+    runtime.watch_thread_starts()   # and one a resource limit keeps from starting sets the call aside (runtime.lacked)
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
     # Hypothesis is imported before the audit hook is installed, and after stdout is redirected:

@@ -11,10 +11,16 @@ What is in scope, in particular:
   operating system holds the code with the layers the host allows (the JSON result says which): an unprivileged
   user; no network; process and IPC namespaces of its own; a memory cgroup; a read-only file system whose only
   writable folders are private temporary ones, gone when the run ends, with Landlock keeping writes to those and
-  the run away from other processes; and resource limits. Without root only the resource limits hold: the
-  checker's audit hook guards against accidents, not against code written to get past it. The gaps that are known
-  are listed under [Limits](docs/CLAIM_CHECK.md#limits). A way out of the root sandbox beyond those, or a way for a
-  pull request to change what the check reports about it, is in scope.
+  the run away from other processes; a seccomp filter; and resource limits. Without root only the resource limits
+  hold: the checker's audit hook guards against accidents, not against code written to get past it. The gaps that
+  are known are listed under [Limits](docs/CLAIM_CHECK.md#limits). A way out of the root sandbox beyond those is in
+  scope.
+- **What the check reports is evidence about ordinary code, not a defence against code that targets the check.**
+  The code under test runs in the same process as the comparison of its results, so a pull request whose code is
+  written to deceive the check can change what the check reports about it (for example, report no difference
+  where there is one). The sandbox keeps such code from reaching the host; it does not keep it honest. A way for
+  a pull request to change the check's report is therefore not a vulnerability in this sense, and the report
+  should not be the only review of code from someone who may be hostile.
 - **`tq optimize` and `tq security-check` run functions extracted from the repository they analyse,** in the same
   process, after checking that each function stays inside the subset they model. They are not sandboxes: run them
   only on code you would run yourself.
