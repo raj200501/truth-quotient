@@ -289,7 +289,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
 - **Tests:** 295 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
-  once wrong, 38 for the inputs described under Build inputs (paths and the fixture folder, dict keys, keyword-only
+  once wrong, 39 for the inputs described under Build inputs (paths and the fixture folder, dict keys, keyword-only
   fields, abstract and generic bases, classes named in annotations, pattern strings, usage through helpers) in
   [`tests/test_claimcheck_inputs.py`](../tests/test_claimcheck_inputs.py), and 21 for the GitHub Action in
   [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py); all pass on Python 3.12 and 3.13 from a
@@ -305,8 +305,9 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   renamed environment variable is missed; code that reads other files reads those of the machine the
   check runs on, the same in both versions). The order in which a folder's entries are listed depends on
   the file system, so a difference in that order may not repeat on another machine. A repro script whose
-  input names the fixture folder makes it again if it is missing, where the check had it or, if it cannot
-  write there, in a new temporary folder that the input's paths are moved to. State built up by calls is
+  input names the fixture folder makes it again if it is missing: in the same place when that is where the
+  checker keeps it for the user running the script, else in a new temporary folder that the input's paths
+  are moved to. State built up by calls is
   explored one earlier call deep, with earlier inputs taken from the search itself. A difference that
   needs a longer sequence of calls, or a call to another function first, can be missed. So can the
   content of a `queue.SimpleQueue`, which cannot be read without consuming it.

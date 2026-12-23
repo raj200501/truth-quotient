@@ -273,6 +273,25 @@ def test_fixture_location_refuses_private_temporary_folders(monkeypatch):
     assert fixture.location(uid=0) == "/var/cache/claimcheck/" + fixture.NAME
 
 
+def test_a_repro_script_makes_the_fixture_only_where_the_checker_keeps_it(tmp_path, monkeypatch):
+    import tempfile
+    standard = str(tmp_path / "cache" / "claimcheck" / fixture.NAME)
+    monkeypatch.setattr(fixture, "location", lambda uid=None: standard)
+    os.mkdir(tmp_path / "temporary")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temporary"))
+    root, note = fixture.for_script(standard)          # missing where this user's checker keeps it: made there
+    assert root == standard and fixture.intact(standard) and "made the checker's fixture folder" in note
+    assert fixture.for_script(standard) == (standard, None)
+    # Another place (a script made by another user or on another machine): nothing is made there, and the
+    # script gets a copy of its own in the temporary folder.
+    other = str(tmp_path / "other" / "claimcheck" / fixture.NAME)
+    root, note = fixture.for_script(other)
+    assert not os.path.exists(tmp_path / "other")
+    assert root.startswith(str(tmp_path / "temporary")) and fixture.intact(root) and "made it at" in note
+    moved = fixture.moved({"args": [repr(other + "/notes.txt")], "kwargs": {"d": repr(other)}, "self": None}, other, root)
+    assert moved == {"args": [repr(root + "/notes.txt")], "kwargs": {"d": repr(root)}, "self": None}
+
+
 WRITES = """
 import json, os, sys
 root = sys.argv[1]

@@ -6,9 +6,11 @@ checker's own loader.  Running it re-executes both versions on the input and
 prints what each did.  Its exit status is 1 when they differ.
 
 When the input names the checker's fixture folder (see fixture.py), the script
-also carries the code that makes it: it uses the folder where the check had it,
-makes it there if it is missing, or else makes it in a new temporary folder and
-points the input's paths there (make_fixture).  Other scripts are unchanged.
+also carries the code that makes it: it uses the folder where the check had it;
+if it is missing there, it makes it again in the same place when that is where
+the checker keeps it for the user running the script, or else in a new temporary
+folder that the input's paths are pointed to (make_fixture).  Other scripts are
+unchanged.
 """
 import hashlib
 import json
@@ -186,8 +188,9 @@ FIXTURE_CODE = '''FIXTURE = json.loads({root!r})   # the checker's fixture folde
 
 
 def make_fixture():
-    """The fixture folder the input names: where the check had it, made there again if it is missing, or else made
-    in a new temporary folder that the input's paths are moved to.  False when it cannot be had."""
+    """The fixture folder the input names: where the check had it; if it is missing, made again there when that is
+    where the checker keeps it for this user, else in a new temporary folder that the input's paths are moved to.
+    False when it cannot be had."""
     global INPUT, BEFORE
     module = types.ModuleType("claimcheck_repro.fixture")
     exec(compile(CHECKER["fixture"], "<checker fixture>", "exec"), module.__dict__)

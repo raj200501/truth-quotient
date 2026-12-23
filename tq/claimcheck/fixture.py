@@ -20,9 +20,10 @@ afterwards (intact): a check during which it changed is reported as unknown, nev
 access time is set in the future (2038) so that reading a file does not move it on file systems mounted with
 `relatime` (the usual setting): the old, new and control copies of a call then see the same times.
 
-Repro scripts carry this module: a script whose input names the folder makes it again if it is missing, where
-the check had it or, when it cannot write there, in a new temporary folder that the input's paths are moved to
-(for_script, moved).  Standard library only.
+Repro scripts carry this module: a script whose input names the folder uses it where the check had it.  If it
+is missing there, the script makes it again: in the same place when that is where the checker keeps it for the
+user running the script, else in a new temporary folder that the input's paths are moved to (for_script, moved).
+Standard library only.
 """
 import os
 import shutil
@@ -287,23 +288,29 @@ def ensure():
 
 def for_script(root):
     """(root to use, note) for a repro script whose input names the fixture at `root`: `root` itself when the
-    fixture is there or can be made there, else a new folder of its own (when this user cannot write at `root`);
-    (None, why) when neither can be had (a sandboxed run, which writes nothing)."""
+    fixture is there, or when it is missing, `root` is where the checker keeps it for this user (location) and it
+    can be made there; else a new folder in the temporary folder, made for the script, that the input's paths are
+    moved to.  The script makes no folder anywhere else (a script made on another machine names that machine's
+    place).  (None, why) when neither can be had, as in a sandboxed run, which writes nothing."""
     if intact(root):
         return root, None
+    if root == location():
+        try:
+            build_at(root)
+            if intact(root):
+                return root, f"made the checker's fixture folder at {root}"
+        except OSError:
+            pass
     try:
-        build_at(root)
-        if intact(root):
-            return root, f"made the checker's fixture folder at {root}"
-    except OSError:
-        pass
-    try:
-        moved_root = os.path.join(tempfile.mkdtemp(prefix="claimcheck-fixture-"), NAME)
+        folder = tempfile.mkdtemp(prefix="claimcheck-fixture-")
+        moved_root = os.path.join(folder, NAME)
         if set(moved_root) <= SAFE_ROOT:
             build_at(moved_root, public=False)
             if intact(moved_root):
-                return moved_root, (f"could not make the checker's fixture folder at {root}; made it at {moved_root} "
+                return moved_root, (f"the checker's fixture folder is not at {root} here; made it at {moved_root} "
                                     "instead, and the input's paths point there")
+        else:
+            os.rmdir(folder)
     except OSError:
         pass
     return None, f"this script needs the checker's fixture folder at {root}, which is missing here and cannot be made"
