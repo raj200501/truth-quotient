@@ -1946,6 +1946,62 @@ def unchecked_reason(kind):
     return f"left no outcome to compare ({kind})"
 
 
+class LoadTwin:
+    """The old version's own copy of module-level statements that only the new version's slice runs (the job's "twin",
+    see engine.load_twin), loaded once, when a load failure of the new version needs it.  Each version loads only its
+    own slice, so a statement both versions' programs run when they are imported (an import at the top of both files)
+    can run in the new version's slice alone, because only the new function needs what it binds; where it fails there
+    as its module loads (a settings file the sandbox does not have), and the old version's copy of it fails in the same
+    place with an error of the same type, both programs fail alike when imported: not a difference the change made.
+    The repro script asks the same question with the same code (repro.TEMPLATE)."""
+
+    def __init__(self, data, real_packages=()):
+        self.data = data or {}
+        self.lines = self.data.get("lines") or {}
+        self.real_packages = real_packages
+        self.world = None
+
+    def counterpart(self, failure):
+        """The old version's line of the statement that failed in the new version, or None when it has no copy."""
+        return self.lines.get(failure.get("module"), {}).get(str(failure.get("line")))
+
+    def load(self):
+        """Load the copy the way the old version's program loads it: its entry module first, which imports the rest in
+        the order its own statements do, then any module of the copy that is not loaded yet."""
+        data = self.data["world"]
+        self.world = World(data, "otwin", self.real_packages)
+        names = [data["entry"]["module"]] + sorted(self.lines)
+        for name in dict.fromkeys(names):
+            if name not in data["modules"] or name in self.world.modules:
+                continue
+            try:
+                with runtime.timeout(20.0):
+                    self.world.load(name)
+            except BaseException as error:
+                if isinstance(error, KeyboardInterrupt):
+                    raise
+
+    def shares(self, failure):
+        """Whether the old version's copy of the failed statement fails too, with an error of the same type."""
+        line = self.counterpart(failure)
+        if line is None or not failure.get("genuine"):
+            return False
+        if self.world is None:
+            self.load()
+        return any(f.get("genuine") and f["module"] == failure["module"] and f["line"] == line
+                   and f.get("type") == failure.get("type") for f in self.world.failures)
+
+
+def shared_load_reason(failures, entry):
+    """The reason given when every load failure of the new version is one the old version's program shares."""
+    first = failures[0]
+    message = first["error"].partition(": ")[2]
+    more = f", and {len(failures) - 1} more" if len(failures) > 1 else ""
+    return (f"both versions fail when {first['module']} is loaded (line {first['line']}: {short(first['type'])}: "
+            f"{message[:160]}{more}): only the new version's slice ran the failing statement, but the old version's "
+            f"code runs it too when {entry} is imported, so the failure is not a difference the change made")
+
+
 class Search:
     def __init__(self, job):
         self.job = job
@@ -2014,12 +2070,13 @@ class Search:
         """A statement of the new version that fails when its module is loaded where the old
         version's statements all load: importing the new code raises (a decorator misused, an
         enum.unique on aliased members, a class body that raises).  Failures the checker
-        causes (stand-ins for missing packages, names outside the slice) do not count."""
+        causes (stand-ins for missing packages, names outside the slice) do not count, nor do
+        failures the old version's own program shares (LoadTwin): when every failure is one of
+        those, {"shared": [...]} instead of a counterexample."""
         seen = {(f["module"], f.get("type")) for f in self.old.failures if f.get("genuine")}
         fresh = [f for f in self.new.failures if f.get("genuine") and (f["module"], f.get("type")) not in seen]
         if not fresh:
             return None
-        failure = fresh[0]
         again = World(self.job["new"], "nload", self.job.get("real_packages", []))
         try:
             with runtime.timeout(20.0):
@@ -2027,6 +2084,12 @@ class Search:
         except BaseException as error:
             if isinstance(error, KeyboardInterrupt):
                 raise
+        # The old version's copy loads after the stability check's copy, so that nothing its code does can change that
+        # check; and only when the first failure has a copy, as one without is a difference all the same.
+        twin = LoadTwin(self.job.get("twin"), self.job.get("real_packages", []))
+        failure = next((f for f in fresh if not twin.shares(f)), None)
+        if failure is None:
+            return {"shared": fresh}
         stable = any(f.get("genuine") and f.get("type") == failure.get("type") and f["line"] == failure["line"] for f in again.failures)
         message = failure["error"].partition(": ")[2]
         return {
@@ -2548,6 +2611,11 @@ class Search:
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
         load = self.load_difference()
+        if load is not None and "shared" in load:
+            # Both versions' programs fail alike when they are imported (LoadTwin): unknown, as for other load failures.
+            reasons = [shared_load_reason(load["shared"], self.job["target_old"]["module"])] + problems
+            result.update(status="unknown", reason="; ".join(reasons), shared_load_failures=load["shared"][:5])
+            return self.finish(result, started)
         if load is not None:
             result["counterexample"] = load
             result["status"] = "counterexample" if load["stable"] else "unknown"
