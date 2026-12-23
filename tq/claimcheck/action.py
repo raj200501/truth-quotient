@@ -163,8 +163,9 @@ def install_pyproject(root):
         return None
 
 
-def install_command(setting, root):
-    """The command that installs the project's dependencies before the check, or None.
+def install_command(setting, root, extra=()):
+    """The command that installs the project's dependencies before the check, or None.  `extra`: more options for
+    pip (PyTorch's index, TorchIndex.options), given to the commands of `auto` only.
 
     auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
     dependencies listed in pyproject.toml, each passed to pip as it is written; else, for a project
@@ -181,7 +182,7 @@ def install_command(setting, root):
         return ["bash", "-c", setting]
     for name in REQUIREMENTS:
         if os.path.isfile(os.path.join(root, name)):
-            return [sys.executable, "-m", "pip", "install", PIP_QUIET, "-r", name]
+            return [sys.executable, "-m", "pip", "install", PIP_QUIET, *extra, "-r", name]
     data = install_pyproject(root) or {}
     project = data.get("project") if isinstance(data.get("project"), dict) else {}
     dependencies = project.get("dependencies")
@@ -189,9 +190,9 @@ def install_command(setting, root):
         dependencies = [d for d in dependencies if isinstance(d, str) and d.strip()]
         installs = [d for d in dependencies if not d.strip().startswith("-")
                     or re.match(r"\s*(-e|--editable|-r|--requirement)\b", d)]
-        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if installs else None
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *extra, *dependencies] if installs else None
     if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
-        return [sys.executable, "-m", "pip", "install", PIP_QUIET, "."]
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *extra, "."]
     return None
 
 
@@ -228,11 +229,13 @@ def base_files(repo, commit):
     return target, ""
 
 
-def install_base_dependencies(setting, repo, commit, paths=()):
+def install_base_dependencies(setting, repo, commit, paths=(), torch_index="cpu"):
     """Install the dependencies that `commit` (the base branch's tip) declares, from a copy of its files, and
     with `install: auto` the packages that the changed files `paths` import there but nothing declares
     (install_inferred).  The install runs outside the sandbox, so the pull request's own files take no part
-    in it.  Returns (notes for the report, a folder of packages for the sandbox to import from or None)."""
+    in it.  Both pip installs get PyTorch's index of builds for the CPU alone as an extra index (`torch_index`
+    "cpu", deps.TorchIndex: checked once, and left out when it does not answer), unless `torch_index` is "pypi".
+    Returns (notes for the report, a folder of packages for the sandbox to import from or None)."""
     started = time.monotonic()
     setting = (setting or "").strip()
     if setting.lower() in NO_INSTALL:
@@ -247,14 +250,18 @@ def install_base_dependencies(setting, repo, commit, paths=()):
         return [("The base branch's files could not be copied" + (f" ({why})" if why else "") + ", so the project's "
                  "dependencies were not installed and packages that were not already installed were replaced by "
                  "stand-ins.")], None
+    index = deps.TorchIndex(torch_index)
     try:
-        failure = install_dependencies(setting, base)
+        failure = install_dependencies(setting, base, index)
         notes = [failure] if failure else []
         folder = None
         if infer:
             note, folder = install_inferred(base, paths, INSTALL_SECONDS - (time.monotonic() - started),
-                                            declared_failed=bool(failure))
+                                            declared_failed=bool(failure), index=index)
             notes += [note] if note else []
+        if index.why:
+            print(f"Claim Check: PyTorch's index of builds for the CPU alone did not answer ({index.why}), so the "
+                  "installs used PyPI alone, as with torch-index: pypi.", flush=True)
         return notes, folder
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -267,7 +274,7 @@ def changed_code(repo, old, head):
     return deps.modified_code(line.partition("\t")[::2] for line in listed.stdout.splitlines()) if listed.returncode == 0 else []
 
 
-def install_inferred(base, paths, seconds, declared_failed=False):
+def install_inferred(base, paths, seconds, declared_failed=False, index=None):
     """Install the distributions of modules that the changed files (as they are in the copy `base`), and the
     project's own modules they import, use but that neither the project declares nor this Python has
     (deps.guess, as the study's runner does: only distributions among the most-downloaded PyPI projects, never one
@@ -277,7 +284,8 @@ def install_inferred(base, paths, seconds, declared_failed=False):
     the packages this Python already has: .pth files there are never run and nothing outside the sandbox
     imports from it.  With `declared_failed` (the install of what the project declares failed: pip installs all
     of it or none of it, so the versions it would have brought in are unknown), nothing is installed, and the note
-    names what was not.  Returns (a note for the report or "", the folder or None)."""
+    names what was not.  `index`: the deps.TorchIndex whose options each pip call gets.  Returns (a note for the
+    report or "", the folder or None)."""
     from .engine import import_paths
     folders = import_paths(exclude=[env("GITHUB_WORKSPACE", os.getcwd())])
     try:
@@ -322,7 +330,8 @@ def install_inferred(base, paths, seconds, declared_failed=False):
     def pip(requirements):
         left = deadline - time.monotonic()
         command = [sys.executable, "-m", "pip", "install", PIP_QUIET, "--no-input", "--no-warn-script-location",
-                   "--only-binary=:all:", "--target", folder, "-c", constraints, *INFER_PIP_OPTIONS, *requirements]
+                   "--only-binary=:all:", "--target", folder, "-c", constraints,
+                   *(index.options(INFER_PIP_OPTIONS, environment) if index else ()), *INFER_PIP_OPTIONS, *requirements]
         if left < 5:
             raise subprocess.TimeoutExpired(command, 0)
         return subprocess.run(command, cwd=home, env=environment, capture_output=True, text=True, timeout=left, umask=0o022)
@@ -411,12 +420,16 @@ def outside_workspace(pythonpath):
     return os.pathsep.join(keep)
 
 
-def install_dependencies(setting, root):
-    """Run the install command, if any, in `root`.  Returns a note for the report when it did not work, else ""."""
+def install_dependencies(setting, root, index=None):
+    """Run the install command, if any, in `root`.  Returns a note for the report when it did not work, else "".
+    The commands of `auto` get the options of `index` (a deps.TorchIndex); a command of the workflow's own runs
+    as it is written."""
     command = install_command(setting, root)
     if command is None:
         return ""
     custom = command[0] == "bash"
+    if not custom and index is not None:
+        command = install_command(setting, root, index.options(environment=os.environ))
     # A command from the workflow can hold a secret (a private index URL with its token): the report, which
     # becomes a pull request comment, names it only as the `install` command.
     shown = scrub(" ".join(["pip", *[c for c in command[3:] if c != PIP_QUIET]])) if not custom else ""
@@ -498,7 +511,10 @@ def check():
         paths = changed_code(repo, old, head)
         if env("CC_PATHS").split():
             paths = [path for path in paths if path in set(env("CC_PATHS").split())]
-        installed, packages = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"], paths)
+        # torch-index: anything but "pypi" is the default, cpu, as action.yml's install of the checker reads it.
+        torch_index = "pypi" if env("CC_TORCH_INDEX", "cpu").strip().lower() == "pypi" else "cpu"
+        installed, packages = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"], paths,
+                                                        torch_index=torch_index)
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)

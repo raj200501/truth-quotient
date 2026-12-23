@@ -33,6 +33,22 @@ inputs:
       pull_request workflow). Like any CI install it runs your dependencies' install code; if it fails, the check
       still runs and the report says so.
     default: auto
+  torch-index:
+    description: >-
+      cpu: every pip install of the action (the checker's own, and the project's dependencies with install: auto)
+      gets PyTorch's index of builds for the CPU alone, https://download.pytorch.org/whl/cpu, as an extra index. torch
+      from PyPI is the build for GPUs, which brings CUDA libraries (29 wheels, 3.1 GB for torch 2.16.0) that
+      code under test on a runner's CPU never uses and that can fill the runner's disk, and that does not load in
+      the checker's sandbox, whose runs get 2 GiB of address space; from that index torch is one wheel of 223 MB,
+      which loads there. PyPI stays the main index and pip takes each package's newest version from either, so a
+      pin such as torch==2.16.0 gets 2.16.0+cpu, the same version built for the CPU; the 30 general packages that index
+      also serves (jinja2, numpy, pillow, requests, setuptools and more) come from PyTorch's server when it has their
+      newest version.
+      Before the project's dependencies are installed the action checks that the index answers, and installs without
+      it when it does not; the checker's own install does not check, so on a runner that cannot reach the index it
+      waits for pip's retries (about 8 seconds a package) before going on without it. A custom install command gets
+      no extra index. pypi: PyPI alone.
+    default: cpu
   check:
     description: "claims: only pull requests whose title or description claims unchanged behavior. all: every pull request."
     default: claims
@@ -89,11 +105,14 @@ runs:
     # the current directory (the pull request's files) ahead of the standard library and of site-packages.
     # Hypothesis at the version the published validations ran with (docs/CLAIM_CHECK.md): it generates the inputs,
     # so another version tries other ones and can change a verdict.
+    # PyTorch's index for the CPU alone as an extra index, unless torch-index is pypi (tq/claimcheck/deps.py names
+    # the same URL).
     - name: Install Claim Check
       shell: bash
       env:
         PYTHONSAFEPATH: "1"
-      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]" "hypothesis==6.173.2"
+        CC_EXTRA_INDEX: ${{ inputs.torch-index != 'pypi' && 'https://download.pytorch.org/whl/cpu' || '' }}
+      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet ${CC_EXTRA_INDEX:+--extra-index-url "$CC_EXTRA_INDEX"} "${GITHUB_ACTION_PATH}[claimcheck]" "hypothesis==6.173.2"
 
     - name: Check the claim
       id: check
@@ -106,6 +125,7 @@ runs:
         CC_PATHS: ${{ inputs.paths }}
         CC_SANDBOX: ${{ inputs.sandbox }}
         CC_INSTALL: ${{ inputs.install }}
+        CC_TORCH_INDEX: ${{ inputs.torch-index }}
         CC_ARTIFACT: ${{ inputs.artifact-name }}
         PYTHONSAFEPATH: "1"
       run: cd "$RUNNER_TEMP" && python -m tq.claimcheck.action check

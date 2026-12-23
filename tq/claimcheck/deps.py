@@ -55,7 +55,8 @@ requirements, read from the package index's metadata two levels deep, for the ru
 
 Installing is up to the callers: from wheels only (`install_wheels` leaves out what has none), so that
 no package's code runs while it is installed, into a folder that only the sandbox imports, in two groups
-(`stages`): what the changed files import themselves, then the rest.
+(`stages`): what the changed files import themselves, then the rest.  Both callers give pip PyTorch's index of
+builds for the CPU alone as an extra index (`TorchIndex`), when it answers, so that torch comes without CUDA.
 """
 import ast
 import configparser
@@ -2701,20 +2702,26 @@ def requires_dist(entries, extras=()):
     return out
 
 
+def tls_context(url):
+    """The TLS settings for fetching `url` as pip would: the certificate file that the environment names for pip
+    (PIP_CERT, SSL_CERT_FILE, REQUESTS_CA_BUNDLE; a proxy that inspects TLS needs one), else the system's.  None for
+    a URL that is not https."""
+    if not url.startswith("https:"):
+        return None
+    import ssl
+    cafile = next((os.environ[n] for n in ("PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE")
+                   if os.environ.get(n) and os.path.isfile(os.environ[n])), None)
+    return ssl.create_default_context(cafile=cafile)
+
+
 def fetch_requires(name, version=None, index=None, timeout=30):
     """A release's "requires_dist" from the package index's JSON API (`index`, METADATA_INDEX by default): the
     release `version`, or the newest when it is None.  Raises OSError (or ValueError) when it cannot be had."""
-    import ssl
     import urllib.request
     index = (index or METADATA_INDEX).rstrip("/")
     url = f"{index}/{name}/{version}/json" if version else f"{index}/{name}/json"
-    context = None
-    if url.startswith("https:"):
-        cafile = next((os.environ[n] for n in ("PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE")
-                       if os.environ.get(n) and os.path.isfile(os.environ[n])), None)
-        context = ssl.create_default_context(cafile=cafile)
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "claim-check"})
-    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+    with urllib.request.urlopen(request, timeout=timeout, context=tls_context(url)) as response:
         data = response.read(MAX_METADATA + 1)
     if len(data) > MAX_METADATA:
         raise ValueError("the metadata is larger than the reader reads")
@@ -2848,6 +2855,95 @@ def resume_option():
     except Exception:
         return []
     return ["--resume-retries", str(RESUME_RETRIES)] if (major, minor) >= (25, 1) else []
+
+
+# PyTorch's index of builds for the CPU alone, which the installs give pip as an extra index (TorchIndex).  torch
+# from PyPI is the build for GPUs on Linux x86_64: torch 2.16.0 for Python 3.13 and the CUDA libraries it
+# requires came to 29 wheels and 3.1 GB, and such an install filled 18 GB of disk with pip's cache and temporary
+# folders in one of the study's runs.  From this index torch 2.16.0 is one wheel of 223 MB.  "pypi" adds no index.
+# Tests point "cpu" at a local server.
+TORCH_INDEXES = {"cpu": "https://download.pytorch.org/whl/cpu", "pypi": None}
+PROBE_SECONDS = 10           # how long the check that the index answers waits for each of its two requests
+
+
+def reads_no_index(options=(), environment=None):
+    """Whether pip, given the command-line `options` and `environment` (os.environ by default), reads no package
+    index at all (--no-index, or PIP_NO_INDEX set to a value pip takes for true).  Such a pip ignores every index,
+    an extra one included: with pip 24.0 and 26.2.2, no request reached a local server given as the extra index."""
+    if "--no-index" in options:
+        return True
+    value = (os.environ if environment is None else environment).get("PIP_NO_INDEX", "")
+    return value.strip().lower() in ("1", "y", "yes", "t", "true", "on")
+
+
+def index_answers(url, timeout=PROBE_SECONDS):
+    """"" when pip can use the package index at `url`, else why not.  The index's page for torch is fetched, with
+    the environment's proxy and certificate settings as pip takes them, then the root of the server that its first
+    link points to (PyTorch keeps the wheels on another host than the pages).  Any answer below 500 counts: pip asks
+    once for a page that answers 403 or 404 (as PyTorch's index answers for a project it does not have) and goes on.
+    No answer (a refused or timed-out connection, a proxy that refuses the host, a failed TLS handshake) or a 5xx
+    answer does not count, for pip would then ask for every project's page there six times, with growing pauses
+    between (about 8 seconds a project: 46 seconds for six projects, against 1 second without the extra index),
+    before it went on without it."""
+    import http.client
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    def get(address):
+        request = urllib.request.Request(address, headers={"User-Agent": "claim-check"})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout, context=tls_context(address)) as response:
+                return response.read(65536)
+        except urllib.error.HTTPError as error:
+            if error.code >= 500:
+                raise
+            return b""
+
+    try:
+        page = get(url.rstrip("/") + "/torch/")
+        link = re.search(rb'href="(https?://[^"/?#]+)', page)
+        files = link.group(1).decode("ascii", "replace") if link else ""
+        if files and urllib.parse.urlsplit(files).netloc != urllib.parse.urlsplit(url).netloc:
+            get(files + "/")
+    except (OSError, ValueError, http.client.HTTPException) as error:   # URLError, HTTPError and timeouts are OSErrors
+        return scrub(f"{type(error).__name__}: {error}")[:200]
+    return ""
+
+
+class TorchIndex:
+    """The extra index (TORCH_INDEXES[setting]) that the installs of one project's dependencies give pip.  PyPI stays
+    the main index, and pip takes each project's newest version from either index, so torch comes from PyTorch's
+    builds for the CPU alone (torch==2.16.0 is satisfied by 2.16.0+cpu, the same version with a local label) instead
+    of the build for GPUs with its CUDA libraries.  Whether the index answers (index_answers) is checked once,
+    before the first pip call that reads an index; when it does not, every call goes without it, exactly as with
+    "pypi", rather than wait for pip's retries.  record() says what was done."""
+
+    def __init__(self, setting, check=None):
+        if setting not in TORCH_INDEXES:
+            raise ValueError(f"the torch index is one of {', '.join(TORCH_INDEXES)}, not {setting!r}")
+        self.setting, self.url, self.check = setting, TORCH_INDEXES[setting], check or index_answers
+        self.why, self.used = None, False   # why: None until checked, then "" (it answers) or why it does not
+
+    def options(self, pip_options=(), environment=None):
+        """The options to add to a pip call that has `pip_options` and runs with `environment` (os.environ by
+        default): none when pip reads no index there (reads_no_index), so that nothing is fetched for it."""
+        if not self.url or reads_no_index(pip_options, environment):
+            return []
+        if self.why is None:
+            self.why = self.check(self.url)
+        if self.why:
+            return []
+        self.used = True
+        return ["--extra-index-url", self.url]
+
+    def record(self):
+        """{"torch_index": the setting, "torch_index_used": whether a pip call got the extra index, and
+        "torch_index_unreachable": why not, when the index did not answer}."""
+        out = {"torch_index": self.setting, "torch_index_used": self.used}
+        if self.why:
+            out["torch_index_unreachable"] = self.why
+        return out
 
 
 def without_wheel(output, wanted):
