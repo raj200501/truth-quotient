@@ -260,3 +260,97 @@ def test_the_reach_rule_counts_what_the_plan_says():
     assert whole["kc1_sensitivity"]["50 inputs instead of 200"]["count"] == 3
     with pytest.raises(ValueError):
         summary.summarize(ids[:4], frame, records)
+
+
+# --- installs that leave a requirement out share one folder (PLAN.md, revision 23) -----------------------------------
+# A requirement with no wheel fails pip's joint install.  The runner used to install every other requirement in a
+# folder of its own, each with all it needs, so a dependency many of them share (torch with its GPU libraries)
+# was installed once per requirement: in a run of the pilot's pull requests one install filled 28 GB of disk and
+# three others failed for lack of space.
+
+
+def hand_wheel(folder, name, version, requires=()):
+    """A pure-Python wheel built by hand, with its Requires-Dist lines (no network, no build backend)."""
+    dist = name.replace("-", "_")
+    info = f"{dist}-{version}.dist-info"
+    files = {f"{dist}/__init__.py": f"VERSION = {version!r}\n",
+             f"{info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+                                 + "".join(f"Requires-Dist: {r}\n" for r in requires),
+             f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+    with zipfile.ZipFile(os.path.join(folder, f"{dist}-{version}-py3-none-any.whl"), "w") as archive:
+        for path, text in files.items():
+            archive.writestr(path, text)
+        archive.writestr(f"{info}/RECORD", "".join(f"{path},,\n" for path in files) + f"{info}/RECORD,,\n")
+
+
+def install_declared(requirements, wheels):
+    """runner.install on a one-commit repository that declares `requirements` next to a folder of `wheels`."""
+    runner = load_runner()
+    parent = tempfile.mkdtemp(prefix="pilot-install-")
+    os.chmod(parent, 0o755)
+    repo = os.path.join(parent, "repo")
+    os.makedirs(os.path.join(repo, "vendor"))
+    for spec in wheels:
+        hand_wheel(os.path.join(repo, "vendor"), *spec)
+    with open(os.path.join(repo, "requirements.txt"), "w") as handle:
+        handle.write("--find-links vendor\n" + "".join(f"{r}\n" for r in requirements))
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    copy = os.path.join(parent, "clone")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", repo, copy], check=True)
+    pr = type("PR", (), {"dir": copy, "base": git(repo, "rev-parse", "HEAD")})()
+    work = os.path.join(parent, "work")
+    os.makedirs(work)
+    try:
+        sites, info = runner.install(pr, work, "auto")
+        folders = sorted(os.listdir(os.path.join(work, "install")))
+        return runner, sites, info, folders, work
+    finally:
+        shutil.rmtree(parent, ignore_errors=True)
+
+
+def test_a_requirement_without_a_wheel_is_left_out_and_the_rest_install_together():
+    runner, sites, info, folders, work = install_declared(
+        ["tinydep-cc==1.0", "nowheel-cc-zz-pilot"], [("tinydep-cc", "1.0")])
+    assert sites == [os.path.join(work, "install", "site")], info
+    assert info["status"] == "partly_installed", info
+    assert [line.split(":")[0] for line in info["not_installed"]] == ["nowheel-cc-zz-pilot"]
+    assert "tinydep_cc-1.0.dist-info" in info["packages"]
+    assert "one_at_a_time" not in info
+    assert not [name for name in folders if name.startswith("site") and name != "site"], folders
+
+
+def test_a_dependency_without_a_wheel_leaves_out_the_requirement_that_needs_it():
+    runner, sites, info, folders, work = install_declared(
+        ["needs-missing-cc", "tinydep-cc==1.0"],
+        [("needs-missing-cc", "1.0", ["missing-dep-cc-zz-pilot>=1"]), ("tinydep-cc", "1.0")])
+    assert info["status"] == "partly_installed", info
+    assert [line.split(":")[0] for line in info["not_installed"]] == ["needs-missing-cc"]
+    assert "tinydep_cc-1.0.dist-info" in info["packages"]
+    assert not any(name.startswith("needs_missing_cc") for name in info["packages"])
+    assert sites == [os.path.join(work, "install", "site")]
+
+
+def test_a_conflict_pip_cannot_pin_on_one_requirement_installs_them_in_turn_into_one_folder():
+    runner, sites, info, folders, work = install_declared(
+        ["a-cc", "b-cc"],
+        [("a-cc", "1.0", ["shared-cc==1.0"]), ("b-cc", "1.0", ["shared-cc==2.0"]),
+         ("shared-cc", "1.0"), ("shared-cc", "2.0")])
+    assert info.get("one_at_a_time") is True, info
+    assert sites == [os.path.join(work, "install", "site")]
+    assert {"a_cc-1.0.dist-info", "b_cc-1.0.dist-info", "shared_cc-1.0.dist-info"} <= set(info["packages"]), info
+    assert not [name for name in folders if name.startswith("site") and name != "site"], folders
+
+
+def test_pips_messages_name_the_requirement_to_leave_out():
+    runner = load_runner()
+    direct = "ERROR: Could not find a version that satisfies the requirement nowheel-cc (from versions: none)\n"
+    assert runner.without_wheel(direct, ["tinydep-cc==1.0", "NoWheel_CC>=1"]) == ["NoWheel_CC>=1"]
+    needed = ("ERROR: Could not find a version that satisfies the requirement missing-dep>=1 (from needs-missing) "
+              "(from versions: none)\nERROR: No matching distribution found for missing-dep>=1\n")
+    assert runner.without_wheel(needed, ["needs-missing[extra]>=0.1", "x"]) == ["needs-missing[extra]>=0.1"]
+    assert runner.without_wheel(needed, ["x", "y"]) == []          # needed by something not declared: not named
+    conflict = ("ERROR: Cannot install a-cc and b-cc because these package versions have conflicting dependencies.\n"
+                "ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/\n")
+    assert runner.without_wheel(conflict, ["a-cc", "b-cc"]) == []

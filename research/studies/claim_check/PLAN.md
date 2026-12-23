@@ -1,9 +1,10 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 22 of 22 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
+*Draft begun 13 Dec 2026; revision 23 of 23 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
 main sample is not run and this plan was never frozen. As drafted: it becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
-run. Every revision up to 21 was written before any pull request from the pilot or main sample was run.*
+run. Every revision up to 21 was written before any pull request from the pilot or main sample was run; revision
+23, written after the study stopped, changes the runner and no number.*
 
 *Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
 run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
@@ -412,6 +413,24 @@ for grading changed):*
 - *The pilot ran once, with engine `4b5c912`. 19 of 60 pull requests reached a verdict (31.7%), below the 24 KC1 needs. KC1
   fires: the funnel is published ([`README.md`](README.md), [`results/pilot_summary.json`](results/pilot_summary.json)),
   no rate of contradicted claims is, and the study stops. KC2 and KC3 are not reached.*
+
+*Revision 23, 23 Dec 2026, after the study stopped (no rule changed, and no number of the study):*
+- *A second run of the same 60 pull requests was started on another machine, with the same engine code (`0e16cf8`;
+  `4b5c912` adds one document), before the pilot's result had been merged there. It was stopped after 22 pull
+  requests. When a requirement had no wheel, the runner installed each of the others in a folder of its own, each
+  with everything it needs, so a dependency many of them share (torch with its GPU libraries) was installed again in
+  every folder: one pull request's install reached 28 GB and filled that machine's disk, and three other installs
+  failed for lack of space. The pilot's run used the same runner, so it did this in at least the 12 pull requests it
+  records as partly installed (no install there ran out of its 15 minutes). The second run's records are kept outside
+  the repository and enter no number.*
+- *The runner now installs into one folder. pip names the first requirement it finds no wheel for, directly or
+  through a requirement that needs it; that one is left out (and recorded) and the rest are installed together again.
+  Only when pip's message names none of them (a version conflict, say) are they installed one after another into that
+  same folder, where a package already there is kept. A download the network cuts off resumes up to five times
+  (pip 25.1 and later). The 15-minute limit is unchanged.*
+- *These 60 pull requests have been seen, so runs on them with the changed runner are engineering only: they enter no
+  number of this study, and KC1's outcome (revision 22) stands. Measuring again needs a revised plan and a fresh draw
+  ([`README.md`](README.md#pilot-result)).*
 
 ## Question
 

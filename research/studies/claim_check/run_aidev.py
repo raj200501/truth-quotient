@@ -19,7 +19,10 @@ checker's own packages and, for each pull request, only what that pull request's
 For each pull request it copies the files of the base commit, finds what they declare by the GitHub
 Action's rule (tq/claimcheck/action.py, install_command: a requirements file, else the dependencies in
 pyproject.toml, else the project's build), and installs the named requirements from wheels only
-(`pip install --only-binary=:all: --target`) into fresh directories, with a 15-minute limit.  Installing
+(`pip install --only-binary=:all: --target`) into one fresh directory, with a 15-minute limit.  When a requirement
+has no wheel, pip names it (or the requirement that needs it): that one is left out and the rest are installed
+together again; only when pip names none of them are they installed one after another into the same directory
+(PLAN.md, revision 23: one folder each had filled the disk with copies of the same dependencies).  Installing
 a wheel runs none of the package's code, so no third-party code runs outside the sandbox; editables,
 paths, URLs, other indexes and projects that declare dependencies only through their build (setup.py)
 are left out and recorded.  The install also runs as a user id that nothing else uses (when the runner
@@ -60,6 +63,8 @@ PR_SECONDS = 900
 BUDGET = {"max_examples": 300, "seconds": 10.0, "call_timeout": 1.0}
 ENGINE_PACKAGES = ("hypothesis==6.173.2",)   # the version the published validations ran with
 FETCH_TRIES = 3                              # a pull request is "unavailable" only after this many failed fetches
+RETRY_ROUNDS = 25                            # joint installs retried without a requirement pip named as having no wheel
+RESUME_RETRIES = 5                           # a large download cut off by the network resumes instead of failing the install
 INSTALL_UID = 50000                          # no account uses this id: the install's files belong to nobody else
 PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy")
 INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
@@ -156,6 +161,40 @@ def read_requirements(base, name, depth=0):
     return requirements, links, skipped
 
 
+NO_WHEEL = re.compile(r"Could not find a version that satisfies the requirement ([A-Za-z0-9][A-Za-z0-9._-]*)[^\n(]*"
+                      r"((?:\([^)\n]*\)\s*)*)")
+
+
+def resume_option():
+    """pip's option to resume a download the network cut off (pip 25.1 and later; older pips have none)."""
+    try:
+        from importlib.metadata import version
+        major, minor = (int(part) for part in version("pip").split(".")[:2])
+    except Exception:
+        return []
+    return ["--resume-retries", str(RESUME_RETRIES)] if (major, minor) >= (25, 1) else []
+
+
+def canonical(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def without_wheel(output, wanted):
+    """The requirements in `wanted` that pip's failure names as having no wheel, directly or through a requirement
+    of theirs ("(from parent)"); empty when the message names none of them."""
+    names = {canonical(re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", r.strip()).group(0)): r for r in wanted}
+    found = []
+    for match in NO_WHEEL.finditer(output):
+        name = canonical(match.group(1))
+        parents = [p.strip() for p in re.findall(r"\(from ([^)\n]*)\)", match.group(2)) if not p.startswith("versions:")]
+        for candidate in [name, *(canonical(re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", p).group(0)) for p in parents
+                                  if re.match(r"[A-Za-z0-9]", p))]:
+            if candidate in names and names[candidate] not in found:
+                found.append(names[candidate])
+                break
+    return found
+
+
 def install(pr, work, setting):
     """Install what the pull request's repository declares at its base commit into fresh directories.
     Returns (the directories, empty when nothing was installed; a record for the output).
@@ -233,26 +272,49 @@ def install(pr, work, setting):
             if drop:
                 hand_over(target, INSTALL_UID)
             command = [*drop, sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
-                       "--no-input", "--only-binary=:all:", "--target", target,
+                       "--no-input", "--only-binary=:all:", *resume_option(), "--target", target,
                        *[a for link in links for a in ("--find-links", link)], *wanted]
             left = action.INSTALL_SECONDS - (time.monotonic() - started)
             if left < 5:
                 raise subprocess.TimeoutExpired(command, 0)
             return subprocess.run(command, cwd=home, env=environment, capture_output=True, text=True, timeout=left)
 
+        def output(done):
+            return (done.stdout or "") + (done.stderr or "")
+
+        def fresh(target):
+            shutil.rmtree(target, ignore_errors=True)
+            os.makedirs(target)
+
         try:
-            done = pip(site, requirements)
-            if done.returncode == 0:
-                sites, failed = [site], []
-            else:
-                # One requirement without a wheel fails the whole install: install each one on its own.
-                info["joint_install"] = action.failure_line((done.stdout or "") + (done.stderr or ""))
-                sites, failed = [], []
-                for number, requirement in enumerate(requirements):
-                    target = os.path.join(root, f"site{number}")
-                    one = pip(target, [requirement])
-                    (sites.append(target) if one.returncode == 0
-                     else failed.append(f"{requirement}: " + action.failure_line((one.stdout or "") + (one.stderr or ""))[:150]))
+            # One requirement without a wheel fails the whole install.  pip names the first such requirement it
+            # meets (or the requirement that needs it); that one is left out and the rest are installed together
+            # again, into the same folder, so shared dependencies are installed once.  Only when pip's message
+            # names none of the requirements (a version conflict, say) are they installed one after another,
+            # still into that one folder, where a package already there is kept.
+            wanted, failed = list(requirements), []
+            done = pip(site, wanted)
+            if done.returncode != 0:
+                info["joint_install"] = action.failure_line(output(done))
+            rounds = 0
+            while done.returncode != 0 and wanted and rounds < RETRY_ROUNDS:
+                rounds += 1
+                left_out = without_wheel(output(done), wanted)
+                if not left_out:
+                    break
+                failed += [f"{r}: " + action.failure_line(output(done))[:150] for r in left_out]
+                wanted = [r for r in wanted if r not in left_out]
+                fresh(site)
+                if wanted:
+                    done = pip(site, wanted)
+            if wanted and done.returncode != 0:
+                info["one_at_a_time"] = True
+                fresh(site)
+                for requirement in wanted:
+                    one = pip(site, [requirement])
+                    if one.returncode != 0:
+                        failed.append(f"{requirement}: " + action.failure_line(output(one))[:150])
+            sites = [site] if any(name.endswith(".dist-info") for name in os.listdir(site)) else []
         except subprocess.TimeoutExpired:
             info.update(status="timed_out", seconds=round(time.monotonic() - started, 1))
             return [], info
