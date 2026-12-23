@@ -3718,8 +3718,14 @@ class _Chain:
         call.pending = max(run.cancelled - driving, 0)
         # The run's last collection, as a program's would be when it exits: inside the last call's time limit and
         # output, so that what a finalizer changes is settled before what the call left behind is read; what the
-        # collection prints is the run's collector output (see _Garbage).
-        self.garbage.collect()
+        # collection prints is the run's collector output (see _Garbage).  Its time is not the call's: a full
+        # collection goes through every object the checker holds (Hypothesis's above all), which takes a good part of
+        # the tenth of the limit an old version may take for a hang of the new one to count (see child.ran_past_limit).
+        started = time.monotonic()
+        try:
+            self.garbage.collect()
+        finally:
+            call.began += time.monotonic() - started
         self.read(call)
 
     def read(self, call):

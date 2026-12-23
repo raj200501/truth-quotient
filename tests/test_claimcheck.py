@@ -6223,6 +6223,35 @@ def test_an_async_call_cut_short_is_a_hang_and_leaves_no_loop_behind():
     assert result["counterexample"]["new"]["kind"] == "timeout", result
 
 
+def test_the_collection_that_ends_an_async_run_is_not_counted_in_the_call_s_time(monkeypatch):
+    # An async run ends with a full collection, inside the last call's time limit.  It goes through every object the
+    # checker holds, and its time was counted as the call's: with a short limit the old version seemed to take more
+    # than a tenth of it, and a hang of the new version went unreported ("the old version also took 0.04s").
+    import time
+    from tq.claimcheck import child, functions, runtime
+    from tq.claimcheck.slicer import DictTree
+    runtime.guard_signals()
+    collect = runtime._Garbage.collect
+
+    def slow(garbage):
+        time.sleep(0.3)
+        return collect(garbage)
+
+    monkeypatch.setattr(runtime._Garbage, "collect", slow)
+    old = "import asyncio\n\nasync def f(x: int) -> int:\n    await asyncio.sleep(0)\n    return x\n"
+    new = old.replace("    return x\n", "    return x + 0\n")
+    change = next(c for c in functions.changes(old, new) if c.get("qualname") == "f")
+    job, reason = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
+                                   engine.DEFAULT_BUDGET, (), engine.REAL_PACKAGES, ())
+    assert job is not None, reason
+    real = job.get("real_packages", [])
+    o, n, tier, kind = child.judge(runtime.World(job["old"], "o", real), runtime.World(job["new"], "n", real),
+                                   runtime.World(job["old"], "c", real), {"old": job["target_old"], "new": job["target_new"]},
+                                   {"args": [1], "kwargs": {}, "self": None}, 1.0)
+    assert (o.kind, n.kind, tier) == ("return", "return", "same"), (o.kind, n.kind, tier, kind)
+    assert o.elapsed < 0.2 and n.elapsed < 0.2, (o.elapsed, n.elapsed)
+
+
 def test_a_coroutine_cut_short_is_put_away_with_its_loop():
     import asyncio
     from tq.claimcheck import runtime
@@ -6434,7 +6463,8 @@ def test_async_calls_run_with_the_garbage_collector_as_a_program_has_it():
     """
     result = check(saved, saved.replace("        return was and total >= 0", "        return total >= 0"), "quiet")
     assert result["status"] == "no_difference", result
-    # Nothing is frozen: the count is what it was when the module loaded (some builds freeze objects at startup).
+    # Nothing is frozen: the count is what it was when the module loaded (not 0 on Python 3.12, whose collector moves
+    # the immortal objects it meets to the frozen generation).
     frozen = """
     import gc
 
@@ -6896,6 +6926,9 @@ def test_an_async_run_puts_the_collector_and_the_streams_back_however_it_ends():
         job, reason = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change,
                                        engine.DEFAULT_BUDGET, (), engine.REAL_PACKAGES, ())
         assert job is not None, reason
+        # (Each count is taken after a full collection: on Python 3.12 one moves the immortal objects it meets to the
+        # frozen generation, which gc.unfreeze() empties.)
+        gc.collect()
         before = (gc.isenabled(), gc.get_freeze_count(), list(gc.callbacks), sys.stdout, sys.stderr)
         real = job.get("real_packages", [])
         try:
@@ -6904,10 +6937,9 @@ def test_an_async_run_puts_the_collector_and_the_streams_back_however_it_ends():
                         {"args": [1], "kwargs": {}, "self": None}, 0.3)
         except KeyboardInterrupt:
             assert "interrupt" in label, label
+        gc.collect()
         after = (gc.isenabled(), gc.get_freeze_count(), list(gc.callbacks), sys.stdout, sys.stderr)
-        # What the code froze is collectable again.  (Objects some builds freeze at startup stay unfrozen once the
-        # code unfroze them, or froze more: there is no way to freeze those alone again.)
-        assert after[0] == before[0] and after[1] <= before[1] and after[2:] == before[2:], (label, before, after)
+        assert after == before, (label, before, after)   # what the code froze is collectable again
         assert runtime._GARBAGE[0] is None and not runtime.collecting(), label
 
 

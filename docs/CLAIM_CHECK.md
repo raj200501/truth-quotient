@@ -304,7 +304,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   difference" and no other verdict changes. Three reading-only AI reviewers of the same model
   between them approved all 108, that one included. Their one request for changes, on a refactor that disclosed its change, gave
   a real difference that Claim Check missed (a year whose `%` returns an empty list).
-- **Tests:** 324 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 325 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 21 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 
@@ -320,9 +320,10 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   collector runs is compared for the whole run, in any order, not call by call, and only where nothing
   else differs; what the objects the checker holds after a run (the call's result, the frames an exception
   holds) print when they are freed is not compared, nor what garbage made before the run prints. Each run
-  takes two full collections, which costs time in the checker's process (about 10 ms each, most of it in
-  Hypothesis's objects), so an async function gets fewer inputs within the same time budget than a plain
-  one. A constructor that runs an event loop of its own (`asyncio.run`, `run_until_complete`) cannot run
+  takes two full collections, which cost time in the checker's process (about 6 to 10 ms each on an idle
+  machine, most of it going through Hypothesis's objects; not counted in a call's time): an async check
+  often uses its whole time budget and runs fewer inputs than a plain one (about half as many in the cases
+  tried, on a busy machine). A constructor that runs an event loop of its own (`asyncio.run`, `run_until_complete`) cannot run
   inside the loop an async method's call runs in; such a method is unknown, with a reason that says so. The
   loop policy, and a loop the code makes its policy's current loop, are shared by both versions in one
   process, like other interpreter settings. Inputs are generated, so a difference that needs a rare input
