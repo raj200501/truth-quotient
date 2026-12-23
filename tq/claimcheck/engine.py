@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-from . import functions, infer, repro, sandbox
+from . import fixture, functions, infer, repro, sandbox
 from .slicer import Resolver, Slicer, attribute_stores, scope_names, top_bindings
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
@@ -292,10 +292,10 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         return None, f"signature changed: {why}"
     old_slicer = Slicer(old_tree, path).slice(path, [old_q.split(".")[0]])
     new_slicer = Slicer(new_tree, path).slice(path, [new_q.split(".")[0]])
+    renamed = {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None
     old_world = old_slicer.world(old_q)
     new_world = new_slicer.world(new_q)
-    mark_undefined(old_slicer, new_slicer, new_world,
-                   {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None)
+    mark_undefined(old_slicer, new_slicer, new_world, renamed)
     module_name = old_world["entry"]["module"]
     context = infer.Context(module_name, old_slicer.modules[module_name].tree, old_slicer)
     is_method = "." in old_q
@@ -325,6 +325,18 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
                 self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
     if {"property", "cached_property"} & names_o:
         params = []
+    # The classes the inputs are built from must be in both slices, also those named only in annotations that
+    # are never evaluated (from __future__ import annotations, string hints), which the slice does not follow.
+    added = False
+    for version, slicer in (("old", old_slicer), ("new", new_slicer)):
+        missing, grown = keep_classes(slicer, input_classes(params, self_spec))
+        if missing:
+            return None, f"the inputs need the class {missing}, which the {version} version does not define there"
+        added = added or grown
+    if added:
+        old_world = old_slicer.world(old_q)
+        new_world = new_slicer.world(new_q)
+        mark_undefined(old_slicer, new_slicer, new_world, renamed)
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
     job = {
         "old": old_world, "new": new_world,
@@ -343,6 +355,47 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, path))
         job["sys_path"] = list(extra_paths)
     return job, None
+
+
+def input_classes(params, self_spec):
+    """(module, qualname) of each class and enumeration the inputs are built from, nested ones included."""
+    found = []
+
+    def walk(spec, depth=0):
+        if not isinstance(spec, dict) or depth > 16:
+            return
+        if spec.get("t") in ("class", "enum") and spec.get("module") and spec.get("qualname"):
+            if (spec["module"], spec["qualname"]) not in found:
+                found.append((spec["module"], spec["qualname"]))
+        for param in spec.get("params") or []:
+            walk(param.get("spec"), depth + 1)
+        inner = spec.get("of")
+        for part in inner if isinstance(inner, list) else [inner]:
+            walk(part, depth + 1)
+        walk(spec.get("k"), depth + 1)
+        walk(spec.get("v"), depth + 1)
+        for part in (spec.get("attrs") or {}).values():
+            walk(part, depth + 1)
+
+    for param in params:
+        walk(param.get("spec"))
+    walk(self_spec)
+    return found
+
+
+def keep_classes(slicer, classes):
+    """Add to a version's slice the definition of each (module, qualname) class, or the import that binds it in
+    that module: (the first class the version does not bind there, or None; whether the slice grew)."""
+    grown = False
+    for module_name, qualname in classes:
+        top = qualname.split(".")[0]
+        module = slicer.module(module_name)
+        if module is None or not any(top in bound for bound in module.binds):
+            return f"{qualname} (module {module_name})", grown
+        grown = slicer._select(module, top) or grown
+    if grown:
+        slicer._fixpoint()
+    return None, grown
 
 
 def slice_statements(slicer, module_name):
@@ -409,6 +462,37 @@ def depth_dependent_by_script(job, result, claim, sandboxed, seen):
     return not run.get("ran") or any(run.get(k) != seen.get(k) for k in ("tier", "class", "old", "new"))
 
 
+def path_like(spec, depth=0):
+    """Whether a spec, or one nested in it, is offered the fixture folder: a Path, or marked "pathlike" (infer)."""
+    if not isinstance(spec, dict) or depth > 16:
+        return False
+    if spec.get("t") == "path" or spec.get("pathlike"):
+        return True
+    inner = spec.get("of")
+    parts = (inner if isinstance(inner, list) else [inner]) + [spec.get("k"), spec.get("v")]
+    parts += list((spec.get("attrs") or {}).values()) + [p.get("spec") for p in spec.get("params") or []]
+    return any(path_like(part, depth + 1) for part in parts)
+
+
+def offer_fixture(job):
+    """For a sandboxed check with a path-like input: make (or mend) the fixture folder and offer its paths to the
+    path-like inputs (job seeds "paths", job "fixture"); (its root, its signature), or None when there is none."""
+    if not any(path_like(p.get("spec")) for p in job["params"]) and not path_like(job.get("self")):
+        return None
+    root = fixture.ensure()
+    if root is None:
+        return None
+    job["seeds"]["paths"] = fixture.offered(root)
+    job["fixture"] = root
+    return root, fixture.signature(root)
+
+
+def fixture_changed(offered):
+    """Whether the fixture folder offered to a check (root, signature) changed, or was replaced, since."""
+    root, before = offered
+    return not fixture.intact(root) or fixture.signature(root) != before
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=()):
     started = time.monotonic()
@@ -423,6 +507,7 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     if job is None:
         return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3))
     job["sandbox"] = sandboxed
+    offered = offer_fixture(job) if sandboxed else None
     seconds = job["budget"]["seconds"]
     result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
     result.update(base)
@@ -448,6 +533,11 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
         if not result["repro"]["reproduced"]:
             result["status"] = "unknown"
             result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
+    if offered is not None and result.get("status") in ("counterexample", "no_difference") and fixture_changed(offered):
+        # Never seen: the sandbox's user cannot change the folder.  Were it changed, the versions might have seen
+        # different files, so neither a counterexample nor "no difference" would stand.
+        result["status"] = "unknown"
+        result["reason"] = "the fixture folder offered to path inputs changed during the check"
     if result.get("status") == "counterexample":
         tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
                                      (result.get("repro") or {}).get("runs", ()),

@@ -6,11 +6,18 @@ Spec forms: {"t": "int"|"float"|"str"|"bytes"|"bool"|"none"|"any"|"callable"},
 {"t": "union", "of": [spec, ...]}, {"t": "literal", "values": [...]},
 {"t": "obj", "attrs": {name: spec}}, {"t": "class", "module": m, "qualname": q, "params": [...]},
 {"t": "enum", "module": m, "qualname": q}, {"t": "date"|"datetime"|"decimal"|"path"}.
+
+A str spec may also carry "regex": [[pattern, flags], ...] (strings each pattern matches in full are
+offered next to the usual text, see pattern_strings) and "pathlike": true; a spec of unknown type may carry
+"pathlike" too.  When the job offers the checker's fixture folder (seeds["paths"], see fixture.py), a
+path-like spec is also offered the folder and the files in it as str, and a "path" spec as pathlib.Path.
+"path" specs are concrete pathlib.Path values, as code hinted Path gets them in real use.
 """
 import collections
 import datetime
 import decimal
 import pathlib
+import re
 import string
 import types
 
@@ -151,7 +158,7 @@ def build(spec, seeds, depth=0, edge=False):
     if t == "float":
         return floats(seeds, edge)
     if t == "str":
-        return texts(seeds, edge)
+        return extended(texts(seeds, edge), spec, seeds)
     if t == "bytes":
         return st.one_of(st.binary(max_size=12), texts(seeds, edge).map(lambda s: s.encode("utf-8", "surrogatepass")))
     if t == "bool":
@@ -227,10 +234,65 @@ def build(spec, seeds, depth=0, edge=False):
         ordinary = st.decimals(min_value=-10 ** 6, max_value=10 ** 6, allow_nan=False, allow_infinity=False, places=4)
         return st.one_of(ordinary, st.decimals()) if edge else ordinary
     if t == "path":
-        return texts(seeds, edge).map(lambda s: pathlib.PurePosixPath(s or "x"))
+        generated = texts(seeds, edge).map(lambda s: pathlib.Path(s or "x"))
+        offered = fixture_strategy(seeds)
+        return either(generated, offered.map(pathlib.Path)) if offered is not None else generated
     if t == "rng":
         return st.integers(0, 2 ** 32 - 1).map(Seeded)
+    if spec.get("pathlike") and fixture_strategy(seeds) is not None:
+        return either(anything(seeds, edge), fixture_strategy(seeds))
     return anything(seeds, edge)
+
+
+def either(usual, extra):
+    """`usual` or `extra`, each half the time, shrinking towards `usual`.  (st.one_of would spread the chance
+    evenly over the branches inside both, and `usual` here has many.)"""
+    return st.booleans().flatmap(lambda pick: extra if pick else usual)
+
+
+def fixture_strategy(seeds):
+    """The fixture folder (half the time) or any path in it, as str, when the job offers them (seeds "paths",
+    the folder first; see fixture.py); else None."""
+    paths = [p for p in seeds.get("paths") or [] if isinstance(p, str)]
+    if not paths:
+        return None
+    return st.one_of(st.just(paths[0]), st.sampled_from(paths))
+
+
+PROBED = {}
+
+
+def pattern_strings(pattern, flags):
+    """Strings the pattern matches in full, or None when Python cannot compile it, Hypothesis refuses it, or a
+    short deterministic try finds no string it can generate (a pattern no string matches in full, such as a
+    look-behind at its start).  Results are kept per pattern."""
+    key = (pattern, flags)
+    if key not in PROBED:
+        PROBED[key] = None
+        try:
+            from hypothesis import HealthCheck, Verbosity, find, settings
+            strategy = st.from_regex(re.compile(pattern, flags), fullmatch=True)
+            strategy.validate()
+            find(strategy, lambda text: True, settings=settings(max_examples=25, database=None, derandomize=True, deadline=None,
+                                                                 suppress_health_check=list(HealthCheck), verbosity=Verbosity.quiet))
+            PROBED[key] = strategy
+        except Exception:
+            PROBED[key] = None
+    return PROBED[key]
+
+
+def extended(strategy, spec, seeds):
+    """A str strategy with the further options its spec asks for: strings its patterns match in full ("regex")
+    and the fixture's paths ("pathlike").  Those come half the time, the usual text the other half, and
+    shrinking prefers the usual text; a spec that asks for nothing gets `strategy` itself."""
+    options = []
+    for pattern, flags in spec.get("regex") or []:
+        matching = pattern_strings(pattern, flags)
+        if matching is not None:
+            options.append(matching)
+    if spec.get("pathlike") and fixture_strategy(seeds) is not None:
+        options.append(fixture_strategy(seeds))
+    return either(strategy, st.one_of(*options)) if options else strategy
 
 
 def in_order(items):

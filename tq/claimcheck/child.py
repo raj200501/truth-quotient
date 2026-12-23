@@ -12,6 +12,7 @@ import inspect
 import json
 import math
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -98,6 +99,9 @@ def to_src(value, world=None):
         return "(lambda *a, **k: None)" if value.__code__.co_flags & 0x04 else "(lambda x: x)"
     if isinstance(value, types.BuiltinFunctionType) or value in (str, bool):
         return getattr(value, "__name__", repr(value))
+    if isinstance(value, pathlib.PurePath):
+        # pathlib.Path('...') for a concrete path (its class is PosixPath, whose repr names no module on 3.13)
+        return f"pathlib.{'Path' if isinstance(value, pathlib.Path) else type(value).__name__}({str(value)!r})"
     text = repr(value)
     module = type(value).__module__
     if module in ("decimal", "pathlib", "fractions", "uuid") and not text.startswith(module):
@@ -1081,6 +1085,8 @@ def unusual(value, out=None, depth=0):
                 out.add(EDGE_TEXT[category])
             elif category == "Cc" and ch not in "\t\n\r":
                 out.add("control character")
+    elif isinstance(value, pathlib.PurePath):
+        unusual(str(value), out, depth + 1)
     elif isinstance(value, decimal.Decimal):
         if not value.is_finite():
             out.add("nan or infinite decimal")

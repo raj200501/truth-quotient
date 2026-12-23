@@ -4,6 +4,11 @@ check imported installed packages for real (the script then names them).
 The script carries the two slices (old and new code), the input, and the
 checker's own loader.  Running it re-executes both versions on the input and
 prints what each did.  Its exit status is 1 when they differ.
+
+When the input names the checker's fixture folder (see fixture.py), the script
+also carries the code that makes it: it uses the folder where the check had it,
+makes it there if it is missing, or else makes it in a new temporary folder and
+points the input's paths there (make_fixture).  Other scripts are unchanged.
 """
 import hashlib
 import json
@@ -42,7 +47,7 @@ INPUT = json.loads({input!r})
 BEFORE = json.loads({before!r})   # an earlier call made first in every copy, or null
 EXPECTED = json.loads({expected!r})
 PACKAGES = json.loads({packages!r})   # the installed packages the check imported for real; every other one is a stand-in
-
+{fixture}
 
 def checker():
     package = types.ModuleType("claimcheck_repro")
@@ -120,7 +125,7 @@ def main():
             imported = cc.runtime._import_first(name)
         if not imported:   # the run below then gives it a stand-in, as the check would have
             print("note: importing " + name + " failed here (" + cc.runtime.PACKAGE_FAILED.get(name, "error").split(":")[0] + ")")
-    old_world = cc.runtime.World(OLD, "old", PACKAGES)
+    {fixture_call}old_world = cc.runtime.World(OLD, "old", PACKAGES)
     new_world = cc.runtime.World(NEW, "new", PACKAGES)
     control = cc.runtime.World(OLD, "ctl", PACKAGES)   # the old version again, to show it repeats itself
     targets = {{"old": TARGET_OLD, "new": TARGET_NEW}}
@@ -176,8 +181,43 @@ if __name__ == "__main__":
 '''
 
 
-def checker_sources():
-    return {name: open(os.path.join(HERE, f"{name}.py"), encoding="utf-8").read() for name in EMBEDDED}
+# Added to a script whose input names the fixture folder (see the module docstring); empty for every other one.
+FIXTURE_CODE = '''FIXTURE = json.loads({root!r})   # the checker's fixture folder, which the input names (see make_fixture)
+
+
+def make_fixture():
+    """The fixture folder the input names: where the check had it, made there again if it is missing, or else made
+    in a new temporary folder that the input's paths are moved to.  False when it cannot be had."""
+    global INPUT, BEFORE
+    module = types.ModuleType("claimcheck_repro.fixture")
+    exec(compile(CHECKER["fixture"], "<checker fixture>", "exec"), module.__dict__)
+    root, note = module.for_script(FIXTURE)
+    if note:
+        print("note: " + note)
+    if root is None:
+        return False
+    if root != FIXTURE:
+        INPUT, BEFORE = module.moved(INPUT, FIXTURE, root), module.moved(BEFORE, FIXTURE, root)
+    return True
+'''
+FIXTURE_CALL = """if not make_fixture():   # after the checker's copy is loaded: a confirmation run refuses every write
+        return 2
+    """
+FIXTURE_NEEDS = ("\nThe input names the checker's fixture folder (a few small read-only sample files with\n"
+                 "fixed times); the script makes it again if it is missing (exit status 2 if it cannot).")
+
+
+def checker_sources(names=EMBEDDED):
+    return {name: open(os.path.join(HERE, f"{name}.py"), encoding="utf-8").read() for name in names}
+
+
+def names_fixture(job, counterexample):
+    """The fixture folder's root when the counterexample's input (or its earlier call) names it, else None."""
+    root = job.get("fixture")
+    if not root:
+        return None
+    text = json.dumps(counterexample.get("input")) + json.dumps(counterexample.get("before"))
+    return root if root in text else None
 
 
 def script(job, result, claim="", headroom_shift=0):
@@ -186,6 +226,7 @@ def script(job, result, claim="", headroom_shift=0):
     counterexample = result["counterexample"]
     entry = job["target_old"]
     used = (result.get("packages") or {}).get("used", [])
+    root = names_fixture(job, counterexample)
     body = TEMPLATE.format(
         claim=(claim or "behavior unchanged").replace('"""', "'''")[:300],
         path=entry["path"], qualname=entry["qualname"],
@@ -193,8 +234,10 @@ def script(job, result, claim="", headroom_shift=0):
         old=json.dumps(counterexample["old"], default=repr)[:300].replace('"""', "'''"),
         new=json.dumps(counterexample["new"], default=repr)[:300].replace('"""', "'''"),
         filename=file_name(result.get("path") or entry["path"], result.get("qualname") or entry["qualname"]),
-        needs=needs_line(used),
-        checker=json.dumps(checker_sources()),
+        needs=needs_line(used) + (FIXTURE_NEEDS if root else ""),
+        checker=json.dumps(checker_sources(EMBEDDED + ("fixture",) if root else EMBEDDED)),
+        fixture=FIXTURE_CODE.format(root=json.dumps(root)) if root else "",
+        fixture_call=FIXTURE_CALL if root else "",
         old_world=json.dumps(job["old"]),
         new_world=json.dumps(job["new"]),
         target_old=json.dumps(job["target_old"]),

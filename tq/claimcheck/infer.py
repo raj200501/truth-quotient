@@ -4,6 +4,27 @@ The order of evidence: a type hint, then the default value, then how the body
 uses the parameter (methods called on it, indexing, arithmetic, isinstance
 checks), then the parameter's name.  Each spec says where it came from, so the
 report can tell hint-typed inputs from guessed ones.
+
+Usage also adds to a declared type, without replacing it:
+
+* keys: a parameter hinted as a plain dict or Mapping (str or unknown keys, no
+  keys of its own) is also given the keys the body reads (x["k"], x.get("k"),
+  "k" in x), as optional keys (strategies.build), as unhinted dicts are;
+* patterns: a str parameter that the body matches against a literal regular
+  expression (re.match, re.fullmatch, re.search, or the match, fullmatch and
+  search methods of re.compile(...), the pattern written in the call or held
+  by a module- or function-level name; the parameter itself, or its strip(),
+  lower() and similar) is also offered strings the pattern matches in full;
+* paths: a str parameter (or one of unknown type) with a path-like name
+  (PATH_NAMES), or a str alongside a Path in a union, is also offered the
+  checker's read-only fixture folder and the files in it (see fixture.py);
+  a Path hint always is.
+
+A parameter passed unchanged to a function of the same module (or to a method
+of the same class through self or cls) also takes that function's usage of the
+matching parameter: the attributes and keys it reads, the methods it calls, and
+the patterns it matches it against (see Usage.merge); one level, never further
+(see collect_usage).
 """
 import ast
 import re
@@ -41,7 +62,19 @@ BOOL_NAMES = re.compile(r"^(flag|verbose|debug|force|strict|recursive|reverse|qu
                         r"should_\w+|include_\w+|skip_\w+|with_\w+)$")
 FLOAT_NAMES = re.compile(r"^(ratio|rate|prob|probability|alpha|beta|gamma|weight|threshold|scale|factor|temperature|temp|lr|eps|"
                          r"epsilon|tolerance|tol|fraction|percent|pct|score|x|y|z|lat|lon|lng)$")
+# Names of parameters that hold a path: offered the fixture folder and the files in it (see mark_paths).  Kept
+# small on purpose: a few whole names, and the suffixes _path, _dir, _directory, _folder, _file and _filename.
+PATH_NAMES = re.compile(r"^(path|filepath|filename|file_name|file|dir|dirname|directory|folder|root|"
+                        r"\w+_path|\w+_dir|\w+_directory|\w+_folder|\w+_file|\w+_filename)$")
 ENUM_BASES = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
+# Bases that leave a class's constructor as object's (no arguments) unless the repository defines a class of
+# that name: abc.ABC and typing.Generic[...].  A class that still has abstract methods fails to instantiate, and
+# the inputs are set aside as invalid, as for any constructor that raises.
+NEUTRAL_BASES = {"ABC", "Generic"}
+# Methods of str that normalize a string a pattern is then matched against (s.strip(), s.lower()).
+NORMALIZERS = {"strip", "lstrip", "rstrip", "lower", "upper", "casefold"}
+REGEX_CALLS = {"match", "fullmatch", "search"}
+MAX_PATTERNS = 4
 
 
 def literal(node):
@@ -59,6 +92,18 @@ class Context:
         self.tree = tree
         self.slicer = slicer
         self.classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+        # The module's own functions, and for each method the class it is defined in (for usage through helpers).
+        self.functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+        self.owners = {}
+        stack = [n for n in tree.body if isinstance(n, ast.ClassDef)]
+        while stack:
+            cls = stack.pop()
+            for member in cls.body:
+                if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.owners[id(member)] = cls
+                elif isinstance(member, ast.ClassDef):
+                    stack.append(member)
+        self._patterns = None
         self.imported = {}
         for node in tree.body:
             if isinstance(node, ast.ImportFrom) and slicer is not None:
@@ -81,6 +126,16 @@ class Context:
                         return source, node
         return None
 
+    def owner(self, function):
+        """The class a method is defined in, or None."""
+        return self.owners.get(id(function))
+
+    def module_patterns(self):
+        """Module-level names bound to a literal regular expression (see regex_names)."""
+        if self._patterns is None:
+            self._patterns = regex_names(self.tree.body, top=True)
+        return self._patterns
+
 
 def base_names(node):
     out = set()
@@ -95,11 +150,14 @@ def base_names(node):
     return out
 
 
+DATACLASS_DECORATORS = ("dataclass", "define", "attrs", "frozen", "mutable")
+
+
 def is_dataclass(node):
     for decorator in node.decorator_list:
         target = decorator.func if isinstance(decorator, ast.Call) else decorator
         name = target.id if isinstance(target, ast.Name) else getattr(target, "attr", "")
-        if name in ("dataclass", "define", "attrs", "frozen", "mutable"):
+        if name in DATACLASS_DECORATORS:
             return True
     return False
 
@@ -173,6 +231,8 @@ def hint_spec(node, context, depth=0):
             return {"t": "tuple", "of": parts}
         if head == "Callable":
             return {"t": "callable"}
+        if head == "PathLike":   # os.PathLike[str]
+            return {"t": "path"}
         if head == "Type":
             return None
         return None
@@ -196,39 +256,96 @@ def class_spec(name, context, depth=0):
     return {"t": "class", "module": module, "qualname": node.name, "params": params}
 
 
+def neutral_bases(node, context):
+    """The bases of a class that leave its constructor as object's (NEUTRAL_BASES), unless the repository
+    defines a class of that name."""
+    return {b for b in base_names(node) & NEUTRAL_BASES if context is None or context.find_class(b) is None}
+
+
 def module_base(node, context):
     """The class node of a base class this module (or a repository module it imports) defines, when
-    it is the only base other than object; else None."""
-    names = [b for b in base_names(node) if b != "object"]
+    it is the only base other than object, abc.ABC and typing.Generic; else None."""
+    names = [b for b in base_names(node) if b != "object" and b not in neutral_bases(node, context)]
     if len(names) != 1 or context is None:
         return None
     found = context.find_class(names[0])
     return found[1] if found is not None and found[1] is not node else None
 
 
+def keyword_flag(call, name):
+    """True or False when a call sets the keyword `name` to that literal, else None."""
+    if isinstance(call, ast.Call):
+        for keyword in call.keywords:
+            if keyword.arg == name and isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, bool):
+                return keyword.value.value
+    return None
+
+
+def kw_only_class(node):
+    """Whether a dataclass decorator makes every field of the class keyword-only (@dataclass(kw_only=True),
+    @attrs.define(kw_only=True))."""
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        name = target.id if isinstance(target, ast.Name) else getattr(target, "attr", "")
+        if name in DATACLASS_DECORATORS and keyword_flag(decorator, "kw_only"):
+            return True
+    return False
+
+
+def field_has_default(value):
+    """Whether a field's value gives it a default: any value but a field(...), attr.ib(...) or attrs.field(...)
+    call without default=, default_factory= or factory= (attr.ib may also take the default first)."""
+    if value is None:
+        return False
+    if isinstance(value, ast.Call):
+        name = value.func.id if isinstance(value.func, ast.Name) else getattr(value.func, "attr", "")
+        if name in ("field", "ib", "attrib"):
+            return any(k.arg in ("default", "default_factory", "factory") for k in value.keywords) or \
+                (name in ("ib", "attrib") and bool(value.args))
+    return True
+
+
+def is_kw_only_marker(statement):
+    """`_: KW_ONLY` (dataclasses.KW_ONLY): the fields after it are keyword-only, and it is no field itself."""
+    annotation = statement.annotation
+    return (isinstance(annotation, ast.Name) and annotation.id == "KW_ONLY") or \
+        (isinstance(annotation, ast.Attribute) and annotation.attr == "KW_ONLY")
+
+
 def dataclass_fields(node, context, depth):
-    """A dataclass's fields in constructor order: those of dataclass bases first, then its own."""
+    """A dataclass's fields in constructor order: those of dataclass bases first, then its own.  A field is
+    keyword-only (kind "kw", passed by name) when the decorator says kw_only=True, when it comes after a
+    `_: KW_ONLY` marker, or when its field(...) says kw_only=True (field(kw_only=False) overrides the others)."""
     params = []
     base = module_base(node, context)
     if base is not None and is_dataclass(base) and depth < 6:
         params = dataclass_fields(base, context, depth + 1)
+    every, after_marker = kw_only_class(node), False
     for statement in node.body:
         if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            if is_kw_only_marker(statement):
+                after_marker = True
+                continue
             annotation = ast.unparse(statement.annotation)
             if annotation.startswith(("ClassVar", "typing.ClassVar")):
                 continue
             if statement.value is not None and isinstance(statement.value, ast.Call) and "init=False" in ast.unparse(statement.value):
                 continue
-            spec = hint_spec(statement.annotation, context, depth + 1) or {"t": "any"}
+            spec = mark_paths(statement.target.id, hint_spec(statement.annotation, context, depth + 1) or {"t": "any"})
+            explicit = keyword_flag(statement.value, "kw_only")
+            keyword_only = explicit if explicit is not None else (every or after_marker)
             params = [p for p in params if p["name"] != statement.target.id]
-            params.append({"name": statement.target.id, "kind": "pos_or_kw", "spec": spec,
-                           "default": statement.value is not None, "source": "hint"})
+            # A keyword-only field(...) without a default must be passed (it can follow fields with defaults).
+            default = field_has_default(statement.value) if keyword_only else statement.value is not None
+            params.append({"name": statement.target.id, "kind": "kw" if keyword_only else "pos_or_kw", "spec": spec,
+                           "default": default, "source": "hint"})
     return params
 
 
 def constructor_params(node, context, depth=0):
     """Parameters of a class's constructor: its __init__, its dataclass / NamedTuple fields (those of
-    dataclass bases included), or the constructor it inherits from a class the repository defines."""
+    dataclass bases included), or the constructor it inherits from a class the repository defines.
+    abc.ABC and typing.Generic[...] bases count as object (see NEUTRAL_BASES)."""
     for member in node.body:
         if isinstance(member, ast.FunctionDef) and member.name == "__init__":
             return function_params(member, context, method=True, depth=depth + 1)
@@ -242,7 +359,7 @@ def constructor_params(node, context, depth=0):
                 annotation = ast.unparse(statement.annotation)
                 if annotation.startswith(("ClassVar", "typing.ClassVar")):
                     continue
-                spec = hint_spec(statement.annotation, context, depth + 1) or {"t": "any"}
+                spec = mark_paths(statement.target.id, hint_spec(statement.annotation, context, depth + 1) or {"t": "any"})
                 default = statement.value is not None
                 if default and isinstance(statement.value, ast.Call) and "init=False" in ast.unparse(statement.value):
                     continue
@@ -251,49 +368,201 @@ def constructor_params(node, context, depth=0):
     base = module_base(node, context)
     if base is not None and depth < 6:
         return constructor_params(base, context, depth + 1)
-    if bases - {"object"}:
+    if bases - {"object"} - neutral_bases(node, context):
         return None  # inherits a constructor the checker would have to find elsewhere
     return []
+
+
+REGEX_FLAGS = {"I", "IGNORECASE", "M", "MULTILINE", "S", "DOTALL", "X", "VERBOSE", "A", "ASCII", "U", "UNICODE"}
+MAX_PATTERN = 200
+
+
+def regex_flags(node):
+    """The value of a flags argument written as re.I, re.IGNORECASE | re.MULTILINE, ...; 0 for none; None when
+    it is anything else."""
+    if node is None:
+        return 0
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "re" and node.attr in REGEX_FLAGS:
+        return int(getattr(re, node.attr))
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute) and node.value.attr == "RegexFlag" \
+            and node.attr in REGEX_FLAGS:
+        return int(getattr(re, node.attr))
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        left, right = regex_flags(node.left), regex_flags(node.right)
+        return None if left is None or right is None else left | right
+    if isinstance(node, ast.Constant) and node.value == 0 and not isinstance(node.value, bool):
+        return 0
+    return None
+
+
+def usable_pattern(pattern, flags):
+    """(pattern, flags) when it is a str pattern Python compiles, of a modest length; else None."""
+    if not isinstance(pattern, str) or flags is None or len(pattern) > MAX_PATTERN:
+        return None
+    try:
+        re.compile(pattern, flags)
+    except (re.error, ValueError, TypeError, OverflowError, RecursionError):
+        return None
+    return pattern, flags
+
+
+def is_re_call(node, names):
+    """Whether `node` calls re.<one of names>."""
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in names \
+        and isinstance(node.func.value, ast.Name) and node.func.value.id == "re"
+
+
+def argument(call, index, keyword):
+    """A call's argument by position or by keyword, or None."""
+    if len(call.args) > index and not any(isinstance(a, ast.Starred) for a in call.args[:index + 1]):
+        return call.args[index]
+    for item in call.keywords:
+        if item.arg == keyword:
+            return item.value
+    return None
+
+
+def regex_names(statements, top=False):
+    """Names bound to a literal regular expression: {name: (pattern, flags, compiled)} for `NAME = "..."` and
+    `NAME = re.compile("...", flags)`.  `top`: only the given statements (a module's own level); else every
+    assignment in them, nested blocks included.  A name bound more than once to different values is left out."""
+    found, dropped = {}, set()
+    nodes = statements if top else [n for s in statements for n in ast.walk(s)]
+    for node in nodes:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target, value = node.targets[0].id, node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            target, value = node.target.id, node.value
+        else:
+            continue
+        entry = None
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            entry = (value.value, 0, False)
+        elif is_re_call(value, {"compile"}):
+            source = argument(value, 0, "pattern")
+            if isinstance(source, ast.Constant) and isinstance(source.value, str):
+                found_pattern = usable_pattern(source.value, regex_flags(argument(value, 1, "flags")))
+                entry = found_pattern + (True,) if found_pattern else None
+        if entry is None or (target in found and found[target] != entry):
+            dropped.add(target)
+            continue
+        found[target] = entry
+    return {k: v for k, v in found.items() if k not in dropped}
 
 
 class Usage(ast.NodeVisitor):
     """How a function body uses one parameter."""
 
-    def __init__(self, name, consts=None):
+    def __init__(self, name, consts=None, regexes=None):
         self.name = name
         self.consts = consts or {}
+        self.regexes = regexes or {}
         self.loops = []
         self.votes = {}
+        self.calls = {}            # the votes from calls and string-key reads (see vote)
         self.attrs = {}
         self.keys = set()
+        self.member_keys = set()   # from "k" in x: added to parameters hinted as a plain dict only (see added)
+        self.patterns = []         # (pattern, flags) of literal regular expressions the parameter is matched against
         self.isinstance = set()
         self.nullable = False
         self.ints, self.strs = set(), set()
 
-    def vote(self, kind, weight=1):
+    def vote(self, kind, weight=1, call=False):
+        """One piece of evidence for a kind of value.  `call`: from calling the parameter, calling one of its
+        methods, or reading it with a string key: the evidence a helper's usage passes on (see merge)."""
         self.votes[kind] = self.votes.get(kind, 0) + weight
+        if call:
+            self.calls[kind] = self.calls.get(kind, 0) + weight
 
     def is_me(self, node):
         return isinstance(node, ast.Name) and node.id == self.name
 
+    def matched(self, node):
+        """Whether `node` is the parameter, or the parameter normalized: x.strip(), x.lower() (NORMALIZERS)."""
+        if self.is_me(node):
+            return True
+        return isinstance(node, ast.Call) and not node.args and not node.keywords and isinstance(node.func, ast.Attribute) \
+            and node.func.attr in NORMALIZERS and self.is_me(node.func.value)
+
+    def literal_regex(self, node, flags_node=None):
+        """(pattern, flags) for a pattern argument: a str literal, re.compile(<literal>), or a name bound to either."""
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return usable_pattern(node.value, regex_flags(flags_node))
+        if isinstance(node, ast.Name) and node.id in self.regexes:
+            pattern, flags, compiled = self.regexes[node.id]
+            if compiled:
+                return (pattern, flags) if flags_node is None else None
+            return usable_pattern(pattern, regex_flags(flags_node))
+        if is_re_call(node, {"compile"}) and flags_node is None:
+            return self.compiled_regex(node)
+        return None
+
+    def compiled_regex(self, node):
+        """(pattern, flags) for a compiled pattern: re.compile(<literal>[, flags]) or a name bound to one."""
+        if is_re_call(node, {"compile"}):
+            source = argument(node, 0, "pattern")
+            if isinstance(source, ast.Name) and source.id in self.regexes and not self.regexes[source.id][2]:
+                return usable_pattern(self.regexes[source.id][0], regex_flags(argument(node, 1, "flags")))
+            if isinstance(source, ast.Constant) and isinstance(source.value, str):
+                return usable_pattern(source.value, regex_flags(argument(node, 1, "flags")))
+            return None
+        if isinstance(node, ast.Name) and node.id in self.regexes and self.regexes[node.id][2]:
+            return self.regexes[node.id][:2]
+        return None
+
+    def add_pattern(self, found):
+        if found is not None and found not in self.patterns and len(self.patterns) < MAX_PATTERNS:
+            self.patterns.append(found)
+
+    def regex_use(self, node):
+        """re.match(P, x), re.fullmatch(P, x), re.search(P, x) and re.compile(P).match(x) (or a compiled pattern
+        bound to a name), with x the parameter or the parameter normalized: P's pattern is recorded."""
+        func = node.func
+        if not (isinstance(func, ast.Attribute) and func.attr in REGEX_CALLS):
+            return
+        if isinstance(func.value, ast.Name) and func.value.id == "re":
+            subject = argument(node, 1, "string")
+            if subject is not None and self.matched(subject):
+                self.add_pattern(self.literal_regex(argument(node, 0, "pattern"), argument(node, 2, "flags")))
+            return
+        subject = argument(node, 0, "string")
+        if subject is not None and self.matched(subject):
+            self.add_pattern(self.compiled_regex(func.value))
+
+    def merge(self, other):
+        """Add the usage a helper makes of the parameter (see collect_usage): the attributes it reads, the keys,
+        the methods it calls and whether it calls it (with their votes), and the patterns it matches it against.
+        Weaker evidence (indexing, iteration, arithmetic, comparisons), isinstance checks and None checks stay
+        the caller's own: a helper's x[0] says less about the caller's x than the caller's own name for it."""
+        for kind, weight in other.calls.items():
+            self.vote(kind, weight, call=True)
+        for attr, spec in other.attrs.items():
+            self.attrs.setdefault(attr, spec)
+        self.keys |= other.keys
+        self.member_keys |= other.member_keys
+        for found in other.patterns:
+            self.add_pattern(found)
+
     def visit_Call(self, node):
+        self.regex_use(node)
         func = node.func
         if isinstance(func, ast.Attribute) and self.is_me(func.value):
             method = func.attr
             if method in STR_METHODS:
-                self.vote("str", 3)
+                self.vote("str", 3, call=True)
             elif method in LIST_METHODS:
-                self.vote("list", 3)
+                self.vote("list", 3, call=True)
             elif method in DICT_METHODS:
-                self.vote("dict", 3)
+                self.vote("dict", 3, call=True)
                 if method == "get" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     self.keys.add(node.args[0].value)
             elif method in SET_METHODS:
-                self.vote("set", 3)
+                self.vote("set", 3, call=True)
             elif method in ("pop", "index", "count", "copy", "remove", "clear"):
-                self.vote("list", 1)
+                self.vote("list", 1, call=True)
             elif method == "join":
-                self.vote("str", 2)
+                self.vote("str", 2, call=True)
             else:
                 self.attrs.setdefault(method, {"t": "callable"})
         if isinstance(func, ast.Attribute) and func.attr == "join" and node.args and self.is_me(node.args[0]):
@@ -315,7 +584,7 @@ class Usage(ast.NodeVisitor):
                         # A class name; usage_spec keeps it only if the repository defines that class.
                         self.isinstance.add(name)
             if self.is_me(func):
-                self.vote("callable", 3)
+                self.vote("callable", 3, call=True)
         if isinstance(func, ast.Attribute) and func.attr in ("join", "exists", "isfile", "isdir", "basename", "dirname", "splitext",
                                                              "loads", "match", "search", "fullmatch", "findall", "sub", "quote", "unquote",
                                                              "urlparse", "fromisoformat", "strptime") and any(self.is_me(a) for a in node.args):
@@ -331,7 +600,7 @@ class Usage(ast.NodeVisitor):
         if self.is_me(node.value):
             index = node.slice
             if isinstance(index, ast.Constant) and isinstance(index.value, str):
-                self.vote("dict", 3)
+                self.vote("dict", 3, call=True)
                 self.keys.add(index.value)
             elif isinstance(index, ast.Slice):
                 self.vote("sized", 2)
@@ -415,6 +684,8 @@ class Usage(ast.NodeVisitor):
                         self.ints.update(values)
             if isinstance(node.ops[0], (ast.In, ast.NotIn)) and len(node.comparators) == 1 and self.is_me(node.comparators[0]):
                 self.vote("container", 2)
+                if isinstance(node.left, ast.Constant) and isinstance(node.left.value, str):
+                    self.member_keys.add(node.left.value)
         self.generic_visit(node)
 
     def visit_JoinedStr(self, node):
@@ -435,12 +706,105 @@ def constant_locals(nodes):
     return out
 
 
-def usage_spec(function, name, depth=0, consts=None, context=None):
+def own_nodes(function):
+    """The nodes of a function's body, without those of functions, lambdas and classes defined in it."""
+    stack = list(reversed(function.body))
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            stack.extend(reversed(list(ast.iter_child_nodes(node))))
+
+
+def rebound(function, name):
+    """Whether a function's body binds or deletes the name (so a call may pass something other than the
+    parameter); nested functions and comprehensions with a variable of that name count too."""
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, (ast.Store, ast.Del)):
+            return True
+        if isinstance(node, (ast.Global, ast.Nonlocal)) and name in node.names:
+            return True
+        if node is not function and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            args = node.args
+            if name in [a.arg for a in args.posonlyargs + args.args + args.kwonlyargs] + \
+                    [a.arg for a in (args.vararg, args.kwarg) if a is not None]:
+                return True
+    return False
+
+
+def helper_calls(function, name, context):
+    """(helper, its parameter name) for each call in the function's own body that passes the parameter `name`
+    unchanged to a function of the same module (called by name) or to a method of the same class (called as
+    self.method or cls.method).  None of them is the function itself."""
+    if context is None or not hasattr(function, "args") or rebound(function, name):
+        return []
+    owner = context.owner(function)
+    methods = {m.name: m for m in owner.body if isinstance(m, ast.FunctionDef)} if owner is not None else {}
+    out, seen = [], set()
+    for node in own_nodes(function):
+        if not isinstance(node, ast.Call):
+            continue
+        func, target, offset = node.func, None, 0
+        if isinstance(func, ast.Name) and func.id in context.functions:
+            target = context.functions[func.id]
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in ("self", "cls") \
+                and func.attr in methods:
+            target = methods[func.attr]
+            offset = 0 if is_static(target) else 1
+        if target is None or target is function:
+            continue
+        positional = target.args.posonlyargs + target.args.args
+        names = [a.arg for a in target.args.posonlyargs + target.args.args + target.args.kwonlyargs]
+        for index, value in enumerate(node.args):
+            if isinstance(value, ast.Starred):
+                break
+            if isinstance(value, ast.Name) and value.id == name and index + offset < len(positional):
+                found = positional[index + offset].arg
+                if (id(target), found) not in seen:
+                    seen.add((id(target), found))
+                    out.append((target, found))
+        for item in node.keywords:
+            if item.arg in names and isinstance(item.value, ast.Name) and item.value.id == name \
+                    and item.arg not in [a.arg for a in target.args.posonlyargs]:
+                if (id(target), item.arg) not in seen:
+                    seen.add((id(target), item.arg))
+                    out.append((target, item.arg))
+    return out
+
+
+def scope_regexes(function, context):
+    """Names that hold a literal regular expression where the function runs: its own (see regex_names), then
+    the module's, less those the function binds to something else."""
+    module = context.module_patterns() if context is not None else {}
+    if not hasattr(function, "args"):
+        return dict(module)
+    args = function.args
+    local = {n.id for n in ast.walk(function) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    local |= {a.arg for a in args.posonlyargs + args.args + args.kwonlyargs}
+    local |= {a.arg for a in (args.vararg, args.kwarg) if a is not None}
+    out = {k: v for k, v in module.items() if k not in local}
+    out.update(regex_names(function.body))
+    return out
+
+
+def collect_usage(function, name, consts=None, context=None, follow=True):
+    """How a function (or a list of statements) uses the parameter `name` (a Usage).  With `follow`, the
+    usage of each helper the parameter is passed to unchanged (helper_calls) is merged in: one level, so the
+    helpers' own helpers are not followed and recursion cannot loop."""
     body = function.body if hasattr(function, "body") and isinstance(function.body, list) else list(function)
     consts = dict(consts or {}, **constant_locals(body))
-    usage = Usage(name, consts)
+    usage = Usage(name, consts, scope_regexes(function, context))
     for statement in body:
         usage.visit(statement)
+    if follow:
+        for helper, helper_name in helper_calls(function, name, context):
+            usage.merge(collect_usage(helper, helper_name, context=context, follow=False))
+    return usage
+
+
+def usage_spec(function, name, depth=0, consts=None, context=None):
+    usage = collect_usage(function, name, consts, context)
+    consts = usage.consts
     if usage.isinstance:
         options = []
         for t in sorted(usage.isinstance):
@@ -549,34 +913,99 @@ def is_static(function):
     return any((isinstance(d, ast.Name) and d.id == "staticmethod") for d in function.decorator_list)
 
 
+def mark_paths(name, spec):
+    """`spec` with its str members (and, for a path-like name, members of unknown type) marked "pathlike" when
+    the parameter's name is path-like (PATH_NAMES) or a union also allows a Path.  Marked members are offered the
+    fixture folder and the files in it, as str, next to their generated values (strategies.build); a Path spec
+    always is, as Path values."""
+    if not isinstance(spec, dict):
+        return spec
+    by_name = bool(PATH_NAMES.match(name or ""))
+    if not by_name and not any(m.get("t") == "path" for m in union_members(spec)):
+        return spec
+
+    def mark(member):
+        if member.get("t") == "str" or (by_name and member.get("t") == "any"):
+            return dict(member, pathlike=True)
+        return member
+    return each_member(spec, mark)
+
+
+def union_members(spec):
+    """The members of a union (of nested unions too), or [spec]."""
+    if isinstance(spec, dict) and spec.get("t") == "union":
+        return [m for member in spec.get("of", []) for m in union_members(member)]
+    return [spec]
+
+
+def each_member(spec, change):
+    """`spec` with change(member) for each member of a union (nested unions included), or change(spec); the same
+    object when nothing changed."""
+    if isinstance(spec, dict) and spec.get("t") == "union":
+        parts = [each_member(m, change) for m in spec.get("of", [])]
+        return dict(spec, of=parts) if any(a is not b for a, b in zip(parts, spec.get("of", []))) else spec
+    return change(spec) if isinstance(spec, dict) else spec
+
+
+def added(spec, usage, name, hinted):
+    """A parameter's spec with what its usage adds to a declared type: the keys the body reads, for a dict hinted
+    with str or unknown keys and no keys of its own (x["k"], x.get("k") and "k" in x; optional keys, so dicts
+    without them are still generated); the patterns a str is matched against (Usage.regex_use); and the fixture
+    folder for path-like parameters (mark_paths).  Members of a union are treated alike; a spec this changes
+    nothing in is returned as it was."""
+    if not isinstance(spec, dict):
+        return spec
+    keys = sorted(usage.keys | usage.member_keys)[:12] if usage is not None else []
+    patterns = [list(p) for p in usage.patterns] if usage is not None else []
+
+    def add(member):
+        t = member.get("t")
+        if t == "dict" and hinted and keys and "keys" not in member and "abc" not in member \
+                and member.get("k", {}).get("t") in ("str", "any"):
+            return dict(member, keys=keys)
+        if t == "str" and patterns and "regex" not in member:
+            return dict(member, regex=patterns)
+        return member
+    return mark_paths(name, each_member(spec, add))
+
+
 def param_spec(function, arg, default, kind, context, depth=0):
     has_default = default is not None
     if arg.annotation is not None:
         spec = hint_spec(arg.annotation, context, depth)
+        use = None
         if spec is not None and spec.get("t") == "any":
             # `other: object` / `Any`: what the code checks it for (isinstance(other, Point)) says more
-            usage, _ = usage_spec(function, arg.arg, context=context)
+            usage, use = usage_spec(function, arg.arg, context=context)
             if usage is not None and usage.get("t") != "any":
                 spec = {"t": "union", "of": [usage, spec]}
         if spec is not None:
-            return {"name": arg.arg, "kind": kind, "spec": spec, "default": has_default, "source": "hint"}
+            # Usage is collected without building specs from it (no isinstance classes are resolved here).
+            use = use if use is not None else collect_usage(function, arg.arg, context=context)
+            return {"name": arg.arg, "kind": kind, "spec": added(spec, use, arg.arg, hinted=True), "default": has_default,
+                    "source": "hint"}
     usage, use = usage_spec(function, arg.arg, context=context)
     dspec = default_spec(default)
     if dspec is not None and dspec.get("t") != "none":
-        return {"name": arg.arg, "kind": kind, "spec": dspec, "default": has_default, "source": "default"}
+        return {"name": arg.arg, "kind": kind, "spec": added(dspec, use, arg.arg, hinted=False), "default": has_default,
+                "source": "default"}
     if usage is not None:
         spec = usage
         if dspec is not None and dspec.get("t") == "none":
             spec = {"t": "union", "of": [{"t": "none"}, usage]}
-        return {"name": arg.arg, "kind": kind, "spec": spec, "default": has_default, "source": "usage"}
+        return {"name": arg.arg, "kind": kind, "spec": added(spec, use, arg.arg, hinted=False), "default": has_default,
+                "source": "usage"}
     named = name_spec(arg.arg)
     if named is not None:
         if dspec is not None:
             named = {"t": "union", "of": [{"t": "none"}, named]}
-        return {"name": arg.arg, "kind": kind, "spec": named, "default": has_default, "source": "name"}
+        return {"name": arg.arg, "kind": kind, "spec": added(named, use, arg.arg, hinted=False), "default": has_default,
+                "source": "name"}
     if dspec is not None:
-        return {"name": arg.arg, "kind": kind, "spec": {"t": "union", "of": [{"t": "none"}, {"t": "any"}]}, "default": has_default, "source": "default"}
-    return {"name": arg.arg, "kind": kind, "spec": {"t": "any"}, "default": has_default, "source": "none"}
+        return {"name": arg.arg, "kind": kind, "spec": added({"t": "union", "of": [{"t": "none"}, {"t": "any"}]}, use, arg.arg,
+                                                               hinted=False), "default": has_default, "source": "default"}
+    return {"name": arg.arg, "kind": kind, "spec": added({"t": "any"}, use, arg.arg, hinted=False), "default": has_default,
+            "source": "none"}
 
 
 def seeds(*functions):
