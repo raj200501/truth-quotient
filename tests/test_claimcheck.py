@@ -5888,3 +5888,323 @@ def test_an_enum_member_in_module_data_is_one_value():
     new = old.replace("list(Color)[i % 100]", "list(Color)[(i + 1) % 100]")
     result = quick(old, new, "pick", max_examples=20, seconds=3)
     assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result
+
+
+# -- definitions moved to another module (tq/claimcheck/moves.py) --------------------------------------------
+
+SCALE = '''
+def scale(values: list[int], factor: int = 2) -> list[int]:
+    """Multiply each value."""
+    out = []
+    for value in values:
+        out.append(value * factor)
+    return out
+'''
+
+
+def check_moved(old_files, new_files, budget=None):
+    """engine.check_files over every Python file the two trees differ in: {(path, qualname): result}."""
+    from tq.claimcheck import moves
+    old_tree = DictTree({p: textwrap.dedent(t).lstrip("\n") for p, t in old_files.items()})
+    new_tree = DictTree({p: textwrap.dedent(t).lstrip("\n") for p, t in new_files.items()})
+    results = engine.check_files(old_tree, new_tree, moves.changed_files(old_tree, new_tree), budget=budget or BUDGET)
+    return {(r.get("path"), r.get("qualname")): r for r in results}
+
+
+def assert_compared_whole(result, old_file, new_file):
+    """No difference, with every line of both definitions run: the coverage follows the new definition's file."""
+    assert result["status"] == "no_difference", result
+    coverage = result["coverage"]
+    assert set(coverage) == {f"<cc:old>/{old_file}", f"<cc:new>/{new_file}"}, coverage
+    assert all(data["reached"] == data["changed"] > 0 for data in coverage.values()), coverage
+
+
+def test_a_function_moved_behind_a_re_export_is_compared_with_its_new_definition():
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n", "pkg/arith.py": SCALE})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["change"] == "moved" and result["moved_via"] == "import", result
+    assert result["moved_from"] == {"path": "pkg/numbers.py", "qualname": "scale"}
+    assert result["moved_to"] == {"path": "pkg/arith.py", "qualname": "scale"}
+    assert_compared_whole(result, "pkg/numbers.py", "pkg/arith.py")
+    assert results[("pkg/arith.py", None)]["status"] == "skipped"   # the added file is still listed
+    from tq.claimcheck import cli
+    text = cli.markdown_report(list(results.values()), "refactor: move scale")
+    assert "`scale` (moved to `pkg/arith.py::scale`)" in text, text
+
+
+def test_a_function_re_exported_under_its_old_name_from_an_alias_is_paired():
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import multiply_all as scale\n",
+                           "pkg/arith.py": SCALE.replace("def scale", "def multiply_all")})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["moved_to"] == {"path": "pkg/arith.py", "qualname": "multiply_all"}, result
+    assert_compared_whole(result, "pkg/numbers.py", "pkg/arith.py")
+
+
+GETATTR_PROXY = '''
+import importlib
+import warnings
+
+warnings.simplefilter("error", DeprecationWarning)
+
+_MOVED = {"scale": ".arith"}
+
+
+def __getattr__(name):
+    if name in _MOVED:
+        warnings.warn(f"{name} moved to pkg.arith", DeprecationWarning, stacklevel=2)
+        return getattr(importlib.import_module(_MOVED[name], __package__), name)
+    raise AttributeError(name)
+'''
+
+
+def test_a_module_getattr_proxy_that_warns_is_followed_and_its_warning_does_not_count():
+    # The proxy turns deprecation warnings into errors, so its own warning raises while the name is looked
+    # up, unless the checker's lookup ignores the warnings of the forwarding layer.
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": GETATTR_PROXY, "pkg/arith.py": SCALE})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["moved_via"] == "module __getattr__", result
+    assert_compared_whole(result, "pkg/numbers.py", "pkg/arith.py")
+    # A deprecation warning of the moved definition itself is its behaviour, and still counts.
+    warns = SCALE.replace('    out = []', '    import warnings\n    warnings.warn("slow", DeprecationWarning)\n    out = []')
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": GETATTR_PROXY, "pkg/arith.py": warns})
+    assert results[("pkg/numbers.py", "scale")]["status"] == "counterexample", results[("pkg/numbers.py", "scale")]
+
+
+def test_a_function_moved_to_a_new_file_without_a_re_export_is_paired_when_it_is_the_only_candidate():
+    other = "\n\ndef other(x: int) -> int:\n    return x + 1\n"
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/tools/__init__.py": "",
+                           "pkg/tools/arith.py": SCALE})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["moved_via"] == "definition only" and result["moved_to"]["path"] == "pkg/tools/arith.py", result
+    assert_compared_whole(result, "pkg/numbers.py", "pkg/tools/arith.py")
+
+
+def test_two_new_definitions_of_the_name_leave_it_removed_with_the_reason():
+    other = "\n\ndef other(x: int) -> int:\n    return x + 1\n"
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/arith.py": SCALE, "pkg/fast.py": SCALE})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["change"] == "removed" and result["status"] == "not_compared", result
+    assert "2 definitions named scale in the files the change added or modified (pkg/arith.py, pkg/fast.py)" in result["reason"]
+    assert "ambiguous" in result["reason"], result
+    from tq.claimcheck import cli
+    text = cli.markdown_report(list(results.values()), "refactor")
+    assert "`pkg/numbers.py::scale` (removed; not paired with a definition elsewhere: 2 definitions named scale" in text, text
+    # A definition of the name that a modified file already had counts too, and is never taken for the moved one.
+    kept = SCALE + "\n\ndef keep():\n    return 1\n"
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": kept},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/legacy.py": kept.replace("1", "2"),
+                           "pkg/arith.py": SCALE})
+    reason = results[("pkg/numbers.py", "scale")]["reason"]
+    assert "2 definitions named scale" in reason and "pkg/legacy.py" in reason, reason
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": kept},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/legacy.py": kept.replace("1", "2")})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["change"] == "removed" and "was there before the change: not a moved definition" in result["reason"], result
+    # Two modules that lose a definition of one name: which one moved is not known.
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/arith.py": SCALE})
+    for path in ("pkg/numbers.py", "pkg/legacy.py"):
+        reason = results[(path, "scale")]["reason"]
+        assert "2 modules lost a definition named scale" in reason, reason
+
+
+METER = '''
+class Meter:
+    def __init__(self, start: int = 0):
+        self.total = start
+
+    def add(self, amount: int) -> int:
+        self.total += amount
+        return self.total
+'''
+
+
+def test_a_class_moved_whole_is_compared_method_by_method():
+    results = check_moved({"pkg/__init__.py": "", "pkg/meter.py": METER},
+                          {"pkg/__init__.py": "", "pkg/meter.py": "", "pkg/devices/__init__.py": "", "pkg/devices/meter.py": METER})
+    for name in ("Meter.__init__", "Meter.add"):
+        result = results[("pkg/meter.py", name)]
+        assert result["moved_to"] == {"path": "pkg/devices/meter.py", "qualname": name}, result
+        assert_compared_whole(result, "pkg/meter.py", "pkg/devices/meter.py")
+    # Re-exported: the same, through the old module
+    results = check_moved({"pkg/__init__.py": "", "pkg/meter.py": METER},
+                          {"pkg/__init__.py": "", "pkg/meter.py": "from .devices import Meter\n",
+                           "pkg/devices/__init__.py": "from .meter import Meter\n", "pkg/devices/meter.py": METER})
+    result = results[("pkg/meter.py", "Meter.add")]
+    assert result["moved_via"] == "import" and result["moved_to"]["path"] == "pkg/devices/meter.py", result
+    assert_compared_whole(result, "pkg/meter.py", "pkg/devices/meter.py")
+
+
+def test_a_moved_function_whose_behaviour_changed_has_a_counterexample_whose_script_runs(tmp_path):
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n",
+                           "pkg/arith.py": SCALE.replace("value * factor", "value * factor + 1")})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["repro"]["reproduced"], result["repro"]
+    script = tmp_path / "pkg_numbers__scale.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 1 and "the versions differ" in run.stdout, run.stdout + run.stderr
+    from tq.claimcheck import cli
+    text = cli.markdown_report([result], "refactor: move scale")
+    assert "`pkg/numbers.py::scale (moved to pkg/arith.py::scale)`" in text, text
+
+
+def test_a_name_now_taken_from_an_installed_package_is_not_a_moved_definition():
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from fancy_numbers import scale\n"})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["change"] == "removed" and result["status"] == "not_compared", result
+    assert "installed package fancy_numbers: not a moved definition" in result["reason"], result
+
+
+def test_a_moved_function_whose_new_module_fails_to_load_is_refused_with_the_reason():
+    failing = "FACTOR = int('two')\n\n" + SCALE.replace("factor: int = 2", "factor: int = FACTOR")
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n", "pkg/arith.py": failing})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["change"] == "moved" and result["status"] == "unknown", result
+    assert "the new version fails when pkg.arith is loaded (line 1: ValueError" in result["reason"], result
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n",
+                           "pkg/arith.py": SCALE + "\ndef broken(:\n    pass\n"})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["change"] == "removed" and "pkg/arith.py, which does not parse (SyntaxError" in result["reason"], result
+
+
+def test_a_deleted_module_that_its_package_re_exported_is_paired_through_the_package():
+    old = {"pkg/__init__.py": "", "pkg/legacy/__init__.py": "from .impl import scale\n", "pkg/legacy/impl.py": SCALE,
+           "pkg/arith.py": SCALE}
+    new = {"pkg/__init__.py": "", "pkg/legacy/__init__.py": "from pkg.arith import scale\n", "pkg/arith.py": SCALE}
+    results = check_moved(old, new)
+    result = results[("pkg/legacy/impl.py", "scale")]
+    assert result["moved_via"] == "import, re-exported by pkg/legacy/__init__.py", result
+    assert_compared_whole(result, "pkg/legacy/impl.py", "pkg/arith.py")
+    assert results[("pkg/legacy/impl.py", None)]["change"] == "file deleted"
+
+
+def test_where_a_moved_definition_lives_is_not_a_difference():
+    # It prints the default repr of an object of a class that moved with it, which names the module.
+    old = '''
+    class Marker:
+        __slots__ = ()
+
+
+    def show(n: int) -> int:
+        print(Marker(), n)
+        return n
+    '''
+    results = check_moved({"pkg/__init__.py": "", "pkg/display.py": old},
+                          {"pkg/__init__.py": "", "pkg/display.py": "from .ui.display import show, Marker\n",
+                           "pkg/ui/__init__.py": "", "pkg/ui/display.py": old})
+    assert_compared_whole(results[("pkg/display.py", "show")], "pkg/display.py", "pkg/ui/display.py")
+    from tq.claimcheck import runtime
+    try:
+        runtime.same_places([["pkg.ui.display", "pkg.display"], ["pkg/ui/display.py", "pkg/display.py"], ["ui", "old"]])
+        assert runtime.clean("<_cc_new_.pkg.ui.display.Marker object at 0x7f00>") == "<pkg.display.Marker object>"
+        assert runtime.clean('File "<cc:new>/pkg/ui/display.py", line 7') == 'File "pkg/display.py", line ?'
+        assert runtime.clean("pkg.ui.displayed ui ui.Marker 'ui'") == "pkg.ui.displayed ui old.Marker 'old'"
+    finally:
+        runtime.same_places([])
+    assert runtime.clean("pkg.ui.display") == "pkg.ui.display"
+
+
+def test_a_moved_definition_that_resolves_to_a_partial_is_refused():
+    wrapped = '''
+    import functools
+
+
+    def configured(function):
+        return functools.partial(function, factor=3)
+
+
+    @configured
+    def scale(values: list[int], factor: int = 2) -> list[int]:
+        return [value * factor for value in values]
+    '''
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": wrapped},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n", "pkg/arith.py": wrapped})
+    result = results[("pkg/numbers.py", "scale")]
+    assert result["status"] == "unknown", result
+    assert "a functools.partial" in result["reason"] and "cannot locate" in result["reason"], result
+
+
+def test_the_pairing_follows_imports_statically_and_refuses_what_it_cannot_follow():
+    from tq.claimcheck import moves
+    old = DictTree({"pkg/__init__.py": "", "pkg/a.py": SCALE, "pkg/c.py": SCALE.replace("scale", "grow")})
+    cases = {
+        "import pkg.b\nscale = pkg.b.scale\n": ("moved", "assignment"),
+        "from . import b\nscale = b.scale\n": ("moved", "assignment"),
+        "from .b import *\n": ("moved", "star import"),
+        "from .b import scale\nscale = staticmethod(scale)\n": ("removed", "in more than one way"),
+        "import functools\nfrom .b import scale as _s\nscale = functools.partial(_s, factor=2)\n": ("removed", "assignment of a call"),
+        "from json import dumps as scale\n": ("removed", "standard library module json"),
+        "from . import b as scale\n": ("removed", "to the module pkg.b"),
+    }
+    for source, (status, words) in cases.items():
+        new = DictTree({"pkg/__init__.py": "", "pkg/a.py": source, "pkg/b.py": SCALE, "pkg/c.py": SCALE.replace("scale", "grow")})
+        rows = moves.plan(old, new, moves.changed_files(old, new))
+        [row] = [r for r in rows["pkg/a.py"] if r["qualname"] == "scale"]
+        assert row["status"] == status and words in (row.get("moved_via") or row.get("reason") or ""), (source, row)
+    # rule (b) needs the same positional parameters and a similar body
+    new = DictTree({"pkg/__init__.py": "", "pkg/a.py": "", "pkg/b.py": SCALE.replace("values: list[int], factor", "items, factor"),
+                    "pkg/c.py": SCALE.replace("scale", "grow")})
+    [row] = moves.plan(old, new, moves.changed_files(old, new))["pkg/a.py"]
+    assert row["status"] == "removed" and "other positional parameters" in row["reason"], row
+    new = DictTree({"pkg/__init__.py": "", "pkg/a.py": "", "pkg/b.py": "def scale(values, factor=2):\n    return sorted(set(values))[::factor]\n",
+                    "pkg/c.py": SCALE.replace("scale", "grow")})
+    [row] = moves.plan(old, new, moves.changed_files(old, new))["pkg/a.py"]
+    assert row["status"] == "removed" and "differs too much" in row["reason"], row
+
+
+def test_the_cli_pairs_a_function_moved_between_files_of_a_commit(tmp_path, capsys):
+    from tq.claimcheck import cli
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, check=True)
+    run("init", "-q")
+    (repo / "pkg" / "__init__.py").write_text("")
+    (repo / "pkg" / "numbers.py").write_text(textwrap.dedent(SCALE).lstrip("\n"))
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one")
+    (repo / "pkg" / "numbers.py").write_text("from .arith import scale\n")
+    (repo / "pkg" / "arith.py").write_text(textwrap.dedent(SCALE).lstrip("\n"))
+    run("add", "-A")
+    run("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "refactor: move scale")
+    assert cli.changed_python_statuses(str(repo), "HEAD~1", "HEAD") == [("A", "pkg/arith.py"), ("M", "pkg/numbers.py")]
+    out = tmp_path / "results.json"
+    status = cli.main(["--repo", str(repo), "--json", str(out), "--examples", "80", "--seconds", "4"])
+    results = json.loads(out.read_text())["results"]
+    [moved] = [r for r in results if r.get("change") == "moved"]
+    assert status == 0 and moved["status"] == "no_difference", moved
+    assert moved["moved_to"] == {"path": "pkg/arith.py", "qualname": "scale"}
+    assert "SAME ON" in capsys.readouterr().out
+    # --path keeps the rows of the files asked for; the pairing still looks at every changed file
+    status = cli.main(["--repo", str(repo), "--json", str(out), "--examples", "80", "--seconds", "4", "--path", "pkg/numbers.py"])
+    assert [r.get("change") for r in json.loads(out.read_text())["results"]] == ["moved"]
+
+
+def test_the_text_report_names_both_places_of_a_moved_definition():
+    import io
+    from tq.claimcheck import cli
+    moved = {"path": "pkg/numbers.py", "qualname": "scale", "change": "moved", "status": "unknown", "reason": "why not",
+             "moved_from": {"path": "pkg/numbers.py", "qualname": "scale"}, "moved_to": {"path": "pkg/arith.py", "qualname": "scale"}}
+    refused = {"path": "pkg/numbers.py", "qualname": "grow", "change": "removed", "status": "not_compared",
+               "reason": "2 new function definitions named grow: which one it moved to is ambiguous"}
+    plain = {"path": "pkg/numbers.py", "qualname": "shrink", "change": "removed", "status": "not_compared", "reason": "removed"}
+    out = io.StringIO()
+    cli.report([moved, refused, plain], "refactor", out=out)
+    text = out.getvalue()
+    assert "UNKNOWN   pkg/numbers.py::scale (moved to pkg/arith.py::scale)" in text, text
+    assert "not compared with a definition elsewhere: 2 new function definitions named grow" in text, text
+    assert text.count("not compared with a definition elsewhere") == 1, text
+    markdown = cli.markdown_report([moved, refused, plain], "refactor")
+    assert "`scale` (moved to `pkg/arith.py::scale`): why not" in markdown, markdown
+    assert "`pkg/numbers.py::shrink` (removed)" in markdown, markdown

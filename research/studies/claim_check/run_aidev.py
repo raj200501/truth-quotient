@@ -4,8 +4,10 @@ The frame is built by frame_aidev.py: agent PRs whose title claims a refactor,
 cleanup, simplification or optimization, and that modify at least one Python
 file.  For each PR this script fetches the base and head commits with git (blobs
 on demand), runs the checker on every changed function of every modified Python
-file, and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified
-and renamed functions first (a fixed hash picks them when there are more), then
+file and on every definition moved from one Python file to another (paired across
+files by tq/claimcheck/moves.py: out of a modified or deleted file, into an added or
+modified one), and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified,
+renamed and moved functions first (a fixed hash picks them when there are more), then
 "affected" ones (unchanged code that reads a changed module-level name; at most
 10 per file, the rest counted as uncovered) in file and name order.  A PR has
 PR_SECONDS from the start of its fetch; functions not reached by then are
@@ -330,7 +332,7 @@ def install(pr, work, setting):
 
 def run_pr(row, work, repro_dir, setting="none", pr=None):
     """One output record for one pull request (`pr`: an already fetched PullRequest, for tests)."""
-    from tq.claimcheck import engine, functions
+    from tq.claimcheck import engine, moves
     from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
     started = time.monotonic()
@@ -363,6 +365,10 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
         record["base"], record["head"], record["base_rule"] = pr.base, pr.head, pr.base_rule
         record["base_check"] = {"expected_modified_py": len(expected), "found_modified_py": len(paths),
                                 "overlap": len(expected & set(paths))}
+        # Definitions moved from one file to another (out of a modified or a deleted file, into an added or a
+        # modified one) are paired across files and compared like modified ones (tq/claimcheck/moves.py).
+        statuses = [(s, p) for s, p in changed if s in ("M", "A", "D") and p.endswith(".py") and not TEST_PATH.search(p)]
+        rows = moves.plan(old_tree, new_tree, statuses)
         sources = []
         plan = []
         for path in paths:
@@ -370,30 +376,44 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
             sources += [old_source or "", new_source or ""]
             if old_source is None or new_source is None:
                 continue
-            for change in functions.changes(old_source, new_source):
+            for change in rows.get(path, ()):
                 plan.append((path, change))
-        comparable = [f"{p}::{c['qualname']}" for p, c in plan if c["status"] in ("modified", "renamed")]
+        deleted = [(path, change) for path in sorted(p for s, p in statuses if s == "D") for change in rows.get(path, ())]
+        comparable = [f"{p}::{c['qualname']}" for p, c in plan + deleted if c["status"] in ("modified", "renamed", "moved")]
         comparable += [f"{p}::{c['qualname']}" for p, c in plan if c["status"] == "affected"][:max(0, MAX_FUNCTIONS - len(comparable))]
         chosen = pick(comparable, MAX_FUNCTIONS)
         # affected functions (unchanged code that reads a changed module-level name) fill only the room modified ones leave
         record["changes"] = {s: sum(c["status"] == s for _, c in plan)
                              for s in ("modified", "renamed", "affected", "cosmetic", "added", "removed", "unparsable", "uncovered")}
+        # moved: paired with a definition in another file (out of a modified or a deleted file); moved_refused: a
+        # definition that left its module, for which a candidate was found and refused (the record's "removed" counts
+        # only modified files, as before)
+        record["changes"]["moved"] = sum(c["status"] == "moved" for _, c in plan + deleted)
+        record["changes"]["moved_refused"] = sum(c["status"] == "removed" and bool(c.get("reason")) for _, c in plan + deleted)
+        record["moved_refused"] = [{"path": p, "qualname": c["qualname"], "reason": c["reason"]}
+                                   for p, c in plan + deleted if c["status"] == "removed" and c.get("reason")][:MAX_FUNCTIONS]
+        plan += deleted
         # definitions that read a changed name beyond the 10 per file the checker takes (functions.MAX_AFFECTED)
         record["affected_beyond_cap"] = sum(c.get("skipped", 0) for _, c in plan if c["status"] == "uncovered")
         record["functions_capped"] = max(0, len(comparable) - MAX_FUNCTIONS)
         results = []
         for path, change in plan:
             key = f"{path}::{change.get('qualname')}"
-            if change["status"] not in ("modified", "renamed", "affected") or key not in chosen:
+            if change["status"] not in engine.COMPARED or key not in chosen:
                 continue
             if time.monotonic() - started > PR_SECONDS:
-                results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent"})
+                results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent",
+                                **engine.moved_fields(change)})
                 continue
+            own = sources
+            if change["status"] == "moved":   # call sites of a moved definition: in its old file and its new one as well
+                own = sources + [old_tree.read(path) or "", new_tree.read(change["moved_to"]["path"]) or ""]
             try:
-                result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=sources, claim=row["title"],
+                result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=own, claim=row["title"],
                                              **packages)
             except Exception:
-                result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:]}
+                result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:],
+                          **engine.moved_fields(change)}
             repro = result.pop("repro", None)
             load = result.pop("load", None) or {}
             result["stand_ins"] = sorted({name for side in load.values() for name in (side or {}).get("stubbed", [])})

@@ -1,4 +1,5 @@
-"""Which functions a change touches, and which of their lines changed."""
+"""Which functions a change touches, and which of their lines changed, in one file (moves.py pairs the
+definitions a change moved from one file to another)."""
 import ast
 import difflib
 
@@ -88,6 +89,24 @@ def changed_lines(old_lines, new_lines, old_node, new_node):
         old_changed.update(o_first + i for i in range(i1, i2) if a[i] and not a[i].startswith("#"))
         new_changed.update(n_first + j for j in range(j1, j2) if b[j] and not b[j].startswith("#"))
     return sorted(old_changed - o_doc), sorted(new_changed - n_doc)
+
+
+def body_lines(node):
+    """The lines of a definition after its first line, docstrings left out (its first line when there are none):
+    the changed lines of a definition compared as a whole, such as one moved to another class or module."""
+    first, last = span(node)
+    return sorted(set(range(first + 1, last + 1)) - docstring_lines(node)) or [first]
+
+
+def similarity(old, new):
+    """How alike two definitions are: difflib's ratio of their normalized ASTs (docstrings and formatting ignored)."""
+    a, b = astutil.normalized_dump(old), astutil.normalized_dump(new)
+    if a == b:   # (the ratio difflib gives, without its work on a long text)
+        return 1.0
+    return difflib.SequenceMatcher(a=a, b=b, autojunk=False).ratio()
+
+
+RENAMED = 0.7   # the similarity at or above which a definition that left counts as the one that took its place
 
 
 def signature(node):
@@ -278,7 +297,10 @@ def changes(old_source, new_source):
     Besides definitions whose own code changed (modified, renamed), a definition
     whose code is unchanged but that reads a module-level name the change altered
     (a constant, an import, a setting such as getcontext().prec) is reported as
-    `affected`; its "changed lines" are the lines that read the altered names.
+    `affected`; its "changed lines" are the lines that read the altered names.  A
+    method moved up into a base class in the same file is compared with the one it
+    now inherits.  A definition that left the file is `removed` here; moves.pair
+    looks for its new version in the change's other files.
     """
     try:
         old_tree = ast.parse(old_source or "")
@@ -346,10 +368,10 @@ def changes(old_source, new_source):
                 continue
             if signature(o)["positional"] != signature(n)["positional"]:
                 continue
-            ratio = difflib.SequenceMatcher(a=astutil.normalized_dump(o), b=astutil.normalized_dump(n), autojunk=False).ratio()
+            ratio = similarity(o, n)
             if ratio > best_ratio:
                 best, best_ratio = other, ratio
-        if best is not None and best_ratio >= 0.7:
+        if best is not None and best_ratio >= RENAMED:
             n = new_defs[best]
             lines_old, lines_new = changed_lines(old_lines, new_lines, o, n)
             out.append({"qualname": name, "new_qualname": best, "status": "renamed", "old": o, "new": n,
@@ -368,9 +390,8 @@ def changes(old_source, new_source):
             moved = f"{base}.{method}"
             if moved in added and signature(old_defs[name])["positional"] == signature(new_defs[moved])["positional"]:
                 o, n = old_defs[name], new_defs[moved]
-                body = lambda node: sorted(set(range(span(node)[0] + 1, span(node)[1] + 1)) - docstring_lines(node)) or [span(node)[0]]
                 out.append({"qualname": name, "new_qualname": name, "status": "modified", "old": o, "new": n,
-                            "changed_old": body(o), "changed_new": body(n), "moved_to": moved})
+                            "changed_old": body_lines(o), "changed_new": body_lines(n), "moved_to": moved})
                 removed.remove(name)
                 break
     out += [{"qualname": name, "status": "removed"} for name in removed]

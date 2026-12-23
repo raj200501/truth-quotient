@@ -1,11 +1,15 @@
-"""Check a code change: for each changed function, look for an input on which the versions differ."""
+"""Check a code change: for each changed function, look for an input on which the versions differ.
+
+The changed functions are the modified, renamed and affected definitions of each modified file
+(functions.changes) and the definitions the change moved from one file to another (moves.pair), which are
+compared with their new version (see moved_side)."""
 import ast
 import json
 import os
 import sys
 import time
 
-from . import functions, infer, repro, sandbox
+from . import functions, infer, moves, repro, sandbox
 from .slicer import Resolver, Slicer, attribute_stores, scope_names, top_bindings
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
@@ -237,7 +241,7 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     return ("A" if not caveats else "B"), caveats, provenance_label
 
 
-def mark_undefined(old_slicer, new_slicer, new_world, renamed=None):
+def mark_undefined(old_slicer, new_slicer, new_world, renamed=None, modules=None):
     """Names the new version reads after the change removed their binding: the old version binds the name at its
     module's top level, or in the same function or one enclosing it (an assignment or import the code still
     reads; `renamed` maps a renamed top-level definition's new name to its old one), and nothing in the new
@@ -250,13 +254,16 @@ def mark_undefined(old_slicer, new_slicer, new_world, renamed=None):
     version binds (it may come from outside the module: a package initializer, builtins installed at run time, a
     host that injects names), a local the old version also read from the module somewhere, every name of the old
     version (a binding the change adds cannot be a removed one), and every name of a module that is not in both
-    slices or that can bind names its symbol table does not show."""
+    slices or that can bind names its symbol table does not show.  `modules` maps a module of the new version to the
+    module of the old version it is compared with (a definition moved to another module: its new module and its
+    old one); every other module is compared with the module of the same name."""
     renamed = renamed or {}
+    modules = modules or {}
     injected = set().union(*(attribute_stores(m) for m in new_slicer.modules.values()))
     for name, info in new_world["modules"].items():
         candidates = {n for n in set(info.get("never_bound", ())) - injected
                       if not (info.get("is_package") and new_slicer.resolver.find(f"{name}.{n}") is not None)}
-        old, new = old_slicer.modules.get(name), new_slicer.modules.get(name)
+        old, new = old_slicer.modules.get(modules.get(name, name)), new_slicer.modules.get(name)
         if not candidates or old is None or new is None or old.table is None or new.table is None:
             continue
         old_top = top_bindings(old)
@@ -277,10 +284,105 @@ def mark_undefined(old_slicer, new_slicer, new_world, renamed=None):
             info["undefined"] = undefined
 
 
+def spec_classes(specs):
+    """(module, top-level name) of every class and enumeration the input specs build (see strategies)."""
+    out = set()
+    stack = list(specs)
+    while stack:
+        spec = stack.pop()
+        if isinstance(spec, dict):
+            if spec.get("t") in ("class", "enum") and spec.get("module") and spec.get("qualname"):
+                out.add((spec["module"], spec["qualname"].split(".")[0]))
+            stack.extend(v for v in spec.values() if isinstance(v, (dict, list)))
+        elif isinstance(spec, list):
+            stack.extend(spec)
+    return sorted(out)
+
+
+def moved_side(new_tree, change, old_slicer, old_module, specs, constructor=None):
+    """(new slicer, new world, new target) for a definition moved to another module (status "moved", see
+    moves.pair), or (None, reason, None).  The slice starts at the module the target is looked up in: the old module
+    (or the package above it that re-exported the definition) when it still provides the name, else the module of
+    the new definition; it takes in the new definition, and the classes the inputs build, where the new version has
+    them (a class that left its module too is built from its new one: moves.Pairing.class_aliases).  The target
+    names the definition's file, for line coverage, and its module, for the module state a call changes; it carries
+    what child.Search.setup checks once the name is resolved (runtime.moved_problem) and the module name and file the
+    new version's text reads as the old ones (runtime.same_places)."""
+    to, through = change["moved_to"], change.get("through")
+    new_q = to["qualname"]
+    new_top, _, rest = new_q.partition(".")
+    entry_path = through["path"] if through else to["path"]
+    slicer = Slicer(new_tree, entry_path)
+    resolver = slicer.resolver
+    defined_in = resolver.origin_name if to["path"] == entry_path else resolver.place(to["path"])[1]
+    if to["path"] != entry_path and (resolver.find(defined_in) or (None,))[0] != to["path"]:
+        return None, f"moved to {to['path']}, whose module name the checker cannot tell", None
+    aliases, requests, places = [], [(defined_in, new_top)], [[defined_in, old_module], [to["path"], change["moved_from"]["path"]]]
+    known = {}
+    for old_path, old_name, new_path, new_name, through_package in change.get("aliases", ()):
+        known[(old_slicer.resolver.place(old_path)[1], old_name)] = (resolver.place(new_path)[1], new_name, through_package)
+    for module, name in spec_classes(specs):
+        if (module, name) in known:
+            new_module, new_name, through_package = known[(module, name)]
+            aliases.append([module, name, new_module, new_name])
+            if not through_package:   # (a package that re-exports the class is not where it is defined)
+                places.append([new_module, module])
+            module, name = new_module, new_name
+        if resolver.find(module) is not None:
+            requests.append((module, name))
+            if forwards(new_tree, resolver, module):   # the class may come through the module's __getattr__
+                requests.append((module, "__getattr__"))
+    provided = through["name"] if through else new_top
+    names = [provided] + (["__getattr__"] if str(change.get("moved_via", "")).startswith("module __getattr__") else [])
+    slicer.slice(entry_path, names, requests)
+    world = slicer.world(new_q)
+    world["quiet_lookups"] = True   # the checker's own lookups pass the forwarding layer quietly (runtime.quietly)
+    if aliases:
+        world["aliases"] = aliases
+    node = change["new"]
+    first = functions.span(node)[0]
+    in_provider = provided + (f".{rest}" if rest else "")   # how the provider module reaches the definition
+    moved = {"provided": provided, "name": new_top, "line": node.lineno, "first": first,
+             "decorated": bool(getattr(node, "decorator_list", None))}
+    module = world["entry"]["module"]
+    if constructor is not None or rest:
+        cls, method, accessor = split_method(new_q)
+        member = mangled(cls, method)
+        moved["member"] = ".".join(cls.split(".")[1:] + [member])
+        if accessor:
+            moved["accessor"] = accessor
+        cls_in_provider = split_method(in_provider)[0]
+        if constructor is not None:
+            target_new = {"kind": "function", "module": module, "qualname": cls_in_provider}
+        else:
+            target_new = {"kind": "method", "module": module, "qualname": f"{cls_in_provider}.{member}" + (f".{accessor}" if accessor else ""),
+                          "class": cls_in_provider, "name": member}
+            if accessor:
+                target_new["accessor"] = accessor
+    else:
+        target_new = {"kind": "function", "module": module, "qualname": in_provider}
+    target_new.update({"path": to["path"], "defined_in": defined_in, "moved": moved, "same_place": places})
+    return slicer, world, target_new
+
+
+def forwards(tree, resolver, module):
+    """Whether a repository module defines a module-level __getattr__ (PEP 562)."""
+    found = resolver.find(module)
+    source = tree.read(found[0]) if found and found[0].endswith(".py") else None
+    try:
+        body = ast.parse(source).body if source else []
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    return any(isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)) and s.name == "__getattr__" for s in body)
+
+
 def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_packages=REAL_PACKAGES, extra_paths=()):
-    """The sandbox job for one changed function, or (None, reason) when it cannot be run."""
+    """The sandbox job for one changed function, or (None, reason) when it cannot be run.  A definition moved to
+    another module (status "moved") is compared with the definition it moved to, through the module that still
+    provides its name, if any (see moved_side)."""
     old_q = change["qualname"]
     new_q = change.get("new_qualname") or old_q
+    moved = change.get("status") == "moved"
     o, n = change["old"], change["new"]
     if isinstance(o, ast.AsyncFunctionDef) or isinstance(n, ast.AsyncFunctionDef):
         return None, "async function (not run)"
@@ -291,11 +393,12 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     if not ok:
         return None, f"signature changed: {why}"
     old_slicer = Slicer(old_tree, path).slice(path, [old_q.split(".")[0]])
-    new_slicer = Slicer(new_tree, path).slice(path, [new_q.split(".")[0]])
     old_world = old_slicer.world(old_q)
-    new_world = new_slicer.world(new_q)
-    mark_undefined(old_slicer, new_slicer, new_world,
-                   {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None)
+    if not moved:
+        new_slicer = Slicer(new_tree, path).slice(path, [new_q.split(".")[0]])
+        new_world = new_slicer.world(new_q)
+        mark_undefined(old_slicer, new_slicer, new_world,
+                       {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None)
     module_name = old_world["entry"]["module"]
     context = infer.Context(module_name, old_slicer.modules[module_name].tree, old_slicer)
     is_method = "." in old_q
@@ -305,12 +408,12 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     if is_method and not ({"staticmethod", "classmethod"} & names_o):
         cls_name, method, accessor = split_method(old_q)
         cls_node = class_node(context, cls_name)
-        if split_method(new_q)[0] != cls_name:
+        if split_method(new_q)[0] != cls_name and not moved:   # (a moved class may be re-exported under its old name)
             return None, "moved to another class"
         if method in ("__init__", "__post_init__") and not accessor:
             # A changed constructor: build instances of the class in both versions and compare them.
             init = infer.constructor_params(cls_node, context) if cls_node is not None else None
-            if init is None or new_q != old_q:
+            if init is None or split_method(new_q)[1:] != split_method(old_q)[1:]:
                 return None, "constructor whose parameters the checker cannot build"
             constructor = cls_name
             params, is_method = init, False
@@ -325,12 +428,24 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
                 self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
     if {"property", "cached_property"} & names_o:
         params = []
+    if moved:
+        specs = [p.get("spec") for p in params] + ([self_spec] if self_spec else [])
+        new_slicer, new_world, target_new = moved_side(new_tree, change, old_slicer, module_name, specs, constructor)
+        if new_slicer is None:
+            return None, new_world
+        renamed = {new_q.split(".")[0]: old_q.split(".")[0]} if new_q.split(".")[0] != old_q.split(".")[0] else None
+        defined_in = target_new["defined_in"]
+        mark_undefined(old_slicer, new_slicer, new_world, renamed, {defined_in: module_name} if defined_in != module_name else None)
+        new_module = defined_in
+    else:
+        target_new = target(new_world, constructor or new_q)
+        new_module = new_world["entry"]["module"]
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
     job = {
         "old": old_world, "new": new_world,
-        "target_old": target(old_world, constructor or old_q), "target_new": target(new_world, constructor or new_q),
+        "target_old": target(old_world, constructor or old_q), "target_new": target_new,
         "params": params, "self": self_spec,
-        "seeds": infer.seeds(o, n, *slice_statements(old_slicer, module_name), *slice_statements(new_slicer, new_world["entry"]["module"])),
+        "seeds": infer.seeds(o, n, *slice_statements(old_slicer, module_name), *slice_statements(new_slicer, new_module)),
         "explicit": explicit,
         "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])},
         "signature_lines": {"old": once_lines(o), "new": once_lines(n)},
@@ -340,7 +455,8 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     }
     if real_packages == INSTALLED:
         job["packages"] = INSTALLED
-        job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, path))
+        new_entry = new_world["entry"]["path"]   # (another file for a moved definition)
+        job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, new_entry))
         job["sys_path"] = list(extra_paths)
     return job, None
 
@@ -416,6 +532,7 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
             "change": change["status"], "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])}}
     if change.get("via"):
         base["via"] = change["via"]
+    base.update(moved_fields(change))
     try:
         job, reason = build_job(old_tree, new_tree, path, change, budget, sources, real_packages, extra_paths)
     except RecursionError:
@@ -461,24 +578,64 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     return result
 
 
+def moved_fields(change):
+    """The fields a result row of a moved definition carries: where it was and where it went, and how the old module
+    (or a package above it) still provides its name ("definition only": nothing does)."""
+    if change.get("status") != "moved":
+        return {}
+    return {"moved_from": dict(change["moved_from"]), "moved_to": dict(change["moved_to"]), "moved_via": change.get("moved_via")}
+
+
+COMPARED = ("modified", "renamed", "affected", "moved")
+
+
 def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sandboxed=True, real_packages=REAL_PACKAGES,
-               extra_paths=()):
-    """Results for every changed definition in one file."""
+               extra_paths=(), changes=None):
+    """Results for every changed definition in one file.  `changes`: its rows from moves.plan, with definitions moved to
+    or from other files paired (default: functions.changes of the file alone, as when it is the only file)."""
     old_source, new_source = old_tree.read(path), new_tree.read(path)
     if old_source is None or new_source is None:
         added = old_source is None
-        return [{"path": path, "status": "skipped", "change": "file added" if added else "file deleted",
-                 "reason": "file added: nothing to compare it with" if added else "file deleted"}]
+        out = [{"path": path, "status": "skipped", "change": "file added" if added else "file deleted",
+                "reason": "file added: nothing to compare it with" if added else "file deleted"}]
+        if changes:   # a deleted file's definitions that moved to another file, or were refused with a reason
+            out += check_rows(old_tree, new_tree, path, changes, budget, sources, claim, sandboxed, real_packages, extra_paths)
+        return out
+    if changes is None:
+        changes = functions.changes(old_source, new_source)
+    return check_rows(old_tree, new_tree, path, changes, budget, sources or (old_source, new_source), claim, sandboxed,
+                      real_packages, extra_paths)
+
+
+def check_rows(old_tree, new_tree, path, changes, budget, sources, claim, sandboxed, real_packages, extra_paths):
     out = []
-    for change in functions.changes(old_source, new_source):
+    for change in changes:
         if change["status"] == "uncovered":
             out.append({"path": path, "qualname": change.get("qualname"), "change": "uncovered", "status": "not_compared",
                         "reason": change.get("reason")})
             continue
-        if change["status"] in ("modified", "renamed", "affected"):
-            out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
-                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths))
+        if change["status"] in COMPARED:
+            own = sources
+            if change["status"] == "moved":   # call sites of a moved definition: in its old file and its new one as well
+                own = tuple(sources) + tuple(t.read(p) or "" for t, p in ((old_tree, path), (new_tree, change["moved_to"]["path"])))
+            out.append(check_change(old_tree, new_tree, path, change, budget, own, claim, sandboxed,
+                                    real_packages=real_packages, extra_paths=extra_paths))
         else:
             out.append({"path": path, "qualname": change.get("qualname"), "change": change["status"], "status": "not_compared",
                         "reason": change.get("reason") or change["status"]})
+    return out
+
+
+def check_files(old_tree, new_tree, changed, budget=None, sources=(), claim="", sandboxed=True, real_packages=REAL_PACKAGES,
+                extra_paths=(), only=None):
+    """Results for every changed definition of the change's Python files, with definitions moved from one file to
+    another compared as such (moves.plan).  `changed`: [(status, path)], "M", "A" or "D"; `only`: the paths to report
+    (default: all of them; the pairing still looks at every changed file)."""
+    rows = moves.plan(old_tree, new_tree, changed)
+    out = []
+    for status, path in changed:
+        if not path.endswith(".py") or (only is not None and path not in only):
+            continue
+        out += check_file(old_tree, new_tree, path, budget, sources, claim, sandboxed, real_packages, extra_paths,
+                          changes=rows.get(path, [] if status != "M" else None))
     return out

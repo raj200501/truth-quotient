@@ -1443,6 +1443,7 @@ class Search:
     def setup(self):
         job = self.job
         real = job.get("real_packages", [])
+        runtime.same_places(job["target_new"].get("same_place"))   # a moved definition's new module reads as its old one
         self.old = World(job["old"], "old", real)
         self.new = World(job["new"], "new", real)
         self.control = World(job["old"], "ctl", real)
@@ -1466,6 +1467,11 @@ class Search:
                     value = world.resolve(target["module"], target["qualname"])
                 if runtime.is_stub(value):
                     problems.append(f"{tag}: {target['qualname']} could not be defined ({value._stub_name if hasattr(value, '_stub_name') else 'unavailable'})")
+                elif target.get("moved"):
+                    with runtime.timeout(20.0):
+                        problem = runtime.moved_problem(world, target)
+                    if problem:
+                        problems.append(f"{tag}: {problem}")
             except BaseException as error:
                 if isinstance(error, KeyboardInterrupt):
                     raise
@@ -1477,11 +1483,16 @@ class Search:
         version's statements all load: importing the new code raises (a decorator misused, an
         enum.unique on aliased members, a class body that raises).  Failures the checker
         causes (stand-ins for missing packages, names outside the slice) do not count."""
-        seen = {(f["module"], f.get("type")) for f in self.old.failures if f.get("genuine")}
-        fresh = [f for f in self.new.failures if f.get("genuine") and (f["module"], f.get("type")) not in seen]
+        fresh = runtime.fresh_failures(self.old.failures, self.new.failures, self.targets["new"].get("defined_in"))
         if not fresh:
             return None
         failure = fresh[0]
+        if self.targets["new"].get("moved"):
+            # A definition moved to another module whose new modules fail to load: not a counterexample (the old
+            # module's statements that its slice left out were never run, as they would be in a real import), and
+            # not compared, since the new version is not in the state an import would leave it in.
+            return {"refused": f"the new version fails when {failure['module']} is loaded (line {failure['line']}: "
+                               f"{failure['error']}); a moved definition is compared only when its new modules load"}
         again = World(self.job["new"], "nload", self.job.get("real_packages", []))
         try:
             with runtime.timeout(20.0):
@@ -1957,6 +1968,9 @@ class Search:
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
         load = self.load_difference()
+        if load is not None and load.get("refused"):
+            result.update(status="unknown", reason=load["refused"])
+            return self.finish(result, started)
         if load is not None:
             result["counterexample"] = load
             result["status"] = "counterexample" if load["stable"] else "unknown"

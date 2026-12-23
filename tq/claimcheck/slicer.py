@@ -498,11 +498,15 @@ class Slicer:
             self.module(parent)
         return module
 
-    def slice(self, origin_path, names):
+    def slice(self, origin_path, names, extra=()):
+        """The slice of `names` of the module at origin_path, and of each (module name, name) in `extra` (a
+        definition moved to another module, a class the inputs are built from)."""
         self.origin_path = origin_path
         module = self.module(self.origin_name)
         for name in names:
             self._select(module, name)
+        for module_name, name in extra:
+            self._request(module_name, name)
         self._fixpoint()
         return self
 

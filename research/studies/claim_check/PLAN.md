@@ -1,10 +1,10 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 23 of 23 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
+*Draft begun 13 Dec 2026; revision 24 of 23 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
 main sample is not run and this plan was never frozen. As drafted: it becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
-run. Every revision up to 21 was written before any pull request from the pilot or main sample was run; revision
-23, written after the study stopped, changes the runner and no number.*
+run. Every revision up to 21 was written before any pull request from the pilot or main sample was run; revisions
+23 and 24, written after the study stopped, change the runner and the engine and no number.*
 
 *Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
 run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
@@ -436,6 +436,24 @@ for grading changed):*
   the runner defect cost disk, not verdicts. Its records show why packages failed inside the sandbox; the README's
   pilot section gives the counts.*
 
+*Revision 24, 23 Dec 2026, after the study stopped (no rule changed, and no number of the study):*
+- *A definition that a change moved to another file was reported as removed and never compared, and the definitions of
+  a deleted file were not looked at. The engine now pairs such a definition with its new version
+  ([`tq/claimcheck/moves.py`](../../../tq/claimcheck/moves.py)): through the old module, or a package above it that
+  re-exported it, when that module still provides the name (an import, a plain assignment, a module-level
+  `__getattr__`), checked at run time to be the definition the imports lead to; otherwise the one function or class of
+  that name in the files the change added or modified, when there is exactly one, it is new there and no other module
+  lost a definition of that name, with the same positional parameters and a body at least 70% alike (the rename rule's
+  threshold). Each method of a class moved whole is a pair of its own. A pair is compared like a
+  modified function, with the whole body of each version as its changed lines, and line coverage follows the new
+  file. A name now taken from the standard library or an installed package, a name bound another way, two candidates
+  and a new module that fails to load are not compared, with the reason.*
+- *The runner reads the pull request's added and deleted non-test Python files for this, picks moved definitions with
+  the modified and renamed ones, and counts them in the record's `changes` (`moved`; `moved_refused`, a definition
+  whose candidate was refused, listed in `moved_refused` with the reason). The `removed` count, as before, is of
+  modified files only, and no longer includes the definitions that were paired.*
+- *Like revision 23's, runs with this engine on pull requests already seen are engineering only.*
+
 ## Question
 
 AI coding agents label many of their own pull requests "refactor", "cleanup", "simplify" or
@@ -472,9 +490,11 @@ when the branch merged its target branch in, the target-branch side of the lates
 changed-file list is compared with AIDev's file list and the overlap recorded. The checker runs on
 every changed top-level function and method of every modified non-test Python file, and on unchanged
 functions that read a module-level name the change altered ("affected"; at most 10 per file, the rest
-counted as uncovered). At most 25 functions per pull request: the modified and renamed ones first (a
-fixed hash picks 25 when there are more), then affected ones in file and name order in the places
-left. A pull request has 15 minutes for checks, from the end of its dependency install; a function not
+counted as uncovered); since revision 24 (engineering only), also on every definition moved from one
+non-test Python file to another (out of a modified or deleted file, into an added or modified one),
+compared with its new version. At most 25 functions per pull request: the modified, renamed and moved
+ones first (a fixed hash picks 25 when there are more), then affected ones in file and name order in
+the places left. A pull request has 15 minutes for checks, from the end of its dependency install; a function not
 reached by then is recorded as unknown ("PR time budget spent").
 
 Per function, the search runs these phases in order and stops at the first difference that repeats

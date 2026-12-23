@@ -354,3 +354,49 @@ def test_pips_messages_name_the_requirement_to_leave_out():
     conflict = ("ERROR: Cannot install a-cc and b-cc because these package versions have conflicting dependencies.\n"
                 "ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/\n")
     assert runner.without_wheel(conflict, ["a-cc", "b-cc"]) == []
+
+
+def test_a_function_moved_to_another_file_is_paired_and_counted(tmp_path):
+    """A definition the pull request moved to another file is compared with its new version, picked and counted
+    like a modified one; a deleted file's definitions are looked at for this too."""
+    runner = load_runner()
+    repo = str(tmp_path / "repo")
+    os.makedirs(os.path.join(repo, "pkg"))
+    scale = "def scale(values: list, factor: int = 2) -> list:\n    out = []\n    for v in values:\n        out.append(v * factor)\n    return out\n"
+    double = "def double(x: int) -> int:\n    y = x * 2\n    return y\n"
+    files = {"pkg/__init__.py": "", "pkg/mod.py": scale, "pkg/old.py": double}
+    for name, text in files.items():
+        with open(os.path.join(repo, name), "w") as handle:
+            handle.write(text)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    with open(os.path.join(repo, "pkg", "mod.py"), "w") as handle:
+        handle.write("from .core import scale\n")
+    with open(os.path.join(repo, "pkg", "core.py"), "w") as handle:
+        handle.write(scale + "\n\n" + double)
+    os.remove(os.path.join(repo, "pkg", "old.py"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "refactor: move code into core")
+    head = git(repo, "rev-parse", "HEAD")
+    from tq.claimcheck.prsource import PullRequest
+    copy = str(tmp_path / "clone")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", repo, copy], check=True)
+    pr = PullRequest("owner", "repo", 1, str(tmp_path))
+    pr.dir, pr.base, pr.head = copy, base, head
+    row = {"id": 2, "agent": "test", "merged": True, "owner_repo": "owner/repo", "number": 2, "html_url": "",
+           "title": "refactor: move code into core", "n_commits": 1, "modified_py": ["pkg/mod.py"]}
+    work = str(tmp_path / "work")
+    os.makedirs(work)
+    record = runner.run_pr(row, work, str(tmp_path / "repros"), "none", pr=pr)
+    assert record["status"] == "done", record
+    assert record["changes"]["moved"] == 2 and record["changes"]["removed"] == 0, record["changes"]
+    by_name = {f["qualname"]: f for f in record["functions"]}
+    assert by_name["scale"]["change"] == "moved" and by_name["scale"]["moved_to"] == {"path": "pkg/core.py", "qualname": "scale"}
+    assert by_name["double"]["path"] == "pkg/old.py" and by_name["double"]["moved_via"] == "definition only"
+    for result in by_name.values():
+        assert result["status"] == "no_difference", result
+        assert sorted(result["coverage"]) == [f"<cc:new>/pkg/core.py", f"<cc:old>/{result['path']}"], result
+    summarize = load_runner(SUMMARIZE)
+    assert all(summarize.verdict(f) == "no_difference" for f in record["functions"])

@@ -37,6 +37,7 @@ import threading
 import time
 import types
 import uuid
+import warnings
 
 from . import astutil
 from .stubs import REACHED, Stub, StubBase, StubMeta, StubTouched, TOUCHED, exception_types, is_stub, stub_name
@@ -237,6 +238,12 @@ class World:
         self.builtins["__cc_fired__"] = _FIRED
         self.builtins.update(EXCEPT_NAMES)
         self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
+        # A definition moved to another module (engine.build_job, status "moved"): the classes the inputs build that
+        # left their module, where this version has them, and whether this copy's own lookups go through a
+        # forwarding layer whose deprecation warnings are not the code's behaviour (see resolve).
+        self.aliases = {(old_module, old_name): (new_module, new_name)
+                        for old_module, old_name, new_module, new_name in data.get("aliases", ())}
+        self.quiet = bool(data.get("quiet_lookups"))
         # Each version runs in its own context, with its own decimal context: a
         # module-level `getcontext().prec = 50` in one version must not change
         # the arithmetic of the other.
@@ -478,11 +485,14 @@ class World:
 
     # -- resolving the function under test -------------------------------------
     def resolve(self, module_name, qualname):
+        top, _, rest = qualname.partition(".")
+        if (module_name, top) in self.aliases:   # a class that moved to another module, which no longer provides it
+            module_name, top = self.aliases[(module_name, top)]
+            qualname = f"{top}.{rest}" if rest else top
         module = self.load(module_name)
-        value = module
-        for part in qualname.split("."):
-            value = getattr(value, part)
-        return value
+        if self.quiet:   # inside this copy, where a module __getattr__ that imports the module it forwards to finds it
+            return self.enter(quietly, _walk, module, qualname)
+        return _walk(module, qualname)
 
     def materialize(self, value):
         if isinstance(value, Seeded):
@@ -530,6 +540,133 @@ def own_code(code, mark):
     docstring."""
     consts = tuple(own_code(c, mark) if isinstance(c, types.CodeType) else c for c in code.co_consts)
     return code.replace(co_consts=consts + ((mark,),))
+
+
+def _walk(value, qualname):
+    for part in qualname.split("."):
+        value = getattr(value, part)
+    return value
+
+
+_FORWARDING_FILTERS = (("ignore", None, DeprecationWarning, None, 0), ("ignore", None, PendingDeprecationWarning, None, 0))
+
+
+def quietly(function, *args):
+    """function(*args) with DeprecationWarning and PendingDeprecationWarning ignored: the checker's own lookup of a
+    name through the new version's forwarding layer (an import that re-exports a moved definition, a module
+    __getattr__ that warns that the name moved).  Such a warning is not the behaviour of the definition, and a
+    filter the code installed could otherwise print it (in a lookup the call's output is captured around) or raise
+    it.  Only the two filters added here are taken out afterwards: any the code installed meanwhile stay."""
+    warnings.filters[:0] = _FORWARDING_FILTERS
+    _filters_changed()
+    try:
+        return function(*args)
+    finally:
+        warnings.filters[:] = [f for f in warnings.filters if not any(f is q for q in _FORWARDING_FILTERS)]
+        _filters_changed()
+
+
+def _filters_changed():
+    changed = getattr(warnings, "_filters_mutated", None) or getattr(warnings, "_filters_mutated_lock_held", None)
+    if changed is not None:
+        changed()
+
+
+def moved_problem(world, target):
+    """Why what the new version gives for a moved definition (engine.build_job, status "moved") is not the
+    definition the check watches the lines of, or None.  The name is looked up the way the target is (in the old
+    module or a package that re-exported it, through its forwarding layer); it must be the very object the
+    definition binds in its own module, and the function the check runs must be that definition's code (a
+    decorator may wrap it, as long as the wrapper says what it wraps, or the definition is decorated)."""
+    moved = target.get("moved")
+    if not moved:
+        return None
+    where = f"{target['path']} (line {moved['line']})"
+    given = world.resolve(target["module"], moved["provided"])
+    module = world.load(target["defined_in"])
+    own = vars(module).get(moved["name"], _ABSENT)
+    if own is _ABSENT:
+        return f"the moved definition: {target['defined_in']} does not bind {moved['name']} once it is loaded"
+    if given is not own:
+        return (f"the moved definition: the new version's {target['module']} gives {_kind(given)} for {moved['provided']}, "
+                f"not the definition in {where}")
+    function = own
+    for part in (moved.get("member") or "").split(".") if moved.get("member") else ():
+        holder = function
+        function = vars(holder).get(part, _ABSENT) if isinstance(holder, type) else _ABSENT
+        if function is _ABSENT:
+            return f"the moved definition: the class {moved['name']} in {target['defined_in']} does not define {moved['member']} itself"
+    function = _accessor(function, moved.get("accessor"))
+    code = _code(function)
+    if code is None:
+        return (f"the moved definition: the new version gives {_kind(function)} for it, whose source the checker cannot "
+                f"locate (a built-in, a C function, a functools.partial or another object without code of its own)")
+    if code.co_filename != world.filename(target["path"]) or code.co_firstlineno not in (moved["line"], moved["first"]):
+        if not moved.get("decorated"):
+            return (f"the moved definition: the new version gives a function defined elsewhere "
+                    f"({clean(code.co_filename)}, line {code.co_firstlineno}), not the definition in {where}")
+    return None
+
+
+_ABSENT = object()
+
+
+def _kind(value):
+    if is_stub(value) or isinstance(value, StubBase):
+        return "a stand-in"
+    if isinstance(value, functools.partial):
+        return "a functools.partial"
+    if isinstance(value, types.FunctionType):
+        name = value.__code__.co_name
+        return "a lambda" if name == "<lambda>" else f"the function {clean(value.__qualname__)} of {clean(str(value.__module__))}"
+    if isinstance(value, (types.BuiltinFunctionType, types.BuiltinMethodType)):
+        return f"the built-in {getattr(value, '__name__', '?')}"
+    if isinstance(value, type):
+        return f"the class {class_label(value)}"
+    if isinstance(value, types.ModuleType):
+        return f"the module {clean(value.__name__)}"
+    return f"an object of type {type_name(value)}"
+
+
+def _accessor(member, accessor):
+    """The function behind a class member: a property's getter (or its setter or deleter), the function a
+    staticmethod, classmethod or cached_property holds, or the member itself."""
+    if isinstance(member, property):
+        return {"setter": member.fset, "deleter": member.fdel}.get(accessor, member.fget)
+    if isinstance(member, (staticmethod, classmethod)):
+        return member.__func__
+    if isinstance(member, functools.cached_property):
+        return member.func
+    return member
+
+
+def _code(value):
+    """The code object of a Python function, after the wrappers that say what they wrap (__wrapped__); else None."""
+    try:
+        value = inspect.unwrap(value)
+    except (Exception, StubTouched):   # a cycle of __wrapped__, a stand-in
+        return None
+    return value.__code__ if isinstance(value, types.FunctionType) else None
+
+
+DEPRECATION = {"builtins.DeprecationWarning", "builtins.PendingDeprecationWarning"}
+
+
+def fresh_failures(old_failures, new_failures, defined_in=None):
+    """The new version's genuine load failures that the old version does not have (by module and exception type).
+    For a definition moved to another module (defined_in: its new module) the modules of the two versions have
+    other names, so a failure counts when no genuine failure of the old version has its exception type; and a
+    deprecation warning a filter turned into an error counts only in the definition's own module, not in the
+    forwarding layer (the old module, or a package, that re-exports it).  child.Search.load_difference does not
+    report these as a counterexample, but refuses the comparison: the statements of the old module that the old
+    version's slice left out were never run, and in a real import they run too."""
+    old = [f for f in old_failures if f.get("genuine")]
+    new = [f for f in new_failures if f.get("genuine")]
+    if defined_in is None:
+        seen = {(f["module"], f.get("type")) for f in old}
+        return [f for f in new if (f["module"], f.get("type")) not in seen]
+    seen = {f.get("type") for f in old}
+    return [f for f in new if f.get("type") not in seen and (f["module"] == defined_in or f.get("type") not in DEPRECATION)]
 
 
 def genuine_failure(error):
@@ -1126,9 +1263,36 @@ def clean(text):
     if "<cc:" in text:
         text = _COPY_TAG.sub("", _COPY_LINE.sub(_no_line, text))
     text = _PREFIX.sub("", _ADDRESS.sub("", text))
+    for pattern, replacement in _SAME_PLACES:
+        text = pattern.sub(replacement, text)
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+_SAME_PLACES = []   # (pattern, replacement): see same_places
+
+
+def same_places(pairs):
+    """For a definition moved to another module: [new, old] pairs of module names and file paths (its new module and
+    file, the old ones) that clean() reads as the same, as class_label reads a class of the code under test by its
+    qualname alone.  What the code prints or shows of where it is defined (a traceback, a logger named after its
+    module, the default repr of an object, a class or a module) then reads the same in both versions.  A dotted
+    module name is replaced wherever it stands as a whole name; a module name without a dot only before an attribute
+    (`name.Point`) or in quotes; a file path wherever it stands.  Both versions' text go through the same
+    replacements, so text that was equal stays equal.  A value the code computes from __file__ or from __name__ is
+    compared as it is (a path next to its own file names another directory once the module moved)."""
+    _SAME_PLACES[:] = []
+    for new, old in pairs or ():
+        if not new or not old or new == old:
+            continue
+        if new.endswith(".py"):
+            pattern = re.compile(r"(?<![\w./-])" + re.escape(new) + r"(?![\w])")
+        elif "." in new:
+            pattern = re.compile(r"(?<![\w.])" + re.escape(new) + r"(?![\w])")
+        else:
+            pattern = re.compile(r"(?<![\w.])(?:" + re.escape(new) + r"(?=\.[A-Za-z_])|(?<=['\"])" + re.escape(new) + r"(?=['\"]))")
+        _SAME_PLACES.append((pattern, old.replace("\\", "\\\\")))
 
 
 def class_label(cls):
@@ -2846,7 +3010,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         return Outcome("timeout")
     except Exception as error:
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
-    module = world.modules.get(target["module"])
+    module = world.modules.get(target.get("defined_in") or target["module"])   # (a moved definition's own module)
     try:
         with timeout(seconds):
             before = module_snapshot(module)

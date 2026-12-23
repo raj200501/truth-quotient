@@ -23,7 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 from tq.claimcheck.cli import compared   # noqa: E402
 
 INPUTS, LINES, REACH = 200, 0.6, 0.4
-REASONS = [("the change was not exercised", "changed lines ran only in inputs set aside"),
+REASONS = [("the moved definition:", "moved definition not found at run time"),
+           ("compared only when its new modules load", "moved definition's new module fails to load"),
+           ("the change was not exercised", "changed lines ran only in inputs set aside"),
            ("no input ran any changed line", "no input ran a changed line"),
            ("the old version raised on every input", "the old version raised on every input"),
            ("no input ran to completion", "no input completed in both versions"),

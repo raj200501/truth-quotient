@@ -31,11 +31,16 @@ CHECKED_STATUSES = ("M", "A", "D")   # modified, added, deleted (a moved file is
 
 
 def changed_python_files(repo, base, head):
+    return [path for _, path in changed_python_statuses(repo, base, head)]
+
+
+def changed_python_statuses(repo, base, head):
+    """[(status, path)] of the Python files that differ: "M", "A" or "D"."""
     if head is None:
         out = git(repo, "diff", "--name-status", "--no-renames", base).stdout
     else:
         out = git(repo, "diff", "--name-status", "--no-renames", base, head).stdout
-    return [path for status, _, path in (line.partition("\t") for line in out.splitlines())
+    return [(status, path) for status, _, path in (line.partition("\t") for line in out.splitlines())
             if status in CHECKED_STATUSES and path.endswith(".py")]
 
 
@@ -94,6 +99,21 @@ def coverage_text(result):
     return ", ".join(parts) if parts else "no changed lines to reach"
 
 
+def location(r):
+    """path::qualname of a result, and where a definition that moved to another file went."""
+    name = f"{r.get('path')}::{r.get('qualname')}"
+    to = r.get("moved_to")
+    if r.get("change") == "moved" and to:
+        name += f" (moved to {to['path']}::{to['qualname']})"
+    return name
+
+
+def moved_text(r):
+    """For a markdown list: " (moved to `path::qualname`)" for a definition that moved to another file, else ""."""
+    to = r.get("moved_to")
+    return f" (moved to {code(to['path'] + '::' + to['qualname'])})" if r.get("change") == "moved" and to else ""
+
+
 def report(results, claim, out=None):
     out = sys.stdout if out is None else out
     checked = [r for r in results if r.get("status") in ("counterexample", "no_difference", "unknown")]
@@ -101,7 +121,7 @@ def report(results, claim, out=None):
     print(f"Claim Check{(' - ' + claim) if claim else ''}", file=out)
     print(f"{len(checked)} changed function(s); {len(differ)} with a counterexample", file=out)
     for r in results:
-        name = f"{r.get('path')}::{r.get('qualname')}"
+        name = location(r)
         if r.get("via"):
             name += f"  (code unchanged; depends on changed name(s): {', '.join(r['via'][:4])})"
         status = r.get("status")
@@ -134,6 +154,8 @@ def report(results, claim, out=None):
             print(f"  {r.get('reason')}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
+            if r.get("reason") and r.get("reason") != r.get("change"):   # a definition that moved, not paired
+                print(f"  not compared with a definition elsewhere: {r['reason']}", file=out)
         elif status == "skipped":
             print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
         elif status == "not_compared" and r.get("change") == "uncovered":
@@ -183,7 +205,7 @@ def difference_rows(rows):
         evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
         if ce.get("slow"):
             evidence += f" (note: {ce['slow']})"
-        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
+        lines.append(f"| {code(location(r))} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
                      f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
     return lines
 
@@ -236,17 +258,21 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     if same:
         lines.append("")
         lines.append("No difference found (not a proof): " + ", ".join(
-            f"{code(r['qualname'])} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})" for r in same[:10]))
+            f"{code(r['qualname'])}{moved_text(r)} ({compared(r)} inputs{aside_text(r)}, changed lines run: {coverage_text(r)})"
+            for r in same[:10]))
     if unknown:
         lines.append("")
-        lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}: {(r.get('reason') or 'unknown')[:120]}" for r in unknown[:10]))
+        lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}{moved_text(r)}: {(r.get('reason') or 'unknown')[:120]}"
+                                                 for r in unknown[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
     if gone:
         lines.append("")
         lines.append("Added or removed, so not compared: " + ", ".join(
             f"{code(r['path'])} ({r.get('change', 'skipped')})" if r.get("status") == "skipped"
-            else f"{code(r['path'] + '::' + str(r.get('qualname')))} ({r['change']})" for r in gone[:12])
+            else f"{code(r['path'] + '::' + str(r.get('qualname')))} ({r['change']}"
+                 + (f"; not paired with a definition elsewhere: {r['reason'][:100]}" if r.get("reason") not in (None, r["change"]) else "")
+                 + ")" for r in gone[:12])
             + (f", and {len(gone) - 12} more" if len(gone) > 12 else ""))
     packages = packages_text(results)
     if packages:
@@ -423,7 +449,7 @@ def run(argv=None):
             print(f"could not fetch {args.pr}: {pr.error}", file=sys.stderr)
             return 2
         old_tree, new_tree = pr.trees()
-        paths = [p for s, p in pr.changed_files() if s in CHECKED_STATUSES and p.endswith(".py")]
+        changed = [(s, p) for s, p in pr.changed_files() if s in CHECKED_STATUSES and p.endswith(".py")]
         claim = args.claim
     else:
         repo = os.path.abspath(args.repo)
@@ -439,24 +465,24 @@ def run(argv=None):
             base = args.base or "HEAD"
             old_tree = GitTree(repo, base)
             disk = DirTree(repo)
-            paths = changed_python_files(repo, base, None)
-            new_tree = OverlayTree(old_tree, {p: disk.read(p) for p in paths})
+            changed = changed_python_statuses(repo, base, None)
+            new_tree = OverlayTree(old_tree, {p: disk.read(p) for _, p in changed})
         else:
             base = args.base or f"{args.head}~1"
             old_tree, new_tree = GitTree(repo, base), GitTree(repo, args.head)
-            paths = changed_python_files(repo, base, args.head)
+            changed = changed_python_statuses(repo, base, args.head)
         claim = args.claim or (git(repo, "log", "-1", "--format=%s", args.head).stdout.strip() if not args.worktree else "")
+    paths = [p for _, p in changed]
     if args.path:
         paths = [p for p in paths if p in set(args.path)]
     sources = []
     for path in paths:
         sources += [old_tree.read(path) or "", new_tree.read(path) or ""]
-    results = []
     real = engine.INSTALLED if packages == "installed" else ()
     extra = engine.import_paths(exclude=[d for d in (cleanup, None if args.pr else repo) if d]) if real else ()
-    for path in paths:
-        results += engine.check_file(old_tree, new_tree, path, budget=budget, sources=sources, claim=claim,
-                                     sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra)
+    # Every changed file, so that a definition moved from one file to another is compared as such (engine.check_files)
+    results = engine.check_files(old_tree, new_tree, changed, budget=budget, sources=sources, claim=claim,
+                                 sandboxed=not args.no_sandbox, real_packages=real, extra_paths=extra, only=set(paths))
     for r in results:
         repro = r.get("repro")
         if repro and r.get("status") == "counterexample":

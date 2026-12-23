@@ -64,10 +64,10 @@ def build_input(runtime, world, target, source=None):
     import random
     namespace = {{"types": types, "datetime": datetime, "decimal": decimal, "fractions": fractions, "collections": collections, "random": random,
                  "pathlib": pathlib, "uuid": uuid, "float": float, "frozenset": frozenset, "set": set, "list": list}}
-    module = world.load(target["module"])
-    for key, value in vars(module).items():
-        if isinstance(value, type):
-            namespace.setdefault(key, value)
+    for name in dict.fromkeys([target["module"], target.get("defined_in") or target["module"]]):
+        for key, value in vars(world.load(name)).items():   # (a moved definition's classes are in its own module)
+            if isinstance(value, type):
+                namespace.setdefault(key, value)
     evaluate = lambda text, extra=None: eval(text, dict(namespace, **(extra or {{}})))
     instance = None
     if source.get("self"):
@@ -110,6 +110,7 @@ def main():
         return 2
     import contextlib, io
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
+    cc.runtime.same_places(TARGET_NEW.get("same_place"))   # a moved definition's new module reads as its old one, as in the check
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
     cc.runtime.HEADROOM_SHIFT[0] = EXPECTED.get("headroom_shift", 0)   # (only the checker's depth check sets this)
@@ -138,8 +139,7 @@ def main():
             except Exception:
                 pass
             failures[tag] = [f for f in world.failures if f.get("genuine")]
-        seen = {{(f["module"], f.get("type")) for f in failures["old"]}}
-        fresh = [f for f in failures["new"] if (f["module"], f.get("type")) not in seen]
+        fresh = cc.runtime.fresh_failures(failures["old"], failures["new"], TARGET_NEW.get("defined_in"))
         print("old version:", "loads" if not failures["old"] else json.dumps(failures["old"][:2], default=repr))
         print("new version:", json.dumps(fresh[:2] or failures["new"][:2], default=repr) if failures["new"] else "loads")
         tier = "strong" if fresh else "same"

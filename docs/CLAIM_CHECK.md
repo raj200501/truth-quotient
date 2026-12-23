@@ -11,7 +11,7 @@ It answers with one of three things for each changed function:
 |---|---|
 | **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit or out of memory, needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. Not a proof. |
-| **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
+| **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: async code, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too, a removed one with the reason it was not paired with a definition elsewhere when a candidate was found. |
 
 The wording is deliberate: Claim Check says a claim is *contradicted on this input*, never that the code
 has a bug. Sometimes the new behavior is the better one; the claim that nothing changed is still false.
@@ -87,7 +87,18 @@ flowchart LR
    unchanged but that read something the change altered (a module-level constant or import, a class
    attribute such as `TAX = 0.2 -> 0.25`, a decorator, a class's bases). Methods of nested classes and
    property getters, setters and deleters are included. A change nothing checkable depends on is
-   listed as not checked.
+   listed as not checked. A definition the change *moved* to another file is compared with its new
+   version (status `moved`, with where it was and where it went), as a method moved up into a base
+   class is: when the old module (or a package above it that re-exported it) still provides the name,
+   by an import, a plain assignment such as `f = other.g`, or a module-level `__getattr__`, the new
+   version is whatever that module gives for the name, checked at run time to be the definition the
+   imports lead to; when nothing provides it any more, the one function or class of that name in the
+   files the change added or modified, if there is exactly one, it is new there and no other module
+   lost a definition of that name, with the same positional parameters and a body at least 70% alike.
+   A class moved whole is compared method by method. The changed lines are the whole body of each
+   version, and line coverage follows the new definition's file. A name now taken from the standard
+   library or an installed package, a name bound some other way (a call, a `functools.partial`), two
+   candidates, or a new module that fails to load is not compared, and the reason is given.
 2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
    constants, classes, and the repository modules it imports. Installed packages are imported for real
    wherever the sandbox's unprivileged user and private network are in force (see Safety; the GitHub
@@ -298,6 +309,17 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   caller's globals). A name neither version binds, such as a misspelling, keeps its stand-in, so the
   inputs that reach it are set aside, and a misspelt name behind a branch that other inputs skip can come
   out "no difference".
+- **Where a moved definition lives is not compared.** As for a class of the code under test, which is
+  compared by its qualified name whatever module defines it, the new module's name and file read as the old
+  ones in what a moved definition prints or shows of them (a traceback, a logger named after its module,
+  the default repr of an object, a class or a module). A value the code computes from `__file__` or
+  `__name__` is compared as it is: a moved module that looks for a data file next to itself looks in
+  another directory. Deprecation warnings (`DeprecationWarning`, `PendingDeprecationWarning`) that the
+  forwarding layer gives while the checker looks the name up (a module `__getattr__` that says the name
+  moved) are ignored; every warning the definition itself gives counts. Whether callers can still import
+  the name from the old module is not checked, only what the definition does; and a moved definition
+  whose new modules fail to load is reported as not checked, not as a counterexample, because the old
+  module's statements that the old function did not need were never run.
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters
