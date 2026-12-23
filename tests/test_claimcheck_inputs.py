@@ -1979,3 +1979,131 @@ def test_specs_and_strategies_without_the_new_features_are_unchanged():
     union = {"t": "union", "of": [{"t": "none"}, {"t": "int"}]}
     assert infer.added(union, usage, "value", hinted=False) is union
     assert repro.names_fixture({"fixture": "/r"}, {"input": {"args": ["1"], "kwargs": {}, "self": None}}) is None
+
+
+# -- where each argument's kind comes from (tier A needs it to come from what the code declares) ------------------
+
+def params_of(source, name, method=False):
+    tree = ast.parse(textwrap.dedent(source))
+    context = infer.Context("m", tree)
+    node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
+    return {p["name"]: p for p in infer.function_params(node, context, method=method)}
+
+
+def test_parameters_say_what_their_kind_was_inferred_from():
+    """Usage says which uses gave the kind; a literal comparison or an isinstance check declares it; a hint is kept
+    as written, also one the checker could not use (its spec marks the part it could not build)."""
+    used = params_of("def f(title, s, n):\n    m = len(title)\n    return s.split(','), n + 1", "f")
+    assert used["title"]["source"] == "usage" and used["title"]["inferred_from"] == ["passing it to len()"], used
+    assert used["s"]["inferred_from"] == ["calling its method split()"] and "declared_by" not in used["s"], used
+    assert used["n"]["inferred_from"] == ["arithmetic with the literal 1"], used
+    compared = params_of("def f(mode):\n    return mode == 'fast'", "f")["mode"]
+    assert compared["declared_by"] == "comparison" and "inferred_from" not in compared, compared
+    checked = params_of("def f(x):\n    if isinstance(x, str):\n        return x.strip()\n    return x", "f")["x"]
+    assert checked["declared_by"] == "isinstance", checked
+    combined = params_of("def f(n):\n    total = 0\n    total += n\n    return total", "f")["n"]
+    assert combined.get("inferred_from") == ["the constant the code assigns to total, which it is combined with"], combined
+    obj = params_of("def f(item):\n    return item.name + item.kind", "f")["item"]
+    assert obj["spec"]["t"] == "obj" and obj["inferred_from"][0].startswith("the attributes it reads"), obj
+    unusable = params_of("def f(rows: list['np.ndarray']): pass", "f")["rows"]
+    assert unusable["source"] == "hint" and unusable["hint"] == "list['np.ndarray']", unusable
+    assert unusable["spec"] == {"t": "list", "of": {"t": "any", "unusable": "np.ndarray"}}, unusable
+    whole = params_of("def f(a: 'np.array'): pass", "f")["a"]
+    assert whole["source"] != "hint" and whole["hint"] == "np.array", whole
+    function = params_of("from typing import Callable\ndef f(g: Callable[[int], int]): pass", "f")["g"]
+    assert function["spec"] == {"t": "callable", "signature": "Callable[[int], int]"}, function
+    assert params_of("def f(x=None): pass", "f")["x"]["none_default"] is True
+
+
+def test_input_kinds_name_each_argument_the_code_does_not_declare():
+    """child.input_kinds on a counterexample's input: an argument of a declared kind gives nothing; any other says
+    where its kind came from, an instance's constructor arguments too."""
+    from types import SimpleNamespace
+
+    def kinds(source, name, args, kwargs=None, call_site=False, self_spec=None, instance=None):
+        params = list(params_of(source, name, method=instance is not None).values())
+        return [n["text"] for n in child.input_kinds({"args": args, "kwargs": kwargs or {}, "self": instance}, params,
+                                                     self_spec, call_site)]
+
+    hinted = "def f(xs: list[int], label: str = 'a', limit=3, mode=None):\n    return mode == 'x'"
+    assert kinds(hinted, "f", [[1, 2]], {"label": "b", "limit": 0}) == []
+    assert kinds(hinted, "f", [[1]], {"mode": None}) == []                     # None where the default is None
+    assert kinds(hinted, "f", [None]) == ["`xs` is None, which its hint `list[int]` does not allow"]
+    assert kinds(hinted, "f", [[1]], {"limit": "x"}) == ["`limit` is a str, not of the kind of its default"]
+    assert kinds(hinted, "f", [None], call_site=True) == [
+        "`xs` is None, which its hint `list[int]` does not allow, a constant taken from a call elsewhere in the code"]
+    assert kinds("def f(title):\n    return len(title)", "f", [""]) == [
+        "`title` is a str, a kind inferred from passing it to len()"]
+    assert kinds("def f(count): pass", "f", [3]) == ["`count` is an int, a kind inferred from its name"]
+    assert kinds("def f(thing): pass", "f", [0]) == [
+        "`thing` is an int, a guess: nothing in the code says what kind it takes (no type hint, default or telling use)"]
+    assert kinds("def f(thing): pass", "f", [0], call_site=True) == [
+        "`thing` is an int, a constant taken from a call elsewhere in the code, not a kind the function declares"]
+    [text] = kinds("def f(item):\n    return item.name", "f", [SimpleNamespace(name="a")])
+    assert text.startswith("`item` is an object built from how the code uses it: the attributes it reads"), text
+    assert kinds("def f(rows: list['np.ndarray']): pass", "f", [[None]]) == [
+        "`rows` is a list, where its hint names `np.ndarray`, which the checker could not use"]
+    assert kinds("def f(rows: list['np.ndarray']): pass", "f", [[]]) == []      # no item of the unusable kind
+    [text] = kinds("def f(a: 'np.array'): pass", "f", [0])
+    assert text.endswith("(its hint `np.array` could not be used)"), text
+    assert kinds("from typing import Callable\ndef f(g: Callable[[int], int]): pass", "f", [len]) == [
+        "`g` is a stand-in function (len), not checked against the signature its hint gives (`Callable[[int], int]`)"]
+    assert kinds("def f(mode):\n    return mode == 'fast'", "f", [""]) == []
+    assert kinds("def f(mode):\n    return mode == 'fast'", "f", [0]) == [
+        "`mode` is an int, not a kind the code compares it with a literal of"]
+    assert kinds("def f(x):\n    if x is None:\n        return 0\n    return len(x)", "f", [None]) == []
+    assert kinds("def f():\n    return 1", "f", []) == [] and child.input_kinds(None) == []
+    box = "class Box:\n    def __init__(self, width, unit: str = 'cm'):\n        self.width = width\n    def show(self):\n        return self.width\n"
+    tree = ast.parse(box)
+    spec = infer.hint_spec(ast.Name("Box"), infer.Context("m", tree))
+    assert spec["t"] == "class", spec
+    instance = child.Construct("m", "Box", [0], {"unit": "mm"})
+    assert kinds(box, "show", [], self_spec=spec, instance=instance) == [
+        "`width` of `Box(...)` is an int, a kind inferred from its name"]
+
+
+def test_an_argument_of_an_undeclared_kind_makes_a_counterexample_tier_b():
+    """End to end: an argument whose kind came from generic use, an object built from usage, a constructor argument
+    named but not hinted, a hint the checker could not use, or a constant from a call elsewhere (None for a hint that
+    is not Optional) gives tier B with one caveat; the same pairs with declared kinds (a hint, a default, a literal
+    the code compares with, None as the default) stay tier A."""
+    def tier_b(result, words):
+        assert result["status"] == "counterexample" and result["tier"] == "B", result
+        [caveat] = [c for c in result["caveats"] if c.startswith(engine.INPUT_KINDS)]
+        assert words in caveat, caveat
+        assert len(result["caveats"]) == 1, result["caveats"]
+
+    def tier_a(result):
+        assert result["status"] == "counterexample" and result["tier"] == "A" and not result["caveats"], result
+
+    tier_b(check("def divider(title):\n    return '=' * (40 - len(title))\n",
+                 "def divider(title):\n    return '=' * (39 - len(title))\n", "divider"),
+           "a kind inferred from passing it to len()")
+    tier_b(check("def label(item):\n    return item.name + ':' + item.kind\n",
+                 "def label(item):\n    return item.kind + ':' + item.name\n", "label"),
+           "`item` is an object built from how the code uses it")
+    box = '''
+        class Box:
+            def __init__(self, width{hint}):
+                self.width = width
+            def show(self) -> str:
+                return "[" + " " * self.width + "]"
+    '''
+    tier_b(check(box.format(hint=""), swap(box.format(hint=""), '"]"', '" ]"'), "Box.show"),
+           "`width` of `Box(...)` is an int, a kind inferred from its name")
+    tier_a(check(box.format(hint=": int"), swap(box.format(hint=": int"), '"]"', '" ]"'), "Box.show"))
+    tier_b(check("def first(rows: list['np.ndarray']):\n    return rows[0] if rows else None\n",
+                 "def first(rows: list['np.ndarray']):\n    return rows[-1] if rows else None\n", "first"),
+           "where its hint names `np.ndarray`, which the checker could not use")
+    size = "def size(xs{hint}):\n    return len(xs or [])\n"
+    changed = "def size(xs{hint}):\n    return len(xs or ()) + (xs is None)\n"
+    caller = ["def main():\n    return size(None)\n"]
+    tier_b(check(size.format(hint=": list"), changed.format(hint=": list"), "size", sources=caller),
+           "`xs` is None, which its hint `list` does not allow, a constant taken from a call elsewhere in the code")
+    tier_b(check(size.format(hint=""), changed.format(hint=""), "size", sources=caller),
+           "a constant taken from a call elsewhere in the code")
+    tier_a(check(size.format(hint="=None"), changed.format(hint="=None"), "size", sources=caller))
+    tier_a(check("def mode(m):\n    if m == 'fast':\n        return 1\n    return 2\n",
+                 "def mode(m):\n    if m == 'fast' or m == '':\n        return 1\n    return 2\n", "mode"))
+    tier_a(check("def pad(text: str, width=4) -> str:\n    return text.rjust(width)\n",
+                 "def pad(text: str, width=4) -> str:\n    return text.ljust(width)\n", "pad"))

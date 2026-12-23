@@ -272,6 +272,25 @@ def test_the_reach_rule_counts_what_the_plan_says():
         summary.summarize(ids[:4], frame, records)
 
 
+def test_the_summary_counts_distinct_counterexamples_next_to_functions():
+    """One cause counts once: functions of one pull request whose counterexamples have the same call (the comment that
+    names the function a module load was checked for left out) and the same outcomes are one distinct counterexample,
+    at the strongest tier of the functions it stands for."""
+    summary = load_runner(SUMMARIZE)
+    fails = {"kind": "raise", "error": "ModuleNotFoundError", "message": "No module named 'x'"}
+
+    def function(name, tier, call, new=fails):
+        return {"status": "counterexample", "tier": tier, "qualname": name,
+                "counterexample": {"call": call, "old": {"kind": "return", "value": "the module loads"}, "new": new}}
+
+    records = [{"id": 1, "status": "done", "functions": [
+                    function("f", "B", "import m  # the module of f"), function("g", "A", "import m  # the module of g"),
+                    function("h", "B", "import m  # the module of h", new=dict(fails, message="No module named 'y'"))]},
+               {"id": 2, "status": "done", "functions": [function("f", "B", "import m  # the module of f")]}]
+    whole = summary.summarize([1, 2], {1: {"tier": "A"}, 2: {"tier": "A"}}, records)
+    assert whole["counterexamples"] == {"functions": {"A": 1, "B": 3}, "distinct": {"A": 1, "B": 2}}
+
+
 def test_the_summary_counts_the_reach_of_pull_requests_with_packages_installed_on_a_guess():
     # How much of the reach depends on guessing: the pull requests for which run_aidev.install installed a package
     # on a guess (record["install"]["inferred"]), their verdicts and their counterexamples, beside every other key,

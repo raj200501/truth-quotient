@@ -155,6 +155,8 @@ def report(results, claim, out=None):
         if status in ("counterexample", "no_difference", "unknown"):
             for note in r.get("notes") or []:
                 print(f"  note: {note}", file=out)
+    if differ:
+        print(f"\n{TIER_RULE}.", file=out)
     sample = sample_folder_text(results)
     if sample:
         print(f"\n{sample.replace('`', '')}", file=out)
@@ -202,7 +204,8 @@ def outcome_cell(outcome):
 
 def failing(r, fail_on="A"):
     """Whether a result contradicts the claim outright: a counterexample of a tier that fails the check
-    (tier A by default; tier B carries a caveat such as an edge-case input or a difference == does not see)."""
+    (tier A by default; tier B carries a caveat such as an input both versions reject, an argument whose kind the
+    code does not declare, an edge-case input or a difference == does not see)."""
     return r.get("status") == "counterexample" and r.get("tier", "B") in (("A",) if fail_on == "A" else ("A", "B"))
 
 
@@ -219,8 +222,14 @@ def difference_rows(rows):
 
 
 # What a caveat can be, for the comment's text about differences that carry one.
-CAVEAT_KINDS = ("such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
+CAVEAT_KINDS = ("such as an input both versions reject or only the new version accepts, an argument of a kind the code does "
+                "not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
                 "package installed on a guess")
+
+# What tier A needs, for the report and the comment (see engine.grade).
+TIER_RULE = ("Tier A needs the old version to have accepted the input (returned, not raised), every argument to be of a kind "
+             "the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), "
+             "and no other caveat; every other difference is tier B, with the caveats that say why")
 
 
 def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
@@ -242,7 +251,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
         lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
-                     "on inputs the old version handled.")
+                     "on inputs the old version handled" + (" (tier A: inputs it accepted, every argument of a kind the code "
+                                                            "declares)." if fail_on == "A" else "."))
         lines.append("")
         lines += difference_rows(differ)
         lines.append("")
@@ -296,7 +306,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, "
                  + FOOTER_ISOLATION.get(isolation, FOOTER_ISOLATION["sandbox"]) + ". A difference counts only on an input the old "
                  "version handled (it returned, rejected the input with an error it raises on purpose, or exited through "
-                 "<code>sys.exit</code>) and only if it repeats in fresh processes.</sub>")
+                 "<code>sys.exit</code>) and only if it repeats in fresh processes. " + TIER_RULE + ".</sub>")
     return "\n".join(lines) + "\n"
 
 
