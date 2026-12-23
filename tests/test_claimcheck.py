@@ -2181,6 +2181,45 @@ def test_each_run_reports_the_layers_it_had():
     assert unsandboxed["layers"]["user"] is None and unsandboxed["layers"]["private_tmp_off"] == "the code runs without the sandbox"
 
 
+def test_a_process_that_gives_no_result_keeps_the_end_of_its_standard_error_apart_from_the_reason(monkeypatch):
+    # What a process wrote on its way out (Python's traceback, say) is why it gave no result.  The last 600
+    # characters are kept, with credentials in URLs hidden, in a field of their own: never in the reason, which the
+    # report and the pull request comment show.
+    import io
+    from tq.claimcheck import cli
+    script = ("import sys\n"
+              "sys.stderr.write('x' * 2000 + ' fetching https://someone:hunter2@example.invalid/simple ' + 'y' * 100 + '\\n')\n"
+              "sys.exit(3)\n")
+    run = sandbox.run_script(script, seconds=20)
+    assert run["ran"] is False and run["reason"] == "no result line (exit 3)", run
+    tail = run["stderr_tail"]
+    assert len(tail) == sandbox.STDERR_TAIL == 600, tail
+    assert tail.endswith(" fetching https://****@example.invalid/simple " + "y" * 100), tail
+    assert "hunter2" not in tail and engine.run_record(run)["stderr_tail"] == tail
+    finished = sandbox.run_script("import json, sys\nsys.stderr.write('a warning')\n"
+                                  "print('CLAIMCHECK-RESULT ' + json.dumps({'tier': 'none'}))\n", seconds=20)
+    assert finished["ran"] and "stderr_tail" not in finished and "stderr_tail" not in engine.run_record(finished), finished
+
+    # The search's process, given a job it cannot read: it fails before it sends its standard error to /dev/null
+    # (child.main), and the engine's result keeps the end of the traceback.
+    real = engine.build_job
+
+    def build_job(*args, **kwargs):
+        job, reason = real(*args, **kwargs)
+        job["repo_tops"] = 5   # runtime.configure_packages takes a list
+        return job, reason
+
+    monkeypatch.setattr(engine, "build_job", build_job)
+    result = check("def f(x: int) -> int:\n    return x\n", "def f(x: int) -> int:\n    return x + 1\n", "f")
+    assert result["status"] == "unknown" and result["reason"] == "the sandbox process exited (1) without a result", result
+    assert result["stderr_tail"].endswith("TypeError: 'int' object is not iterable"), result
+    text = io.StringIO()
+    cli.report([result], "", out=text)
+    shown = cli.markdown_report([result], "") + text.getvalue()
+    assert "the sandbox process exited (1) without a result" in shown
+    assert "TypeError" not in shown and "configure_packages" not in shown, shown
+
+
 def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
     # sum(xs) / len(xs) and statistics.fmean differ only when values cancel or overflow together;
     # the fixed edge sweep tries those lists every time, whatever the random search draws.

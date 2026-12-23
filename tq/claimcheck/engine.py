@@ -440,6 +440,16 @@ def not_reproduced(runs, expected, klass=None):
     return f"counterexample did not reproduce in a fresh process (expected {wanted[:200]}; the fresh runs saw {'; '.join(seen)[:200]})"
 
 
+def run_record(run):
+    """What a result keeps of a confirmation run: with "layers", the operating-system layers its process had
+    (sandbox.run_script), and for a run that gave no result, "stderr_tail": the end of its standard error, kept
+    apart from its reason (sandbox.stderr_tail)."""
+    record = {k: run.get(k) for k in ("ran", "tier", "class", "reason", "old", "new", "layers")}
+    if run.get("stderr_tail"):
+        record["stderr_tail"] = run["stderr_tail"]
+    return record
+
+
 def confirm_by_script(job, result, claim, sandboxed):
     """(repro record, runs): the counterexample's repro script, run twice in fresh processes (hash seeds 0 and 1)."""
     script = repro.script(job, result, claim)
@@ -450,8 +460,7 @@ def confirm_by_script(job, result, claim, sandboxed):
     record = {
         "script": script,
         "sha256": repro.digest(script),
-        # "layers": the operating-system layers each run's process had (sandbox.run_script).
-        "runs": [{k: r.get(k) for k in ("ran", "tier", "class", "reason", "old", "new", "layers")} for r in runs],
+        "runs": [run_record(r) for r in runs],
         # The same kind of difference, not only the same tier: a hang must not come back as a value.
         "reproduced": all(r.get("ran") and r.get("tier") == expected and r.get("class") == klass for r in runs),
     }

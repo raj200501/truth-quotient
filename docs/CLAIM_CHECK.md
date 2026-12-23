@@ -272,7 +272,10 @@ code starts, so a run cannot fake it, and no run is repeated without the layer. 
 layer (without root, all of them), runs go without it. The JSON result's `isolation.layers` is what a
 probe run had (`sandbox.isolation()`: each layer, the Landlock ABI, and why a layer is off), each
 function's result and each repro run carry the layers their own process had (`layers`), and the
-comment's footer says whether the layers that hold against native code were all in force.
+comment's footer says whether the layers that hold against native code were all in force. A process
+that gives no result leaves the last 600 characters of its standard error (Python's traceback, say),
+with any credentials in URLs hidden, in a field of their own, `stderr_tail`: the reason, the report
+and the comment never show them.
 
 Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
 environment variables; threads are allowed, and so are unconnected AF_UNIX sockets, which an asyncio event

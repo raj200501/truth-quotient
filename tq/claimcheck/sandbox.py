@@ -780,7 +780,7 @@ def _probe(layers, cgroup, abi):
         if plan is None:
             return [], why
         setup["private"] = dict(plan, landlock=abi)
-    out, code, _ = _run(["-c", PROBE], b"", 20, setup=setup)
+    out, code, _, _ = _run(["-c", PROBE], b"", 20, setup=setup)
     try:
         report = json.loads(out.decode())
     except (AttributeError, UnicodeDecodeError, ValueError):
@@ -935,7 +935,8 @@ def environment(hash_seed, path=(), private=None):
 
 def _stop(process, cgroup):
     """End a run that ran out of time: its process group (the process the checker started and the namespace's first
-    process, whose end ends every process in the run's PID namespace), then whatever is left in its cgroup."""
+    process, whose end ends every process in the run's PID namespace), then whatever is left in its cgroup.  Returns
+    what the run wrote to its standard error (b"" when that could not be read to its end)."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
@@ -943,23 +944,26 @@ def _stop(process, cgroup):
     if cgroup is not None:
         cgroup.kill()
     try:
-        process.communicate(timeout=5)
+        return process.communicate(timeout=5)[1] or b""
     except subprocess.TimeoutExpired:
         # A process the run started in a session of its own still holds its output.  Without a PID namespace or a
         # cgroup (the checker without root) nothing here can reach it; the checker stops waiting for it.
-        for stream in (process.stdin, process.stdout):
+        for stream in (process.stdin, process.stdout, process.stderr):
             try:
                 stream.close()
             except (AttributeError, OSError, ValueError):
                 pass
         process.kill()
         process.wait()
+        return b""
 
 
 def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), keep=(), setup=None):
-    """(standard output, exit status, layers) of a sandboxed Python process; (None, "timed out", layers) when it ran
-    out of time, and (None, why, layers) when a layer planned for it could not be set up (see _preexec): the run
-    then fails, and nothing runs again without that layer.  `setup`: given by the probes only (see _probe)."""
+    """(standard output, exit status, layers, standard error) of a sandboxed Python process; (None, "timed out",
+    layers, standard error) when it ran out of time, and (None, why, layers, b"") when a layer planned for it could
+    not be set up (see _preexec): the run then fails, and nothing runs again without that layer.  The callers keep
+    the standard error of a run that gave no result only (see stderr_tail).  `setup`: given by the probes only (see
+    _probe)."""
     if setup is None:
         setup = _setup(drop, (*path, *keep), int(seconds) + 5, memory_mb)
     layers = _layers_of(setup)
@@ -970,7 +974,7 @@ def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), 
             if setup["cgroup"]:
                 cgroup = _Cgroup(*setup["cgroup"], setup["memory"] << 20)
             process = subprocess.Popen([sys.executable, "-s", "-P", "-B", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, cwd="/", env=environment(hash_seed, path, setup["private"]),
+                                       stderr=subprocess.PIPE, cwd="/", env=environment(hash_seed, path, setup["private"]),
                                        preexec_fn=_preexec(setup, cgroup.procs if cgroup else (), report_write))
         except (OSError, subprocess.SubprocessError) as error:
             os.close(report_write)
@@ -980,15 +984,14 @@ def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), 
                 told = os.read(report_read, 1000).decode("utf-8", "replace")
             except OSError:
                 told = ""
-            return None, f"the sandbox could not be set up for this run ({told or error})", layers
+            return None, f"the sandbox could not be set up for this run ({told or error})", layers, b""
         os.close(report_write)
         report_write = None
         try:
-            out, _ = process.communicate(stdin, timeout=seconds + 10)
+            out, err = process.communicate(stdin, timeout=seconds + 10)
         except subprocess.TimeoutExpired:
-            _stop(process, cgroup)
-            return None, "timed out", layers
-        return out, process.returncode, layers
+            return None, "timed out", layers, _stop(process, cgroup)
+        return out, process.returncode, layers, err
     finally:
         if report_write is not None:
             os.close(report_write)
@@ -1001,7 +1004,7 @@ def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), k
     """(standard output, exit status) of a sandboxed Python process; (None, "timed out") when it ran out of time, and
     (None, why) when the sandbox could not be set up for it.  `path`: folders a repro script searches for installed
     packages; those and `keep` are paths the process reads (see _private_mounts)."""
-    out, code, _ = _run(args, stdin, seconds, memory_mb, hash_seed, drop, path, keep)
+    out, code, _, _ = _run(args, stdin, seconds, memory_mb, hash_seed, drop, path, keep)
     return out, code
 
 
@@ -1073,7 +1076,7 @@ def isolation(drop=True):
     (the kernel's: Landlock scopes signals from ABI 6), "signals_scoped" (by the PID namespace or Landlock),
     "keyrings" and "user_namespaces" ("refused" by the seccomp filter, on x86_64 and aarch64), "file_size_limit" and
     "open_files".  For each of private_tmp, memory_cgroup and pid_namespace that is off, "<name>_off" says why."""
-    out, code, layers = _run(["-c", PROBE], b"", 20, drop=drop)
+    out, code, layers, _ = _run(["-c", PROBE], b"", 20, drop=drop)
     try:
         report = json.loads((out or b"{}").decode())
     except (UnicodeDecodeError, ValueError):
@@ -1125,29 +1128,59 @@ def unreadable_by_nobody(root=ROOT):
 
 def run_job(job, seconds=60, memory_mb=2048, drop=True):
     """The search's result for one job, with "layers": the operating-system layers its process had (see _layers_of)."""
-    out, code, layers = _run(["-c", BOOT], json.dumps(job, default=repr).encode(), seconds, memory_mb, job.get("hash_seed", 0), drop,
-                             keep=job.get("sys_path") or ())
-    result = _job_result(out, code, drop)
+    out, code, layers, err = _run(["-c", BOOT], json.dumps(job, default=repr).encode(), seconds, memory_mb, job.get("hash_seed", 0),
+                                  drop, keep=job.get("sys_path") or ())
+    result = _job_result(out, code, drop, err)
     result["layers"] = layers
     return result
 
 
-def _job_result(out, code, drop):
+def _job_result(out, code, drop, err=b""):
+    """The result the search's process wrote; when it wrote none, an "unknown" result that says why, with the end of
+    the process's standard error in "stderr_tail" (see stderr_tail)."""
+    if out is not None:
+        try:
+            return json.loads(out.decode("utf-8", "replace"))
+        except json.JSONDecodeError:
+            pass
+    return _with_tail({"status": "unknown", "reason": _no_result(out, code, drop)}, err)
+
+
+def _no_result(out, code, drop):
+    """Why the search's process wrote no result."""
     if out is None:
-        return {"status": "unknown", "reason": "the sandbox process ran out of time" if code == "timed out" else code}
-    try:
-        return json.loads(out.decode("utf-8", "replace"))
-    except json.JSONDecodeError:
-        blocked = unreadable_by_nobody() if drop and os.getuid() == 0 else None
-        if blocked:
-            return {"status": "unknown", "reason": f"the sandbox runs the code as the `nobody` user, which cannot read {blocked}:"
-                                                   " install the package, or make the checkout world-readable"}
-        if code == -signal.SIGXCPU:   # its processor-time limit (see _restrict): the code went on past every time limit
-            return {"status": "unknown", "reason": "the sandbox process ran out of time (the code under test kept running "
-                                                   "after the checker's time limits)"}
-        if code == -signal.SIGKILL:
-            return {"status": "unknown", "reason": "the sandbox process was killed (out of processor time or memory)"}
-        return {"status": "unknown", "reason": f"the sandbox process exited ({code}) without a result"}
+        return "the sandbox process ran out of time" if code == "timed out" else code
+    blocked = unreadable_by_nobody() if drop and os.getuid() == 0 else None
+    if blocked:
+        return (f"the sandbox runs the code as the `nobody` user, which cannot read {blocked}:"
+                " install the package, or make the checkout world-readable")
+    if code == -signal.SIGXCPU:   # its processor-time limit (see _restrict): the code went on past every time limit
+        return "the sandbox process ran out of time (the code under test kept running after the checker's time limits)"
+    if code == -signal.SIGKILL:
+        return "the sandbox process was killed (out of processor time or memory)"
+    return f"the sandbox process exited ({code}) without a result"
+
+
+STDERR_TAIL = 600   # characters of standard error kept from a sandbox process that gave no result
+
+
+def stderr_tail(err, keep=STDERR_TAIL):
+    """The last `keep` characters of what a sandbox process wrote to its standard error, for a field of their own:
+    never a reason, which reaches the report and the pull request comment.  The sandbox's environment holds no
+    secrets (see environment); credentials in URLs are hidden all the same, as in the records (deps.scrub), and over
+    more than is kept, so that a URL cut off at the start of the tail does not keep its credentials."""
+    if not err:
+        return ""
+    from .deps import scrub
+    return scrub(err[-16 * keep:].decode("utf-8", "replace")).rstrip()[-keep:]
+
+
+def _with_tail(result, err):
+    """`result` (one a process did not give), with "stderr_tail" when the process wrote to its standard error."""
+    tail = stderr_tail(err)
+    if tail:
+        result["stderr_tail"] = tail
+    return result
 
 
 # Run ahead of a repro script, as one program read from standard input (`python -`): the script then runs at
@@ -1192,11 +1225,12 @@ if SANDBOXED:
 def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=()):
     """Run a repro script, as the checker confirms a counterexample; return its CLAIMCHECK-RESULT line as
     data, with "layers" (see run_job).  Sandboxed runs get the operating-system layers and the checker's
-    audit hook, as the search did."""
+    audit hook, as the search did.  A run without that line has "ran": False, a reason, and the end of its
+    standard error in "stderr_tail" (see stderr_tail)."""
     prelude = REPRO_PRELUDE.replace("SANDBOXED", "True" if drop else "False")
-    out, code, layers = _run(["-"], (prelude + script).encode(), seconds, memory_mb, hash_seed, drop, path)
+    out, code, layers, err = _run(["-"], (prelude + script).encode(), seconds, memory_mb, hash_seed, drop, path)
     if out is None:
-        return {"ran": False, "reason": code, "layers": layers}
+        return _with_tail({"ran": False, "reason": code, "layers": layers}, err)
     for line in reversed(out.decode("utf-8", "replace").splitlines()):
         if line.startswith("CLAIMCHECK-RESULT "):
             data = json.loads(line[len("CLAIMCHECK-RESULT "):])
@@ -1204,5 +1238,5 @@ def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=
             data["layers"] = layers
             return data
     if code == -signal.SIGXCPU:
-        return {"ran": False, "reason": "timed out", "layers": layers}
-    return {"ran": False, "reason": f"no result line (exit {code})", "layers": layers}
+        return _with_tail({"ran": False, "reason": "timed out", "layers": layers}, err)
+    return _with_tail({"ran": False, "reason": f"no result line (exit {code})", "layers": layers}, err)
