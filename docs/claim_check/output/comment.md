@@ -11,7 +11,7 @@
 
 Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/
 
-<details><summary>1 more function(s) differ only with a caveat (an edge-case input, a difference <code>==</code> does not see, or a stand-in for missing code)</summary>
+<details><summary>1 more function(s) differ only with a caveat (such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 
 | Function | Call | Before | After | Evidence |
 |---|---|---|---|---|

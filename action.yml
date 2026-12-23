@@ -21,7 +21,8 @@ inputs:
       prod.txt) if there is one, else the dependencies in pyproject.toml, else `pip install .` for a project with
       setup.py, setup.cfg or a build system; then, from wheels only, with no credentials and into a folder only the
       sandbox imports from, packages that the changed files import but that nothing declares or has installed, when
-      their project is one of the 8,000 most downloaded on PyPI (the report names them). A project the repository
+      their project is one of the 8,000 most downloaded on PyPI (the report names them; they come at their newest
+      version, so a counterexample whose run imported one is tier B at most, with a caveat). A project the repository
       declares is never installed on such a guess (declaration files in every folder, and a pinned requirement in
       any other text file: docs/CLAIM_CHECK.md, Limits), nor a module the code probes for, and nothing is guessed
       when the declared install failed or when a file that declares dependencies cannot be read without running
