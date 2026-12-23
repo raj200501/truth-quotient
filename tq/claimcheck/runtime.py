@@ -160,42 +160,55 @@ def package_report(stubbed=()):
 _MODULE_NAMESPACE = types.ModuleType.__dict__["__dict__"]   # a module's own namespace, whatever its class defines
 
 
+def _stand_in_kind(kind):
+    """Whether objects of class `kind` are stand-ins (StandIn, a stub, a class made from an unavailable base).  By
+    issubclass on the class alone, which reads the classes' own C-level order and asks no object anything."""
+    return issubclass(kind, (Stub, StubBase, StandIn))
+
+
 def _module_file(module):
     """The file a module was loaded from, or None: its __file__, else its spec's origin when that is a path.  Read
-    from the module's own namespace (through ModuleType's own __dict__, or inspect.getattr_static for an object in
-    sys.modules that is no module), never through getattr, so that no code of the module's runs (a module
-    __getattr__, a property of its class)."""
-    if is_stub(module):
+    without running any code of the object's or of its class: from a module's own namespace (through ModuleType's own
+    __dict__, so that neither a module __getattr__ nor a module class's __getattribute__, as a module that
+    importlib.util.LazyLoader has not loaded yet defines, is asked), or with inspect.getattr_static for an object in
+    sys.modules that is no module.  What the object is, is told by type() and issubclass, never isinstance, which asks
+    an object that is not of the class for its __class__ (a StandIn answers with a method of its own).  A stand-in, or
+    a class made from one, is no package's module: None, without a look at it."""
+    kind = type(module)
+    if _stand_in_kind(kind) or (issubclass(kind, type) and _stand_in_kind(module)):
         return None
-    if isinstance(module, types.ModuleType):
+    if issubclass(kind, types.ModuleType):
         namespace = _MODULE_NAMESPACE.__get__(module)
-        file, spec = namespace.get("__file__"), namespace.get("__spec__")
+        file, spec = dict.get(namespace, "__file__"), dict.get(namespace, "__spec__")
     else:
         file, spec = inspect.getattr_static(module, "__file__", None), None
-    if not isinstance(file, str) and type(spec) is importlib.machinery.ModuleSpec:
-        file = vars(spec).get("origin")
-    return file if isinstance(file, str) and os.path.isabs(file) else None
+    if type(file) is not str and type(spec) is importlib.machinery.ModuleSpec:
+        file = dict.get(vars(spec), "origin")
+    return file if type(file) is str and os.path.isabs(file) else None
 
 
 def module_files(folders):
     """{module name: the real path of its file} for each module in sys.modules whose file (see _module_file) is
     inside one of `folders` (package folders).  A namespace package has no file; its loaded submodules count with
     theirs.  The snapshot taken at the end of a search (child.main) and of each run of a repro script (repro.py),
-    from which guessed.attribute tells whether the run imported a package installed on a guess."""
+    from which guessed.attribute tells whether the run imported a package installed on a guess.  No code of a module,
+    or of an object put in sys.modules, runs (see _module_file): a stand-in is never counted, nor asked anything."""
     roots = set()
     for folder in folders or ():
-        if isinstance(folder, str) and os.path.isabs(folder):
+        if type(folder) is str and os.path.isabs(folder):
             roots.update((os.path.normpath(folder) + os.sep, os.path.realpath(folder) + os.sep))
     out = {}
     if not roots:
         return out
     roots = tuple(sorted(roots))
     for name, module in sys.modules.copy().items():
+        if type(name) is not str:   # (a key of another class could run code of its own when hashed again)
+            continue
         try:
             file = _module_file(module)
         except Exception:   # an object in sys.modules that cannot be read without running its code
             continue
-        if not isinstance(name, str) or file is None:
+        if file is None:
             continue
         normal = os.path.normpath(file)
         if normal.startswith(roots):

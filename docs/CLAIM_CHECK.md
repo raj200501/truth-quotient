@@ -331,8 +331,11 @@ flowchart LR
    that names the projects. By file, not by name: a namespace package that a guessed project shares with a
    declared one (`google`, `azure`) counts only when a module the guessed project installed was loaded, and
    a package that only a declared package imports counts too. The checker's own modules are not in package
-   folders, and a stand-in is not a module, so neither counts. Each result keeps the list (`guessed_imports`,
-   the projects and their modules), as does each repro run.
+   folders, and a stand-in is not a module, so neither counts: the list is read from each module's own
+   namespace, and asks nothing of a stand-in (an object built from usage, or a stub) put in `sys.modules`,
+   of a module's `__getattr__`, or of a module that `importlib.util.LazyLoader` has not loaded yet, which
+   counts by its file and stays unloaded. Each result keeps the list (`guessed_imports`, the projects and
+   their modules), as does each repro run.
 
 ## Safety
 

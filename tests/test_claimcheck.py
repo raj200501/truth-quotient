@@ -1656,6 +1656,39 @@ def test_the_snapshot_lists_modules_by_their_files_without_running_their_code(tm
     assert calls == [] and runtime.module_files([]) == {}
 
 
+def test_the_snapshot_asks_no_stand_in_anything_and_loads_no_lazy_module(tmp_path, monkeypatch):
+    # An object built from usage (StandIn) or a class made from a stub is no package's module, even put in sys.modules
+    # with a __file__ in a package folder: never counted, and never asked anything (isinstance would ask a StandIn for
+    # its __class__, a method of its own that notes the use).  A module that importlib.util.LazyLoader has not loaded
+    # yet counts by its file, and the snapshot does not load it (reading an attribute through it would).
+    import importlib.util
+    import types
+    from tq.claimcheck import runtime
+    site = tmp_path / "site"
+    (site / "cc_lazy").mkdir(parents=True)
+    file = site / "cc_lazy" / "__init__.py"
+    file.write_text("import sys\nsys.modules['cc_snap_lazy_ran'] = True\n")
+    monkeypatch.setitem(sys.modules, "cc_snap_stand_in", runtime.StandIn(__file__=str(file)))
+    monkeypatch.setitem(sys.modules, "cc_snap_stub_class", types.new_class("Made", (Stub("cc_snap_missing.Base"),)))
+    spec = importlib.util.spec_from_file_location("cc_snap_lazy", str(file))
+    spec.loader = importlib.util.LazyLoader(spec.loader)
+    lazy = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "cc_snap_lazy", lazy)
+    spec.loader.exec_module(lazy)
+    uses, misses = len(runtime.USES), len(runtime.MISSES)
+    runtime.RECORDING[0] += 1   # as while code under test runs, when a StandIn notes each use
+    try:
+        found = runtime.module_files([str(site)])
+    finally:
+        runtime.RECORDING[0] -= 1
+    noted = runtime.USES[uses:], runtime.MISSES[misses:]
+    del runtime.USES[uses:], runtime.MISSES[misses:]
+    monkeypatch.delitem(sys.modules, "cc_snap_lazy_ran", raising=False)
+    assert found == {"cc_snap_lazy": os.path.realpath(file)}, found
+    assert noted == ([], []), noted
+    assert object.__getattribute__(lazy, "__class__") is not types.ModuleType, "the snapshot loaded the lazy module"
+
+
 def test_a_check_that_cannot_tell_what_its_runs_imported_caps_the_tier_too(monkeypatch):
     job = {"guessed": {"files": {"/site": {"p": ["p/__init__.py", "p/sub.py"]}}}, "sys_path": ["/site"]}
     imports, why = engine.guessed_imports(job, {"status": "counterexample"}, [{"ran": True, "guessed_imports": {}}])
