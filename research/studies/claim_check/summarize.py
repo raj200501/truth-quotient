@@ -157,6 +157,7 @@ def summarize(ids, frame, records):
     clean = lambda f, r: imported_a_guess(f, r) is False   # noqa: E731
     verdicts = [(f, r) for r in done for f in functions(r) if verdict(f)]
     without = sum(any(verdict(f) and clean(f, r) for f in functions(r)) for r in done)
+    found = distinct(done)
     return {
         "made_with": [json.loads(m) for m in sorted(made)],
         "complete": missing == 0, "not_run": missing,
@@ -188,7 +189,7 @@ def summarize(ids, frame, records):
                                                   for r in done for f in functions(r))} for t in ("A", "B")}},
         "functions": dict(collections.Counter(f.get("status") for f in every)),
         "counterexamples": {"functions": {t: counterexamples(done, t) for t in ("A", "B")},
-                            "distinct": dict(sorted(collections.Counter(distinct(done).values()).items()))},
+                            "distinct": {t: sum(v == t for v in found.values()) for t in ("A", "B")}},
         "functions_not_checkable": dict(collections.Counter(reason(f) for f in unknown).most_common()),
         "functions_not_checkable_with_a_stand_in": sum(bool(f.get("stand_ins")) for f in unknown),
         "functions_over_the_cap": sum(r.get("functions_capped") or 0 for r in done),
