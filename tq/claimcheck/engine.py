@@ -811,6 +811,53 @@ def guessed_imports(job, result, runs):
     return merge_guessed(*found), next((error for error in errors if error), None)
 
 
+def show_ordinary(job, result, candidate, claim, sandboxed, confirm, offered, tracked, grading):
+    """Show the more ordinary input the search process found for a counterexample (`candidate`, see
+    child.Search.ordinary_input) in place of the smallest one, when its repro script reproduces it as the smallest
+    one's did (two fresh processes, hash seeds 0 and 1: confirm_by_script, and the fixture moved elsewhere when its
+    input names the folder) and it is graded with exactly the same tier, caveats and provenance.  The verdict and
+    the grade are the smallest input's, worked out before this; the smallest input stays in the counterexample as
+    "minimal_input" (its call, input, outcomes and its repro script's digest and runs), and result["repro"] becomes
+    the shown input's.  Otherwise nothing changes but result["ordinary_input"]["outcome"], which says why (and
+    ["repro"], the runs of a script that did not show it)."""
+    info = result["ordinary_input"]
+    if candidate is None:
+        return
+    if result.get("status") != "counterexample" or not confirm or not (result.get("repro") or {}).get("reproduced"):
+        info["outcome"] = "not shown: the smallest input's counterexample was not confirmed by its repro script"
+        return
+    shown = dict(result, counterexample=candidate)
+    record, runs = confirm_by_script(job, shown, claim, sandboxed)
+    info["repro"] = {k: record[k] for k in ("sha256", "runs", "reproduced")}
+    if not record["reproduced"]:
+        info["outcome"] = "not shown: its repro script did not reproduce it"
+        return
+    if repro.names_fixture(job, candidate):
+        candidate["fixture_elsewhere"] = confirm_elsewhere(job, shown, claim, sandboxed, runs)
+    if offered is not None and fixture_changed(offered):
+        info["outcome"] = "not shown: the fixture folder offered to path inputs changed"
+        return
+    imports, incomplete = None, None
+    if tracked:   # (what the search and the smallest input's runs imported, and what these runs did)
+        imports, incomplete = guessed_imports(job, result, runs)
+        incomplete = result.get("guessed_imports_error") or incomplete
+    graded = grading(candidate, record["runs"], imports, incomplete)
+    if graded != (result["tier"], result["caveats"], result["counterexample"]["provenance"]):
+        info["outcome"] = "not shown: it would be graded differently (" + "; ".join(graded[1])[:300] + ")"
+        return
+    smallest = result["counterexample"]
+    minimal = {"call": smallest["call"], "input": smallest["input"], "old": smallest["old"], "new": smallest["new"],
+               "repro": {k: result["repro"][k] for k in ("sha256", "runs", "reproduced")}}
+    if "fixture_elsewhere" in smallest:
+        minimal["fixture_elsewhere"] = smallest["fixture_elsewhere"]
+    result["counterexample"] = dict(candidate, provenance=graded[2], minimal_input=minimal)
+    result["repro"] = record
+    info.pop("repro")
+    info["outcome"] = "shown"
+    if tracked:
+        result["guessed_imports"] = imports
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=(), guessed=None):
     """The result for one changed definition.  `guessed`: for a check whose `extra_paths` hold packages installed on a
@@ -836,7 +883,9 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     offered = offer_fixture(job) if sandboxed else None
     try:
         seconds = job["budget"]["seconds"]
-        result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
+        job["process_seconds"] = seconds * 3 + 40   # (the search process's limit: see child.Search.ordinary_skip)
+        result = sandbox.run_job(job, seconds=job["process_seconds"], drop=sandboxed)
+        candidate = result.pop("ordinary_candidate", None)   # a more ordinary input (see show_ordinary)
         result.update(base)
         if job.get("notes"):
             result["notes"] = list(job["notes"]) + list(result.get("notes") or [])
@@ -887,19 +936,22 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
             result.pop("guessed_imports_error", None)
             if incomplete:
                 result["guessed_imports_error"] = incomplete
+        def grading(counterexample, runs, imports, incomplete):
+            return grade(counterexample, provenance(job["params"], job.get("self")), change.get("old"), runs,
+                         [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
+                         job["budget"].get("call_timeout", 1.0),
+                         sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
+                         set_sources=set_names(parse_quietly(old_tree.read(path))), guessed=imports,
+                         guessed_unknown=bool(incomplete))
         if result.get("status") == "counterexample":
-            tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
-                                         (result.get("repro") or {}).get("runs", ()),
-                                         [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
-                                         job["budget"].get("call_timeout", 1.0),
-                                         sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
-                                         set_sources=set_names(parse_quietly(old_tree.read(path))),
-                                         guessed=imports, guessed_unknown=bool(incomplete))
+            tier, caveats, label = grading(result["counterexample"], (result.get("repro") or {}).get("runs", ()), imports, incomplete)
             result["tier"] = tier
             result["caveats"] = caveats
             result["counterexample"]["provenance"] = label
         elif result.get("status") == "no_difference" and (imports or incomplete):
             result["guessed_note"] = guessed_note(imports) if imports else GUESSED_UNKNOWN
+        if "ordinary_input" in result:
+            show_ordinary(job, result, candidate, claim, sandboxed, confirm, offered, tracked, grading)
     finally:
         if offered is not None:   # (see "Checks in flight" in fixture.py)
             fixture.release()

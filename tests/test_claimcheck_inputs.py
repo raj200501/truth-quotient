@@ -1,8 +1,8 @@
 """Claim Check input generation: concrete paths, the fixture folder (its second copy, checks in flight), dict keys and
 TypedDicts, keyword-only fields, abstract and generic bases, classes named in annotations, strings a pattern matches
 (and the time trying a pattern takes), usage through helpers, objects built from usage (what only a class defines, an
-attribute the code handles itself), each copy's own working folder, inference kept per function, and files the
-checker's tree walks, or Python itself, cannot finish.
+attribute the code handles itself), each copy's own working folder, inference kept per function, files the
+checker's tree walks, or Python itself, cannot finish, and the more ordinary input a counterexample is shown on.
 
 Each fix has a pair of versions that only inputs of the new kind reach: an equivalent pair, where the check must
 find no difference after running the changed lines, and a differing one, where it must find a counterexample whose
@@ -23,7 +23,8 @@ if sys.version_info < (3, 12):
 
 pytest.importorskip("hypothesis")
 
-from tq.claimcheck import child, engine, fixture, infer, repro, sandbox, strategies   # noqa: E402
+from tq.claimcheck import child, engine, fixture, infer, ordinary, repro, sandbox, strategies   # noqa: E402
+from tq.claimcheck.runtime import OneShot   # noqa: E402
 from tq.claimcheck.slicer import DictTree   # noqa: E402
 
 BUDGET = {"max_examples": 150, "seconds": 5}
@@ -1979,3 +1980,140 @@ def test_specs_and_strategies_without_the_new_features_are_unchanged():
     union = {"t": "union", "of": [{"t": "none"}, {"t": "int"}]}
     assert infer.added(union, usage, "value", hinted=False) is union
     assert repro.names_fixture({"fixture": "/r"}, {"input": {"args": ["1"], "kwargs": {}, "self": None}}) is None
+
+
+# -- a more ordinary input than the smallest (ordinary.py, child.Search.ordinary_input, engine.show_ordinary) --------
+
+SHOUT_OLD = "def shout(text: str) -> str:\n    return text.upper() + '!'\n"
+SHOUT_NEW = "def shout(text: str) -> str:\n    return text.upper() + '!!'\n"
+
+
+def test_a_difference_any_string_shows_is_shown_on_an_ordinary_string(tmp_path):
+    result = check(SHOUT_OLD, SHOUT_NEW, "shout")
+    counterexample(result, tmp_path)   # (the repro script is the shown input's, and runs on its own)
+    found = result["counterexample"]
+    assert result["tier"] == "A" and result["caveats"] == [] and found["call"] == "shout('hello')", found
+    assert "'hello'" in result["repro"]["script"] and result["ordinary_input"]["outcome"] == "shown", result
+    smallest = found["minimal_input"]
+    assert smallest["call"] == "shout('')" and smallest["input"] == {"args": ["''"], "kwargs": {}, "self": None}, smallest
+    assert smallest["repro"]["reproduced"] and len(smallest["repro"]["runs"]) == 2, smallest
+    assert smallest["old"] == {"kind": "return", "value": "'!'"} and found["old"] == {"kind": "return", "value": "'HELLO!'"}
+    text = cli_text([result])
+    assert "call:  shout('hello')  (the most ordinary input found that shows this difference)" in text, text
+    assert "smallest input found: shout('')" in text, text
+    from tq.claimcheck import cli
+    comment = cli.markdown_report([result], "refactor: no behavior change")
+    assert "`shout('hello')`<br>smallest: `shout('')`" in comment and cli.ORDINARY_NOTE in comment, comment
+    assert sum(1 for _ in cli.repro_runs(result)) == 4   # the shown input's two runs and the smallest one's
+
+
+def test_a_difference_only_the_empty_string_shows_keeps_it(tmp_path):
+    old = "def label(text: str) -> str:\n    return text or 'none'\n"
+    new = "def label(text: str) -> str:\n    return text or 'unnamed'\n"
+    result = check(old, new, "label")
+    counterexample(result, tmp_path)
+    found = result["counterexample"]
+    assert found["call"] == "label('')" and "minimal_input" not in found and result["tier"] == "A", found
+    tried = result["ordinary_input"]
+    assert tried["outcome"] == "no other input tried showed the same difference", tried
+    assert tried["tried"] == len(ordinary.TEXT) and tried["kept"] == 0, tried   # every word, none kept
+    assert "smallest" not in cli_text([result])
+
+
+def test_an_empty_dict_gives_way_to_one_with_the_key_the_code_reads():
+    old = """
+    def heading(paper: dict) -> str:
+        return "-" * 10 + " " + str(paper.get("title", "untitled"))
+    """
+    result = check(old, old.replace('"-" * 10', '"=" * 10'), "heading")
+    found = result["counterexample"]
+    assert found["call"] == "heading({'title': 'red'})" and found["minimal_input"]["call"] == "heading({})", found
+    assert result["tier"] == "A" and result["repro"]["reproduced"], result
+
+
+def test_an_empty_list_gives_way_to_typical_items_and_an_empty_item_to_a_trailing_comma():
+    old = "def total(prices: list[int]) -> int:\n    return sum(prices) + 1\n"
+    found = check(old, old.replace("+ 1", "+ 2"), "total")["counterexample"]
+    assert found["call"] == "total([1, 2])" and found["minimal_input"]["call"] == "total([])", found
+    old = "def split_by_comma(text: str) -> list:\n    return [part.strip() for part in text.split(',')]\n"
+    new = "def split_by_comma(text: str) -> list:\n    return [part.strip() for part in text.split(',') if part.strip()]\n"
+    result = check(old, new, "split_by_comma")
+    found = result["counterexample"]
+    assert found["call"] == "split_by_comma('red, green,')" and found["minimal_input"]["call"] == "split_by_comma('')", found
+    assert found["old"]["value"] == "['red', 'green', '']" and found["new"]["value"] == "['red', 'green']", found
+
+
+def test_the_input_shown_is_the_same_on_every_run():
+    old = """
+    def describe(name: str, count: int, tags: list[str]) -> str:
+        return f"{name}: {count} ({', '.join(tags)})"
+    """
+    new = old.replace('f"{name}: {count}', 'f"{name} - {count}')
+    first, second = (check(old, new, "describe") for _ in range(2))
+    for result in (first, second):
+        found = result["counterexample"]
+        assert found["call"] == "describe('hello', 2, ['red', 'green'])", found
+        assert found["minimal_input"]["call"].endswith(", 0, [])"), found   # (the search's own: a str from the code)
+    assert first["counterexample"]["minimal_input"] == second["counterexample"]["minimal_input"]
+    assert first["ordinary_input"] == dict(second["ordinary_input"], seconds=first["ordinary_input"]["seconds"])
+    assert first["repro"]["sha256"] == second["repro"]["sha256"]
+
+
+def test_an_equivalent_pair_has_no_counterexample_to_make_ordinary():
+    result = check(SHOUT_OLD, SHOUT_OLD.replace("text.upper() + '!'", "f'{text.upper()}!'"), "shout")
+    no_difference(result)
+    assert "ordinary_input" not in result and "counterexample" not in result, result
+
+
+def test_the_search_for_a_more_ordinary_input_stops_after_its_seconds():
+    old = """
+    import time
+
+
+    def label(text: str) -> str:
+        if len(text) >= 5:
+            time.sleep(0.6)   # each word tried costs 1.2 seconds (the old and the new version)
+        return text or "none"
+    """
+    result = check(old, old.replace('"none"', '"unnamed"'), "label")
+    assert result["status"] == "counterexample" and result["counterexample"]["call"] == "label('')", result
+    tried = result["ordinary_input"]
+    assert 1 <= tried["tried"] < len(ordinary.TEXT) and tried["kept"] == 0, tried
+    assert tried["seconds"] < ordinary.SECONDS + 3, tried
+
+
+def test_substitutes_keep_the_kind_and_are_more_ordinary():
+    cases = [("", {"t": "str"}), (",", {"t": "str"}), (0, {"t": "int"}), (-7, {"t": "int"}), (-0.0, {"t": "float"}),
+             (b"", {"t": "bytes"}), ([], {"t": "list", "of": {"t": "int"}}), ([0, 0, -1], {"t": "list", "of": {"t": "int"}}),
+             ((), {"t": "tuple", "of": {"t": "str"}, "variadic": True}), (("", 0), {"t": "tuple", "of": [{"t": "str"}, {"t": "int"}]}),
+             (set(), {"t": "set", "of": {"t": "str"}}), (frozenset({0}), {"t": "frozenset", "of": {"t": "int"}}),
+             ({}, {"t": "dict", "k": {"t": "str"}, "v": {"t": "any"}}), ({"": 0}, None),
+             (OneShot([]), {"t": "list", "of": {"t": "int"}, "abc": "Iterator"})]
+    for value, spec in cases:
+        found = ordinary.substitutes(value, spec)
+        assert found, (value, spec)
+        for item in found:
+            assert type(item) is type(value), (value, item)
+            assert ordinary.score({"args": [item]}) < ordinary.score({"args": [value]}), (value, item)
+    assert ordinary.substitutes(",", {"t": "str"})[-2:] == ["red,", ", blue"]
+    assert ordinary.substitutes("", {"t": "str", "pathlike": True})[0] == "report.txt"
+    assert ordinary.substitutes([0, 0, -1], {"t": "list", "of": {"t": "int"}}) == [[1, 1, 2]]   # equal ones stay equal
+    keys = {"t": "dict", "k": {"t": "str"}, "v": {"t": "scalar"}, "keys": ["author", "title", "year"]}
+    assert ordinary.substitutes({}, keys)[0] == {"author": "red", "title": "green"}
+    typed = {"t": "dict", "fields": {"id": {"t": "int"}, "name": {"t": "str"}, "note": {"t": "str"}}, "required": ["id", "name"]}
+    assert ordinary.substitutes({}, typed)[0] == {"id": 1, "name": "green"}
+    assert ordinary.substitutes([float("nan"), 0.0], {"t": "list", "of": {"t": "float"}})[0][1] == 2.5   # NaN stays
+    for value, spec in [(True, {"t": "bool"}), (None, None), ("csv", {"t": "literal", "values": ["csv", "json"]}),
+                        (float("nan"), {"t": "float"}), ("\x00", {"t": "str"})]:   # (they stay as they are)
+        assert ordinary.substitutes(value, spec) == [], (value, spec)
+
+
+def test_the_score_counts_edge_values_then_empty_ones_then_zeros_then_odd_text_then_sizes():
+    score = lambda *args: ordinary.score({"args": list(args), "kwargs": {}, "self": None})
+    order = [score("hello"), score("a"), score("ß"), score(0), score(""), score(float("nan"))]
+    assert order == sorted(order) and len(set(order)) == len(order), order
+    assert score("red, green,") == score("hello") == ordinary.ZERO
+    assert score([]) > score([1, 2, 3]) and score([1, 2, 3, 4, 5]) > score([1, 2, 3])
+    assert score(12345) > score(1234) == ordinary.ZERO and score(-1) > score(1)
+    assert score({}) > score({"title": "red"}) and score(None) > score(True) == ordinary.ZERO
+

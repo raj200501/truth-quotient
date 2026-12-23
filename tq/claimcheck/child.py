@@ -2636,50 +2636,9 @@ class Search:
         if note:
             result["note"] = note
         if hit is not None:
-            call_input, record = hit
-            name = self.targets["old"]["qualname"]
-            call_text = call_src(name, call_input, self.old, self.access())
-            if repeat:
-                call_text = repeat_call_src(name, call_input, self.old, record["new"].between, self.access() == "await")
-            before = record.get("before")
-            if before is not None:
-                call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
-            old_summary, new_summary = self.outcomes(record)
-            hang = ran_past_limit(record["old"], record["new"])
-            deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
-            cancelled, cancel_unchecked = (self.cancel_dependent(call_input, repeat, record, before)
-                                           if stable and not hang else (False, None))
-            result["counterexample"] = {
-                "call": call_text,
-                "class": record["class"],
-                "difference": record["tier"],
-                "hang": hang,
-                "repeat": repeat,
-                "new_instance": bool(record.get("new_instance")),
-                "old": old_summary,
-                "new": new_summary,
-                "stable": stable,
-                "phase": phase,
-                "depth_dependent": deep,
-                "order_unstable": reordered,
-                "cancel_dependent": cancelled,
-                "cancel_unchecked": cancel_unchecked,
-                "reached_missing_code": record["reached"],
-                "soft_missed": soft_misses(record["old"], record["new"])[:3],
-                "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
-                "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
-                "refused_while_loading": self.refused_while_loading(),
-                "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
-                                          + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
-                "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
-                          "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
-                          "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
-            }
-            if before is not None:
-                result["counterexample"]["before"] = {
-                    "args": [to_src(a, self.old) for a in before["args"] if a is not OMIT],
-                    "kwargs": {k: to_src(v, self.old) for k, v in before["kwargs"].items() if v is not OMIT},
-                    "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
+            result["counterexample"] = self.counterexample(hit[0], hit[1], phase, repeat, stable)
+            if stable:
+                self.ordinary_input(result, hit, phase, repeat, started)
             result["status"] = "counterexample" if stable else "unknown"
             if not stable:
                 after = unconfirmed_notes.get("earlier", 0)
@@ -2725,6 +2684,178 @@ class Search:
                 if not self.coverage.enabled:
                     result["note"] = "line coverage unavailable on this Python; changed lines may not have run"
         return self.finish(result, started)
+
+    def counterexample(self, call_input, record, phase, repeat, stable):
+        """The counterexample a result reports for one input and its record (from the first fresh run, see settle):
+        the call as a reader would write it, both outcomes, and what the grade reads (see engine.grade)."""
+        name = self.targets["old"]["qualname"]
+        call_text = call_src(name, call_input, self.old, self.access())
+        if repeat:
+            call_text = repeat_call_src(name, call_input, self.old, record["new"].between, self.access() == "await")
+        before = record.get("before")
+        if before is not None:
+            call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
+        old_summary, new_summary = self.outcomes(record)
+        hang = ran_past_limit(record["old"], record["new"])
+        deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
+        cancelled, cancel_unchecked = (self.cancel_dependent(call_input, repeat, record, before)
+                                       if stable and not hang else (False, None))
+        found = {
+            "call": call_text,
+            "class": record["class"],
+            "difference": record["tier"],
+            "hang": hang,
+            "repeat": repeat,
+            "new_instance": bool(record.get("new_instance")),
+            "old": old_summary,
+            "new": new_summary,
+            "stable": stable,
+            "phase": phase,
+            "depth_dependent": deep,
+            "order_unstable": reordered,
+            "cancel_dependent": cancelled,
+            "cancel_unchecked": cancel_unchecked,
+            "reached_missing_code": record["reached"],
+            "soft_missed": soft_misses(record["old"], record["new"])[:3],
+            "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
+            "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
+            "refused_while_loading": self.refused_while_loading(),
+            "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
+                                      + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
+            "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
+                      "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
+                      "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
+        }
+        if before is not None:
+            found["before"] = {
+                "args": [to_src(a, self.old) for a in before["args"] if a is not OMIT],
+                "kwargs": {k: to_src(v, self.old) for k, v in before["kwargs"].items() if v is not OMIT},
+                "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
+        return found
+
+    # What a more ordinary input must share with the smallest one for the engine to show it (see ordinary_input): the
+    # difference's class and tier, and everything a caveat of the grade reads from the counterexample.
+    SAME_AS_SMALLEST = ("class", "difference", "hang", "repeat", "new_instance", "reached_missing_code", "soft_missed",
+                        "cut_short", "raised_in_package", "input_notes", "depth_dependent", "order_unstable",
+                        "cancel_dependent", "cancel_unchecked", "refused_while_loading")
+
+    def ordinary_skip(self, counterexample, record, phase, started):
+        """Why ordinary_input does not look for a more ordinary input, or None."""
+        from . import ordinary
+        if phase == "explicit":
+            return "not tried: the input is one the code passes at a call site"
+        if counterexample.get("hang"):
+            return "not tried: the new version ran past the time limit"
+        if record.get("before") is not None:
+            return "not tried: the difference needs an earlier call"
+        limit = float(self.job.get("process_seconds") or float(self.budget.get("seconds", 10)) * 3 + 40)
+        if time.monotonic() - started > limit - ordinary.RESERVE:
+            return "not tried: too little of the search process's time limit was left"
+        return None
+
+    def ordinary_input(self, result, hit, phase, repeat, started):
+        """After a difference is confirmed on fresh copies: look for a more ordinary input that shows it (see
+        ordinary.py), so that a reader is not shown the emptiest input ('', {}, 0) where any input would do.  Each
+        argument in turn takes the substitutes ordinary.substitutes makes for it, then all of them together (each
+        argument's most ordinary kept substitute, and each argument's first, second and third), at most
+        ordinary.MAX_CANDIDATES inputs and ordinary.SECONDS seconds in all.  Each runs on fresh copies of both
+        versions and the control, as the search's inputs do (judge), and is kept when it gives the same tier and
+        exactly the same class of difference, looks at the same stand-ins and keeps the same edge notes.  The kept
+        inputs more ordinary than the smallest one (ordinary.score, ties broken by the order they were tried in, the
+        smallest input winning a tie) are confirmed in that order, at most ordinary.CONFIRM of them, on three fresh
+        copies (confirm), until one gives a counterexample that differs from the smallest one's in nothing the grade
+        reads (SAME_AS_SMALLEST): result["ordinary_candidate"].  The engine confirms it with a repro script and shows
+        it only if it then reproduces with the same tier, caveats and provenance (engine.show_ordinary).  What was
+        tried is in result["ordinary_input"]."""
+        from . import ordinary
+        call_input, record = hit
+        began = time.monotonic()
+        stats = {"tried": 0, "kept": 0}
+        result["ordinary_input"] = stats
+        smallest = result["counterexample"]
+        why = self.ordinary_skip(smallest, record, phase, started)
+        params = self.job.get("params", [])
+        every = ordinary.slots(call_input, params, self.job.get("self"))
+        slots = [s for s in every if not ordinary.ordinary(s[1])]
+        if why is None and not slots:
+            why = "not tried: the call has no arguments" if not every else "not tried: the input is already ordinary"
+        if why is not None:
+            stats["outcome"] = why
+            return
+        base, notes = ordinary.score(call_input), input_notes(call_input, params)
+        new_instance = bool(record.get("new_instance"))
+        wanted = (record["tier"], record["class"], record["reached"], soft_misses(record["old"], record["new"])[:3])
+        kept, done = [], {input_key(call_input): None}   # done: input key -> its kept entry, or None
+
+        def attempt(changes, limit=ordinary.MAX_CANDIDATES):
+            """(score, order, input) when the input with these changes is kept, else None."""
+            candidate = ordinary.replace(call_input, changes)
+            key = input_key(candidate)
+            if key in done:
+                return done[key]
+            if stats["tried"] >= limit or time.monotonic() - began > ordinary.SECONDS:
+                return None
+            done[key] = None
+            if input_notes(candidate, params) != notes:
+                return None
+            stats["tried"] += 1
+            old, new, tier, kind = judge(self.fresh("old"), self.fresh("new"), self.fresh("old"), self.targets, candidate,
+                                         self.timeout, fresh=self.fresh, repeat=repeat, new_instance=new_instance)
+            got = (tier, kind, sorted(set(old.reached + new.reached))[:5], soft_misses(old, new)[:3])
+            if got != wanted or ran_past_limit(old, new):
+                return None
+            done[key] = entry = (ordinary.score(candidate), stats["tried"], candidate)
+            kept.append(entry)
+            return entry
+
+        best, options = {}, {}
+        for key, value, spec in slots:   # one argument at a time
+            options[key] = ordinary.substitutes(value, spec)
+            for substitute in options[key]:
+                entry = attempt({key: substitute}, ordinary.MAX_CANDIDATES - ordinary.TOGETHER)
+                if entry is not None and (key not in best or entry[:2] < best[key][:2]):
+                    best[key] = (entry[0], entry[1], substitute)
+                if entry is not None and ordinary.ordinary(substitute):   # (no later one for it can be more ordinary)
+                    break
+        combined = None
+        if len(best) >= 2:   # then all together: each argument's most ordinary kept substitute,
+            combined = attempt({key: found[2] for key, found in best.items()})
+        for k in range(3):   # and each argument's first, second and third substitute
+            changes = {key: subs[k] for key, subs in options.items() if len(subs) > k}
+            if len(changes) >= 2:
+                attempt(changes)
+        if len(best) >= 3 and combined is None:   # the best ones added one argument at a time, while they keep it
+            gathered = {}
+            for key, _, _ in slots:
+                if key in best:
+                    trial = dict(gathered)
+                    trial[key] = best[key][2]
+                    if attempt(trial) is not None:
+                        gathered = trial
+        stats["kept"] = len(kept)
+        better = sorted((entry for entry in kept if entry[0] < base), key=lambda entry: entry[:2])
+        if not stats["tried"]:
+            stats["outcome"] = "no more ordinary input of the same kinds to try"
+        elif not kept:
+            stats["outcome"] = "no other input tried showed the same difference"
+        elif not better:
+            stats["outcome"] = "no input tried that showed the same difference was more ordinary"
+        else:
+            stats["outcome"] = "no more ordinary input was confirmed on fresh copies"
+        for score, _, candidate in better[:ordinary.CONFIRM]:
+            ok, runs = self.confirm(candidate, repeat=repeat, new_instance=new_instance)
+            old, new, tier, kind = runs[0]
+            if not ok or (tier, kind) != (record["tier"], record["class"]):
+                continue
+            found = self.counterexample(candidate, dict(record, tier=tier, **{"class": kind}, old=old, new=new,
+                                                        reached=sorted(set(old.reached + new.reached))[:5]),
+                                        phase, repeat, True)
+            if any(found.get(field) != smallest.get(field) for field in self.SAME_AS_SMALLEST):
+                continue
+            result["ordinary_candidate"] = found
+            stats.update(outcome="found", score={"smallest": list(base), "found": list(score)})
+            break
+        stats["seconds"] = round(time.monotonic() - began, 3)
 
     def finish(self, result, started):
         if runtime.PACKAGES["installed"]:
