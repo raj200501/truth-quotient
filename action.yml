@@ -18,8 +18,11 @@ inputs:
     description: >-
       How to install the project's dependencies before the check, so that code using them runs for real (inside
       the sandbox) instead of against stand-ins. auto: requirements.txt (or requirements/base.txt, main.txt or
-      prod.txt) if there is one, else the dependencies in pyproject.toml, else `pip install .` for a project with
-      setup.py, setup.cfg or a build system. none: install
+      prod.txt) if there is one, else the dependencies in pyproject.toml, else the install_requires of setup.py
+      (read without running it) or setup.cfg, else `pip install .` for a project with setup.py, setup.cfg or a
+      build system; then, from wheels only, with no credentials and into a folder only the sandbox imports from,
+      packages that the changed files import but that nothing declares or has installed, when their project is
+      one of the 8,000 most downloaded on PyPI (the report names them). none: install
       nothing. Anything else is a shell command, such as `pip install -e ".[test]"`; the report never repeats it.
       The install runs outside the sandbox, so it runs in a copy of the base branch's files at its tip: the pull
       request's own files take no part in it (a pull request can still edit the workflow file itself, as on any
