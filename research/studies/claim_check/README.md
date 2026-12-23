@@ -47,6 +47,14 @@ counted once, under the most common outcome among its functions.
   files, and in another the only function ran out of time. If both had reached a verdict, the count would be 21.
 - **PyTorch could not be imported properly in the sandbox** in 6 pull requests, 4 of which reached no verdict. The
   check of widely used packages before the pilot (plan, revision 21) did not bring this up.
+- **The cause, found afterwards** in an engineering run of the same 60 with the changed runner (plan, revision 23;
+  it enters no number). That run gave the same funnel at every stage and the same function verdicts
+  ([`results/pilot_rerun_summary.json`](results/pilot_rerun_summary.json)), so the runner defect fixed there cost
+  no verdict. PyTorch, the packages built on it and ray load native libraries through ctypes when imported, and the
+  checker's sandbox refuses ctypes: those are the 6. Two other refusals stop packages while they import: no
+  writable temporary folder (matplotlib, polars, datasets; 7 pull requests, 2 without a verdict) and no changes to
+  environment variables (jax; 2, both with a verdict). The three together touch 5 of the 41 pull requests without a
+  verdict, so lifting them would add at most 5 verdicts: 24 at best, the bar itself.
 - **Differences found are not findings yet.** `pilot_summary.json` counts pull requests with a counterexample, as part
   of the funnel. None has been adjudicated: nobody has checked whether the change was intended or stated. Those counts
   are not a rate of false claims and must not be quoted as one.
@@ -64,6 +72,7 @@ been seen.
 | [`run_aidev.py`](run_aidev.py) | Fetches each pull request with git, installs the dependencies its repository declares at the base commit (named requirements, from wheels only, so no package's build code runs outside the sandbox; as a user id nothing else uses, with no credentials in its environment; plan revision 20; since the pilot, into one folder for each pull request, plan revision 23), and runs the engine on it with those packages imported only inside the sandbox. Each record keeps the install's status and, per function, which packages ran for real. Tested on an owned fixture (`tests/test_pilot_runner.py`) and run on the pilot; the main sample is not run (KC1). |
 | [`summarize.py`](summarize.py) | Turns the runner's records into the funnel and the pilot's reach rule (KC1). Its output is counts only and can be committed; the records and repro scripts embed the projects' code and stay outside the repository. |
 | [`results/pilot_summary.json`](results/pilot_summary.json) | The pilot's counts, from `summarize.py`. |
+| [`results/pilot_rerun_summary.json`](results/pilot_rerun_summary.json) | The same counts for the engineering run of the same 60 pull requests with the changed runner (plan revision 23); they enter no number. |
 | [`dev_notes.md`](dev_notes.md) | What the one run on the development pull requests showed and what changed because of it (no rates). |
 | [`validate_stdlib.py`](validate_stdlib.py), [`results/stdlib_validation.json`](results/stdlib_validation.json) | Engine validation on the standard library: recall on planted changes, false positives on behavior-preserving rewrites and on a function compared with itself. |
 | [`hunt/`](hunt/README.md) | The adversarial hunt: 340 synthetic old/new pairs written to fool the checker, its verdicts, and the label corrections. |
