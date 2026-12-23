@@ -16,6 +16,7 @@ import datetime
 import decimal
 import dis
 import enum
+import errno
 import fractions
 import functools
 import gc
@@ -40,13 +41,16 @@ import time
 import types
 import uuid
 import warnings
+import weakref
 
 from . import astutil
 from .stubs import REACHED, Stub, StubBase, StubMeta, StubTouched, TOUCHED, exception_types, is_stub, stub_name
 
 FUTURE_ANNOTATIONS = 0x1000000  # __future__.annotations.compiler_flag
 SANDBOX_BLOCKS = []
-TIMED_OUT = [0]   # calls the time limit (or memory) interrupted, so far: a copy one ran in may be left half-changed
+TIMED_OUT = [0]   # calls the time limit (or a resource limit) interrupted, so far: a copy one ran in may be left half-changed
+LACKED = [0]      # errors of a resource limit so far, wherever the code caught them (see lacked and note_lack)
+LACK = [None]     # what the last of them lacked
 
 # Installed packages.  By default every package outside the standard library is a stand-in.  With
 # packages "installed", one this interpreter can find is imported for real, once per process, and the
@@ -252,6 +256,356 @@ def _one_shot(items):
     yield from items
 
 
+# What the code under test did with the objects built from usage (StandIn), in the current call (see _run_call).
+MISSES = []   # attributes it looked for on one, or on its class, and did not find (each name once)
+USES = []     # operations only an object's class defines that it used on one (len(), str(), ==: see StandIn)
+RECORDING = [0]   # above 0 while code under test runs: the checker's own looks at a StandIn are not noted
+REFUSALS = collections.deque(maxlen=32)   # (exception, operation): what a StandIn's operations raised lately
+ESCAPED = []   # stand_in_error of the errors of a StandIn's doing that the code did not handle (see note_escape)
+
+
+def recorded(function, /, *args, **kwargs):
+    """function(*args, **kwargs) run as code under test: what it looks for in vain on a StandIn, and the operations
+    it uses on one, are noted (see StandIn)."""
+    RECORDING[0] += 1
+    try:
+        return function(*args, **kwargs)
+    finally:
+        RECORDING[0] -= 1
+
+
+def _missed(name):
+    if RECORDING[0] and name not in MISSES:
+        MISSES.append(name)
+
+
+def _used(operation):
+    if RECORDING[0] and operation not in USES:
+        USES.append(operation)
+
+
+def _with(obj):
+    with obj:
+        pass
+
+
+def _refusal(action):
+    """(class, args) of the exception a types.SimpleNamespace raises for an operation (a TypeError, but for `with`
+    before Python 3.12, an AttributeError): a StandIn raises the same."""
+    try:
+        action(types.SimpleNamespace())
+    except Exception as error:
+        return type(error), error.args
+    return TypeError, ("unsupported operation",)
+
+
+_REFUSED = {operation: _refusal(action) for operation, action in (
+    ("len()", len), ("iter()", iter), ("reversed()", reversed), ("in", lambda o: operator.contains(o, 0)),
+    ("[]", lambda o: operator.getitem(o, 0)), ("[] =", lambda o: operator.setitem(o, 0, 0)),
+    ("del []", lambda o: operator.delitem(o, 0)), ("hash()", hash), ("unary -", operator.neg), ("unary +", operator.pos),
+    ("~", operator.invert), ("abs()", abs), ("int()", int), ("float()", float), ("complex()", complex),
+    ("an integer (__index__)", operator.index), ("round()", round), ("math.trunc()", math.trunc),
+    ("math.floor()", math.floor), ("math.ceil()", math.ceil), ("bytes()", bytes),
+    ("format()", lambda o: format(o, "x")), ("with", _with))}
+
+
+def _refuse(operation):
+    """Raise what a types.SimpleNamespace raises for `operation`, noting it as used, and the exception as the
+    StandIn's (see stand_in_error)."""
+    _used(operation)
+    kind, args = _REFUSED[operation]
+    error = kind(*args)
+    if RECORDING[0]:
+        REFUSALS.append((error, operation))
+    raise error
+
+
+def _operator(symbol, reflected=False):
+    """A binary operator's method: noted, then NotImplemented, as a types.SimpleNamespace has none (Python then
+    tries the other operand, and raises a TypeError that names the StandIn's class, 'SimpleNamespace')."""
+    def method(self, other, *modulo):
+        _used(symbol)
+        return NotImplemented
+    method.__name__ = f"__{'r' if reflected else ''}{symbol}__"
+    return method
+
+
+class _StandInClass(type):
+    """The class of StandIn: an attribute looked for on the class itself (getattr(type(obj), "area", None)) and not
+    found is noted, as one looked for on the object is.  Its __mro__, as Python code reads it, is a
+    types.SimpleNamespace's: an abstract base class asks whether a class's own methods make it iterable, sized or
+    hashable by looking through it (collections.abc), and the methods StandIn has only to see those operations
+    must not answer yes (Python itself goes by the real one)."""
+
+    def __getattr__(cls, name):   # only after the usual lookup has failed
+        _missed(name)
+        raise AttributeError(f"type object 'types.SimpleNamespace' has no attribute {name!r}", name=name, obj=cls)
+
+    __mro__ = property(lambda cls: types.SimpleNamespace.__mro__)
+
+
+# StandIn: an object built from what the old version reads of a parameter (see infer.usage_spec), a
+# types.SimpleNamespace that holds only those attributes.  Real objects of that kind may have more attributes, and a
+# class of their own that defines what len(), str(), ==, iteration, isinstance and the operators do with them, so
+# while code under test runs (see recorded) it notes each attribute looked for and not found (an AttributeError,
+# hasattr, getattr with a default, on it or on its class) in MISSES, and each such operation used on it in USES,
+# then behaves exactly as a types.SimpleNamespace: the same text, truthiness and equality, the same exception where
+# a types.SimpleNamespace raises one, and the same answer to hasattr for the methods it has only to see these
+# operations.  A difference that may rest on what it lacks is set aside, or graded with a caveat (see
+# child.compare).  Not seen: what Python finds without asking the object (type(obj) and what its class says of
+# itself, inspect.getattr_static, which runtime_checkable protocols use for their members on Python 3.12 and
+# later, an abstract base class's look at the class's methods), and a weak reference or a call, which Python
+# refuses before any method of it runs; an error of those is still known by its message, which names the class
+# as 'SimpleNamespace' where a real one is 'types.SimpleNamespace' (see stand_in_error).  It prints and pickles as
+# a types.SimpleNamespace, and the inputs and repro scripts write it as one: World.materialize makes every
+# types.SimpleNamespace input a StandIn in its copy.
+class StandIn(types.SimpleNamespace, metaclass=_StandInClass):
+    __slots__ = ()   # (no weak references, as a types.SimpleNamespace)
+
+    def __getattribute__(self, name):
+        if name in _HIDDEN:   # a method only here to see an operation: looked for as an attribute, it is not there
+            if name == "__hash__":   # (a types.SimpleNamespace has __hash__ = None)
+                _used("hash()")
+                return None
+            raise AttributeError(name)   # (Python then asks __getattr__, which notes it)
+        return object.__getattribute__(self, name)
+
+    def __getattr__(self, name):   # only after the usual lookup has failed
+        _missed(name)
+        raise AttributeError(f"'types.SimpleNamespace' object has no attribute {name!r}", name=name, obj=self)
+
+    def __delattr__(self, name):
+        try:
+            super().__delattr__(name)
+        except AttributeError:
+            _missed(name)
+            raise AttributeError(f"'types.SimpleNamespace' object has no attribute {name!r}", name=name, obj=self) from None
+
+    def __repr__(self):
+        _used("repr()")
+        return _stand_in_text(self)
+
+    def __str__(self):
+        _used("str()")
+        return _stand_in_text(self)
+
+    def __format__(self, spec):
+        if spec:
+            _refuse("format()")
+        _used("format()")
+        return _stand_in_text(self)
+
+    def __bool__(self):
+        _used("bool()")
+        return True
+
+    def __eq__(self, other):
+        _used("==")
+        return types.SimpleNamespace.__eq__(self, other)
+
+    def __ne__(self, other):
+        _used("!=")
+        return types.SimpleNamespace.__ne__(self, other)
+
+    def __lt__(self, other):
+        return _ordered(self, other, "<", types.SimpleNamespace.__lt__)
+
+    def __le__(self, other):
+        return _ordered(self, other, "<=", types.SimpleNamespace.__le__)
+
+    def __gt__(self, other):
+        return _ordered(self, other, ">", types.SimpleNamespace.__gt__)
+
+    def __ge__(self, other):
+        return _ordered(self, other, ">=", types.SimpleNamespace.__ge__)
+
+    def __hash__(self):
+        _refuse("hash()")
+
+    def __len__(self):
+        _refuse("len()")
+
+    def __iter__(self):
+        _refuse("iter()")
+
+    def __reversed__(self):
+        _refuse("reversed()")
+
+    def __contains__(self, item):
+        _refuse("in")
+
+    def __getitem__(self, key):
+        _refuse("[]")
+
+    def __setitem__(self, key, value):
+        _refuse("[] =")
+
+    def __delitem__(self, key):
+        _refuse("del []")
+
+    def __neg__(self):
+        _refuse("unary -")
+
+    def __pos__(self):
+        _refuse("unary +")
+
+    def __invert__(self):
+        _refuse("~")
+
+    def __abs__(self):
+        _refuse("abs()")
+
+    def __int__(self):
+        _refuse("int()")
+
+    def __float__(self):
+        _refuse("float()")
+
+    def __complex__(self):
+        _refuse("complex()")
+
+    def __index__(self):
+        _refuse("an integer (__index__)")
+
+    def __round__(self, digits=None):
+        _refuse("round()")
+
+    def __trunc__(self):
+        _refuse("math.trunc()")
+
+    def __floor__(self):
+        _refuse("math.floor()")
+
+    def __ceil__(self):
+        _refuse("math.ceil()")
+
+    def __bytes__(self):
+        _refuse("bytes()")
+
+    def __enter__(self):
+        _refuse("with")
+
+    def __exit__(self, *exception):
+        _refuse("with")
+
+    def __dir__(self):   # a types.SimpleNamespace's: its own attributes and its class's
+        _used("dir()")
+        return sorted(set(object.__getattribute__(self, "__dict__")) | set(dir(types.SimpleNamespace)))
+
+    # isinstance looks the class up here when the object's own type is not the one asked about (an abstract base
+    # class, a protocol, a class of the code under test), and so does code that reads obj.__class__.
+    __class__ = property(lambda self: _stand_in_class(self), lambda self, cls: _OBJECT_CLASS.__set__(self, cls))
+
+    # Copies are stand-ins too, made without looking up attributes the object lacks (copy and pickle look for
+    # __deepcopy__ and __setstate__ on the object itself, which would count as misses).
+    def __copy__(self):
+        return _stand_in(dict(vars(self)))
+
+    def __deepcopy__(self, memo):
+        clone = StandIn()
+        memo[id(self)] = clone
+        for key, value in list(vars(self).items()):
+            vars(clone)[key] = copy.deepcopy(value, memo)
+        return clone
+
+    def __reduce__(self):
+        return _stand_in, (dict(vars(self)),)
+
+
+_OBJECT_CLASS = object.__dict__["__class__"]
+
+
+def _ordered(left, right, symbol, compare):
+    """An ordering of a StandIn, noted: a types.SimpleNamespace's (two of them compare their attribute dicts,
+    which raises a TypeError, the StandIn's doing; anything else is NotImplemented)."""
+    _used(symbol)
+    try:
+        return compare(left, right)
+    except TypeError as error:
+        if RECORDING[0]:
+            REFUSALS.append((error, symbol))
+        raise
+
+
+def _stand_in_class(stand_in):
+    _used("isinstance() or __class__")
+    return type(stand_in)
+
+
+def _stand_in_text(stand_in):
+    """What a types.SimpleNamespace's repr gives: namespace(width=2, height=3)."""
+    if id(stand_in) in _IN_REPR:
+        return "namespace(...)"
+    _IN_REPR.add(id(stand_in))
+    try:
+        return "namespace(" + ", ".join(f"{k}={v!r}" for k, v in vars(stand_in).items()) + ")"
+    finally:
+        _IN_REPR.discard(id(stand_in))
+
+
+for _symbol, _name in (("+", "add"), ("-", "sub"), ("*", "mul"), ("@", "matmul"), ("/", "truediv"), ("//", "floordiv"),
+                       ("%", "mod"), ("divmod()", "divmod"), ("**", "pow"), ("<<", "lshift"), (">>", "rshift"),
+                       ("&", "and"), ("^", "xor"), ("|", "or")):
+    setattr(StandIn, f"__{_name}__", _operator(_symbol))
+    setattr(StandIn, f"__r{_name}__", _operator(_symbol, reflected=True))
+if hasattr(types.SimpleNamespace, "__replace__"):   # copy.replace (Python 3.13): what a SimpleNamespace does, noted
+    def _replace(self, **changes):
+        _used("copy.replace()")
+        return types.SimpleNamespace.__replace__(self, **changes)
+    StandIn.__replace__ = _replace
+StandIn.__module__, StandIn.__qualname__, StandIn.__name__ = "types", "SimpleNamespace", "SimpleNamespace"
+StandIn.__doc__ = types.SimpleNamespace.__doc__
+# The methods a types.SimpleNamespace does not have, which StandIn has only to see the operations (copies aside:
+# copy.deepcopy looks for __deepcopy__ on the object): hasattr says they are not there (see __getattribute__).
+_PLAIN = types.SimpleNamespace()
+_HIDDEN = frozenset(name for name in vars(StandIn) if not hasattr(_PLAIN, name)) - {"__copy__", "__deepcopy__"} | {"__hash__"}
+_IN_REPR = set()   # ids of the stand-ins whose repr is being written (a stand-in that holds itself prints namespace(...))
+# A message Python wrote for a StandIn: it names the class 'SimpleNamespace' (a real one's says 'types.SimpleNamespace').
+_PYTHON_REFUSED = re.compile(r"'SimpleNamespace'|\bnot SimpleNamespace\b")
+
+
+def stand_in_error(error):
+    """(kind, what) when an exception is a StandIn's doing, else None: ("attribute", name) for an attribute it, or
+    its class, lacks; ("operation", name) for an operation it refused as a types.SimpleNamespace does, or one
+    Python refused it before any of its methods ran (a call, a weak reference, an operator neither operand
+    defines), known by the message, which names its class as 'SimpleNamespace' (looked for only in a process that
+    has made a StandIn)."""
+    if isinstance(error, AttributeError):
+        holder = getattr(error, "obj", None)
+        if holder is StandIn or type(holder) is StandIn:
+            return "attribute", getattr(error, "name", None) or "?"
+    for refused, operation in REFUSALS:
+        if refused is error:
+            return "operation", operation
+    if type(error) is TypeError and _MADE[0]:
+        try:
+            text = str(error)
+        except Exception:
+            return None
+        if _PYTHON_REFUSED.search(text):
+            return "operation", ("a call" if "not callable" in text else "a weak reference" if "weak reference" in text
+                                 else "an operator" if "operand" in text or "not supported between" in text else "an operation")
+    return None
+
+
+def note_escape(error):
+    """An error the checker caught while it read a call's result (a getter, a returned iterator, a returned
+    function, a context manager), or one Python could not raise in the code under test and reported instead (a
+    finalizer, a weak reference's callback: see _unraisable): when it is a StandIn's doing, the result rests on what
+    the StandIn lacks."""
+    found = stand_in_error(error)
+    if found is not None:
+        ESCAPED.append(found)
+
+
+_MADE = [0]   # StandIns made from inputs in this process (see stand_in_error)
+
+
+def _stand_in(attributes):
+    _MADE[0] += 1
+    return StandIn(**attributes)
+
+
 class Omitted:
     """A parameter left at its default."""
 
@@ -263,6 +617,110 @@ OMIT = Omitted()
 
 
 ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
+# the checker's own, whatever the code does to os
+_FCHDIR, _OPEN, _CLOSE, _FSTAT = getattr(os, "fchdir", None), os.open, os.close, os.fstat
+
+
+def _working_folder():
+    """The working folder, held open (it may be renamed meanwhile), or None when it cannot be.  O_PATH where
+    there is one: a folder the user may enter but not list is held too."""
+    try:
+        return _OPEN(".", getattr(os, "O_PATH", os.O_RDONLY) | getattr(os, "O_DIRECTORY", 0))
+    except (OSError, TypeError):
+        return None
+
+
+def _back_to(folder):
+    """Make `folder` (from _working_folder) the working folder again, and let go of it."""
+    if folder is None:
+        return
+    try:
+        if _FCHDIR is not None:
+            _FCHDIR(folder)
+    except OSError:
+        pass
+    finally:
+        try:
+            _CLOSE(folder)
+        except OSError:
+            pass
+
+
+# Each copy's own working folder (see World.enter), held open: one handle per folder, shared by the copies in it
+# (copies are only freed by the garbage collector, and the sandbox allows a process few open files), keyed by
+# the folder's device and inode, which the open handle keeps from being reused.  key -> [handle, copies in it]
+_HELD = {}
+# The copies' places: id of a weak reference to a World -> (the reference, its place, a one-item list holding its
+# folder's key).  When a World is gone its reference's callback, list.append, puts it in _GONE, and the next
+# _hold lets go of its folder (_let_go_of_gone): the callback runs no Python code, since the garbage collector can
+# call it anywhere, deep in a recursion with no room left for a Python frame.
+_PLACES = {}
+_GONE = []
+
+
+def _hold():
+    """The key of the working folder, held for one more copy (see _HELD), or None when it cannot be held."""
+    _let_go_of_gone()
+    folder = _working_folder()
+    if folder is None:
+        return None
+    try:
+        status = _FSTAT(folder)
+    except OSError:
+        _CLOSE(folder)
+        return None
+    key = (status.st_dev, status.st_ino)
+    entry = _HELD.get(key)
+    if entry is None:
+        _HELD[key] = [folder, 1]
+    else:
+        entry[1] += 1
+        _CLOSE(folder)
+    return key
+
+
+def _release(key):
+    """One copy fewer in a folder from _hold; the last one lets go of it."""
+    entry = _HELD.get(key)
+    if entry is None:
+        return
+    entry[1] -= 1
+    if entry[1] <= 0:
+        del _HELD[key]
+        try:
+            _CLOSE(entry[0])
+        except OSError:
+            pass
+
+
+def _release_place(place):
+    if place[0] is not None:
+        _release(place[0])
+        place[0] = None
+
+
+def _keep_place(world, place):
+    """Note `place` as the World's, to be let go of once the World is gone (see _PLACES)."""
+    reference = weakref.ref(world, _GONE.append)
+    _PLACES[id(reference)] = (reference, place)
+
+
+def _let_go_of_gone():
+    """Let go of the folders of the Worlds that are gone (see _PLACES)."""
+    while _GONE:
+        entry = _PLACES.pop(id(_GONE.pop()), None)
+        if entry is not None:
+            _release_place(entry[1])
+
+
+def _go_to(key):
+    """Make the held folder `key` the working folder (as far as the system lets)."""
+    entry = _HELD.get(key)
+    if entry is not None and _FCHDIR is not None:
+        try:
+            _FCHDIR(entry[0])
+        except OSError:
+            pass
 
 
 class World:
@@ -291,6 +749,10 @@ class World:
         # the arithmetic of the other.
         self.context = contextvars.copy_context()
         self.context.run(decimal.setcontext, decimal.Context())
+        # The copy's own working folder, as a process of its own has one (see enter): it starts where the checker
+        # is (the sandbox runs it from /, and so does a repro script), and the code's os.chdir moves only it.
+        self._place = [_hold()]
+        _keep_place(self, self._place)
         self._active = False
         self.recursion_limit = None   # one the code set (see _code_set_recursion_limit)
         self.calls = [0]   # the calls run in this copy (see _run_call): when a slow getter is read again (_SLOW_KEPT)
@@ -302,16 +764,27 @@ class World:
         self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
 
     def enter(self, function, *args, **kwargs):
-        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook."""
+        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook, in
+        the copy's own working folder: the code starts where the copy's earlier code left it (a module that
+        changes folder as it loads, a call that does), as in a process of its own, and the checker goes back to
+        its own folder afterwards, so a copy's os.chdir never moves another copy."""
         if self._active:
             return function(*args, **kwargs)
         self._active = True
         ACTIVE.append(self)
         outer = getattr(sys, "unraisablehook", _NO_HOOK)
         _set_unraisablehook(self.unraisablehook)
+        folder = _working_folder()
+        if self._place[0] is not None:
+            _go_to(self._place[0])
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
+            now = _hold()   # where the copy's next code starts
+            if now is not None:
+                _release_place(self._place)
+                self._place[0] = now
+            _back_to(folder)
             hook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
             if isinstance(hook, _Filter):   # the checker's, after a limit passed (see _filter_unraisable)
                 hook = _FILTER[-1][1] if _FILTER and _FILTER[-1][0] is hook else hook.behind
@@ -535,19 +1008,29 @@ class World:
             value = getattr(value, part)
         return value
 
+    def place(self, module_name, qualname):
+        """Where this version builds an input class from: where the old version has it, unless the new version
+        moved it to a module its entry module now imports it from (the job's "classes", see engine.keep_classes)."""
+        moved = self.data.get("classes", {}).get(f"{module_name}:{qualname}")
+        return (moved[0], moved[1]) if moved else (module_name, qualname)
+
     def materialize(self, value):
         if isinstance(value, Seeded):
             return random.Random(value.seed)
         if isinstance(value, OneShot):
             return _one_shot([self.materialize(v) for v in value.items])
         if isinstance(value, EnumPick):
-            members = list(self.resolve(value.module, value.qualname))
+            members = list(self.resolve(*self.place(value.module, value.qualname)))
             return members[value.index % len(members)]
         if isinstance(value, Construct):
-            cls = self.resolve(value.module, value.qualname)
+            cls = self.resolve(*self.place(value.module, value.qualname))
             args = [self.materialize(a) for a in value.args if a is not OMIT]
             kwargs = {k: self.materialize(v) for k, v in value.kwargs.items() if v is not OMIT}
-            instance = cls(*args, **kwargs)
+            RECORDING[0] += 1   # (code under test: see StandIn)
+            try:
+                instance = cls(*args, **kwargs)
+            finally:
+                RECORDING[0] -= 1
             self.constructed = (args, kwargs)
             return instance
         if isinstance(value, list):
@@ -566,8 +1049,8 @@ class World:
             return {self.materialize(v) for v in value}
         if isinstance(value, frozenset):
             return frozenset(self.materialize(v) for v in value)
-        if isinstance(value, types.SimpleNamespace):
-            return types.SimpleNamespace(**{k: self.materialize(v) for k, v in vars(value).items()})
+        if isinstance(value, types.SimpleNamespace):   # an object built from the old version's usage: see StandIn
+            return _stand_in({k: self.materialize(v) for k, v in vars(value).items()})
         if isinstance(value, bytearray):
             return bytearray(value)
         return value
@@ -583,11 +1066,106 @@ def own_code(code, mark):
     return code.replace(co_consts=consts + ((mark,),))
 
 
+# -- resource limits ---------------------------------------------------------------
+
+# Where a process or a thread is started from: an EAGAIN raised in one of these modules' code (or in code that calls
+# one of these functions, which are written in C) is the limit on tasks, not a non-blocking read with nothing to read.
+_STARTING_MODULES = ("subprocess", "multiprocessing", "concurrent", "pty", "asyncio", "threading", "os", "posix")
+_STARTING_CALLS = frozenset(("fork", "forkpty", "vfork", "posix_spawn", "posix_spawnp", "fork_exec", "start_new_thread",
+                             "start_new", "start_joinable_thread"))
+
+def lacked(error):
+    """What `error`, or an error it was raised from or while handling, says the process lacked, when that is a
+    resource limit's doing and not the code's: "a thread" (RuntimeError: can't start new thread, whatever the
+    reason), "a process" (fork and the like refused with EAGAIN), "memory" (MemoryError, ENOMEM) or "open files"
+    (EMFILE, ENFILE); else None.  A limit the host sets (the sandbox's tasks, address space and open files, what
+    other runs or programs hold at the time) can stop either version on any input, so where one is met, the input
+    is set aside: what a version did there is never a difference."""
+    groups = getattr(builtins, "BaseExceptionGroup", ())
+    pending, seen = [error], 0
+    while pending and seen < 16:
+        error = pending.pop()
+        seen += 1
+        if not isinstance(error, BaseException):
+            continue
+        if isinstance(error, MemoryError):
+            return "memory"
+        if type(error) is RuntimeError:
+            args = BaseException.args.__get__(error)
+            if args and args[0] == "can't start new thread":
+                return "a thread"
+        if isinstance(error, OSError):
+            number = OSError.errno.__get__(error)
+            if number in (errno.EMFILE, errno.ENFILE):
+                return "open files"
+            if number == errno.ENOMEM:
+                return "memory"
+            if number == errno.EAGAIN and _starting(error):
+                return "a process"
+        if groups and isinstance(error, groups):
+            pending.extend(list(groups.exceptions.__get__(error))[:8])
+        for link in (BaseException.__context__, BaseException.__cause__):
+            linked = link.__get__(error)
+            if linked is not None:
+                pending.append(linked)
+    return None
+
+
+def _starting(error):
+    """Whether an EAGAIN was raised where a process or a thread is started (see _STARTING_MODULES)."""
+    trace = BaseException.__traceback__.__get__(error)
+    if trace is None:
+        return False
+    while trace.tb_next is not None:
+        trace = trace.tb_next
+    frame = trace.tb_frame
+    module = frame.f_globals.get("__name__")
+    if isinstance(module, str) and module.partition(".")[0] in _STARTING_MODULES:
+        return True
+    return not _STARTING_CALLS.isdisjoint(frame.f_code.co_names)
+
+
+def note_lack(error):
+    """Count `error` if it is a resource limit's (see lacked), where the code under test, or the checker reading
+    what it returned, catches it: the call it happened in is then set aside (see call)."""
+    why = lacked(error)
+    if why:
+        LACKED[0] += 1
+        LACK[0] = why
+    return why
+
+
+def watch_thread_starts():
+    """Count every start of a thread that a resource limit refuses (see note_lack), wherever the error is caught:
+    threading's own start, which every thread pool goes through, and _thread's.  Once per process."""
+    import _thread
+    for module, names in ((threading, ("_start_new_thread", "_start_joinable_thread")),
+                          (_thread, ("start_new_thread", "start_new", "start_joinable_thread"))):
+        for name in names:
+            original = getattr(module, name, None)
+            if original is not None and not getattr(original, "_cc_watched", False):
+                setattr(module, name, _watched_start(original))
+
+
+def _watched_start(original):
+    @functools.wraps(original)
+    def start(*args, **kwargs):
+        try:
+            return original(*args, **kwargs)
+        except RuntimeError as error:
+            note_lack(error)
+            raise
+    start._cc_watched = True
+    return start
+
+
 def genuine_failure(error):
     """Whether a statement's failure is the code's own doing (it would fail on import in any
     checkout), not the checker's: a stand-in for a missing package, a name the slice left
-    out, an import of something unavailable, or a timeout."""
+    out, an import of something unavailable, a timeout, or a resource limit (see lacked)."""
     if isinstance(error, (StubTouched, CallTimeout, NameError, ImportError, RecursionError, MemoryError)):
+        return False
+    if note_lack(error):
         return False
     if isinstance(error, (KeyboardInterrupt,)):
         return False
@@ -818,9 +1396,14 @@ def _unraisable(unraisable):
     a garbage-collector callback); Python then prints "Exception ignored in ..." to the standard error,
     which the call's printed output takes in, on some runs and not others.  That interruption is dropped
     without a word: the limit interrupts again REPEAT later, and a block that ends past its time raises at
-    its end.  Anything else goes to the hook Python had, so it is reported as Python reports it."""
+    its end.  Anything else goes to the hook Python had, so it is reported as Python reports it; an error of a
+    StandIn's doing met while the code under test runs (an attribute a finalizer looked for in vain, in a call or
+    in the collection that ends an async run) is one the code did not handle, as if the call had raised it (see
+    note_escape).  A hook the code installed itself handles what reaches it, as code that catches the error does."""
     if isinstance(unraisable.exc_value, CallTimeout):
         return
+    if RECORDING[0]:
+        note_escape(unraisable.exc_value)
     _PREVIOUS_HOOK[0](unraisable)
 
 
@@ -1313,7 +1896,11 @@ def read_attribute(value, name):
     limit = timeout(min(KEPT_SECONDS, READ_SECONDS[0]) if kept is not None else READ_SECONDS[0])
     try:
         with limit:
-            got = getattr(value, name)
+            RECORDING[0] += 1   # (the getter is code under test: see StandIn)
+            try:
+                got = getattr(value, name)
+            finally:
+                RECORDING[0] -= 1
     except CallTimeout:
         if not limit.fired:
             raise
@@ -1341,8 +1928,10 @@ def read_attribute(value, name):
         got = Unreadable("unavailable")
         del TOUCHED[mark:]
     except Exception as error:   # RecursionError among them
+        note_lack(error)
         got = Unreadable(type_name(error))
         del TOUCHED[mark:]
+        note_escape(error)
     if kept is not None:   # it finished in time: read as any getter is from now on
         del _SLOW_KEPT[(id(value), name)]
     return got
@@ -1510,7 +2099,8 @@ def run_probes(fn, seeds):
     for args, kwargs in probe_calls(fn, seeds):
         mark = len(TOUCHED)
         try:
-            result = fn(*copy.deepcopy(args), **copy.deepcopy(kwargs))
+            args, kwargs = copy.deepcopy(args), copy.deepcopy(kwargs)
+            result = recorded(fn, *args, **kwargs)
             try:
                 probe = Canon(probing=False)
                 out.append(("ret", probe.placed(probe(result, ("probe",)))[0]))
@@ -1527,8 +2117,10 @@ def run_probes(fn, seeds):
             del TOUCHED[mark:]
             out.append(("unavailable",))
         except Exception as error:
+            note_lack(error)
             del TOUCHED[mark:]
             out.append(("raise", type_name(error)))
+            note_escape(error)
     return tuple(out)
 
 
@@ -1566,23 +2158,29 @@ def raised_protocol(again):
     except SEVERE:
         raise
     except Exception as error:
+        note_lack(error)
+        note_escape(error)
         return ("call raised", type_name(error))
     if not is_context_manager(result):
         return ("not a context manager",)
     try:
-        result.__enter__()
+        recorded(result.__enter__)
     except SEVERE:
         raise
     except Exception as error:
+        note_lack(error)
+        note_escape(error)
         return ("enter raised", type_name(error))
     error = ProbeError("raised inside the with-block")
     try:
-        outcome = "suppressed" if result.__exit__(ProbeError, error, None) else "propagated"
+        outcome = "suppressed" if recorded(result.__exit__, ProbeError, error, None) else "propagated"
     except ProbeError:
         outcome = "propagated"
     except SEVERE:
         raise
     except Exception as exc:
+        note_lack(exc)
+        note_escape(exc)
         outcome = "exit raised " + type_name(exc)
     after = Canon(consume=False)
     return (outcome,) + after.placed(after(list(args), ("args",)), after(dict(kwargs), ("kwargs",)), after(instance, ("self",)))
@@ -1997,18 +2595,22 @@ class Canon:
         own = Canon(probing=False)
         attrs = own.placed(own.attributes(value, depth, path))[0] if under_test(type(value)) else ()
         try:
-            entered = value.__enter__()
+            entered = recorded(value.__enter__)
         except SEVERE:
             raise
         except Exception as error:
+            note_lack(error)
+            note_escape(error)
             return ("cm", label, ("enter raised", type_name(error)), None, attrs)
         inner = Canon(probing=False)
         inside = inner.placed(inner.form(entered, depth + 1, path + (("a", "<with>"),)))[0]
         try:
-            exit_form = ("exit", bool(value.__exit__(None, None, None)))
+            exit_form = ("exit", bool(recorded(value.__exit__, None, None, None)))
         except SEVERE:
             raise
         except Exception as error:
+            note_lack(error)
+            note_escape(error)
             exit_form = ("exit raised", type_name(error))
         if depth == 0:
             self.top_cm = True
@@ -2056,23 +2658,32 @@ class Canon:
                 self.pending.append(value)
                 return ("callable", label, kind, ("pending", len(self.pending) - 1))
             return ("callable", label, kind, ())
-        if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__")):
+        if isinstance(value, types.GeneratorType) or (not isinstance(value, StandIn) and hasattr(value, "__next__") and hasattr(value, "__iter__")):
             if not self.consume:
                 return ("iterator", ("unread",))
             if isinstance(value, types.GeneratorType):
                 self.opened.append(value)
             items = []
+            RECORDING[0] += 1   # (the iterator's code is code under test, see StandIn; the checker's reading is not)
             try:
                 for item in value:
-                    items.append(form(item, depth + 1, path + (("it", len(items)),)))
+                    RECORDING[0] -= 1
+                    try:
+                        items.append(form(item, depth + 1, path + (("it", len(items)),)))
+                    finally:
+                        RECORDING[0] += 1
                     if len(items) >= 1000:
                         items.append(("truncated",))
                         break
             except (StubTouched, CallTimeout, RecursionError, MemoryError):
                 raise
             except Exception as error:   # the iterator raised while it was read
+                note_lack(error)
                 items.append(("raised", type_name(error), clean(str(error))[:200]))
                 self.read_errors.append(error)
+                note_escape(error)
+            finally:
+                RECORDING[0] -= 1
             return ("iterator", tuple(items))
         if isinstance(value, re.Pattern):
             return ("pattern", value.pattern, value.flags)
@@ -2591,10 +3202,10 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending")
+                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
-        self.kind = kind          # return | raise | unavailable | timeout | invalid
+        self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
         self.value = value
         self.error = error
         self.message = message
@@ -2619,11 +3230,18 @@ class Outcome:
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
         self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
         self.pending = 0               # for an async call: the tasks still pending when its run ended, which it cancelled
+        self.garbage = ((), ())        # for an async call: the lines its run printed while garbage was collected
+                                       # (stdout, stderr), each sorted (see _Garbage)
+        self.missed = ()               # attributes looked for on an input's StandIn and not found, in this call
+        self.uses = ()                 # operations only an object's class defines, used on an input's StandIn
+        self.stand_in = None           # when the outcome is an error of a StandIn's doing: see stand_in_error
 
     def summary(self):
         out = {"kind": self.kind}
         if self.kind == "return":
             out["value"] = shorten(self.value)
+        if self.kind == "resources":
+            out["lacked"] = self.error   # what a resource limit refused it (see lacked)
         if self.kind == "raise":
             out["error"] = self.error
             out["message"] = (self.message or "")[:200]
@@ -2643,6 +3261,9 @@ class Outcome:
             out["printed"] = self.output[0][:200]
         if self.output and self.output[1]:
             out["stderr"] = self.output[1][:200]
+        for key, lines in zip(("printed_while_collecting", "stderr_while_collecting"), self.garbage or ((), ())):
+            if lines:
+                out[key] = "\n".join(lines)[:200]
         if self.exit_code is not None:
             out["exit_code"] = self.exit_code
         return out
@@ -2996,15 +3617,24 @@ def codes(value, seen, depth=0):
 def call(world, target, call_input, seconds, reuse=None):
     """Run the function under test in one version on one input.  reuse=(instance, constructor
     arguments) calls a method on an instance from an earlier call instead of a new one.  The call
-    starts at the same depth wherever it is made from (see at_call_depth).  An event loop the call
-    left behind (sync code whose own asyncio.run a time limit cut short) is put away here, after the
-    limit.  An async function's call runs as a chain of one call (see call_chain)."""
+    starts at the same depth wherever it is made from (see at_call_depth).  A call during which a resource
+    limit refused something (see lacked), even where the code caught the error and went on, comes back as
+    "resources": what it returned or raised then is the limit's doing as much as the code's.  An event loop the
+    call left behind (sync code whose own asyncio.run a time limit cut short) is put away here, after the limit.
+    An async function's call runs as a chain of one call (see call_chain, which treats resource limits alike)."""
     if target.get("coroutine"):
         return call_chain(world, target, _one_call(call_input, reuse), seconds)[-1]
+    lacking = LACKED[0]
     outcome = world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
+    if LACKED[0] != lacking and outcome.kind in ("return", "raise"):
+        TIMED_OUT[0] += 1
+        outcome = Outcome("resources", error=LACK[0])
     if _RUNS or loop_state_changed():
         world.enter(put_away_runs)
     outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
+    outcome.missed, outcome.uses = tuple(MISSES), tuple(USES)   # (_run_call starts the lists afresh)
+    if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing the code did not handle
+        outcome.stand_in = ESCAPED[0]
     return outcome
 
 
@@ -3021,8 +3651,9 @@ def call(world, target, call_input, seconds, reuse=None):
 # which the audit hook allows (see child.local_socket).  Calls the checker makes one after the other in one copy (an
 # earlier call, a second call) are one program: the driver awaits them in turn, with no turn of the loop between
 # them, as `await f(a); await f(b)` does (see call_chain).  The calls of a long-lived copy, which runs input after
-# input, share the copy's loop (see _Chain.run).  While a run lasts the garbage collector runs only at fixed points
-# (see _collect), and a coroutine never awaited is reported the same way whichever frame freed it (see _quiet_warnings).
+# input, share the copy's loop (see _Chain.run).  The garbage collector runs as in any program, and what the code
+# prints while it runs is compared once for the whole run (see _Garbage); a coroutine never awaited is reported the
+# same way whichever frame freed it (see _quiet_warnings).
 
 _RUNS = []     # runs that did not end as planned (a time limit cut them short): see put_away_runs
 _ASYNCGEN_HOOKS = tuple(sys.get_asyncgen_hooks())   # as the process started, before any event loop ran
@@ -3197,6 +3828,7 @@ def run_coroutine(world, coroutine):
             run = CoroutineRun()
         except Exception as error:   # no event loop (no files left to open, say): the call is not run
             coroutine.close()
+            note_lack(error)   # (a resource limit's: the call it is read in is set aside, see call)
             raise _NoLoop(describe(error))
         if end == "tasks":
             world.event_loop = run
@@ -3239,62 +3871,252 @@ def _one_call(call_input, reuse):
 
 
 def _run_chain(world, target, steps, seconds):
-    """The chain's outcomes (see call_chain), with the collector and the warnings held still while it runs (see
-    _hold_collector and _quiet_warnings)."""
+    """The chain's outcomes (see call_chain).  The collector runs as in any program, and what the code prints while it
+    runs is set apart, for the whole run (see _Garbage); the garbage there is before the run is collected first,
+    printing nothing (see settle_garbage), and the warnings are held still (see _quiet_warnings)."""
     chain = _Chain(world, target, steps, seconds)
-    collecting = gc.isenabled()
-    gc.disable()
-    frozen = False
     try:
         warnings_were = _quiet_warnings()
         try:
             chain.load()
-            frozen = _hold_collector()
-            chain.run()
+            settle_garbage()
+            with _Garbage() as chain.garbage:
+                chain.run()
         finally:
             _restore_warnings(warnings_were)
     finally:
-        if frozen:
-            gc.unfreeze()
-        if collecting:   # as it was, whatever the code did to it
-            gc.enable()
-        else:
-            gc.disable()
         steps.close()
     return chain.outcomes
 
 
-def _hold_collector():
-    """For the length of a run, with automatic collection off: put every object there is now out of the collector's
-    reach (gc.freeze), so that the collections at the end of the run's calls (see _collect) look at the run's own
-    objects and no others.  Garbage the checker or an earlier run left, freed during a call, would print what its
-    finalizers print (asyncio's "Task exception was never retrieved", a __del__ method) in one copy's call and not in
-    another's.  If something else froze objects already, the garbage there is now is collected first instead, what it
-    prints going nowhere.  True if it froze."""
-    if gc.get_freeze_count() == 0:
-        gc.freeze()
-        return True
+# -- what the code prints while the garbage collector runs ----------------------------------------------------------
+#
+# An async call runs with the collector exactly as a program has it: automatic collection on, nothing frozen, the
+# objects its modules made when they loaded as collectable as any.  A collection starts when allocations pass a
+# threshold, so it comes at another point in a version that allocates more (an equivalent computation), and what the
+# garbage it frees prints then (asyncio's "Task exception was never retrieved" for a failed task held in a reference
+# cycle, a __del__ method, a ResourceWarning, a message logged by a finalizer) is printed in another call, or in none
+# of them.  So what is written while a collection runs, to the run's printed output on either stream (by print, a
+# logging handler, a warning, the event loop's exception handler), is set apart from the calls' own output and
+# compared once for the whole run: the lines each version's run printed while garbage was collected, the collection
+# that ends the run included (see _Chain.complete), in any order (see child.garbage_grade).  The run's window opens
+# once the garbage that earlier runs, other copies and the checker left has been collected, printing nothing (see
+# settle_garbage), and its output stops counting once the run's last collection is over: what reading the result
+# leaves is not the run's.  gc.callbacks tells when a collection runs: a C method there (OrderedDict.move_to_end)
+# moves the phase it is told of ("start", "stop") to the end, so the callback takes no frame (one that did would hit
+# the recursion limit, and print that, when a collection starts in the code's deepest frame) and no time limit can
+# interrupt it.
+
+_GC_PHASES = collections.OrderedDict.fromkeys(("start", "stop"))   # the phase the collector last began, last
+_GC_WATCH = _GC_PHASES.move_to_end   # the gc.callbacks entry, while an async run lasts
+_GARBAGE = [None]   # the _Garbage of the run in progress
+
+
+def collecting():
+    """Whether a garbage collection is running now (see _GC_WATCH)."""
+    return next(reversed(_GC_PHASES)) == "start"
+
+
+def freeze_checker():
+    """For an async function's check, once, before any module of the code under test loads (child.main; the repro
+    script does the same): one collection, then gc.freeze(), which puts the objects the process holds then (the
+    checker's own, Hypothesis's above all, and the standard library's) out of the collector's way.  The two full
+    collections each async run takes (settle_garbage, _Garbage.collect) then go through what was made since: the
+    code's modules and objects, the runs, the inputs.  None of the code's objects is frozen.  What a program could see
+    of it: gc.get_freeze_count() is not 0, and gc.unfreeze() in the code unfreezes the checker's objects (the
+    collections then take longer), which changes nothing for the code's own; what the code freezes itself is unfrozen
+    when its run ends (see _Garbage), and the checker's objects with it."""
+    gc.collect()
+    gc.freeze()
+
+
+def settle_garbage(canary=None):
+    """Collect the garbage there is now, before an async run starts, with what its finalizers print going nowhere:
+    what earlier runs, other copies (a result released once its verdict was made, a copy put away) and the checker
+    left is not this run's to print, and a collection would free it at a point that depends on everything allocated
+    since.  A program can have a collection at that point too.  The warnings it raises are ignored, and so not
+    remembered either (the filters are swapped in place, so no module forgets what it printed before); an error in a
+    finalizer goes to the checker's own unraisable-exception hook, not to one the code installed; within a time limit
+    of its own; what it touches, reaches or is refused is not the run's.
+
+    With canary, the weak reference to the canary of a run that has just ended (see _Garbage), it looks for a freeze
+    instead: the young generations are collected, the whole heap only if they did not hold the canary, and if that
+    does not free it either, the code froze objects, which are unfrozen and collected the same way."""
     marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
     sink = io.StringIO()
+    filters = warnings.filters[:]
+    warnings.filters[:] = [("ignore", None, Warning, None, 0)]
+    hook = getattr(sys, "unraisablehook", _NO_HOOK)
+    sys.unraisablehook = _unraisable
     try:
         with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink), timeout(1.0):
-            gc.collect()
+            if canary is None:
+                gc.collect()
+            else:
+                gc.collect(1)
+                if canary() is not None:
+                    gc.collect()
     except KeyboardInterrupt:
         raise
     except BaseException:
         pass
     finally:
+        _set_unraisablehook(hook)
+        warnings.filters[:] = filters
         del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
-    return False
+    if canary is not None and canary() is not None:   # out of a full collection's reach: frozen
+        gc.unfreeze()
+        settle_garbage()
 
 
-def _collect():
-    """A collection at a fixed point of a run, the end of each call, inside the call's output and time limit: while a
-    run lasts, the only ones (see _run_chain).  What the run's garbage prints when it is freed is printed there in every
-    copy, not wherever an allocation happened to start a collection: a version that allocates more (an equivalent
-    computation) moves the automatic collections, and with them a message of a task in a reference cycle, into
-    another call."""
-    gc.collect()
+class _Garbage:
+    """What an async run's code printed while the garbage collector ran (see the comment above), on each stream, while
+    the run lasts: the window opens here, with the collector on (as a program starts) and sys.stdout and sys.stderr
+    routed (see _Routed); a call's own output is routed too (see _Captured).  When the window closes, the collector's
+    settings are put back as they were if the code changed them (gc.disable, gc.freeze), and so are the streams.
+
+    Whether the code froze objects is told by a canary, an object only the window holds, in a reference cycle of its
+    own: once let go of, a collection frees it, unless gc.freeze() put it out of reach with everything else.  (Asking
+    gc.get_freeze_count() goes through every frozen object, the checker's own among them (see freeze_checker): it took
+    as long as a full collection, twice a run.)  The run's canary is looked at by the run's last collection (see
+    collect).  A second one, made then, is looked at when the window closes, which tells a freeze while the result was
+    read (see _Chain.read); so is the run's own canary if the run was cut short before its last collection.  There the
+    young generations are collected first, and the whole heap only if they did not hold the canary (see
+    settle_garbage); those collections print nothing."""
+
+    def __init__(self):
+        self.out, self.err = io.StringIO(), io.StringIO()
+        self.sink = io.StringIO()   # what is written while a collection runs once the run's last one is over
+        self.open = True
+        self.last = {"out": (None, "\n"), "err": (None, "\n")}   # per stream: the collection that wrote last, its last character
+        self.nested = False
+        self.saved = None
+        self.canary = self.canary_ref = None   # the canary, and a weak reference to it
+        self.froze = None   # once the run's last collection is over: whether the code froze objects
+
+    def __enter__(self):
+        if _GARBAGE[0] is not None:   # (a run inside a run: the outer one's window holds)
+            self.nested, self.open = True, False
+            return self
+        self.enabled = gc.isenabled()
+        gc.enable()
+        self.canary = _canary()
+        self.canary_ref = weakref.ref(self.canary)
+        _GC_PHASES.move_to_end("stop")
+        if _GC_WATCH not in gc.callbacks:
+            gc.callbacks.append(_GC_WATCH)
+        self.saved = (sys.stdout, sys.stderr)
+        sys.stdout = _Routed(sys.stdout, "out") if sys.stdout is not None else None
+        sys.stderr = _Routed(sys.stderr, "err") if sys.stderr is not None else None
+        _GARBAGE[0] = self
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        if self.nested:
+            return False
+        _GARBAGE[0] = None
+        self.open = False
+        try:
+            if _GC_WATCH in gc.callbacks:
+                gc.callbacks.remove(_GC_WATCH)
+        except ValueError:
+            pass
+        _GC_PHASES.move_to_end("stop")
+        for name, saved in zip(("stdout", "stderr"), self.saved):
+            current = getattr(sys, name)
+            if isinstance(current, _Routed) and current.stream is saved:   # (a stream the code put there stays)
+                setattr(sys, name, saved)
+        if gc.isenabled() != self.enabled:   # as it was, whatever the code did to it
+            gc.enable() if self.enabled else gc.disable()
+        canary, self.canary = self.canary_ref, None
+        if self.froze:   # the code froze objects during the run (other copies' too): they are collectable again
+            gc.unfreeze()
+        else:   # or since (as the result was read), or in a run cut short before its last collection
+            settle_garbage(canary)
+        return False
+
+    def write(self, stream, text):
+        """Take what was written to one stream while a collection ran.  Pieces from different collections are kept on
+        lines of their own (two finalizers that print without a newline, in either order, give the same lines)."""
+        buffer = self.out if stream == "out" else self.err
+        if not self.open:
+            return self.sink.write(text)
+        count = sum(stats["collections"] for stats in gc.get_stats())   # the same for every piece of one collection
+        seen, end = self.last[stream]
+        if seen is not None and seen != count and end != "\n" and isinstance(text, str):
+            buffer.write("\n")
+        written = buffer.write(text)   # (a TypeError for anything but text, as a StringIO raises)
+        if text:
+            self.last[stream] = (count, text[-1])
+        return written
+
+    def collect(self):
+        """The collection that ends the run (see _Chain.complete): what the garbage left in it prints is the run's.
+        Then the window's output stops counting.  The run's canary, let go of first, is freed by it unless the code
+        froze objects during the run; another one is made for what runs after (see _Garbage)."""
+        self.canary = None
+        try:
+            gc.collect()
+        finally:
+            self.open = False
+            if not self.nested:
+                self.froze = self.canary_ref() is not None
+                self.canary = _canary()
+                self.canary_ref = weakref.ref(self.canary)
+
+    def lines(self):
+        """(stdout lines, stderr lines) printed while garbage was collected, each sorted, so that the order of the
+        collections does not count; as printed text is compared (see clean), at most 200 lines of 300 characters."""
+        if self.nested:
+            return (), ()
+        return tuple(tuple(sorted(line[:300] for line in clean(buffer.getvalue()).splitlines())[:200])
+                     for buffer in (self.out, self.err))
+
+
+class _Canary:
+    """See _Garbage."""
+    __slots__ = ("me", "__weakref__")
+
+
+def _canary():
+    """A canary (see _Garbage): an object in a reference cycle of its own, so that only a collection frees it."""
+    canary = _Canary()
+    canary.me = canary
+    return canary
+
+
+class _Routed:
+    """sys.stdout or sys.stderr while an async run lasts, outside its calls' own output (while the checker builds a
+    call's arguments, between two calls): what is written while a collection runs is the run's collector output (see
+    _Garbage); anything else goes to the stream it stands for, as before, and so does everything else asked of it."""
+    __slots__ = ("stream", "kind")
+
+    def __init__(self, stream, kind):
+        self.stream, self.kind = stream, kind
+
+    def write(self, text):
+        garbage = _GARBAGE[0]
+        if garbage is not None and next(reversed(_GC_PHASES)) == "start":
+            return garbage.write(self.kind, text)
+        return self.stream.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+class _Captured(io.StringIO):
+    """What an async call prints on one stream (see _Call.open): what is written while a collection runs goes to the
+    run's collector output instead (see _Garbage), as it does if a logging handler holds this stream."""
+
+    def __init__(self, kind):
+        super().__init__()
+        self.kind = kind
+
+    def write(self, text):
+        garbage = _GARBAGE[0]
+        if garbage is not None and next(reversed(_GC_PHASES)) == "start":
+            return garbage.write(self.kind, text)
+        return io.StringIO.write(self, text)
 
 
 _UNAWAITED = [None]   # the run's registry of warnings about coroutines never awaited (see _warn_unawaited)
@@ -3349,7 +4171,7 @@ class _Call:
     driver's awaits."""
     __slots__ = ("input", "last", "outcome", "function", "args", "kwargs", "instance", "ctor", "module", "before",
                  "slow_reads", "slow_before", "out", "err", "limit", "saved", "began", "coroutine", "result", "error",
-                 "pending")
+                 "pending", "lacking")
 
     def __init__(self, call_input, last):
         self.input = call_input
@@ -3360,11 +4182,13 @@ class _Call:
         self.coroutine = self.result = self.error = None
         self.began = time.monotonic()
         self.pending = 0      # the tasks still pending when the run ended, which it cancelled
+        self.lacking = LACKED[0]   # the resource-limit errors before the call began (see _Chain.ended)
 
     def open(self, seconds, pin):
         """Capture the call's output and start its time limit, as _run_call's with-statement does (the limit
-        innermost), pinned to the frame that runs the loop (see timeout)."""
-        self.out, self.err = io.StringIO(), io.StringIO()
+        innermost), pinned to the frame that runs the loop (see timeout).  What is written while a collection runs is
+        the run's, not the call's (see _Captured)."""
+        self.out, self.err = _Captured("out"), _Captured("err")
         self.limit = timeout(seconds, frame=pin)
         self.saved = (sys.stdout, sys.stderr)
         sys.stdout, sys.stderr = self.out, self.err
@@ -3402,6 +4226,8 @@ class _Chain:
         self.stopped = False   # the run ended before the driver did: what reaches the driver now is not a call's
         self.failure = None    # an error of the checker's own, in steps
         self.pin = None
+        self.garbage = None    # what the run printed while garbage was collected (see _Garbage)
+        self.recording = False   # what the code does with an input's StandIn is being noted (see record)
 
     def load(self):
         """Load the target's module before any loop runs, as a program imports it before asyncio.run: its module-level
@@ -3422,7 +4248,26 @@ class _Chain:
         except StopIteration:
             return None
 
+    def record(self, on):
+        """Note, or stop noting, what the code under test does with an input's StandIn (see StandIn): from when a
+        call's function is called until its run has ended, all of which runs the code (its coroutine, the tasks it
+        left, the end of the run and the collection after it), and not while the checker prepares a call, works
+        between two calls or reads a result (where read_attribute and the rest note the code they run, as for a
+        plain call)."""
+        if on != self.recording:
+            self.recording = on
+            RECORDING[0] += 1 if on else -1
+
     def ended(self, call, outcome):
+        """Record a call's outcome.  As for a plain call (see call), a call during which a resource limit refused
+        something (see lacked), even where the code caught the error and went on, comes back as "resources"; and the
+        outcome takes what the call did with an input's StandIn (begin starts the lists afresh)."""
+        if LACKED[0] != call.lacking and outcome.kind in ("return", "raise"):
+            TIMED_OUT[0] += 1
+            outcome = Outcome("resources", error=LACK[0])
+        outcome.missed, outcome.uses = tuple(MISSES), tuple(USES)
+        if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing the code did not handle
+            outcome.stand_in = ESCAPED[0]
         call.outcome = outcome
         self.outcomes.append(outcome)
         return call
@@ -3437,6 +4282,8 @@ class _Chain:
         del TOUCHED[:]
         del REACHED[:]
         del SANDBOX_BLOCKS[:]
+        del MISSES[:], USES[:], ESCAPED[:]
+        REFUSALS.clear()
         _SLOW_GETTERS.clear()
         _SLOW_MODULE_GETTERS.clear()
         READ_SECONDS[0] = seconds
@@ -3457,6 +4304,10 @@ class _Chain:
         except KeyboardInterrupt:
             raise
         except BaseException as error:   # (a SystemExit too: inside a task, asyncio would raise it on, out of the loop)
+            why = lacked(error)
+            if why:   # as _run_call's preparation: the host's limit, not the input
+                TIMED_OUT[0] += 1
+                return self.ended(call, Outcome("resources", error=why))
             return self.ended(call, Outcome("invalid", error=describe(error), touched=list(TOUCHED)))
         call.module = world.modules.get(target["module"])
         try:
@@ -3470,6 +4321,7 @@ class _Chain:
         del REACHED[:]
         call.open(seconds, self.pin)
         call.began = time.monotonic()
+        self.record(True)   # (until the call ends: see end, cut and complete)
         try:
             result = call.function(*call.args, **call.kwargs)
         except (CallTimeout, MemoryError, KeyboardInterrupt):
@@ -3515,10 +4367,10 @@ class _Chain:
             call = None if request is None else self.begin(request)
 
     def end(self, call):
-        """End a call another call follows: collect the garbage (see _collect), end its time limit and output, and make
-        its outcome, what it returned or raised; its result is not read (the next call goes on with the objects as the
-        call left them, as a program's next line does)."""
-        _collect()
+        """End a call another call follows: end its time limit and output, and make its outcome, what it returned or
+        raised; its result is not read (the next call goes on with the objects as the call left them, as a program's
+        next line does)."""
+        self.record(False)
         call.close()   # CallTimeout if its limit passed: the run is cut short
         if TOUCHED:
             return self.ended(call, Outcome("unavailable", touched=list(TOUCHED))).outcome
@@ -3535,8 +4387,10 @@ class _Chain:
 
     def cut(self, error):
         """A time limit (or memory) cut the run short: the call in progress ends with a timeout (its limit ended, its
-        output put back), no further call is made, and the run is left as it is, for put_away_runs."""
+        output put back), or with "resources" for memory, no further call is made, and the run is left as it is, for
+        put_away_runs."""
         self.stopped = True
+        self.record(False)
         call = self.current
         if call is None and not self.outcomes:   # before the first call began: that call's outcome
             call = self.current = _Call(None, False)
@@ -3547,8 +4401,8 @@ class _Chain:
             call.close(error)
         except CallTimeout:
             pass
-        if isinstance(error, MemoryError):
-            outcome = Outcome("timeout", error="MemoryError")
+        if isinstance(error, MemoryError):   # a resource limit, as in _run_call (see lacked)
+            outcome = Outcome("resources", error="memory")
         else:
             outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
             outcome.limit = self.seconds
@@ -3569,7 +4423,12 @@ class _Chain:
                 run = CoroutineRun()
             except Exception as error:   # no event loop (no files left to open, say): the calls are not run
                 if self.next(None) is not None:
-                    self.outcomes.append(Outcome("invalid", error=f"no event loop to run the coroutine in ({describe(error)})"))
+                    why = lacked(error)
+                    if why:   # a resource limit's doing (see lacked): set aside as such
+                        TIMED_OUT[0] += 1
+                        self.outcomes.append(Outcome("resources", error=why))
+                    else:
+                        self.outcomes.append(Outcome("invalid", error=f"no event loop to run the coroutine in ({describe(error)})"))
                 return
             if keeps:
                 world.event_loop = run
@@ -3586,6 +4445,7 @@ class _Chain:
         except CallTimeout as error:   # it passed while no call's limit was in force
             self.cut(error)
         finally:
+            self.record(False)
             call = self.current
             if call is not None and call.saved is not None:   # (an interruption: the output is put back all the same)
                 sys.stdout, sys.stderr = call.saved
@@ -3598,10 +4458,10 @@ class _Chain:
         try:
             run.loop.run_until_complete(task)
         except BaseException as error:
-            if isinstance(error, KeyboardInterrupt):
-                raise
             if task.done() and not task.cancelled():
                 task.exception()   # read, so the task does not report it when it is freed
+            if isinstance(error, KeyboardInterrupt):
+                raise
             if isinstance(error, (CallTimeout, MemoryError)):
                 return self.cut(error)
             # The loop's own: SystemExit from a task, which asyncio raises on.  The run ends there, as asyncio.run's.
@@ -3625,7 +4485,17 @@ class _Chain:
                 raise
             call.error = error
         call.pending = max(run.cancelled - driving, 0)
-        _collect()
+        # The run's last collection, as a program's would be when it exits: inside the last call's time limit and
+        # output, so that what a finalizer changes is settled before what the call left behind is read; what the
+        # collection prints is the run's collector output (see _Garbage).  Its time is not the call's: a full
+        # collection goes through every object the checker holds (Hypothesis's above all), which takes a good part of
+        # the tenth of the limit an old version may take for a hang of the new one to count (see child.ran_past_limit).
+        started = time.monotonic()
+        try:
+            self.garbage.collect()
+        finally:
+            call.began += time.monotonic() - started
+        self.record(False)   # (the checker reads the result now, see read)
         self.read(call)
 
     def read(self, call):
@@ -3640,9 +4510,13 @@ class _Chain:
 
         def again():
             f2, a2, k2, i2, _ = _prepare(world, target, call.input)
-            value = f2(*a2, **k2)
-            if inspect.iscoroutine(value):
-                value = run_coroutine(world, value)
+            RECORDING[0] += 1   # (code under test: see StandIn)
+            try:
+                value = f2(*a2, **k2)
+                if inspect.iscoroutine(value):
+                    value = run_coroutine(world, value)
+            finally:
+                RECORDING[0] -= 1
             return value, a2, k2, i2
 
         try:
@@ -3689,6 +4563,7 @@ class _Chain:
             if not complete:
                 return self.ended(call, outcome)
         outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+        outcome.garbage = self.garbage.lines()
         outcome.keep = (args, kwargs, instance, result, ctor)
         outcome.pending = call.pending
         return self.ended(call, outcome)
@@ -3704,9 +4579,9 @@ def _async_failure(world, error, began, seconds):
         outcome = Outcome("timeout", blocked=list(SANDBOX_BLOCKS))
         outcome.limit = seconds
         return outcome, False
-    if isinstance(error, MemoryError):
+    if isinstance(error, MemoryError):   # (see lacked)
         TIMED_OUT[0] += 1
-        return Outcome("timeout", error="MemoryError"), False
+        return Outcome("resources", error="memory"), False
     if isinstance(error, _NoLoop):
         return Outcome("invalid", error=f"no event loop to run the coroutine in ({error})"), False
     if type(error) is RecursionError and not raised_by_statement(world, error):
@@ -3714,6 +4589,10 @@ def _async_failure(world, error, began, seconds):
                           touched=list(TOUCHED), reached=list(REACHED))
         outcome.mro = tuple(class_label(c) for c in RecursionError.__mro__)
         return outcome, False
+    why = lacked(error)
+    if why:   # a thread it could not start, open files it ran out of: the host's limit, not the code (as in _run_call)
+        TIMED_OUT[0] += 1
+        return Outcome("resources", error=why), False
     outcome = _raised(world, error, began)
     return outcome, outcome.kind == "raise"
 
@@ -3764,6 +4643,8 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
+    del MISSES[:], USES[:], ESCAPED[:]
+    REFUSALS.clear()
     _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
     _SLOW_MODULE_GETTERS.clear()
     READ_SECONDS[0] = seconds
@@ -3783,6 +4664,9 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         TIMED_OUT[0] += 1
         return Outcome("timeout")
     except Exception as error:
+        if lacked(error):
+            TIMED_OUT[0] += 1
+            return Outcome("resources", error=lacked(error))
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
     module = world.modules.get(target["module"])
     try:
@@ -3797,8 +4681,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
 
     def again():
         f2, a2, k2, i2, _ = _prepare(world, target, call_input)
-        result = f2(*a2, **k2)
-        return result, a2, k2, i2
+        RECORDING[0] += 1   # (code under test: see StandIn)
+        try:
+            return f2(*a2, **k2), a2, k2, i2
+        finally:
+            RECORDING[0] -= 1
 
     began = time.monotonic()
     opened = []
@@ -3806,7 +4693,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         # The time limit innermost: it has ended (and raised, if it passed) before the output is restored.
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), timeout(seconds):
             began = time.monotonic()
-            result = function(*args, **kwargs)
+            RECORDING[0] += 1   # (code under test: what it does with a StandIn is noted)
+            try:
+                result = function(*args, **kwargs)
+            finally:
+                RECORDING[0] -= 1
             if inspect.iscoroutine(result):   # (an async function's call runs in a chain, see call_chain)
                 result.close()
                 return Outcome("invalid", error="returned a coroutine, but is not an async function (not run)")
@@ -3863,10 +4754,14 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             return outcome
     except MemoryError:
         TIMED_OUT[0] += 1
-        return Outcome("timeout", error="MemoryError")
+        return Outcome("resources", error="memory")
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt):
             raise
+        why = lacked(error)
+        if why:   # a thread it could not start, open files it ran out of: the host's limit, not the code
+            TIMED_OUT[0] += 1
+            return Outcome("resources", error=why)
         outcome = _raised(world, error, began)
         if outcome.kind != "raise":
             return outcome
@@ -3913,6 +4808,7 @@ def _raised(world, error, began):
     outcome.raised_by = raise_site(world, error)
     outcome.package = package_origin(world, error, outcome.raised_by)
     outcome.elapsed = time.monotonic() - began
+    outcome.stand_in = stand_in_error(error)
     if isinstance(error, SystemExit):
         outcome.exit_code = repr(error.code)
         outcome.exit_status = exit_status(error.code)

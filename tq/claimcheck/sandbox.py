@@ -5,12 +5,16 @@ depth: it keeps code that writes a file or opens a socket by accident from chang
 means to can get past it, so it holds against nothing on its own.
 
 Always: a process of its own, in a session of its own, with no_new_privs, no inherited environment, and limits on
-CPU time, address space, file size (zero: no file can be given content), open files (1024) and core dumps.
+CPU time, address space, file size (zero: no file can be given content), open files (1024) and core dumps.  The
+checker reads a run's output and standard error in pieces and at most OUTPUT_BYTES of the two: past that it stops
+the run (see _talk), so what a run writes cannot fill the checker's memory.
 
 As root on Linux, the layers this host allows, found once per checker process by trusted probe runs that run the
 checker's own code and nothing else (layers_here), never by anything a run does:
 
-- the unprivileged user `nobody`, with at most 64 tasks (RLIMIT_NPROC, which counts all of that user's processes);
+- the unprivileged user `nobody`, with at most 64 tasks: the pids limit of the run's own cgroup (below), or, on a
+  host without one, RLIMIT_NPROC, which counts every task of that user on the host, so that runs at the same time
+  share it there (a thread or process a run could not start for a limit sets its input aside, runtime.lacked);
 - a network namespace (no interfaces but a loopback that is down) and an IPC namespace (System V shared memory,
   semaphores and message queues, and POSIX message queues, die with the run);
 - a PID namespace: the code runs as the second process of a namespace whose first is a small init that waits for
@@ -22,36 +26,43 @@ checker's own code and nothing else (layers_here), never by anything a run does:
   pids.max = 64; on a host whose memory controller is cgroup v1's, its memory limit, its memory-and-swap limit and
   the pids controller), made before the run and removed after it.  It counts what the address-space limit does not
   (files in tmpfs, memfd files, shared memory), and the checker ends every process left in it;
-- a seccomp filter (on x86_64 and aarch64, SECCOMP_CALLS): no kernel keyrings, which no namespace separates, and no
-  new user namespaces;
+- a seccomp filter (on x86_64 and aarch64, SECCOMP_CALLS): no kernel keyrings, which no namespace separates, no new
+  user namespaces, no io_uring, userfaultfd or perf_event_open, and sockets of the Unix, IPv4, IPv6 and netlink
+  families only (AF_VSOCK and the rest are refused), by every entry point of the processor;
 - the private folders, which come with Landlock and the memory cgroup, or not at all.  A mount namespace of the
   run's own, every mount made private first (nothing done there reaches the host's mounts), where the whole file
   system is read-only, and /tmp, /var/tmp, /dev/shm and the other folders every user may write to (PRIVATE_DIRS)
   are empty folders of one tmpfs that holds 64 MiB in all.  The folders that hold the host's Unix sockets (/run
   and /var/run, HIDDEN_DIRS) are empty and read-only there; /dev/log, when it is a socket itself, and any socket
-  inside a folder bound back in, are /dev/null.  What the process reads from under those folders (the
-  interpreter's folders, the checker, a folder of installed packages under /tmp) is bound back in at the same
-  path, read-only, and the folders on the way to it keep the host's modes and owners.  TMPDIR, XDG_CACHE_HOME,
-  XDG_CONFIG_HOME and MPLCONFIGDIR point into the private /tmp (HOME stays /nonexistent, as the password database
-  has it), and the file-size limit is 64 MiB.  Landlock lets the process write beneath the private folders (and to /dev/null) and nowhere else,
-  whatever it runs, and keeps it from tracing or reading the files of any process outside it (/proc/<pid>/root and
-  the like) and, from Landlock ABI 6 (Linux 6.12), from signalling one, which the PID namespace prevents on any
-  kernel.
+  inside a folder bound back in, are /dev/null, and so are the pty multiplexers (/dev/ptmx, /dev/pts/ptmx), so that
+  a run cannot hold the host's terminals.  What the process reads from under those folders (the interpreter's
+  folders, the checker, a folder of installed packages under /tmp) is bound back in at the same path, read-only,
+  and the folders on the way to it keep the host's modes and owners; a folder it would read that is itself one of
+  them (/tmp on the import path) is left out, so that it reads its own empty one there.  No variable points into
+  them (no TMPDIR, no XDG folders: tempfile finds the private /tmp by itself, and so do the packages that look
+  for a temporary folder) and HOME stays /nonexistent, as the password database has it, so that the code sees the
+  environment a repro script gives it outside.  The file-size limit is 64 MiB.  Landlock lets the process write
+  beneath the private folders (and to /dev/null) and nowhere else, whatever it runs, and keeps it from tracing or
+  reading the files of any process outside it (/proc/<pid>/root and the like) and, from Landlock ABI 6 (Linux
+  6.12), from signalling one, which the PID namespace prevents on any kernel.
 
 A layer the checker plans for a run and cannot set up there makes the run fail ("the sandbox could not be set up
 for this run"): subprocess reports the failure through its own pipe, which closes when Python starts, so nothing a
 run does can send that report, and no run is ever repeated without a layer.  Where the host does not allow a layer
 (without root: none of these), the run goes without it, `isolation()` says which layers were in force and why the
-others were not, and run_job and run_script say which layers each run had.  Without the private folders nothing
-points to a writable folder, and nothing hides the host's Unix sockets: a program the code starts past the audit
-hook (below) can connect to any that its user may write to.
+others were not, and run_job and run_script say which layers each run had (every run has the layers the probes
+found, or fails).  Without the private folders no file can be given content (the file-size limit is zero), and
+nothing hides the host's Unix sockets: a program the code starts past the audit hook (below) can connect to any
+that its user may write to.
 
 Inside the process, a Python audit hook (child.audit) refuses file writes, sockets, fork, exec, subprocesses,
 memory maps and changes to environment variables; threads are allowed, and so is an unconnected AF_UNIX socket,
-which an asyncio event loop makes to wake itself (binding, connecting or sending to an address stays refused).
-While a module is being imported (an installed package, a module of the standard library), it lets the import
-change environment variables, map memory (anonymous, or a file it only reads) and write inside the private
-folders, and nowhere else: jax and others set variables when imported,
+which an asyncio event loop makes to wake itself (binding, connecting or sending to an address stays refused), and
+opening the null device for writing by its path (os.devnull itself, symbolic links resolved, child.null_device: what
+is written there goes nowhere, and dill, which datasets imports, opens it so when it is imported).  While a module is
+being imported (an installed package, a module of the standard library), it lets the import change environment
+variables, map memory (anonymous, or a file it only reads) and write inside the private folders, and nowhere else:
+jax and others set variables when imported,
 polars maps memory, and matplotlib, polars and datasets need a writable configuration, cache or temporary folder.
 The code under test can reach that exception on purpose (it can call its own code through a frame of the import
 system, or import a module of its own making), which is one reason the hook is no boundary.  Where the process
@@ -68,7 +79,13 @@ audit event, nor does making a subinterpreter with Python 3.13's _interpreters m
 folders the first two make empty files and pipes in the host's world-writable folders; without the PID namespace
 the next three reach other processes of the same user; and a program started through fork_exec, or code run in
 such a subinterpreter, is free of the hook, without root as the checker's own user with only the resource limits
-around it.
+around it.  Runs at the same time also share the user's kernel limits that no namespace or cgroup divides
+(inotify instances, the pipe-buffer allowance, POSIX message queue bytes, pending signals).
+
+The layers keep the code in; they do not keep it honest.  The code under test runs in the same process as the
+comparison and can reach the pipe the result goes back through (or, in a repro run, print a result line), so code
+written to deceive the check can change what it reports.  The check is evidence about ordinary code, not a defence
+against code that targets it (SECURITY.md).
 """
 import ctypes
 import itertools
@@ -77,7 +94,10 @@ import os
 import re
 import resource
 import secrets
+import select
+import selectors
 import signal
+import _signal   # the C functions themselves (see _end_as)
 import stat
 import subprocess
 import sys
@@ -94,7 +114,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BOOT = f"import sys; sys.path.insert(0, {ROOT!r}); from tq.claimcheck.child import main; main()"
 NOBODY = 65534
 OPEN_FILES = 1024   # was 256, which a run of the pilot's pull requests ran out of
-TASKS = 64          # processes and threads: RLIMIT_NPROC of the unprivileged user, and pids.max of a run's cgroup
+# Processes and threads: pids.max of a run's cgroup, which counts that run's alone; without a cgroup, RLIMIT_NPROC of
+# the unprivileged user, which counts all of that user's on the host, the runs at the same time included.
+TASKS = 64
+OUTPUT_BYTES = 64 << 20   # the most of a run's output and standard error, together, the checker reads (see _talk)
 
 # The private temporary folder (see above).  The folders every user may write to: /tmp, /var/tmp and /dev/shm,
 # and the others found on the machines the checker was built on (find / -xdev -type d -perm -0002) or that are
@@ -106,6 +129,7 @@ PRIVATE_DIRS = ("/tmp", "/var/tmp", "/dev/shm", "/run/lock", "/var/lock", "/var/
 # private folders inside one (/run/lock) are made again in it.  Sockets elsewhere stay reachable by path.
 HIDDEN_DIRS = ("/run", "/var/run")
 LOG_SOCKET = "/dev/log"   # the system log: a link into /run under systemd, a socket of its own elsewhere
+PTY_DEVICES = ("/dev/ptmx", "/dev/pts/ptmx")   # where a new pty comes from: the host's devpts, shared by every user
 PRIVATE_BYTES = 64 << 20   # what the private folders hold in all, and the file-size limit while the layer is in force
 PRIVATE_INODES = 16384     # files and folders they hold in all (these cost kernel memory that the size does not count)
 MS_RDONLY, MS_NOSUID, MS_NODEV, MS_NOEXEC, MS_BIND, MS_REC, MS_PRIVATE = 1, 2, 4, 8, 4096, 16384, 1 << 18
@@ -121,18 +145,30 @@ LANDLOCK_SCOPES = 1 | 2   # abstract Unix sockets and signals of processes outsi
 LANDLOCK_SIGNALS = 6      # the first Landlock ABI that scopes them
 CGROUP_PREFIX = "claimcheck-"   # a run's cgroup: claimcheck-<checker's pid>-<serial>-<random>
 _SERIAL = itertools.count(1)
-# Seccomp (Linux 3.5): the kernel's keyrings, which no namespace separates (a key one run adds to the unprivileged
-# user's keyring would be there for the next, and a key it asks for can start the host's request-key helper as root),
-# and new user namespaces (which would open more of the kernel to the code) are refused (EPERM).  clone3, whose flags
-# a filter cannot read, is reported missing (ENOSYS), so that the C library starts threads with clone instead.
-# For each architecture (AUDIT_ARCH_*), the numbers of: add_key, request_key, keyctl; unshare, clone; clone3.
+# Seccomp (Linux 3.5).  Refused (EPERM): the kernel's keyrings, which no namespace separates (a key one run adds to
+# the unprivileged user's keyring would be there for the next, and a key it asks for can start the host's request-key
+# helper as root); new user namespaces, which would open more of the kernel to the code; and io_uring, userfaultfd and
+# perf_event_open, large parts of the kernel that ordinary code does not use and through which code has often got out
+# of a sandbox.  Sockets: only of the families ordinary code uses (Unix, IPv4, IPv6, netlink; the network namespace
+# leaves those nowhere to go).  AF_VSOCK, which reaches a virtual machine's host past any network namespace, and every
+# other family are refused as the kernel refuses a family it lacks (EAFNOSUPPORT); i386's socketcall, whose arguments
+# a filter cannot read, makes no socket at all.  clone3, whose flags a filter cannot read either, is reported missing
+# (ENOSYS), so that the C library starts threads with clone instead.
 PR_SET_SECCOMP, SECCOMP_MODE_FILTER, CLONE_NEWUSER = 22, 2, 0x10000000
+SOCKET_FAMILIES = (1, 2, 10, 16)   # AF_UNIX, AF_INET, AF_INET6, AF_NETLINK
+SYS_SOCKET, SYS_SOCKETPAIR = 1, 8   # socketcall's numbers for socket and socketpair
 AUDIT_ARCH_X86_64 = 0xC000003E
-SECCOMP_CALLS = {AUDIT_ARCH_X86_64: ((248, 249, 250), (272, 56), 435),   # x86_64, and x32 (the same numbers, bit 30 set)
-                 0x40000003: ((286, 287, 288), (310, 120), 435),          # i386, which x86_64 runs too
-                 0xC00000B7: ((217, 218, 219), (97, 220), 435),           # aarch64
-                 0x40000028: ((309, 310, 311), (337, 120), 435)}          # arm, which aarch64 may run too
-SECCOMP_MACHINES = {"x86_64": (248, 272), "aarch64": (217, 97)}   # where the filter is used: (add_key, unshare)
+# For each architecture (AUDIT_ARCH_*), the numbers of: the calls refused (add_key, request_key, keyctl,
+# io_uring_setup, io_uring_enter, io_uring_register, userfaultfd, perf_event_open); unshare, clone; socket,
+# socketpair; socketcall (None where there is none); clone3.
+SECCOMP_CALLS = {
+    AUDIT_ARCH_X86_64: ((248, 249, 250, 425, 426, 427, 323, 298), (272, 56), (41, 53), None, 435),   # x86_64, and x32 (bit 30 set)
+    0x40000003: ((286, 287, 288, 425, 426, 427, 374, 336), (310, 120), (359, 360), 102, 435),        # i386 (int 0x80), which x86_64 runs too
+    0xC00000B7: ((217, 218, 219, 425, 426, 427, 282, 241), (97, 220), (198, 199), None, 435),        # aarch64
+    0x40000028: ((309, 310, 311, 425, 426, 427, 388, 364), (337, 120), (281, 288), None, 435)}       # arm, which aarch64 may run too
+# Where the filter is used, the numbers of the calls the probe makes to see that it holds (see PROBE).
+SECCOMP_MACHINES = {"x86_64": {"add_key": 248, "unshare": 272, "io_uring_setup": 425, "userfaultfd": 323, "perf_event_open": 298},
+                    "aarch64": {"add_key": 217, "unshare": 97, "io_uring_setup": 425, "userfaultfd": 282, "perf_event_open": 241}}
 
 if _LIBC is not None and sys.platform.startswith("linux"):
     _LIBC.mount.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_char_p)
@@ -209,7 +245,9 @@ def _sockets_in(folder):
 def _private_mounts(keep=()):
     """(plan, None) for the private folders' mounts, or (None, why they cannot be made for this run).  `keep`: paths
     the process reads (installed packages, a repro script's import path); those under a folder made private or hidden,
-    and the interpreter's and the checker's own, are bound back in, read-only."""
+    and the interpreter's and the checker's own, are bound back in, read-only.  A path in `keep` that is itself one of
+    those folders (/tmp on the import path, where a script in /tmp was run) is left out: the process reads its own
+    empty one there, and the run keeps every layer rather than going without the private folders for it."""
     covered = []
     for name in PRIVATE_DIRS:
         real = os.path.realpath(name)
@@ -226,13 +264,15 @@ def _private_mounts(keep=()):
             hidden.append(real)
     hidden = [h for h in hidden if not any(other != h and _under(h, other) for other in hidden)]
     tops = covered + hidden
-    wanted = [os.path.join(ROOT, "tq"), sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix,
-              os.path.dirname(os.path.abspath(sys.executable)), os.path.dirname(os.path.realpath(sys.executable)), *keep]
+    own = [os.path.join(ROOT, "tq"), sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix,
+           os.path.dirname(os.path.abspath(sys.executable)), os.path.dirname(os.path.realpath(sys.executable))]
     binds = []
-    for path in wanted:
+    for path in [*own, *keep]:
         if not path or not os.path.exists(path):
             continue
         real = os.path.realpath(path)
+        if real in tops and path not in own:
+            continue
         if real in tops:
             return None, f"the sandbox reads {path}, one of the folders it would {'make private' if real in covered else 'hide'}"
         if stat.S_ISSOCK(os.stat(real).st_mode):
@@ -247,11 +287,15 @@ def _private_mounts(keep=()):
             sockets.append(log)
     except OSError:
         pass
-    state, n = os.path.join(tmp, "xdg"), 0
-    while any(_under(b, state) or _under(state, b) for b in binds):   # a host folder bound back in at that path
-        n += 1
-        state = os.path.join(tmp, f"xdg-{n}")
-    return {"covered": covered, "hidden": hidden, "binds": binds, "sockets": sockets, "tmp": tmp, "state": state}, None
+    ptys = []   # the pty multiplexers: a pty a run opens is one of the host's, which has a few thousand in all
+    for name in PTY_DEVICES:
+        try:
+            real = os.path.realpath(name)
+            if stat.S_ISCHR(os.stat(real).st_mode) and real not in ptys and not any(_under(real, d) for d in tops):
+                ptys.append(real)
+        except OSError:
+            pass
+    return {"covered": covered, "hidden": hidden, "binds": binds, "sockets": sockets, "ptys": ptys, "tmp": tmp}, None
 
 
 def _mount(source, target, fstype, flags, data):
@@ -360,15 +404,12 @@ def _private_layer(plan, fresh_proc=False):
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o644))
         _mount(b"/proc/self/fd/%d" % fd, path.encode(), None, MS_BIND | MS_REC, None)
         os.close(fd)
-    # Never a socket: one inside a folder bound back in, and /dev/log when it is one, become /dev/null.
-    for path in plan["sockets"]:
+    # Never a socket: one inside a folder bound back in, and /dev/log when it is one, become /dev/null; and no pty:
+    # the multiplexers, which hand out the host's (opened for reading only, which Landlock allows), too.
+    for path in (*plan["sockets"], *plan["ptys"]):
         _mount(b"/dev/null", path.encode(), None, MS_BIND, None)
     if fresh_proc:
         _mount(b"proc", b"/proc", b"proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, None)
-    state = plan["state"]
-    for folder in (state, os.path.join(state, ".cache"), os.path.join(state, ".config")):
-        os.mkdir(folder, 0o700)
-        os.chown(folder, NOBODY, NOBODY)
     # Then everything read-only, the folders bound back in and the hidden ones included, except the private folders.
     _mount_setattr(b"/", AT_RECURSIVE, attr_set=MOUNT_ATTR_RDONLY)
     for folder in covered:
@@ -581,15 +622,20 @@ def _close_all_but(keep):
 
 
 def _end_as(status):
-    """End this process as the one whose wait status is `status` ended: with its exit status, or by its signal."""
+    """End this process as the one whose wait status is `status` ended: with its exit status, or by its signal.
+
+    This and _init run in processes forked from the checker's, so they call the signal module's C functions
+    (_signal) rather than what the signal module holds now: a process that also ran the runtime's guards
+    (runtime.guard_signals: a test, a study script) holds functions there that refuse SIGALRM, and the namespace's
+    first process, refused the mask it sets, ended at once and took the run with it."""
     if os.WIFSIGNALED(status):
         number = os.WTERMSIG(status)
         try:
             _prctl(PR_SET_DUMPABLE, 0)   # no core dump of this process, whatever the host's core pattern
-            signal.signal(number, signal.SIG_DFL)
+            _signal.signal(number, _signal.SIG_DFL)
         except (OSError, ValueError, RuntimeError):
             pass
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, {number})
+        _signal.pthread_sigmask(_signal.SIG_UNBLOCK, {number})
         os.kill(os.getpid(), number)
         os._exit(128 + number)
     os._exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 255)
@@ -613,17 +659,19 @@ def _relay(first, status_read, status_write):
 def _init(job, status_write):
     """The first process of the run's PID namespace: it waits for the code's process, its child, taking in every
     orphan meanwhile, writes down how that one ended, and exits, which ends every process left in the namespace.
-    It blocks every signal (a signal from inside the namespace cannot end it early) and holds no other descriptor."""
+    It blocks every signal (a signal from inside the namespace cannot end it early) and holds no other descriptor.
+    If it fails before it has written that down, it exits with 255, so that the run does not read as a clean exit."""
+    told = False
     try:
-        signal.pthread_sigmask(signal.SIG_BLOCK, signal.valid_signals())
+        _signal.pthread_sigmask(_signal.SIG_BLOCK, _signal.valid_signals())   # (see _end_as)
         _close_all_but(status_write)
         while True:
             pid, status = os.waitpid(-1, 0)
             if pid == job:
                 break
-        os.write(status_write, status.to_bytes(4, "little"))
+        told = os.write(status_write, status.to_bytes(4, "little")) == 4
     finally:
-        os._exit(0)
+        os._exit(0 if told else 255)
 
 
 def _enter(setup, procs, fresh_proc=False):
@@ -655,16 +703,24 @@ def seccomp_program():
     a block that the architecture's calls go through and every other one jumps over; calls of an architecture not
     listed are allowed (no such process runs where the filter is used, SECCOMP_MACHINES)."""
     load, mask, equal, any_bit, give = 0x20, 0x54, 0x15, 0x45, 0x06
-    allow, eperm, enosys = 0x7FFF0000, 0x00050000 | 1, 0x00050000 | 38
+    allow, eperm, enosys, eafnosupport = 0x7FFF0000, 0x00050000 | 1, 0x00050000 | 38, 0x00050000 | 97
     program = []
-    for arch, (keyrings, (unshare, clone), clone3) in SECCOMP_CALLS.items():
+    for arch, (refused, (unshare, clone), sockets, socketcall, clone3) in SECCOMP_CALLS.items():
         items = [(load, 0)]                       # seccomp_data.nr
         if arch == AUDIT_ARCH_X86_64:
             items.append((mask, 0xBFFFFFFF))      # x32's calls: x86_64's numbers with bit 30 set
-        items += [(equal, nr, "eperm") for nr in keyrings]
-        items += [(equal, clone3, "enosys"), (equal, unshare, "flags"), (equal, clone, "flags"), (give, allow),
+        items += [(equal, nr, "eperm") for nr in refused]
+        items += [(equal, clone3, "enosys"), (equal, unshare, "flags"), (equal, clone, "flags")]
+        items += [(equal, nr, "family") for nr in sockets]
+        if socketcall is not None:
+            items.append((equal, socketcall, "socketcall"))
+        items += [(give, allow),
                   "flags", (load, 16), (any_bit, CLONE_NEWUSER, "eperm"), (give, allow),   # the low half of args[0]
-                  "eperm", (give, eperm), "enosys", (give, enosys)]
+                  "family", (load, 16), *((equal, family, "allow") for family in SOCKET_FAMILIES), (give, eafnosupport)]
+        if socketcall is not None:   # args[0]: which call; its arguments are in memory, where a filter cannot look
+            items += ["socketcall", (load, 16), (equal, SYS_SOCKET, "eafnosupport"), (equal, SYS_SOCKETPAIR, "eafnosupport"),
+                      (give, allow)]
+        items += ["allow", (give, allow), "eperm", (give, eperm), "enosys", (give, enosys), "eafnosupport", (give, eafnosupport)]
         where, n = {}, 0
         for item in items:
             if isinstance(item, str):
@@ -705,9 +761,12 @@ def _restrict(setup):
         os.setgroups([])
         os.setgid(NOBODY)
         os.setuid(NOBODY)
-        # Threads are allowed (a thread pool is ordinary code); new processes are refused by the
-        # child's audit hook (os.fork, subprocess, os.exec*, os.posix_spawn) and capped here.
-        resource.setrlimit(resource.RLIMIT_NPROC, (TASKS, TASKS))
+        # Threads are allowed (a thread pool is ordinary code); new processes are refused by the child's audit hook
+        # (os.fork, subprocess, os.exec*, os.posix_spawn).  Both are capped: by the run's own cgroup (pids.max), or
+        # without one by RLIMIT_NPROC, which counts every task of the user, other runs' too.  Not both: with the
+        # cgroup, RLIMIT_NPROC would let threads another run holds keep this one from starting its own.
+        if setup["cgroup"] is None:
+            resource.setrlimit(resource.RLIMIT_NPROC, (TASKS, TASKS))
     if setup["seccomp"] is not None:
         _seccomp(setup["seccomp"])
 
@@ -792,8 +851,8 @@ def _probe(layers, cgroup, abi):
              "ipc": names.get("ipc") not in (None, own.get("ipc")),
              "pid": names.get("pid") not in (None, own.get("pid")),
              "cgroup": _in_run_cgroup(report.get("cgroups", [])),
-             "private": report.get("private_tmp") is True and report.get("landlock") is True,
-             "seccomp": report.get("keyrings") == "refused" and report.get("user_namespaces") == "refused"}
+             "private": report.get("private_tmp") is True and report.get("landlock") is True and report.get("ptys") == "refused",
+             "seccomp": all(report.get(name) == "refused" for name in ("keyrings", "kernel_interfaces", "vsock", "user_namespaces"))}
     return [layer for layer in layers if holds[layer]], report
 
 
@@ -915,28 +974,34 @@ SET_ON_IMPORT = {"OPENBLAS_MAIN_FREE": "1", "GOTOBLAS_MAIN_FREE": "1", "KMP_DUPL
 
 def environment(hash_seed, path=(), private=None):
     """The sandboxed process's whole environment.  `private`: the plan of the private temporary folders (see
-    _private_mounts), when the process gets them: then the folders packages keep their temporary files, caches and
-    configuration in point into the private /tmp, and CLAIMCHECK_PRIVATE names the private folders, where the audit
-    hook lets an import write (child.audit).  HOME stays /nonexistent, the unprivileged user's home in the password
-    database, so that code which reads one and code which reads the other agree, as they do outside."""
+    _private_mounts), when the process gets them: CLAIMCHECK_PRIVATE then names them, where the audit hook lets an
+    import write (child.audit).  No variable points into them: tempfile, and the packages that keep their temporary
+    files, caches and configuration in a temporary folder when they find no other (matplotlib), find the private /tmp
+    by themselves, and code under test sees no variable here that a repro script does not give it outside (repro.py
+    removes REPRO_UNSET).  HOME stays /nonexistent, the unprivileged user's home in the password database, so that
+    code which reads one and code which reads the other agree, as they do outside."""
     env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": TZ,
            "PYTHONHASHSEED": str(hash_seed), "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8", **SET_ON_IMPORT}
     if path:   # directories a repro script also searches for installed packages (see repro.py)
         env["CLAIMCHECK_PATH"] = os.pathsep.join(path)
     if private is not None:
-        state = private["state"]
-        env.update({"TMPDIR": private["tmp"], "XDG_CACHE_HOME": os.path.join(state, ".cache"),
-                    "XDG_CONFIG_HOME": os.path.join(state, ".config"),
-                    "MPLCONFIGDIR": os.path.join(state, ".config", "matplotlib"),
-                    "CLAIMCHECK_PRIVATE": os.pathsep.join(private["covered"])})
+        env["CLAIMCHECK_PRIVATE"] = os.pathsep.join(private["covered"])
     return env
 
 
+# Variables that tell programs where to keep temporary files, caches and configuration.  The sandbox sets none of them
+# (see environment), so a repro script removes them before it runs the code, and says so: the user's run then sees
+# what the search and the confirming runs saw.
+REPRO_UNSET = ("TMPDIR", "TEMP", "TMP", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+               "XDG_RUNTIME_DIR", "MPLCONFIGDIR")
+
+
 def _stop(process, cgroup):
-    """End a run that ran out of time: its process group (the process the checker started and the namespace's first
-    process, whose end ends every process in the run's PID namespace), then whatever is left in its cgroup.  Returns
-    what the run wrote to its standard error (b"" when that could not be read to its end)."""
+    """End a run that ran out of time or wrote too much: its process group (the process the checker started and the
+    namespace's first process, whose end ends every process in the run's PID namespace), then whatever is left in its
+    cgroup.  What is left in its output is read and dropped, never kept; of what is left in its standard error, the
+    end is returned (STDERR_KEPT bytes at most; b"" when nothing more could be read)."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
@@ -944,26 +1009,107 @@ def _stop(process, cgroup):
     if cgroup is not None:
         cgroup.kill()
     try:
-        return process.communicate(timeout=5)[1] or b""
-    except subprocess.TimeoutExpired:
-        # A process the run started in a session of its own still holds its output.  Without a PID namespace or a
-        # cgroup (the checker without root) nothing here can reach it; the checker stops waiting for it.
-        for stream in (process.stdin, process.stdout, process.stderr):
-            try:
-                stream.close()
-            except (AttributeError, OSError, ValueError):
-                pass
+        process.stdin.close()
+    except (AttributeError, OSError, ValueError):
+        pass
+    # A process the run started in a session of its own may still hold its output, and write to it.  Without a PID
+    # namespace or a cgroup (the checker without root) nothing here can reach it; the checker stops waiting for it.
+    err, reading = bytearray(), {}
+    for stream in (process.stdout, process.stderr):
+        try:
+            reading[stream.fileno()] = stream is process.stderr
+        except (AttributeError, OSError, ValueError):
+            pass
+    try:
+        deadline = time.monotonic() + 5
+        while reading and time.monotonic() < deadline:
+            ready, _, _ = select.select(list(reading), [], [], max(0.0, deadline - time.monotonic()))
+            if not ready:
+                break
+            for fd in ready:
+                piece = os.read(fd, 1 << 16)
+                if not piece:
+                    del reading[fd]
+                elif reading[fd]:
+                    err += piece
+                    del err[:-STDERR_KEPT]
+    except (OSError, ValueError):
+        pass
+    for stream in (process.stdout, process.stderr):
+        try:
+            stream.close()
+        except (AttributeError, OSError, ValueError):
+            pass
+    try:
         process.kill()
-        process.wait()
-        return b""
+    except OSError:
+        pass
+    process.wait()
+    return bytes(err)
+
+
+def _talk(process, data, seconds):
+    """Give the run `data` on its standard input and read its output and its standard error until it exits: (output,
+    the end of the standard error, None), or (None, the end of the standard error so far, why) when it ran out of time
+    or wrote more than OUTPUT_BYTES to the two together.  Both are read in pieces; the output is kept up to that size
+    only, and of the standard error only its last STDERR_KEPT bytes (all stderr_tail reads), so that what a run writes
+    cannot fill the checker's memory (communicate would keep it all)."""
+    deadline = time.monotonic() + seconds
+    out, err, read, sent, data = bytearray(), bytearray(), 0, 0, memoryview(data or b"")
+    with selectors.DefaultSelector() as selector:
+        if len(data):
+            os.set_blocking(process.stdin.fileno(), False)
+            selector.register(process.stdin, selectors.EVENT_WRITE)
+        else:
+            process.stdin.close()
+        selector.register(process.stdout, selectors.EVENT_READ)
+        selector.register(process.stderr, selectors.EVENT_READ)
+        while selector.get_map():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return None, bytes(err), "timed out"
+            for key, _ in selector.select(left):
+                if key.fileobj is not process.stdin:
+                    piece = os.read(key.fd, 1 << 16)
+                    if not piece:
+                        selector.unregister(key.fileobj)
+                        continue
+                    read += len(piece)
+                    if key.fileobj is process.stderr:
+                        err += piece
+                        del err[:-STDERR_KEPT]
+                    if read > OUTPUT_BYTES:
+                        return None, bytes(err), f"the run wrote more than {OUTPUT_BYTES >> 20} MiB of output"
+                    if key.fileobj is process.stdout:
+                        out += piece
+                    continue
+                try:
+                    sent += os.write(key.fd, data[sent:sent + (1 << 16)])
+                except BlockingIOError:
+                    continue
+                except OSError:   # it closed its standard input (or ended): it reads no more
+                    sent = len(data)
+                if sent >= len(data):
+                    selector.unregister(key.fileobj)
+                    try:
+                        process.stdin.close()
+                    except OSError:
+                        pass
+    try:
+        process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        return None, bytes(err), "timed out"
+    return bytes(out), bytes(err), None
 
 
 def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), keep=(), setup=None):
-    """(standard output, exit status, layers, standard error) of a sandboxed Python process; (None, "timed out",
-    layers, standard error) when it ran out of time, and (None, why, layers, b"") when a layer planned for it could
-    not be set up (see _preexec): the run then fails, and nothing runs again without that layer.  The callers keep
-    the standard error of a run that gave no result only (see stderr_tail).  `setup`: given by the probes only (see
-    _probe)."""
+    """(standard output, exit status, layers, the end of the standard error) of a sandboxed Python process; (None,
+    "timed out", layers, the end of the standard error) when it ran out of time, (None, "the run wrote more than 64 MiB
+    of output", layers, the end of the standard error) when it wrote more than the checker reads (see _talk: the
+    standard error counts), and (None, why, layers, b"") when a layer planned for it could not be set up (see
+    _preexec): the run then fails, and nothing runs again without that layer.  The end of the standard error is its
+    last STDERR_KEPT bytes, which the callers keep for a run that gave no result only (see stderr_tail).  `setup`:
+    given by the probes only (see _probe)."""
     if setup is None:
         setup = _setup(drop, (*path, *keep), int(seconds) + 5, memory_mb)
     layers = _layers_of(setup)
@@ -988,9 +1134,12 @@ def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), 
         os.close(report_write)
         report_write = None
         try:
-            out, err = process.communicate(stdin, timeout=seconds + 10)
-        except subprocess.TimeoutExpired:
-            return None, "timed out", layers, _stop(process, cgroup)
+            out, err, why = _talk(process, stdin, seconds + 10)
+        except BaseException:
+            _stop(process, cgroup)
+            raise
+        if why is not None:
+            return None, why, layers, (err + _stop(process, cgroup))[-STDERR_KEPT:]
         return out, process.returncode, layers, err
     finally:
         if report_write is not None:
@@ -1002,8 +1151,9 @@ def _run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), 
 
 def run(args, stdin, seconds, memory_mb=2048, hash_seed=0, drop=True, path=(), keep=()):
     """(standard output, exit status) of a sandboxed Python process; (None, "timed out") when it ran out of time, and
-    (None, why) when the sandbox could not be set up for it.  `path`: folders a repro script searches for installed
-    packages; those and `keep` are paths the process reads (see _private_mounts)."""
+    (None, why) when it wrote more output than the checker reads or the sandbox could not be set up for it.  `path`:
+    folders a repro script searches for installed packages; those and `keep` are paths the process reads (see
+    _private_mounts)."""
     out, code, _, _ = _run(args, stdin, seconds, memory_mb, hash_seed, drop, path, keep)
     return out, code
 
@@ -1018,12 +1168,18 @@ except Exception:
 names = [n for _, n in socket.if_nameindex()] if hasattr(socket, "if_nameindex") else []
 out["interfaces"] = names
 out["network"] = "isolated" if names in ([], ["lo"]) else "shared"
-# The private temporary folder: TMPDIR is writable and the rest of the file system is read-only.
+# The private temporary folder: the temporary folder Python finds is one of them and writable, and the rest of the
+# file system is read-only.
 out["private_tmp"] = False
 private = [p for p in os.environ.get("CLAIMCHECK_PRIVATE", "").split(os.pathsep) if p]
-if private and os.environ.get("TMPDIR") in private:
+try:
+    import tempfile
+    tmp = os.path.realpath(tempfile.gettempdir())
+except (OSError, IOError):
+    tmp = None
+if private and tmp in private:
     try:
-        probe = os.path.join(os.environ["TMPDIR"], ".claimcheck-probe")
+        probe = os.path.join(tmp, ".claimcheck-probe")
         with open(probe, "w") as handle:
             handle.write("x")
         os.remove(probe)
@@ -1032,6 +1188,14 @@ if private and os.environ.get("TMPDIR") in private:
         pass
 if out["private_tmp"]:
     out["private_folders"] = private
+# No pty: the multiplexers, which hand out the host's, are /dev/null (see _private_mounts).
+out["ptys"] = "refused"
+for name in ("/dev/ptmx", "/dev/pts/ptmx"):
+    try:
+        if os.stat(name).st_rdev != os.stat("/dev/null").st_rdev:
+            out["ptys"] = "reachable"
+    except OSError:
+        pass
 # Landlock: /dev/zero, which every user may write to, opens for reading and not for writing.
 try:
     os.close(os.open("/dev/zero", os.O_RDONLY))
@@ -1055,14 +1219,29 @@ try:
 except Exception:
     out["cgroups"] = []
 out["processes_seen"] = len([entry for entry in os.listdir("/proc") if entry.isdigit()])
-# The seccomp filter: a key for this process's own keyring, then a user namespace (last: it would change what follows).
+# The seccomp filter: a key for this process's own keyring; io_uring, userfaultfd and perf_event_open (EPERM, from the
+# filter, whatever the kernel would answer); an AF_VSOCK socket (EAFNOSUPPORT); then a user namespace (last: it would
+# change what follows).
 calls = SECCOMP_MACHINES.get(os.uname().machine)
 if calls:
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
-    added = libc.syscall(calls[0], b"user", b"claimcheck-probe", b"x", 1, -2)
+    def refused(result, errno=1):
+        if result >= 0:
+            os.close(result)
+            return False
+        return ctypes.get_errno() == errno
+    added = libc.syscall(calls["add_key"], b"user", b"claimcheck-probe", b"x", 1, -2)
     out["keyrings"] = "refused" if added == -1 and ctypes.get_errno() == 1 else "reachable"
-    made = libc.syscall(calls[1], CLONE_NEWUSER)
+    surface = [refused(libc.syscall(calls["io_uring_setup"], 1, None)), refused(libc.syscall(calls["userfaultfd"], 0)),
+               refused(libc.syscall(calls["perf_event_open"], None, 0, -1, -1, 0))]
+    out["kernel_interfaces"] = "refused" if all(surface) else "reachable"
+    try:
+        socket.socket(40, socket.SOCK_STREAM).close()   # AF_VSOCK
+        out["vsock"] = "reachable"
+    except OSError as error:
+        out["vsock"] = "refused" if error.errno == 97 else "reachable"
+    made = libc.syscall(calls["unshare"], CLONE_NEWUSER)
     out["user_namespaces"] = "refused" if made == -1 and ctypes.get_errno() == 1 else "allowed"
 print(json.dumps(out))
 """.replace("SECCOMP_MACHINES", repr(SECCOMP_MACHINES)).replace("CLONE_NEWUSER", str(CLONE_NEWUSER))
@@ -1072,10 +1251,12 @@ def isolation(drop=True):
     """Which operating-system layers the sandbox gets on this host, as a probe run reports them from inside: "uid",
     "no_new_privs", "network" ("isolated" in a network namespace of its own), "ipc_namespace", "pid_namespace" and
     "processes_seen" (with a PID namespace, the run's own two), "memory_cgroup" (with "memory_cgroup_kind"),
-    "private_tmp" (with "private_folders" and "sockets_hidden"), "landlock" (in force in the probe) and "landlock_abi"
-    (the kernel's: Landlock scopes signals from ABI 6), "signals_scoped" (by the PID namespace or Landlock),
-    "keyrings" and "user_namespaces" ("refused" by the seccomp filter, on x86_64 and aarch64), "file_size_limit" and
-    "open_files".  For each of private_tmp, memory_cgroup and pid_namespace that is off, "<name>_off" says why."""
+    "private_tmp" (with "private_folders" and "sockets_hidden"), "ptys" ("refused": the host's pty multiplexers are
+    /dev/null in the run), "landlock" (in force in the probe) and "landlock_abi" (the kernel's: Landlock scopes
+    signals from ABI 6), "signals_scoped" (by the PID namespace or Landlock), "keyrings", "kernel_interfaces"
+    (io_uring, userfaultfd, perf_event_open), "vsock" (and every socket family but Unix, IPv4, IPv6 and netlink) and
+    "user_namespaces" ("refused" by the seccomp filter, on x86_64 and aarch64), "file_size_limit" and "open_files".
+    For each of private_tmp, memory_cgroup and pid_namespace that is off, "<name>_off" says why."""
     out, code, layers, _ = _run(["-c", PROBE], b"", 20, drop=drop)
     try:
         report = json.loads((out or b"{}").decode())
@@ -1162,6 +1343,7 @@ def _no_result(out, code, drop):
 
 
 STDERR_TAIL = 600   # characters of standard error kept from a sandbox process that gave no result
+STDERR_KEPT = 16 * STDERR_TAIL   # bytes of it the checker keeps while it reads (see _talk): all stderr_tail reads
 
 
 def stderr_tail(err, keep=STDERR_TAIL):

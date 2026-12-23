@@ -14,6 +14,8 @@ import inspect
 import json
 import math
 import os
+import pathlib
+import stat
 import sys
 import tempfile
 import threading
@@ -178,6 +180,39 @@ def private_path(path, folder=None, absolute=False):
         return False
 
 
+def _null_device():
+    """The device number of the null device (os.devnull), found when this module loads, before any code under test
+    runs; None where it is not a character device."""
+    try:
+        status = os.stat(os.devnull)
+    except OSError:
+        return None
+    return status.st_rdev if stat.S_ISCHR(status.st_mode) else None
+
+
+NULL_DEVICE = _null_device()
+
+
+def null_device(path):
+    """Whether `path` names the null device, which may be opened for writing, in an import or a call alike: what is
+    written there goes nowhere (dill, which datasets imports, opens it for writing when it is imported, to learn the
+    types of file objects).  Only a path counts that is os.devnull itself once every symbolic link in it is resolved,
+    and only while that is the null device: a link named like it that points elsewhere, another device (/dev/zero), a
+    file bound over it, a relative path (for "open", whose event does not say which folder descriptor os.open was
+    given) and a file descriptor do not.  (In the search's process the standard output and error are the null device;
+    in a confirming run and the user's run they are not, so writing to them must stay refused alike.)"""
+    if NULL_DEVICE is None or isinstance(path, int):
+        return False
+    try:
+        target = os.fsdecode(os.fspath(path))
+        if not os.path.isabs(target) or os.path.realpath(target) != os.devnull:
+            return False
+        status = os.stat(target)
+        return stat.S_ISCHR(status.st_mode) and status.st_rdev == NULL_DEVICE
+    except (TypeError, ValueError, OSError):
+        return False
+
+
 def import_writes(event, args):
     """Whether this write is one an import may make: every path it names inside the private folders."""
     places = WRITE_PATHS.get(event)
@@ -218,6 +253,8 @@ def audit(event, args):
     if event == "open":
         path, mode, flags = (list(args) + [None, None, None])[:3]
         if (isinstance(mode, str) and any(c in mode for c in "wax+")) or (isinstance(flags, int) and flags & WRITE_FLAGS):
+            if null_device(path):
+                return
             if PRIVATE and private_path(path, absolute=True) and importing():
                 return
             runtime.SANDBOX_BLOCKS.append(f"open for writing {path!r}"[:120])
@@ -249,7 +286,7 @@ def to_src(value, world=None):
     if isinstance(value, EnumPick):
         if world is not None:
             try:
-                members = list(world.resolve(value.module, value.qualname))
+                members = list(world.resolve(*world.place(value.module, value.qualname)))
                 return f"{value.qualname}.{members[value.index % len(members)].name}"
             except Exception:
                 pass
@@ -284,6 +321,9 @@ def to_src(value, world=None):
         return "(lambda *a, **k: None)" if value.__code__.co_flags & 0x04 else "(lambda x: x)"
     if isinstance(value, types.BuiltinFunctionType) or value in (str, bool):
         return getattr(value, "__name__", repr(value))
+    if isinstance(value, pathlib.PurePath):
+        # pathlib.Path('...') for a concrete path (its class is PosixPath, whose repr names no module on 3.13)
+        return f"pathlib.{'Path' if isinstance(value, pathlib.Path) else type(value).__name__}({str(value)!r})"
     text = repr(value)
     module = type(value).__module__
     if module in ("decimal", "pathlib", "fractions", "uuid") and not text.startswith(module):
@@ -365,7 +405,9 @@ def state_difference(old_state, new_state):
 
 # -- comparing two outcomes ---------------------------------------------------------
 
-EXCLUDED = ("unavailable", "invalid", "timeout")
+EXCLUDED = ("unavailable", "invalid", "timeout", "resources")
+LIMITED = "an earlier call ran into a resource limit"   # (see runtime.lacked)
+CONTROL_LIMITED = "the old version, run again to see that it repeats itself, ran into a resource limit"
 
 
 def ref_sites(form, path, out):
@@ -548,11 +590,11 @@ HANG = "the new version did not finish within the time limit, on an input the ol
 
 
 def ran_past_limit(old, new):
-    """Whether the new version ran past the call's time limit (not out of memory, and not while the sandbox
+    """Whether the new version ran past the call's time limit (not while the sandbox
     refused it something it might have waited on) on an input the old version handled in a tenth of that
     time or less.  The confirmation runs allow ten times as long (10 s), so only a version that hangs, or
     that is a hundred times slower, is reported."""
-    return (new.kind == "timeout" and new.error is None and new.limit and not new.blocked and not old.blocked
+    return (new.kind == "timeout" and new.limit and not new.blocked and not old.blocked
             and (old.kind == "return" or (old.kind == "raise" and deliberate(old)))
             and old.elapsed is not None and old.elapsed * 10 <= new.limit)
 
@@ -560,7 +602,7 @@ def ran_past_limit(old, new):
 def hang_reason(runs):
     """Why a hang the search saw did not confirm, from the fresh copies' runs (see Search.settle)."""
     limit = next((new.limit for _, new, _, _ in runs if new.limit), None)
-    hung = [(old, new) for old, new, _, _ in runs if new.kind == "timeout" and new.error is None]
+    hung = [(old, new) for old, new, _, _ in runs if new.kind == "timeout"]
     if not hung:
         return "the new version ran past the time limit in the search, but on none of the fresh copies"
     if len(hung) < len(runs):
@@ -569,6 +611,9 @@ def hang_reason(runs):
     for old, new in hung:   # it hung every time: what the old version did there
         if old.kind == "timeout":
             return "the new version ran past the time limit on every fresh copy, but there the old version did too"
+        if old.kind == "resources":
+            return ("the new version ran past the time limit on every fresh copy, but there the old version ran into a "
+                    "resource limit")
         if old.blocked or new.blocked:
             return "the new version ran past the time limit on every fresh copy, but the sandbox refused one of them something"
         if old.kind == "raise" and not deliberate(old):
@@ -588,7 +633,7 @@ def differs_only_in_order(seen, shifted):
     their results and what they left behind are equal or hold the same items in another order (a list, a dict)."""
     if seen.kind != "return" or shifted.kind != "return" or seen.slow_read or shifted.slow_read:
         return False
-    if seen.after != shifted.after or output_grade(seen, shifted):
+    if seen.after != shifted.after or output_grade(seen, shifted) or garbage_grade(seen, shifted):
         return False
     grades = []
     if seen.value != shifted.value:
@@ -604,13 +649,13 @@ def changed_with_depth(seen, shifted):
     the comparison two versions get (compare), so that only what that comparison holds the versions to
     counts (what the call changed in the module, not data that differs from one load of it to the next; an
     error's class, not its message), and by what a consequence probe saw afterwards."""
-    return compare(seen, shifted)[0] != "same" or seen.after != shifted.after
+    return compare_outcomes(seen, shifted)[0] != "same" or seen.after != shifted.after
 
 
 def timed_out(record):
-    """Whether either version's call in a search record ran past the time limit (or out of memory) just
+    """Whether either version's call in a search record ran past the time limit (or into a resource limit) just
     now: not an input already known to hang, which was not run again (see Search.run_one)."""
-    return not record.get("known") and "timeout" in (record["old"].kind, record["new"].kind)
+    return not record.get("known") and bool({"timeout", "resources"} & {record["old"].kind, record["new"].kind})
 
 
 def input_key(call_input):
@@ -622,10 +667,104 @@ def input_key(call_input):
 
 
 SLOW_ONE_SIDE = "a getter ran out of time in one version only"
+# An object built from what the old version reads holds only those attributes, and is a types.SimpleNamespace;
+# real objects may have the attribute a version looked for, and a class that defines the operation a version used
+# (see runtime.StandIn).
+STAND_IN_MISS = "the new version looked for an attribute that the object built from the old version's usage lacks"
+STAND_IN_PROTOCOL = ("a version used the object built from the old version's usage in a way only a real object's class "
+                     "defines (len(), str(), ==, iteration, isinstance, an operator)")
+STAND_IN_KINDS = (STAND_IN_MISS, STAND_IN_PROTOCOL)
+
+
+def new_misses(old, new):
+    """The attributes the new version looked for on an input's stand-in object and did not find, where the
+    old version did not look for them in vain (see runtime.StandIn)."""
+    return [name for name in getattr(new, "missed", ()) if name not in getattr(old, "missed", ())]
+
+
+def stand_in_doubt(old, new, tier):
+    """Why an input compared as `tier` says nothing about real objects, for what its objects built from usage
+    (runtime.StandIn) lack, or None.  A version's outcome is an error of such an object's doing (an attribute it
+    lacks that the code did not handle itself, an operation it refused as a types.SimpleNamespace does: see
+    runtime.stand_in_error): that outcome is the object's, whatever the other version did.  Or one version used an
+    operation only a real object's class defines (len(), str(), ==, isinstance) and the other did not: a
+    difference may come from what the object answered, which a real one may answer otherwise, and so may an
+    agreement on an input the old version did not return on (both versions failing, each its own way); an
+    agreement on one it returned on is kept.  An attribute the new version looked for in vain and handled itself
+    (getattr with a default, hasattr) leaves the input compared, and a difference on it carries a caveat (see
+    soft_misses)."""
+    for outcome in (new, old):
+        found = getattr(outcome, "stand_in", None)
+        if found:
+            return STAND_IN_MISS if found[0] == "attribute" else STAND_IN_PROTOCOL
+    if set(getattr(old, "uses", ())) != set(getattr(new, "uses", ())) and (tier != "same" or old.kind != "return"):
+        return STAND_IN_PROTOCOL
+    return None
+
+
+def soft_misses(old, new):
+    """The attributes the new version looked for in vain on an object built from usage, and handled itself (getattr
+    with a default, hasattr, an except clause), in a difference compare let stand: real objects may have them."""
+    return new_misses(old, new)
+
+
+def stand_in_names(old, new):
+    """(attributes, operations) for an input set aside for what its objects built from usage lack: what the errors of
+    their doing name, the attributes the new version looked for in vain that the old one did not, and the operations
+    one version used and the other did not."""
+    attributes, operations = [], []
+    for outcome in (new, old):
+        found = getattr(outcome, "stand_in", None)
+        if found:
+            (attributes if found[0] == "attribute" else operations).append(found[1])
+    attributes += new_misses(old, new)
+    operations += sorted(set(getattr(old, "uses", ())) ^ set(getattr(new, "uses", ())))
+    return list(dict.fromkeys(attributes)), list(dict.fromkeys(operations))
+
+
+def carry(outcome, priors):
+    """What earlier calls in the same copy (an earlier input, the first of two calls) did with the stand-ins counts
+    for the call that follows them: its state may come from there."""
+    for prior in priors:
+        outcome.missed = tuple(dict.fromkeys(tuple(prior.missed) + tuple(outcome.missed)))
+        outcome.uses = tuple(dict.fromkeys(tuple(prior.uses) + tuple(outcome.uses)))
+        if outcome.stand_in is None:
+            outcome.stand_in = prior.stand_in
+
+
+def stand_in_reason(excluded, missed, refused):
+    """Why no input could be compared, when every one was set aside for what its objects built from usage lack."""
+    parts = []
+    if missed and excluded.get(STAND_IN_MISS):
+        parts.append(f"the new version looked for {missed_text(missed)} on the objects built from what the old version "
+                     f"reads, which hold only those attributes (real objects may have it)")
+    if refused and excluded.get(STAND_IN_PROTOCOL):
+        names = sorted(refused, key=lambda name: (-refused[name], name))[:3]
+        parts.append(f"a version used those objects in ways only a real object's class defines ({', '.join(names)}), "
+                     f"which they meet as a types.SimpleNamespace would")
+    total = sum(excluded.get(kind, 0) for kind in STAND_IN_KINDS)
+    return f"no input could be compared: {'; '.join(parts) or STAND_IN_MISS} ({total} inputs set aside)"
+
+
+def missed_text(missed):
+    """'the attribute area' or 'the attributes area, size' for the attributes the new version looked for in vain."""
+    names = sorted(missed, key=lambda name: (-missed[name], name))[:3]
+    return ("the attribute " if len(names) == 1 else "the attributes ") + ", ".join(names)
 
 
 def compare(old, new):
-    """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded."""
+    """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded.  An input whose outcomes may rest on what
+    an object built from usage lacks is set aside (see stand_in_doubt)."""
+    tier, kind = compare_outcomes(old, new)
+    if tier != "excluded":
+        doubt = stand_in_doubt(old, new, tier)
+        if doubt:
+            return "excluded", doubt
+    return tier, kind
+
+
+def compare_outcomes(old, new):
+    """(tier, class) of two outcomes, on what they show alone (see compare)."""
     if ran_past_limit(old, new):
         return "strong", HANG
     if old.kind in EXCLUDED or new.kind in EXCLUDED:
@@ -649,7 +788,7 @@ def compare(old, new):
         if printed:
             grades.append(printed)
         if not grades:
-            return "same", None
+            return garbage_grade(old, new) or ("same", None)
         if old.slow_read != new.slow_read:
             # A getter ran out of time in one version's reading and not in the other's.  While the result was read:
             # the one that finished may have changed what was read after it (a cache it filled) or printed
@@ -704,7 +843,10 @@ def compare(old, new):
             return "weak", f"{printed[1]} before the same {short(old.error)} in both versions"
         if code_differs:
             return code_differs
-        return "same", None
+        collected = garbage_grade(old, new)
+        if collected and not deliberate(old):
+            return "weak", f"{collected[1]}, with the same {short(old.error)} in both versions"
+        return collected or ("same", None)
     if old.error in (new.mro or ()):
         if old.exit_status is not None and new.exit_status is not None and old.exit_status != new.exit_status:
             return "strong", f"exit status differs: {old.exit_status} -> {new.exit_status}"
@@ -762,6 +904,23 @@ def output_grade(old, new):
         return "strong", "printed output differs"
     if err_old != err_new:
         return "subtle", "error output differs (warnings or log messages on stderr)"
+    return None
+
+
+GARBAGE_PRINTED = "output printed while garbage was collected differs"
+GARBAGE_STDERR = "error output written while garbage was collected differs (warnings or log messages on stderr)"
+
+
+def garbage_grade(old, new):
+    """What an async call's run printed while the garbage collector ran (see runtime._Garbage), compared only when
+    nothing else differs: the lines of the whole run, in any order, since a collection comes wherever allocations
+    take it.  Subtle at most, on either stream (engine.grade gives it a caveat): when a collection runs, and so
+    whether a program prints these lines before it exits, depends on how much each version allocates."""
+    (out_old, err_old), (out_new, err_new) = old.garbage or ((), ()), new.garbage or ((), ())
+    if out_old != out_new:
+        return "subtle", GARBAGE_PRINTED
+    if err_old != err_new:
+        return "subtle", GARBAGE_STDERR
     return None
 
 
@@ -1215,11 +1374,15 @@ def _judge_chains(old_world, new_world, control_world, targets, inputs, seconds,
     held = olds + news   # every run's objects stay alive until the verdict (see _judge)
     old, new = olds[-1], news[-1]
     try:
-        if len(olds) < calls or len(news) < calls:
-            return old, new, "excluded", "an earlier call did not finish"
+        if len(olds) < calls or len(news) < calls:   # (a chain stops at a call that did not finish, see chain_steps)
+            limited = any(outcome.kind == "resources" for outcome in olds + news)
+            return old, new, "excluded", LIMITED if limited else "an earlier call did not finish"
         op, instance_op = between["op"], between["instance_op"]
         if repeat:
             old.between = new.between = (op, instance_op, new_instance)
+        # What an earlier call in the copy (`before`, or the first of two) did with the stand-ins counts too (see _judge).
+        carry(old, olds[:-1])
+        carry(new, news[:-1])
         tier, kind = compare(old, new)
         if repeat and tier in ("strong", "subtle", "weak", "minor"):
             first = olds[-2]
@@ -1234,9 +1397,11 @@ def _judge_chains(old_world, new_world, control_world, targets, inputs, seconds,
                 sync()
             controls = chain(control_world, targets["old"])
             held += controls
-            if len(controls) < calls:
+            if any(control.kind == "resources" for control in controls):   # the control could not tell (see _judge)
+                tier, kind = "excluded", CONTROL_LIMITED
+            elif len(controls) < calls:
                 tier, kind = "excluded", "an earlier call did not finish"
-            elif compare(old, controls[-1])[0] != "same":
+            elif compare_outcomes(old, controls[-1])[0] != "same":   # (one version: no stand-in doubt, see _judge)
                 tier, kind = "excluded", "nondeterministic"
             elif tier == "strong" and not repeat and old.kind == new.kind == "return" \
                     and within_rounding(control_world, targets["old"], inputs, old, new, seconds):
@@ -1276,6 +1441,7 @@ def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=
     """
     make = inputs if callable(inputs) else (lambda world: inputs)
     firsts = []
+    priors = ((), ())   # the old and new copies' earlier calls (see carry)
     op = instance_op = None
     if before is not None:
         make_before = before if callable(before) else (lambda world: before)
@@ -1283,10 +1449,11 @@ def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=
             earlier = call(world, target, make_before(world), seconds)
             earlier.keep = None
             if earlier.kind not in ("return", "raise"):
-                return earlier, earlier, "excluded", "an earlier call did not finish"
+                return earlier, earlier, "excluded", LIMITED if earlier.kind == "resources" else "an earlier call did not finish"
             firsts.append(earlier)
         if len({first.slow_read for first in firsts}) > 1:   # a getter stopped partway in some copies only
             return earlier, earlier, "excluded", "an earlier call's result could not be read in time in every copy"
+        priors = ((firsts[0],), (firsts[1],))
         firsts = []
     if repeat:
         old_first = call(old_world, targets["old"], make(old_world), seconds)
@@ -1311,7 +1478,8 @@ def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=
             for outcome in firsts:
                 outcome.keep = None
             old.keep = new.keep = None
-            return old, new, "excluded", "an earlier call did not finish"
+            limited = any(first.kind == "resources" for first in firsts)
+            return old, new, "excluded", LIMITED if limited else "an earlier call did not finish"
         if firsts[0].slow_read != firsts[1].slow_read:   # a getter stopped partway reading one first result only
             for outcome in firsts:
                 outcome.keep = None
@@ -1320,6 +1488,9 @@ def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=
     else:
         old = call(old_world, targets["old"], make(old_world), seconds)
         new = call(new_world, targets["new"], make(new_world), seconds)
+    # What an earlier call in the copy (`before`, or the first of two) did with the stand-ins counts too.
+    carry(old, priors[0] + tuple(firsts[:1]))
+    carry(new, priors[1] + tuple(firsts[1:2]))
     tier, kind = compare(old, new)
     if repeat and tier in ("strong", "subtle", "weak", "minor"):
         kind = ("second call" + (" on a new instance" if new_instance else " on the same instance" if instance_op or (firsts and firsts[0].keep is not None and firsts[0].keep[2] is not None) else "")
@@ -1336,20 +1507,24 @@ def _judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=
     if tier in ("strong", "subtle"):
         if sync is not None and probe is None:
             sync()
-        unfinished = False
+        unfinished = limited = False
         if probe is not None:
             control = replay(fresh("old"), targets["old"], make, probe["steps"], seconds)
             stable = control is not None and probe["old_after"] is not None and control == probe["old_after"]
         elif repeat:
             control_first, again = run_twice(control_world, targets["old"], make, seconds, op, instance_op, new_instance)
             unfinished = control_first.kind not in ("return", "raise")
-            stable = not unfinished and compare(old, again)[0] == "same"
+            limited = "resources" in (control_first.kind, again.kind)
+            stable = not unfinished and compare_outcomes(old, again)[0] == "same"   # (one version: no stand-in doubt)
             control_first.keep = again.keep = None
         else:
             again = call(control_world, targets["old"], make(control_world), seconds)
-            stable = compare(old, again)[0] == "same"
+            limited = again.kind == "resources"
+            stable = compare_outcomes(old, again)[0] == "same"
             again.keep = None
-        if unfinished:
+        if limited:   # the control, run to see that the old version repeats itself, could not tell
+            tier, kind = "excluded", CONTROL_LIMITED
+        elif unfinished:
             tier, kind = "excluded", "an earlier call did not finish"
         elif not stable:
             tier, kind = "excluded", "nondeterministic"
@@ -1389,6 +1564,8 @@ def unusual(value, out=None, depth=0):
                 out.add(EDGE_TEXT[category])
             elif category == "Cc" and ch not in "\t\n\r":
                 out.add("control character")
+    elif isinstance(value, pathlib.PurePath):
+        unusual(str(value), out, depth + 1)
     elif isinstance(value, decimal.Decimal):
         if not value.is_finite():
             out.add("nan or infinite decimal")
@@ -1713,6 +1890,14 @@ def edge_sweep_inputs(params, limit=60, with_index=False):
     return out[:limit]
 
 
+def doubtful(record):
+    """Whether a difference rests on something real code may not share: a stand-in for missing code it looked at
+    (reached), or attributes the new version looked for in vain on an object built from usage and replaced with a
+    fallback of its own (soft_misses).  Such a difference is kept aside while the search looks for one without, and
+    reported with a caveat if none turns up."""
+    return bool(record["reached"]) or bool(soft_misses(record["old"], record["new"]))
+
+
 def unreached_text(names):
     """'<cc:old>/m.py' and '<cc:new>/m.py' as 'm.py, old and new versions', for a report."""
     sides = {}
@@ -1723,19 +1908,62 @@ def unreached_text(names):
                      for path, found in sorted(sides.items()))
 
 
+LOOP_REFUSALS = ("cannot be called from a running event loop", "while another loop is running",
+                 "This event loop is already running")
+
+
+def loop_refused(outcome):
+    """Whether a call could not start because building its arguments or instance ran an event loop of its own inside
+    the running one (asyncio.run, run_until_complete), which Python refuses."""
+    return outcome.kind == "invalid" and any(text in (outcome.error or "") for text in LOOP_REFUSALS)
+
+
+def drained_effect(tier, kind, seen_tier, seen_kind):
+    """(dependent, unchecked) from the run that gave the pending tasks time to finish (see Search.cancel_dependent).
+    dependent: "went away" or "changed" when that run gave a definite outcome (the same, or a difference of another
+    tier or class), False when it gave the same difference.  A run set aside (its control did not repeat it, a call
+    ran past the time limit) says nothing either way: unchecked is then what letting the tasks finish did, said so
+    in the counterexample's caveat, and the difference is not taken to depend on the tasks."""
+    if tier == "excluded":
+        return False, unchecked_reason(kind)
+    if (tier, kind) == (seen_tier, seen_kind):
+        return False, None
+    return ("went away" if tier == "same" else "changed"), None
+
+
+def unchecked_reason(kind):
+    """What letting the pending tasks finish did to a run that was set aside for `kind` (see drained_effect; the engine
+    words a repro script's run the same way, see engine.cancel_dependent_by_script)."""
+    kind = str(kind)
+    if kind == "nondeterministic":
+        return "made the run vary"
+    if "timeout" in kind:
+        return "made a call run past the time limit"
+    if "resource" in kind:   # (runtime.lacked: "resources/...", LIMITED, CONTROL_LIMITED)
+        return "made a version run into a resource limit"
+    if kind == "sandbox":
+        return "made the code try something the sandbox refuses"
+    return f"left no outcome to compare ({kind})"
+
+
 class Search:
     def __init__(self, job):
         self.job = job
         self.budget = job.get("budget", {})
+        from . import strategies
+        strategies.PROBE_SPENT[0] = 0.0   # the time for trying patterns is per check (see strategies.pattern_strings)
         self.timeout = float(self.budget.get("call_timeout", 1.0))
         self.counts = {"examples": 0, "same": 0, "strong": 0, "subtle": 0, "weak": 0, "minor": 0, "excluded": 0, "old_returned": 0}
         self.excluded = {}
         self.refused_example = ""   # the first thing the sandbox refused in an input set aside for it
+        self.missed = {}            # attribute -> inputs on which the new version looked for it on a stand-in in vain
+        self.soft = {}              # the same, counting only inputs compared all the same (see soft_misses)
+        self.refused = {}           # operation -> inputs set aside because a version used it on a stand-in (STAND_IN_PROTOCOL)
         self.weak = []
         self.minor = []
         self.subtle = []
         self.found = None
-        self.fallback = None     # first strong difference that looked at a stand-in for missing code
+        self.fallback = None     # first strong difference kept aside as doubtful (see doubtful)
         self.subtle_hit = None   # first subtle difference (== holds; order, type or sharing differs)
         self.hangs = []          # inputs the new version ran past the time limit on, kept aside (see keep_hang)
         self.hang_keys = set()   # the inputs it did that on (see input_key), each counted once
@@ -1747,6 +1975,7 @@ class Search:
         self.backlog = []        # inputs the long-lived old copy ran without its control copy
         self.synced = False
         self.made = 0
+        self.loop_refused = 0    # inputs on which both versions' arguments or instance failed to build for that (see loop_refused)
 
     def setup(self):
         job = self.job
@@ -1925,8 +2154,20 @@ class Search:
             self.excluded[kind] = self.excluded.get(kind, 0) + 1
             if kind == "sandbox" and not self.refused_example:
                 self.refused_example = (old.blocked or new.blocked or [""])[0]
+            if kind in STAND_IN_KINDS:
+                attributes, operations = stand_in_names(old, new)
+                for name in attributes[:3]:
+                    self.missed[name] = self.missed.get(name, 0) + 1
+                for name in operations[:3]:
+                    self.refused[name] = self.refused.get(name, 0) + 1
+        elif new_misses(old, new):   # compared, though the new version looked for attributes in vain (see soft_misses)
+            for name in new_misses(old, new)[:3]:
+                self.missed[name] = self.missed.get(name, 0) + 1
+                self.soft[name] = self.soft.get(name, 0) + 1
         if old.kind == "return":
             self.counts["old_returned"] += 1
+        if loop_refused(old) and loop_refused(new):
+            self.loop_refused += 1
         record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": hits,
                   "reached": sorted(set(old.reached + new.reached))[:5]}
         if hang:
@@ -1945,7 +2186,7 @@ class Search:
         if tier == "subtle":
             if len(self.subtle) < 3:
                 self.subtle.append(self.describe(call_input, record))
-            if self.subtle_hit is None and not record["reached"]:
+            if self.subtle_hit is None and not doubtful(record):
                 self.subtle_hit = self.aside(call_input, record)
         if tier in ("same", "minor", "subtle") and old.kind == "return" and len(self.repeatable) < 40:
             self.repeatable.append((hits, len(self.repeatable), call_input))
@@ -2010,7 +2251,7 @@ class Search:
             record = self.run_one(call_input)
             slow += timed_out(record)
             if record["tier"] == "strong":
-                if not record["reached"]:
+                if not doubtful(record):
                     yield call_input, record
                 elif self.fallback is None:
                     self.fallback = self.aside(call_input, record)
@@ -2034,7 +2275,7 @@ class Search:
             slow += timed_out(record)
             self.counts["sweep_examples"] = self.counts.get("sweep_examples", 0) + 1
             if record["tier"] == "strong":
-                if not record["reached"]:
+                if not doubtful(record):
                     clock.pause()
                     yield call_input, record
                     clock.resume()
@@ -2063,7 +2304,7 @@ class Search:
             if timed_out(record):
                 slow.add(index)
             if record["tier"] == "strong":
-                if not record["reached"]:
+                if not doubtful(record):
                     clock.pause()
                     yield call_input, record
                     clock.resume()
@@ -2085,9 +2326,9 @@ class Search:
 
         if self.hung_enough():
             return None, None
+        start = time.monotonic()   # (building the strategy tries the patterns strings must match: its time counts)
         strategy = input_strategy(self.job["params"], self.job.get("self"), self.job.get("seeds", {}), edge=edge)
         found = []
-        start = time.monotonic()
         seconds = float(self.budget.get("seconds", 10))
         examples = int(self.budget.get("max_examples", 200))
         if edge:
@@ -2111,8 +2352,8 @@ class Search:
             if edge:
                 self.counts["edge_examples"] = self.counts.get("edge_examples", 0) + 1
             target(float(record["hits"]), label="changed lines reached")
-            if record["tier"] == "strong" or (subtle and record["tier"] == "subtle" and not record["reached"]):
-                if record["reached"] and not edge:
+            if record["tier"] == "strong" or (subtle and record["tier"] == "subtle" and not doubtful(record)):
+                if doubtful(record) and not edge:
                     if self.fallback is None:
                         self.fallback = self.aside(call_input, record)
                     return
@@ -2167,7 +2408,7 @@ class Search:
         look = not twice and (not ok or (candidate[1]["tier"] == "strong" and first[2] != "strong"))
         if not ok and ran_past_limit(candidate[1]["old"], candidate[1]["new"]):
             notes["reason"] = hang_reason(runs)
-            hung = sum(1 for _, new, _, _ in runs if new.kind == "timeout" and new.error is None)
+            hung = sum(1 for _, new, _, _ in runs if new.kind == "timeout")
             if 0 < hung < len(runs):
                 look = False
         if look:
@@ -2190,7 +2431,7 @@ class Search:
         order: an outcome changed only in the order of the items of its result or of what it left behind (see
         differs_only_in_order), which is not recursion: the fresh copies lay memory out another way, and a set of
         objects hashed by their identity (asyncio.wait's sets of tasks) is iterated in another order."""
-        if "timeout" in (record["old"].kind, record["new"].kind):
+        if {"timeout", "resources"} & {record["old"].kind, record["new"].kind}:
             return False, False
         real = self.job.get("real_packages", [])
         runtime.HEADROOM_SHIFT[0] = self.DEPTH_SHIFT
@@ -2210,12 +2451,13 @@ class Search:
         return depth, order
 
     def cancel_dependent(self, call_input, repeat, record, before=None):
-        """For an async function: whether the difference comes from the tasks still pending when the calls ended being
-        cancelled, as asyncio.run cancels them (a task the old version started one await short of the line that
-        differs).  When either version's run cancelled tasks, fresh copies run the input again with those tasks given
-        time to finish first (see runtime.DRAIN); a difference that then changes, or goes away, depends on that."""
+        """For an async function: (dependent, unchecked), whether the difference comes from the tasks still pending
+        when the calls ended being cancelled, as asyncio.run cancels them (a task the old version started one await
+        short of the line that differs).  When either version's run cancelled tasks, fresh copies run the input again
+        with those tasks given time to finish first (see runtime.DRAIN), and drained_effect reads what that run
+        gave."""
         if not self.targets["old"].get("coroutine") or not (record["old"].pending or record["new"].pending):
-            return False
+            return False, None
         real = self.job.get("real_packages", [])
         runtime.DRAIN[0] = True
         try:
@@ -2225,7 +2467,7 @@ class Search:
                                      before=before)
         finally:
             runtime.DRAIN[0] = False
-        return (tier, kind) != (record["tier"], record["class"])
+        return drained_effect(tier, kind, record["tier"], record["class"])
 
     MAX_EARLIER = 24
 
@@ -2293,7 +2535,7 @@ class Search:
                 if tier == "strong":
                     record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": 0,
                               "reached": sorted(set(old.reached + new.reached))[:5], "new_instance": new_instance}
-                    if record["reached"]:
+                    if doubtful(record):
                         continue
                     if ran_past_limit(old, new):   # the second call hung: kept aside, as in run_one
                         self.keep_hang(call_input, record, True)
@@ -2340,7 +2582,7 @@ class Search:
         settled = set()
 
         def hangs(last):   # last: every kept hang not yet tried, those that looked at a stand-in included
-            return [h for h in self.hangs if h[5] not in settled and (last or not h[1]["reached"])]
+            return [h for h in self.hangs if h[5] not in settled and (last or not doubtful(h[1]))]
 
         def fixed(candidates):   # a fixed phase: each call goes on from the input after the one it last gave
             return lambda: next(candidates, None)
@@ -2359,8 +2601,8 @@ class Search:
                   ("edge inputs", edge, False, 0),
                   ("ran past the time limit", lambda: hangs(last=False), None, 0),
                   ("ordinary inputs (== holds)", subtle_pass, False, 0),
-                  ("ordinary inputs (looked at missing code)", lambda: self.fallback, False, 0),
-                  ("ran past the time limit (looked at missing code)", lambda: hangs(last=True), None, 0)]
+                  ("ordinary inputs (looked at missing code or attributes)", lambda: self.fallback, False, 0),
+                  ("ran past the time limit (looked at missing code or attributes)", lambda: hangs(last=True), None, 0)]
         unconfirmed_notes = {}
         seconds = float(self.budget.get("seconds", 10))
         for name, search, twice, more in phases:
@@ -2405,7 +2647,8 @@ class Search:
             old_summary, new_summary = self.outcomes(record)
             hang = ran_past_limit(record["old"], record["new"])
             deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
-            cancelled = stable and not hang and self.cancel_dependent(call_input, repeat, record, before)
+            cancelled, cancel_unchecked = (self.cancel_dependent(call_input, repeat, record, before)
+                                           if stable and not hang else (False, None))
             result["counterexample"] = {
                 "call": call_text,
                 "class": record["class"],
@@ -2420,7 +2663,9 @@ class Search:
                 "depth_dependent": deep,
                 "order_unstable": reordered,
                 "cancel_dependent": cancelled,
+                "cancel_unchecked": cancel_unchecked,
                 "reached_missing_code": record["reached"],
+                "soft_missed": soft_misses(record["old"], record["new"])[:3],
                 "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
                 "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
                 "refused_while_loading": self.refused_while_loading(),
@@ -2448,6 +2693,14 @@ class Search:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
             result["reason"] = f"no input ran to completion in both versions ({reasons or 'no inputs'})"
+            if self.loop_refused and self.loop_refused == self.excluded.get("invalid/invalid", 0) == sum(self.excluded.values()):
+                result["reason"] = (
+                    "the call's arguments or instance could not be built on any input: a constructor runs an event "
+                    "loop of its own (asyncio.run or run_until_complete), which Python refuses inside a running loop, "
+                    "and an async function's arguments and instance are built inside the loop its call runs in, as a "
+                    f"program builds them inside asyncio.run(main()) ({reasons})")
+            elif self.excluded and set(self.excluded) <= set(STAND_IN_KINDS):
+                result["reason"] = stand_in_reason(self.excluded, self.missed, self.refused)
             if self.refused_example:
                 result["reason"] += f"; the sandbox refused {self.refused_example}"
             refused = [f"{tag} version, {r['module']} line {r['line']}: {r['refused'][0]}"
@@ -2480,6 +2733,15 @@ class Search:
             result["packages"] = runtime.package_report([name for w in worlds for name in w.stubbed] + self.retired)
         result["counts"] = self.counts
         result["excluded"] = self.excluded
+        if self.missed:
+            result["missed_attributes"] = sorted(self.missed, key=lambda name: (-self.missed[name], name))[:5]
+        if self.refused:
+            result["stand_in_operations"] = sorted(self.refused, key=lambda name: (-self.refused[name], name))[:5]
+        if self.soft and result.get("status") == "no_difference":
+            names = ", ".join(sorted(self.soft, key=lambda name: (-self.soft[name], name))[:3])
+            result.setdefault("notes", []).append(
+                f"on {max(self.soft.values())} of the compared inputs the new version looked for attributes the generated "
+                f"objects lack ({names}) and used its own fallback; real objects may have them")
         result["weak"] = self.weak
         result["minor"] = self.minor
         result["subtle"] = self.subtle
@@ -2578,6 +2840,7 @@ def main():
     raise_stack()   # before the audit hook, which refuses resource.setrlimit to the code under test
     runtime.guard_signals()   # the time limits keep SIGALRM and the real-time timer to themselves
     runtime.pad_threads()   # a thread the code starts has the call's recursion headroom
+    runtime.watch_thread_starts()   # and one a resource limit keeps from starting sets the call aside (runtime.lacked)
     if hasattr(sys, "set_int_max_str_digits"):
         sys.set_int_max_str_digits(0)   # results may be huge integers; printing them must not fail
     # Hypothesis is imported before the audit hook is installed, and after stdout is redirected:
@@ -2588,6 +2851,7 @@ def main():
     from . import strategies  # noqa: F401
     if job["target_old"].get("coroutine"):
         import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
+        runtime.freeze_checker()   # the checker's own objects, before any module of the code under test loads
     if job.get("sandbox", True):
         if PRIVATE:
             # The temporary folder, found now: code that only asks for it (tempfile.gettempdir()) then gets it, rather

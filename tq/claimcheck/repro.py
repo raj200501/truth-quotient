@@ -4,10 +4,20 @@ check imported installed packages for real (the script then names them).
 The script carries the two slices (old and new code), the input, and the
 checker's own loader.  Running it re-executes both versions on the input and
 prints what each did.  Its exit status is 1 when they differ.
+
+When the input names the checker's fixture folder (see fixture.py), the script
+also carries the code that makes it: it uses the folder where the check had it;
+if it is missing there, it makes it again in the same place when that is where
+the checker keeps it for the user running the script, or else in a new temporary
+folder that the input's paths are pointed to (make_fixture), which it removes
+when it ends; the call it prints names the paths it called with.  Other scripts
+are unchanged.
 """
 import hashlib
 import json
 import os
+
+from . import sandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EMBEDDED = ("stubs", "astutil", "runtime", "child")
@@ -42,7 +52,8 @@ INPUT = json.loads({input!r})
 BEFORE = json.loads({before!r})   # an earlier call made first in every copy, or null
 EXPECTED = json.loads({expected!r})
 PACKAGES = json.loads({packages!r})   # the installed packages the check imported for real; every other one is a stand-in
-
+UNSET = json.loads({unset!r})   # variables the check's sandbox does not set, so neither does this run
+{fixture}
 
 def checker():
     package = types.ModuleType("claimcheck_repro")
@@ -111,6 +122,10 @@ def main():
     os.environ["TZ"] = "XST+3:30"   # the checker's time zone (3h30 behind UTC), so local-time differences show
     if hasattr(time, "tzset"):
         time.tzset()
+    # Where to keep temporary files, caches and configuration: the check's runs had none of these.
+    removed = {{name: os.environ.pop(name) for name in UNSET if name in os.environ}}
+    if removed:
+        print("note: " + ", ".join(removed) + " removed from the environment, as the check ran without them")
     for entry in os.environ.get("CLAIMCHECK_PATH", "").split(os.pathsep):   # where those packages are, if not on the path
         if entry and entry not in sys.path:
             sys.path.append(entry)
@@ -124,16 +139,20 @@ def main():
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
+    cc.runtime.watch_thread_starts()   # and a thread a resource limit keeps from starting sets the run aside, as there
     cc.runtime.HEADROOM_SHIFT[0] = EXPECTED.get("headroom_shift", 0)   # (only the checker's depth check sets this)
     cc.runtime.DRAIN[0] = bool(EXPECTED.get("drain"))   # (only the checker's check of cancelled tasks sets this)
     if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
         cc.runtime.enable_monitoring()
+    if TARGET_OLD.get("coroutine"):   # as the check does, before any module of the code under test or package loads
+        cc.runtime.freeze_checker()
     for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             imported = cc.runtime._import_first(name)
         if not imported:   # the run below then gives it a stand-in, as the check would have
             print("note: importing " + name + " failed here (" + cc.runtime.PACKAGE_FAILED.get(name, "error").split(":")[0] + ")")
-    old_world = cc.runtime.World(OLD, "old", PACKAGES)
+    os.chdir("/")   # the folder every copy starts in, as in the check (the sandbox runs the code from /)
+    {fixture_call}old_world = cc.runtime.World(OLD, "old", PACKAGES)
     new_world = cc.runtime.World(NEW, "new", PACKAGES)
     control = cc.runtime.World(OLD, "ctl", PACKAGES)   # the old version again, to show it repeats itself
     targets = {{"old": TARGET_OLD, "new": TARGET_NEW}}
@@ -167,13 +186,16 @@ def main():
     old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0, fresh=fresh,
                                           repeat=EXPECTED.get("repeat", False), new_instance=EXPECTED.get("new_instance", False),
                                           before=before)
-    print("call:", {call!r})
+    print("call:", {call_shown})
     print("old version:", json.dumps(old.summary(), default=repr))
     print("new version:", json.dumps(new.summary(), default=repr))
     if tier == "strong":
         print("verdict: the versions differ (" + str(kind) + ")")
     elif tier == "subtle":
         print("verdict: the results are equal under == but differ in another way a caller can see (" + str(kind) + ")")
+    elif tier == "excluded" and "resource" in str(kind):
+        print("verdict: set aside: a version ran into a resource limit here (it could not start a thread or a process, or "
+              "ran out of memory or open files), which says nothing about the code; run it again with more to spare")
     else:
         print("verdict: no difference found on this input (" + tier + ")")
     print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": kind, "old": old.summary(), "new": new.summary(),
@@ -182,7 +204,7 @@ def main():
 
 
 if __name__ == "__main__":
-    status = main()
+    {run_main}
     sys.stdout.flush()
     sys.stderr.flush()
     import os
@@ -190,8 +212,76 @@ if __name__ == "__main__":
 '''
 
 
-def checker_sources():
-    return {name: open(os.path.join(HERE, f"{name}.py"), encoding="utf-8").read() for name in EMBEDDED}
+# Added to a script whose input names the fixture folder (see the module docstring); empty for every other one.
+FIXTURE_CODE = '''FIXTURE = json.loads({root!r})   # the checker's fixture folder, which the input names (see make_fixture)
+ROOT = FIXTURE   # where it is in this run: the call printed below names the paths the input was given here
+MADE = []   # how to remove a copy this script made for itself in a temporary folder (see remove_fixture)
+
+
+def make_fixture(removed):
+    """The fixture folder the input names: where the check had it; if it is missing, made again there when that is
+    where the checker keeps it for this user, else in a new temporary folder that the input's paths are moved to.
+    False when it cannot be had.  removed: the variables main removed (see in_users_folders)."""
+    global INPUT, BEFORE, ROOT
+    module = types.ModuleType("claimcheck_repro.fixture")
+    exec(compile(CHECKER["fixture"], "<checker fixture>", "exec"), module.__dict__)
+    root, note = in_users_folders(removed, module.for_script, FIXTURE)
+    if note:
+        print("note: " + note)
+    if root is None:
+        return False
+    if root != FIXTURE:
+        INPUT, BEFORE = module.moved(INPUT, FIXTURE, root), module.moved(BEFORE, FIXTURE, root)
+        ROOT = root
+        MADE.append(lambda: in_users_folders(removed, module.discard, root))
+    return True
+
+
+def in_users_folders(removed, function, *args):
+    """function(*args) with the variables main removed (UNSET) put back while it runs: the script's own copy of the
+    folder goes where this user keeps temporary files, and the checker's place for this user is found as the
+    checker found it.  The code under test runs without them, as in the check."""
+    if not removed:
+        return function(*args)
+    import os, tempfile
+    os.environ.update(removed)
+    tempfile.tempdir = None   # (found again from them, and again without them afterwards)
+    try:
+        return function(*args)
+    finally:
+        for name in removed:
+            os.environ.pop(name, None)
+        tempfile.tempdir = None
+
+
+def remove_fixture():
+    """Remove the copy make_fixture made in a temporary folder, if it made one, when the script ends."""
+    for remove in MADE:
+        remove()
+'''
+FIXTURE_CALL = """if not make_fixture(removed):   # after the checker's copy is loaded: a confirmation run refuses every write
+        return 2
+    """
+FIXTURE_MAIN = """try:
+        status = main()
+    finally:
+        remove_fixture()"""
+FIXTURE_NEEDS = ("\nThe input names the checker's fixture folder (a few small sample files with fixed\n"
+                 "times); the script makes it again if it is missing (exit status 2 if it cannot), and\n"
+                 "removes a copy it made in a temporary folder when it ends.")
+
+
+def checker_sources(names=EMBEDDED):
+    return {name: open(os.path.join(HERE, f"{name}.py"), encoding="utf-8").read() for name in names}
+
+
+def names_fixture(job, counterexample):
+    """The fixture folder's root when the counterexample's input (or its earlier call) names it, else None."""
+    root = job.get("fixture")
+    if not root:
+        return None
+    text = json.dumps(counterexample.get("input")) + json.dumps(counterexample.get("before"))
+    return root if root in text else None
 
 
 def script(job, result, claim="", headroom_shift=0, drain=False):
@@ -202,15 +292,22 @@ def script(job, result, claim="", headroom_shift=0, drain=False):
     counterexample = result["counterexample"]
     entry = job["target_old"]
     used = (result.get("packages") or {}).get("used", [])
+    root = names_fixture(job, counterexample)
+    call = counterexample["call"][:500].replace('"""', "'''")
     body = TEMPLATE.format(
         claim=(claim or "behavior unchanged").replace('"""', "'''")[:300],
         path=entry["path"], qualname=entry["qualname"],
-        call=counterexample["call"][:500].replace('"""', "'''"),
+        call=call,
+        # The call as made: a script that moved the fixture's paths prints them where it moved them.
+        call_shown=f"{call!r}.replace(FIXTURE, ROOT)" if root else repr(call),
         old=json.dumps(counterexample["old"], default=repr)[:300].replace('"""', "'''"),
         new=json.dumps(counterexample["new"], default=repr)[:300].replace('"""', "'''"),
         filename=file_name(result.get("path") or entry["path"], result.get("qualname") or entry["qualname"]),
-        needs=needs_line(used),
-        checker=json.dumps(checker_sources()),
+        needs=needs_line(used) + (FIXTURE_NEEDS if root else ""),
+        checker=json.dumps(checker_sources(EMBEDDED + ("fixture",) if root else EMBEDDED)),
+        fixture=FIXTURE_CODE.format(root=json.dumps(root)) if root else "",
+        fixture_call=FIXTURE_CALL if root else "",
+        run_main=FIXTURE_MAIN if root else "status = main()",
         old_world=json.dumps(job["old"]),
         new_world=json.dumps(job["new"]),
         target_old=json.dumps(job["target_old"]),
@@ -225,6 +322,7 @@ def script(job, result, claim="", headroom_shift=0, drain=False):
         # Exactly the packages the check ran for real, so the script makes the same choices the check made
         # (a package the sandbox would not let import stays a stand-in here, even where it would import).
         packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),
+        unset=json.dumps(sandbox.REPRO_UNSET),
     )
     return body
 

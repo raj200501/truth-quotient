@@ -5,10 +5,10 @@ import os
 import sys
 import time
 
-from . import functions, infer, repro, sandbox
+from . import fixture, functions, infer, repro, sandbox
 from .guessed import UNKNOWN as GUESSED_UNKNOWN, attribute as attribute_guessed, caveat as guessed_caveat
 from .guessed import merge as merge_guessed, note as guessed_note, table as guessed_table  # noqa: F401  (the API)
-from .slicer import Resolver, Slicer, attribute_stores, scope_names, top_bindings
+from .slicer import Module, Resolver, Slicer, absolute_module, attribute_stores, scope_names, top_bindings
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
 REAL_PACKAGES = ()        # every package outside the standard library is a stand-in
@@ -186,26 +186,76 @@ def provenance(params, self_spec=None):
 SET_METHODS = {"union", "intersection", "difference", "symmetric_difference"}
 
 
-ASYNCIO_SETS = {"wait", "all_tasks"}   # asyncio functions that return sets of tasks
+# Functions that return sets of tasks or futures, by the module they come from: asyncio.wait returns the tasks done
+# and those pending as sets, asyncio.all_tasks the tasks as one, and concurrent.futures.wait the futures done and not
+# done as sets.
+SET_SOURCES = {"asyncio": {"wait", "all_tasks"}, "asyncio.tasks": {"wait", "all_tasks"},
+               "concurrent.futures": {"wait"}, "concurrent.futures._base": {"wait"}}
 
 
-def iterates_set(node):
-    """Whether a function builds a set (whose iteration order Python leaves unspecified), or gets one from asyncio
-    (asyncio.wait returns the tasks done and those pending as sets, asyncio.all_tasks the tasks as one)."""
+def set_names(tree):
+    """(names, modules) through which a module's code reaches a function of SET_SOURCES: names it imported one under
+    (`from asyncio import wait`, `from concurrent.futures import wait as wait_all`), and, for each such module, the
+    names it imported the module itself under (`import asyncio`, `import asyncio as aio`, `from concurrent import
+    futures`).  A function of the code's own called wait() is neither."""
+    names, modules = set(), {}
+    if tree is None:
+        return names, modules
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level:
+            for alias in node.names:
+                if alias.name in SET_SOURCES.get(node.module or "", ()):
+                    names.add(alias.asname or alias.name)
+                elif f"{node.module}.{alias.name}" in SET_SOURCES:
+                    modules[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in SET_SOURCES:
+                    if alias.asname:
+                        modules[alias.asname] = alias.name
+                    else:   # `import concurrent.futures` binds concurrent; the call reads concurrent.futures.wait
+                        modules[alias.name] = alias.name
+    return names, modules
+
+
+def _dotted(node):
+    """"a.b.c" for an expression a.b.c of plain names, or None."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def iterates_set(node, sources=None):
+    """Whether a function builds a set (whose iteration order Python leaves unspecified), or gets one from asyncio or
+    concurrent.futures (see SET_SOURCES).  sources: set_names of its module; a bare call wait() or all_tasks() counts
+    only when the module imported that name from one of them, and so does a call through a module name it imported
+    one under (asyncio.wait counts without it)."""
     if node is None:
         return False
+    names, modules = sources if sources is not None else (set(), {})
+    modules = {"asyncio": "asyncio", **modules}
     for sub in ast.walk(node):
         if isinstance(sub, (ast.Set, ast.SetComp)):
             return True
         if isinstance(sub, ast.Call):
             func = sub.func
-            if isinstance(func, ast.Name) and func.id in ("set", "frozenset", *ASYNCIO_SETS):
+            if isinstance(func, ast.Name) and (func.id in ("set", "frozenset") or func.id in names):
                 return True
             if isinstance(func, ast.Attribute) and func.attr in SET_METHODS:
                 return True
-            if isinstance(func, ast.Attribute) and func.attr in ASYNCIO_SETS and isinstance(func.value, ast.Name) \
-                    and func.value.id == "asyncio":
-                return True
+            if isinstance(func, ast.Attribute) and func.attr in ("wait", "all_tasks"):
+                owner = _dotted(func.value)   # the module, as the call names it: asyncio, aio, concurrent.futures
+                if owner is None:
+                    continue
+                head, _, rest = owner.partition(".")
+                module = modules.get(owner) or (modules[head] + "." + rest if rest and head in modules else None)
+                if module is not None and func.attr in SET_SOURCES.get(module, ()):
+                    return True
     return False
 
 
@@ -247,12 +297,16 @@ def mark_sorted(params, names):
     return params
 
 
+GARBAGE_CLASS = "while garbage was collected"   # in the class of a difference in what a run printed then (see child.garbage_grade)
+
+
 def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
-          guessed=None, guessed_unknown=False):
-    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat.
-    `guessed`: the packages installed on a guess that the search or the confirmation runs imported ({project:
-    [modules]}, see guessed.attribute); `guessed_unknown`: a run could not tell.  Either caps the tier at B: such a
-    package came at its newest version, which may not be the one the project's users run."""
+          set_sources=None, guessed=None, guessed_unknown=False):
+    """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat.  set_sources:
+    set_names of the old version's module (see iterates_set).  `guessed`: the packages installed on a guess that the
+    search or the confirmation runs imported ({project: [modules]}, see guessed.attribute); `guessed_unknown`: a run
+    could not tell.  Either caps the tier at B: such a package came at its newest version, which may not be the one
+    the project's users run."""
     caveats = []
     if removed:   # names left undefined in the new version (see mark_undefined)
         names = ", ".join(removed[:6]) + (f" and {len(removed) - 6} more" if len(removed) > 6 else "")
@@ -262,13 +316,19 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        f"the module sets {it} (a package initializer, a module the checker does not load)")
     kind = str(counterexample.get("class", ""))
     old, new = counterexample.get("old", {}), counterexample.get("new", {})
-    if counterexample.get("difference") == "subtle":
+    if GARBAGE_CLASS in kind:
+        caveats.append("the difference is only in what the run printed while the garbage collector ran (a finalizer, "
+                       "or asyncio reporting a task's error that no one retrieved), compared for the whole run as lines "
+                       "in any order: when a collection runs depends on how much each version allocates, so a program "
+                       "may print these lines at another time, or not at all before it exits")
+    elif counterexample.get("difference") == "subtle":
         detail = kind.split(": ", 1)[-1].replace(" (== holds)", "")
         if old.get("kind") == "raise" and new.get("kind") == "raise":
             caveats.append(f"both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
         else:
             caveats.append("the results are equal under ==; " + detail)
-    if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node) or has_set_input(params)):
+    if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node, set_sources)
+                                                                         or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
     elif counterexample.get("order_unstable"):
         caveats.append("the order of the items changed when the versions ran again in other fresh copies, which lay memory "
@@ -281,6 +341,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
         provenance_label = "call site"
     if counterexample.get("reached_missing_code"):
         caveats.append("the run looked at a stand-in for code the checker does not have: " + ", ".join(counterexample["reached_missing_code"][:2]))
+    if counterexample.get("soft_missed"):   # (see child.soft_misses)
+        caveats.append("the new version looked for attributes the generated objects lack (" + ", ".join(counterexample["soft_missed"][:3])
+                       + ") and used its own fallback; real objects may have them")
     if counterexample.get("cut_short"):
         caveats.append("the checker cut short a getter that ran past the time limit (" + ", ".join(counterexample["cut_short"][:2])
                        + ") in the copies the difference showed in; the code it interrupted may have left state no caller "
@@ -298,12 +361,25 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("depth_dependent"):
         caveats.append("the result depends on how deep the stack lets the code recurse (it changed when the call had 40 "
                        "frames less room): the checker's own frames, as well as the code's, can make such a difference")
-    if counterexample.get("cancel_dependent"):
+    cancelled = counterexample.get("cancel_dependent")
+    if cancelled:
+        effect = {"went away": "made the difference go away", "changed": "changed the difference"}.get(
+            cancelled, "changed the difference or made it go away")
         caveats.append("the difference depends on tasks still pending when the call ended being cancelled, as asyncio.run "
-                       "cancels them: given time to finish first, they changed the difference or made it go away")
+                       f"cancels them: given time to finish first, they {effect}")
+    elif counterexample.get("cancel_unchecked"):
+        caveats.append("whether the difference depends on tasks still pending at the end could not be checked: letting "
+                       "them finish " + counterexample["cancel_unchecked"])
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
+    if counterexample.get("fixture_elsewhere") is False:
+        caveats.append("it depends on where the checker's sample folder is or its permissions: with a copy of the folder at "
+                       "another place, with the permissions a repro script gives its own copy (the input's paths moved "
+                       "there, as a script run elsewhere moves them), the difference did not come back")
+    elif "fixture_elsewhere" in counterexample and counterexample["fixture_elsewhere"] is None:
+        caveats.append("it may depend on where the checker's sample folder is or its permissions: the checker could not "
+                       "make a second copy of the folder at another place to try it there")
     if counterexample.get("refused_while_loading"):
         caveats.append("the sandbox refused something while loading one version's code (" + counterexample["refused_while_loading"][0]
                        + "), so that version may not be in the state it would be in outside the sandbox")
@@ -371,14 +447,14 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         return None, f"signature changed: {why}"
     old_slicer = Slicer(old_tree, path).slice(path, [old_q.split(".")[0]])
     new_slicer = Slicer(new_tree, path).slice(path, [new_q.split(".")[0]])
+    renamed = {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None
     old_world = old_slicer.world(old_q)
     new_world = new_slicer.world(new_q)
-    mark_undefined(old_slicer, new_slicer, new_world,
-                   {new_q.split('.')[0]: old_q.split('.')[0]} if new_q.split('.')[0] != old_q.split('.')[0] else None)
+    mark_undefined(old_slicer, new_slicer, new_world, renamed)
     module_name = old_world["entry"]["module"]
     context = infer.Context(module_name, old_slicer.modules[module_name].tree, old_slicer)
     is_method = "." in old_q
-    params = mark_sorted(infer.function_params(o, context, method=is_method), bisected(o) | bisected(n))
+    params = mark_sorted(infer.function_params(context.own_node(o), context, method=is_method), bisected(o) | bisected(n))
     self_spec = None
     constructor = None
     if is_method and not ({"staticmethod", "classmethod"} & names_o):
@@ -404,6 +480,24 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
                 self_spec = {"t": "class", "module": module_name, "qualname": cls_name, "params": init}
     if {"property", "cached_property"} & names_o:
         params = []
+    # The classes the inputs are built from must be in both slices, also those named only in annotations that
+    # are never evaluated (from __future__ import annotations, string hints), which the slice does not follow.
+    # A class the new version moved to another module is built where its entry module now gets it from; one a
+    # version has nowhere is left to the slice as it is, and inputs built from it are set aside in that version.
+    added, places, unbuilt = False, {}, []
+    for version, slicer in (("old", old_slicer), ("new", new_slicer)):
+        entry = new_world["entry"]["module"] if version == "new" else None
+        places[version], missing, grown = keep_classes(slicer, input_classes(params, self_spec), entry)
+        unbuilt += [f"the inputs need the class {name}, which the {version} version does not define there: "
+                    f"inputs built from it are set aside" for name in missing]
+        added = added or grown
+    if added:
+        old_world = old_slicer.world(old_q)
+        new_world = new_slicer.world(new_q)
+        mark_undefined(old_slicer, new_slicer, new_world, renamed)
+    for version, world in (("old", old_world), ("new", new_world)):
+        if places[version]:
+            world["classes"] = places[version]   # see runtime.World.materialize
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
     job = {
         "old": old_world, "new": new_world,
@@ -418,11 +512,94 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         "real_packages": [] if real_packages == INSTALLED else list(real_packages),
         "hash_seed": 0,
     }
+    if unbuilt:
+        job["notes"] = unbuilt
     if real_packages == INSTALLED:
         job["packages"] = INSTALLED
         job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, path))
         job["sys_path"] = list(extra_paths)
     return job, None
+
+
+def input_classes(params, self_spec):
+    """(module, qualname) of each class and enumeration the inputs are built from, nested ones included."""
+    found = []
+
+    def walk(spec, depth=0):
+        if not isinstance(spec, dict) or depth > 16:
+            return
+        if spec.get("t") in ("class", "enum") and spec.get("module") and spec.get("qualname"):
+            if (spec["module"], spec["qualname"]) not in found:
+                found.append((spec["module"], spec["qualname"]))
+        for param in spec.get("params") or []:
+            walk(param.get("spec"), depth + 1)
+        inner = spec.get("of")
+        for part in inner if isinstance(inner, list) else [inner]:
+            walk(part, depth + 1)
+        walk(spec.get("k"), depth + 1)
+        walk(spec.get("v"), depth + 1)
+        for part in list((spec.get("attrs") or {}).values()) + list((spec.get("fields") or {}).values()):
+            walk(part, depth + 1)
+
+    for param in params:
+        walk(param.get("spec"))
+    walk(self_spec)
+    return found
+
+
+def keep_classes(slicer, classes, entry=None):
+    """Add to a version's slice what binds each (module, qualname) class the inputs are built from in that module:
+    its definition, an import, or a star import of a repository module that brings it.  For the new version
+    (entry: its entry module), a class its module does not bring is looked for in the entry module the same way:
+    a class moved to another module, which the entry module now imports from there, is built there.  Returns
+    (places, missing, grown): places maps "module:qualname" to the [module, qualname] the version builds it from
+    instead; missing, the classes found neither way, which the slice is left without (inputs built from them
+    are set aside in that version, as they were before classes were kept); whether the slice grew."""
+    grown, places, missing = False, {}, []
+    for module_name, qualname in classes:
+        top = qualname.split(".")[0]
+        home = module_name
+        if not brings(slicer, module_name, top):
+            if entry is None or entry == module_name or not brings(slicer, entry, top):
+                missing.append(f"{qualname} (module {module_name})")
+                continue
+            home = entry
+            places[f"{module_name}:{qualname}"] = [entry, qualname]
+        grown = slicer._select(slicer.module(home), top) or grown
+    if grown:
+        slicer._fixpoint()
+    return places, missing, grown
+
+
+def peek(slicer, name):
+    """A module of the version (parsed if need be) without adding it to the slice; None if there is none."""
+    if name in slicer.modules:
+        return slicer.modules[name]
+    peeked = slicer.__dict__.setdefault("peeked", {})
+    if name not in peeked:
+        found = (slicer.origin_path, slicer.origin_path.endswith("__init__.py")) if name == slicer.origin_name \
+            else slicer.resolver.find(name)
+        peeked[name] = None if found is None else \
+            Module(name, found[0], found[1], slicer.tree.read(found[0]) if found[0].endswith(".py") else "")
+    return peeked[name]
+
+
+def brings(slicer, module_name, name, depth=0):
+    """Whether a module of the version binds `name` at its top level, itself or through star imports of the
+    repository's modules (followed four deep)."""
+    module = peek(slicer, module_name)
+    if module is None:
+        return False
+    if any(name in bound for bound in module.binds):
+        return True
+    if depth >= 4:
+        return False
+    for statement in module.statements:
+        if isinstance(statement, ast.ImportFrom) and any(alias.name == "*" for alias in statement.names):
+            source = absolute_module(module_name, module.is_package, statement)
+            if source and source != module_name and brings(slicer, source, name, depth + 1):
+                return True
+    return False
 
 
 def slice_statements(slicer, module_name):
@@ -431,6 +608,14 @@ def slice_statements(slicer, module_name):
     if module is None:
         return []
     return [module.statements[i] for i in sorted(slicer.selected.get(module_name, ()))]
+
+
+def parse_quietly(source):
+    """The module's syntax tree, or None if it does not parse (or there is no source)."""
+    try:
+        return ast.parse(source) if source is not None else None
+    except (SyntaxError, ValueError):
+        return None
 
 
 def evidence(params):
@@ -445,6 +630,9 @@ def not_reproduced(runs, expected, klass=None):
                 "(writing a file, opening a socket or a database, starting a process)")
     if not any(r.get("ran") for r in runs):
         return "the confirmation runs did not finish (" + "; ".join(sorted({str(r.get("reason")) for r in runs})) + ")"
+    if any(r.get("ran") and r.get("tier") == "excluded" and "resource" in str(r.get("class")) for r in runs):
+        return ("a confirmation run was set aside: in it a version ran into a resource limit (it could not start a "
+                "thread or a process, or ran out of memory or open files), which says nothing about the code")
     seen = sorted({f"{r.get('tier')}: {r.get('class')}" if r.get("class") else str(r.get("tier")) for r in runs if r.get("ran")})
     wanted = f"{expected}: {klass}" if klass else expected
     return f"counterexample did not reproduce in a fresh process (expected {wanted[:200]}; the fresh runs saw {'; '.join(seen)[:200]})"
@@ -492,6 +680,33 @@ def confirm_by_script(job, result, claim, sandboxed):
     return record, runs
 
 
+def confirm_elsewhere(job, result, claim, sandboxed, runs=None):
+    """For a counterexample whose input names the fixture folder: whether its repro script gives the same tier and
+    class again with the fixture at another place (fixture.elsewhere: a path that shares no folder name with the
+    fixture's, the modes a script's own copy has), the input's paths moved there, as the script runs for another
+    user or on another machine.  A difference that hangs on the folder's place (the length of a path, its text) or
+    its modes does not come back there.  None when no second copy could be made; True for any other input.  The
+    run is added to `runs`, when given (run_script: which packages installed on a guess it imported)."""
+    counterexample = result["counterexample"]
+    root = repro.names_fixture(job, counterexample)
+    if root is None:
+        return True
+    copy = fixture.elsewhere(root)
+    if copy is None:
+        return None
+    try:
+        moved = dict(counterexample, input=fixture.moved(counterexample["input"], root, copy),
+                     before=fixture.moved(counterexample.get("before"), root, copy))
+        script = repro.script(dict(job, fixture=copy), dict(result, counterexample=moved), claim)
+        run = run_script(job, script, sandboxed)
+    finally:
+        fixture.remove_copy(copy)
+    if runs is not None:
+        runs.append(run)
+    return bool(run.get("ran") and run.get("tier") == counterexample.get("difference", "strong")
+                and run.get("class") == counterexample.get("class"))
+
+
 def finished_given_time(counterexample, runs):
     """What both script runs saw, if the search saw the new version run past its time limit and the script's
     runs, given 10 seconds a call, saw it finish with the same strong difference of another kind; else None."""
@@ -519,16 +734,69 @@ def depth_dependent_by_script(job, result, claim, sandboxed, seen, runs=None):
 
 def cancel_dependent_by_script(job, result, claim, sandboxed, seen, runs=None):
     """For a counterexample of an async function that only the repro script's runs saw finish (see finished_given_time),
-    the check the search makes on its own (child.Search.cancel_dependent): whether the script's run changes when the
-    tasks still pending at the end of its calls first get time to finish.  A run that does not finish counts as a
-    change.  The run is added to `runs`, when given."""
+    the check the search makes on its own (child.Search.cancel_dependent): (dependent, unchecked), whether the script's
+    run changes when the tasks still pending at the end of its calls first get time to finish.  As there, only a run
+    that gives a definite outcome counts: one that is set aside, or does not finish, leaves the question unchecked,
+    with what letting the tasks finish did.  The run is added to `runs`, when given."""
     if not job["target_old"].get("coroutine"):
-        return False
+        return False, None
     script = repro.script(job, result, claim, drain=True)
     run = run_script(job, script, sandboxed)
     if runs is not None:
         runs.append(run)
-    return not run.get("ran") or (run.get("tier"), run.get("class")) != (seen.get("tier"), seen.get("class"))
+    if not run.get("ran"):
+        return False, "kept the run from finishing"
+    tier, kind = run.get("tier"), run.get("class")
+    if tier == "excluded":
+        kind = str(kind)
+        if kind == "nondeterministic":
+            return False, "made the run vary"
+        if "timeout" in kind:
+            return False, "made a call run past the time limit"
+        if "resource" in kind:
+            return False, "made a version run into a resource limit"
+        if kind == "sandbox":
+            return False, "made the code try something the sandbox refuses"
+        return False, f"left no outcome to compare ({kind})"
+    if (tier, kind) == (seen.get("tier"), seen.get("class")):
+        return False, None
+    return ("went away" if tier == "same" else "changed"), None
+
+
+def path_like(spec, depth=0):
+    """Whether a spec, or one nested in it, is offered the fixture folder: a Path, or marked "pathlike" (infer)."""
+    if not isinstance(spec, dict) or depth > 16:
+        return False
+    if spec.get("t") == "path" or spec.get("pathlike"):
+        return True
+    inner = spec.get("of")
+    parts = (inner if isinstance(inner, list) else [inner]) + [spec.get("k"), spec.get("v")]
+    parts += list((spec.get("attrs") or {}).values()) + [p.get("spec") for p in spec.get("params") or []]
+    parts += list((spec.get("fields") or {}).values())
+    return any(path_like(part, depth + 1) for part in parts)
+
+
+def offer_fixture(job):
+    """For a sandboxed check with a path-like input: make (or mend) the fixture folder and offer its paths to the
+    path-like inputs (job seeds "paths", job "fixture"); (its root, its signature), or None when there is none.
+    When it cannot be had, a note in job "notes" says why: the path inputs then name nothing that exists."""
+    if not any(path_like(p.get("spec")) for p in job["params"]) and not path_like(job.get("self")):
+        return None
+    root = fixture.ensure()
+    if root is None:
+        job.setdefault("notes", []).append("no sample folder was offered to the path inputs, so they name no file or "
+                                           f"folder that exists: {fixture.unavailable()}")
+        return None
+    job["seeds"]["paths"] = fixture.offered(root)
+    job["fixture"] = root
+    return root, fixture.signature(root)
+
+
+def fixture_changed(offered):
+    """Whether the fixture folder offered to a check (root, signature) changed, or was replaced, since.  (No other
+    check changes it meanwhile: see "Checks in flight" in fixture.py.)"""
+    root, before = offered
+    return not fixture.intact(root) or fixture.signature(root) != before
 
 
 def guessed_imports(job, result, runs):
@@ -565,56 +833,76 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     tracked = guessed is not None and real_packages == INSTALLED
     if tracked and (guessed.get("files") or {}):
         job["guessed"] = guessed
-    seconds = job["budget"]["seconds"]
-    result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
-    result.update(base)
-    result["inputs_from"] = evidence(job["params"])
-    result["slice"] = {"old_modules": len(job["old"]["modules"]), "new_modules": len(job["new"]["modules"]),
-                       "old_statements": sum(m["statements"] for m in job["old"]["modules"].values()),
-                       "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
-    script_runs = []   # every run of a repro script for this result, for which modules they imported
-    if result.get("status") == "counterexample" and confirm:
-        result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
-        script_runs += runs
-        counterexample = result["counterexample"]
-        finished = finished_given_time(counterexample, runs)
-        if finished is not None:
-            # The search's limit cut a call short that, given the confirmation runs' 10 seconds, finished, and
-            # differs: a slow first call (a table built on first use), not a hang.  The difference is the one
-            # the script shows, and the script is made again for it, and run again.
-            limit = job["budget"].get("call_timeout", 1.0)
-            counterexample.update({"class": finished["class"], "hang": False, "old": finished["old"], "new": finished["new"],
-                                   "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
-                                           "given 10 seconds it finished"})
+    offered = offer_fixture(job) if sandboxed else None
+    try:
+        seconds = job["budget"]["seconds"]
+        result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
+        result.update(base)
+        if job.get("notes"):
+            result["notes"] = list(job["notes"]) + list(result.get("notes") or [])
+        if offered is not None:
+            result["fixture"] = offered[0]   # (reports say what paths under it name)
+        result["inputs_from"] = evidence(job["params"])
+        result["slice"] = {"old_modules": len(job["old"]["modules"]), "new_modules": len(job["new"]["modules"]),
+                           "old_statements": sum(m["statements"] for m in job["old"]["modules"].values()),
+                           "new_statements": sum(m["statements"] for m in job["new"]["modules"].values())}
+        # Every run of a repro script for this result (the confirmation, a second one after a slow first call, the
+        # depth and cancellation checks, the one with the fixture moved), for which modules they imported.
+        script_runs = []
+        if result.get("status") == "counterexample" and confirm:
             result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
             script_runs += runs
-            if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
-                counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0],
-                                                                              script_runs)
-                counterexample["cancel_dependent"] = cancel_dependent_by_script(job, result, claim, sandboxed, runs[0],
-                                                                                script_runs)
-        if not result["repro"]["reproduced"]:
+            counterexample = result["counterexample"]
+            finished = finished_given_time(counterexample, runs)
+            if finished is not None:
+                # The search's limit cut a call short that, given the confirmation runs' 10 seconds, finished, and
+                # differs: a slow first call (a table built on first use), not a hang.  The difference is the one
+                # the script shows, and the script is made again for it, and run again.
+                limit = job["budget"].get("call_timeout", 1.0)
+                counterexample.update({"class": finished["class"], "hang": False, "old": finished["old"], "new": finished["new"],
+                                       "slow": f"the new version ran past the search's limit ({limit:g}s a call) on this input; "
+                                               "given 10 seconds it finished"})
+                result["repro"], runs = confirm_by_script(job, result, claim, sandboxed)
+                script_runs += runs
+                if result["repro"]["reproduced"]:   # the search could not check this one: its call had not finished
+                    counterexample["depth_dependent"] = depth_dependent_by_script(job, result, claim, sandboxed, runs[0],
+                                                                                  script_runs)
+                    counterexample["cancel_dependent"], counterexample["cancel_unchecked"] = cancel_dependent_by_script(
+                        job, result, claim, sandboxed, runs[0], script_runs)
+            if not result["repro"]["reproduced"]:
+                result["status"] = "unknown"
+                result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
+            elif repro.names_fixture(job, counterexample):
+                counterexample["fixture_elsewhere"] = confirm_elsewhere(job, result, claim, sandboxed, script_runs)
+        if offered is not None and result.get("status") in ("counterexample", "no_difference") and fixture_changed(offered):
+            # As root the sandbox's user cannot change the folder; without root, code can still add an entry to it
+            # (os.mkfifo and os.mknod raise no audit event, see fixture.py).  Changed, the versions may have seen
+            # different files, so neither a counterexample nor "no difference" would stand.
             result["status"] = "unknown"
-            result["reason"] = not_reproduced(runs, counterexample.get("difference", "strong"), counterexample.get("class"))
-    imports, incomplete = None, None
-    if tracked:
-        imports, incomplete = guessed_imports(job, result, script_runs)
-        result["guessed_imports"] = imports
-        result.pop("guessed_imports_error", None)
-        if incomplete:
-            result["guessed_imports_error"] = incomplete
-    if result.get("status") == "counterexample":
-        tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
-                                     (result.get("repro") or {}).get("runs", ()),
-                                     [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
-                                     job["budget"].get("call_timeout", 1.0),
-                                     sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
-                                     guessed=imports, guessed_unknown=bool(incomplete))
-        result["tier"] = tier
-        result["caveats"] = caveats
-        result["counterexample"]["provenance"] = label
-    elif result.get("status") == "no_difference" and (imports or incomplete):
-        result["guessed_note"] = guessed_note(imports) if imports else GUESSED_UNKNOWN
+            result["reason"] = "the fixture folder offered to path inputs changed during the check"
+        imports, incomplete = None, None
+        if tracked:
+            imports, incomplete = guessed_imports(job, result, script_runs)
+            result["guessed_imports"] = imports
+            result.pop("guessed_imports_error", None)
+            if incomplete:
+                result["guessed_imports_error"] = incomplete
+        if result.get("status") == "counterexample":
+            tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
+                                         (result.get("repro") or {}).get("runs", ()),
+                                         [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
+                                         job["budget"].get("call_timeout", 1.0),
+                                         sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
+                                         set_sources=set_names(parse_quietly(old_tree.read(path))),
+                                         guessed=imports, guessed_unknown=bool(incomplete))
+            result["tier"] = tier
+            result["caveats"] = caveats
+            result["counterexample"]["provenance"] = label
+        elif result.get("status") == "no_difference" and (imports or incomplete):
+            result["guessed_note"] = guessed_note(imports) if imports else GUESSED_UNKNOWN
+    finally:
+        if offered is not None:   # (see "Checks in flight" in fixture.py)
+            fixture.release()
     result["seconds"] = round(time.monotonic() - started, 3)
     return result
 
