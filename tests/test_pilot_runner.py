@@ -262,10 +262,11 @@ def test_the_reach_rule_counts_what_the_plan_says():
         summary.summarize(ids[:4], frame, records)
 
 
-# --- the pilot's first attempt (23 Dec): installs that leave a requirement out share one folder ---------------------
+# --- installs that leave a requirement out share one folder (PLAN.md, revision 23) -----------------------------------
 # A requirement with no wheel fails pip's joint install.  The runner used to install every other requirement in a
 # folder of its own, each with all it needs, so a dependency many of them share (torch with its GPU libraries)
-# was installed once per requirement: one pull request filled 28 GB and three installs failed for lack of space.
+# was installed once per requirement: in a run of the pilot's pull requests one install filled 28 GB of disk and
+# three others failed for lack of space.
 
 
 def hand_wheel(folder, name, version, requires=()):

@@ -95,11 +95,10 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   (the report gives how many);
 - "not checked", with the reason.
 
-- **Evidence, on trusted code only.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). It has not been run on real agent pull requests. That
-  study is planned, with kill criteria written in advance in a draft plan that is frozen before the main sample runs. If fewer than 8 adjudicated counterexamples turn up in merged
-  pull requests that state the claim outright, or if review bots had already flagged half of them, Claim Check is
-  presented as a feature of the holdout, not a product of its own (KC3 in
-  [the study plan](../studies/claim_check/PLAN.md)).
+- **Evidence.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests its reach fell
+  short of the bar its plan set in advance: in a 60-PR pilot it reached a verdict on 19 and needed 24, so no rate of
+  contradicted claims is published (below). Whether it is a product of its own or a feature of the holdout was left
+  to a later criterion (KC3 in [the study plan](../studies/claim_check/PLAN.md)), which the pilot did not reach.
 - **A first base rate, from a lab trial** (pre-registered; [trial](../studies/claim_check/refactor_trial/README.md)).
   Agents of one current frontier model refactored 60 small standard-library functions, told to keep behavior and
   able to run their code. Claim Check contradicted the claim in 1 of 108 refactors (0.9%; 95% CI
@@ -177,17 +176,17 @@ guessing, and we publish where it was wrong.
    §7). Only contradicted claims on public code could be offered: customer code stays the customer's, and licensing
    the failures our audits find would bring about $0.13M a year (below). Nothing is built.
 
-**The evidence still missing.** No real agent pull request has been measured: 8 were run once to debug the engine,
-and a false tier-A counterexample there changed a grading rule ([notes](../studies/claim_check/dev_notes.md)). The study runner does what the plan
-says about dependencies: it installs what each repository declares, from wheels only, so no package's build code
-runs, into a folder of its own for each pull request, as a user id nothing else uses and with no credentials in its
-environment, and the packages are imported only inside the sandbox ([plan](../studies/claim_check/PLAN.md),
-revision 21). A rehearsal of the whole run on made-up repositories changed no grading rule and fixed what it found:
-the reach criterion is now computed exactly (KC1 fires if fewer than 24 of the 60 pull requests reach a verdict),
-and 31 of 33 widely used packages, numpy, pandas, scipy and scikit-learn among them, now import inside the sandbox.
-The 60-PR pilot runs code from 60 public repositories inside that sandbox, and its kill criteria were written in
-advance in that plan. It has not been run. It tests reach (KC1); the main sample after it decides whether Claim Check
-is a product or a feature of the holdout (KC3); maintainers hear about any counterexample before it is published.
+**The evidence on real agent pull requests, and what it says to build next.** A 60-PR pilot ran on 22 Dec 2026, with
+kill criteria written in advance ([plan](../studies/claim_check/PLAN.md)). Each repository's declared dependencies
+were installed from wheels only, as a user id nothing else uses and with no credentials, and imported only inside the
+sandbox. 19 of the 60 reached a verdict (31.7%); the plan needed 24 (KC1), so the study stopped: the funnel is
+published and no rate of contradicted claims is ([result](../studies/claim_check/README.md#pilot-result)). The funnel
+names the work. The most common blocker (15 pull requests) was code that needs a package the sandbox had only a
+stand-in for; then no changed function to check (8), an old version that raised on every generated input (6), async
+functions, which are not run (3), and changed signatures (3). The checker's own failures cost at most 2. One fix is
+built: the runner installed shared dependencies once per requirement when a requirement had no wheel, and now
+installs into one folder (plan revision 23). Those 60 pull requests have been seen, so they become the development
+set; the next measurement needs a revised plan, the validations run again, and a fresh draw.
 
 ## The product and its demo
 

@@ -47,8 +47,8 @@ calls, a decorator that writes its caller's globals), so the counterexample now 
 ([PLAN.md](PLAN.md), revision 19).
 None of these runs had a false positive: no counterexample on a
 behavior-preserving rewrite or on a function compared with itself, and no tier-A one on a hunt pair
-that preserves behavior. The study on real agent pull requests is planned and has not been run
-([README.md](README.md)).
+that preserves behavior. The study on real agent pull requests stopped at its pilot: 19 of 60 pull requests
+reached a verdict, below the 24 its plan needed ([README.md](README.md#pilot-result)).
 
 ## The documented rule was narrower than the engine's
 

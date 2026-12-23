@@ -1,9 +1,10 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 22 of 22 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
+*Draft begun 13 Dec 2026; revision 23 of 23 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
 main sample is not run and this plan was never frozen. As drafted: it becomes `PREREG.md`, unchanged except where the
 pilot forces a change (each change listed), in a commit made before any main-sample pull request is
-run. Every revision up to 21 was written before any pull request from the pilot or main sample was run.*
+run. Every revision up to 21 was written before any pull request from the pilot or main sample was run; revision
+23, written after the study stopped, changes the runner and no number.*
 
 *Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
 run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
@@ -413,21 +414,23 @@ for grading changed):*
   fires: the funnel is published ([`README.md`](README.md), [`results/pilot_summary.json`](results/pilot_summary.json)),
   no rate of contradicted claims is, and the study stops. KC2 and KC3 are not reached.*
 
-*Revision 23, 23 Dec 2026, from the pilot's first attempt (no grading rule changed):*
-- *The first attempt ran at engine commit `0e16cf8` with three pull requests at a time, and was stopped after 22 of the
-  60. When one requirement had no wheel, the runner installed each of the others in a folder of its own, each with
-  everything it needs, so a dependency many of them share (torch with its GPU libraries) was installed again in every
-  folder: one pull request's install reached 28 GB and filled the disk, three other installs failed for lack of space,
-  and some large downloads were cut off by the network. Those failures came from the machine, not from the pull
-  requests, so the first attempt's records are kept outside the repository and enter no reported number, like the dev
-  run's; its counterexamples are not used.*
-- *Now everything is installed into one folder. pip names the first requirement it finds no wheel for, directly or
+*Revision 23, 23 Dec 2026, after the study stopped (no rule changed, and no number of the study):*
+- *A second run of the same 60 pull requests was started on another machine, with the same engine code (`0e16cf8`;
+  `4b5c912` adds one document), before the pilot's result had been merged there. It was stopped after 22 pull
+  requests. When a requirement had no wheel, the runner installed each of the others in a folder of its own, each
+  with everything it needs, so a dependency many of them share (torch with its GPU libraries) was installed again in
+  every folder: one pull request's install reached 28 GB and filled that machine's disk, and three other installs
+  failed for lack of space. The pilot's run used the same runner, so it did this in at least the 12 pull requests it
+  records as partly installed (no install there ran out of its 15 minutes). The second run's records are kept outside
+  the repository and enter no number.*
+- *The runner now installs into one folder. pip names the first requirement it finds no wheel for, directly or
   through a requirement that needs it; that one is left out (and recorded) and the rest are installed together again.
   Only when pip's message names none of them (a version conflict, say) are they installed one after another into that
   same folder, where a package already there is kept. A download the network cuts off resumes up to five times
   (pip 25.1 and later). The 15-minute limit is unchanged.*
-- *The pilot runs again from its first pull request, two at a time on a machine with four processors, so that the
-  installs of the pull requests running together fit on the disk.*
+- *These 60 pull requests have been seen, so runs on them with the changed runner are engineering only: they enter no
+  number of this study, and KC1's outcome (revision 22) stands. Measuring again needs a revised plan and a fresh draw
+  ([`README.md`](README.md#pilot-result)).*
 
 ## Question
 
@@ -507,8 +510,7 @@ machine.
 merge base are installed into fresh directories, found by the rule the GitHub Action uses (`install:
 auto`: a requirements file, else the dependencies in `pyproject.toml`, else the project's build), from a
 copy of the merge base's files, with a 15-minute limit. Only named requirements are installed, and only
-from wheels, so no package's build code runs outside the sandbox (revision 20), into one folder for each pull
-request (revision 22). Whether the install
+from wheels, so no package's build code runs outside the sandbox (revision 20). Whether the install
 succeeded, and what it left out, is recorded per pull request.
 
 The old version, the new version and a second copy of the old one (the control) run as separate

@@ -67,7 +67,8 @@ refactor, which disclosed its change, Claim Check found no difference.
 ran and benchmarked their code. In it, Claim Check found no difference in nearly every refactor one current frontier model made. The one difference
 left sat at the edge of the input space, where another instance of the same model had seen it and the reviewers did
 not. The trial does not say how often real agent pull requests break their claims. Those are larger, less carefully
-instructed and in code with more state, and that study has not been run ([`../PLAN.md`](../PLAN.md)). For Claim
+instructed and in code with more state, and that study stopped at its pilot, where too few of them reached a
+verdict to publish a rate ([`../README.md`](../README.md#pilot-result)). For Claim
 Check, it says that on careful refactors nearly every answer is "no difference", at a second or two per function. The
 answer's value then lies in the evidence it records (the inputs, the changed lines they ran), and in a holdout that
 measures what such evidence misses.

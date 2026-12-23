@@ -22,7 +22,7 @@ pyproject.toml, else the project's build), and installs the named requirements f
 (`pip install --only-binary=:all: --target`) into one fresh directory, with a 15-minute limit.  When a requirement
 has no wheel, pip names it (or the requirement that needs it): that one is left out and the rest are installed
 together again; only when pip names none of them are they installed one after another into the same directory
-(PLAN.md, revision 22: one folder each had filled the disk with copies of the same dependencies).  Installing
+(PLAN.md, revision 23: one folder each had filled the disk with copies of the same dependencies).  Installing
 a wheel runs none of the package's code, so no third-party code runs outside the sandbox; editables,
 paths, URLs, other indexes and projects that declare dependencies only through their build (setup.py)
 are left out and recorded.  The install also runs as a user id that nothing else uses (when the runner
