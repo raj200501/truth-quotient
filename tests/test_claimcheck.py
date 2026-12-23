@@ -2001,6 +2001,28 @@ def all_layers():
 
 
 @pytest.mark.root
+def test_a_checker_process_that_ran_the_runtime_s_signal_guards_still_gets_sandbox_runs(all_layers):
+    # The PID namespace's first process blocks every signal, and the process outside it ends as the code's process
+    # ended; both are forks of the checker's own process.  A process that had also run runtime.guard_signals (two
+    # async tests do, in the test process) held a signal.pthread_sigmask that refuses SIGALRM: the first process
+    # failed at once, exiting 0, the namespace went with it, and every later run "exited (0) without a result".
+    script = textwrap.dedent(f"""
+        import json, sys
+        sys.path.insert(0, {sandbox.ROOT!r})
+        from tq.claimcheck import runtime, sandbox
+        sandbox.layers_here()   # found first, as a checker that ran the guards later would have them
+        runtime.guard_signals()
+        runs = [sandbox._run(["-c", code], b"", 20) for code in (
+            "print('ran')", "import sys; sys.exit(3)", "import os, signal; os.kill(os.getpid(), signal.SIGTERM)")]
+        print(json.dumps([[out.decode() if out is not None else None, code, layers["pid_namespace"]]
+                          for out, code, layers, *_ in runs]))
+    """)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=180)
+    runs = json.loads(out.stdout.strip().splitlines()[-1])
+    assert runs == [["ran\n", 0, True], ["", 3, True], ["", -signal.SIGTERM, True]], (runs, out.stderr[-2000:])
+
+
+@pytest.mark.root
 def test_memory_the_address_space_limit_misses_is_limited_and_gone_with_the_run(all_layers):
     # Files in memory (memfd_create, up to the 64 MiB file-size limit each) and System V shared memory are not part of
     # a process's address space: the run's memory cgroup counts them, and its IPC namespace takes the segments with it.

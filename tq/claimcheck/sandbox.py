@@ -78,6 +78,7 @@ import re
 import resource
 import secrets
 import signal
+import _signal   # the C functions themselves (see _end_as)
 import stat
 import subprocess
 import sys
@@ -581,15 +582,20 @@ def _close_all_but(keep):
 
 
 def _end_as(status):
-    """End this process as the one whose wait status is `status` ended: with its exit status, or by its signal."""
+    """End this process as the one whose wait status is `status` ended: with its exit status, or by its signal.
+
+    This and _init run in processes forked from the checker's, so they call the signal module's C functions
+    (_signal) rather than what the signal module holds now: a process that also ran the runtime's guards
+    (runtime.guard_signals: a test, a study script) holds functions there that refuse SIGALRM, and the namespace's
+    first process, refused the mask it sets, ended at once and took the run with it."""
     if os.WIFSIGNALED(status):
         number = os.WTERMSIG(status)
         try:
             _prctl(PR_SET_DUMPABLE, 0)   # no core dump of this process, whatever the host's core pattern
-            signal.signal(number, signal.SIG_DFL)
+            _signal.signal(number, _signal.SIG_DFL)
         except (OSError, ValueError, RuntimeError):
             pass
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, {number})
+        _signal.pthread_sigmask(_signal.SIG_UNBLOCK, {number})
         os.kill(os.getpid(), number)
         os._exit(128 + number)
     os._exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 255)
@@ -613,17 +619,19 @@ def _relay(first, status_read, status_write):
 def _init(job, status_write):
     """The first process of the run's PID namespace: it waits for the code's process, its child, taking in every
     orphan meanwhile, writes down how that one ended, and exits, which ends every process left in the namespace.
-    It blocks every signal (a signal from inside the namespace cannot end it early) and holds no other descriptor."""
+    It blocks every signal (a signal from inside the namespace cannot end it early) and holds no other descriptor.
+    If it fails before it has written that down, it exits with 255, so that the run does not read as a clean exit."""
+    told = False
     try:
-        signal.pthread_sigmask(signal.SIG_BLOCK, signal.valid_signals())
+        _signal.pthread_sigmask(_signal.SIG_BLOCK, _signal.valid_signals())   # (see _end_as)
         _close_all_but(status_write)
         while True:
             pid, status = os.waitpid(-1, 0)
             if pid == job:
                 break
-        os.write(status_write, status.to_bytes(4, "little"))
+        told = os.write(status_write, status.to_bytes(4, "little")) == 4
     finally:
-        os._exit(0)
+        os._exit(0 if told else 255)
 
 
 def _enter(setup, procs, fresh_proc=False):
