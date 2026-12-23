@@ -1582,6 +1582,60 @@ def test_an_async_method_meets_objects_built_from_usage_as_a_plain_one_does(tmp_
     assert runtime.RECORDING[0] == 0
 
 
+FINALIZER = """
+    import asyncio
+
+    class Ticket:
+        def __init__(self, shape, names):
+            self.shape = shape
+            self.names = names
+            self.me = self          # a cycle: only the collector frees it, after an async run
+        def __del__(self):
+            print("closing", *[getattr(self.shape, name) for name in self.names])
+
+    async def measure(shape) -> int:
+        Ticket(shape, ("width",))
+        await asyncio.sleep(0)
+        return shape.width + shape.height
+
+    def measure_now(shape) -> int:
+        ticket = Ticket(shape, ("width",))
+        ticket.me = None            # freed in the call, as its last reference goes
+        del ticket
+        return shape.width + shape.height
+    """
+FINALIZER_ASYNC = swap(FINALIZER, 'Ticket(shape, ("width",))\n        await', 'Ticket(shape, ("width", "colour"))\n        await')
+FINALIZER_NOW = swap(FINALIZER, 'ticket = Ticket(shape, ("width",))', 'ticket = Ticket(shape, ("width", "colour"))')
+
+
+def test_an_attribute_a_finalizer_looks_for_in_vain_sets_the_input_aside(monkeypatch):
+    # A finalizer cannot raise: Python reports its error and goes on.  An attribute it looks for in vain on an object
+    # built from usage is then an error of the object's doing that the code did not handle, as when a call raises
+    # it, and the input is set aside: whether the finalizer runs in the call or in the collection that ends an async
+    # run (where a difference in what it printed would otherwise be dropped as resting on a fallback of the code's).
+    from tq.claimcheck import runtime
+    # The checker's unraisable-exception hook, as the search and the repro script have it (runtime.quiet_unraisable),
+    # in front of the one Python reports with.
+    python_hook = sys.__unraisablehook__ if sys.__unraisablehook__ is not runtime._unraisable else runtime._PREVIOUS_HOOK[0]
+    monkeypatch.setattr(runtime, "_PREVIOUS_HOOK", [python_hook])
+    monkeypatch.setattr(sys, "unraisablehook", runtime._unraisable)
+    monkeypatch.setattr(sys, "__unraisablehook__", runtime._unraisable)
+    shape = {"args": [types_namespace(width=6, height=6)], "kwargs": {}, "self": None}
+    for name, new_text, tag in (("measure", FINALIZER_ASYNC, "fa"), ("measure_now", FINALIZER_NOW, "fn")):
+        old, new, tier, kind = judged(job_for(FINALIZER, new_text, name), shape, tag)
+        assert (tier, kind) == ("excluded", child.STAND_IN_MISS), (name, tier, kind)
+        assert new.stand_in == ("attribute", "colour") and old.stand_in is None, (name, new.stand_in, old.stand_in)
+    result = check(FINALIZER, FINALIZER_ASYNC, "measure")
+    assert result["status"] == "unknown" and result["missed_attributes"] == ["colour"], result.get("counterexample") or result
+    assert set(result["excluded"]) == {child.STAND_IN_MISS}, result["excluded"]
+    # Looked for with a fallback of its own, it is the code's doing: compared, as anywhere else.
+    handled = FINALIZER.replace("getattr(self.shape, name)", "getattr(self.shape, name, '?')")
+    old, new, tier, kind = judged(job_for(handled, swap(handled, 'ticket = Ticket(shape, ("width",))',
+                                                        'ticket = Ticket(shape, ("width", "colour"))'), "measure_now"), shape, "fh")
+    assert tier == "strong" and new.stand_in is None and child.soft_misses(old, new) == ["colour"], (tier, kind)
+    assert runtime.RECORDING[0] == 0
+
+
 def test_an_object_built_from_usage_notes_what_only_a_class_defines():
     # str(), len(), ==, hash() and the like never ask the object for an attribute: the object notes them itself,
     # and meets them exactly as a types.SimpleNamespace does.

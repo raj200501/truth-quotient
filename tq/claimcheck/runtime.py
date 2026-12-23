@@ -215,7 +215,7 @@ MISSES = []   # attributes it looked for on one, or on its class, and did not fi
 USES = []     # operations only an object's class defines that it used on one (len(), str(), ==: see StandIn)
 RECORDING = [0]   # above 0 while code under test runs: the checker's own looks at a StandIn are not noted
 REFUSALS = collections.deque(maxlen=32)   # (exception, operation): what a StandIn's operations raised lately
-ESCAPED = []   # stand_in_error of the errors the checker met while it read the call's result (see note_escape)
+ESCAPED = []   # stand_in_error of the errors of a StandIn's doing that the code did not handle (see note_escape)
 
 
 def recorded(function, /, *args, **kwargs):
@@ -544,7 +544,9 @@ def stand_in_error(error):
 
 def note_escape(error):
     """An error the checker caught while it read a call's result (a getter, a returned iterator, a returned
-    function, a context manager): when it is a StandIn's doing, the result rests on what the StandIn lacks."""
+    function, a context manager), or one Python could not raise in the code under test and reported instead (a
+    finalizer, a weak reference's callback: see _unraisable): when it is a StandIn's doing, the result rests on what
+    the StandIn lacks."""
     found = stand_in_error(error)
     if found is not None:
         ESCAPED.append(found)
@@ -1348,9 +1350,14 @@ def _unraisable(unraisable):
     a garbage-collector callback); Python then prints "Exception ignored in ..." to the standard error,
     which the call's printed output takes in, on some runs and not others.  That interruption is dropped
     without a word: the limit interrupts again REPEAT later, and a block that ends past its time raises at
-    its end.  Anything else goes to the hook Python had, so it is reported as Python reports it."""
+    its end.  Anything else goes to the hook Python had, so it is reported as Python reports it; an error of a
+    StandIn's doing met while the code under test runs (an attribute a finalizer looked for in vain, in a call or
+    in the collection that ends an async run) is one the code did not handle, as if the call had raised it (see
+    note_escape).  A hook the code installed itself handles what reaches it, as code that catches the error does."""
     if isinstance(unraisable.exc_value, CallTimeout):
         return
+    if RECORDING[0]:
+        note_escape(unraisable.exc_value)
     _PREVIOUS_HOOK[0](unraisable)
 
 
@@ -3580,7 +3587,7 @@ def call(world, target, call_input, seconds, reuse=None):
         world.enter(put_away_runs)
     outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
     outcome.missed, outcome.uses = tuple(MISSES), tuple(USES)   # (_run_call starts the lists afresh)
-    if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing met while the result was read
+    if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing the code did not handle
         outcome.stand_in = ESCAPED[0]
     return outcome
 
@@ -4213,7 +4220,7 @@ class _Chain:
             TIMED_OUT[0] += 1
             outcome = Outcome("resources", error=LACK[0])
         outcome.missed, outcome.uses = tuple(MISSES), tuple(USES)
-        if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing met while the result was read
+        if outcome.stand_in is None and ESCAPED:   # an error of a StandIn's doing the code did not handle
             outcome.stand_in = ESCAPED[0]
         call.outcome = outcome
         self.outcomes.append(outcome)

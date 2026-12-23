@@ -135,7 +135,8 @@ flowchart LR
    noted: the attributes it looks for and does not find, and every such operation it uses. An input is set
    aside, and counted, never reported as a difference, when a version's outcome is an error of the
    object's own (an `AttributeError` for an attribute it lacks that the code did not handle itself, a
-   `TypeError` from an operation a `types.SimpleNamespace` refuses), or when one version used an operation
+   `TypeError` from an operation a `types.SimpleNamespace` refuses; also one met in a finalizer, which
+   Python reports and goes on from), or when one version used an operation
    on it that the other did not, unless the old version returned and the two agree. An attribute the new version looks for in vain and
    handles itself (`getattr(obj, "discount", 0)`, `hasattr`, an `except AttributeError`) leaves the input
    compared, and a difference on it carries a caveat naming the attribute (tier B). The checker's own
