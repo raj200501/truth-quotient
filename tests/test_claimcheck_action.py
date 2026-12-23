@@ -13,7 +13,7 @@ import pytest
 if sys.version_info < (3, 12):
     pytest.skip("Claim Check needs Python 3.12 or later (it uses sys.monitoring)", allow_module_level=True)
 
-from tq.claimcheck import action
+from tq.claimcheck import action, deps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -257,8 +257,22 @@ def test_auto_install_picks_requirements_then_pyproject_then_a_build(tmp_path):
                          "setup.cfg": "[options]\ninstall_requires =\n    attrs>=22  # data classes\n    idna>=3\n"}}
     for name, files in builds.items():
         assert action.install_command("auto", project(name, files)) == [py, "-m", "pip", "install", action.PIP_QUIET, "."], name
+    # [project].dependencies go to pip as they are written, as before guesses existed: spaces, options and all.
     options = project("options", {"pyproject.toml": '[project]\nname = "x"\ndependencies = [" attrs ", "--pre"]\n'})
-    assert action.install_command("auto", options) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs"]
+    assert action.install_command("auto", options) == [py, "-m", "pip", "install", action.PIP_QUIET, " attrs ", "--pre"]
+    editable = project("editable", {"pyproject.toml": '[project]\nname = "x"\ndependencies = ["-e."]\n'})
+    assert action.install_command("auto", editable) == [py, "-m", "pip", "install", action.PIP_QUIET, "-e."]
+    # Options alone give pip nothing to install, and it refuses `pip install --pre`: nothing is installed.
+    only = project("only-options", {"pyproject.toml": '[project]\nname = "x"\ndependencies = ["--pre"]\n', "setup.py": ""})
+    assert action.install_command("auto", only) is None
+    # pip cannot read a pyproject.toml that starts with a byte-order mark either: the build decides, if there is one.
+    bom = '\ufeff[project]\nname = "x"\ndependencies = ["requests"]\n'
+    assert action.install_command("auto", project("bom", {"pyproject.toml": bom})) is None
+    assert action.install_command("auto", project("bom-setup", {"pyproject.toml": bom, "setup.py": ""})) == \
+        [py, "-m", "pip", "install", action.PIP_QUIET, "."]
+    large = '[project]\nname = "x"\ndependencies = ["requests"]\n' + "# padding\n" * 300_000   # over 2 MB: read all the same
+    assert action.install_command("auto", project("large", {"pyproject.toml": large})) == \
+        [py, "-m", "pip", "install", action.PIP_QUIET, "requests"]
 
 
 def test_the_install_runs_on_the_merge_base_files_and_a_failure_is_reported(tmp_path, monkeypatch):
@@ -468,6 +482,8 @@ def test_auto_installs_an_import_the_project_does_not_declare_for_the_sandbox_on
     assert "tinydep_cc" in seen["installed"], seen
     folder = seen["check"][seen["check"].index("--package-path") + 1]
     assert not os.path.exists(folder), "the folder of installed packages was left behind"
+    guessed = json.loads((tmp_path / "runner-temp" / "claim-check" / "guessed.json").read_text())
+    assert guessed == {"projects": {"tinydep-cc": ["tinydep_cc"]}}, guessed
 
 
 def test_what_the_changed_files_import_themselves_is_installed_first(tmp_path, monkeypatch):
@@ -497,6 +513,8 @@ def test_what_the_changed_files_import_themselves_is_installed_first(tmp_path, m
         assert calls == [["tinydep-cc"], ["otherdep-cc"]], calls
         assert {"tinydep_cc", "otherdep_cc"} <= set(os.listdir(folder)), os.listdir(folder)
         assert "`tinydep-cc`, `otherdep-cc`" in note and "Not installed" not in note, note
+        # Which modules came from the guess (check() writes this to guessed.json before the folder goes).
+        assert deps.provided_modules(folder) == {"otherdep-cc": ["otherdep_cc"], "tinydep-cc": ["tinydep_cc"]}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -554,6 +572,46 @@ def test_a_project_the_repository_pins_is_never_guessed_even_when_its_install_fa
         shutil.rmtree(folder, ignore_errors=True)
     assert folder is None and calls == [], calls
     assert "(`fakepin-cc`, `otherpin-cc`, `tinydep-cc`) were not installed" in note and "stand-ins" in note, note
+
+
+def test_nothing_is_guessed_when_the_install_of_what_the_project_declares_failed(tmp_path, monkeypatch):
+    """requirements.txt pins parent-cc, which does not install, so `pip install -r` installs nothing, and with it
+    nothing that parent-cc needs, such as child-cc at the version it pins.  A guess of child-cc from the import
+    would bring in its newest version instead (the runner and the Action then disagreed): nothing is guessed, and
+    the report says so."""
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    hand_wheel(str(wheels), name="child-cc", version="2.0", body="def fields(x):\n    return (x,)\n")
+    repo = Repo(tmp_path / "repo")
+    repo.commit("requirements.txt", "parent-cc==1.0\n", "declare")
+    (repo.path / "pkg").mkdir()
+    repo.commit("pkg/__init__.py", "", "package")
+    base = repo.commit("pkg/mod.py", "import child_cc\n\n\ndef f(x: int) -> int:\n    return x\n", "base")
+    monkeypatch.setattr(action, "TOP_PROJECTS", frozenset({"child-cc", "parent-cc"}))
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", str(wheels)))
+    monkeypatch.setenv("PIP_NO_INDEX", "1")                    # the declared install finds nothing
+    calls = []
+    real = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        calls.append(list(command))
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", spy)
+    notes, folder = action.install_base_dependencies("auto", str(repo.path), base, ["pkg/mod.py"])
+    assert folder is None, folder
+    assert not any("--target" in command for command in calls), calls      # no guessed install was attempted
+    assert len(notes) == 2 and "failed with exit status" in notes[0], notes
+    assert "(`child-cc`) were not installed" in notes[1] and "declared dependencies failed" in notes[1], notes
+    # When nothing is declared, there is no failed install, and the same import is guessed.
+    plain = tmp_path / "plain"
+    (plain / "pkg").mkdir(parents=True)
+    (plain / "pkg" / "mod.py").write_text("import child_cc\n")
+    note, folder = action.install_inferred(str(plain), ["pkg/mod.py"], 600)
+    try:
+        assert folder and "child_cc" in os.listdir(folder) and "`child-cc`" in note, note
+    finally:
+        shutil.rmtree(folder or str(tmp_path / "none"), ignore_errors=True)
 
 
 def test_a_package_folder_inside_the_repository_is_never_imported(tmp_path):
