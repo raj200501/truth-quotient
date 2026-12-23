@@ -19,7 +19,9 @@ them.  Packages that the changed files (the modified Python files other than tes
 runner) import there but that nothing declares (tq/claimcheck/deps.py, guess) are a guess, so they get
 what the code under test gets: wheels only, an environment without credentials, and a folder of their
 own that only the sandbox imports from (install_inferred).  A guess never brings in a project that the
-repository declares anywhere: a pinned version that did not install stays a stand-in.
+repository declares anywhere: a pinned version that did not install stays a stand-in.  Nor is anything guessed
+when the install of what the project declares failed: that install is all or nothing, so the versions it would
+have brought in are unknown, and a guess could bring in another.
 (On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
 a pull request can change any step, this one included; that is why GitHub gives runs for fork pull
 requests a read-only token and no secrets, and can hold them for a maintainer's approval.)
@@ -142,15 +144,31 @@ def isolation_plan(mode):
     return "user", weaker
 
 
+def install_pyproject(root):
+    """pyproject.toml at the root as the install reads it: parsed as it is, a byte-order mark and all (pip's own
+    reader refuses one too), with no size limit; None when it cannot be parsed, or when it is not a file inside the
+    copy (a link that leads outside it)."""
+    if deps.inside(root, "pyproject.toml") is None:
+        return None
+    import tomllib
+    try:
+        with open(os.path.join(root, "pyproject.toml"), "rb") as handle:
+            return tomllib.load(handle)
+    except (OSError, ValueError, RecursionError, MemoryError):   # TOMLDecodeError and UnicodeDecodeError are ValueErrors
+        return None
+
+
 def install_command(setting, root):
     """The command that installs the project's dependencies before the check, or None.
 
     auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
-    dependencies listed in pyproject.toml; else, for a project that declares a build (setup.py,
-    setup.cfg, or a pyproject.toml build system), `pip install .`, which works the dependencies out by
-    running the build, as your CI does.  Installing the project itself is harmless: its own modules are
-    always taken from the versions under test, never from site-packages.  Any other setting except
-    "none" is a shell command."""
+    dependencies listed in pyproject.toml, each passed to pip as it is written; else, for a project
+    that declares a build (setup.py, setup.cfg, or a pyproject.toml build system), `pip install .`,
+    which works the dependencies out by running the build, as your CI does.  A dependency list with
+    nothing pip could install from it (empty, or options alone such as "--pre", which pip refuses
+    without a requirement) installs nothing.  Installing the project itself is harmless: its own
+    modules are always taken from the versions under test, never from site-packages.  Any other
+    setting except "none" is a shell command."""
     setting = (setting or "").strip()
     if setting.lower() in NO_INSTALL:
         return None
@@ -159,13 +177,14 @@ def install_command(setting, root):
     for name in REQUIREMENTS:
         if os.path.isfile(os.path.join(root, name)):
             return [sys.executable, "-m", "pip", "install", PIP_QUIET, "-r", name]
-    data = pyproject(root) or {}
+    data = install_pyproject(root) or {}
     project = data.get("project") if isinstance(data.get("project"), dict) else {}
     dependencies = project.get("dependencies")
     if isinstance(dependencies, list) and "dependencies" not in (project.get("dynamic") or []):
-        # Requirements, never options: a pyproject.toml entry that starts with "-" is left out.
-        dependencies = [d.strip() for d in dependencies if isinstance(d, str) and d.strip() and not d.strip().startswith("-")]
-        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if dependencies else None
+        dependencies = [d for d in dependencies if isinstance(d, str) and d.strip()]
+        installs = [d for d in dependencies if not d.strip().startswith("-")
+                    or re.match(r"\s*(-e|--editable|-r|--requirement)\b", d)]
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if installs else None
     if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
         return [sys.executable, "-m", "pip", "install", PIP_QUIET, "."]
     return None
@@ -224,10 +243,12 @@ def install_base_dependencies(setting, repo, commit, paths=()):
                  "dependencies were not installed and packages that were not already installed were replaced by "
                  "stand-ins.")], None
     try:
-        notes = [note for note in [install_dependencies(setting, base)] if note]
+        failure = install_dependencies(setting, base)
+        notes = [failure] if failure else []
         folder = None
         if infer:
-            note, folder = install_inferred(base, paths, INSTALL_SECONDS - (time.monotonic() - started))
+            note, folder = install_inferred(base, paths, INSTALL_SECONDS - (time.monotonic() - started),
+                                            declared_failed=bool(failure))
             notes += [note] if note else []
         return notes, folder
     finally:
@@ -241,7 +262,7 @@ def changed_code(repo, old, head):
     return deps.modified_code(line.partition("\t")[::2] for line in listed.stdout.splitlines()) if listed.returncode == 0 else []
 
 
-def install_inferred(base, paths, seconds):
+def install_inferred(base, paths, seconds, declared_failed=False):
     """Install the distributions of modules that the changed files (as they are in the copy `base`), and the
     project's own modules they import, use but that neither the project declares nor this Python has
     (deps.guess, as the study's runner does: only distributions among the most-downloaded PyPI projects, never one
@@ -249,7 +270,9 @@ def install_inferred(base, paths, seconds):
     package's code runs while it is installed, with an environment that holds no credentials (how to reach the
     network only, and no pip configuration files), into a new folder that only the sandbox imports from, after
     the packages this Python already has: .pth files there are never run and nothing outside the sandbox
-    imports from it.  Returns (a note for the report or "", the folder or None)."""
+    imports from it.  With `declared_failed` (the install of what the project declares failed: pip installs all
+    of it or none of it, so the versions it would have brought in are unknown), nothing is installed, and the note
+    names what was not.  Returns (a note for the report or "", the folder or None)."""
     from .engine import import_paths
     folders = import_paths(exclude=[env("GITHUB_WORKSPACE", os.getcwd())])
     try:
@@ -257,11 +280,21 @@ def install_inferred(base, paths, seconds):
     except Exception as error:   # a defect here must cost only this guess, never the check
         return f"Packages that the changed code imports were not looked for ({type(error).__name__}).", None
     wanted = found.get("requirements") or []
-    if found.get("status") == "skipped":
+    if declared_failed and wanted:
+        found = deps.skip(found, "the install of the project's declared dependencies failed")
         names = ", ".join(f"`{name}`" for name in found.get("not_guessed") or [])
         return (f"Packages that the changed code imports and the project does not declare ({names}) were not installed: "
+                "the install of the project's declared dependencies failed, so the versions it would have brought in "
+                "are unknown, and a guessed version could differ from them; they were replaced by stand-ins."), None
+    if found.get("status") == "skipped":
+        names = ", ".join(f"`{name}`" for name in found.get("not_guessed") or [])
+        if not names:
+            return (f"Packages that the changed code imports were not looked for: {found.get('reason')}; packages that "
+                    "were not installed were replaced by stand-ins."), None
+        return (f"Packages that the changed code imports and the project does not declare ({names}) were not installed: "
                 "the project declares dependencies in a form that could not be read in full without running its build, "
-                "and a guessed version could differ from one it pins; they were replaced by stand-ins."), None
+                "or in a file that could not be read, and a guessed version could differ from one it pins; they were "
+                "replaced by stand-ins."), None
     if not wanted:
         return "", None
     names = ", ".join(f"`{name}`" for name in wanted)
@@ -455,7 +488,7 @@ def check():
     how, weaker = isolation_plan(env("CC_SANDBOX", "auto"))
     # Without root the check replaces installed packages with stand-ins (cli.package_mode): installing
     # the project's dependencies would only cost time.
-    installed, packages = [], None
+    installed, packages, guessed = [], None, {}
     if how != "user":
         paths = changed_code(repo, old, head)
         if env("CC_PATHS").split():
@@ -464,6 +497,11 @@ def check():
     out = os.path.join(env("RUNNER_TEMP", tempfile.gettempdir()), "claim-check")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
+    if packages:
+        # Everything in that folder came from a guess: each distribution with the top-level modules it provides.
+        guessed = deps.provided_modules(packages)
+        with open(os.path.join(out, "guessed.json"), "w", encoding="utf-8") as handle:
+            json.dump({"projects": guessed}, handle, indent=1, sort_keys=True)
     body_file, report, results_file, repro = (os.path.join(out, name) for name in ("pr-body.md", "report.md", "results.json", "repro"))
     with open(body_file, "w", encoding="utf-8") as handle:
         handle.write(body)

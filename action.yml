@@ -22,8 +22,10 @@ inputs:
       setup.py, setup.cfg or a build system; then, from wheels only, with no credentials and into a folder only the
       sandbox imports from, packages that the changed files import but that nothing declares or has installed, when
       their project is one of the 8,000 most downloaded on PyPI (the report names them). A project the repository
-      declares anywhere is never installed on such a guess, and nothing is guessed when a file that declares
-      dependencies cannot be read without running the build. none: install
+      declares is never installed on such a guess (declaration files in every folder, and a pinned requirement in
+      any other text file: docs/CLAIM_CHECK.md, Limits), nor a module the code probes for, and nothing is guessed
+      when the declared install failed or when a file that declares dependencies cannot be read without running
+      the build. none: install
       nothing. Anything else is a shell command, such as `pip install -e ".[test]"`; the report never repeats it.
       The install runs outside the sandbox, so it runs in a copy of the base branch's files at its tip: the pull
       request's own files take no part in it (a pull request can still edit the workflow file itself, as on any

@@ -226,10 +226,13 @@ Python lacks are a guess, so they are treated as the code under test is: install
 package code runs while a wheel is installed), with an environment that holds no credentials and reads
 no pip configuration, into a folder of their own that only the sandbox imports from (its `.pth` files
 never run) and that is removed after the check. A guess never touches a project that the repository
-names as a dependency anywhere, whatever version it pins and whether or not that version installed, so
-a pinned package that failed to install stays a stand-in rather than come in at its newest release; and
-when a file that declares dependencies cannot be read in full without running the build, nothing is
-guessed. On the `pull_request` event GitHub runs the pull
+names as a dependency (in the files listed under Limits), whatever version it pins and whether or not
+that version installed, so a pinned package that failed to install stays a stand-in rather than come in
+at its newest release. Nothing is guessed when the install of what the repository declares failed (pip
+installs all of it or none of it, so the versions it would have brought in are unknown), when a file
+that declares dependencies cannot be read in full without running the build, or when the files cannot
+all be read within the guess's limits; the report then names the packages that were not installed. On
+the `pull_request` event GitHub runs the pull
 request's own copy of the workflow, so a pull request can change any step of it; that is why GitHub
 gives runs for fork pull requests a read-only token and no secrets. The action's Python processes start
 outside the checkout, so a module the pull request adds at its root (a `json.py`, say) cannot stand in
@@ -298,11 +301,29 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   ([list](../tq/claimcheck/data/top_pypi_projects.txt), mapped from module names such as `yaml` and
   `sklearn` to `pyyaml` and `scikit-learn`), so a package that only the pull request adds is a stand-in,
   unless it is already installed in the Python that runs the checker (Claim Check's own dependencies, for
-  example). Nothing is guessed for an import the code guards (in a `try:` whose handler catches
-  `ImportError`, or in such a handler: the code runs without it by design), for a name that any folder or
+  example). Nothing is guessed for an import the code guards, as the code runs without it by design: one
+  in a `try:` whose handler catches `ImportError`, in such a handler, under `suppress(ImportError)`, or
+  under an `if` that probes for a module or tests a name assigned from such a probe, and any module whose
+  name a probe call anywhere in the repository's Python code gives as a string (`find_spec`,
+  `import_module`, `find_loader`, `get_loader`, `importlib.metadata`'s `version`, `distribution` and
+  `metadata`, `__import__`, or a function whose name says "available"). Nor for a name that any folder or
   module file of the repository has (its own code, wherever it sits), for a name whose project on PyPI is
   another library (`acme`, `gnupg`, the bare `snowflake` and `databricks` namespaces), or for a project the
-  repository declares anywhere. A package installed on such a guess is the latest release with a wheel, which
+  repository declares. What counts as declared, in every folder outside environment folders (`.git`,
+  virtual environments, `node_modules` and the like): requirements and constraints files (by name, and any
+  file one of the files here names), `pyproject.toml` (the project's dependencies and extras, dependency
+  groups, the build system's requirements, the tables of Poetry, PDM, uv, Flit and Hatch), `setup.py` and
+  `setup.cfg` (install_requires, extras_require, tests_require, setup_requires; a `setup.py` that calls no
+  build helper's `setup()` and passes no packaging keyword to any `setup()` is no packaging script and is
+  ignored), `Pipfile`, `Pipfile.lock`, `poetry.lock`, `pdm.lock`, `uv.lock`, `tox.ini` and conda
+  environment files; and in every other text file up to 1 MB (not one with a binary ending or a NUL byte
+  near its start; at most 5,000 files, within 30 seconds), every requirement-shaped token with a version
+  (`name==1`, `name>=1`, `name~=1`, `name<2`, `name!=1`, `name===1`, also inside quotes and after
+  `pip install`), `name @ url`, a link's `#egg=name`, a wheel's file name, a TOML entry or YAML list item that
+  gives a project a version, a `name=1.0` line of a `.txt` file (conda's spec files), and a `conda install`
+  argument with one. The study's runner, whose declared install leaves out what has no wheel, also counts what a declared
+  project that did not install needs, read from PyPI's metadata two levels deep, and guesses nothing when
+  that metadata cannot be had. A package installed on such a guess is the latest release with a wheel, which
   may not be the version, or for an unusual module name even the project, the code was written for; the
   report names each one. Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
@@ -388,7 +409,8 @@ installs the dependencies the base branch declares at its tip (`install: auto`: 
 that code using them runs for real. Then, from wheels only and into a folder that
 only the sandbox imports from, it installs packages that the changed files import there but that nothing
 declares or has installed, when their project is one of the 8,000 most downloaded on PyPI (see
-Limits); the report names them. `install: none` skips both, and any other
+Limits; nothing is guessed when the declared install failed); the report names them, and
+`$RUNNER_TEMP/claim-check/guessed.json` lists each with the modules it provides. `install: none` skips both, and any other
 value is a command to run instead of both, in a copy of those files. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs as

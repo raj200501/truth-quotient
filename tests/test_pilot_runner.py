@@ -171,7 +171,8 @@ def test_a_project_that_declares_its_dependencies_only_through_its_build_gets_no
     parent, repo, base, head = fixture_pr
     os.remove(os.path.join(repo, "requirements.txt"))
     with open(os.path.join(repo, "setup.py"), "w") as handle:
-        handle.write("raise SystemExit('setup.py must not run')\n")
+        handle.write("raise SystemExit('setup.py must not run')\nfrom setuptools import setup\n"
+                     "from pkg.meta import REQUIRES\nsetup(install_requires=REQUIRES)\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "setup.py only")
     from tq.claimcheck.prsource import PullRequest
@@ -443,8 +444,14 @@ def test_setup_py_install_requires_is_read_without_running_it(tmp_path):
     assert linked["items"] == [] and not linked["complete"], linked
     hidden = read("hidden", "from setuptools import setup\nsetup()\n")
     assert hidden["source"] is None and hidden["complete"], hidden           # setup() with no install_requires: nothing
+    # A setup.py that calls no build helper's setup() and passes no packaging keyword to any setup() is no
+    # packaging script: it declares nothing, as pip would not build it, and the record says it was ignored.
     unseen = deps.declared(project(tmp_path / "unseen", {"setup.py": NO_RUN}))
-    assert unseen["source"] == "setup.py" and not unseen["complete"], unseen  # no setup() to read: the build decides
+    assert unseen["source"] is None and unseen["complete"], unseen
+    assert unseen["left_out"] == ["setup.py: ignored, as no packaging script: it calls no setup() of a build helper "
+                                  "and passes no packaging keyword to any setup()"], unseen
+    unknown = read("unknown", "from mylib import setup\nsetup(name='x', install_requires=['attrs'])\n")
+    assert unknown["source"] == "setup.py" and not unknown["complete"], unknown   # someone's setup(): the build decides
 
 
 def test_setup_cfg_and_a_dependencies_file_named_in_pyproject_are_read(tmp_path):
@@ -534,6 +541,9 @@ def test_an_import_nobody_declares_is_installed_when_its_project_is_on_the_list(
         ["tinydep-cc"]], install
     assert install["requirement_sources"] == {"tinydep-cc": "inferred from imports"}
     assert any(name.startswith("tinydep_cc-1.0") for name in install["packages"])
+    # Which modules came from the guess: each distribution the guess installed, with the modules it provides.
+    assert install["inferred"]["modules"] == {"tinydep_cc": "tinydep-cc"}, install
+    assert install["inferred"]["installed_modules"] == {"tinydep-cc": ["tinydep_cc"]}, install
     [result] = record["functions"]
     assert result["status"] == "counterexample" and result["stand_ins"] == [], result
 
@@ -566,11 +576,13 @@ def test_imports_that_are_the_standard_library_the_project_or_already_installed_
                      "ujson", "pyyaml", "pandas", "attrs", "config", "google", "azure"})
     found = deps.infer(root, ["app/mod.py"], present_in=[installed], top=top)
     # Nearest first: what app/mod.py imports, then what the project's modules it imports do (src/mylib is one).
-    assert found["requirements"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf", "pyyaml",
+    assert found["requirements"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf",
                                      "numpy", "requests", "cachetools"], found
     assert found["modules"]["PIL"] == "pillow" and found["modules"]["azure.storage.blob"] == "azure-storage-blob"
-    assert found["direct"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf", "pyyaml"]
-    assert found["optional"] == ["ujson"], found      # imported in a try: whose handler catches ImportError
+    assert found["direct"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf"]
+    # ujson is imported in a try: whose handler catches ImportError; yaml only through import_module("yaml"), a
+    # probe call, so the code chooses at run time whether to use it.
+    assert found["optional"] == ["ujson", "yaml"], found
     assert deps.stages(found) == [found["direct"], ["numpy", "requests", "cachetools"]]
     assert found["local"] == ["helper_script"] and found["usually_local"] == ["config"], found
     assert found["private"] == ["_private_thing"] and found["already_installed"] == ["attr"], found
@@ -828,3 +840,252 @@ def test_the_runner_and_the_action_guess_from_the_same_files(parent):
     pr = PullRequest("owner", "repo", 1, parent)
     pr.dir, pr.base, pr.head = repo, base, head
     assert deps.modified_code(pr.changed_files()) == action.changed_code(repo, base, head) == ["pkg/mod.py"]
+
+
+# --- second review of the guess ---------------------------------------------------------------------------------------
+
+def metadata_index(folder, releases):
+    """A folder laid out as PyPI's JSON API ({(name, version or None): requires_dist}), for deps.fetch_requires
+    through a file:// URL: no network."""
+    for (name, version), requires in releases.items():
+        page = os.path.join(folder, name, *([version] if version else []), "json")
+        os.makedirs(os.path.dirname(page), exist_ok=True)
+        with open(page, "w") as handle:
+            json.dump({"info": {"name": name, "requires_dist": list(requires)}}, handle)
+    return "file://" + folder
+
+
+def test_what_a_declared_project_that_did_not_install_needs_is_never_guessed(parent, monkeypatch):
+    """requirements.txt pins parent-cc==1.0, which does not install; parent-cc 1.0 needs child-cc==1.0, so pip
+    would have installed child-cc 1.0 with it.  The changed code imports child_cc, whose newest release (2.0)
+    changed what encode() returns.  A guess of child-cc would install 2.0, under which the refactor differs, though
+    under 1.0 it does not: child-cc counts as declared (the index's metadata says what parent-cc needs) and stays
+    a stand-in."""
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    hand_wheel(wheels, "child-cc", "2.0", body="def encode(x):\n    return 'tok' + str(x)\n")
+    index = metadata_index(os.path.join(parent, "index"), {("parent-cc", "1.0"): ["child-cc==1.0"],
+                                                          ("child-cc", "1.0"): []})
+    old = ("import child_cc\n\n\ndef token(x: int) -> str:\n    t = child_cc.encode(x)\n"
+           "    return t if isinstance(t, str) else t.decode()\n")
+    new = "import child_cc\n\n\ndef token(x: int) -> str:\n    return child_cc.encode(x).decode()\n"
+    repo, base, head = committed(parent, {"requirements.txt": "parent-cc==1.0\n", "pkg/__init__.py": "", "pkg/mod.py": old},
+                                 {"pkg/mod.py": new})
+    runner = load_runner()
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"child-cc", "parent-cc"}))
+    monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+    monkeypatch.setattr(runner, "METADATA_INDEX", index)
+    monkeypatch.setattr(runner, "PROXY_VARIABLES", (*runner.PROXY_VARIABLES, "PIP_NO_INDEX"))
+    monkeypatch.setenv("PIP_NO_INDEX", "1")          # the declared install sees no index: parent-cc cannot install
+    record = run(runner, parent, repo, base, head, "auto")
+    install = record["install"]
+    assert [line.split(":")[0] for line in install["not_installed"]] == ["parent-cc==1.0"], install
+    inferred = install["inferred"]
+    assert inferred["requirements"] == [] and inferred["declared"] == ["child-cc"], inferred
+    assert inferred["declared_closure"] == {"names": ["child-cc"], "projects": ["parent-cc"], "fetches": 2,
+                                            "complete": True, "why": None}, inferred
+    assert not any(name.startswith("child") for name in install.get("packages", [])), install
+    [result] = record["functions"]
+    assert result["status"] != "counterexample", result
+
+
+def test_the_metadata_of_declared_projects_is_read_two_levels_deep_and_a_failed_fetch_guesses_nothing(tmp_path):
+    releases = {("parent-cc", "1.0"): ["child-cc==1.0", "winonly-cc ; sys_platform == 'win32'",
+                                       "fast-cc ; extra == 'fast'"],
+                ("child-cc", "1.0"): ["grandchild-cc>=2"], ("grandchild-cc", None): ["deep-cc"],
+                ("other-cc", None): ["present-cc"], ("fast-cc", None): []}
+    asked = []
+
+    def fetch(name, version):
+        asked.append((name, version))
+        if (name, version) not in releases:
+            raise OSError("HTTP Error 404: Not Found")
+        return releases[(name, version)]
+
+    found = deps.declared_dependencies([("parent-cc", "1.0", ()), ("other-cc", None, ())], {"present-cc"}, fetch=fetch)
+    # Two levels: child-cc and what it needs; deep-cc (a third level) is not read, nor what present-cc needs (it is
+    # installed, and what it needs came with it); a requirement for Windows or for an extra does not apply.
+    assert found["complete"] and found["names"] == {"child-cc", "grandchild-cc", "present-cc"}, found
+    assert asked == [("other-cc", None), ("parent-cc", "1.0"), ("child-cc", "1.0")] and found["fetches"] == 3, asked
+    with_extra = deps.declared_dependencies([("parent-cc", "1.0", ("fast",))], set(), fetch=fetch)
+    assert with_extra["complete"] and "fast-cc" in with_extra["names"], with_extra
+    failed = deps.declared_dependencies([("missing-cc", "1.0", ())], set(), fetch=fetch)
+    assert not failed["complete"] and "missing-cc==1.0 could not be fetched (HTTP Error 404" in failed["why"], failed
+    capped = deps.declared_dependencies([("parent-cc", "1.0", ())], set(), fetch=fetch, limit=1)
+    assert not capped["complete"] and capped["why"] == "they need more than 1 metadata fetches", capped
+
+    # The runner: the declared projects that did not install, a local project's own requirements included (taken
+    # from the root, as pip does), through the index's JSON pages; a page that cannot be had guesses nothing.
+    runner = load_runner()
+    index = metadata_index(str(tmp_path / "index"), {("parent-cc", "1.0"): ["child-cc==1.0"], ("child-cc", "1.0"): [],
+                                                     ("localdep-cc", None): []})
+    base = project(tmp_path / "base", {"requirements/main.txt": "parent-cc==1.0\n-e ./localpkg\nwinonly-cc ; "
+                                                               "sys_platform == 'win32'\ninstalled-cc\n",
+                                       "requirements.txt": "-r requirements/main.txt\n",
+                                       "localpkg/setup.py": "from setuptools import setup\n"
+                                                            "setup(name='localpkg', install_requires=['localdep-cc'])\n"})
+    runner.METADATA_INDEX = index
+    closure = runner.declared_closure(base, deps.declared(base), {"installed-cc"})
+    assert closure["complete"] and closure["names"] == ["child-cc"], closure
+    assert closure["projects"] == ["localdep-cc", "parent-cc"] and closure["fetches"] == 3, closure
+    runner.METADATA_INDEX = "file://" + str(tmp_path / "empty")
+    closure = runner.declared_closure(base, deps.declared(base), {"installed-cc"})
+    assert not closure["complete"] and "could not be fetched" in closure["why"], closure
+    assert runner.declared_closure(base, deps.declared(base), {"installed-cc", "parent-cc", "localdep-cc"}) is None
+    # Declared requirements the reader cannot read in full: what they would bring in is unknown.
+    computed = project(tmp_path / "computed", {"setup.py": "from setuptools import setup\nfrom pkg.meta import REQ\n"
+                                                           "setup(install_requires=REQ)\n"})
+    closure = runner.declared_closure(computed, deps.declared(computed), set())
+    assert not closure["complete"] and "could not all be read" in closure["why"], closure
+
+
+PINNED = "import fakepin_cc\n\n\ndef f(x: int) -> int:\n    return x\n"
+
+
+def test_a_project_pinned_in_any_text_file_is_never_guessed(tmp_path):
+    """Pins in files the structured reader does not know: each file pins fakepin-cc, and the code imports it."""
+    forms = {
+        "environment-dev.yml": "dependencies:\n  - fakepin-cc=1.0\n", "env.yml": "dependencies:\n  - pip:\n    - fakepin-cc==1.0\n",
+        "ci/environment_py311.yaml": "dependencies:\n  - fakepin-cc 1.0.*\n",
+        "pixi.toml": "[project]\nname='x'\n[dependencies]\nfakepin-cc = '==1.0'\n",
+        "pyproject.toml": "[project]\nname='x'\ndependencies=[]\n[tool.pixi.pypi-dependencies]\nfakepin-cc = { version = '>=1.0' }\n",
+        "requirements.lock": "fakepin-cc==1.0\n", "install_requires.txt": "fakepin-cc ~= 1.0\n",
+        "requirements/prod.lst": "fakepin-cc<2\n", "hatch.toml": "[envs.default]\ndependencies = ['fakepin-cc!=2.0']\n",
+        "Dockerfile": "FROM python:3.12\nRUN pip install 'fakepin-cc===1.0'\n",
+        "noxfile.py": "import nox\n@nox.session\ndef tests(session):\n    session.install('fakepin-cc>=1,<2')\n",
+        ".pre-commit-config.yaml": "repos:\n- repo: local\n  hooks:\n  - id: x\n    additional_dependencies: [fakepin-cc==1.0]\n",
+        "scripts/install.sh": "pip install fakepin-cc@git+https://example.invalid/fakepin.git@v1\n",
+        "ci/spec.txt": "fakepin-cc=1.0=py_0\n", "docs/conda.sh": "conda install -y fakepin-cc=1.0\n",
+        "vendor/links.txt": "https://example.invalid/wheels/fakepin_cc-1.0-py3-none-any.whl\n",
+        "setup.cfg": "[options.extras_require]\nold = fakepin-cc (>=1.0)\n"}
+    for number, (path, text) in enumerate(forms.items()):
+        root = project(tmp_path / str(number), {"pkg/__init__.py": "", "pkg/mod.py": PINNED, path: text})
+        found = deps.guess(root, ["pkg/mod.py"], top=frozenset({"fakepin-cc"}))
+        assert found["requirements"] == [] and found["declared"] == ["fakepin-cc"], (path, found)
+        assert found.get("status") is None, (path, found)
+    # A name with no version is no pin: the guess would install what an unpinned install gets.
+    root = project(tmp_path / "unpinned", {"pkg/mod.py": PINNED, "Dockerfile": "RUN pip install fakepin-cc\n"})
+    assert deps.guess(root, ["pkg/mod.py"], top=frozenset({"fakepin-cc"}))["requirements"] == ["fakepin-cc"]
+    # Not text, or not inside the copy: not read.
+    outside = project(tmp_path / "outside", {"pins.txt": "fakepin-cc==1.0\n"})
+    root = project(tmp_path / "not-text", {"pkg/mod.py": PINNED, "logo.png": "fakepin-cc==1.0\n",
+                                           "data.dat": "\0fakepin-cc==1.0\n", "pins.txt": "->" + os.path.join(outside, "pins.txt")})
+    found = deps.guess(root, ["pkg/mod.py"], top=frozenset({"fakepin-cc"}))
+    assert found["requirements"] == ["fakepin-cc"] and found["text_files_scanned"] == 1, found
+
+
+def test_a_scan_that_cannot_read_every_text_file_guesses_nothing(tmp_path, monkeypatch):
+    root = project(tmp_path / "copy", {"pkg/mod.py": PINNED, "a.txt": "x\n", "b.txt": "y\n"})
+    monkeypatch.setattr(deps, "MAX_SCAN_FILES", 2)
+    found = deps.guess(root, ["pkg/mod.py"], top=frozenset({"fakepin-cc"}))
+    assert found["status"] == "skipped" and found["not_guessed"] == ["fakepin-cc"], found
+    assert found["reason"].startswith("the copy has more than 2 text files"), found
+    monkeypatch.setattr(deps, "MAX_SCAN_FILES", 5000)
+    monkeypatch.setattr(deps, "SCAN_SECONDS", -1)
+    found = deps.guess(root, ["pkg/mod.py"], top=frozenset({"fakepin-cc"}))
+    assert found["status"] == "skipped" and "took longer than -1 s" in found["reason"], found
+    # A text file over the size the scan reads is not read, and does not stop the guess.
+    monkeypatch.setattr(deps, "SCAN_SECONDS", 30)
+    monkeypatch.setattr(deps, "MAX_SCAN_BYTES", 10)
+    found = deps.guess(root, ["pkg/mod.py"], top=frozenset({"fakepin-cc"}))
+    assert found["requirements"] == ["fakepin-cc"] and found.get("status") is None, found
+
+
+def test_a_module_that_a_probe_names_anywhere_is_optional(tmp_path):
+    """The code asks whether a module is there before it uses it: whatever a guess installs would change what it
+    does only for users who install it."""
+    cases = {
+        "flag": "import importlib.util\nHAS_ORJSON = importlib.util.find_spec('orjson') is not None\nif HAS_ORJSON:\n"
+                "    import orjson\n",
+        "flag in a function": "import importlib.util\n_HAS = importlib.util.find_spec('ujson') is not None\ndef dumps(x):\n"
+                              "    if _HAS:\n        import ujson\n        return ujson.dumps(x)\n",
+        "spec variable": "import importlib.util\nspec = importlib.util.find_spec(name='regex')\nif spec is not None:\n"
+                         "    import regex\n",
+        "conditional expression": "import importlib\njson = importlib.import_module('simplejson') if HAVE else None\n",
+        "metadata": "from importlib import metadata\ntry:\n    metadata.version('msgpack')\n    HAS = True\nexcept "
+                    "metadata.PackageNotFoundError:\n    HAS = False\nif HAS:\n    import msgpack\n",
+        "available function": "from .utils import is_torch_available\nif is_torch_available():\n    import torch\n",
+        "wrapper with the name": "from .utils import package_available\nif package_available('rich'):\n    import rich\n",
+        "probe elsewhere": "import numba\n",
+        "flag from elsewhere": "from .compat import USE_LXML\nif USE_LXML:\n    import lxml\n",
+        "multi-line flag": "from .utils import is_css_available\nHAS_X = (\n    is_css_available()\n    and True\n)\n"
+                           "if HAS_X:\n    import cssselect\n",
+        "required": "try:\n    import requests\nexcept AttributeError:\n    requests = None\n"}
+    top = frozenset({"orjson", "ujson", "regex", "simplejson", "msgpack", "torch", "rich", "numba", "lxml", "cssselect",
+                     "requests"})
+    for number, (name, text) in enumerate(cases.items()):
+        root = project(tmp_path / str(number), {
+            "pkg/__init__.py": "", "pkg/mod.py": text,
+            "pkg/compat.py": "import os\nUSE_LXML = os.environ.get('X') and __import__('importlib.util').util.find_spec('x')\n",
+            "tools/check.py": "import importlib.util\nprint(importlib.util.find_spec('numba') is not None)\n"})
+        found = deps.guess(root, ["pkg/mod.py"], top=top)
+        if name == "required":       # a handler that does not catch a failed import: the import is required
+            assert found["requirements"] == ["requests"], (name, found)
+        else:
+            assert found["requirements"] == [] and found.get("optional"), (name, found)
+
+
+def test_a_setup_py_that_is_no_packaging_script_is_ignored(tmp_path):
+    """A helper script or a test fixture that happens to be called setup.py declares nothing (pip would not build
+    it): it does not stop the guess, and the record says it was ignored."""
+    mod = {"requirements.txt": "requests\n", "pkg/__init__.py": "",
+           "pkg/mod.py": "import requests\nimport simplejson\n\ndef f(x: int) -> int:\n    return x\n"}
+    top = frozenset({"requests", "simplejson", "attrs"})
+    ignored = {"scripts/setup.py": "from pkg import mod\n\ndef setup(env):\n    return mod.f(env)\n",
+               "tests/integration/setup.py": "import requests\n\ndef setup():\n    return requests.Session()\n",
+               "tools/setup.py": "import helpers\nhelpers.setup(verbose=True)\n"}
+    for number, (path, text) in enumerate(ignored.items()):
+        found = deps.guess(project(tmp_path / f"ignored{number}", {**mod, path: text}), ["pkg/mod.py"], top=top)
+        assert found["requirements"] == ["simplejson"] and found.get("status") is None, (path, found)
+        assert found["declarations_ignored"] == [f"{path}: ignored, as no packaging script: it calls no setup() of a "
+                                                 "build helper and passes no packaging keyword to any setup()"], found
+    # A packaging script: the setup() of a build helper, or any setup() given packaging keywords or a mapping.
+    packaging = {"skbuild": "from skbuild import setup\nfrom pkg.meta import REQUIRES\nsetup(install_requires=REQUIRES)\n",
+                 "numpy.distutils": "import numpy.distutils.core\nfrom pkg.meta import REQUIRES\n"
+                                    "numpy.distutils.core.setup(install_requires=REQUIRES)\n",
+                 "someone's setup": "from helpers import setup\nsetup(name='x', install_requires=['attrs'])\n",
+                 "a mapping": "from helpers import setup\nsetup(**CONFIG)\n"}
+    for number, (name, text) in enumerate(packaging.items()):
+        found = deps.guess(project(tmp_path / f"packaging{number}", {**mod, "lib/setup.py": text}), ["pkg/mod.py"], top=top)
+        assert found["status"] == "skipped" and found["not_guessed"] == ["simplejson"], (name, found)
+
+
+def test_the_guess_is_bounded_and_reads_only_the_copy(tmp_path, monkeypatch):
+    top = frozenset({"simplejson", "requests"})
+    mod = {"pkg/__init__.py": "", "pkg/mod.py": "import simplejson\n"}
+    # A time limit: past it, nothing is guessed, and the record says why.
+    found = deps.guess(project(tmp_path / "slow", mod), ["pkg/mod.py"], top=top, seconds=0)
+    assert found["status"] == "skipped" and found["requirements"] == [], found
+    assert found["reason"] == "the guess took longer than 0 s and was given up, so nothing was guessed", found
+    # Declaration files that are links leading outside the copy are refused, not read.
+    outside = project(tmp_path / "outside", {"secret.toml": "[project]\nname = 'secretname-cc'\ndependencies = []\n",
+                                             "secret.cfg": "[options]\ninstall_requires = secretname-cc\n",
+                                             "secret.py": "from setuptools import setup\nsetup(name='secretname-cc')\n"})
+    for name, target in {"pyproject.toml": "secret.toml", "setup.cfg": "secret.cfg", "setup.py": "secret.py",
+                         "Pipfile": "secret.toml"}.items():
+        root = project(tmp_path / f"link-{name}", {**mod, f"sub/{name}": "->" + os.path.join(outside, target)})
+        names = deps.declared_names(root)
+        assert not names["complete"] and "secretname-cc" not in names["names"], (name, names)
+        assert any(note.startswith(f"sub/{name}") and "inside the copy" in note for note in names["notes"]), (name, names)
+        assert deps.pyproject(project(tmp_path / f"root-{name}", {"pyproject.toml": "->" + os.path.join(outside, "secret.toml")})) is None
+    # setup.py's patterns are never followed outside the copy (an absolute one would list the whole disk).
+    words = project(tmp_path / "words", {**mod, "setup.py": f"import os\nfrom setuptools import setup\nbase = os.getcwd()\n"
+                                                            f"setup(install_requires=list(open(f'{outside}/{{base}}.cfg')))\n"})
+    assert "secretname-cc" not in deps.declared_names(words)["names"]
+    # A local path in a requirements file is taken from the folder pip runs in (the root), never from outside it.
+    local = {**mod, "requirements.txt": "requests\n", "localpkg/setup.py": "from setuptools import setup\nsetup(name='l')\n"}
+    assert deps.guess(project(tmp_path / "local", {**local, "requirements/dev.txt": "-e ./localpkg\n"}), ["pkg/mod.py"],
+                      top=top)["requirements"] == ["simplejson"]
+    found = deps.guess(project(tmp_path / "local-out", {**local, "requirements/dev.txt": "-e ../localpkg\n"}),
+                       ["pkg/mod.py"], top=top)
+    assert found["status"] == "skipped" and "../localpkg" in found["declarations_not_read"][0], found
+    # A skipped guess names its real cause, not a note that does not stop it (extras are not installed).
+    computed = project(tmp_path / "computed", {**mod, "reqs.lst": "attrs\n", "setup.py": (
+        "from glob import glob\nfrom setuptools import setup\n\ndef get_requirements():\n    def clean(l):\n"
+        "        return l.strip()\n    return [clean(l) for l in open('reqs.lst')]\n\n"
+        "setup(name='x', extras_require={'fast': ['ujson']}, install_requires=get_requirements(),\n"
+        "      data_files=[('share', glob('share/*'))])\n")})
+    found = deps.guess(computed, ["pkg/mod.py"], top=top)
+    assert found["status"] == "skipped" and "extras" not in found["declarations_not_read"][0], found
+    assert "get_requirements() defines functions of its own" in found["reason"], found
+    assert "lists folders (glob())" in found["declarations_not_read"][0], found

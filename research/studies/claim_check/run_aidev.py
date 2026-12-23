@@ -34,17 +34,23 @@ files (the pull request's modified Python files that are not tests, as they are 
 Action guesses from the same files) and the repository's own modules they import use but that nothing
 declares and nothing installed provides: first those the changed files import themselves, then the rest,
 so that a large package among the rest that runs out the time costs only its own call (deps.guess: at
-most 300 files read; the standard library, optional imports (in a try: whose handler catches ImportError),
-every name a folder or module file of the repository has, and names usually local, such as `config`, left
-out; a module mapped to its distribution, `yaml` to pyyaml, and names whose PyPI project is another library,
-such as `acme`, never guessed; only distributions among the 8,000 most downloaded on PyPI,
-tq/claimcheck/data/top_pypi_projects.txt; never a project that the repository declares anywhere, whatever
-its version and whether or not its install worked, which stays a stand-in; and nothing at all when a file
-that declares dependencies could not be read in full).  Installing a wheel runs
+most 300 files read; the standard library, optional imports (in a try: whose handler catches ImportError,
+under an if that probes for a module or tests a name assigned from a probe, and any module a probe call
+anywhere in the repository names as a string), every name a folder or module file of the repository has,
+and names usually local, such as `config`, left out; a module mapped to its distribution, `yaml` to pyyaml,
+and names whose PyPI project is another library, such as `acme`, never guessed; only distributions among the
+8,000 most downloaded on PyPI, tq/claimcheck/data/top_pypi_projects.txt; never a project that the
+repository declares, in a declaration file of any folder or as a pinned requirement in any other text file,
+whatever its version and whether or not its install worked, which stays a stand-in; never what a declared
+project that did not install needs, read from PyPI's JSON metadata two levels deep (declared_closure); and
+nothing at all when a file that declares dependencies could not be read in full, when that metadata could
+not be had, or when the guess runs past its time limit).  Installing a wheel runs
 none of the package's code, so no third-party code runs outside the sandbox; editables, paths, URLs, other
 indexes, extras, dependency links and dependencies that only the project's build could work out (a computed
 install_requires) are left out and recorded.  Each record says where each requirement came from (the file
-that declares it, "setup.py, read without running it", "setup.cfg" or "inferred from imports").  The install
+that declares it, "setup.py, read without running it", "setup.cfg" or "inferred from imports"), and the
+guess's record (install.inferred) gives, for each distribution the guess installed, the modules it provides
+(installed_modules).  The install
 also runs as a user id that nothing else uses (when the runner is root) and with an environment that holds
 no credentials: PATH, HOME, the proxy address and its certificate only.  The installed packages are
 imported only inside the sandbox (no network, unprivileged user), through engine.INSTALLED and extra
@@ -87,6 +93,7 @@ INSTALL_UID = 50000                          # no account uses this id: the inst
 INFER_MIN_SECONDS = 30                       # the install of imports nobody declared needs at least this much time left
 TOP_PROJECTS = None                          # deps.top_projects() (the vendored list); a test may give a smaller set
 INFER_PIP_OPTIONS = ()                       # more pip options for that install: tests pass --no-index and --find-links
+METADATA_INDEX = None                        # PyPI's JSON API (deps.METADATA_INDEX); tests give a local folder (file://)
 PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy")
 INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
 PERF = re.compile(r"(^perf(\(.+?\))?!?:)|\b(optimi[sz](e|ed|es|ation)|speed ?up|faster)\b", re.I)
@@ -242,6 +249,33 @@ def expand(base, found):
     return requirements, links, skipped, sources
 
 
+def declared_closure(base, found, installed):
+    """What the declared projects that did not install would have brought in (deps.declared_dependencies: their
+    requirements, two levels deep, from the package index's metadata), or None when every declared project that this
+    Python needs installed.  `found` is deps.declared(base); `installed` the canonical names of what is installed.
+    When the declared requirements could not all be read, what they would have brought in is unknown, and the
+    record says so ("complete" false)."""
+    from tq.claimcheck import deps
+    asked = deps.declared_install(base, found)
+    if not asked["complete"]:
+        why = (asked["unknown"] or [note for note in found["left_out"] if "extras" not in note] or
+               ["the project's build works them out"])[0]
+        return {"names": [], "projects": [], "fetches": 0, "complete": False,
+                "why": f"the declared requirements could not all be read ({why}), so what they would have brought in "
+                       "is unknown"}
+    missing = []
+    for _, text in asked["projects"]:
+        wanted = deps.needed(text)
+        if wanted is not None and wanted[0] not in installed:
+            missing.append(wanted)
+    if not missing:
+        return None
+    closure = deps.declared_dependencies(missing, installed,
+                                         fetch=lambda name, version: deps.fetch_requires(name, version, METADATA_INDEX))
+    closure["names"] = sorted(closure["names"])
+    return closure
+
+
 def install(pr, work, setting, paths=()):
     """Install what the pull request's repository needs at its base commit into one fresh folder.
     Returns (the folders, empty when nothing was installed; a record for the output).
@@ -338,15 +372,32 @@ def install(pr, work, setting, paths=()):
         # Imports nobody declared: a second pip call into the same folder, which keeps what is there.  Versions
         # already installed are given to pip as constraints, so that what it adds fits them.  deps.guess never
         # guesses a project the repository declares (one whose declared version did not install stays a stand-in),
-        # and guesses nothing when the repository's declarations could not all be read.
+        # and guesses nothing when the repository's declarations could not all be read.  Nor anything that a
+        # declared project that did not install would have brought in (declared_closure): pip installs a project
+        # with its requirements, so when the project is missing they are missing too, and a guess would bring them
+        # in at their newest version rather than the one the project asks for.  When those cannot be known (a fetch
+        # of the metadata failed, more than deps.METADATA_FETCHES were needed, or the declared requirements could not
+        # all be read), nothing is guessed.
         try:
-            inferred = deps.guess(base, paths, present_in=[site, *site_packages()], top=TOP_PROJECTS) if paths else {}
+            present = [site, *site_packages()]
+            inferred = deps.guess(base, paths, present_in=present, top=TOP_PROJECTS) if paths else {}
+            if inferred.get("requirements"):
+                closure = declared_closure(base, found, deps.installed_projects(present))
+                if closure is not None and not closure["complete"]:
+                    deps.skip(inferred, f"{closure['why']}, and a guess could bring in another version of one of "
+                                        "the projects they would have brought in")
+                elif closure is not None and closure["names"]:
+                    inferred = deps.guess(base, paths, present_in=present, top=TOP_PROJECTS,
+                                          also_declared=closure["names"])
+                if closure is not None:
+                    inferred["declared_closure"] = {**closure, "names": closure["names"][:100]}
         except Exception:   # a defect here must not cost the packages already installed
             inferred = {"status": "error", "reason": traceback.format_exc()[-300:]}
         wanted = inferred.get("requirements") or []
         for project in wanted:
             sources[project] = "inferred from imports"
         groups = deps.stages(inferred)
+        before = set(os.listdir(site))
         for number, group in enumerate(groups):
             # What the changed files import themselves first, then the rest (deps.stages), each group with what is
             # in the folder by then as constraints.
@@ -372,6 +423,10 @@ def install(pr, work, setting, paths=()):
             inferred["not_installed"] = inferred.get("not_installed", []) + [line.split(":")[0] for line in more]
             if later:
                 break
+        if groups:
+            # Every distribution the guess put in the folder (the guessed projects and what they brought with them),
+            # with the top-level modules each provides: which modules of a run came from a guess.
+            inferred["installed_modules"] = deps.provided_modules(site, before)
         if inferred:
             info["inferred"] = inferred
         info["requirement_sources"] = dict(list(sources.items())[:200])
