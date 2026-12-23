@@ -77,7 +77,7 @@ flowchart LR
     O --> X["Compare what a<br/>caller can observe"]
     N --> X
     A --> X
-    X -->|difference| F["Shrink, confirm on fresh copies,<br/>write a one-file repro script"]
+    X -->|difference| F["Shrink, confirm on fresh copies,<br/>look for a more ordinary input,<br/>write a one-file repro script"]
     X -->|"no difference, and compared inputs<br/>ran a changed line of each version"| ND["No difference on N inputs"]
     X -->|"cannot run, or compared inputs ran<br/>no changed line of a version"| U["Unknown, with the reason"]
     F --> T["Counterexample, tier A or B"]
@@ -325,7 +325,9 @@ flowchart LR
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
-   report shows what the fresh copies did. When fresh copies do not repeat a difference that one of the
+   report shows what the fresh copies did. The input it shows is the most ordinary one found that shows the
+   same difference, with the smallest beside it when they differ (see [More ordinary inputs](#more-ordinary-inputs)).
+   When fresh copies do not repeat a difference that one of the
    fixed lists gave (call-site inputs, the boundary sweep, the repeated calls, the fixed edge cases), that
    list goes on from its next input, up to twice more while the search is within its time budget; the
    boundary and fixed edge lists each stop after the budget's seconds of their own running. A difference that shows only after earlier calls (a cache
@@ -365,6 +367,57 @@ flowchart LR
    counts by its file and stays unloaded. Each result keeps the list (`guessed_imports`, the projects and
    their modules), as does each confirmation run its repro record holds; the other runs of the script add to
    the result's list without being kept.
+
+### More ordinary inputs
+
+Shrinking ends at the smallest input that shows a difference, and that is often the emptiest one: `''`, `{}`,
+`[]`, `0`, a lone comma. A reader takes such an input for an edge case even where any input shows the difference.
+So once a difference is confirmed on fresh copies, the search's own sandboxed process looks for a more ordinary
+input of the same kinds that shows it ([`ordinary.py`](../tq/claimcheck/ordinary.py)), and the input the report
+shows is the most ordinary one found. The rule:
+
+- **Substitutes of the same kind.** Each argument (and the instance) that is not already ordinary takes, in turn,
+  values of exactly its own type: a `str` the words `'hello'`, `'Alice'`, `'the quick brown fox'`, `'report.txt'`
+  (first, for a path-like parameter), `'red, green, blue'`, `'red, green,'` and `'42'`, and, when it is up to three
+  characters of punctuation or spaces, the same characters next to a word (`'red,'`, `', blue'`); an `int` 2, 1, 3
+  and 10; a `float` 1.5, 2.5, 0.5 and 10.0; `bytes` `b'hello'` and `b'data'`. A list, tuple, set, frozenset, dict,
+  iterator argument, instance of the code's own class or object built from usage takes the same value with its
+  parts that are not ordinary made typical, then with all of them typical: `'red'`, `'green'`, `'blue'` for its
+  strings, 1, 2, 3 for its ints, equal values staying equal and distinct ones distinct; an empty one gets two items
+  (then one, then three) of the kind its hint names, and an empty dict the keys the code reads, where the checker
+  knows them (a `TypedDict`'s required keys, at least). A value with an edge note (NaN, a lone surrogate, an integer
+  beyond 64 bits), a `bool`, `None`, an enum or `Literal` member, a path, a decimal, a date and a callable stay as
+  they are.
+- **One argument at a time, then all together.** First each argument alone, in order, until a substitute that is
+  itself ordinary keeps the difference; then every argument at once, with its most ordinary substitute that kept
+  the difference alone, and with its first, its second and its third substitute; when three or more arguments
+  kept it alone and their best ones together do not, those are added one argument at a time while the difference
+  stays. At most 64 inputs (8 of them kept for the inputs that change several arguments) and 3 seconds in all.
+  Nothing is tried for an input from a call site, for a new version that ran past the time limit, for a difference
+  that needs an earlier call, or when less than 30 seconds of the search process's time limit is left.
+- **What counts.** An input counts only if fresh copies of both versions and the control run it as the search
+  requires (the control repeats the old result) and it gives the same tier and exactly the same class of
+  difference, with the same stand-ins looked at and the same edge notes.
+- **The most ordinary.** Inputs are compared on, in this order: fewer values with an edge note; fewer empty
+  strings, bytes and containers; fewer `None`s, zeros and negative numbers; fewer non-empty strings that are not
+  plain text (plain: ASCII letters, digits, spaces and `.,;:-_/'!?()`, at least one letter or digit, no space at
+  either end); then the distance from typical sizes (a string of 2 to 24 characters, a container of at most 3
+  items, an int of at most four digits, a positive float from 0.001 to 1,000,000). Every value counts, at any
+  depth. A tie goes to the input tried first, and the smallest input wins a tie with any other.
+- **Confirmed as the smallest one was.** The most ordinary input is re-run on three fresh copies (the next one, up
+  to three, if it does not repeat there), and its counterexample must match the smallest one's in everything a
+  caveat reads (the class, the stand-ins, the edge notes, the depth, order and cancellation checks). The engine
+  confirms and grades the smallest input first, exactly as before; then it runs the more ordinary input's own
+  repro script in two fresh processes (hash seeds 0 and 1, and on the fixture's second copy if the input names the
+  folder) and shows that input only if it reproduces and gets exactly the same tier, caveats and provenance.
+  Otherwise the smallest input is shown. The verdict and the tier never change, and no value becomes one of
+  another kind.
+- **What the result keeps.** When a more ordinary input is shown, the counterexample keeps the smallest one as
+  `minimal_input` (its call, its input, both outcomes and its repro script's digest and runs), and the repro
+  script is the shown input's. `ordinary_input` says how many inputs were tried and kept, and why the smallest
+  input was kept, when it was. The text report gives the call as "the most ordinary input found that shows this
+  difference" with "smallest input found:" under it, and the comment puts the smallest under the call, with a
+  sentence that says which is which: `split_by_comma('red, green,')`, smallest `split_by_comma('')`.
 
 ## Safety
 
@@ -653,6 +706,12 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   explored one earlier call deep, with earlier inputs taken from the search itself. A difference that
   needs a longer sequence of calls, or a call to another function first, can be missed. So can the
   content of a `queue.SimpleQueue`, which cannot be read without consuming it.
+- **The input shown is the most ordinary one found, not the most ordinary there is.** The substitutes are a fixed
+  list (see [More ordinary inputs](#more-ordinary-inputs)): a difference that needs a particular value (a word with
+  `ß`, a negative number, a key the checker does not know the code reads) is shown on the smallest input, and the
+  score is a fixed rule, not a judgment of what is typical for the function. The 3 seconds can cut the list short
+  on a slow machine or for slow code, which may then show another input than a faster machine shows; a
+  counterexample whose more ordinary input is shown costs two more runs of a repro script.
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared. An order that comes from memory addresses but repeats in every copy (a set of objects hashed by
   identity, such as the sets of tasks `asyncio.wait` returns, iterated in the same order in each fresh copy)

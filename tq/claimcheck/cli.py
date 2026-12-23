@@ -116,7 +116,11 @@ def report(results, claim, out=None):
         if status == "counterexample":
             ce = r["counterexample"]
             print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
-            print(f"  call:  {ce['call']}", file=out)
+            if ce.get("minimal_input"):   # (see engine.show_ordinary)
+                print(f"  call:  {ce['call']}  (the most ordinary input found that shows this difference)", file=out)
+                print(f"  smallest input found: {ce['minimal_input']['call']}", file=out)
+            else:
+                print(f"  call:  {ce['call']}", file=out)
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
@@ -213,9 +217,21 @@ def difference_rows(rows):
         evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
         if ce.get("slow"):
             evidence += f" (note: {ce['slow']})"
-        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
+        call = code(ce["call"])
+        if ce.get("minimal_input"):   # (see engine.show_ordinary, and ORDINARY_NOTE)
+            call += f"<br>smallest: {code(ce['minimal_input']['call'])}"
+        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {call} | {outcome_cell(ce['old'])} | "
                      f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
     return lines
+
+
+ORDINARY_NOTE = ("Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the "
+                 "same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.")
+
+
+def ordinary_note(rows):
+    """ORDINARY_NOTE, for a comment with a row that shows a more ordinary input than the smallest one; else ""."""
+    return ORDINARY_NOTE if any((r.get("counterexample") or {}).get("minimal_input") for r in rows) else ""
 
 
 # What a caveat can be, for the comment's text about differences that carry one.
@@ -238,6 +254,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
     reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
                   f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
+    if ordinary_note(differ + caveated):
+        reproduced += " " + ordinary_note(differ + caveated)
     if differ:
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
@@ -320,12 +338,20 @@ def isolation_level(sandboxed, layers=None, results=()):
     return "sandbox" if isolated(layers) and not short_runs(results) else "audit-hook"
 
 
+def repro_runs(result):
+    """Every run of a repro script behind one result: the shown counterexample's, the smallest input's when a more
+    ordinary one is shown in its place, and those of a more ordinary input that was not shown (engine.show_ordinary)."""
+    yield from (result.get("repro") or {}).get("runs") or []
+    yield from (((result.get("counterexample") or {}).get("minimal_input") or {}).get("repro") or {}).get("runs") or []
+    yield from ((result.get("ordinary_input") or {}).get("repro") or {}).get("runs") or []
+
+
 def run_layers(results):
     """The layers each run behind the results had (see sandbox._layers_of): every search's and every confirming run's."""
     for result in results:
         if result.get("layers"):
             yield result["layers"]
-        for run in (result.get("repro") or {}).get("runs") or []:
+        for run in repro_runs(result):
             if run.get("layers"):
                 yield run["layers"]
 
