@@ -98,8 +98,9 @@ intended ones.
 - `meets_b`: the runtime guard, with `ensures { result ≡ true ↔ B }`;
 - `top_k`: the guarded version with no precondition, which sorts a copy when B fails.
 
-Rattle has not compiled any of it; [`tla/`](tla/README.md) model-checks it on small inputs. Proving it would need loop invariants, and the AnTT lemmas above
-for the contracts. The guarded version also needs `unique`, since its `ensures` speaks of every
+Rattle has not compiled any of it; [`tla/`](tla/README.md) model-checks it on small inputs. Proving it needs the loop
+invariants in [`rattle/proofs/Invariants.antt`](rattle/proofs/Invariants.antt), which AnTT has not checked, and the AnTT
+lemmas above for the contracts. The guarded version also needs `unique`, since its `ensures` speaks of every
 sorted order while the fallback produces one.
 
 ## Why the crate was not built
