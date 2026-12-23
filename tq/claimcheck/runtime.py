@@ -48,9 +48,9 @@ TIMED_OUT = [0]   # calls the time limit (or memory) interrupted, so far: a copy
 # Installed packages.  By default every package outside the standard library is a stand-in.  With
 # packages "installed", one this interpreter can find is imported for real, once per process, and the
 # versions in that process share it as they share the standard library.  One that cannot be imported
-# inside the sandbox (it writes a cache, opens a socket, needs more memory) gets a stand-in instead.
-# The repository's own top-level names are never imported for real: its modules always come from the
-# version under test, never from a copy installed in site-packages.
+# inside the sandbox (it writes outside the private temporary folders, opens a socket, needs more memory)
+# gets a stand-in instead.  The repository's own top-level names are never imported for real: its modules
+# always come from the version under test, never from a copy installed in site-packages.
 PACKAGES = {"installed": False, "repo": frozenset()}
 PACKAGE_USED = set()      # top-level names imported for real
 PACKAGE_FAILED = {}       # top-level name -> why importing it for real failed
@@ -106,10 +106,10 @@ def _failed(name):
 
 def _import_first(name):
     """Import `name` for the first time (see _first_import); True when it imported.  When it cannot be
-    imported in the sandbox (it writes a cache, opens a socket, needs settings, takes too long), the
-    first part of it that failed is recorded in PACKAGE_FAILED, so that the code gets a stand-in for
-    it, and the result is False.  A module of an installed package that does not exist at all raises
-    ModuleNotFoundError, as it would anywhere: that is the code's own business."""
+    imported in the sandbox (it writes outside the private temporary folders, opens a socket, needs
+    settings, takes too long), the first part of it that failed is recorded in PACKAGE_FAILED, so that
+    the code gets a stand-in for it, and the result is False.  A module of an installed package that
+    does not exist at all raises ModuleNotFoundError, as it would anywhere: that is the code's own business."""
     blocks = len(SANDBOX_BLOCKS)
     try:
         _first_import(name)

@@ -261,7 +261,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
 
 
 FOOTER_ISOLATION = {
-    "sandbox": "each in a sandbox without network or file writes",
+    "sandbox": "each in a sandbox without network or file writes outside temporary folders of its own",
     "audit-hook": ("each in a sandbox that refuses network access and file writes made from Python (without root, the "
                    "operating system's private network and unprivileged user were not available)"),
     "none": "without the sandbox (<code>--no-sandbox</code>: the code was trusted)",

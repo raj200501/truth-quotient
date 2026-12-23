@@ -69,9 +69,10 @@ installed one. Three changes followed:
   Action, and in the CLI wherever the sandbox's unprivileged user and private network are in force
   (compiled code in a package is beyond the audit hook, so elsewhere the CLI uses stand-ins unless
   told `--packages installed`). `--packages stand-ins` restores the old behavior; the published hunt
-  run uses it, and run with installed packages instead it changes one verdict. A package that cannot be imported inside the sandbox gets a stand-in. Examples are one that
-  writes a cache file or opens a socket when imported. So does one whose first import takes longer
-  than its own time limit, which is separate from the call's. The project's own modules always come
+  run uses it, and run with installed packages instead it changes one verdict. A package that cannot
+  be imported inside the sandbox gets a stand-in. Examples are one that writes a cache file outside the
+  sandbox's private temporary folders or opens a socket when imported. So does one whose first import
+  takes longer than its own time limit, which is separate from the call's. The project's own modules always come
   from the version under test, never from an installed copy.
 - **The repro script imports exactly the packages the check ran for real.** Without this, a package
   that the sandbox had refused could import in the repro, and the difference vanished. A test caught

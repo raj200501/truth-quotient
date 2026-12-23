@@ -46,7 +46,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 >
-> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -206,10 +206,10 @@ checker runs as root, switches to the unprivileged `nobody` user in its own sess
 namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size, open
 files (1024) and processes. As root on Linux it also gets a mount namespace of its own, with every
 mount made private first: there the whole file system is read-only, and `/tmp`, `/var/tmp`, `/dev/shm`
-and the other folders every user may write to are empty tmpfs mounts of its own (64 MiB each) that go
-away when the run ends. Folders the run reads from under them (the interpreter's, the checker's, the
-installed packages') are bound back in, read-only, and `HOME`, `TMPDIR` and the usual cache and
-configuration folders point into the private `/tmp`. Where that layer cannot be set up, the file-size
+and the other folders every user may write to are empty folders of a tmpfs of its own, 64 MiB in all,
+that goes away when the run ends. Folders the run reads from under them (the interpreter's, the
+checker's, the installed packages') are bound back in, read-only, and `HOME`, `TMPDIR` and the usual
+cache and configuration folders point into the private `/tmp`. Where that layer cannot be set up, the file-size
 limit is zero and no file can be written at all.
 
 Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
@@ -297,10 +297,10 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared.
 - **Packages that are not installed,** or that cannot be imported inside the sandbox, are stand-ins; a
-  function that needs one to run is unknown. matplotlib (it needs a folder it can write) and polars (it changes
-  the process's environment on import) are two that cannot, and PyTorch failed to import properly in 6 of the 60 pilot
-  pull requests. The GitHub Action installs what the base branch declares, so
-  a package that only the pull request adds is a stand-in, unless it is already installed in the Python
+  function that needs one to run is unknown. Where the private temporary folder is not in force (see
+  [Safety](#safety)), these include the packages that need a writable folder when they are imported,
+  matplotlib and polars among them. The GitHub Action installs what the base branch declares, so a
+  package that only the pull request adds is a stand-in, unless it is already installed in the Python
   that runs the checker (Claim Check's own dependencies, for example). Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.

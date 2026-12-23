@@ -11,8 +11,8 @@ Files: a private temporary folder, where the host allows one.  When the checker 
 as root on Linux, the process gets a mount namespace of its own, with every mount made
 private first (nothing done there reaches the host's mounts).  In it the whole file
 system is read-only, and /tmp, /var/tmp, /dev/shm and the other folders every user may
-write to (PRIVATE_DIRS) are empty tmpfs mounts of its own, 64 MiB each, gone when the
-process exits.  What the process needs from under one of them (the interpreter's
+write to (PRIVATE_DIRS) are empty folders of a tmpfs of its own, which holds 64 MiB in
+all (memory the process's own limit does not count), gone when the process exits.  What the process needs from under one of them (the interpreter's
 folders, the checker, a folder of installed packages under /tmp) is bound back in at
 the same path, read-only, and the folders on the way to it keep the host's modes and
 owners.  HOME, TMPDIR and the XDG and matplotlib folders point into the private /tmp,
@@ -59,11 +59,11 @@ OPEN_FILES = 1024   # was 256, which a run of the pilot's pull requests ran out 
 
 # The private temporary folder (see above).  The folders every user may write to: /tmp, /var/tmp and /dev/shm,
 # and the others found on the machines the checker was built on (find / -xdev -type d -perm -0002) or that are
-# usual on Linux.  Each one that exists gets a tmpfs of its own; the rest of the file system is read-only, so a
-# folder missing from this list is not writable either.
+# usual on Linux.  Each one that exists is covered by a folder of one tmpfs; the rest of the file system is
+# read-only, so a folder missing from this list is not writable either.
 PRIVATE_DIRS = ("/tmp", "/var/tmp", "/dev/shm", "/run/lock", "/var/lock", "/var/lib/php/sessions", "/var/crash")
-PRIVATE_BYTES = 64 << 20   # the size of each tmpfs, and the file-size limit while the layer is in force
-PRIVATE_INODES = 16384     # files and folders each tmpfs can hold (they cost kernel memory that the size does not count)
+PRIVATE_BYTES = 64 << 20   # what the private folders hold in all, and the file-size limit while the layer is in force
+PRIVATE_INODES = 16384     # files and folders they hold in all (these cost kernel memory that the size does not count)
 MS_RDONLY, MS_NOSUID, MS_NODEV, MS_BIND, MS_REC, MS_PRIVATE = 1, 2, 4, 4096, 16384, 1 << 18
 SYS_MOUNT_SETATTR, AT_FDCWD, AT_RECURSIVE, MOUNT_ATTR_RDONLY = 442, -100, 0x8000, 1   # Linux 5.12; one number on every architecture
 LAYER_FAILED = b"\0claimcheck-private-folder-failed: "   # what the process writes when the layer cannot be set up
@@ -161,10 +161,20 @@ def _private_layer(plan):
     _mount(None, b"/", None, MS_REC | MS_PRIVATE, None)
     # Before they are covered: what is bound back in, and the folders on the way to it, which are made again
     # with the host's modes and owners (a folder the unprivileged user cannot enter on the host stays so).
-    held = [(path, os.open(path, os.O_PATH | os.O_CLOEXEC), _parents(path, plan["covered"])) for path in plan["binds"]]
-    options = f"size={PRIVATE_BYTES},nr_inodes={PRIVATE_INODES},mode=1777".encode()
-    for folder in plan["covered"]:
-        _mount(b"tmpfs", folder.encode(), b"tmpfs", MS_NOSUID | MS_NODEV, options)
+    covered = plan["covered"]
+    held = [(path, os.open(path, os.O_PATH | os.O_CLOEXEC), _parents(path, covered)) for path in plan["binds"]]
+    # One tmpfs for all the private folders, so that together they hold PRIVATE_BYTES at most, not that much
+    # each: it is mounted on the first, with a folder in it for each, which is bound onto that one.  The
+    # first's is bound last, over the tmpfs's top, where it leaves nothing else in sight.
+    top = covered[0]
+    _mount(b"tmpfs", top.encode(), b"tmpfs", MS_NOSUID | MS_NODEV,
+           f"size={PRIVATE_BYTES},nr_inodes={PRIVATE_INODES},mode=700".encode())
+    parts = [os.path.join(top, str(n)) for n in range(len(covered))]
+    for part in parts:
+        os.mkdir(part, 0o700)
+        os.chmod(part, 0o1777)
+    for part, folder in reversed(list(zip(parts, covered))):   # a binding keeps the nosuid and nodev of its source
+        _mount(part.encode(), folder.encode(), None, MS_BIND, None)
     for path, fd, parents in held:
         for folder, mode, uid, gid in parents:
             if not os.path.isdir(folder):
@@ -184,7 +194,7 @@ def _private_layer(plan):
         os.chown(folder, NOBODY, NOBODY)
     # Then everything read-only, the folders bound back in included, except the private folders themselves.
     _mount_setattr(b"/", AT_RECURSIVE, attr_set=MOUNT_ATTR_RDONLY)
-    for folder in plan["covered"]:
+    for folder in covered:
         _mount_setattr(folder.encode(), 0, attr_clr=MOUNT_ATTR_RDONLY)
 
 

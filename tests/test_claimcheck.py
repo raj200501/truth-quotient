@@ -1703,8 +1703,8 @@ def test_an_import_may_write_only_inside_the_private_folders_and_a_call_nowhere(
             except OSError as error:
                 return f"errno {error.errno}"
 
-        def fill(name, size):
-            with open(os.path.join(TMP, name), "wb") as handle:
+        def fill(folder, name, size):
+            with open(os.path.join(folder, name), "wb") as handle:
                 handle.write(bytes(size))
 
         TMP = tempfile.gettempdir()
@@ -1722,11 +1722,11 @@ def test_an_import_may_write_only_inside_the_private_folders_and_a_call_nowhere(
             "symlink": attempt(lambda: os.symlink("/etc/passwd", os.path.join(TMP, "s"))),
             "link": attempt(lambda: os.link(os.path.join(TMP, "a"), os.path.join(TMP, "l"))),
             "chown": attempt(lambda: os.chown(os.path.join(TMP, "a"), -1, -1)),
-            # The caps: one file of more than 64 MiB, then 64 MiB in all in one folder.
-            "one big file": attempt(lambda: fill("big", (64 << 20) + 1)),
+            # The caps: one file of more than 64 MiB, then 64 MiB in all, the private folders together.
+            "one big file": attempt(lambda: fill(TMP, "big", (64 << 20) + 1)),
             "clear": attempt(lambda: os.remove(os.path.join(TMP, "big"))),
-            "first half": attempt(lambda: fill("f", 40 << 20)),
-            "second half": attempt(lambda: fill("g", 40 << 20)),
+            "first half": attempt(lambda: fill(TMP, "f", 40 << 20)),
+            "second half": attempt(lambda: fill("/dev/shm", "g", 40 << 20)),
         }
 
         def later():
@@ -3210,7 +3210,7 @@ def test_reports_count_set_aside_inputs_and_name_added_and_removed_code():
     text = cli.markdown_report([same] + gone, "refactor")
     assert "`half` (17 inputs; 7 more set aside: the new version ran past the time limit (7)" in text, text
     assert "`utils.py` (file deleted)" in text and "`api.py::parse_legacy` (removed)" in text, text
-    assert "each in a sandbox without network or file writes" in text
+    assert "each in a sandbox without network or file writes outside temporary folders of its own" in text
     assert "without the sandbox" in cli.markdown_report([same], "refactor", isolation="none")
     assert "made from Python" in cli.markdown_report([same], "refactor", isolation="audit-hook")
 
