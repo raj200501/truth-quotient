@@ -28,6 +28,7 @@ import itertools
 import logging
 import math
 import operator
+import os
 import pathlib
 import random
 import re
@@ -203,6 +204,63 @@ def _one_shot(items):
     yield from items
 
 
+MISSES = []   # attributes the code looked for on a StandIn and did not find, during the current call (see _run_call)
+
+
+class StandIn(types.SimpleNamespace):
+    """An object built from what the old version reads of a parameter (see infer.usage_spec): a
+    types.SimpleNamespace that holds only those attributes.  Real objects of that kind may have more, so an
+    attribute looked for and not found here (an AttributeError, hasattr, getattr with a default) is noted
+    in MISSES: where the new version looks for one the old version did not, the input says nothing about
+    real callers and is set aside (see child.compare).  Otherwise it behaves, prints and pickles as a
+    types.SimpleNamespace, and the inputs and repro scripts write it as one: World.materialize makes every
+    types.SimpleNamespace input a StandIn in its copy."""
+    __slots__ = ()   # (no weak references, as a types.SimpleNamespace)
+
+    def __getattr__(self, name):   # only after the usual lookup has failed
+        MISSES.append(name)
+        raise AttributeError(f"'types.SimpleNamespace' object has no attribute {name!r}", name=name, obj=self)
+
+    def __delattr__(self, name):
+        try:
+            super().__delattr__(name)
+        except AttributeError:
+            MISSES.append(name)
+            raise AttributeError(f"'types.SimpleNamespace' object has no attribute {name!r}", name=name, obj=self) from None
+
+    def __repr__(self):
+        if id(self) in _IN_REPR:
+            return "namespace(...)"
+        _IN_REPR.add(id(self))
+        try:
+            return "namespace(" + ", ".join(f"{k}={v!r}" for k, v in vars(self).items()) + ")"
+        finally:
+            _IN_REPR.discard(id(self))
+
+    # Copies are stand-ins too, made without looking up attributes the object lacks (copy and pickle look for
+    # __deepcopy__ and __setstate__ on the object itself, which would count as misses).
+    def __copy__(self):
+        return _stand_in(dict(vars(self)))
+
+    def __deepcopy__(self, memo):
+        clone = StandIn()
+        memo[id(self)] = clone
+        for key, value in list(vars(self).items()):
+            vars(clone)[key] = copy.deepcopy(value, memo)
+        return clone
+
+    def __reduce__(self):
+        return _stand_in, (dict(vars(self)),)
+
+
+StandIn.__module__, StandIn.__qualname__, StandIn.__name__ = "types", "SimpleNamespace", "SimpleNamespace"
+_IN_REPR = set()   # ids of the stand-ins whose repr is being written (a stand-in that holds itself prints namespace(...))
+
+
+def _stand_in(attributes):
+    return StandIn(**attributes)
+
+
 class Omitted:
     """A parameter left at its default."""
 
@@ -214,6 +272,32 @@ OMIT = Omitted()
 
 
 ACTIVE = []   # the worlds whose code is running now, innermost last (for the importlib functions below)
+_FCHDIR, _OPEN, _CLOSE = getattr(os, "fchdir", None), os.open, os.close   # the checker's own, whatever the code does to os
+
+
+def _working_folder():
+    """The working folder, held open (it may be renamed meanwhile), or None when it cannot be.  O_PATH where
+    there is one: a folder the user may enter but not list is held too."""
+    try:
+        return _OPEN(".", getattr(os, "O_PATH", os.O_RDONLY) | getattr(os, "O_DIRECTORY", 0))
+    except (OSError, TypeError):
+        return None
+
+
+def _back_to(folder):
+    """Make `folder` (from _working_folder) the working folder again, and let go of it."""
+    if folder is None:
+        return
+    try:
+        if _FCHDIR is not None:
+            _FCHDIR(folder)
+    except OSError:
+        pass
+    finally:
+        try:
+            _CLOSE(folder)
+        except OSError:
+            pass
 
 
 class World:
@@ -251,16 +335,20 @@ class World:
         self.unraisablehook = getattr(sys, "__unraisablehook__", _unraisable)
 
     def enter(self, function, *args, **kwargs):
-        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook."""
+        """Run `function` inside this version's context (re-entrant), with its own unraisable-exception hook.  The
+        working folder is put back afterwards: a call (or a module loaded) that changes it with os.chdir leaves
+        every later call, in this copy or another, starting from the same folder."""
         if self._active:
             return function(*args, **kwargs)
         self._active = True
         ACTIVE.append(self)
         outer = getattr(sys, "unraisablehook", _NO_HOOK)
         _set_unraisablehook(self.unraisablehook)
+        folder = _working_folder()
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
+            _back_to(folder)
             hook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
             if isinstance(hook, _Filter):   # the checker's, after a limit passed (see _filter_unraisable)
                 hook = _FILTER[-1][1] if _FILTER and _FILTER[-1][0] is hook else hook.behind
@@ -484,16 +572,22 @@ class World:
             value = getattr(value, part)
         return value
 
+    def place(self, module_name, qualname):
+        """Where this version builds an input class from: where the old version has it, unless the new version
+        moved it to a module its entry module now imports it from (the job's "classes", see engine.keep_classes)."""
+        moved = self.data.get("classes", {}).get(f"{module_name}:{qualname}")
+        return (moved[0], moved[1]) if moved else (module_name, qualname)
+
     def materialize(self, value):
         if isinstance(value, Seeded):
             return random.Random(value.seed)
         if isinstance(value, OneShot):
             return _one_shot([self.materialize(v) for v in value.items])
         if isinstance(value, EnumPick):
-            members = list(self.resolve(value.module, value.qualname))
+            members = list(self.resolve(*self.place(value.module, value.qualname)))
             return members[value.index % len(members)]
         if isinstance(value, Construct):
-            cls = self.resolve(value.module, value.qualname)
+            cls = self.resolve(*self.place(value.module, value.qualname))
             args = [self.materialize(a) for a in value.args if a is not OMIT]
             kwargs = {k: self.materialize(v) for k, v in value.kwargs.items() if v is not OMIT}
             instance = cls(*args, **kwargs)
@@ -515,8 +609,8 @@ class World:
             return {self.materialize(v) for v in value}
         if isinstance(value, frozenset):
             return frozenset(self.materialize(v) for v in value)
-        if isinstance(value, types.SimpleNamespace):
-            return types.SimpleNamespace(**{k: self.materialize(v) for k, v in vars(value).items()})
+        if isinstance(value, types.SimpleNamespace):   # an object built from the old version's usage: see StandIn
+            return StandIn(**{k: self.materialize(v) for k, v in vars(value).items()})
         if isinstance(value, bytearray):
             return bytearray(value)
         return value
@@ -1914,7 +2008,7 @@ class Canon:
                 self.pending.append(value)
                 return ("callable", label, kind, ("pending", len(self.pending) - 1))
             return ("callable", label, kind, ())
-        if isinstance(value, types.GeneratorType) or (hasattr(value, "__next__") and hasattr(value, "__iter__")):
+        if isinstance(value, types.GeneratorType) or (not isinstance(value, StandIn) and hasattr(value, "__next__") and hasattr(value, "__iter__")):
             if not self.consume:
                 return ("iterator", ("unread",))
             if isinstance(value, types.GeneratorType):
@@ -2370,7 +2464,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut")
+                 "own_classes", "slow_read", "cut", "missed")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -2397,6 +2491,7 @@ class Outcome:
         self.limit = None              # for a timeout during the call: the time limit it ran past
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
         self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
+        self.missed = ()               # attributes looked for on an input's StandIn and not found, in this call
 
     def summary(self):
         out = {"kind": self.kind}
@@ -2777,6 +2872,7 @@ def call(world, target, call_input, seconds, reuse=None):
     starts at the same depth wherever it is made from (see at_call_depth)."""
     outcome = world.enter(at_call_depth, _run_call, world, target, call_input, seconds, reuse)
     outcome.cut = list(world.cut)   # in this call or an earlier one of the copy
+    outcome.missed = tuple(dict.fromkeys(MISSES))   # (_run_call starts the list afresh)
     return outcome
 
 
@@ -2826,6 +2922,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
+    del MISSES[:]
     _SLOW_GETTERS.clear()   # a getter slow on one input (one that waits for a sample) may not be on the next
     _SLOW_MODULE_GETTERS.clear()
     READ_SECONDS[0] = seconds

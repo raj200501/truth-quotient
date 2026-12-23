@@ -1,5 +1,6 @@
 """Claim Check input generation: concrete paths, the fixture folder, dict keys, keyword-only fields, abstract and
-generic bases, classes named in annotations, strings a pattern matches, and usage through helpers.
+generic bases, classes named in annotations, strings a pattern matches, usage through helpers, objects built from
+usage, inference kept per function, and files the checker's tree walks cannot finish.
 
 Each fix has a pair of versions that only inputs of the new kind reach: an equivalent pair, where the check must
 find no difference after running the changed lines, and a differing one, where it must find a counterexample whose
@@ -168,6 +169,23 @@ def test_dicts_without_the_keys_are_still_generated():
     assert all(isinstance(v, dict) and all(isinstance(k, str) for k in v) for v in values)
 
 
+def test_values_of_the_keys_follow_the_hint_or_are_text_and_scalars_first():
+    specs = spec_of("""
+        from typing import Any
+        def f(a: dict, b: dict[str, int], c: dict[str, Any]):
+            return a["x"], b["y"], c["z"]
+        """, "f")
+    assert specs["a"]["v"] == specs["c"]["v"] == {"t": "scalar"} and specs["b"]["v"] == {"t": "int"}
+    seeds = {"ints": [], "floats": [], "strs": []}
+    first = [d["x"] for d in draws(strategies.build(specs["a"], seeds), 300) if "x" in d]
+    assert sum(isinstance(v, str) for v in first) > len(first) / 4
+    assert all(v is None or isinstance(v, (str, bool, int, float)) for v in first)
+    later = [d["x"] for d in draws(strategies.build(specs["a"], seeds, edge=True), 300) if "x" in d]
+    assert any(isinstance(v, (list, dict)) for v in later)   # any value, later in the search (the edge phase)
+    hinted = [d["y"] for d in draws(strategies.build(specs["b"], seeds), 100) if "y" in d]
+    assert hinted and all(type(v) is int for v in hinted)
+
+
 def test_dict_keys_reach_the_changed_lines_equivalent_pair():
     new = """
         def label(record: dict) -> str:
@@ -306,6 +324,8 @@ attempts = {
     "chmod": lambda: os.chmod(os.path.join(root, "notes.txt"), 0o666),
     "utime": lambda: os.utime(os.path.join(root, "notes.txt"), (0, 0)),
     "symlink": lambda: os.symlink("/", os.path.join(root, "link")),
+    "setxattr": lambda: os.setxattr(os.path.join(root, "notes.txt"), "user.claimcheck", b"1"),
+    "removexattr": lambda: os.removexattr(root, "user.claimcheck"),
 }
 done = []
 for name, attempt in attempts.items():
@@ -332,6 +352,18 @@ def test_fixture_folder_cannot_be_changed_from_the_sandbox():
         out, status = sandbox.run(["-c", code, root], b"", 30, drop=True)
         assert status == 0 and json.loads(out) == [], (out, status)
     assert fixture.intact(root, owner=os.geteuid())
+
+
+def test_the_sandbox_refuses_extended_attribute_changes_and_the_after_check_covers_the_rest(tmp_path):
+    for event in ("os.setxattr", "os.removexattr"):
+        with pytest.raises(PermissionError):
+            child.audit(event, (str(tmp_path), "user.x", b"1", 0))
+    # What Python raises no audit event for (os.mkfifo, os.mknod), or audits without refusing (fcntl.ioctl),
+    # still changes the folder's entries or change times, which the check after the check sees.
+    root = fixture.build_at(str(tmp_path / "copy" / fixture.NAME), public=False, writable=True)
+    offered = (root, fixture.signature(root))
+    os.mkfifo(os.path.join(root, "empty", "fifo"))
+    assert not fixture.intact(root) and engine.fixture_changed(offered)
 
 
 def test_writes_into_the_fixture_are_set_aside_and_leave_it_unchanged():
@@ -373,6 +405,96 @@ def test_a_fixture_folder_changed_during_a_check_is_noticed(tmp_path):
     open(os.path.join(root, "added.txt"), "w").close()
     os.chmod(root, fixture.DIR_MODE)
     assert engine.fixture_changed(offered)
+
+
+def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
+    copy = fixture.build_at(str(tmp_path / "copy" / fixture.NAME), public=False)
+    notes = os.path.join(copy, "notes.txt")
+    os.utime(notes, (time.time(), os.stat(notes).st_mtime))      # what a read does on a strictatime mount
+    assert fixture.times_moved(copy) and fixture.intact(copy)
+    fixture.reset_times(copy)
+    assert not fixture.times_moved(copy) and fixture.intact(copy)
+    assert os.stat(notes).st_atime_ns == fixture.ATIME * 10 ** 9
+    root = fixture.ensure()
+    notes = os.path.join(root, "notes.txt")
+    os.utime(notes, (time.time(), os.stat(notes).st_mtime))
+    assert fixture.ensure() == root and os.stat(notes).st_atime_ns == fixture.ATIME * 10 ** 9
+    assert fixture.intact(root, owner=os.geteuid())
+
+
+def test_copies_for_ordinary_users_and_scripts_can_be_removed_by_their_owner(tmp_path):
+    def mode_set(base):
+        found = set()
+        for dirpath, dirnames, filenames in os.walk(base):
+            found.add(("dir", stat.S_IMODE(os.lstat(dirpath).st_mode)))
+            found |= {("file", stat.S_IMODE(os.lstat(os.path.join(dirpath, n)).st_mode)) for n in filenames}
+        return found
+    user = fixture.build_at(str(tmp_path / "user" / fixture.NAME), public=False, writable=True)
+    assert mode_set(user) == {("dir", 0o755), ("file", 0o644)} and fixture.intact(user)
+    assert not fixture.intact(user, writable=False) and fixture.intact(user, writable=True)
+    held = fixture.build_at(str(tmp_path / "held" / fixture.NAME), public=False, writable=False)
+    assert mode_set(held) == {("dir", 0o555), ("file", 0o444)} and fixture.intact(held)
+    # Where the checker keeps it: read-only as root (the sandbox's user is another user), owner-writable otherwise.
+    root = fixture.ensure()
+    assert fixture.intact(root, writable=os.geteuid() != 0)
+    # `rm -rf`, as the user who made it, takes a writable copy away.
+    subprocess.run(["rm", "-rf", user], check=True)
+    assert not os.path.exists(user)
+    # A copy a repro script makes in the temporary folder is writable, and discard removes it with its folder.
+    import tempfile
+    os.mkdir(tmp_path / "temporary")
+    original = tempfile.tempdir
+    tempfile.tempdir = str(tmp_path / "temporary")
+    try:
+        made, note = fixture.for_script("/proc/claimcheck-test/" + fixture.NAME)
+        assert made and mode_set(made) == {("dir", 0o755), ("file", 0o644)}
+        fixture.discard(str(tmp_path / "temporary" / "elsewhere" / fixture.NAME))   # not one it made: left alone
+        fixture.discard(made)
+        assert os.listdir(tmp_path / "temporary") == []
+    finally:
+        tempfile.tempdir = original
+
+
+def test_the_fixture_folder_is_named_by_what_it_holds(monkeypatch):
+    import re
+    assert re.fullmatch(r"fixture-[0-9a-f]{12}", fixture.NAME) and fixture._name() == fixture.NAME
+    changed = tuple((rel, (content + "x") if rel == "notes.txt" else content, mtime) for rel, content, mtime in fixture.TREE)
+    monkeypatch.setattr(fixture, "TREE", changed)
+    assert fixture._name() != fixture.NAME          # another checker version's tree: another folder
+    monkeypatch.undo()
+    monkeypatch.setattr(fixture, "ATIME", fixture.ATIME + 1)
+    assert fixture._name() != fixture.NAME
+
+
+def test_a_check_without_the_fixture_says_why(monkeypatch):
+    monkeypatch.setattr(engine.fixture, "location", lambda uid=None: None)
+    result = check(READ_OLD, READ_NEW, "first_line")
+    assert result["status"] == "unknown" and "raised on every input" in result["reason"], result
+    assert any(note.startswith("no sample folder was offered to the path inputs") and "temporary folder" in note
+               for note in result.get("notes", [])), result.get("notes")
+    # A function with no path input gets no such note.
+    plain = """
+        def double(n: int) -> int:
+            return n * 2
+        """
+    assert "notes" not in check(plain, swap(plain, "n * 2", "n + n"), "double")
+
+
+def test_reports_say_once_what_paths_in_the_sample_folder_name():
+    from tq.claimcheck import cli
+    root = "/var/cache/claimcheck/" + fixture.NAME
+    row = lambda name, call: {"status": "counterexample", "tier": "A", "path": "m.py", "qualname": name, "fixture": root,
+                              "counterexample": {"call": call, "class": "value", "old": {"kind": "return", "value": "1"},
+                                                 "new": {"kind": "return", "value": "2"}}}
+    results = [row("f", f"f({root + '/notes.txt'!r})"), row("g", f"g({root!r})")]
+    comment = cli.markdown_report(results, "no behavior change")
+    assert comment.count("name the checker's own sample folder") == 1 and root in comment
+    import io
+    text = io.StringIO()
+    cli.report(results, "no behavior change", out=text)
+    assert text.getvalue().count("name the checker's own sample folder") == 1
+    # Calls that do not name it: no such sentence.
+    assert "sample folder" not in cli.markdown_report([row("f", "f('/elsewhere')")], "no behavior change")
 
 
 READ_OLD = """
@@ -432,10 +554,42 @@ def test_fixture_folder_lets_the_check_reach_listing_code_differing_pair(tmp_pat
     temporary.mkdir()
     code, out = run_repro(moved, tmp_path, env={"TMPDIR": str(temporary)}, name="moved.py")
     assert code == 1 and "the versions differ" in out and "made it at" in out, out
-    made = [p for p in temporary.iterdir() if p.name.startswith("claimcheck-fixture-")]
-    assert made and fixture.intact(str(made[0] / fixture.NAME))
+    # The call it prints names the paths it called with, and it removes its copy when it ends.
+    shown = next(line for line in out.splitlines() if line.startswith("call:"))
+    assert str(temporary) in shown and elsewhere not in shown and root not in shown, shown
+    assert not any(p.name.startswith("claimcheck-fixture-") for p in temporary.iterdir())
     # A script whose input does not name the folder is the same as without this feature.
     assert "make_fixture" not in check(PATH_OLD, swap(PATH_OLD, '"missing "', '"gone "'), "describe")["repro"]["script"]
+
+
+def test_copies_of_sample_folder_paths_are_only_ever_exact():
+    root = "/var/cache/claimcheck/" + fixture.NAME
+    path = root + "/notes.txt"
+    seen = {tuple(v) for v in draws(strategies.correlated([path, "other"], root), 60)}
+    assert seen == {(path, "other"), (path, path)}         # never upper-cased, padded or cut: a script moves it as text
+    seen = {tuple(v) for v in draws(strategies.correlated(["abc", "other"], root), 200)}
+    assert {("abc", "ABC"), ("abc", "abc ")} <= seen       # other strings still get the derived copies
+
+
+def test_a_difference_that_hangs_on_the_sample_folders_place_carries_a_caveat(tmp_path):
+    root = fixture.ensure()
+    width = len(os.path.join(root, "notes.txt"))
+    old = f"""
+        import os
+
+        def short_name(path: str) -> str:
+            if not os.path.exists(path):
+                raise FileNotFoundError(path)
+            return path if len(path) <= {width} else "..." + path[-30:]
+        """
+    result = check(old, swap(old, f"<= {width}", f"< {width}"), "short_name")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result.get("reason")
+    assert root in result["counterexample"]["call"] and result["counterexample"]["fixture_elsewhere"] is False
+    assert result["tier"] == "B" and any("depends on where the checker's sample folder is" in c for c in result["caveats"])
+    # A difference that does not hang on the folder's place comes back with the folder elsewhere: tier A.
+    new = swap(READ_OLD, "readline().strip()", "readline().strip().upper()")
+    result = check(READ_OLD, new, "first_line")
+    assert result["counterexample"]["fixture_elsewhere"] is True and result["tier"] == "A", result.get("caveats")
 
 
 def test_the_old_version_raising_on_every_input_still_means_unknown():
@@ -446,6 +600,32 @@ def test_the_old_version_raising_on_every_input_still_means_unknown():
     new = swap(old, "NotImplementedError(path)", "NotImplementedError('size_of: ' + path)")
     result = check(old, new, "size_of")
     assert result["status"] == "unknown" and "raised on every input" in result["reason"], result
+
+
+CHDIR_OLD = """
+    import os
+
+    def enter(directory: str) -> str:
+        previous = os.getcwd()
+        try:
+            os.chdir(directory)
+        except OSError:
+            return "missing"
+        return previous
+    """
+
+
+def test_a_call_that_changes_the_working_folder_leaves_later_calls_alone(tmp_path):
+    # The fixture's folders are places to change into; every call, in every copy, starts where the first one did.
+    new = swap(CHDIR_OLD, "previous = os.getcwd()", "previous = os.path.abspath(os.curdir)")
+    result = check(CHDIR_OLD, new, "enter")
+    no_difference(result)
+    assert result["counts"]["excluded"] == 0
+    here = os.getcwd()
+    _, _, tier, _ = judged(job_for(CHDIR_OLD, new, "enter"), {"args": [os.path.dirname(here)], "kwargs": {}, "self": None}, "w")
+    assert tier == "same" and os.getcwd() == here
+    found, out = counterexample(check(CHDIR_OLD, swap(CHDIR_OLD, "return previous", "return previous + '/'"), "enter"), tmp_path)
+    assert os.getcwd() == here
 
 
 # -- 4. keyword-only dataclass fields ----------------------------------------------------------
@@ -620,7 +800,7 @@ def test_classes_named_only_in_annotations_are_kept_in_the_slice(monkeypatch):
         for version in ("old", "new"):
             assert "class Event" in job[version]["modules"]["m"]["source"]
         # The slice alone leaves the class out: nothing it runs reads the name.
-        monkeypatch.setattr(engine, "keep_classes", lambda slicer, classes: (None, False))
+        monkeypatch.setattr(engine, "keep_classes", lambda slicer, classes, entry=None: ({}, [], False))
         job, reason = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change)
         assert "class Event" not in job["old"]["modules"]["m"]["source"]
         monkeypatch.undo()
@@ -643,11 +823,75 @@ def test_postponed_annotation_classes_differing_pair(tmp_path):
     counterexample(check(STRING_OLD, new, "handle"), tmp_path)
 
 
-def test_a_version_without_the_input_class_is_refused():
+def test_a_version_without_the_input_class_runs_as_before():
+    # The new version has no Event at all: it is not refused; its inputs of that class are set aside there, as they
+    # were before classes were kept in the slice, and the result says why.
     new = swap(swap(STRING_OLD, "class Event:", "class Happening:"), '"small " + event.name', '"small: " + event.name')
     result = check(STRING_OLD, new, "handle")
-    assert result["status"] == "unknown" and "the inputs need the class Event" in result["reason"], result
-    assert "new version" in result["reason"]
+    assert result["status"] == "unknown" and result["counts"]["examples"] > 0, result
+    assert result["excluded"] == {"return/invalid": result["counts"]["examples"]}
+    assert result["notes"] == ["the inputs need the class Event (module m), which the new version does not define "
+                               "there: inputs built from it are set aside"]
+
+
+POINT = "from dataclasses import dataclass\n\n@dataclass\nclass Point:\n    x: int\n    y: int\n"
+NORM_OLD = """
+    from models import Point
+
+    def norm1(p: Point, scale: int) -> int:
+        if scale < 0:
+            raise ValueError("negative scale")
+        return (abs(p.x) + abs(p.y)) * scale
+    """
+
+
+def check_trees(old_files, new_files, name, path="m.py"):
+    results = engine.check_file(DictTree({k: textwrap.dedent(v) for k, v in old_files.items()}),
+                                DictTree({k: textwrap.dedent(v) for k, v in new_files.items()}), path, budget=BUDGET)
+    return {r.get("qualname"): r for r in results}[name]
+
+
+def test_a_class_moved_behind_a_star_import_is_built_as_before(tmp_path):
+    # The new models.py brings Point from geometry.py with `from geometry import *`; m.py still imports it from models.
+    old = {"m.py": NORM_OLD, "models.py": POINT}
+    new = {"m.py": swap(NORM_OLD, "return (abs(p.x) + abs(p.y)) * scale", "total = abs(p.x) + abs(p.y)\n        return total * scale"),
+           "models.py": "from geometry import *\n", "geometry.py": POINT}
+    result = check_trees(old, new, "norm1")
+    no_difference(result)
+    assert result["counts"]["excluded"] == 0
+    new["m.py"] = swap(NORM_OLD, "abs(p.y)", "p.y")
+    result = check_trees(old, new, "norm1")
+    found, _ = counterexample(result, tmp_path)
+    assert result["tier"] == "A" and found["call"].startswith("norm1(Point(")
+
+
+def test_a_class_moved_to_the_module_the_new_version_imports_it_from(tmp_path):
+    # models.py no longer has Point; the new m.py imports it from geometry.py, where the new version builds it.
+    from tq.claimcheck import functions
+    module = """
+        from __future__ import annotations
+        from typing import Optional
+        from models import Point
+
+        def norm1(p: Optional[Point], scale: int) -> int:
+            if p is None:
+                return scale * 2
+            return (abs(p.x) + abs(p.y)) * scale
+        """
+    old = {"m.py": module, "models.py": POINT + "\nOTHER = 1\n"}
+    moved = swap(module, "from models import Point", "from geometry import Point")
+    new = {"m.py": swap(moved, "scale * 2", "scale + scale"), "models.py": "OTHER = 1\n", "geometry.py": POINT}
+    change = next(c for c in functions.changes(textwrap.dedent(old["m.py"]), textwrap.dedent(new["m.py"])) if c["qualname"] == "norm1")
+    job, _ = engine.build_job(DictTree({k: textwrap.dedent(v) for k, v in old.items()}),
+                              DictTree({k: textwrap.dedent(v) for k, v in new.items()}), "m.py", change)
+    assert job["new"]["classes"] == {"models:Point": ["m", "Point"]} and "classes" not in job["old"]
+    result = check_trees(old, new, "norm1")
+    no_difference(result)
+    assert result["counts"]["excluded"] == 0   # the inputs built from Point are compared too
+    new["m.py"] = swap(moved, "abs(p.y)", "p.y")
+    result = check_trees(old, new, "norm1")
+    found, _ = counterexample(result, tmp_path)
+    assert result["tier"] == "A" and "Point(" in found["call"]
 
 
 # -- 7. strings a pattern matches ------------------------------------------------------------
@@ -728,6 +972,38 @@ def test_a_rejected_pattern_does_not_stop_the_check():
     new = swap(old, 'text == "x"', 'text in ("x",)')
     result = check(old, new, "odd")
     assert result["status"] == "no_difference", result
+
+
+def test_slow_patterns_are_skipped_or_cut_short_within_the_checks_time(monkeypatch):
+    # Strings long by force (a part repeated more than MAX_REPEAT times, a long shortest match) are not made at all.
+    assert strategies.too_long(r"\d{300}", 0) and strategies.too_long(r"(?:ab){3000}c", 0) and strategies.too_long(r"x{101}?", 0)
+    assert strategies.too_long(r"(?:a{20}){20}", 0)                     # its shortest match is 400 characters
+    assert not strategies.too_long(r"[0-9a-f]{64}", 0) and not strategies.too_long(r"^(a|b)*d{2,4000}$", 0)
+    started = time.monotonic()
+    assert strategies.pattern_strings(r"\d{1000}", 0) is None and strategies.pattern_strings(r"[a-f]{1200}", 0) is None
+    assert time.monotonic() - started < 0.5
+    # A try that runs past its time, or once the check's time for tries is spent, gives no strings.
+    assert strategies.pattern_strings(r"[a-c]{3}-cut", 0, seconds=1e-4) is None
+    monkeypatch.setattr(strategies, "PROBE_SPENT", [strategies.CHECK_PROBE_SECONDS])
+    assert strategies.pattern_strings(r"[a-c]{3}-spent", 0) is None
+    monkeypatch.undo()
+    assert strategies.pattern_strings(r"[a-c]{3}-fine", 0) is not None
+    # A parameter matched against several such patterns: the check runs as it did without them.
+    old = """
+        import re
+
+        def kind(text):
+            if re.fullmatch(r"\\d{1000}", text):
+                return "code"
+            if re.fullmatch(r"[a-f]{1200}", text):
+                return "hex"
+            if re.fullmatch(r"[A-Z]{1500}", text):
+                return "upper"
+            return "other"
+        """
+    started = time.monotonic()
+    no_difference(check(old, swap(old, 'return "other"', 'other = "other"\n            return other'), "kind"))
+    assert time.monotonic() - started < 40
 
 
 # -- 8. usage through helpers of the same module -----------------------------------------------
@@ -831,6 +1107,33 @@ def test_usage_through_helpers_is_merged_one_level():
     assert "keys" not in spec_of(shadowed, "rebinds", method=True)["data"]
 
 
+SERVICE_OLD = """
+    class Shapes:
+        def describe(self, shape):
+            return self._size(shape)
+
+        def _size(self, s):
+            area = s.width * s.height
+            if area > 50:
+                return "large"
+            return "small"
+    """
+
+
+def test_a_helper_called_through_self_is_followed_in_a_real_check(tmp_path):
+    # The engine's function node comes from its own parse of the file, not from the slice's tree: without the
+    # helper's usage the old version raised on every input.
+    from tq.claimcheck import functions
+    new = swap(SERVICE_OLD, "return self._size(shape)", "size = self._size(shape)\n            return size.title()")
+    change = next(c for c in functions.changes(textwrap.dedent(SERVICE_OLD), textwrap.dedent(new))
+                  if c["qualname"] == "Shapes.describe")
+    job, _ = engine.build_job(DictTree({"m.py": textwrap.dedent(SERVICE_OLD)}), DictTree({"m.py": textwrap.dedent(new)}),
+                              "m.py", change)
+    assert [sorted(p["spec"].get("attrs", {})) for p in job["params"]] == [["height", "width"]]
+    found, _ = counterexample(check(SERVICE_OLD, new, "Shapes.describe"), tmp_path)
+    assert found["call"].startswith("Shapes().describe(types.SimpleNamespace(")
+
+
 def test_usage_through_helpers_equivalent_pair():
     new = swap(HELPER_OLD, '        if area > 50:\n            return "large"\n        return "small"',
                '        return "large" if area > 50 else "small"')
@@ -841,6 +1144,225 @@ def test_usage_through_helpers_differing_pair(tmp_path):
     new = swap(HELPER_OLD, 'return "small"', 'return "little"')
     found, _ = counterexample(check(HELPER_OLD, new, "describe"), tmp_path)
     assert "SimpleNamespace(" in found["call"]
+
+
+# -- 9. objects built from usage hold only what the old version reads -------------------------------
+
+AREA_OLD = """
+    def describe(shape) -> str:
+        if shape.width * shape.height > 50:
+            return "large"
+        return "small"
+
+    class Rect:
+        def __init__(self, width, height):
+            self.width = width
+            self.height = height
+
+        def area(self):
+            return self.width * self.height
+    """
+AREA_NEW = swap(AREA_OLD, "if shape.width * shape.height > 50:", "if shape.area() > 50:")
+
+
+def job_for(old, new, name):
+    from tq.claimcheck import functions
+    old, new = textwrap.dedent(old), textwrap.dedent(new)
+    change = next(c for c in functions.changes(old, new) if c["qualname"] == name)
+    job, _ = engine.build_job(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", change, {"seconds": 2})
+    return job
+
+
+def judged(job, call_input, tag="s"):
+    from tq.claimcheck import runtime
+    worlds = (runtime.World(job["old"], tag + "o"), runtime.World(job["new"], tag + "n"), runtime.World(job["old"], tag + "c"))
+    targets = {"old": job["target_old"], "new": job["target_new"]}
+    return child.judge(*worlds, targets, call_input, 1.0)
+
+
+def test_an_object_built_from_usage_notes_the_attributes_it_lacks():
+    import copy
+    import pickle
+    import types
+    from tq.claimcheck import runtime
+    world = runtime.World(job_for(AREA_OLD, AREA_NEW, "describe")["old"], "u1")
+    shape = world.materialize(types.SimpleNamespace(width=2, height=[1]))
+    assert type(shape) is runtime.StandIn and isinstance(shape, types.SimpleNamespace)
+    # It shows, compares, copies and pickles as a types.SimpleNamespace.
+    assert repr(shape) == "namespace(width=2, height=[1])" and runtime.type_name(shape) == "types.SimpleNamespace"
+    assert child.to_src(shape) == "types.SimpleNamespace(width=2, height=[1])"
+    assert shape == types.SimpleNamespace(width=2, height=[1]) and repr(type(shape)) == "<class 'types.SimpleNamespace'>"
+    del runtime.MISSES[:]
+    for clone in (copy.copy(shape), copy.deepcopy(shape), pickle.loads(pickle.dumps(shape))):
+        assert type(clone) is runtime.StandIn and clone == shape
+    assert copy.deepcopy(shape).height is not shape.height
+    assert runtime.MISSES == []
+    # What it lacks, however the code looks for it, is noted.
+    assert getattr(shape, "colour", None) is None and not hasattr(shape, "label")
+    with pytest.raises(AttributeError, match="^'types.SimpleNamespace' object has no attribute 'area'$"):
+        shape.area()
+    with pytest.raises(AttributeError, match="^'types.SimpleNamespace' object has no attribute 'gone'$"):
+        del shape.gone
+    assert runtime.MISSES == ["colour", "label", "area", "gone"]
+
+
+def test_an_attribute_only_the_new_version_looks_for_sets_the_input_aside(tmp_path):
+    import types
+    job = job_for(AREA_OLD, AREA_NEW, "describe")
+    old, new, tier, kind = judged(job, {"args": [types.SimpleNamespace(width=8, height=9)], "kwargs": {}, "self": None})
+    assert (tier, kind) == ("excluded", child.STAND_IN_MISS) and new.missed == ("area",) and old.missed == ()
+    # Looked for in vain by both versions: compared as usual.
+    both = swap(AREA_NEW, "if shape.area() > 50:", "if getattr(shape, 'area', None) or shape.width * shape.height > 50:")
+    old_both = swap(AREA_OLD, "if shape.width", "if getattr(shape, 'area', None) or shape.width")
+    _, _, tier, _ = judged(job_for(old_both, swap(both, '"small"', '"tiny"'), "describe"),
+                           {"args": [types.SimpleNamespace(width=1, height=2)], "kwargs": {}, "self": None}, "t")
+    assert tier == "strong"
+    # A repro script makes the same objects and sets the same input aside.
+    result = {"path": "m.py", "qualname": "describe", "counterexample": {
+        "call": "describe(types.SimpleNamespace(width=8, height=9))", "class": "new raises", "old": {}, "new": {},
+        "input": {"args": ["types.SimpleNamespace(width=8, height=9)"], "kwargs": {}, "self": None}}}
+    script = tmp_path / "repro.py"
+    script.write_text(repro.script(job, result))
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0 and "no difference found on this input (excluded)" in run.stdout, run.stdout + run.stderr
+
+
+def test_a_helper_folded_into_a_property_is_not_a_counterexample():
+    # The old version reads first and last through a helper; the new one reads a property every real User has.
+    old = """
+        class User:
+            def __init__(self, first: str, last: str):
+                self.first = first
+                self.last = last
+
+        def _display_name(user):
+            return f"{user.first} {user.last}".strip()
+
+        def greet(user) -> str:
+            return "Hello, " + _display_name(user)
+        """
+    new = swap(swap(old, "                self.last = last\n",
+                    "                self.last = last\n\n            @property\n            def display_name(self) -> str:\n"
+                    "                return f\"{self.first} {self.last}\".strip()\n"),
+               'return "Hello, " + _display_name(user)', 'return "Hello, " + user.display_name')
+    result = check(old, new, "greet")
+    assert result["status"] == "unknown" and "display_name" in result["reason"], result.get("counterexample") or result
+    assert result["missed_attributes"] == ["display_name"] and result["excluded"] == {child.STAND_IN_MISS: result["counts"]["examples"]}
+    # The same refactor without the helper (the old version reads the attributes itself).
+    result = check(AREA_OLD, AREA_NEW, "describe")
+    assert result["status"] == "unknown" and result["missed_attributes"] == ["area"], result
+
+
+def test_a_difference_on_attributes_both_versions_read_is_still_found(tmp_path):
+    new = swap(AREA_OLD, 'return "small"', 'return "tiny" if shape.height * shape.width < 10 else "small"')
+    found, _ = counterexample(check(AREA_OLD, new, "describe"), tmp_path)
+    assert "SimpleNamespace(" in found["call"]
+
+
+# -- 10. inference kept per function, and files the tree walks cannot finish ----------------------
+
+SHARED = """
+    class Settings:
+        def __init__(self, name: str, retries: int, owner: "Owner"):
+            self.name, self.retries, self.owner = name, retries, owner
+
+    class Owner:
+        def __init__(self, email: str, team: str = ""):
+            self.email, self.team = email, team
+
+    def first(settings: Settings) -> str:
+        return settings.name
+
+    def second(settings: Settings, owner: Owner) -> int:
+        return settings.retries + len(owner.email)
+
+    def third(items: dict[str, Settings], key: str) -> str:
+        return items[key].owner.team
+    """
+
+
+def test_inference_is_kept_per_function_and_gives_the_same_specs(monkeypatch):
+    tree = ast.parse(textwrap.dedent(SHARED))
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    alone = [infer.function_params(f, infer.Context("m", tree)) for f in functions]   # a context each: nothing kept
+    calls = []
+    inner = infer._function_params
+    monkeypatch.setattr(infer, "_function_params", lambda *a: calls.append((id(a[0]), a[2], a[3])) or inner(*a))
+    context = infer.Context("m", tree)
+    shared = [infer.function_params(f, context) for f in functions]
+    assert shared == alone
+    # Each function is inferred once per depth it is met at, however many parameters name its class: Settings is
+    # the hint of `first` and of `second`.
+    settings_init = tree.body[0].body[0]
+    assert len(calls) == len(set(calls)) and calls.count((id(settings_init), True, 1)) == 1, calls
+    # What a caller gets is its own copy: changing it changes nothing kept.
+    shared[0][0]["spec"]["params"].clear()
+    assert infer.function_params(functions[0], context) == alone[0]
+
+
+def test_a_constructor_that_leads_back_to_itself_stops_at_once():
+    source = textwrap.dedent("""
+        class A:
+            def __init__(self, other):
+                if isinstance(other, B):
+                    self.other = other
+
+        class B:
+            def __init__(self, other):
+                if isinstance(other, A):
+                    self.other = other
+
+        def use(a: A) -> int:
+            return 1
+        """)
+    tree = ast.parse(source)
+    function = tree.body[-1]
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(100000)   # without the check, this recursion would run until the interpreter's limit
+    try:
+        started = time.monotonic()
+        with pytest.raises(RecursionError):
+            infer.function_params(function, infer.Context("m", tree))
+        assert time.monotonic() - started < 5
+    finally:
+        sys.setrecursionlimit(limit)
+    # The engine turns that into an unknown result for the function, as before.
+    new = swap(source, "return 1", "return 2")
+    result = check(source, new, "use")
+    assert result["status"] == "unknown" and result["reason"] == "slicing recursion limit", result
+
+
+def test_a_function_nested_too_deeply_leaves_the_rest_of_the_file_checked():
+    chain = "def classify(x):\n    if x == 0:\n        return 0\n" + "".join(
+        f"    elif x == {i}:\n        return {i}\n" for i in range(1, 400)) + "    return -1\n"
+    small = "\n\ndef double(x: int) -> int:\n    return x * 2\n"
+    old = chain + small
+    new = chain + small.replace("x * 2", "x + x")
+    results = engine.check_file(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", budget=BUDGET)
+    assert [(r["qualname"], r["status"]) for r in results] == [("double", "no_difference")], results
+    # When the deep function itself changed: it is not checked, and says why; the rest still is.
+    changed = chain.replace("return 7\n", "return 70\n") + small.replace("x * 2", "x + x")
+    results = {r["qualname"]: r for r in engine.check_file(DictTree({"m.py": old}), DictTree({"m.py": changed}), "m.py",
+                                                            budget=BUDGET)}
+    assert results["double"]["status"] == "no_difference"
+    assert results["classify"]["status"] == "not_compared" and results["classify"]["change"] == "unparsable"
+    assert "nested too deeply" in results["classify"]["reason"]
+    from tq.claimcheck import cli, functions
+    assert "NOT CHECKED  m.py::classify" in cli_text(results.values())
+    assert "classify" in cli.markdown_report(list(results.values()), "no behavior change")
+    # A module-level statement nested as deeply (a sum of 1000 terms): the names it binds are still compared.
+    deep_value = "LIMIT = " + " + ".join(["1"] * 1000) + "\n"
+    rows = functions.changes(deep_value + small, deep_value.replace("+ 1\n", "+ 2\n") + small)
+    assert [(r["qualname"], r["status"]) for r in rows] == [("LIMIT", "uncovered")], rows
+    assert functions.changes(deep_value + small, deep_value + small) == []
+
+
+def cli_text(results):
+    import io
+    from tq.claimcheck import cli
+    out = io.StringIO()
+    cli.report(list(results), "", out=out)
+    return out.getvalue()
 
 
 # -- what stays as it was ------------------------------------------------------------------------

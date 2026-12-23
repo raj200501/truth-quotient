@@ -17,7 +17,7 @@ Usage also adds to a declared type, without replacing it:
   lower() and similar) is also offered strings the pattern matches in full;
 * paths: a str parameter (or one of unknown type) with a path-like name
   (PATH_NAMES), or a str alongside a Path in a union, is also offered the
-  checker's read-only fixture folder and the files in it (see fixture.py);
+  checker's fixture folder of sample files and the files in it (see fixture.py);
   a Path hint always is.
 
 A parameter passed unchanged to a function of the same module (or to a method
@@ -27,6 +27,7 @@ the patterns it matches it against (see Usage.merge); one level, never further
 (see collect_usage).
 """
 import ast
+import copy
 import re
 
 STR_METHODS = {"lower", "upper", "strip", "lstrip", "rstrip", "split", "rsplit", "splitlines", "startswith", "endswith",
@@ -95,6 +96,7 @@ class Context:
         # The module's own functions, and for each method the class it is defined in (for usage through helpers).
         self.functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
         self.owners = {}
+        self.places = None   # where each of the module's definitions is (see own_node)
         stack = [n for n in tree.body if isinstance(n, ast.ClassDef)]
         while stack:
             cls = stack.pop()
@@ -104,6 +106,10 @@ class Context:
                 elif isinstance(member, ast.ClassDef):
                     stack.append(member)
         self._patterns = None
+        # Results kept per function node (see remembered): the parse trees they are keyed by stay alive with the
+        # context (its own tree, and the slicer's modules).
+        self.memo = {}
+        self.inferring = set()   # the function_params calls under way (see function_params)
         self.imported = {}
         for node in tree.body:
             if isinstance(node, ast.ImportFrom) and slicer is not None:
@@ -130,11 +136,38 @@ class Context:
         """The class a method is defined in, or None."""
         return self.owners.get(id(function))
 
+    def own_node(self, function):
+        """This module's own node for a function of it that comes from another parse of the same source (the
+        engine's list of changes), so that its class and its helpers are found; else the function itself."""
+        if self.places is None:
+            self.places = {}
+            for node in ast.walk(self.tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.places.setdefault(place(node), node)
+        return self.places.get(place(function), function)
+
     def module_patterns(self):
         """Module-level names bound to a literal regular expression (see regex_names)."""
         if self._patterns is None:
             self._patterns = regex_names(self.tree.body, top=True)
         return self._patterns
+
+
+def remembered(context, kind, node, compute, *key):
+    """compute(), kept in the context per (kind, node, key) for a function node of a parse tree the context keeps
+    alive (none is kept without a context, or for a list of statements).  The value is shared: callers only read
+    it."""
+    if context is None or not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return compute()
+    entry = (kind, id(node)) + key
+    if entry not in context.memo:
+        context.memo[entry] = (node, compute())   # (the node too: its id stays its own while it is kept)
+    return context.memo[entry][1]
+
+
+def place(function):
+    """Where a definition is in its module: the same for the same function in two parses of one source."""
+    return (getattr(function, "name", None), getattr(function, "lineno", None), getattr(function, "col_offset", None))
 
 
 def base_names(node):
@@ -716,20 +749,25 @@ def own_nodes(function):
             stack.extend(reversed(list(ast.iter_child_nodes(node))))
 
 
-def rebound(function, name):
+def rebound(function, name, context=None):
     """Whether a function's body binds or deletes the name (so a call may pass something other than the
     parameter); nested functions and comprehensions with a variable of that name count too."""
+    return name in remembered(context, "rebound", function, lambda: rebound_names(function))
+
+
+def rebound_names(function):
+    """Every name rebound() is true of, in one walk of the function."""
+    names = set()
     for node in ast.walk(function):
-        if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, (ast.Store, ast.Del)):
-            return True
-        if isinstance(node, (ast.Global, ast.Nonlocal)) and name in node.names:
-            return True
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            names |= set(node.names)
         if node is not function and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             args = node.args
-            if name in [a.arg for a in args.posonlyargs + args.args + args.kwonlyargs] + \
-                    [a.arg for a in (args.vararg, args.kwarg) if a is not None]:
-                return True
-    return False
+            names |= {a.arg for a in args.posonlyargs + args.args + args.kwonlyargs}
+            names |= {a.arg for a in (args.vararg, args.kwarg) if a is not None}
+    return names
 
 
 def local_names(function):
@@ -759,17 +797,16 @@ def helper_calls(function, name, context):
     unchanged to a function of the same module (called by a name the function does not bind itself) or to a
     method of the same class (called through the method's own first parameter, self or cls, never rebound).
     None of them is the function itself."""
-    if context is None or not hasattr(function, "args") or rebound(function, name):
+    if context is None or not hasattr(function, "args") or rebound(function, name, context):
         return []
-    bound, params = local_names(function)
+    bound, params = remembered(context, "locals", function, lambda: local_names(function))
     owner = context.owner(function)
     methods = {m.name: m for m in owner.body if isinstance(m, ast.FunctionDef)} if owner is not None else {}
     receiver = params[0] if owner is not None and params and params[0] in ("self", "cls") and not is_static(function) \
-        and not rebound(function, params[0]) else None
+        and not rebound(function, params[0], context) else None
     out, seen = [], set()
-    for node in own_nodes(function):
-        if not isinstance(node, ast.Call):
-            continue
+    calls = remembered(context, "calls", function, lambda: [n for n in own_nodes(function) if isinstance(n, ast.Call)])
+    for node in calls:
         func, target, offset = node.func, None, 0
         if isinstance(func, ast.Name) and func.id in context.functions and func.id not in bound and func.id not in params:
             target = context.functions[func.id]
@@ -816,10 +853,18 @@ def scope_regexes(function, context):
 def collect_usage(function, name, consts=None, context=None, follow=True):
     """How a function (or a list of statements) uses the parameter `name` (a Usage).  With `follow`, the
     usage of each helper the parameter is passed to unchanged (helper_calls) is merged in: one level, so the
-    helpers' own helpers are not followed and recursion cannot loop."""
+    helpers' own helpers are not followed and recursion cannot loop.  Kept per function, parameter and
+    `follow` (remembered): the class a parameter is hinted with is often met again, for each function that
+    takes it, and its constructor's parameters are inferred each time."""
+    if consts:
+        return _collect_usage(function, name, consts, context, follow)
+    return remembered(context, "usage", function, lambda: _collect_usage(function, name, None, context, follow), name, follow)
+
+
+def _collect_usage(function, name, consts, context, follow):
     body = function.body if hasattr(function, "body") and isinstance(function.body, list) else list(function)
-    consts = dict(consts or {}, **constant_locals(body))
-    usage = Usage(name, consts, scope_regexes(function, context))
+    consts = dict(consts or {}, **remembered(context, "constants", function, lambda: constant_locals(body)))
+    usage = Usage(name, consts, remembered(context, "regexes", function, lambda: scope_regexes(function, context)))
     for statement in body:
         usage.visit(statement)
     if follow:
@@ -913,7 +958,27 @@ def default_spec(node):
 
 
 def function_params(function, context, method=False, depth=0):
-    """Specs for a function's parameters (the first one skipped for methods)."""
+    """Specs for a function's parameters (the first one skipped for methods).  Kept per function, `method` and
+    `depth` in the context (remembered), and given out as copies; the classes a parameter is hinted with lead to
+    their constructors' parameters (constructor_params), so the same constructor is met again and again.  Met
+    again while its own inference is under way, with the same arguments, it would recurse without end (a class
+    whose constructor checks isinstance against a class whose constructor checks it back): RecursionError, which
+    is where that recursion ends too, only later."""
+    if context is None:
+        return _function_params(function, context, method, depth)
+    key = ("params", id(function), method, depth)
+    if key in context.inferring:
+        raise RecursionError("inferring the parameters of a constructor leads back to it")
+    if key not in context.memo:
+        context.inferring.add(key)
+        try:
+            context.memo[key] = (function, _function_params(function, context, method, depth))
+        finally:
+            context.inferring.discard(key)
+    return copy.deepcopy(context.memo[key][1])
+
+
+def _function_params(function, context, method, depth):
     args = function.args
     positional = args.posonlyargs + args.args
     defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
@@ -976,9 +1041,10 @@ def each_member(spec, change):
 def added(spec, usage, name, hinted):
     """A parameter's spec with what its usage adds to a declared type: the keys the body reads, for a dict hinted
     with str or unknown keys and no keys of its own (x["k"], x.get("k") and "k" in x; optional keys, so dicts
-    without them are still generated); the patterns a str is matched against (Usage.regex_use); and the fixture
-    folder for path-like parameters (mark_paths).  Members of a union are treated alike; a spec this changes
-    nothing in is returned as it was."""
+    without them are still generated), whose values keep the hint's value type, or when it gives none are text or
+    simple scalars first (the "scalar" spec, see strategies.scalars); the patterns a str is matched against
+    (Usage.regex_use); and the fixture folder for path-like parameters (mark_paths).  Members of a union are
+    treated alike; a spec this changes nothing in is returned as it was."""
     if not isinstance(spec, dict):
         return spec
     keys = sorted(usage.keys | usage.member_keys)[:12] if usage is not None else []
@@ -988,6 +1054,8 @@ def added(spec, usage, name, hinted):
         t = member.get("t")
         if t == "dict" and hinted and keys and "keys" not in member and "abc" not in member \
                 and member.get("k", {}).get("t") in ("str", "any"):
+            if member.get("v", {"t": "any"}).get("t", "any") == "any":   # no value type: text or a scalar first
+                return dict(member, keys=keys, v={"t": "scalar"})
             return dict(member, keys=keys)
         if t == "str" and patterns and "regex" not in member:
             return dict(member, regex=patterns)

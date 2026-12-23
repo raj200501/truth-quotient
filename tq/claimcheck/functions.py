@@ -6,6 +6,43 @@ from . import astutil
 
 
 ACCESSORS = ("setter", "deleter")
+DEEP = ("nested too deeply for the checker to compare (walking it reaches Python's recursion limit, as a long "
+        "elif chain does); not checked")
+
+
+def dump(node):
+    """astutil.normalized_dump(node), or for a node nested too deeply for its recursive walks (RecursionError), a
+    plain walk of its fields that has no depth limit, marked "deep:" (deep): one that sees formatting and
+    docstrings as changes."""
+    try:
+        return astutil.normalized_dump(node)
+    except RecursionError:
+        return "deep:" + flat_dump(node)
+
+
+def deep(text):
+    """Whether a dump came from flat_dump (see dump)."""
+    return text.startswith("deep:")
+
+
+def flat_dump(node):
+    """The node's type and fields, in order, positions left out: a walk with a stack of its own, not Python's."""
+    out, stack = [], [(False, node)]
+    while stack:
+        closing, item = stack.pop()
+        if closing:
+            out.append(item)
+        elif isinstance(item, ast.AST):
+            out.append(type(item).__name__ + "(")
+            stack.append((True, ")"))
+            stack.extend((False, getattr(item, name, None)) for name in reversed(item._fields))
+        elif isinstance(item, list):
+            out.append("[")
+            stack.append((True, "]"))
+            stack.extend((False, value) for value in reversed(item))
+        else:
+            out.append(repr(item))
+    return " ".join(out)
 
 
 def accessor(member):
@@ -142,13 +179,13 @@ def module_state(tree):
     for statement in tree.body:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
-        dump = astutil.normalized_dump(statement)
+        found = dump(statement)
         names = astutil.binds(statement)
         for name in names:
-            bound.setdefault(name, []).append(dump)
+            bound.setdefault(name, []).append(found)
         if not names:
             for root in astutil.mutated_roots(statement):
-                effects.setdefault(root, []).append(dump)
+                effects.setdefault(root, []).append(found)
     return bound, effects
 
 
@@ -177,28 +214,28 @@ def class_header(node):
     body = [s for s in node.body if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
             and not (isinstance(s, ast.Expr) and isinstance(getattr(s, "value", None), ast.Constant) and isinstance(s.value.value, str))]
     parts = node.bases + [k.value for k in node.keywords] + node.decorator_list + body
-    return [astutil.normalized_dump(p) for p in parts] + [k.arg for k in node.keywords]
+    return [dump(p) for p in parts] + [k.arg for k in node.keywords]
 
 
 def class_bindings(node):
     """name -> dumps of the class-body statements binding it (nested classes and annotated fields
     included), and "<header>" -> the bases, keywords, decorators and statements that bind nothing."""
     out = {}
-    header = [astutil.normalized_dump(p) for p in node.bases + [k.value for k in node.keywords] + node.decorator_list]
+    header = [dump(p) for p in node.bases + [k.value for k in node.keywords] + node.decorator_list]
     header += [k.arg or "**" for k in node.keywords]
     for statement in node.body:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str):
             continue
-        dump = astutil.normalized_dump(statement)
+        found = dump(statement)
         names = astutil.binds(statement)
         if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             names = {statement.target.id}   # a dataclass field, with or without a default
         for name in names:
-            out.setdefault(name, []).append(dump)
+            out.setdefault(name, []).append(found)
         if not names:
-            header.append(dump)
+            header.append(found)
     out["<header>"] = header
     return out
 
@@ -286,6 +323,8 @@ def changes(old_source, new_source):
     except SyntaxError as error:
         return [{"qualname": None, "status": "unparsable", "reason": str(error)}]
     old_defs, new_defs = definitions(old_tree), definitions(new_tree)
+    dumps = {}   # each definition's dump, made once (see dump)
+    text = lambda node: dumps[id(node)] if id(node) in dumps else dumps.setdefault(id(node), dump(node))
     old_lines = (old_source or "").splitlines()
     new_lines = (new_source or "").splitlines()
     out = []
@@ -293,7 +332,7 @@ def changes(old_source, new_source):
     # Top-level functions and classes whose code changed: a definition decorated with one of
     # them is wrapped differently, though its own code is the same.
     changed_top = {name for name in set(old_defs) & set(new_defs)
-                   if "." not in name and astutil.normalized_dump(old_defs[name]) != astutil.normalized_dump(new_defs[name])}
+                   if "." not in name and text(old_defs[name]) != text(new_defs[name])}
     # A class whose bases, decorators or class-level statements changed (class ConfigError(ValueError)
     # -> class ConfigError(Exception), @enum.unique added) changes what every reader of its name gets.
     module_altered = set(altered)
@@ -307,7 +346,8 @@ def changes(old_source, new_source):
     skipped_affected = []
     for name in sorted(set(old_defs) & set(new_defs)):
         o, n = old_defs[name], new_defs[name]
-        if astutil.normalized_dump(o) == astutil.normalized_dump(n):
+        too_deep = deep(text(o)) or deep(text(n))
+        if text(o) == text(n):
             reads = global_reads(o)
             via = sorted(set(reads) & altered - {a.arg for a in ast.walk(o.args) if isinstance(a, ast.arg)})
             decorators = set()
@@ -317,6 +357,9 @@ def changes(old_source, new_source):
             owner = owner_class(name, old_classes)
             cls_via, cls_lines = class_via(name, o, owner, class_attrs, bases) if owner else ([], set())
             via += [v for v in cls_via if v not in via]
+            if via and too_deep:
+                out.append({"qualname": name, "status": "unparsable", "reason": DEEP})
+                continue
             if via and affected >= MAX_AFFECTED:
                 skipped_affected.append(name)
             elif via:
@@ -330,6 +373,9 @@ def changes(old_source, new_source):
                 continue
             if ast.get_source_segment(old_source, o) != ast.get_source_segment(new_source, n):
                 out.append({"qualname": name, "status": "cosmetic", "old": o, "new": n})
+            continue
+        if too_deep:
+            out.append({"qualname": name, "status": "unparsable", "reason": DEEP})
             continue
         lines_old, lines_new = changed_lines(old_lines, new_lines, o, n)
         out.append({"qualname": name, "new_qualname": name, "status": "modified", "old": o, "new": n,
@@ -346,7 +392,9 @@ def changes(old_source, new_source):
                 continue
             if signature(o)["positional"] != signature(n)["positional"]:
                 continue
-            ratio = difflib.SequenceMatcher(a=astutil.normalized_dump(o), b=astutil.normalized_dump(n), autojunk=False).ratio()
+            if deep(text(o)) or deep(text(n)):
+                continue
+            ratio = difflib.SequenceMatcher(a=text(o), b=text(n), autojunk=False).ratio()
             if ratio > best_ratio:
                 best, best_ratio = other, ratio
         if best is not None and best_ratio >= 0.7:
@@ -399,7 +447,7 @@ def uncovered(old_tree, new_tree, rows, module_altered, skipped_affected):
     old_top = {s.name: s for s in old_tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     new_top = {s.name: s for s in new_tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     for name in sorted(set(old_top) & set(new_top)):
-        if name in covered or astutil.normalized_dump(old_top[name]) == astutil.normalized_dump(new_top[name]):
+        if name in covered or dump(old_top[name]) == dump(new_top[name]):
             continue
         if isinstance(old_top[name], ast.ClassDef):
             out.append({"qualname": name, "status": "uncovered",
@@ -410,7 +458,7 @@ def uncovered(old_tree, new_tree, rows, module_altered, skipped_affected):
             continue
         out.append({"qualname": name, "status": "uncovered",
                     "reason": "module-level name changed and no function in this file reads it (other files may); not checked"})
-    settings = [[astutil.normalized_dump(tree.body[i]) for i in astutil.setting_statements(tree.body)]
+    settings = [[dump(tree.body[i]) for i in astutil.setting_statements(tree.body)]
                 for tree in (old_tree, new_tree)]
     if settings[0] != settings[1]:   # named by the settings the changed statements name (all of them if none)
         changed = (set(settings[0]) ^ set(settings[1])) or set(settings[0] + settings[1])

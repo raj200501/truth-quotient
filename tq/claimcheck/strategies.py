@@ -5,7 +5,8 @@ Spec forms: {"t": "int"|"float"|"str"|"bytes"|"bool"|"none"|"any"|"callable"},
 {"t": "tuple", "of": spec, "variadic": true}, {"t": "dict", "k": spec, "v": spec, "keys": [...]},
 {"t": "union", "of": [spec, ...]}, {"t": "literal", "values": [...]},
 {"t": "obj", "attrs": {name: spec}}, {"t": "class", "module": m, "qualname": q, "params": [...]},
-{"t": "enum", "module": m, "qualname": q}, {"t": "date"|"datetime"|"decimal"|"path"}.
+{"t": "enum", "module": m, "qualname": q}, {"t": "date"|"datetime"|"decimal"|"path"},
+{"t": "scalar"} (text or a simple scalar first, any value in the edge phase: see scalars).
 
 A str spec may also carry "regex": [[pattern, flags], ...] (strings each pattern matches in full are
 offered next to the usual text, see pattern_strings) and "pathlike": true; a spec of unknown type may carry
@@ -19,11 +20,18 @@ import decimal
 import pathlib
 import re
 import string
+import threading
+import time
 import types
 
 from hypothesis import strategies as st
 
-from .runtime import Construct, EnumPick, OMIT, OneShot, Seeded
+from .runtime import CallTimeout, Construct, EnumPick, OMIT, OneShot, Seeded, timeout
+
+try:
+    from re import _parser as _regex_parser   # Python 3.11 and later
+except ImportError:   # pragma: no cover
+    import sre_parse as _regex_parser
 
 PRINTABLE = string.ascii_letters + string.digits + " _-.,:/@#"
 SMALL_INT = st.integers(-3, 12)
@@ -120,6 +128,15 @@ def anything(seeds, edge=False):
     return st.one_of(*options)
 
 
+def scalars(seeds, edge=False):
+    """The values of the keys a body reads from a dict whose hint gives its values no type (infer.added): text half
+    the time, else None, a bool, an int or a float, the way such records usually hold them; in the edge phase any
+    value at all (lists, dicts), which `dict` allows."""
+    if edge:
+        return anything(seeds, edge)
+    return either(texts(seeds), st.one_of(st.none(), st.booleans(), SMALL_INT, ints(seeds), st.floats(-10, 10, allow_nan=False)))
+
+
 def hashable_anything(seeds, edge=False):
     return st.one_of(st.none(), st.booleans(), SMALL_INT, texts(seeds, edge), st.floats(-10, 10, allow_nan=False),
                      st.tuples(SMALL_INT, SMALL_INT))
@@ -165,6 +182,8 @@ def build(spec, seeds, depth=0, edge=False):
         return st.booleans()
     if t == "none":
         return st.none()
+    if t == "scalar":
+        return scalars(seeds, edge)
     if t == "list":
         items = sized_lists(build(spec.get("of", {"t": "any"}), seeds, depth + 1, edge), seeds)
         if spec.get("of", {}).get("t") == "float":
@@ -260,34 +279,84 @@ def fixture_strategy(seeds):
 
 
 PROBED = {}
+PROBE_SECONDS = 0.5        # the try of one pattern (see pattern_strings)
+SPEC_PROBE_SECONDS = 1.0   # the tries of all the patterns of one parameter (see extended)
+CHECK_PROBE_SECONDS = 3.0  # the tries of all the patterns in one check (PROBE_SPENT, which child.Search resets)
+PROBE_SPENT = [0.0]
+MAX_REPEAT = 100           # a pattern that must repeat a part more times than this is not used (see too_long)
+MAX_WIDTH = 256            # nor one whose shortest match is longer than this
+REPEATS = ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT")   # the parser's names for a repeated part
 
 
-def pattern_strings(pattern, flags):
-    """Strings the pattern matches in full, or None when Python cannot compile it, Hypothesis refuses it, or a
-    short deterministic try finds no string it can generate (a pattern no string matches in full, such as a
-    look-behind at its start).  Results are kept per pattern."""
+def too_long(pattern, flags):
+    """Whether every string a pattern matches is long by force: a part it must repeat more than MAX_REPEAT times,
+    or no match shorter than MAX_WIDTH characters (\\d{300}).  Making such strings, and shrinking an input that
+    holds one, takes seconds each, which the search's time cannot spare."""
+    try:
+        parsed = _regex_parser.parse(pattern, flags)
+        if parsed.getwidth()[0] > MAX_WIDTH:
+            return True
+    except Exception:
+        return False   # (compiling it fails as well, in pattern_strings)
+    stack = [parsed]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, (list, tuple)) or hasattr(item, "data"):
+            for part in (item.data if hasattr(item, "data") else item):
+                if isinstance(part, tuple) and len(part) == 2 and str(part[0]) in REPEATS and part[1][0] > MAX_REPEAT:
+                    return True
+                if isinstance(part, (list, tuple)) or hasattr(part, "data"):
+                    stack.append(part)
+    return False
+
+
+def pattern_strings(pattern, flags, seconds=PROBE_SECONDS):
+    """Strings the pattern matches in full, or None when Python cannot compile it, Hypothesis refuses it, its
+    strings are long by force (too_long), or a short deterministic try finds no string it can generate within
+    `seconds` (a pattern no string matches in full, such as a look-behind at its start).  Every try counts
+    against the check's CHECK_PROBE_SECONDS; once they are spent no further pattern is tried.  Results are kept
+    per pattern."""
     key = (pattern, flags)
     if key not in PROBED:
         PROBED[key] = None
+        seconds = min(seconds, CHECK_PROBE_SECONDS - PROBE_SPENT[0])
+        if seconds <= 0 or too_long(pattern, flags):
+            return None
+        from hypothesis import HealthCheck, Phase, Verbosity, find, settings
+        began = time.monotonic()
         try:
-            from hypothesis import HealthCheck, Verbosity, find, settings
             strategy = st.from_regex(re.compile(pattern, flags), fullmatch=True)
             strategy.validate()
-            find(strategy, lambda text: True, settings=settings(max_examples=25, database=None, derandomize=True, deadline=None,
-                                                                 suppress_health_check=list(HealthCheck), verbosity=Verbosity.quiet))
+            # Generating only: one string found is enough, and shrinking it (to no use) takes the time.
+            try_once = lambda: find(strategy, lambda text: True, settings=settings(
+                max_examples=25, database=None, derandomize=True, deadline=None, phases=[Phase.generate],
+                suppress_health_check=list(HealthCheck), verbosity=Verbosity.quiet))
+            if threading.current_thread() is threading.main_thread():
+                with timeout(seconds):   # (the time limit needs the main thread's signals)
+                    try_once()
+            else:
+                try_once()
             PROBED[key] = strategy
-        except Exception:
+        except (Exception, CallTimeout):
             PROBED[key] = None
+        finally:
+            PROBE_SPENT[0] += time.monotonic() - began
     return PROBED[key]
 
 
 def extended(strategy, spec, seeds):
     """A str strategy with the further options its spec asks for: strings its patterns match in full ("regex")
     and the fixture's paths ("pathlike").  Those come half the time, the usual text the other half, and
-    shrinking prefers the usual text; a spec that asks for nothing gets `strategy` itself."""
+    shrinking prefers the usual text; a spec that asks for nothing gets `strategy` itself.  Its patterns are
+    tried for SPEC_PROBE_SECONDS at most, together."""
     options = []
+    spent = 0.0
     for pattern, flags in spec.get("regex") or []:
-        matching = pattern_strings(pattern, flags)
+        if spent >= SPEC_PROBE_SECONDS:
+            break
+        began = time.monotonic()
+        matching = pattern_strings(pattern, flags, min(PROBE_SECONDS, SPEC_PROBE_SECONDS - spent))
+        spent += time.monotonic() - began
         if matching is not None:
             options.append(matching)
     if spec.get("pathlike") and fixture_strategy(seeds) is not None:
@@ -324,7 +393,8 @@ def signature_strategies(params, seeds, depth=0, edge=False):
             keywords[p["name"]] = st.one_of(st.just(OMIT), value) if p.get("default") else value
     args = st.tuples(*positional).map(list)
     if len(positional) >= 2:
-        args = args.flatmap(correlated)
+        root = next((p for p in seeds.get("paths") or [] if isinstance(p, str)), None)
+        args = args.flatmap(lambda values: correlated(values, root))
     return args, st.fixed_dictionaries(keywords)
 
 
@@ -336,16 +406,24 @@ TRANSFORMS = {
 }
 
 
-def correlated(values):
+def correlated(values, root=None):
     """The arguments as drawn (half the time), or with a later argument derived from an earlier one of
     the same type: equal, one apart, upper- or lower-cased, padded.  Comparisons between parameters
     (lo < hi against lo <= hi, a.lower() == b.lower() against a.casefold() == b.casefold())
     only differ on such pairs, which independent draws almost never produce; arithmetic between them
-    (a // b against int(a / b)) differs on pairs no transform gives, so the draws stay half of all."""
+    (a // b against int(a / b)) differs on pairs no transform gives, so the draws stay half of all.
+    A string that names the fixture folder (its root `root`, see fixture.py) is only ever copied as it is: a
+    repro script run elsewhere moves the fixture's paths by plain text replacement, which an upper-cased or
+    cut copy would escape."""
     variants = [values]
     for i, first in enumerate(values):
         for j in range(i + 1, len(values)):
             if type(first) is type(values[j]) and type(first) in TRANSFORMS:
+                if root and type(first) is str and root in first:
+                    variant = list(values)
+                    variant[j] = first
+                    variants.append(variant)
+                    continue
                 for transform in TRANSFORMS[type(first)]:
                     try:
                         variant = list(values)

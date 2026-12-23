@@ -31,6 +31,7 @@ WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 BLOCKED_EVENTS = {
     "os.system", "os.fork", "os.forkpty", "os.kill", "os.killpg", "os.remove", "os.rmdir", "os.rename",
     "os.replace", "os.mkdir", "os.chmod", "os.chown", "os.link", "os.symlink", "os.truncate", "os.utime",
+    "os.setxattr", "os.removexattr",
     "os.putenv", "os.unsetenv", "os.chroot", "os.setuid", "os.setgid", "os.add_dll_directory", "os.startfile",
     "pty.spawn", "builtins.input", "webbrowser.open", "sqlite3.connect", "ftplib.connect", "smtplib.connect",
     "poplib.connect", "imaplib.open", "telnetlib.Telnet.open", "nntplib.connect", "http.client.connect",
@@ -64,7 +65,7 @@ def to_src(value, world=None):
     if isinstance(value, EnumPick):
         if world is not None:
             try:
-                members = list(world.resolve(value.module, value.qualname))
+                members = list(world.resolve(*world.place(value.module, value.qualname)))
                 return f"{value.qualname}.{members[value.index % len(members)].name}"
             except Exception:
                 pass
@@ -419,10 +420,27 @@ def input_key(call_input):
 
 
 SLOW_ONE_SIDE = "a getter ran out of time in one version only"
+# An object built from what the old version reads holds only those attributes; real objects may have the one
+# the new version looked for (see runtime.StandIn).
+STAND_IN_MISS = "the new version looked for an attribute that the object built from the old version's usage lacks"
+
+
+def new_misses(old, new):
+    """The attributes the new version looked for on an input's stand-in object and did not find, where the
+    old version did not look for them in vain (see runtime.StandIn)."""
+    return [name for name in getattr(new, "missed", ()) if name not in getattr(old, "missed", ())]
+
+
+def missed_text(missed):
+    """'the attribute area' or 'the attributes area, size' for the attributes the new version looked for in vain."""
+    names = sorted(missed, key=lambda name: (-missed[name], name))[:3]
+    return ("the attribute " if len(names) == 1 else "the attributes ") + ", ".join(names)
 
 
 def compare(old, new):
     """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded."""
+    if new_misses(old, new):
+        return "excluded", STAND_IN_MISS
     if ran_past_limit(old, new):
         return "strong", HANG
     if old.kind in EXCLUDED or new.kind in EXCLUDED:
@@ -972,6 +990,7 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     """
     make = inputs if callable(inputs) else (lambda world: inputs)
     firsts = []
+    earlier_misses = ((), ())
     op = instance_op = None
     if before is not None:
         make_before = before if callable(before) else (lambda world: before)
@@ -983,6 +1002,7 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
             firsts.append(earlier)
         if len({first.slow_read for first in firsts}) > 1:   # a getter stopped partway in some copies only
             return earlier, earlier, "excluded", "an earlier call's result could not be read in time in every copy"
+        earlier_misses = (firsts[0].missed, firsts[1].missed)
         firsts = []
     if repeat:
         old_first = call(old_world, targets["old"], make(old_world), seconds)
@@ -1016,6 +1036,12 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     else:
         old = call(old_world, targets["old"], make(old_world), seconds)
         new = call(new_world, targets["new"], make(new_world), seconds)
+    # An earlier call in the copy (`before`, or the first of two) that looked for an attribute in vain counts too.
+    old_earlier = earlier_misses[0] + (firsts[0].missed if firsts else ())
+    new_earlier = earlier_misses[1] + (firsts[1].missed if len(firsts) > 1 else ())
+    if old_earlier or new_earlier:
+        old.missed = tuple(dict.fromkeys(old_earlier + old.missed))
+        new.missed = tuple(dict.fromkeys(new_earlier + new.missed))
     tier, kind = compare(old, new)
     if repeat and tier in ("strong", "subtle", "weak", "minor"):
         kind = ("second call" + (" on a new instance" if new_instance else " on the same instance" if instance_op or (firsts and firsts[0].keep is not None and firsts[0].keep[2] is not None) else "")
@@ -1425,10 +1451,13 @@ class Search:
     def __init__(self, job):
         self.job = job
         self.budget = job.get("budget", {})
+        from . import strategies
+        strategies.PROBE_SPENT[0] = 0.0   # the time for trying patterns is per check (see strategies.pattern_strings)
         self.timeout = float(self.budget.get("call_timeout", 1.0))
         self.counts = {"examples": 0, "same": 0, "strong": 0, "subtle": 0, "weak": 0, "minor": 0, "excluded": 0, "old_returned": 0}
         self.excluded = {}
         self.refused_example = ""   # the first thing the sandbox refused in an input set aside for it
+        self.missed = {}            # attribute -> inputs set aside because the new version looked for it on a stand-in
         self.weak = []
         self.minor = []
         self.subtle = []
@@ -1613,6 +1642,9 @@ class Search:
             self.excluded[kind] = self.excluded.get(kind, 0) + 1
             if kind == "sandbox" and not self.refused_example:
                 self.refused_example = (old.blocked or new.blocked or [""])[0]
+            if kind == STAND_IN_MISS:
+                for name in new_misses(old, new)[:3]:
+                    self.missed[name] = self.missed.get(name, 0) + 1
         if old.kind == "return":
             self.counts["old_returned"] += 1
         record = {"tier": tier, "class": kind, "old": old, "new": new, "hits": hits,
@@ -1770,9 +1802,9 @@ class Search:
 
         if self.hung_enough():
             return None, None
+        start = time.monotonic()   # (building the strategy tries the patterns strings must match: its time counts)
         strategy = input_strategy(self.job["params"], self.job.get("self"), self.job.get("seeds", {}), edge=edge)
         found = []
-        start = time.monotonic()
         seconds = float(self.budget.get("seconds", 10))
         examples = int(self.budget.get("max_examples", 200))
         if edge:
@@ -2102,6 +2134,10 @@ class Search:
             result["status"] = "unknown"
             reasons = ", ".join(f"{k}: {v}" for k, v in sorted(self.excluded.items(), key=lambda kv: -kv[1])[:4])
             result["reason"] = f"no input ran to completion in both versions ({reasons or 'no inputs'})"
+            if set(self.excluded) == {STAND_IN_MISS}:
+                result["reason"] = (f"no input could be compared: the new version looked for {missed_text(self.missed)} on "
+                                    f"the objects built from what the old version reads, which hold only those attributes "
+                                    f"(real objects may have it; {self.excluded[STAND_IN_MISS]} inputs set aside)")
             if self.refused_example:
                 result["reason"] += f"; the sandbox refused {self.refused_example}"
             refused = [f"{tag} version, {r['module']} line {r['line']}: {r['refused'][0]}"
@@ -2134,6 +2170,8 @@ class Search:
             result["packages"] = runtime.package_report([name for w in worlds for name in w.stubbed] + self.retired)
         result["counts"] = self.counts
         result["excluded"] = self.excluded
+        if self.missed:
+            result["missed_attributes"] = sorted(self.missed, key=lambda name: (-self.missed[name], name))[:5]
         result["weak"] = self.weak
         result["minor"] = self.minor
         result["subtle"] = self.subtle

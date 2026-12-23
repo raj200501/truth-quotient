@@ -9,8 +9,9 @@ When the input names the checker's fixture folder (see fixture.py), the script
 also carries the code that makes it: it uses the folder where the check had it;
 if it is missing there, it makes it again in the same place when that is where
 the checker keeps it for the user running the script, or else in a new temporary
-folder that the input's paths are pointed to (make_fixture).  Other scripts are
-unchanged.
+folder that the input's paths are pointed to (make_fixture), which it removes
+when it ends; the call it prints names the paths it called with.  Other scripts
+are unchanged.
 """
 import hashlib
 import json
@@ -161,7 +162,7 @@ def main():
     old, new, tier, kind = cc.child.judge(old_world, new_world, control, targets, make, 10.0, fresh=fresh,
                                           repeat=EXPECTED.get("repeat", False), new_instance=EXPECTED.get("new_instance", False),
                                           before=before)
-    print("call:", {call!r})
+    print("call:", {call_shown})
     print("old version:", json.dumps(old.summary(), default=repr))
     print("new version:", json.dumps(new.summary(), default=repr))
     if tier == "strong":
@@ -175,7 +176,7 @@ def main():
 
 
 if __name__ == "__main__":
-    status = main()
+    {run_main}
     sys.stdout.flush()
     sys.stderr.flush()
     import os
@@ -185,13 +186,15 @@ if __name__ == "__main__":
 
 # Added to a script whose input names the fixture folder (see the module docstring); empty for every other one.
 FIXTURE_CODE = '''FIXTURE = json.loads({root!r})   # the checker's fixture folder, which the input names (see make_fixture)
+ROOT = FIXTURE   # where it is in this run: the call printed below names the paths the input was given here
+MADE = []   # how to remove a copy this script made for itself in a temporary folder (see remove_fixture)
 
 
 def make_fixture():
     """The fixture folder the input names: where the check had it; if it is missing, made again there when that is
     where the checker keeps it for this user, else in a new temporary folder that the input's paths are moved to.
     False when it cannot be had."""
-    global INPUT, BEFORE
+    global INPUT, BEFORE, ROOT
     module = types.ModuleType("claimcheck_repro.fixture")
     exec(compile(CHECKER["fixture"], "<checker fixture>", "exec"), module.__dict__)
     root, note = module.for_script(FIXTURE)
@@ -201,13 +204,26 @@ def make_fixture():
         return False
     if root != FIXTURE:
         INPUT, BEFORE = module.moved(INPUT, FIXTURE, root), module.moved(BEFORE, FIXTURE, root)
+        ROOT = root
+        MADE.append(lambda: module.discard(root))
     return True
+
+
+def remove_fixture():
+    """Remove the copy make_fixture made in a temporary folder, if it made one, when the script ends."""
+    for remove in MADE:
+        remove()
 '''
 FIXTURE_CALL = """if not make_fixture():   # after the checker's copy is loaded: a confirmation run refuses every write
         return 2
     """
-FIXTURE_NEEDS = ("\nThe input names the checker's fixture folder (a few small read-only sample files with\n"
-                 "fixed times); the script makes it again if it is missing (exit status 2 if it cannot).")
+FIXTURE_MAIN = """try:
+        status = main()
+    finally:
+        remove_fixture()"""
+FIXTURE_NEEDS = ("\nThe input names the checker's fixture folder (a few small sample files with fixed\n"
+                 "times); the script makes it again if it is missing (exit status 2 if it cannot), and\n"
+                 "removes a copy it made in a temporary folder when it ends.")
 
 
 def checker_sources(names=EMBEDDED):
@@ -230,10 +246,13 @@ def script(job, result, claim="", headroom_shift=0):
     entry = job["target_old"]
     used = (result.get("packages") or {}).get("used", [])
     root = names_fixture(job, counterexample)
+    call = counterexample["call"][:500].replace('"""', "'''")
     body = TEMPLATE.format(
         claim=(claim or "behavior unchanged").replace('"""', "'''")[:300],
         path=entry["path"], qualname=entry["qualname"],
-        call=counterexample["call"][:500].replace('"""', "'''"),
+        call=call,
+        # The call as made: a script that moved the fixture's paths prints them where it moved them.
+        call_shown=f"{call!r}.replace(FIXTURE, ROOT)" if root else repr(call),
         old=json.dumps(counterexample["old"], default=repr)[:300].replace('"""', "'''"),
         new=json.dumps(counterexample["new"], default=repr)[:300].replace('"""', "'''"),
         filename=file_name(result.get("path") or entry["path"], result.get("qualname") or entry["qualname"]),
@@ -241,6 +260,7 @@ def script(job, result, claim="", headroom_shift=0):
         checker=json.dumps(checker_sources(EMBEDDED + ("fixture",) if root else EMBEDDED)),
         fixture=FIXTURE_CODE.format(root=json.dumps(root)) if root else "",
         fixture_call=FIXTURE_CALL if root else "",
+        run_main=FIXTURE_MAIN if root else "status = main()",
         old_world=json.dumps(job["old"]),
         new_world=json.dumps(job["new"]),
         target_old=json.dumps(job["target_old"]),

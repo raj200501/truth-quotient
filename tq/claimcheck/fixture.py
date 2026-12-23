@@ -1,39 +1,51 @@
-"""The fixture folder: a small read-only tree of sample files offered to path-like parameters.
+"""The fixture folder: a small tree of sample files offered to path-like parameters.
 
 A parameter hinted `Path`, `PurePath` or `os.PathLike`, and a str parameter (or one of unknown type) with a
 path-like name (see infer.PATH_NAMES), is offered the folder and every file and folder in it, as a Path or a
 str per the hint, next to the generated values (strategies.build).  Code that lists a folder, checks that a
-file exists or reads one then has something to work on, where generated paths name nothing.
+file exists or reads one then has something to work on, where generated paths name nothing.  The paths name
+the checker's own sample folder, never the project's files.
 
-The tree is the same everywhere: the same names, contents, modification times and access times (TREE, ATIME),
-files read-only (0444) and folders readable and enterable only (0555).  Its place is fixed per user, never
-under /tmp, /var/tmp or /dev/shm (the sandbox may see those as private folders of its own):
+The tree is the same everywhere: the same names, contents, modification times and access times (TREE, ATIME).
+Its name comes from a hash of all that (NAME), so two checker versions whose trees differ never share a folder.
+Its place is fixed per user, never under /tmp, /var/tmp or /dev/shm (the sandbox may see those as private
+folders of its own):
 
-* /var/cache/claimcheck/fixture-1 when the checker runs as root.  The sandbox then runs the code under test
-  as `nobody`, who can read the folder but not change anything in it, nor in the folder that holds it.
-* $XDG_CACHE_HOME/claimcheck/fixture-1 (by default ~/.cache/claimcheck/fixture-1) for any other user.  The
-  sandbox then runs the code as that same user, and what keeps the folder unchanged is the modes above and the
-  sandbox's audit hook, which refuses every write, removal, rename, change of mode or time and new folder.
+* /var/cache/claimcheck/fixture-<hash> when the checker runs as root.  Files are read-only (0444) and folders
+  readable and enterable only (0555).  The sandbox runs the code under test as `nobody`, who can read the
+  folder but not change anything in it, nor in the folder that holds it.
+* $XDG_CACHE_HOME/claimcheck/fixture-<hash> (by default ~/.cache/claimcheck/...) for any other user.  The
+  sandbox then runs the code as that same user, the folder's owner, so its modes are no barrier and are left
+  owner-writable (files 0644, folders 0755: the user can remove the folder with `rm -rf`).  What keeps it
+  unchanged is the sandbox's audit hook (child.audit), which refuses opening a file for writing, truncating,
+  removing, renaming, linking, changing a mode, an owner, a time or an extended attribute, and making a
+  folder.  It cannot refuse what Python raises no audit event for (os.mkfifo and os.mknod can still add an
+  entry), and it lets fcntl.ioctl through, audited (it can change a file's flags).
 
-The checker makes the folder (ensure) outside the sandbox before a check that offers it, and checks it again
-afterwards (intact): a check during which it changed is reported as unknown, never as a counterexample.  The
-access time is set in the future (2038) so that reading a file does not move it on file systems mounted with
-`relatime` (the usual setting): the old, new and control copies of a call then see the same times.
+Either way the checker makes the folder (ensure) outside the sandbox before a check that offers it, puts its
+access times back, and checks it again afterwards (intact, signature): a check during which it changed is
+reported as unknown, never as a counterexample.  That check is what stands behind the gaps above.  The access
+time is set in the future (2038) so that reading a file does not move it on file systems mounted with
+`relatime` (the usual setting): the old, new and control copies of a call then see the same times.  On a file
+system mounted with `strictatime` every read moves it; a call whose result shows it then differs from the
+control's and is set aside.
 
 Repro scripts carry this module: a script whose input names the folder uses it where the check had it.  If it
 is missing there, the script makes it again: in the same place when that is where the checker keeps it for the
-user running the script, else in a new temporary folder that the input's paths are moved to (for_script, moved).
-Standard library only.
+user running the script, else in a new temporary folder (owner-writable) that the input's paths are moved to,
+and which the script removes when it ends (for_script, moved, discard).  Standard library only.
 """
+import hashlib
+import json
 import os
 import shutil
 import stat
 import tempfile
 
-VERSION = 1
-NAME = f"fixture-{VERSION}"
-FILE_MODE = 0o444
+FILE_MODE = 0o444        # as root (see the module docstring)
 DIR_MODE = 0o555
+USER_FILE_MODE = 0o644   # for any other user, and in a repro script's own copy
+USER_DIR_MODE = 0o755
 ATIME = 2145916800   # 2038-01-01 00:00 UTC, for every entry (see the module docstring)
 # Folders the sandbox may get as private folders of its own, where it would not see the fixture.
 PRIVATE_TEMP = ("/tmp", "/var/tmp", "/dev/shm")
@@ -58,6 +70,21 @@ TREE = (
     ("sub/inner/deep.json", "[1, 2, 3]\n", 1660000000),
     ("sub/nested.txt", "nested\n", 1630000000),
 )
+
+
+def _name():
+    """fixture-<hash>: the hash of everything the tree holds (see the module docstring)."""
+    data = json.dumps({"tree": TREE, "atime": ATIME, "modes": [FILE_MODE, DIR_MODE, USER_FILE_MODE, USER_DIR_MODE]})
+    return "fixture-" + hashlib.sha256(data.encode("utf-8")).hexdigest()[:12]
+
+
+NAME = _name()
+WHY = [""]   # why the last ensure() gave no folder (see unavailable)
+
+
+def modes(writable):
+    """(folder mode, file mode): owner-writable ones, or read-only ones."""
+    return (USER_DIR_MODE, USER_FILE_MODE) if writable else (DIR_MODE, FILE_MODE)
 
 
 def location(uid=None):
@@ -99,10 +126,15 @@ def _children(rel):
     return {r[len(prefix):] for r, _, _ in TREE if r and r.startswith(prefix) and "/" not in r[len(prefix):]}
 
 
-def intact(root, owner=None):
+def intact(root, owner=None, writable=None):
     """Whether `root` holds the fixture exactly: the same entries and nothing else, no links, the same kinds,
-    contents, modes and modification times; with `owner`, every entry owned by that user id.  Reading only."""
+    contents and modification times, and one of the two sets of modes (modes) throughout, or with `writable` the
+    one it names; with `owner`, every entry owned by that user id.  Reading only."""
     try:
+        found = stat.S_IMODE(os.lstat(root).st_mode) == USER_DIR_MODE
+        if writable is not None and found != writable:
+            return False
+        dir_mode, file_mode = modes(found)
         for rel, content, mtime in TREE:
             path = os.path.join(root, rel) if rel else root
             info = os.lstat(path)
@@ -111,13 +143,13 @@ def intact(root, owner=None):
             if info.st_mtime_ns != mtime * 10 ** 9:
                 return False
             if content is None:
-                if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != DIR_MODE:
+                if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != dir_mode:
                     return False
                 if set(os.listdir(path)) != _children(rel):
                     return False
             else:
                 data = content.encode("utf-8")
-                if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != FILE_MODE or info.st_size != len(data):
+                if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != file_mode or info.st_size != len(data):
                     return False
                 with open(path, "rb") as handle:
                     if handle.read() != data:
@@ -140,8 +172,26 @@ def signature(root):
     return out
 
 
-def _write(folder):
-    """The tree, written into the empty folder `folder` (which becomes the fixture's root)."""
+def times_moved(root):
+    """Whether an entry's access time is no longer ATIME (reading moves it on a file system mounted with
+    `strictatime`)."""
+    try:
+        return any(os.lstat(os.path.join(root, rel) if rel else root).st_atime_ns != ATIME * 10 ** 9 for rel, _, _ in TREE)
+    except OSError:
+        return False
+
+
+def reset_times(root):
+    """Put every entry's access time back to ATIME, its modification time unchanged (deepest first: setting a
+    folder's times after its entries')."""
+    order = sorted(TREE, key=lambda entry: (entry[1] is None, -entry[0].count("/") if entry[0] else 1))
+    for rel, _, mtime in order:
+        os.utime(os.path.join(root, rel) if rel else root, (ATIME, mtime), follow_symlinks=False)
+
+
+def _write(folder, writable):
+    """The tree, written into the empty folder `folder` (which becomes the fixture's root), with the modes
+    modes(writable) gives."""
     for rel, content, _ in TREE:
         if rel and content is None:
             os.mkdir(os.path.join(folder, rel), 0o700)
@@ -152,11 +202,11 @@ def _write(folder):
                 handle.write(content.encode("utf-8"))
     # Times after every entry exists (adding an entry moves its folder's time), deepest first, the root last;
     # then the modes, which leave the times alone.
+    reset_times(folder)
+    dir_mode, file_mode = modes(writable)
     order = sorted(TREE, key=lambda entry: (entry[1] is None, -entry[0].count("/") if entry[0] else 1))
-    for rel, _, mtime in order:
-        os.utime(os.path.join(folder, rel) if rel else folder, (ATIME, mtime), follow_symlinks=False)
     for rel, content, _ in order:
-        os.chmod(os.path.join(folder, rel) if rel else folder, DIR_MODE if content is None else FILE_MODE)
+        os.chmod(os.path.join(folder, rel) if rel else folder, dir_mode if content is None else file_mode)
 
 
 def _remove(path):
@@ -217,24 +267,26 @@ def _clear(root, parent):
         _remove(aside)
 
 
-def build_at(root, public=None):
+def build_at(root, public=None, writable=None):
     """Make the fixture at `root`, replacing anything there that is not the fixture.  It is written into a new
     folder next to `root` and renamed into place, so another process never sees it half made; when two make it at
     once, the second finds the first's.  `public` (default: when running as root): folders made above it can be
-    entered by every user.  OSError when it cannot be made there."""
+    entered by every user.  `writable` (default: when not running as root): owner-writable modes (see the module
+    docstring).  OSError when it cannot be made there."""
     public = os.geteuid() == 0 if public is None else public
+    writable = os.geteuid() != 0 if writable is None else writable
     parent = _parent(root, public)
     for _ in range(3):
-        if intact(root, owner=os.geteuid()):
+        if intact(root, owner=os.geteuid(), writable=writable):
             return root
         made = tempfile.mkdtemp(prefix=f".{NAME}-", dir=parent)
         try:
-            _write(made)
+            _write(made, writable)
             try:
                 os.rename(made, root)
                 made = None
             except OSError:
-                if os.path.lexists(root) and not intact(root, owner=os.geteuid()):
+                if os.path.lexists(root) and not intact(root, owner=os.geteuid(), writable=writable):
                     try:
                         _clear(root, parent)
                     except OSError:
@@ -242,7 +294,7 @@ def build_at(root, public=None):
         finally:
             if made is not None:
                 _remove(made)
-    if not intact(root, owner=os.geteuid()):
+    if not intact(root, owner=os.geteuid(), writable=writable):
         raise OSError(f"could not make the fixture folder at {root}")
     return root
 
@@ -271,19 +323,42 @@ def held_safely(root):
 
 
 def ensure():
-    """The fixture's root, made or mended if needed; None when it cannot be made at its place (see location), when
-    its holding folder is not safe (held_safely), or, when running as root, the sandbox's user could not reach it."""
+    """The fixture's root, made or mended if needed, its access times put back; None when it cannot be made at its
+    place (see location), when its holding folder is not safe (held_safely), or, when running as root, the
+    sandbox's user could not reach it.  WHY then says which (see unavailable)."""
+    WHY[0] = ""
     root = location()
-    if root is None or not set(root) <= SAFE_ROOT:   # a repro script moves the input's paths by plain text replacement
+    if root is None:
+        WHY[0] = ("its place (/var/cache/claimcheck as root, else under $XDG_CACHE_HOME or ~/.cache) is in a temporary "
+                  "folder the sandbox may see as its own, or there is no home folder")
         return None
-    if not intact(root, owner=os.geteuid()):
+    if not set(root) <= SAFE_ROOT:   # a repro script moves the input's paths by plain text replacement
+        WHY[0] = f"its place, {root}, has characters a repro script could not move by plain text replacement"
+        return None
+    if not intact(root, owner=os.geteuid(), writable=os.geteuid() != 0):
         try:
             build_at(root)
-        except OSError:
+        except OSError as error:
+            WHY[0] = f"it could not be made at {root} ({error})"
             return None
-    if not held_safely(root) or (os.geteuid() == 0 and not reachable_by_all(root)):
+    if not held_safely(root):
+        WHY[0] = f"the folder that holds it, {os.path.dirname(root)}, is not this user's own, or others can write in it"
         return None
+    if os.geteuid() == 0 and not reachable_by_all(root):
+        WHY[0] = f"the sandbox's user cannot reach {root}: a folder above it is not open to every user"
+        return None
+    if times_moved(root):   # reading moved them (a file system mounted with strictatime)
+        try:
+            reset_times(root)
+        except OSError as error:
+            WHY[0] = f"its access times could not be put back ({error})"
+            return None
     return root
+
+
+def unavailable():
+    """Why the last ensure() gave no folder, in words for a report."""
+    return WHY[0] or "it could not be made"
 
 
 def for_script(root):
@@ -301,19 +376,55 @@ def for_script(root):
                 return root, f"made the checker's fixture folder at {root}"
         except OSError:
             pass
+    folder = None
     try:
         folder = tempfile.mkdtemp(prefix="claimcheck-fixture-")
         moved_root = os.path.join(folder, NAME)
         if set(moved_root) <= SAFE_ROOT:
-            build_at(moved_root, public=False)
+            build_at(moved_root, public=False, writable=True)
             if intact(moved_root):
                 return moved_root, (f"the checker's fixture folder is not at {root} here; made it at {moved_root} "
-                                    "instead, and the input's paths point there")
-        else:
-            os.rmdir(folder)
+                                    "instead (removed when the script ends), and the input's paths point there")
     except OSError:
         pass
+    if folder is not None:
+        _remove(folder)
     return None, f"this script needs the checker's fixture folder at {root}, which is missing here and cannot be made"
+
+
+def discard(root):
+    """Remove a copy that for_script made in a new temporary folder, with that folder; nothing else."""
+    folder = os.path.dirname(root)
+    temporary = {tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())}
+    if os.path.basename(root) == NAME and os.path.basename(folder).startswith("claimcheck-fixture-") \
+            and os.path.dirname(folder) in temporary:
+        _remove(folder)
+
+
+def elsewhere(root):
+    """A second copy of the fixture at another place, deeper and under other names, for the checker to confirm a
+    counterexample whose input names the fixture the way a repro script run by another user or on another machine
+    would: with the input's paths moved to its own copy, owner-writable as a script makes it (for_script, moved).
+    It is made in a new folder next to the fixture (the sandbox's user can reach it there); None when it cannot be
+    made.  remove_copy takes it away."""
+    folder = None
+    try:
+        folder = tempfile.mkdtemp(prefix="elsewhere-", dir=os.path.dirname(root))
+        public = os.geteuid() == 0
+        os.chmod(folder, 0o755 if public else 0o700)
+        copy = os.path.join(folder, "moved", NAME)
+        if set(copy) <= SAFE_ROOT and build_at(copy, public=public, writable=True) == copy and intact(copy):
+            return copy
+    except OSError:
+        pass
+    if folder is not None:
+        _remove(folder)
+    return None
+
+
+def remove_copy(copy):
+    """Remove a copy made by elsewhere, with the folders made for it."""
+    _remove(os.path.dirname(os.path.dirname(copy)))
 
 
 def moved(source, old, new):
