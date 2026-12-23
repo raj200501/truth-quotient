@@ -1242,6 +1242,20 @@ def test_the_job_carries_the_old_versions_copy_of_what_only_the_new_slice_runs()
         assert "twin" not in job, job.get("twin")
 
 
+def test_the_modules_a_program_always_loads_follow_plain_imports_at_the_top_level():
+    files = {
+        "pkg/__init__.py": "from .core import run\n",
+        "pkg/core.py": "from . import settings\nimport json\n\n\ndef run():\n    from . import extra\n    return extra\n",
+        "pkg/settings.py": "try:\n    from . import optional\nexcept ImportError:\n    optional = None\nif True:\n    from . import gated\n",
+        "pkg/optional.py": "", "pkg/gated.py": "", "pkg/extra.py": "",
+        "pkg/app.py": "from pkg.core import run\n\n\ndef main():\n    return run()\n",
+    }
+    slicer = Slicer(DictTree(files), "pkg/app.py").slice("pkg/app.py", ["main"])
+    # The package above the entry module, and what plain imports at each module's top level load; not what an
+    # import in a function, a try or an if loads.
+    assert engine.loaded_at_top(slicer) == {"pkg", "pkg.app", "pkg.core", "pkg.settings"}
+
+
 def test_a_repro_script_for_a_load_failure_the_old_program_shares_shows_no_difference(tmp_path):
     # The script a check before the rule wrote for the shared failure now runs the old version's copy too.
     change = next(c for c in functions.changes(LABEL_OLD, LABEL_NEW) if c["qualname"] == "label")
