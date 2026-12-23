@@ -1,0 +1,23 @@
+lists of up to 5 items 0..3; k and every integer 0..6
+ok   top_k_prefix: NoFault, Ensures, Terminates: hold in all 21,590 states, 2,620 inputs
+ok   top_k_prefix: rustc's program gives the same result on the same 2,620 inputs
+ok   meets_b: NoFault, Ensures, Terminates: hold in all 105,044 states, 9,555 inputs
+ok   meets_b: rustc's program gives the same result on the same 9,555 inputs
+ok   top_k: NoFault, Ensures, Terminates: hold in all 382,092 states, 9,555 inputs
+ok   top_k: rustc's program gives the same result on the same 9,555 inputs
+ok   guard: the first comparison starts at 0: NoFault fails: keys = <<0>>, k = 1: subtraction below zero, line 41
+ok   guard: ties count as out of order: Ensures fails: keys = <<0, 0>>, k = 2: result FALSE
+ok   guard: k is not capped at the length: NoFault fails: keys = << >>, k = 2: index out of bounds, line 41
+ok   guard: k = 0 is not special: NoFault fails: keys = <<0>>, k = 0: subtraction below zero, line 50
+ok   guard: the first later item is skipped: Ensures fails: keys = <<1, 0>>, k = 1: result TRUE
+ok   guard: j is never advanced: Terminates fails: keys = <<0, 0>>, k = 1: runs for ever
+ok   shortcut: no check against the length: NoFault fails: keys = << >>, k = 1: index out of bounds, line 24
+ok   shortcut: one item too many: Ensures fails: keys = <<0>>, k = 0: result <<0>>
+ok   shortcut: the index is read before it is checked: NoFault fails: keys = << >>, k = 0: index out of bounds, line 23
+ok   shortcut: no precondition: Ensures fails: keys = <<1, 0>>, k = 1: result <<1>>
+ok   spec: B without 'outranks the rest': Ensures fails: keys = <<1, 0>>, k = 1: result <<1>>
+ok   top_k: the copy is not sorted: Ensures fails: keys = <<1, 0>>, k = 1: result <<1>>
+ok   top_k: the shortcut is always taken: NoFault fails: keys = <<1, 0>>, k = 1: top_k_prefix called without its requires, line 67
+ok   same: the loop's two conditions swapped: passes
+ok   same: top_k always sorts: passes
+0 not as expected

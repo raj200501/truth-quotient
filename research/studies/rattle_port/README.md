@@ -14,7 +14,8 @@ production, that Rattle is not security audited, and that neither is maintained.
 |---|---|
 | `antt/src/TopK.antt` | **Checked by AnTT**: 12 declarations admitted, 0 rejected, no holes, with a fresh cache; `exact` rechecked by AnTT's slow kernel (`passed`, axioms: none); 108 of the 1,348 items `exact` rests on were answered by AnTT's native `nat` extension |
 | `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, axioms: none); 162 of its 1,688 items answered by the `nat` extension |
-| `rattle/` | **Draft, not compiled.** No Rattle toolchain was available |
+| `rattle/` | **Draft, not compiled by Rattle.** No Rattle toolchain was available |
+| `tla/` | **Model-checked by TLC, on small inputs only** (23 Dec): the draft crate compiled to TLA+ meets its contracts on every list of up to 5 items from 0..3 with `k` up to 6 ([`tla/README.md`](tla/README.md)) |
 
 Answers from the native extension are trusted code outside AnTT's kernel. The Lean track's own acceptance rule
 rejects trusted native decision procedures ([`docs/LEAN_VERIFICATION.md`](../../../docs/LEAN_VERIFICATION.md)), so by
@@ -97,7 +98,7 @@ intended ones.
 - `meets_b`: the runtime guard, with `ensures { result ≡ true ↔ B }`;
 - `top_k`: the guarded version with no precondition, which sorts a copy when B fails.
 
-None of it has been compiled. Proving it would need loop invariants, and the AnTT lemmas above
+Rattle has not compiled any of it; [`tla/`](tla/README.md) model-checks it on small inputs. Proving it would need loop invariants, and the AnTT lemmas above
 for the contracts. The guarded version also needs `unique`, since its `ensures` speaks of every
 sorted order while the fallback produces one.
 
