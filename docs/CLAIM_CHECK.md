@@ -550,7 +550,9 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   the file system, so a difference in that order may not repeat on another machine. A repro script whose
   input names the fixture folder makes it again if it is missing: in the same place when that is where the
   checker keeps it for the user running the script, else in a new temporary folder that the input's paths
-  are moved to, and which it removes when it ends; the call it prints names the paths it used. The
+  are moved to, and which it removes when it ends; the call it prints names the paths it used. It finds
+  both places with the variables it removes for the code under test (`TMPDIR`, `XDG_CACHE_HOME`) put back
+  while it does, so the copy goes where that user keeps temporary files. The
   checker's second copy of the folder (see Confirm and report) cannot be in that temporary folder, which
   the sandbox may not see, so a difference that hangs on the temporary folder's own name (a path that
   starts with `/tmp/`) keeps tier A while a script run elsewhere shows none. State built up by calls is
