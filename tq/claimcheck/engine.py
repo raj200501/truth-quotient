@@ -551,8 +551,8 @@ def loaded_at_top(slicer, wanted=()):
     """The repository modules the version's program always loads when its entry module is imported: the entry module
     and the packages above it, and every repository module (with the packages above it) that one of those imports with
     a plain `import` or `from ... import` statement of its own top level, not inside an `if`, a `try`, a function or a
-    class, followed from module to module.  The walk stops once every module in `wanted` is found, or after
-    TWIN_REACH modules."""
+    class, followed from module to module.  The walk stops once every module in `wanted` (when given) is found, or
+    after TWIN_REACH modules."""
     entry = slicer.origin_name
     found, queue = [], []
 
@@ -566,7 +566,7 @@ def loaded_at_top(slicer, wanted=()):
 
     add(entry)
     wanted = set(wanted)
-    while queue and len(found) < TWIN_REACH and not wanted <= set(found):
+    while queue and len(found) < TWIN_REACH and not (wanted and wanted <= set(found)):
         name = queue.pop(0)
         module = top_level(slicer, name)
         if module is None:
