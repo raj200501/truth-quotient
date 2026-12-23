@@ -99,19 +99,40 @@ def coverage_text(result):
     return ", ".join(parts) if parts else "no changed lines to reach"
 
 
+GONE = "; the old module no longer provides the name, so callers that import it from there get an error"
+
+
 def location(r):
-    """path::qualname of a result, and where a definition that moved to another file went."""
+    """path::qualname of a result, and where a definition that moved to another file went (and, when no module still
+    provides its old name, that callers who import it from the old module get an error there: moves.pair rule (b))."""
     name = f"{r.get('path')}::{r.get('qualname')}"
     to = r.get("moved_to")
     if r.get("change") == "moved" and to:
-        name += f" (moved to {to['path']}::{to['qualname']})"
+        name += f" (moved to {to['path']}::{to['qualname']}{GONE if r.get('moved_via') == 'definition only' else ''})"
     return name
 
 
 def moved_text(r):
     """For a markdown list: " (moved to `path::qualname`)" for a definition that moved to another file, else ""."""
     to = r.get("moved_to")
-    return f" (moved to {code(to['path'] + '::' + to['qualname'])})" if r.get("change") == "moved" and to else ""
+    if r.get("change") != "moved" or not to:
+        return ""
+    return f" (moved to {code(to['path'] + '::' + to['qualname'])}{GONE if r.get('moved_via') == 'definition only' else ''})"
+
+
+def lookup_notes(r):
+    """Notes on a moved definition looked up as callers look it up: what the lookup raises in the new version (every
+    call then does), what it gives there when that is not the definition the pair names, and the warnings it showed,
+    which are not compared."""
+    notes = []
+    if r.get("lookup_raises"):
+        notes.append(f"in the new version, looking the name up where callers import it from raises {r['lookup_raises'][:160]}, "
+                     "so every call does")
+    if r.get("lookup_other") and r["lookup_other"] not in (r.get("reason") or ""):   # (a reason may say it already)
+        notes.append(f"{r['lookup_other'][:200]}; what callers get there is what was compared")
+    if r.get("lookup_warnings"):
+        notes.append("looking the name up showed a warning, which is not compared: " + "; ".join(r["lookup_warnings"][:2]))
+    return notes
 
 
 def report(results, claim, out=None):
@@ -135,6 +156,8 @@ def report(results, claim, out=None):
                 print(f"  caveat: {caveat}", file=out)
             if ce.get("slow"):
                 print(f"  note: {ce['slow']}", file=out)
+            for note in lookup_notes(r):
+                print(f"  note: {note}", file=out)
             if r.get("repro_path"):
                 print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
         elif status == "no_difference":
@@ -149,9 +172,13 @@ def report(results, claim, out=None):
                 w = r["weak"][0]
                 print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
                       f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
+            for note in lookup_notes(r):
+                print(f"  note: {note}", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
             print(f"  {r.get('reason')}", file=out)
+            for note in lookup_notes(r):
+                print(f"  note: {note}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
             if r.get("reason") and r.get("reason") != r.get("change"):   # a definition that moved, not paired
@@ -264,6 +291,11 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
         lines.append("")
         lines.append("Not checked: " + "; ".join(f"{code(r['qualname'])}{moved_text(r)}: {(r.get('reason') or 'unknown')[:120]}"
                                                  for r in unknown[:10]))
+    noted = [r for r in checked if lookup_notes(r)]
+    if noted:
+        lines.append("")
+        lines.append("Moved definitions looked up where callers import them from: " + "; ".join(
+            f"{code(r['qualname'])}: {' '.join(lookup_notes(r))[:200]}" for r in noted[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
     if gone:

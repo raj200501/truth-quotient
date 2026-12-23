@@ -98,17 +98,6 @@ def body_lines(node):
     return sorted(set(range(first + 1, last + 1)) - docstring_lines(node)) or [first]
 
 
-def similarity(old, new):
-    """How alike two definitions are: difflib's ratio of their normalized ASTs (docstrings and formatting ignored)."""
-    a, b = astutil.normalized_dump(old), astutil.normalized_dump(new)
-    if a == b:   # (the ratio difflib gives, without its work on a long text)
-        return 1.0
-    return difflib.SequenceMatcher(a=a, b=b, autojunk=False).ratio()
-
-
-RENAMED = 0.7   # the similarity at or above which a definition that left counts as the one that took its place
-
-
 def signature(node):
     args = node.args
     return {
@@ -368,10 +357,10 @@ def changes(old_source, new_source):
                 continue
             if signature(o)["positional"] != signature(n)["positional"]:
                 continue
-            ratio = similarity(o, n)
+            ratio = difflib.SequenceMatcher(a=astutil.normalized_dump(o), b=astutil.normalized_dump(n), autojunk=False).ratio()
             if ratio > best_ratio:
                 best, best_ratio = other, ratio
-        if best is not None and best_ratio >= RENAMED:
+        if best is not None and best_ratio >= 0.7:
             n = new_defs[best]
             lines_old, lines_new = changed_lines(old_lines, new_lines, o, n)
             out.append({"qualname": name, "new_qualname": best, "status": "renamed", "old": o, "new": n,

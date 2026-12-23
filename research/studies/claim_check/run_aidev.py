@@ -6,9 +6,9 @@ file.  For each PR this script fetches the base and head commits with git (blobs
 on demand), runs the checker on every changed function of every modified Python
 file and on every definition moved from one Python file to another (paired across
 files by tq/claimcheck/moves.py: out of a modified or deleted file, into an added or
-modified one), and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified,
-renamed and moved functions first (a fixed hash picks them when there are more), then
-"affected" ones (unchanged code that reads a changed module-level name; at most
+modified one), and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified
+and renamed functions first, then moved ones (a fixed hash picks them when there are more),
+then "affected" ones (unchanged code that reads a changed module-level name; at most
 10 per file, the rest counted as uncovered) in file and name order.  A PR has
 PR_SECONDS from the start of its fetch; functions not reached by then are
 recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
@@ -379,25 +379,31 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
             for change in rows.get(path, ()):
                 plan.append((path, change))
         deleted = [(path, change) for path in sorted(p for s, p in statuses if s == "D") for change in rows.get(path, ())]
-        comparable = [f"{p}::{c['qualname']}" for p, c in plan + deleted if c["status"] in ("modified", "renamed", "moved")]
-        comparable += [f"{p}::{c['qualname']}" for p, c in plan if c["status"] == "affected"][:max(0, MAX_FUNCTIONS - len(comparable))]
-        chosen = pick(comparable, MAX_FUNCTIONS)
-        # affected functions (unchanged code that reads a changed module-level name) fill only the room modified ones leave
+        primary = [f"{p}::{c['qualname']}" for p, c in plan if c["status"] in ("modified", "renamed")]
+        moved = [f"{p}::{c['qualname']}" for p, c in plan + deleted if c["status"] == "moved"]
+        # Modified and renamed functions first; definitions moved to another file fill the room they leave, and affected
+        # functions (unchanged code that reads a changed module-level name) the room both leave.
+        chosen = pick(primary, MAX_FUNCTIONS) | pick(moved, max(0, MAX_FUNCTIONS - len(primary)))
+        chosen |= set([f"{p}::{c['qualname']}" for p, c in plan if c["status"] == "affected"][:max(0, MAX_FUNCTIONS - len(primary) - len(moved))])
         record["changes"] = {s: sum(c["status"] == s for _, c in plan)
                              for s in ("modified", "renamed", "affected", "cosmetic", "added", "removed", "unparsable", "uncovered")}
         # moved: paired with a definition in another file (out of a modified or a deleted file); moved_refused: a
         # definition that left its module, for which a candidate was found and refused (the record's "removed" counts
-        # only modified files, as before)
-        record["changes"]["moved"] = sum(c["status"] == "moved" for _, c in plan + deleted)
-        record["changes"]["moved_refused"] = sum(c["status"] == "removed" and bool(c.get("reason")) for _, c in plan + deleted)
-        record["moved_refused"] = [{"path": p, "qualname": c["qualname"], "reason": c["reason"]}
-                                   for p, c in plan + deleted if c["status"] == "removed" and c.get("reason")][:MAX_FUNCTIONS]
+        # only modified files, as before).  Recorded only for a pull request that has them.
+        refused = [{"path": p, "qualname": c["qualname"], "reason": c["reason"]}
+                   for p, c in plan + deleted if c["status"] == "removed" and c.get("reason")]
+        if moved or refused:
+            record["changes"]["moved"] = len(moved)
+            record["changes"]["moved_refused"] = len(refused)
+        if refused:
+            record["moved_refused"] = refused[:MAX_FUNCTIONS]
         plan += deleted
         # definitions that read a changed name beyond the 10 per file the checker takes (functions.MAX_AFFECTED)
         record["affected_beyond_cap"] = sum(c.get("skipped", 0) for _, c in plan if c["status"] == "uncovered")
-        record["functions_capped"] = max(0, len(comparable) - MAX_FUNCTIONS)
+        record["functions_capped"] = max(0, len(primary) + len(moved) - MAX_FUNCTIONS)
         results = []
-        for path, change in plan:
+        # (moved definitions run last, after the functions the pull request changed in place, as they are chosen)
+        for path, change in [x for x in plan if x[1]["status"] != "moved"] + [x for x in plan if x[1]["status"] == "moved"]:
             key = f"{path}::{change.get('qualname')}"
             if change["status"] not in engine.COMPARED or key not in chosen:
                 continue

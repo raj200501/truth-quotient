@@ -238,12 +238,22 @@ class World:
         self.builtins["__cc_fired__"] = _FIRED
         self.builtins.update(EXCEPT_NAMES)
         self.optional = {name: set(m.get("optional_imports", [])) for name, m in data["modules"].items()}
-        # A definition moved to another module (engine.build_job, status "moved"): the classes the inputs build that
-        # left their module, where this version has them, and whether this copy's own lookups go through a
-        # forwarding layer whose deprecation warnings are not the code's behaviour (see resolve).
+        # A definition moved to another module (engine.moved_side): the classes the inputs build that left their
+        # module, where this version has them (see resolve).
         self.aliases = {(old_module, old_name): (new_module, new_name)
                         for old_module, old_name, new_module, new_name in data.get("aliases", ())}
-        self.quiet = bool(data.get("quiet_lookups"))
+        # whole: the copy's modules are whole, as a caller's import loads them (engine.moved_side): they load in
+        # Python's order (a package's initializer before its modules), a relative import beyond the top-level
+        # package fails as in Python, and the copy has warning filters of its own (see enter).  preload: the modules
+        # a caller imports, loaded before the first call (see prepare); home: the module callers import from (see
+        # home_names).
+        self.whole = bool(data.get("whole"))
+        self.home = data.get("home")
+        self.preload = list(data.get("preload", ()))
+        self.prepared = False
+        self.touched_loading = []   # stand-ins a module's statements used while it loaded (at most three)
+        self.lookup_warnings = []   # warnings shown while callers' lookups ran (see caller_lookup), at most three
+        self.warning_state = (list(warnings.filters), warnings.showwarning)
         # Each version runs in its own context, with its own decimal context: a
         # module-level `getcontext().prec = 50` in one version must not change
         # the arithmetic of the other.
@@ -265,9 +275,17 @@ class World:
         ACTIVE.append(self)
         outer = getattr(sys, "unraisablehook", _NO_HOOK)
         _set_unraisablehook(self.unraisablehook)
+        if self.whole:   # its own warning filters: a filter one version's module installs does not apply to the other
+            outer_warnings = (warnings.filters, warnings.showwarning)
+            warnings.filters, warnings.showwarning = self.warning_state
+            _filters_changed()
         try:
             return self.context.run(function, *args, **kwargs)
         finally:
+            if self.whole:
+                self.warning_state = (warnings.filters, warnings.showwarning)
+                warnings.filters, warnings.showwarning = outer_warnings
+                _filters_changed()
             hook = getattr(sys, "unraisablehook", _NO_HOOK)   # as the code left it, even deleted
             if isinstance(hook, _Filter):   # the checker's, after a limit passed (see _filter_unraisable)
                 hook = _FILTER[-1][1] if _FILTER and _FILTER[-1][0] is hook else hook.behind
@@ -289,8 +307,12 @@ class World:
         if level:
             if caller not in self.data["modules"] or package is None:
                 return builtins.__import__(name, globals, locals, fromlist, level)
+            if self.whole and package == self.prefix:   # a top-level module's
+                package = ""
             parts = package.split(".") if package else []
-            if level - 1 > len(parts):
+            if self.whole and not parts:
+                raise ImportError("attempted relative import with no known parent package")
+            if level - 1 > len(parts) or (self.whole and level > len(parts)):   # (Python's rule, for a whole copy)
                 raise ImportError("attempted relative import beyond top-level package")
             base = parts[:len(parts) - (level - 1)]
             absolute = ".".join(base + ([name] if name else []))
@@ -386,6 +408,11 @@ class World:
     def _load(self, name):
         if name in self.modules:
             return self.modules[name]
+        parent, _, leaf = name.rpartition(".")
+        if self.whole:   # Python's order: the package first; its initializer may import the module itself
+            holder = self.load(parent) if parent else self._root
+            if name in self.modules:
+                return self.modules[name]
         info = self.data["modules"].get(name, {"path": name.replace(".", "/"), "package": name, "is_package": True, "source": "", "unbound": []})
         module = types.ModuleType(f"{self.prefix}.{name}")
         module.__file__ = info["path"]
@@ -395,11 +422,11 @@ class World:
         module.__builtins__ = self.builtins
         self.modules[name] = module
         sys.modules[module.__name__] = module
-        parent, _, leaf = name.rpartition(".")
-        if parent:
-            setattr(self.load(parent), leaf, module)
-        else:
-            setattr(self._root, leaf, module)
+        if not self.whole:
+            if parent:
+                setattr(self.load(parent), leaf, module)
+            else:
+                setattr(self._root, leaf, module)
         marks = len(TOUCHED), len(REACHED), len(SANDBOX_BLOCKS)
         try:
             self._execute(name, module, info)
@@ -409,9 +436,43 @@ class World:
             # stand-in the module set up (an error tracker initialised) or a log file it could not open would
             # count against that call, as it does not in a long-lived copy, loaded before its calls.  A stand-in
             # the call itself uses still counts, when it uses it.
+            if len(TOUCHED) > marks[0] and len(self.touched_loading) < 3:
+                self.touched_loading.append({"module": name, "touched": str(TOUCHED[marks[0]])[:200]})
             del TOUCHED[marks[0]:], REACHED[marks[1]:], SANDBOX_BLOCKS[marks[2]:]
+        if self.whole:   # (Python binds a module in its package once it has run)
+            setattr(holder, leaf, module)
         watch_module(module)
         return module
+
+    def prepare(self):
+        """Load the modules a caller imports (data["preload"]), once, in order: a whole copy's (see moved_side in
+        engine) load before its first call, so that what they do when loaded is not part of a call."""
+        if self.prepared:
+            return
+        self.prepared = True
+        for name in self.preload:
+            if self.is_repo(name):
+                self.load(name)
+
+    def load_marks(self):
+        """What loading has gone wrong so far: failed statements, decorators left out, stand-ins used."""
+        return len(self.failures), len(self.stripped), len(self.touched_loading)
+
+    def load_problem(self, marks=(0, 0, 0)):
+        """Why the modules loaded since `marks` (see load_marks) are not whole as an import would leave them, or None:
+        a statement that failed, a decorator left out to define what it decorates, a stand-in used while loading."""
+        failures, stripped, touched = (self.failures[marks[0]:], self.stripped[marks[1]:], self.touched_loading[marks[2]:])
+        if failures:
+            f = failures[0]
+            return f"{f['module']} does not load whole in the sandbox (line {f['line']}: {f['error'][:160]})"
+        if stripped:
+            f = stripped[0]
+            return (f"{f['module']} does not load whole in the sandbox (line {f['line']}: the decorator of {f['name']} "
+                    f"fails: {f['error'][:120]})")
+        if touched:
+            f = touched[0]
+            return f"{f['module']} needs, while it loads, something the sandbox has only a stand-in for ({f['touched'][:120]})"
+        return None
 
     def filename(self, path):
         return f"<cc:{self.tag}>/{path}"   # see clean: the tag is left out of what the code prints
@@ -490,9 +551,28 @@ class World:
             module_name, top = self.aliases[(module_name, top)]
             qualname = f"{top}.{rest}" if rest else top
         module = self.load(module_name)
-        if self.quiet:   # inside this copy, where a module __getattr__ that imports the module it forwards to finds it
-            return self.enter(quietly, _walk, module, qualname)
-        return _walk(module, qualname)
+        if self.whole:   # inside the copy (a module __getattr__ runs its code); a warning it shows is not printed
+            return self.enter(_unshown, _walk, module, qualname)
+        value = module
+        for part in qualname.split("."):
+            value = getattr(value, part)
+        return value
+
+    def home_names(self, classes):
+        """The names under which the home module (the module callers import from, see moved_side in engine) binds a
+        class of the code under test that is one of `classes` (an exception's or a result's classes): what `except
+        home.Name` catches, or `isinstance(x, home.Name)` holds for.  None for a copy without a home module."""
+        module = self.modules.get(self.home) if self.home else None
+        if module is None:
+            return None
+        out = []
+        try:
+            for name, value in list(vars(module).items()):
+                if isinstance(value, type) and not is_stub(value) and under_test(value) and any(value is c for c in classes):
+                    out.append(name)
+        except Exception:
+            return None
+        return tuple(sorted(out))
 
     def materialize(self, value):
         if isinstance(value, Seeded):
@@ -548,47 +628,81 @@ def _walk(value, qualname):
     return value
 
 
-_FORWARDING_FILTERS = (("ignore", None, DeprecationWarning, None, 0), ("ignore", None, PendingDeprecationWarning, None, 0))
-
-
-def quietly(function, *args):
-    """function(*args) with DeprecationWarning and PendingDeprecationWarning ignored: the checker's own lookup of a
-    name through the new version's forwarding layer (an import that re-exports a moved definition, a module
-    __getattr__ that warns that the name moved).  Such a warning is not the behaviour of the definition, and a
-    filter the code installed could otherwise print it (in a lookup the call's output is captured around) or raise
-    it.  Only the two filters added here are taken out afterwards: any the code installed meanwhile stay."""
-    warnings.filters[:0] = _FORWARDING_FILTERS
-    _filters_changed()
-    try:
-        return function(*args)
-    finally:
-        warnings.filters[:] = [f for f in warnings.filters if not any(f is q for q in _FORWARDING_FILTERS)]
-        _filters_changed()
-
-
 def _filters_changed():
     changed = getattr(warnings, "_filters_mutated", None) or getattr(warnings, "_filters_mutated_lock_held", None)
     if changed is not None:
         changed()
 
 
+def _unshown(function, *args, record=None):
+    """function(*args) with warnings.showwarning replaced: a warning the filters show is not printed but added to
+    `record` (a list, at most three, each once), if given.  A warning the filters turn into an error still raises."""
+    shown = warnings.showwarning
+
+    def keep(message, category, filename, lineno, file=None, line=None):
+        if record is not None:
+            text = clean(f"{getattr(category, '__name__', category)}: {message}")[:200]
+            if text not in record and len(record) < 3:
+                record.append(text)
+    warnings.showwarning = keep
+    try:
+        return function(*args)
+    finally:
+        if warnings.showwarning is keep:
+            warnings.showwarning = shown
+
+
+class LookupRaised(Exception):
+    """What a caller's lookup of a moved definition's name raised (see caller_lookup): `error`."""
+
+    def __init__(self, error):
+        super().__init__(error)
+        self.error = error
+
+
+# The lookup a caller makes: `from module import name`, then the attributes, in a frame of a module named __main__
+# (a script), so that the warning filters treat a warning the lookup raises as they treat one in a caller's script.
+_CALLER = compile("for _part in _parts:\n    _value = getattr(_value, _part)\n", "<caller>", "exec")
+
+
+def caller_lookup(world, module_name, qualname):
+    """What a caller gets for `qualname` of the module `module_name` in a copy loaded whole (World.whole): the module
+    as an import loads it, then the name and its attributes, read as `from module import name` reads them.  What the
+    lookup raises (an AttributeError, an ImportError, a warning that filters configured as errors turn into an
+    exception) is raised as LookupRaised: in real use it is the outcome of every call (see _run_call).  A warning the
+    filters only show is not printed and not compared; it is kept in world.lookup_warnings for the report."""
+    def lookup():
+        namespace = {"__name__": "__main__", "_value": world.load(module_name), "_parts": qualname.split(".")}
+        exec(_CALLER, namespace)
+        return namespace["_value"]
+
+    def guarded():
+        try:
+            return _unshown(lookup, record=world.lookup_warnings)
+        except (StubTouched, CallTimeout, KeyboardInterrupt):
+            raise
+        except BaseException as error:   # (SystemExit too: what a module that exits when it is imported does)
+            raise LookupRaised(error) from None
+    return world.enter(guarded)
+
+
 def moved_problem(world, target):
-    """Why what the new version gives for a moved definition (engine.build_job, status "moved") is not the
-    definition the check watches the lines of, or None.  The name is looked up the way the target is (in the old
-    module or a package that re-exported it, through its forwarding layer); it must be the very object the
-    definition binds in its own module, and the function the check runs must be that definition's code (a
-    decorator may wrap it, as long as the wrapper says what it wraps, or the definition is decorated)."""
+    """Why what a version gives callers for a moved definition (engine.moved_side) is not the definition the check
+    watches the lines of, or None.  The name is looked up as callers look it up (caller_lookup: LookupRaised goes to
+    the caller); it must be the very object the definition binds in its own module, and the function the check runs
+    must be that definition's code (a decorator may wrap it, as long as the wrapper says what it wraps, or the
+    definition is decorated)."""
     moved = target.get("moved")
     if not moved:
         return None
     where = f"{target['path']} (line {moved['line']})"
-    given = world.resolve(target["module"], moved["provided"])
+    given = caller_lookup(world, target["module"], moved["provided"])
     module = world.load(target["defined_in"])
     own = vars(module).get(moved["name"], _ABSENT)
     if own is _ABSENT:
         return f"the moved definition: {target['defined_in']} does not bind {moved['name']} once it is loaded"
     if given is not own:
-        return (f"the moved definition: the new version's {target['module']} gives {_kind(given)} for {moved['provided']}, "
+        return (f"the moved definition: {target['module']} gives {_kind(given)} for {moved['provided']}, "
                 f"not the definition in {where}")
     function = own
     for part in (moved.get("member") or "").split(".") if moved.get("member") else ():
@@ -599,11 +713,11 @@ def moved_problem(world, target):
     function = _accessor(function, moved.get("accessor"))
     code = _code(function)
     if code is None:
-        return (f"the moved definition: the new version gives {_kind(function)} for it, whose source the checker cannot "
+        return (f"the moved definition: {target['module']} gives {_kind(function)} for it, whose source the checker cannot "
                 f"locate (a built-in, a C function, a functools.partial or another object without code of its own)")
     if code.co_filename != world.filename(target["path"]) or code.co_firstlineno not in (moved["line"], moved["first"]):
         if not moved.get("decorated"):
-            return (f"the moved definition: the new version gives a function defined elsewhere "
+            return (f"the moved definition: {target['module']} gives a function defined elsewhere "
                     f"({clean(code.co_filename)}, line {code.co_firstlineno}), not the definition in {where}")
     return None
 
@@ -649,24 +763,28 @@ def _code(value):
     return value.__code__ if isinstance(value, types.FunctionType) else None
 
 
-DEPRECATION = {"builtins.DeprecationWarning", "builtins.PendingDeprecationWarning"}
+class StateView:
+    """The module data a moved definition's callers see through the module they import (see state_module): its own
+    names, then those of the modules behind it that it does not bind."""
+
+    def __init__(self, modules):
+        self.modules = modules
+
+    def namespace(self):
+        out = {}
+        for module in reversed(self.modules):
+            out.update(vars(module))
+        return out
 
 
-def fresh_failures(old_failures, new_failures, defined_in=None):
-    """The new version's genuine load failures that the old version does not have (by module and exception type).
-    For a definition moved to another module (defined_in: its new module) the modules of the two versions have
-    other names, so a failure counts when no genuine failure of the old version has its exception type; and a
-    deprecation warning a filter turned into an error counts only in the definition's own module, not in the
-    forwarding layer (the old module, or a package, that re-exports it).  child.Search.load_difference does not
-    report these as a counterexample, but refuses the comparison: the statements of the old module that the old
-    version's slice left out were never run, and in a real import they run too."""
-    old = [f for f in old_failures if f.get("genuine")]
-    new = [f for f in new_failures if f.get("genuine")]
-    if defined_in is None:
-        seen = {(f["module"], f.get("type")) for f in old}
-        return [f for f in new if (f["module"], f.get("type")) not in seen]
-    seen = {f.get("type") for f in old}
-    return [f for f in new if f.get("type") not in seen and (f["module"] == defined_in or f.get("type") not in DEPRECATION)]
+def state_module(world, target):
+    """The module whose data a call's state includes: the target's module; for a moved definition (engine.moved_side,
+    target["behind"]) a view of it and the loaded modules behind it, fixed before the call (see StateView)."""
+    module = world.modules.get(target["module"])
+    behind = [world.modules[name] for name in target.get("behind", ()) if name in world.modules]
+    if module is None or not behind:
+        return module
+    return StateView([module] + behind)
 
 
 def genuine_failure(error):
@@ -1263,37 +1381,9 @@ def clean(text):
     if "<cc:" in text:
         text = _COPY_TAG.sub("", _COPY_LINE.sub(_no_line, text))
     text = _PREFIX.sub("", _ADDRESS.sub("", text))
-    for pattern, replacement in _SAME_PLACES:
-        text = pattern.sub(replacement, text)
     # A lone surrogate (an input such as '\ud800' echoed in a message) cannot be written as UTF-8,
     # so a report that printed it would fail: keep it as the escape repr() shows.
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
-
-
-_SAME_PLACES = []   # (pattern, replacement): see same_places
-
-
-def same_places(pairs):
-    """For a definition moved to another module: [new, old] pairs of module names and file paths (its new module and
-    file, the old ones) that clean() reads as the same, as class_label reads a class of the code under test by its
-    qualname alone.  What the code prints or shows of where it is defined (a traceback, a logger named after its
-    module, the default repr of an object, a class or a module) then reads the same in both versions.  A dotted
-    module name is replaced wherever it stands as a whole name; a module name without a dot only before an attribute
-    (`name.Point`) or in quotes; a file path wherever it stands as a whole path (a file's name alone, when it is a
-    pair of its own, only where no directory comes before it).  Both versions' text go through the same
-    replacements, so text that was equal stays equal.  Code that computes values from where its module is
-    (__file__, a part of __name__) is not compared at all (engine.location_read)."""
-    _SAME_PLACES[:] = []
-    for new, old in pairs or ():
-        if not new or not old or new == old:
-            continue
-        if new.endswith(".py"):
-            pattern = re.compile(r"(?<![\w./-])" + re.escape(new) + r"(?![\w])")
-        elif "." in new:
-            pattern = re.compile(r"(?<![\w.])" + re.escape(new) + r"(?![\w])")
-        else:
-            pattern = re.compile(r"(?<![\w.])(?:" + re.escape(new) + r"(?=\.[A-Za-z_])|(?<=['\"])" + re.escape(new) + r"(?=['\"]))")
-        _SAME_PLACES.append((pattern, old.replace("\\", "\\\\")))
 
 
 def class_label(cls):
@@ -1694,7 +1784,8 @@ MODULE_ITEMS = 10_000   # items in all, nested ones included, above which a modu
 def module_data(module):
     """The data a module holds at module level (what one call can change for the next)."""
     out = {}
-    for name, value in list(vars(module).items()):
+    items = module.namespace().items() if isinstance(module, StateView) else vars(module).items()
+    for name, value in list(items):
         if name.startswith("__") or is_stub(value) or isinstance(value, StubBase):
             continue
         if isinstance(value, DATA_TYPES) or (under_test(type(value)) and not isinstance(value, type) and not callable(value)):
@@ -2535,7 +2626,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut")
+                 "own_classes", "slow_read", "cut", "caught", "instances", "lookup")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | invalid
@@ -2562,6 +2653,13 @@ class Outcome:
         self.limit = None              # for a timeout during the call: the time limit it ran past
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
         self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
+        # A moved definition's (World.home_names): the names under which the module callers import from binds the
+        # raised exception's classes (what `except module.Name` catches), or the result's (isinstance holds); None
+        # for a copy without a home module.  lookup: for a raise in a caller's lookup (see caller_lookup), what was
+        # looked up.
+        self.caught = None
+        self.instances = None
+        self.lookup = None
 
     def summary(self):
         out = {"kind": self.kind}
@@ -2574,6 +2672,8 @@ class Outcome:
                 out["raised_by"] = self.raised_by
             if self.package:
                 out["raised_in_package"] = self.package
+            if self.lookup:
+                out["raised_while"] = self.lookup
         if self.touched:
             out["touched"] = self.touched[:3]
         if self.blocked:
@@ -2950,16 +3050,19 @@ class _Invalid(Exception):
 
 
 def _prepare(world, target, call_input, reuse=None):
-    """(function, args, kwargs, instance, constructor arguments) for one call, built afresh."""
+    """(function, args, kwargs, instance, constructor arguments) for one call, built afresh.  A moved definition's
+    target is looked up first, as its callers look it up (caller_lookup; LookupRaised goes to the caller)."""
+    caller = target.get("lookup") == "caller"
+    found = caller_lookup(world, target["module"], target["qualname" if target["kind"] == "function" else "class"]) if caller else None
     args = world.materialize(call_input["args"])
     kwargs = world.materialize(call_input["kwargs"])
     args = [a for a in args if a is not OMIT]
     kwargs = {k: v for k, v in kwargs.items() if v is not OMIT}
     instance, ctor = None, None
     if target["kind"] == "function":
-        function = world.resolve(target["module"], target["qualname"])
+        function = found if caller else world.resolve(target["module"], target["qualname"])
     else:
-        cls = world.resolve(target["module"], target["class"])
+        cls = found if caller else world.resolve(target["module"], target["class"])
         member = inspect.getattr_static(cls, target["name"])
         if isinstance(member, (staticmethod, classmethod)):
             function = getattr(cls, target["name"])
@@ -2987,7 +3090,30 @@ def _prepare(world, target, call_input, reuse=None):
     return function, args, kwargs, instance, ctor
 
 
+LOAD_SECONDS = 20.0   # for loading a whole copy's modules before its first call (see World.prepare)
+
+
 def _run_call(world, target, call_input, seconds, reuse=None):
+    """_run_one, in a whole copy (World.whole) after its modules are loaded, outside the call's time limit.  A call
+    during which a module loaded that does not load whole (World.load_problem) is set aside: an import would not
+    have left it in that state."""
+    if not world.whole:
+        return _run_one(world, target, call_input, seconds, reuse)
+    try:
+        with timeout(LOAD_SECONDS):
+            world.prepare()
+    except CallTimeout:
+        return Outcome("unavailable", touched=["loading the modules ran past the time limit"])
+    except (Exception, StubTouched) as error:
+        return Outcome("unavailable", touched=[f"loading the modules failed: {describe(error)}"])
+    marks = world.load_marks()
+    outcome = _run_one(world, target, call_input, seconds, reuse)
+    if world.load_marks() != marks:
+        return Outcome("unavailable", touched=[world.load_problem(marks)])
+    return outcome
+
+
+def _run_one(world, target, call_input, seconds, reuse=None):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
@@ -3002,6 +3128,11 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     try:
         with timeout(seconds):
             function, args, kwargs, instance, ctor = _prepare(world, target, call_input, reuse)
+    except LookupRaised as raised:   # a moved definition's callers cannot get it: that is what each call does
+        outcome = _raised(world, raised.error, time.monotonic())
+        if outcome.kind == "raise":
+            outcome.lookup = f"looking up {target['qualname' if target['kind'] == 'function' else 'class']} in {target['module']}"
+        return outcome
     except _Invalid as error:
         return Outcome("invalid", error=str(error), touched=list(TOUCHED))
     except StubTouched:
@@ -3011,7 +3142,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         return Outcome("timeout")
     except Exception as error:
         return Outcome("invalid", error=describe(error), touched=list(TOUCHED))
-    module = world.modules.get(target.get("defined_in") or target["module"])   # (a moved definition's own module)
+    module = state_module(world, target)
     try:
         with timeout(seconds):
             before = module_snapshot(module)
@@ -3062,6 +3193,8 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             return Outcome("unavailable", touched=list(TOUCHED))
         outcome = Outcome("return", value=value, state=state, blocked=list(SANDBOX_BLOCKS), reached=list(REACHED))
         outcome.elapsed = elapsed
+        if world.home:
+            outcome.instances = world.home_names(_classes_of(result))
         # "value": while the result was read (or its returned functions probed); "state": while what the call left
         # behind was, before the call or after it.
         outcome.slow_read = "+".join(where for where, slow in (
@@ -3101,6 +3234,14 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     return outcome
 
 
+def _classes_of(value):
+    """A value's classes, most specific first (for World.home_names)."""
+    try:
+        return tuple(type(value).__mro__)
+    except Exception:
+        return ()
+
+
 def close_generators_quietly(generators):
     """close_generators, within a time limit of its own, for an outcome already decided."""
     try:
@@ -3136,6 +3277,8 @@ def _raised(world, error, began):
                       reached=list(REACHED))
     outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
     outcome.own_classes = tuple(class_label(c) for c in type(error).__mro__ if under_test(c))
+    if world.home:
+        outcome.caught = world.home_names(type(error).__mro__)
     outcome.raised_by = raise_site(world, error)
     outcome.package = package_origin(world, error, outcome.raised_by)
     outcome.elapsed = time.monotonic() - began

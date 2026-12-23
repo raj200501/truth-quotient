@@ -88,18 +88,32 @@ flowchart LR
    attribute such as `TAX = 0.2 -> 0.25`, a decorator, a class's bases). Methods of nested classes and
    property getters, setters and deleters are included. A change nothing checkable depends on is
    listed as not checked. A definition the change *moved* to another file is compared with its new
-   version (status `moved`, with where it was and where it went), as a method moved up into a base
-   class is: when the old module (or a package above it that re-exported it) still provides the name,
-   by an import, a plain assignment such as `f = other.g`, or a module-level `__getattr__`, the new
-   version is whatever that module gives for the name, checked at run time to be the definition the
-   imports lead to; when nothing provides it any more, the one function or class of that name in the
-   files the change added or modified, if there is exactly one, it is new there and no other module
-   lost a definition of that name, with the same positional parameters and a body at least 70% alike.
-   A class moved whole is compared method by method. The changed lines are the whole body of each
-   version, and line coverage follows the new definition's file. A name now taken from the standard
-   library or an installed package, a name bound some other way (a call, a `functools.partial`), two
-   candidates, a new module that fails to load, or code that reads where its module is (`__file__`,
-   `__package__`, a part of `__name__`) is not compared, and the reason is given.
+   version (status `moved`, with where it was and where it went). Modules are found by name, as an import
+   finds them, so a module turned into a package, or moved under `src/`, keeps its name. When the old
+   module, by name, still provides the name (it defines it in its new file, imports it, assigns it from a
+   dotted name such as `f = other.g`, or forwards it through a module-level `__getattr__`), or a package
+   above it that re-exported the definition still does, both versions are run the way callers use them:
+   that module is loaded whole, with its package initializers and every repository module it imports, as
+   an import loads it, and what it gives for the name is called. What that lookup raises in the new
+   version (an `ImportError`, an `AttributeError`, a deprecation warning that the code's warning filters
+   turn into an error) is the outcome of every call. What it gives is compared even when it is not the
+   definition the pair names (a name rebound after its import, by `globals()` or by the package's
+   `__init__`), and the report says so; the lines watched stay the definition's, so "no difference" still
+   needs inputs that ran them. In the old version the name must give the old definition, or the pair is
+   not compared. When no module provides the name any more, the definition is paired only with an
+   unchanged copy of itself: the one function or class of that name in the files the change added or
+   modified, new there, whose normalized code is the same (docstrings, comments and formatting aside,
+   decorators included; for a method, its whole class). Each version is then loaded with its whole module
+   (the new version with the old module as well, where it is still there, as code that still imports it
+   loads it), and the report says that callers who import the name from the old module get an error. A
+   class moved whole is compared method by method. The changed lines are the whole body of each version,
+   and line coverage follows the new definition's file. A name now taken from the standard library or an
+   installed package, a name bound some other way (a call, a `functools.partial`, a later star import
+   that may rebind it), two candidates, a module that does not load whole in the sandbox (a statement
+   that fails, a decorator that cannot run, a package it has only a stand-in for) and code that reads
+   where its module is (`__file__`, `__package__`, a part of `__name__`) are not compared, and the reason
+   is given. The pairing's own work stops after 5 seconds per change (the time git takes to hand it the
+   files does not count); the definitions it did not look at by then are listed with that reason.
 2. **Slice.** Each version of the function is extracted with what it needs: module-level helpers,
    constants, classes, and the repository modules it imports. Installed packages are imported for real
    wherever the sandbox's unprivileged user and private network are in force (see Safety; the GitHub
@@ -310,21 +324,21 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   caller's globals). A name neither version binds, such as a misspelling, keeps its stand-in, so the
   inputs that reach it are set aside, and a misspelt name behind a branch that other inputs skip can come
   out "no difference".
-- **Where a moved definition lives is not compared.** As for a class of the code under test, which is
-  compared by its qualified name whatever module defines it, the new module's name and file read as the old
-  ones in what a moved definition prints or shows of them (a traceback, a logger named after its module,
-  the default repr of an object, a class or a module). Code that computes something from where its module
-  is (`__file__`, `__package__`, `__path__`, `__spec__`, or a part of `__name__` such as
-  `__name__.rpartition(".")`), in the definition's own module or in one that moved with it, is not
-  compared: a path next to its own file names another directory once the module moved, whether or not
-  its data moved too. A log format that prints the module's last name on its own (`%(module)s`) still
-  counts, as a line number printed without its file does. Deprecation warnings (`DeprecationWarning`,
-  `PendingDeprecationWarning`) that the forwarding layer gives while the checker looks the name up (a
-  module `__getattr__` that says the name moved) are ignored; every warning the definition itself gives
-  counts. Whether callers can still import the name from the old module is not checked, only what the
-  definition does; and a moved definition whose new modules fail to load is reported as not checked, not
-  as a counterexample, because the old module's statements that the old function did not need were
-  never run.
+- **Where a moved definition lives shows, with a caveat.** What a moved definition prints or returns that
+  names its module or file (the default repr of an object, a logger named after its module,
+  `type(x).__module__`) changes because it moved. A difference that consists of the module names and file
+  paths of the move alone is reported as tier B with the caveat "the only difference is the module name the
+  definition moved to"; anything else that differs is graded as usual. A class of the code under test is
+  compared by its qualified name, whatever module defines it, but an exception the new version raises that
+  `except old_module.Name` no longer catches, or a result that is no longer an instance of
+  `old_module.Name`, is a difference. Code that computes something from where its module is (`__file__`,
+  `__package__`, `__path__`, `__spec__`, or a part of `__name__`) is not compared. A warning that looking
+  the name up only shows (a module `__getattr__` that says the name moved) is not compared; the report
+  lists it. What a lookup prints with `print` is not compared either. The module state compared is that of
+  the module callers import from (in the new version also the definition's own module where that module
+  forwards names to it through `__getattr__`, and, for a definition no module provides any more, the old
+  module where the new version still has it), so a module-level value that the old module re-exports by
+  value, and that no longer changes there, is a difference.
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters

@@ -5900,6 +5900,7 @@ def scale(values: list[int], factor: int = 2) -> list[int]:
         out.append(value * factor)
     return out
 '''
+MOVED_BUDGET = {"max_examples": 60, "seconds": 3}
 
 
 def check_moved(old_files, new_files, budget=None):
@@ -5909,6 +5910,15 @@ def check_moved(old_files, new_files, budget=None):
     new_tree = DictTree({p: textwrap.dedent(t).lstrip("\n") for p, t in new_files.items()})
     results = engine.check_files(old_tree, new_tree, moves.changed_files(old_tree, new_tree), budget=budget or BUDGET)
     return {(r.get("path"), r.get("qualname")): r for r in results}
+
+
+def moved_plan(old_files, new_files, **kwargs):
+    """moves.plan over two trees held in memory: {(path, qualname): row} of the rows that moved or were refused."""
+    from tq.claimcheck import moves
+    old_tree = DictTree({p: textwrap.dedent(t).lstrip("\n") for p, t in old_files.items()})
+    new_tree = DictTree({p: textwrap.dedent(t).lstrip("\n") for p, t in new_files.items()})
+    rows = moves.plan(old_tree, new_tree, moves.changed_files(old_tree, new_tree), **kwargs)
+    return {(path, r.get("qualname")): r for path, group in rows.items() for r in group if r.get("status") in ("moved", "removed")}
 
 
 def assert_compared_whole(result, old_file, new_file):
@@ -5959,19 +5969,30 @@ def __getattr__(name):
 '''
 
 
-def test_a_module_getattr_proxy_that_warns_is_followed_and_its_warning_does_not_count():
-    # The proxy turns deprecation warnings into errors, so its own warning raises while the name is looked
-    # up, unless the checker's lookup ignores the warnings of the forwarding layer.
+def test_what_looking_up_a_moved_name_raises_is_the_outcome_of_every_call():
+    # The module's own filter turns its deprecation warning into an error: callers that import scale from
+    # pkg.numbers get the error, so every call has it as its outcome; the lookup is not made quietly.
     results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": GETATTR_PROXY, "pkg/arith.py": SCALE})
+                          {"pkg/__init__.py": "", "pkg/numbers.py": GETATTR_PROXY, "pkg/arith.py": SCALE}, MOVED_BUDGET)
     result = results[("pkg/numbers.py", "scale")]
     assert result["moved_via"] == "module __getattr__", result
-    assert_compared_whole(result, "pkg/numbers.py", "pkg/arith.py")
-    # A deprecation warning of the moved definition itself is its behaviour, and still counts.
-    warns = SCALE.replace('    out = []', '    import warnings\n    warnings.warn("slow", DeprecationWarning)\n    out = []')
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    counterexample = result["counterexample"]
+    assert counterexample["class"] == "new raises", counterexample
+    assert counterexample["new"]["error"] == "builtins.DeprecationWarning", counterexample
+    assert counterexample["new"]["raised_while"] == "looking up scale in pkg.numbers", counterexample
+    assert result["lookup_raises"] == "DeprecationWarning: scale moved to pkg.arith", result
+    assert result["repro"]["reproduced"], result["repro"]
+    from tq.claimcheck import cli
+    assert any("raises DeprecationWarning: scale moved to pkg.arith, so every call does" in n for n in cli.lookup_notes(result))
+    # A warning the lookup only shows (the default filters) is not compared, and the report says so.
+    shown = GETATTR_PROXY.replace('warnings.simplefilter("error", DeprecationWarning)\n', "")
     results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": GETATTR_PROXY, "pkg/arith.py": warns})
-    assert results[("pkg/numbers.py", "scale")]["status"] == "counterexample", results[("pkg/numbers.py", "scale")]
+                          {"pkg/__init__.py": "", "pkg/numbers.py": shown, "pkg/arith.py": SCALE}, MOVED_BUDGET)
+    result = results[("pkg/numbers.py", "scale")]
+    assert_compared_whole(result, "pkg/numbers.py", "pkg/arith.py")
+    assert any("scale moved to pkg.arith" in text for text in result["lookup_warnings"]), result
+    assert any(n.startswith("looking the name up showed a warning, which is not compared") for n in cli.lookup_notes(result))
 
 
 def test_a_function_moved_to_a_new_file_without_a_re_export_is_paired_when_it_is_the_only_candidate():
@@ -5982,6 +6003,9 @@ def test_a_function_moved_to_a_new_file_without_a_re_export_is_paired_when_it_is
     result = results[("pkg/numbers.py", "scale")]
     assert result["moved_via"] == "definition only" and result["moved_to"]["path"] == "pkg/tools/arith.py", result
     assert_compared_whole(result, "pkg/numbers.py", "pkg/tools/arith.py")
+    from tq.claimcheck import cli
+    text = cli.markdown_report(list(results.values()), "refactor")
+    assert "the old module no longer provides the name, so callers that import it from there get an error" in text, text
 
 
 def test_two_new_definitions_of_the_name_leave_it_removed_with_the_reason():
@@ -5997,20 +6021,20 @@ def test_two_new_definitions_of_the_name_leave_it_removed_with_the_reason():
     assert "`pkg/numbers.py::scale` (removed; not paired with a definition elsewhere: 2 definitions named scale" in text, text
     # A definition of the name that a modified file already had counts too, and is never taken for the moved one.
     kept = SCALE + "\n\ndef keep():\n    return 1\n"
-    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": kept},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/legacy.py": kept.replace("1", "2"),
-                           "pkg/arith.py": SCALE})
-    reason = results[("pkg/numbers.py", "scale")]["reason"]
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": kept},
+                      {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/legacy.py": kept.replace("1", "2"),
+                       "pkg/arith.py": SCALE})
+    reason = rows[("pkg/numbers.py", "scale")]["reason"]
     assert "2 definitions named scale" in reason and "pkg/legacy.py" in reason, reason
-    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": kept},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/legacy.py": kept.replace("1", "2")})
-    result = results[("pkg/numbers.py", "scale")]
-    assert result["change"] == "removed" and "was there before the change: not a moved definition" in result["reason"], result
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": kept},
+                      {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/legacy.py": kept.replace("1", "2")})
+    row = rows[("pkg/numbers.py", "scale")]
+    assert row["status"] == "removed" and "was there before the change: not a moved definition" in row["reason"], row
     # Two modules that lose a definition of one name: which one moved is not known.
-    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": SCALE},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/arith.py": SCALE})
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/numbers.py": SCALE + other, "pkg/legacy.py": SCALE},
+                      {"pkg/__init__.py": "", "pkg/numbers.py": other, "pkg/arith.py": SCALE})
     for path in ("pkg/numbers.py", "pkg/legacy.py"):
-        reason = results[(path, "scale")]["reason"]
+        reason = rows[(path, "scale")]["reason"]
         assert "2 modules lost a definition named scale" in reason, reason
 
 
@@ -6058,25 +6082,40 @@ def test_a_moved_function_whose_behaviour_changed_has_a_counterexample_whose_scr
 
 
 def test_a_name_now_taken_from_an_installed_package_is_not_a_moved_definition():
-    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": "from fancy_numbers import scale\n"})
-    result = results[("pkg/numbers.py", "scale")]
-    assert result["change"] == "removed" and result["status"] == "not_compared", result
-    assert "installed package fancy_numbers: not a moved definition" in result["reason"], result
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                      {"pkg/__init__.py": "", "pkg/numbers.py": "from fancy_numbers import scale\n"})
+    row = rows[("pkg/numbers.py", "scale")]
+    assert row["status"] == "removed" and "installed package fancy_numbers: not a moved definition" in row["reason"], row
+    # A module of the repository's own package that the new version does not have (a file git does not track yet,
+    # say) is not taken for an installed package.
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                      {"pkg/__init__.py": "", "pkg/numbers.py": "from .core import scale\n"})
+    reason = rows[("pkg/numbers.py", "scale")]["reason"]
+    assert "pkg.core, which is not a file of the new version" in reason and "installed package" not in reason, reason
 
 
-def test_a_moved_function_whose_new_module_fails_to_load_is_refused_with_the_reason():
+def test_a_moved_function_whose_modules_do_not_load_whole_is_refused_with_the_reason():
     failing = "FACTOR = int('two')\n\n" + SCALE.replace("factor: int = 2", "factor: int = FACTOR")
     results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n", "pkg/arith.py": failing})
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n", "pkg/arith.py": failing},
+                          MOVED_BUDGET)
     result = results[("pkg/numbers.py", "scale")]
     assert result["change"] == "moved" and result["status"] == "unknown", result
-    assert "the new version fails when pkg.arith is loaded (line 1: ValueError" in result["reason"], result
+    assert "pkg.arith does not load whole in the sandbox (line 1: ValueError" in result["reason"], result
+    assert "compared only through modules that load whole" in result["reason"], result
+    # A module the old one imports, which needs a package the sandbox has only a stand-in for while it loads: not
+    # loaded from a slice instead.
+    needs = "import fancy_numbers\n\nFACTOR = fancy_numbers.default()\n\n" + SCALE
     results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
-                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n",
-                           "pkg/arith.py": SCALE + "\ndef broken(:\n    pass\n"})
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n", "pkg/arith.py": needs},
+                          MOVED_BUDGET)
     result = results[("pkg/numbers.py", "scale")]
-    assert result["change"] == "removed" and "pkg/arith.py, which does not parse (SyntaxError" in result["reason"], result
+    assert result["status"] == "unknown" and "does not load whole in the sandbox" in result["reason"], result
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/numbers.py": SCALE},
+                      {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import scale\n",
+                       "pkg/arith.py": SCALE + "\ndef broken(:\n    pass\n"})
+    row = rows[("pkg/numbers.py", "scale")]
+    assert row["status"] == "removed" and "pkg/arith.py, which does not parse (SyntaxError" in row["reason"], row
 
 
 def test_a_deleted_module_that_its_package_re_exported_is_paired_through_the_package():
@@ -6090,33 +6129,73 @@ def test_a_deleted_module_that_its_package_re_exported_is_paired_through_the_pac
     assert results[("pkg/legacy/impl.py", None)]["change"] == "file deleted"
 
 
-def test_where_a_moved_definition_lives_is_not_a_difference():
-    # It prints the default repr of an object of a class that moved with it, which names the module.
-    old = '''
-    class Marker:
-        __slots__ = ()
+MARKER_SHOW = '''
+class Marker:
+    __slots__ = ()
 
 
-    def show(n: int) -> int:
-        print(Marker(), n)
-        return n
-    '''
-    results = check_moved({"pkg/__init__.py": "", "pkg/display.py": old},
+def show(n: int) -> int:
+    print(Marker(), n)
+    return n
+'''
+LOGGED = '''
+import logging
+log = logging.getLogger(__name__)
+
+
+def tell(x: int) -> int:
+    """Print the logger's name, and x."""
+    print(f"{log.name}: {x}")
+    return x
+'''
+
+
+def test_a_difference_only_in_the_module_name_a_definition_moved_to_is_tier_b_with_that_caveat():
+    """What names the module (a default repr, a logger named after it) changes with the move: reported, tier B, with
+    the caveat, and the texts shown as the versions printed them; anything else that differs is graded as usual."""
+    from tq.claimcheck.engine import MODULE_ONLY
+    tag = MARKER_SHOW.replace("Marker", "Tag").replace("def show", "def tag")
+    results = check_moved({"pkg/__init__.py": "", "pkg/display.py": MARKER_SHOW, "pkg/numbers.py": LOGGED, "pkg/labels.py": tag},
                           {"pkg/__init__.py": "", "pkg/display.py": "from .ui.display import show, Marker\n",
-                           "pkg/ui/__init__.py": "", "pkg/ui/display.py": old})
-    assert_compared_whole(results[("pkg/display.py", "show")], "pkg/display.py", "pkg/ui/display.py")
-    from tq.claimcheck import runtime
-    try:
-        runtime.same_places([["pkg.ui.display", "pkg.display"], ["pkg/ui/display.py", "pkg/display.py"], ["ui", "old"]])
-        assert runtime.clean("<_cc_new_.pkg.ui.display.Marker object at 0x7f00>") == "<pkg.display.Marker object>"
-        assert runtime.clean('File "<cc:new>/pkg/ui/display.py", line 7') == 'File "pkg/display.py", line ?'
-        assert runtime.clean("pkg.ui.displayed ui ui.Marker 'ui'") == "pkg.ui.displayed ui old.Marker 'old'"
-        # A file's name on its own, as a log's %(filename)s prints it, where its file was renamed in the move
-        runtime.same_places([["pkg/ui/show.py", "pkg/display.py"], ["show.py", "display.py"]])
-        assert runtime.clean("show.py: shown; pkg/ui/show.py; pkg/ui/reshow.py") == "display.py: shown; pkg/display.py; pkg/ui/reshow.py"
-    finally:
-        runtime.same_places([])
-    assert runtime.clean("pkg.ui.display") == "pkg.ui.display"
+                           "pkg/ui/__init__.py": "", "pkg/ui/display.py": MARKER_SHOW,
+                           "pkg/core/__init__.py": "", "pkg/core/numbers.py": LOGGED,
+                           "pkg/labels.py": "from .ui.labels import tag, Tag\n", "pkg/ui/labels.py": tag.replace("print(Tag(), n)", "print(Tag(), n, n)")},
+                          MOVED_BUDGET)
+    for key, old_text, new_text in ((("pkg/display.py", "show"), "<pkg.display.Marker object>", "<pkg.ui.display.Marker object>"),
+                                    (("pkg/numbers.py", "tell"), "pkg.numbers: ", "pkg.core.numbers: ")):
+        result = results[key]
+        assert result["status"] == "counterexample" and result["tier"] == "B", result
+        assert result["caveats"] == [MODULE_ONLY], result
+        counterexample = result["counterexample"]
+        assert counterexample["class"] == f"printed output differs ({MODULE_ONLY})", counterexample
+        assert old_text in counterexample["old"]["printed"] and new_text in counterexample["new"]["printed"], counterexample
+    result = results[("pkg/labels.py", "tag")]   # it prints n twice now: a difference of its own
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "printed output differs", result
+    # A module merged into its package (the new name is a prefix of the old one) and two modules merged into one: the
+    # printed texts are the versions' own, never rewritten from one name to the other.
+    pair = '''
+    class A:
+        __slots__ = ("n",)
+
+        def __init__(self, n: int = 0):
+            self.n = n
+    '''
+    old_a = "from .b import B\n" + textwrap.dedent(pair) + "\n\ndef describe(a: A, b: B) -> int:\n    print(a, b)\n    return a.n + b.n\n"
+    old_b = textwrap.dedent(pair).replace("class A", "class B")
+    models = textwrap.dedent(pair) + "\n" + old_b + "\n\ndef describe(a: A, b: B) -> int:\n    print(a, b)\n    return a.n + b.n\n"
+    results = check_moved({"pkg/__init__.py": "", "pkg/display.py": MARKER_SHOW, "pkg/a.py": old_a, "pkg/b.py": old_b},
+                          {"pkg/__init__.py": MARKER_SHOW, "pkg/models.py": models}, MOVED_BUDGET)
+    result = results[("pkg/display.py", "show")]
+    assert result["tier"] == "B" and result["caveats"] == [MODULE_ONLY], result
+    old_printed, new_printed = result["counterexample"]["old"]["printed"], result["counterexample"]["new"]["printed"]
+    assert old_printed.startswith("<pkg.display.Marker object> ") and new_printed.startswith("<pkg.Marker object> "), result
+    result = results[("pkg/a.py", "describe")]
+    assert result["tier"] == "B" and result["caveats"] == [MODULE_ONLY], result
+    printed = result["counterexample"]["old"]["printed"], result["counterexample"]["new"]["printed"]
+    assert printed == ("<pkg.a.A object> <pkg.b.B object>\n", "<pkg.models.A object> <pkg.models.B object>\n"), printed
+    for key in (("pkg/a.py", "A.__init__"), ("pkg/b.py", "B.__init__")):
+        assert results[key]["status"] == "no_difference", results[key]
 
 
 def test_a_moved_definition_whose_code_reads_where_its_module_is_is_refused():
@@ -6145,20 +6224,6 @@ def package_of(name: str) -> str:
                           {"pkg/__init__.py": "", "pkg/core/__init__.py": "", "pkg/core/numbers.py": parent})
     reason = results[("pkg/numbers.py", "package_of")]["reason"]
     assert "reads a part of __name__" in reason, reason
-    # The module's whole name (a logger's name, say) reads as the old one in what the code prints: no difference.
-    logged = '''
-import logging
-log = logging.getLogger(__name__)
-
-
-def tell(x: int) -> int:
-    """Print the logger's name, and x."""
-    print(f"{log.name}: {x}")
-    return x
-'''
-    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": logged},
-                          {"pkg/__init__.py": "", "pkg/core/__init__.py": "", "pkg/core/numbers.py": logged})
-    assert_compared_whole(results[("pkg/numbers.py", "tell")], "pkg/numbers.py", "pkg/core/numbers.py")
 
 
 def test_a_moved_definition_that_resolves_to_a_partial_is_refused():
@@ -6181,6 +6246,211 @@ def test_a_moved_definition_that_resolves_to_a_partial_is_refused():
     assert "a functools.partial" in result["reason"] and "cannot locate" in result["reason"], result
 
 
+DECIMAL_RATIO = '''
+import decimal
+
+decimal.getcontext().prec = 6
+
+
+def ratio(a: int, b: int) -> str:
+    if b == 0:
+        return "inf"
+    return str(decimal.Decimal(a) / decimal.Decimal(b))
+'''
+REGISTRY = '''
+_HANDLERS = {}
+
+
+def handler(name):
+    def deco(fn):
+        _HANDLERS[name] = fn
+        return fn
+    return deco
+
+
+def handle(name: str, value: int) -> int:
+    fn = _HANDLERS.get(name)
+    if fn is None:
+        return -1
+    return fn(value)
+'''
+REGISTRATIONS = '''
+
+
+@handler("double")
+def _double(v):
+    return v * 2
+
+
+@handler("neg")
+def _neg(v):
+    return -v
+'''
+UNITS = '''
+_UNITS = {}
+
+
+def unit(name, factor):
+    _UNITS[name] = factor
+
+
+def to_base(amount: int, name: str) -> int:
+    return amount * _UNITS.get(name, 0)
+'''
+LIMITS = '''
+LIMITS = {"max": 100}
+
+
+def clamp(x: int) -> int:
+    return min(x, LIMITS["max"])
+'''
+LOGGED_DECORATOR = '''
+import functools
+
+
+def logged(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        print("calling", fn.__name__)
+        return fn(*args, **kwargs)
+    return wrapper
+'''
+
+
+def test_what_the_old_module_still_runs_when_it_is_imported_counts_in_both_versions():
+    """Callers still import the old module, which still sets the decimal context, registers handlers and units,
+    overrides a table entry and wraps the function it re-exports: both versions load it whole, so none of that is
+    taken for a difference."""
+    old = {"pkg/__init__.py": "", "pkg/numbers.py": DECIMAL_RATIO, "pkg/handlers.py": REGISTRY + REGISTRATIONS,
+           "pkg/units.py": UNITS + '\nunit("km", 1000)\nunit("m", 1)\n', "pkg/limits.py": LIMITS + '\nLIMITS["max"] = 10\n',
+           "pkg/wrapped.py": LOGGED_DECORATOR + "\n\n@logged\n" + SCALE.lstrip("\n")}
+    new = {"pkg/__init__.py": "",
+           "pkg/numbers.py": "import decimal\n\ndecimal.getcontext().prec = 6\n\nfrom .arith import ratio\n",
+           "pkg/arith.py": DECIMAL_RATIO.replace("decimal.getcontext().prec = 6\n", ""),
+           "pkg/handlers.py": "from .registry import handler, handle\n" + REGISTRATIONS, "pkg/registry.py": REGISTRY,
+           "pkg/units.py": 'from .unit_table import unit, to_base\n\nunit("km", 1000)\nunit("m", 1)\n', "pkg/unit_table.py": UNITS,
+           "pkg/limits.py": 'from .limit_table import LIMITS\nfrom .limit_table import clamp\n\nLIMITS["max"] = 10\n',
+           "pkg/limit_table.py": LIMITS,
+           "pkg/wrapped.py": LOGGED_DECORATOR + "\n\nfrom . import plain\n\nplain.scale = logged(plain.scale)\n\nfrom .plain import scale\n",
+           "pkg/plain.py": SCALE}
+    results = check_moved(old, new, MOVED_BUDGET)
+    for key in (("pkg/numbers.py", "ratio"), ("pkg/handlers.py", "handle"), ("pkg/handlers.py", "handler"),
+                ("pkg/units.py", "to_base"), ("pkg/units.py", "unit"), ("pkg/limits.py", "clamp"), ("pkg/wrapped.py", "scale")):
+        result = results[key]
+        assert result["change"] == "moved" and result["status"] == "no_difference", (key, result)
+    # A definition no module provides any more (rule (b)) is loaded with its whole module too: here its package
+    # imports the module that registers the handlers.
+    init = "from . import handlers\n"
+    results = check_moved({"pkg/__init__.py": init, "pkg/handlers.py": REGISTRY + REGISTRATIONS},
+                          {"pkg/__init__.py": init, "pkg/handlers.py": "from .registry import handler\n" + REGISTRATIONS,
+                           "pkg/registry.py": REGISTRY}, MOVED_BUDGET)
+    result = results[("pkg/handlers.py", "handle")]
+    assert result["moved_via"] == "definition only" and result["status"] == "no_difference", result
+
+
+REMEMBER = '''
+LAST = None
+
+
+def remember(x: int) -> int:
+    global LAST
+    LAST = x
+    return x * 2
+'''
+
+
+def test_module_state_is_compared_where_callers_see_it():
+    """The module data compared is the old module's, in both versions: a value it re-exports by value no longer follows
+    what the moved function writes (a difference), and data the moved function keeps in the old module is seen there."""
+    ticket_old = "CALLS = 0\n\n\ndef ticket(x: int) -> int:\n    global CALLS\n    CALLS += 1\n    return x * 100 + CALLS\n"
+    ticket_new = "def ticket(x: int) -> int:\n    from . import tickets\n    tickets.CALLS += 1\n    return x * 100 + tickets.CALLS\n"
+    stats_old = 'STATS = {"calls": 0}\n\n\ndef count(x: int) -> int:\n    STATS["calls"] += 1\n    return x * 100 + STATS["calls"]\n'
+    stats_new = 'def count(x: int) -> int:\n    from .stats import STATS\n    STATS["calls"] += 1\n    return x * 100 + STATS["calls"]\n'
+    results = check_moved({"pkg/__init__.py": "", "pkg/numbers.py": REMEMBER, "pkg/tickets.py": ticket_old, "pkg/stats.py": stats_old},
+                          {"pkg/__init__.py": "", "pkg/numbers.py": "from .arith import remember, LAST\n", "pkg/arith.py": REMEMBER,
+                           "pkg/tickets.py": "CALLS = 0\n\nfrom .ticket_office import ticket\n", "pkg/ticket_office.py": ticket_new,
+                           "pkg/stats.py": 'STATS = {"calls": 0}\n\nfrom .counting import count\n', "pkg/counting.py": stats_new},
+                          MOVED_BUDGET)
+    result = results[("pkg/numbers.py", "remember")]
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == "module state", result
+    assert "LAST = 'None'" in result["counterexample"]["new"]["state"], result
+    for key in (("pkg/tickets.py", "ticket"), ("pkg/stats.py", "count")):
+        assert results[key]["change"] == "moved" and results[key]["status"] == "no_difference", results[key]
+
+
+def test_classes_are_compared_as_the_module_callers_import_from_gives_them():
+    """An exception class copied to the new module while the old module keeps its own: `except old_module.BadValue`
+    no longer catches what the new version raises.  The same for a result that is no longer an instance of the class
+    the old module gives.  When the old module re-exports the class too, there is no difference."""
+    check_code = 'class BadValue(ValueError):\n    pass\n\n\ndef check(x: int) -> int:\n    if x < 0:\n        raise BadValue("negative")\n    return x * 2\n'
+    unit_class = ("class Unit:\n    def __init__(self, n: int):\n        self.n = n\n\n    def __eq__(self, other):\n"
+                  "        return isinstance(other, Unit) and other.n == self.n\n")
+    unit_code = unit_class + "\n\ndef make(n: int) -> Unit:\n    return Unit(n * 2)\n"
+    size_code = unit_code.replace("Unit", "Size").replace("def make", "def grow")
+    results = check_moved({"pkg/__init__.py": "", "pkg/checks.py": check_code, "pkg/units.py": unit_code, "pkg/sizes.py": size_code},
+                          {"pkg/__init__.py": "", "pkg/checks.py": "from .check_core import check\n\n\nclass BadValue(ValueError):\n    pass\n",
+                           "pkg/check_core.py": check_code, "pkg/units.py": unit_class + "\n\nfrom .unit_core import make\n",
+                           "pkg/unit_core.py": unit_code, "pkg/sizes.py": "from .size_core import Size, grow\n", "pkg/size_core.py": size_code},
+                          MOVED_BUDGET)
+    result = results[("pkg/checks.py", "check")]
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == ("different exception: BadValue is not the BadValue that the module callers "
+                                                 "import it from gives (except BadValue there no longer catches it)"), result
+    assert result["repro"]["reproduced"], result["repro"]
+    result = results[("pkg/units.py", "make")]
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"].startswith("value: no longer an instance of Unit as the module callers import it from"), result
+    for key in (("pkg/sizes.py", "grow"), ("pkg/sizes.py", "Size.__init__"), ("pkg/sizes.py", "Size.__eq__")):
+        assert results[key]["status"] == "no_difference", results[key]
+
+
+def test_a_name_rebound_after_its_import_is_compared_as_callers_get_it():
+    """The old module imports the moved function, then rebinds the name (globals(), its package's __init__): callers
+    get what the name is bound to last, and that is what is compared.  The lines watched are the paired definition's,
+    so when callers never run them there is no "no difference"."""
+    changed = SCALE.replace("value * factor", "value * factor + 1")
+    rebind = "from .{0} import scale\nfrom . import {1}\nglobals()['scale'] = {1}.scale\n"
+    results = check_moved({"pkg/__init__.py": "", "pkg/a.py": SCALE, "pkg/c.py": SCALE},
+                          {"pkg/__init__.py": "", "pkg/a.py": rebind.format("b", "legacy"), "pkg/b.py": changed, "pkg/legacy.py": SCALE,
+                           "pkg/c.py": rebind.format("d", "legacy2"), "pkg/d.py": SCALE, "pkg/legacy2.py": changed},
+                          MOVED_BUDGET)
+    result = results[("pkg/a.py", "scale")]   # callers get the unchanged copy: no claim either way
+    assert result["status"] == "unknown", result
+    assert "pkg.a gives the function scale of pkg.legacy for scale, not the definition in pkg/b.py" in result["reason"], result
+    result = results[("pkg/c.py", "scale")]   # callers get the changed copy: found
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "pkg.c gives the function scale of pkg.legacy2" in result["lookup_other"], result
+    from tq.claimcheck import cli
+    assert any("what callers get there is what was compared" in n for n in cli.lookup_notes(result)), result
+    results = check_moved({"pkg/__init__.py": "", "pkg/a.py": SCALE},
+                          {"pkg/__init__.py": "from . import a, legacy\na.scale = legacy.scale\n", "pkg/a.py": "from .b import scale\n",
+                           "pkg/b.py": SCALE, "pkg/legacy.py": changed}, MOVED_BUDGET)
+    result = results[("pkg/a.py", "scale")]
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+
+
+def test_a_module_turned_into_a_package_or_moved_under_src_is_reached_by_its_name():
+    fast = "\n\ndef fast_scale(values: list[int], factor: int = 2) -> list[int]:\n    return [v * factor + 1 for v in values]\n"
+    other = "\n\ndef other(x: int) -> int:\n    return x + 1\n"
+    results = check_moved({"pkg/__init__.py": "", "pkg/foo.py": SCALE + other},
+                          {"pkg/__init__.py": "", "pkg/foo/__init__.py": "from .impl import fast_scale as scale, other\n",
+                           "pkg/foo/impl.py": SCALE + fast + other}, MOVED_BUDGET)
+    result = results[("pkg/foo.py", "scale")]   # what pkg.foo gives for scale is fast_scale now
+    assert result["moved_to"] == {"path": "pkg/foo/impl.py", "qualname": "fast_scale"}, result
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert results[("pkg/foo.py", "other")]["status"] == "no_difference", results[("pkg/foo.py", "other")]
+    results = check_moved({"pkg/__init__.py": "", "pkg/a.py": SCALE + other},
+                          {"src/pkg/__init__.py": "", "src/pkg/a.py": SCALE + other}, MOVED_BUDGET)
+    result = results[("pkg/a.py", "scale")]
+    assert result["moved_via"] == "definition, in the module's new file src/pkg/a.py", result
+    assert_compared_whole(result, "pkg/a.py", "src/pkg/a.py")
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/foo/__init__.py": SCALE + other},
+                      {"pkg/__init__.py": "", "pkg/foo.py": "from .impl import fast_scale as scale\n" + other, "pkg/impl.py": fast})
+    row = rows[("pkg/foo/__init__.py", "scale")]
+    assert row["moved_to"] == {"path": "pkg/impl.py", "qualname": "fast_scale"} and row["through"]["module"] == "pkg.foo", row
+    assert rows[("pkg/foo/__init__.py", "other")]["moved_via"] == "definition, in the module's new file pkg/foo.py"
+
+
 def test_the_pairing_follows_imports_statically_and_refuses_what_it_cannot_follow():
     from tq.claimcheck import moves
     old = DictTree({"pkg/__init__.py": "", "pkg/a.py": SCALE, "pkg/c.py": SCALE.replace("scale", "grow")})
@@ -6192,21 +6462,114 @@ def test_the_pairing_follows_imports_statically_and_refuses_what_it_cannot_follo
         "import functools\nfrom .b import scale as _s\nscale = functools.partial(_s, factor=2)\n": ("removed", "assignment of a call"),
         "from json import dumps as scale\n": ("removed", "standard library module json"),
         "from . import b as scale\n": ("removed", "to the module pkg.b"),
+        # a star import after the name's own binding may rebind it, and so may one of two star imports
+        "from .b import scale\nfrom .e import *\n": ("removed", "binds scale in more than one way"),
+        "from .b import *\nfrom .e import *\n": ("removed", "may take scale from more than one star import"),
+        "from .b import scale\nfrom .c import *\n": ("moved", "import"),   # (pkg.c has no scale to give)
     }
     for source, (status, words) in cases.items():
-        new = DictTree({"pkg/__init__.py": "", "pkg/a.py": source, "pkg/b.py": SCALE, "pkg/c.py": SCALE.replace("scale", "grow")})
+        new = DictTree({"pkg/__init__.py": "", "pkg/a.py": source, "pkg/b.py": SCALE, "pkg/c.py": SCALE.replace("scale", "grow"),
+                        "pkg/e.py": SCALE})
         rows = moves.plan(old, new, moves.changed_files(old, new))
         [row] = [r for r in rows["pkg/a.py"] if r["qualname"] == "scale"]
         assert row["status"] == status and words in (row.get("moved_via") or row.get("reason") or ""), (source, row)
-    # rule (b) needs the same positional parameters and a similar body
-    new = DictTree({"pkg/__init__.py": "", "pkg/a.py": "", "pkg/b.py": SCALE.replace("values: list[int], factor", "items, factor"),
-                    "pkg/c.py": SCALE.replace("scale", "grow")})
-    [row] = moves.plan(old, new, moves.changed_files(old, new))["pkg/a.py"]
-    assert row["status"] == "removed" and "other positional parameters" in row["reason"], row
-    new = DictTree({"pkg/__init__.py": "", "pkg/a.py": "", "pkg/b.py": "def scale(values, factor=2):\n    return sorted(set(values))[::factor]\n",
-                    "pkg/c.py": SCALE.replace("scale", "grow")})
-    [row] = moves.plan(old, new, moves.changed_files(old, new))["pkg/a.py"]
-    assert row["status"] == "removed" and "differs too much" in row["reason"], row
+    # a star import from a module whose __all__ is computed or changed: refused
+    for all_source in ("__all__ = [n for n in ['scale']]\n", "__all__ = []\n__all__ += ['scale']\n", "__all__ = []\n__all__.append('scale')\n"):
+        rows = moved_plan({"pkg/__init__.py": "", "pkg/a.py": SCALE}, {"pkg/__init__.py": "", "pkg/a.py": "from .b import *\n", "pkg/b.py": all_source + SCALE})
+        assert "computes or changes its __all__" in rows[("pkg/a.py", "scale")]["reason"], (all_source, rows)
+    # a relative import beyond the top-level package raises ImportError in Python: refused
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/a.py": SCALE}, {"pkg/__init__.py": "", "pkg/a.py": "from ..core import scale\n", "core.py": SCALE})
+    assert "relative import beyond the top-level package" in rows[("pkg/a.py", "scale")]["reason"], rows
+    # a binding only type checkers or a script run see is not what an import gives: rule (b), not a re-export
+    for guard in ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from .b import scale\n",
+                  "if __name__ == '__main__':\n    from .b import scale\n"):
+        rows = moved_plan({"pkg/__init__.py": "", "pkg/a.py": SCALE}, {"pkg/__init__.py": "", "pkg/a.py": guard, "pkg/b.py": SCALE})
+        assert rows[("pkg/a.py", "scale")]["moved_via"] == "definition only", (guard, rows)
+    # overloads: the implementation is the definition
+    overloaded = ("from typing import overload\n\n\n@overload\ndef scale(values: list[int]) -> list[int]: ...\n\n\n"
+                  "@overload\ndef scale(values: list[int], factor: int) -> list[int]: ...\n\n\n" + SCALE.lstrip("\n"))
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/a.py": overloaded},
+                      {"pkg/__init__.py": "", "pkg/a.py": "from .b import scale\n", "pkg/b.py": overloaded})
+    row = rows[("pkg/a.py", "scale")]
+    assert row["status"] == "moved" and row["moved_via"] == "import" and row["new"].lineno == overloaded.count("\n", 0, overloaded.index("def scale(values: list[int], factor: int = 2)")) + 1, row
+    # a file the checker does not read (a byte-order mark): refused, with the reason
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/a.py": SCALE},
+                      {"pkg/__init__.py": "", "pkg/a.py": "from .b import scale\n", "pkg/b.py": "\ufeff" + SCALE})
+    assert "starts with a byte-order mark" in rows[("pkg/a.py", "scale")]["reason"], rows
+
+
+def test_rule_b_pairs_a_definition_no_module_provides_only_with_an_unchanged_copy():
+    legacy = "def label(n: int) -> str:\n    text = str(n)\n    return text.zfill(6)\n"
+    badge = "def label(n: int) -> str:\n    text = format(n, ',')\n    return text.center(9, '*')\n"
+    keep = "\n\ndef keep(x: int) -> int:\n    return x\n"
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/legacy.py": legacy + keep},
+                      {"pkg/__init__.py": "", "pkg/legacy.py": keep, "pkg/ui/__init__.py": "", "pkg/ui/badge.py": badge})
+    row = rows[("pkg/legacy.py", "label")]
+    assert row["status"] == "removed" and "is not the same code as the old one" in row["reason"], row
+    # the same code, a docstring and formatting aside: paired; a decorator added: not the same code
+    same = 'def label(n: int) -> str:\n    """Six digits."""\n    text = str( n )\n    return text.zfill(6)\n'
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/legacy.py": legacy + keep},
+                      {"pkg/__init__.py": "", "pkg/legacy.py": keep, "pkg/ui/__init__.py": "", "pkg/ui/badge.py": same})
+    assert rows[("pkg/legacy.py", "label")]["moved_via"] == "definition only" and rows[("pkg/legacy.py", "label")]["similarity"] == 1.0
+    params = legacy.replace("label(n: int)", "label(number: int)").replace("str(n)", "str(number)")
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/legacy.py": legacy + keep},
+                      {"pkg/__init__.py": "", "pkg/legacy.py": keep, "pkg/ui/__init__.py": "", "pkg/ui/badge.py": params})
+    assert "takes other positional parameters" in rows[("pkg/legacy.py", "label")]["reason"], rows
+    cached = "import functools\n\n\n@functools.lru_cache\n" + legacy
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/legacy.py": legacy + keep},
+                      {"pkg/__init__.py": "", "pkg/legacy.py": keep, "pkg/ui/__init__.py": "", "pkg/ui/badge.py": cached})
+    assert "is not the same code as the old one" in rows[("pkg/legacy.py", "label")]["reason"], rows
+    # a method of a class moved whole: its class must be the same code
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/meter.py": METER},
+                      {"pkg/__init__.py": "", "pkg/meter.py": "", "pkg/devices.py": METER.replace("self.total += amount", "self.total += 2 * amount")})
+    assert all("is not the same code" in rows[("pkg/meter.py", q)]["reason"] for q in ("Meter.__init__", "Meter.add")), rows
+
+
+def test_a_class_alias_names_only_where_the_new_version_provides_the_class():
+    """A deleted module whose package re-exported a class and a function: the package now gives only the function, so
+    the class (moved, unchanged, to the new module) is built from the new module, not from the package."""
+    point = "class Point:\n    def __init__(self, x: int = 0):\n        self.x = x\n"
+    norm = "\n\ndef norm1(p: Point) -> int:\n    return abs(p.x)\n"
+    rows = moved_plan({"geo/__init__.py": "from .shapes import Point, norm1\n", "geo/shapes.py": point + norm},
+                      {"geo/__init__.py": "from .core import norm1\n", "geo/core.py": point + norm})
+    assert rows[("geo/shapes.py", "Point.__init__")]["moved_via"] == "definition only"
+    norm_row = rows[("geo/shapes.py", "norm1")]
+    assert norm_row["moved_via"] == "import, re-exported by geo/__init__.py", norm_row
+    assert norm_row["aliases"] == [["geo/shapes.py", "Point", "geo/core.py", "Point", False]], norm_row["aliases"]
+
+
+def test_the_pairing_has_a_time_limit():
+    import time
+    from tq.claimcheck import moves
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/a.py": SCALE}, {"pkg/__init__.py": "", "pkg/a.py": "", "pkg/b.py": SCALE},
+                      deadline=time.monotonic() - 1)
+    reason = rows[("pkg/a.py", "scale")]["reason"]
+    assert reason == f"not looked at: the pairing of moved definitions ran out of its time limit ({moves.TIME_LIMIT:g} seconds for the change)"
+    # The time a file takes to arrive (a partial clone fetches each one on its first read) is not the pairing's work.
+    class SlowTree(DictTree):
+        def read(self, path):
+            time.sleep(0.05)
+            return super().read(path)
+
+    files = {"pkg/__init__.py": "", **{f"pkg/m{i}.py": SCALE.replace("scale", f"scale{i}") for i in range(8)}}
+    old_tree = SlowTree({p: textwrap.dedent(t).lstrip("\n") for p, t in files.items()})
+    new_tree = SlowTree({p.replace("/m", "/n"): textwrap.dedent(t).lstrip("\n") for p, t in files.items()})
+    original = moves.TIME_LIMIT
+    try:
+        moves.TIME_LIMIT = 0.3   # (less than the 0.8 seconds the reads take)
+        rows = moves.plan(old_tree, new_tree, moves.changed_files(old_tree, new_tree))
+    finally:
+        moves.TIME_LIMIT = original
+    assert [r["status"] for i in range(8) for r in rows[f"pkg/m{i}.py"]] == ["moved"] * 8, rows
+    # A large class moved with one method changed: no similarity to compute, a quick refusal.
+    methods = "".join(f"    def m{i}(self, x, items=None):\n        y = x + {i}\n        for item in items or []:\n            y += item\n"
+                      f"        return [y, {i}]\n\n" for i in range(300))
+    big = "class Big:\n" + methods
+    started = time.monotonic()
+    rows = moved_plan({"pkg/__init__.py": "", "pkg/old_name.py": big},
+                      {"pkg/__init__.py": "", "pkg/new_name.py": big.replace("return [y, 7]", "return [y, 8]")})
+    assert time.monotonic() - started < moves.TIME_LIMIT * 4
+    assert len(rows) == 300 and all("is not the same code" in r["reason"] for r in rows.values()), list(rows.values())[:2]
 
 
 def test_the_cli_pairs_a_function_moved_between_files_of_a_commit(tmp_path, capsys):

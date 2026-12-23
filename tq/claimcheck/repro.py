@@ -110,7 +110,7 @@ def main():
         return 2
     import contextlib, io
     cc = checker()   # first: in a confirmation run the checker's audit hook takes effect once its copy is loaded
-    cc.runtime.same_places(TARGET_NEW.get("same_place"))   # a moved definition's new module reads as its old one, as in the check
+    cc.child.set_moved_names(TARGET_NEW.get("moved_names"))   # a moved definition's module names and paths, read as one as in the check
     cc.runtime.guard_signals()   # as in the check: the time limits keep SIGALRM to themselves
     cc.runtime.pad_threads()   # and a thread the code starts has the call's recursion headroom
     cc.runtime.HEADROOM_SHIFT[0] = EXPECTED.get("headroom_shift", 0)   # (only the checker's depth check sets this)
@@ -139,7 +139,8 @@ def main():
             except Exception:
                 pass
             failures[tag] = [f for f in world.failures if f.get("genuine")]
-        fresh = cc.runtime.fresh_failures(failures["old"], failures["new"], TARGET_NEW.get("defined_in"))
+        seen = {{(f["module"], f.get("type")) for f in failures["old"]}}
+        fresh = [f for f in failures["new"] if (f["module"], f.get("type")) not in seen]
         print("old version:", "loads" if not failures["old"] else json.dumps(failures["old"][:2], default=repr))
         print("new version:", json.dumps(fresh[:2] or failures["new"][:2], default=repr) if failures["new"] else "loads")
         tier = "strong" if fresh else "same"

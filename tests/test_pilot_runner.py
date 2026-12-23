@@ -400,3 +400,90 @@ def test_a_function_moved_to_another_file_is_paired_and_counted(tmp_path):
         assert sorted(result["coverage"]) == [f"<cc:new>/pkg/core.py", f"<cc:old>/{result['path']}"], result
     summarize = load_runner(SUMMARIZE)
     assert all(summarize.verdict(f) == "no_difference" for f in record["functions"])
+
+
+def two_commit_pr(tmp_path, before, after, title="refactor: tidy"):
+    """A fetched pull request (PullRequest) of a fixture repository whose head commit changes `before` into `after`
+    ({path: text, or None for a deleted file}), and its runner row."""
+    repo = str(tmp_path / "repo")
+    os.makedirs(repo)
+    for name, text in before.items():
+        os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+        with open(os.path.join(repo, name), "w") as handle:
+            handle.write(text)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    for name, text in after.items():
+        if text is None:
+            os.remove(os.path.join(repo, name))
+            continue
+        os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+        with open(os.path.join(repo, name), "w") as handle:
+            handle.write(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", title)
+    head = git(repo, "rev-parse", "HEAD")
+    modified = [line.split("\t", 1)[1] for line in git(repo, "diff", "--name-status", "--no-renames", base, head).splitlines()
+                if line.startswith("M\t") and line.endswith(".py")]
+    from tq.claimcheck.prsource import PullRequest
+    copy = str(tmp_path / "clone")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", repo, copy], check=True)
+    pr = PullRequest("owner", "repo", 1, str(tmp_path))
+    pr.dir, pr.base, pr.head = copy, base, head
+    row = {"id": 3, "agent": "test", "merged": True, "owner_repo": "owner/repo", "number": 3, "html_url": "",
+           "title": title, "n_commits": 1, "modified_py": modified}
+    return pr, row
+
+
+def test_moved_definitions_take_the_room_modified_ones_leave_and_run_after_them(tmp_path, monkeypatch):
+    """At most MAX_FUNCTIONS per pull request: modified and renamed functions first, then moved ones; the record counts
+    moved definitions only for a pull request that has them (the engine is replaced here: only the choice is tested)."""
+    runner = load_runner()
+    from tq.claimcheck import engine
+    calls = []
+
+    def fake_check(old_tree, new_tree, path, change, **kwargs):
+        calls.append((change["status"], change["qualname"]))
+        return {"path": path, "qualname": change["qualname"], "change": change["status"], "status": "no_difference",
+                **engine.moved_fields(change)}
+
+    monkeypatch.setattr(engine, "check_change", fake_check)
+    monkeypatch.setattr(runner, "MAX_FUNCTIONS", 4)
+    body = "def f{0}(x: int) -> int:\n    return x + {0}\n\n\n"
+    moved = "def g{0}(x: int) -> int:\n    y = x * {0}\n    return y\n\n\n"
+    before = {"pkg/__init__.py": "", "pkg/mod.py": "".join(body.format(i) for i in range(3)) + "".join(moved.format(i) for i in range(2))}
+    after = {"pkg/mod.py": "from .core import g0, g1\n\n\n" + "".join(body.format(i).replace(f"+ {i}", f"+ {i + 1}") for i in range(3)),
+             "pkg/core.py": "".join(moved.format(i) for i in range(2))}
+    pr, row = two_commit_pr(tmp_path, before, after)
+    work = str(tmp_path / "work")
+    os.makedirs(work)
+    record = runner.run_pr(row, work, str(tmp_path / "repros"), "none", pr=pr)
+    assert record["status"] == "done", record
+    assert [status for status, _ in calls] == ["modified"] * 3 + ["moved"], calls
+    assert record["changes"]["moved"] == 2 and record["changes"]["moved_refused"] == 0, record["changes"]
+    assert record["functions_capped"] == 1 and "moved_refused" not in record, record
+    # Without moved definitions the record has no moved counts, as before.
+    pr, row = two_commit_pr(tmp_path / "plain", {"pkg/__init__.py": "", "pkg/mod.py": body.format(1)},
+                            {"pkg/mod.py": body.format(1).replace("+ 1", "+ 2")})
+    calls.clear()
+    os.makedirs(str(tmp_path / "plain" / "work"))
+    record = runner.run_pr(row, str(tmp_path / "plain" / "work"), str(tmp_path / "plain" / "repros"), "none", pr=pr)
+    assert calls == [("modified", "f1")], calls
+    assert "moved" not in record["changes"] and "moved_refused" not in record["changes"] and "moved_refused" not in record, record
+
+
+def test_the_summary_files_the_reasons_moved_definitions_are_not_compared_under_their_own_names():
+    summarize = load_runner(SUMMARIZE)
+    reasons = {
+        "new: the moved definition: the new version's pkg.arith does not load whole in the sandbox (line 1: ValueError: x); "
+        "a moved definition is compared only through modules that load whole, as a caller's import loads them":
+            "moved definition's modules do not load whole",
+        "the moved definition's code reads __file__ (pkg/a.py, line 2), which changes with where its module is: not compared":
+            "moved definition reads where its module is",
+        "old: the moved definition: looking up scale in the old version's pkg.a raises AttributeError: scale":
+            "moved definition not found at run time",
+    }
+    for text, category in reasons.items():
+        assert summarize.reason({"reason": text}) == category, (text, summarize.reason({"reason": text}))

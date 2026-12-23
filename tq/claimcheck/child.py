@@ -12,6 +12,7 @@ import inspect
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -417,8 +418,66 @@ def input_key(call_input):
 SLOW_ONE_SIDE = "a getter ran out of time in one version only"
 
 
+# A definition moved to another module (engine.moved_side): the module names and file paths where it (and what else
+# the change moved) was and is, as one pattern (see set_moved_names), and what a difference that consists of them
+# alone is called.  Such a difference is reported with a caveat (tier B), never hidden: the code shows where it is
+# defined (a default repr, a logger's name, type(x).__module__).
+MODULE_ONLY = "the only difference is the module name the definition moved to"
+MODULE_ALSO = "the module name the definition moved to differs too"
+MOVED_NAMES = [None]
+
+
+def set_moved_names(names):
+    """Read the module names and paths `names` (engine.moved_names) as one in compare, or nothing for []."""
+    names = sorted({n for n in names or () if n}, key=lambda n: (-len(n), n))
+    MOVED_NAMES[0] = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in names) + r")(?!\w)") if names else None
+
+
+def _rename(value, pattern):
+    if isinstance(value, str):
+        return pattern.sub("<module>", value)
+    if isinstance(value, tuple):
+        return tuple(_rename(v, pattern) for v in value)
+    if isinstance(value, list):
+        return [_rename(v, pattern) for v in value]
+    return value
+
+
+def _renamed(outcome, pattern):
+    """A copy of an outcome with every module name and path of the move read as one (see set_moved_names)."""
+    copy = runtime.Outcome(outcome.kind)
+    for slot in runtime.Outcome.__slots__:
+        setattr(copy, slot, None if slot == "keep" else _rename(getattr(outcome, slot), pattern))
+    return copy
+
+
 def compare(old, new):
-    """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded."""
+    """(tier, class).  Tiers: same, strong, subtle, weak, minor, excluded.  For a moved definition (see
+    set_moved_names), a strong or subtle difference that goes away when the module names and paths of the move are
+    read as one is subtle, with MODULE_ONLY in its class; one that only becomes subtle is graded as that, with
+    MODULE_ALSO; anything else as it is."""
+    tier, kind = compare_outcomes(old, new)
+    pattern = MOVED_NAMES[0]
+    if pattern is None or tier not in ("strong", "subtle") or kind == HANG:
+        return tier, kind
+    renamed_tier, renamed_kind = compare_outcomes(_renamed(old, pattern), _renamed(new, pattern))
+    if renamed_tier == "strong":
+        return tier, kind
+    if renamed_tier == "subtle":
+        return ("subtle", f"{renamed_kind} ({MODULE_ALSO})") if renamed_kind != kind or tier != "subtle" else (tier, kind)
+    return "subtle", f"{kind} ({MODULE_ONLY})"
+
+
+def home_lost(old_names, new_names):
+    """The names under which the module callers import from gave the old outcome's classes and no longer gives the
+    new one's (see runtime.World.home_names); nothing when either is not known."""
+    if not old_names or new_names is None:
+        return []
+    return [n for n in old_names if n not in new_names]
+
+
+def compare_outcomes(old, new):
+    """(tier, class) of two outcomes, as they are (see compare)."""
     if ran_past_limit(old, new):
         return "strong", HANG
     if old.kind in EXCLUDED or new.kind in EXCLUDED:
@@ -441,6 +500,10 @@ def compare(old, new):
         printed = output_grade(old, new)
         if printed:
             grades.append(printed)
+        lost = home_lost(old.instances, new.instances)
+        if lost:   # a moved definition's result is no longer an instance of the class the module callers use gives
+            grades.append(("strong", f"value: no longer an instance of {lost[0]} as the module callers import it from gives it "
+                                     f"(isinstance(result, {lost[0]}) no longer holds)"))
         if not grades:
             return "same", None
         if old.slow_read != new.slow_read:
@@ -471,6 +534,10 @@ def compare(old, new):
         if deliberate(old):
             return "strong", f"new accepts an input the old version rejected with {short(old.error)}"
         return "weak", "old raised, new returns"
+    lost = home_lost(old.caught, new.caught)
+    if lost and deliberate(old):   # a moved definition's exception, which `except module.Name` no longer catches
+        return "strong", (f"different exception: {short(new.error)} is not the {lost[0]} that the module callers import it "
+                          f"from gives (except {lost[0]} there no longer catches it)")
     if old.error == new.error:
         if old.exit_status != new.exit_status:
             return "strong", f"exit status differs: {old.exit_status} -> {new.exit_status}"
@@ -1020,7 +1087,8 @@ def judge(old_world, new_world, control_world, targets, inputs, seconds, fresh=N
     if before is not None and tier in ("strong", "subtle", "weak", "minor"):
         kind = "after an earlier call: " + str(kind)
     probe = None
-    if tier == "subtle" and fresh is not None and not repeat and before is None and ("same object" in kind or "type differs" in kind):
+    if tier == "subtle" and fresh is not None and not repeat and before is None and ("same object" in kind or "type differs" in kind) \
+            and MODULE_ONLY not in kind and MODULE_ALSO not in kind:
         probe = consequence(fresh, targets, make, seconds)
         if probe is not None:
             tier, kind = "strong", probe["class"]
@@ -1443,7 +1511,7 @@ class Search:
     def setup(self):
         job = self.job
         real = job.get("real_packages", [])
-        runtime.same_places(job["target_new"].get("same_place"))   # a moved definition's new module reads as its old one
+        set_moved_names(job["target_new"].get("moved_names"))   # a moved definition's module names and paths, read as one
         self.old = World(job["old"], "old", real)
         self.new = World(job["new"], "new", real)
         self.control = World(job["old"], "ctl", real)
@@ -1460,39 +1528,69 @@ class Search:
                 sources[filename] = "\n".join(text) + "\n"
         self.coverage = Coverage({f: lines for f, lines in tracked.items() if lines}, free, sources)
         problems = []
+        self.lookup_raises = None   # what a moved definition's callers get instead of it in the new version, if anything
+        self.lookup_other = None    # and why what they get is not the definition the pair names (see moved_setup)
         for tag, world in (("old", self.old), ("new", self.new)):
             target = self.targets[tag]
             try:
+                if target.get("lookup") == "caller":
+                    problem = self.moved_setup(tag, world, target)
+                    if problem:
+                        problems.append(f"{tag}: {problem}")
+                    continue
                 with runtime.timeout(20.0):
                     value = world.resolve(target["module"], target["qualname"])
                 if runtime.is_stub(value):
                     problems.append(f"{tag}: {target['qualname']} could not be defined ({value._stub_name if hasattr(value, '_stub_name') else 'unavailable'})")
-                elif target.get("moved"):
-                    with runtime.timeout(20.0):
-                        problem = runtime.moved_problem(world, target)
-                    if problem:
-                        problems.append(f"{tag}: {problem}")
             except BaseException as error:
                 if isinstance(error, KeyboardInterrupt):
                     raise
                 problems.append(f"{tag}: could not load {target['qualname']}: {describe(error)}")
         return problems
 
+    def moved_setup(self, tag, world, target):
+        """Why a moved definition (engine.moved_side) is not compared in one version, or None.  The modules a caller
+        imports must load whole (World.load_problem: a module that fails to import in the sandbox, or needs a package
+        it has only a stand-in for, is not loaded from a slice instead).  In the old version, the name callers look up
+        must give the old definition (runtime.moved_problem), whose code the grading reads.  In the new version, what
+        callers get is compared, whatever it is: a lookup that raises gives the outcome of every call
+        (runtime._run_call), and a lookup that gives something other than the definition the pair names (a name
+        rebound after its import, a wrapper) is compared all the same, with a note; the lines watched are still the
+        definition's, so "no difference" needs inputs that ran them."""
+        with runtime.timeout(20.0):
+            world.prepare()
+        problem = world.load_problem()
+        if problem is None:
+            try:
+                with runtime.timeout(20.0):
+                    problem = runtime.moved_problem(world, target)
+            except runtime.LookupRaised as raised:
+                if tag == "old":
+                    return (f"the moved definition: looking up {target['moved']['provided']} in the old version's {target['module']} "
+                            f"raises {describe(raised.error)}")
+                self.lookup_raises = describe(raised.error)
+                problem = None
+            if problem is not None and tag == "new":
+                self.lookup_other = "in the new version, " + problem.removeprefix("the moved definition: ")
+                problem = None
+        loading = world.load_problem()
+        if loading:
+            return (f"the moved definition: the {tag} version's {loading}; a moved definition is compared only through "
+                    "modules that load whole, as a caller's import loads them")
+        return problem
+
     def load_difference(self):
         """A statement of the new version that fails when its module is loaded where the old
         version's statements all load: importing the new code raises (a decorator misused, an
         enum.unique on aliased members, a class body that raises).  Failures the checker
         causes (stand-ins for missing packages, names outside the slice) do not count."""
-        fresh = runtime.fresh_failures(self.old.failures, self.new.failures, self.targets["new"].get("defined_in"))
+        if self.targets["new"].get("lookup") == "caller":   # (a moved definition: refused in setup, see moved_setup)
+            return None
+        seen = {(f["module"], f.get("type")) for f in self.old.failures if f.get("genuine")}
+        fresh = [f for f in self.new.failures if f.get("genuine") and (f["module"], f.get("type")) not in seen]
         if not fresh:
             return None
         failure = fresh[0]
-        if self.targets["new"].get("moved"):
-            # A definition moved to another module whose new modules fail to load: not a counterexample (the old
-            # module's statements that its slice left out were never run, as they would be in a real import), and
-            # not compared, since the new version is not in the state an import would leave it in.
-            return {"refused": f"the new version fails when {failure['module']} is loaded (line {failure['line']}: "
-                               f"{failure['error']}); a moved definition is compared only when its new modules load"}
         again = World(self.job["new"], "nload", self.job.get("real_packages", []))
         try:
             with runtime.timeout(20.0):
@@ -1560,6 +1658,8 @@ class Search:
             target = self.targets[tag]
             try:
                 with runtime.timeout(20.0):
+                    if world.whole:
+                        world.prepare()
                     world.resolve(target["module"], target["qualname"])
             except BaseException as error:
                 if isinstance(error, KeyboardInterrupt):
@@ -1968,9 +2068,6 @@ class Search:
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
         load = self.load_difference()
-        if load is not None and load.get("refused"):
-            result.update(status="unknown", reason=load["refused"])
-            return self.finish(result, started)
         if load is not None:
             result["counterexample"] = load
             result["status"] = "counterexample" if load["stable"] else "unknown"
@@ -2129,6 +2226,8 @@ class Search:
                                         f"set aside did ({unreached_text(aside)}), so the change was not exercised")
                 else:
                     result["reason"] = f"no input ran any changed line ({unreached_text(unreached)}); the change was not exercised"
+                if getattr(self, "lookup_other", None):   # (a moved definition whose old name gives something else)
+                    result["reason"] += f"; {self.lookup_other}"
             else:
                 result["status"] = "no_difference"
                 if not self.coverage.enabled:
@@ -2147,6 +2246,16 @@ class Search:
         result["subtle"] = self.subtle
         result["coverage"] = self.coverage.report() if hasattr(self, "coverage") else {}
         result["monitored"] = runtime.MONITOR[0]   # the repro script monitors its runs the same way
+        # A moved definition looked up as callers look it up (runtime.caller_lookup): what the new version's lookup
+        # raises, which every call then raises, and the warnings lookups showed, which are not compared.
+        if getattr(self, "lookup_raises", None):
+            result["lookup_raises"] = self.lookup_raises
+        if getattr(self, "lookup_other", None):
+            result["lookup_other"] = self.lookup_other
+        shown = sorted({text for w in (getattr(self, "old", None), getattr(self, "new", None)) if w is not None
+                        for text in w.lookup_warnings})
+        if shown:
+            result["lookup_warnings"] = shown[:3]
         result["seconds"] = round(time.monotonic() - started, 3)
         return result
 

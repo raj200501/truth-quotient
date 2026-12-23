@@ -13,6 +13,10 @@ from . import functions, infer, moves, repro, sandbox
 from .slicer import Resolver, Slicer, attribute_stores, scope_names, top_bindings
 
 DEFAULT_BUDGET = {"max_examples": 200, "seconds": 8.0, "call_timeout": 1.0}
+# The classes child.compare gives a moved definition's difference that consists of the module names and paths of the
+# move alone, or that is subtle once they are read as one (the same text as child.MODULE_ONLY and MODULE_ALSO).
+MODULE_ONLY = "the only difference is the module name the definition moved to"
+MODULE_ALSO = "the module name the definition moved to differs too"
 REAL_PACKAGES = ()        # every package outside the standard library is a stand-in
 INSTALLED = "installed"   # real_packages=INSTALLED: import installed packages for real (runtime.World.is_real)
 
@@ -200,12 +204,15 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        f"the module sets {it} (a package initializer, a module the checker does not load)")
     kind = str(counterexample.get("class", ""))
     old, new = counterexample.get("old", {}), counterexample.get("new", {})
-    if counterexample.get("difference") == "subtle":
-        detail = kind.split(": ", 1)[-1].replace(" (== holds)", "")
+    if counterexample.get("difference") == "subtle" and MODULE_ONLY in kind:   # (a moved definition: child.compare)
+        caveats.append(MODULE_ONLY)
+    elif counterexample.get("difference") == "subtle":
+        detail = kind.split(": ", 1)[-1].replace(" (== holds)", "").replace(f" ({MODULE_ALSO})", "")
+        apart = "apart from the module name the definition moved to, " if MODULE_ALSO in kind else ""
         if old.get("kind") == "raise" and new.get("kind") == "raise":
-            caveats.append(f"both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
+            caveats.append(f"{apart}both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
         else:
-            caveats.append("the results are equal under ==; " + detail)
+            caveats.append(f"{apart}the results are equal under ==; " + detail)
     if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node) or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
     olds = [json.dumps(run.get("old"), sort_keys=True, default=repr) for run in seed_runs if run.get("ran")]
@@ -299,73 +306,139 @@ def spec_classes(specs):
     return sorted(out)
 
 
-def moved_side(new_tree, change, old_slicer, old_module, specs, constructor=None):
-    """(new slicer, new world, new target) for a definition moved to another module (status "moved", see
-    moves.pair), or (None, reason, None).  The slice starts at the module the target is looked up in: the old module
-    (or the package above it that re-exported the definition) when it still provides the name, else the module of
-    the new definition; it takes in the new definition, and the classes the inputs build, where the new version has
-    them (a class that left its module too is built from its new one: moves.Pairing.class_aliases).  The target
-    names the definition's file, for line coverage, and its module, for the module state a call changes; it carries
-    what child.Search.setup checks once the name is resolved (runtime.moved_problem) and the module name and file the
-    new version's text reads as the old ones (runtime.same_places)."""
+def lookup_target(module, qualname, path, constructor=False):
+    """The target a moved definition's callers reach: `qualname` looked up in the module `module` (see
+    runtime.caller_lookup); a constructor's target is its class."""
+    if constructor:
+        return {"kind": "function", "module": module, "qualname": split_method(qualname)[0], "path": path, "lookup": "caller"}
+    if "." in qualname:
+        cls, name, accessor = split_method(qualname)
+        name = mangled(cls, name)
+        out = {"kind": "method", "module": module, "qualname": f"{cls}.{name}" + (f".{accessor}" if accessor else ""),
+               "class": cls, "name": name, "path": path, "lookup": "caller"}
+        if accessor:
+            out["accessor"] = accessor
+        return out
+    return {"kind": "function", "module": module, "qualname": qualname, "path": path, "lookup": "caller"}
+
+
+def definition_info(node, provided, qualname):
+    """What runtime.moved_problem checks of the definition the target must reach: the top-level name the lookup
+    module gives (provided), the definition's top-level name in its own module, its lines, and for a method its
+    member path in the class."""
+    top = qualname.partition(".")[0]
+    info = {"provided": provided, "name": top, "line": node.lineno, "first": functions.span(node)[0],
+            "decorated": bool(getattr(node, "decorator_list", None))}
+    if "." in qualname:
+        cls, method, accessor = split_method(qualname)
+        info["member"] = ".".join(cls.split(".")[1:] + [mangled(cls, method)])
+        if accessor:
+            info["accessor"] = accessor
+    return info
+
+
+def moved_names(change):
+    """The module names, file paths, file names and stems that differ between where the change's moved definitions
+    were and where they are (moves.pair: "places"), which the comparison reads as one (child.set_moved_names)."""
+    def stem(path):
+        name = path.rpartition("/")[2]
+        return name[:-3] if name.endswith(".py") else name
+    names = set()
+    for old_module, new_module, old_path, new_path in change.get("places", ()):
+        for a, b in ((old_module, new_module), (old_path, new_path), (old_path.rpartition("/")[2], new_path.rpartition("/")[2]),
+                     (stem(old_path), stem(new_path)), (old_module.rpartition(".")[2], new_module.rpartition(".")[2])):
+            if a and b and a != b:
+                names.update((a, b))
+    return sorted(names)
+
+
+def whole_problem(world, side):
+    """Why a whole slice (slicer.Slicer, whole=True) cannot stand for the modules a caller imports, or None."""
+    for note in world.get("notes", ()):
+        if note.get("kind") == "syntax_error":
+            return f"the {side} version's {note['module']} cannot be parsed ({note['error']}), so it cannot be loaded whole"
+    return None
+
+
+def moved_side(old_tree, new_tree, path, change, old_module, specs, constructor=None):
+    """(old world, new world, old target, new target, old slicer, new slicer) for a definition moved to another module
+    (status "moved", see moves.pair), or (None, reason).
+
+    Each version is loaded as a caller's import loads it, not sliced on one name: the module the old name is looked
+    up in, with its package initializers and every repository module it imports (slicer.Slicer, whole=True), and
+    the target is what that name gives there (runtime.caller_lookup).  The module is the old module, by name, or the
+    package above it that re-exported the definition (change["through"]) in both versions; for a definition no module
+    still provides (moved_via "definition only"), the old module in the old version and the definition's new module
+    in the new one.  The definition's own module is taken in as well, and so are the modules of the classes the
+    inputs build (a class that left its module is built from where the new version has it: change["aliases"]).
+    child.Search.setup refuses the pair when a version does not load whole (a statement fails, a decorator is left
+    out, a stand-in is used while loading) and checks that the lookup reaches the definition whose lines are
+    watched (runtime.moved_problem).  The module state compared is the lookup module's, in both versions; in the new
+    one also that of the definition's module where the lookup module forwards names to it (a module __getattr__),
+    or, for a definition no module provides, the old module's where the new version still loads it."""
     to, through = change["moved_to"], change.get("through")
-    new_q = to["qualname"]
-    new_top, _, rest = new_q.partition(".")
-    entry_path = through["path"] if through else to["path"]
-    slicer = Slicer(new_tree, entry_path)
-    resolver = slicer.resolver
-    defined_in = resolver.origin_name if to["path"] == entry_path else resolver.place(to["path"])[1]
-    if to["path"] != entry_path and (resolver.find(defined_in) or (None,))[0] != to["path"]:
-        return None, f"moved to {to['path']}, whose module name the checker cannot tell", None
-    from_path = change["moved_from"]["path"]
-    aliases, requests, places = [], [(defined_in, new_top)], [[defined_in, old_module], [to["path"], from_path]]
-    if to["path"].rpartition("/")[2] != from_path.rpartition("/")[2]:   # a file's name on its own (a log's %(filename)s)
-        places.append([to["path"].rpartition("/")[2], from_path.rpartition("/")[2]])
+    old_q, new_q = change["qualname"], to["qualname"]
+    old_top, new_top = old_q.partition(".")[0], new_q.partition(".")[0]
+    old_resolver, new_resolver = Resolver(old_tree, path), Resolver(new_tree, to["path"])
+    defined_in = new_resolver.place(to["path"])[1]
+    if (new_resolver.find(defined_in) or (None,))[0] != to["path"]:
+        return None, f"moved to {to['path']}, whose module name the checker cannot tell"
+    if through:
+        home = through["module"]
+        old_found = old_resolver.find(home)
+        if old_found is None or not old_found[0].endswith(".py"):
+            return None, f"the old version has no file for {home}, through which callers reach the moved definition"
+        old_entry, new_entry = old_found[0], through["path"]
+        old_lookup, new_lookup = (home, old_q), (home, f"{through['name']}{new_q[len(new_top):]}")
+    else:
+        old_entry, new_entry = path, to["path"]
+        old_lookup, new_lookup = (old_module, old_q), (defined_in, new_q)
     known = {}
     for old_path, old_name, new_path, new_name, through_package in change.get("aliases", ()):
-        known[(old_slicer.resolver.place(old_path)[1], old_name)] = (resolver.place(new_path)[1], new_name, through_package)
+        known[(old_resolver.place(old_path)[1], old_name)] = (new_resolver.place(new_path)[1], new_name)
+    aliases, old_classes, new_classes = [], [], []
     for module, name in spec_classes(specs):
+        old_classes.append(module)
         if (module, name) in known:
-            new_module, new_name, through_package = known[(module, name)]
+            new_module, new_name = known[(module, name)]
             aliases.append([module, name, new_module, new_name])
-            if not through_package:   # (a package that re-exports the class is not where it is defined)
-                places.append([new_module, module])
-            module, name = new_module, new_name
-        if resolver.find(module) is not None:
-            requests.append((module, name))
-            if forwards(new_tree, resolver, module):   # the class may come through the module's __getattr__
-                requests.append((module, "__getattr__"))
-    provided = through["name"] if through else new_top
-    names = [provided] + (["__getattr__"] if str(change.get("moved_via", "")).startswith("module __getattr__") else [])
-    slicer.slice(entry_path, names, requests)
-    world = slicer.world(new_q)
-    world["quiet_lookups"] = True   # the checker's own lookups pass the forwarding layer quietly (runtime.quietly)
+            module = new_module
+        new_classes.append(module)
+    old_slicer = Slicer(old_tree, old_entry, whole=True)
+    old_slicer.slice(old_entry, ["*"], [(m, "*") for m in [old_module] + old_classes if old_resolver.find(m)])
+    new_slicer = Slicer(new_tree, new_entry, whole=True)
+    new_slicer.slice(new_entry, ["*"], [(m, "*") for m in [defined_in] + new_classes if new_resolver.find(m)])
+    if old_slicer.origin_name != old_lookup[0] or new_slicer.origin_name != new_lookup[0]:
+        return None, f"the checker cannot tell the module name of {old_entry if old_slicer.origin_name != old_lookup[0] else new_entry}"
+    old_world, new_world = old_slicer.world(old_q), new_slicer.world(new_q)
+    for world, side in ((old_world, "old"), (new_world, "new")):
+        problem = whole_problem(world, side)
+        if problem:
+            return None, problem
+    # The modules whose data the new version's callers see besides the lookup module's (see runtime.state_module):
+    # the definition's own, when the lookup module forwards names to it through a module __getattr__; for a
+    # definition no module provides, the old module, where the new version still loads it (loaded before the calls,
+    # so that what a call changes there is seen from the start).  The home module is the one whose classes an
+    # exception or a result is checked against (runtime.home_names): the module callers import from.
+    behind, new_preload = [], [new_lookup[0]]
+    if through and forwards(new_tree, new_resolver, through["module"]):
+        behind = [defined_in]
+    elif not through and old_module in new_world["modules"]:
+        behind = [old_module]
+        new_preload.append(old_module)
+    old_world.update(whole=True, home=old_lookup[0], preload=list(dict.fromkeys([old_lookup[0]] + old_classes)))
+    new_world.update(whole=True, home=new_lookup[0] if through else (old_module if behind else None),
+                     preload=list(dict.fromkeys(new_preload + new_classes)))
     if aliases:
-        world["aliases"] = aliases
-    node = change["new"]
-    first = functions.span(node)[0]
-    in_provider = provided + (f".{rest}" if rest else "")   # how the provider module reaches the definition
-    moved = {"provided": provided, "name": new_top, "line": node.lineno, "first": first,
-             "decorated": bool(getattr(node, "decorator_list", None))}
-    module = world["entry"]["module"]
-    if constructor is not None or rest:
-        cls, method, accessor = split_method(new_q)
-        member = mangled(cls, method)
-        moved["member"] = ".".join(cls.split(".")[1:] + [member])
-        if accessor:
-            moved["accessor"] = accessor
-        cls_in_provider = split_method(in_provider)[0]
-        if constructor is not None:
-            target_new = {"kind": "function", "module": module, "qualname": cls_in_provider}
-        else:
-            target_new = {"kind": "method", "module": module, "qualname": f"{cls_in_provider}.{member}" + (f".{accessor}" if accessor else ""),
-                          "class": cls_in_provider, "name": member}
-            if accessor:
-                target_new["accessor"] = accessor
-    else:
-        target_new = {"kind": "function", "module": module, "qualname": in_provider}
-    target_new.update({"path": to["path"], "defined_in": defined_in, "moved": moved, "same_place": places})
-    return slicer, world, target_new
+        new_world["aliases"] = aliases
+    target_old = lookup_target(old_lookup[0], old_lookup[1], path, constructor is not None)
+    target_old.update(defined_in=old_module, moved=definition_info(change["old"], old_top, old_q))
+    target_new = lookup_target(new_lookup[0], new_lookup[1], to["path"], constructor is not None)
+    target_new.update(defined_in=defined_in, moved=definition_info(change["new"], new_lookup[1].partition(".")[0], new_q),
+                      moved_names=moved_names(change))
+    if behind:
+        target_new["behind"] = behind
+    return old_world, new_world, target_old, target_new, old_slicer, new_slicer
 
 
 LOCATION = {"__file__", "__package__", "__path__", "__spec__", "__cached__", "__loader__"}   # what a module knows of where it is
@@ -457,27 +530,33 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         params = []
     if moved:
         specs = [p.get("spec") for p in params] + ([self_spec] if self_spec else [])
-        new_slicer, new_world, target_new = moved_side(new_tree, change, old_slicer, module_name, specs, constructor)
-        if new_slicer is None:
-            return None, new_world
+        side = moved_side(old_tree, new_tree, path, change, module_name, specs, constructor)
+        if side[0] is None:
+            return None, side[1]
+        old_world, new_world, target_old, target_new, old_whole, new_whole = side
+        to = change["moved_to"]
         defined_in = target_new["defined_in"]
-        # Where a moved module is changes with the move: code that reads it (a path next to its own file, the package
-        # it is in) gives other values for that reason alone, which is not what the change did to the definition.
+        # The definition's own code and what it reads (a slice on its name in each version: what the inputs are
+        # inferred from, and the seeds): where a moved module is changes with the move, so code that reads it (a path
+        # next to its own file, the package it is in) gives other values for that reason alone, which is not what
+        # the change did to the definition.
+        new_slicer = Slicer(new_tree, to["path"]).slice(to["path"], [to["qualname"].split(".")[0]])
         for slicer, names, other in ((old_slicer, {module_name}, new_tree), (new_slicer, {defined_in}, old_tree)):
             read = location_read(slicer, names, other)
             if read is not None:
                 return None, (f"the moved definition's code reads {read[2]} ({read[0]}, line {read[1]}), which changes with "
                               "where its module is: not compared")
         renamed = {new_q.split(".")[0]: old_q.split(".")[0]} if new_q.split(".")[0] != old_q.split(".")[0] else None
-        mark_undefined(old_slicer, new_slicer, new_world, renamed, {defined_in: module_name} if defined_in != module_name else None)
+        mark_undefined(old_whole, new_whole, new_world, renamed, {defined_in: module_name} if defined_in != module_name else None)
         new_module = defined_in
     else:
+        target_old = target(old_world, constructor or old_q)
         target_new = target(new_world, constructor or new_q)
         new_module = new_world["entry"]["module"]
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
     job = {
         "old": old_world, "new": new_world,
-        "target_old": target(old_world, constructor or old_q), "target_new": target_new,
+        "target_old": target_old, "target_new": target_new,
         "params": params, "self": self_spec,
         "seeds": infer.seeds(o, n, *slice_statements(old_slicer, module_name), *slice_statements(new_slicer, new_module)),
         "explicit": explicit,

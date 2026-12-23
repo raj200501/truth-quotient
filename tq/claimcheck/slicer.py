@@ -465,13 +465,16 @@ def definition_reads(module, node):
 class Slicer:
     """Computes the slice of one or more top-level names of a module, across modules."""
 
-    def __init__(self, tree, origin):
+    def __init__(self, tree, origin, whole=False):
         self.tree = tree
         self.resolver = Resolver(tree, origin)
         self.modules = {}
         self.selected = {}
         self.missing = set()
         self.notes = []
+        # whole: every module the slice takes in is taken whole, with every repository module it imports, as an import
+        # by a caller runs them (a definition moved to another module, see engine.moved_side)
+        self.whole = whole
 
     @property
     def origin_name(self):
@@ -492,7 +495,7 @@ class Slicer:
         if module.error:
             self.notes.append({"kind": "syntax_error", "module": name, "path": path, "error": module.error})
         self.modules[name] = module
-        self.selected[name] = set()
+        self.selected[name] = set(range(len(module.statements))) if self.whole else set()
         parent = name.rpartition(".")[0]
         if parent:
             self.module(parent)
@@ -523,6 +526,8 @@ class Slicer:
         return len(selected) != before
 
     def _fixpoint(self):
+        if self.whole:
+            return self._whole_fixpoint()
         for _ in range(10000):
             changed = False
             for name in list(self.modules):
@@ -581,13 +586,49 @@ class Slicer:
         return out
 
     def _request(self, name, attribute):
+        known = name in self.modules
         target = self.module(name)
         if target is None:
             self.missing.add(name)
             return False
+        if self.whole:   # (taken whole when it is first taken in)
+            return not known
         if attribute is None:
             return False
         return self._select(target, attribute)
+
+    def _whole_fixpoint(self):
+        """A whole slice: each module taken in, then every repository module its statements import (at module level or
+        inside a function), until none is left."""
+        done = set()
+        while True:
+            pending = [name for name in self.modules if name not in done]
+            if not pending:
+                return
+            for name in pending:
+                done.add(name)
+                module = self.modules[name]
+                for statement in module.statements:
+                    for target in self._imported_modules(module, statement):
+                        self._request(target, None)
+
+    def _imported_modules(self, module, statement):
+        """The repository modules a statement imports (importlib.import_module with a literal name included)."""
+        out = []
+        for node in ast.walk(statement):
+            dynamic = dynamic_import(node)
+            if dynamic and self.resolver.kind(dynamic) == "repo":
+                out.append(dynamic)
+            elif isinstance(node, ast.Import):
+                out += [alias.name for alias in node.names if self.resolver.kind(alias.name) == "repo"]
+            elif isinstance(node, ast.ImportFrom):
+                source = absolute_module(module.name, module.is_package, node)
+                if source is None or (self.resolver.kind(source) != "repo" and source != self.origin_name):
+                    continue
+                out.append(source)
+                out += [f"{source}.{alias.name}" for alias in node.names
+                        if alias.name != "*" and self.resolver.find(f"{source}.{alias.name}") is not None]
+        return out
 
     def _module_requests(self, referred, chains):
         """Requests for an alias bound to the module `referred`, from the chains read through it."""
