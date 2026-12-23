@@ -42,6 +42,7 @@ funnel and the pilot's reach rule (KC1).
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
 """
 import argparse
+import collections
 import hashlib
 import json
 import os
@@ -406,6 +407,7 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
                 result["repro"] = {"file": f"{record['id']}/{name}", "sha256": repro["sha256"], "runs": repro["runs"], "reproduced": repro["reproduced"]}
             results.append(result)
         record["functions"] = results
+        record["sandbox_layers"] = layers_seen(results)
         record["status"] = "done"
     except Exception:
         record["status"] = "error"
@@ -417,29 +419,34 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
     return record
 
 
-def provenance(layers=None):
-    """What the run was made with; stored in every record.  `layers`: what sandbox.isolation() reported, of which
-    the record keeps whether the sandbox had its private temporary folder, where packages may write while they
-    are imported (and why not, when it did not)."""
+def provenance():
+    """What the run was made with; stored in every record.  Which operating-system layers the sandbox had is a
+    matter of each sandboxed process, not of the run: every function's result keeps those of the search's process
+    ("layers"), every repro run its own, and the record what they were across the pull request ("sandbox_layers")."""
     def git(*args):
         done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
         return done.stdout.strip() if done.returncode == 0 else None
     import hypothesis
     dirty = git("status", "--porcelain", "--untracked-files=no", "--", "tq/claimcheck", os.path.relpath(__file__, ROOT))
-    made = {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
+    return {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
             "python": sys.version.split()[0], "hypothesis": hypothesis.__version__}
-    if layers is not None:
-        made["private_tmp"] = bool(layers.get("private_tmp"))
-        if not made["private_tmp"]:
-            made["private_tmp_off"] = layers.get("private_tmp_off") or layers.get("error")
-    return made
 
 
-def unsafe(work, layers=None):
+def layers_seen(functions):
+    """The distinct sets of operating-system layers the sandboxed processes of a pull request's checks had (the
+    search's and the repro runs'), each with how many processes had it."""
+    seen = collections.Counter()
+    for result in functions:
+        runs = [result.get("layers")] + [run.get("layers") for run in (result.get("repro") or {}).get("runs", [])]
+        seen.update(json.dumps(layers, sort_keys=True) for layers in runs if layers)
+    return [{"layers": json.loads(key), "processes": count} for key, count in sorted(seen.items())]
+
+
+def unsafe(work):
     """Why packages from public repositories must not run here, or None.  Compiled code in a package is beyond the
-    sandbox's audit hook, so the unprivileged user and the private network have to be in force."""
+    sandbox's audit hook, so the operating-system layers that hold against it have to be in force (cli.isolated)."""
     from tq.claimcheck import cli, sandbox
-    layers = sandbox.isolation() if layers is None else layers
+    layers = sandbox.isolation()
     if not cli.isolated(layers):
         return f"the sandbox is not isolated on this machine (run as root on Linux): {layers}"
     probe = os.path.join(work, "readable")
@@ -502,10 +509,8 @@ def main():
     missing = [i for i in ids if i not in frame]
     if missing:
         sys.exit(f"{len(missing)} ids are not in the frame: {missing[:5]}")
-    from tq.claimcheck import sandbox
-    layers = sandbox.isolation()
-    made_with = provenance(layers)
-    why = unsafe(os.path.abspath(args.work), layers) if args.install == "auto" else None
+    made_with = provenance()
+    why = unsafe(os.path.abspath(args.work)) if args.install == "auto" else None
     if why:
         sys.exit(f"refusing to run: {why}")
     todo = [i for i in ids if i not in done]

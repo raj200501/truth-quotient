@@ -111,6 +111,11 @@ def test_the_declared_dependency_runs_for_real_and_the_change_is_found(fixture_p
     [result] = record["functions"]
     assert result["qualname"] == "bump"
     assert result["status"] == "counterexample", result
+    # The layers each sandboxed process had, as the record keeps them: the search's and the two repro runs'.
+    from tq.claimcheck import sandbox
+    [seen] = record["sandbox_layers"]
+    assert seen["processes"] == 3 and seen["layers"] == result["layers"], record["sandbox_layers"]
+    assert seen["layers"]["private_tmp"] == sandbox.isolation()["private_tmp"], seen
 
 
 def test_with_stand_ins_only_nothing_is_claimed(fixture_pr):

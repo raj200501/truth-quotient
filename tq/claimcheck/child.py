@@ -37,18 +37,28 @@ BLOCKED_EVENTS = {
     "pty.spawn", "builtins.input", "webbrowser.open", "sqlite3.connect", "ftplib.connect", "smtplib.connect",
     "poplib.connect", "imaplib.open", "telnetlib.Telnet.open", "nntplib.connect", "http.client.connect",
     "urllib.Request", "mmap.__new__", "msvcrt.locking", "sys._current_frames", "resource.setrlimit", "resource.prlimit",
+    "os.setxattr", "os.removexattr",   # data or metadata on a file, which the file-size limit does not stop
+    # A subinterpreter runs without this hook.  Python 3.13's _interpreters module makes one with no event at all
+    # (docs/CLAIM_CHECK.md, Limits); this refuses every other way, and every way on 3.12 (where 3.12.3 then crashes,
+    # which ends the run).
+    "cpython.PyInterpreterState_New",
 }
 BLOCKED_PREFIXES = ("socket.", "subprocess.", "os.exec", "os.spawn", "os.posix_spawn", "shutil.", "winreg.", "_winapi.")
 NOBODY = 65534   # sandbox.NOBODY
 
 
+# The private temporary folders (sandbox.environment), when the sandbox gave the process them.
+PRIVATE = tuple(p for p in os.environ.get("CLAIMCHECK_PRIVATE", "").split(os.pathsep) if os.path.isabs(p))
+
+
 def _native_allowed():
     """Whether the code may call native code itself, through ctypes: only where the operating system, not this hook,
     is what holds against native code, as for the compiled code of installed packages, which run for real only there
-    (cli.package_mode).  That is a process running as the unprivileged user, with no_new_privs, in a network namespace
-    of its own: what sandbox.isolation() reports when the checker runs as root.  Elsewhere (the checker without root)
-    this hook is all that stands between the code and the host, so ctypes stays refused.  Read when this module loads,
-    before any code under test runs."""
+    (cli.package_mode).  That is a process the checker set up as root (sandbox.py): running as the unprivileged user,
+    with no_new_privs, in a network namespace of its own, with the private folders (a file system that is read-only
+    but for them) and Landlock in force, which this process confirms for itself here, when this module loads, before
+    any code under test runs.  Elsewhere (the checker without root, or a host without those layers) this hook is all
+    that stands between the code and the host, so ctypes stays refused."""
     try:
         if os.getuid() != NOBODY or os.geteuid() != NOBODY:
             return False
@@ -56,7 +66,23 @@ def _native_allowed():
             if handle.read().split("NoNewPrivs:")[1].split()[0] != "1":
                 return False
         import socket
-        return [name for _, name in socket.if_nameindex()] in ([], ["lo"])
+        if [name for _, name in socket.if_nameindex()] not in ([], ["lo"]):
+            return False
+        # The private folders: a file system of their own, writable, where the rest is read-only.
+        root = os.stat("/").st_dev
+        if os.path.realpath("/tmp") not in PRIVATE or not os.statvfs("/").f_flag & os.ST_RDONLY:
+            return False
+        if any(os.stat(folder).st_dev == root or os.statvfs(folder).f_flag & os.ST_RDONLY for folder in PRIVATE):
+            return False
+        # Landlock: /dev/zero, a device every user may write to, opens for reading and not for writing.
+        if not os.stat("/dev/zero").st_mode & 0o002:
+            return False
+        os.close(os.open("/dev/zero", os.O_RDONLY))
+        try:
+            os.close(os.open("/dev/zero", os.O_WRONLY))
+            return False
+        except PermissionError:
+            return True
     except Exception:
         return False
 
@@ -71,7 +97,6 @@ ENVIRONMENT_EVENTS = ("os.putenv", "os.unsetenv")
 MAP_READ, MAP_COPY = 1, 3   # mmap.ACCESS_READ and mmap.ACCESS_COPY: the mapped file is not written
 WRITE_PATHS = {"os.mkdir": ((0, 2),), "os.remove": ((0, 1),), "os.rmdir": ((0, 1),), "os.rename": ((0, 2), (1, 3)),
                "os.replace": ((0, 2), (1, 3)), "os.truncate": ((0, None),), "os.utime": ((0, 3),), "os.chmod": ((0, 2),)}
-PRIVATE = tuple(p for p in os.environ.get("CLAIMCHECK_PRIVATE", "").split(os.pathsep) if os.path.isabs(p))
 
 
 def _import_code(*modules):

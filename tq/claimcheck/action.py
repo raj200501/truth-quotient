@@ -23,10 +23,11 @@ Every Python process here starts outside the checkout (the action's steps change
 set PYTHONSAFEPATH), so that a module the pull request adds at the repository root (json.py,
 tarfile.py, tq/) cannot stand in for one these processes import.
 
-The code under test runs in Claim Check's sandbox.  The sandbox's strongest layers (a separate user,
-`nobody`, and a network namespace with no way out) need root.  GitHub-hosted runners run jobs as an
-ordinary user with passwordless sudo, so by default (`sandbox: auto`) the check runs through sudo when
-it can.  The token used for commenting is never in the check step's environment.
+The code under test runs in Claim Check's sandbox.  The sandbox's operating-system layers (a separate
+user, `nobody`, no network, namespaces, a memory cgroup, private folders, Landlock) need root.
+GitHub-hosted runners run jobs as an ordinary user with passwordless sudo, so by default
+(`sandbox: auto`) the check runs through sudo when it can.  The token used for commenting is never in
+the check step's environment.
 
 Only `pull_request` events are supported, never `pull_request_target`: that event runs with a
 write token and secrets in reach, and running a pull request's code there would hand both to it.
@@ -121,10 +122,11 @@ def isolation_plan(mode):
         return "root", ""
     if mode in ("auto", "root") and passwordless_sudo():
         return "sudo", ""
-    weaker = ("The runner gave no root access, so the code ran as the runner's own user and without a private network "
-              "namespace (the checker's audit hook still refused network access and file writes made from Python), and "
-              "installed packages were replaced by stand-ins (compiled code in a package is beyond the audit hook); it "
-              "still ran with resource limits, no file writes and no inherited environment.")
+    weaker = ("The runner gave no root access, so the code ran as the runner's own user, without a private network "
+              "namespace or the sandbox's other operating-system layers: the checker's audit hook still refused network "
+              "access and file writes made from Python, but code written to get past it could have, and installed "
+              "packages were replaced by stand-ins (compiled code in a package is beyond the audit hook). It still ran "
+              "with resource limits (a file-size limit of zero among them) and no inherited environment.")
     return "user", weaker
 
 
