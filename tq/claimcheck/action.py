@@ -15,9 +15,11 @@ The install runs outside the sandbox, so it works on a copy of the base branch's
 the pull request's own files (its requirements, its setup.py) take no part in it.  Not the merge
 base: whoever cuts the branch chooses that, and could point it at any commit in the base branch's
 history.  Like any CI install, it runs the dependencies' own install code, as your CI already trusts
-them.  Packages that the changed files import there but that nothing declares (tq/claimcheck/deps.py)
-are a guess, so they get what the code under test gets: wheels only, an environment without
-credentials, and a folder of their own that only the sandbox imports from (install_inferred).
+them.  Packages that the changed files (the modified Python files other than tests, as for the study's
+runner) import there but that nothing declares (tq/claimcheck/deps.py, guess) are a guess, so they get
+what the code under test gets: wheels only, an environment without credentials, and a folder of their
+own that only the sandbox imports from (install_inferred).  A guess never brings in a project that the
+repository declares anywhere: a pinned version that did not install stays a stand-in.
 (On the `pull_request` event GitHub runs the pull request's own copy of the workflow file, so
 a pull request can change any step, this one included; that is why GitHub gives runs for fork pull
 requests a read-only token and no secrets, and can hold them for a maintainer's approval.)
@@ -143,28 +145,28 @@ def isolation_plan(mode):
 def install_command(setting, root):
     """The command that installs the project's dependencies before the check, or None.
 
-    auto: what the project declares (deps.declared): requirements.txt (or requirements/base.txt and the
-    like) if there is one; else the dependencies listed in pyproject.toml; else the install_requires of
-    setup.py, read without running it, or of setup.cfg.  When those cannot be read in full (setup.py
-    computes them, say), a project that declares a build (setup.py, setup.cfg, or a pyproject.toml build
-    system) gets `pip install .`.  Installing the project itself is harmless: its own modules are always
-    taken from the versions under test, never from site-packages.  Any other setting except "none" is a
-    shell command."""
+    auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
+    dependencies listed in pyproject.toml; else, for a project that declares a build (setup.py,
+    setup.cfg, or a pyproject.toml build system), `pip install .`, which works the dependencies out by
+    running the build, as your CI does.  Installing the project itself is harmless: its own modules are
+    always taken from the versions under test, never from site-packages.  Any other setting except
+    "none" is a shell command."""
     setting = (setting or "").strip()
     if setting.lower() in NO_INSTALL:
         return None
     if setting.lower() != "auto":
         return ["bash", "-c", setting]
-    found = deps.declared(root)
-    if found["source"] is not None and found["complete"]:
-        arguments = []
-        for kind, value in found["items"]:
-            if kind == "file":
-                arguments += ["-r", value]
-            elif not value.startswith("-"):     # a requirement, never an option
-                arguments.append(value)
-        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *arguments] if arguments else None
-    if found["build"]:
+    for name in REQUIREMENTS:
+        if os.path.isfile(os.path.join(root, name)):
+            return [sys.executable, "-m", "pip", "install", PIP_QUIET, "-r", name]
+    data = pyproject(root) or {}
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    dependencies = project.get("dependencies")
+    if isinstance(dependencies, list) and "dependencies" not in (project.get("dynamic") or []):
+        # Requirements, never options: a pyproject.toml entry that starts with "-" is left out.
+        dependencies = [d.strip() for d in dependencies if isinstance(d, str) and d.strip() and not d.strip().startswith("-")]
+        return [sys.executable, "-m", "pip", "install", PIP_QUIET, *dependencies] if dependencies else None
+    if "build-system" in data or any(os.path.isfile(os.path.join(root, n)) for n in ("setup.py", "setup.cfg")):
         return [sys.executable, "-m", "pip", "install", PIP_QUIET, "."]
     return None
 
@@ -232,10 +234,18 @@ def install_base_dependencies(setting, repo, commit, paths=()):
         shutil.rmtree(base, ignore_errors=True)
 
 
+def changed_code(repo, old, head):
+    """The files whose imports a guess reads: the pull request's modified Python files that are not tests, the
+    study's runner's rule (deps.modified_code), so that the Action and the runner guess from the same files."""
+    listed = git(repo, "diff", "--name-status", "--no-renames", old, head)
+    return deps.modified_code(line.partition("\t")[::2] for line in listed.stdout.splitlines()) if listed.returncode == 0 else []
+
+
 def install_inferred(base, paths, seconds):
     """Install the distributions of modules that the changed files (as they are in the copy `base`), and the
     project's own modules they import, use but that neither the project declares nor this Python has
-    (deps.infer: only distributions among the most-downloaded PyPI projects).  Only from wheels, so that no
+    (deps.guess, as the study's runner does: only distributions among the most-downloaded PyPI projects, never one
+    the project declares anywhere, and none at all when its declarations cannot all be read).  Only from wheels, so that no
     package's code runs while it is installed, with an environment that holds no credentials (how to reach the
     network only, and no pip configuration files), into a new folder that only the sandbox imports from, after
     the packages this Python already has: .pth files there are never run and nothing outside the sandbox
@@ -243,10 +253,15 @@ def install_inferred(base, paths, seconds):
     from .engine import import_paths
     folders = import_paths(exclude=[env("GITHUB_WORKSPACE", os.getcwd())])
     try:
-        found = deps.infer(base, paths, present_in=folders, top=TOP_PROJECTS)
+        found = deps.guess(base, paths, present_in=folders, top=TOP_PROJECTS)
     except Exception as error:   # a defect here must cost only this guess, never the check
         return f"Packages that the changed code imports were not looked for ({type(error).__name__}).", None
     wanted = found.get("requirements") or []
+    if found.get("status") == "skipped":
+        names = ", ".join(f"`{name}`" for name in found.get("not_guessed") or [])
+        return (f"Packages that the changed code imports and the project does not declare ({names}) were not installed: "
+                "the project declares dependencies in a form that could not be read in full without running its build, "
+                "and a guessed version could differ from one it pins; they were replaced by stand-ins."), None
     if not wanted:
         return "", None
     names = ", ".join(f"`{name}`" for name in wanted)
@@ -442,8 +457,7 @@ def check():
     # the project's dependencies would only cost time.
     installed, packages = [], None
     if how != "user":
-        from .cli import changed_python_files
-        paths = changed_python_files(repo, old, head)
+        paths = changed_code(repo, old, head)
         if env("CC_PATHS").split():
             paths = [path for path in paths if path in set(env("CC_PATHS").split())]
         installed, packages = install_base_dependencies(os.environ.get("CC_INSTALL", "auto"), repo, pr["base"]["sha"], paths)

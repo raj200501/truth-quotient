@@ -146,8 +146,10 @@ def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     sites, info = runner.install(pr, work, "auto")
     assert info["status"] == "installed", info
     assert "secret-value" not in " ".join(seen["env"].values())
-    assert set(seen["env"]) <= {"PATH", "HOME", "LANG", "TMPDIR", "PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
-                                *runner.PROXY_VARIABLES}
+    assert set(seen["env"]) <= {"PATH", "HOME", "LANG", "TMPDIR", "PIP_CONFIG_FILE", "PIP_CERT", "SSL_CERT_FILE",
+                                "REQUESTS_CA_BUNDLE", *runner.PROXY_VARIABLES}
+    # No pip configuration file is read (one could name another index), as in the Action's install of guesses.
+    assert seen["env"]["PIP_CONFIG_FILE"] == os.devnull
 
 
 def test_requirements_are_read_only_inside_the_copy(tmp_path):
@@ -270,11 +272,11 @@ def test_the_reach_rule_counts_what_the_plan_says():
 # three others failed for lack of space.
 
 
-def hand_wheel(folder, name, version, requires=()):
+def hand_wheel(folder, name, version, requires=(), body=None):
     """A pure-Python wheel built by hand, with its Requires-Dist lines (no network, no build backend)."""
     dist = name.replace("-", "_")
     info = f"{dist}-{version}.dist-info"
-    files = {f"{dist}/__init__.py": f"VERSION = {version!r}\n",
+    files = {f"{dist}/__init__.py": body if body is not None else f"VERSION = {version!r}\n",
              f"{info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
                                  + "".join(f"Requires-Dist: {r}\n" for r in requires),
              f"{info}/WHEEL": "Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
@@ -411,6 +413,11 @@ def test_setup_py_install_requires_is_read_without_running_it(tmp_path):
                                 "l.startswith('#'), open(name).read().splitlines()))\nsetup(install_requires=reqs('r.in'))\n",
                     **{"r.in": "attrs\n"})
     assert filtered["items"] == [("file", "r.in")] and filtered["complete"], filtered
+    both_files = read("both-files", "from setuptools import setup\nwith open('README.md') as f:\n    readme = f.read()\n"
+                                    "with open('requirements.txt') as f:\n    required = f.read().splitlines()\n"
+                                    "setup(long_description=render(readme), install_requires=required)\n",
+                      **{"README.md": "x\n", "requirements.txt": "attrs\n"})
+    assert both_files["items"] == [("file", "requirements.txt")] and both_files["complete"], both_files   # f, twice
     nested = read("nested", "from setuptools import setup\ndef reqs():\n    def inner(name):\n        return open(name)"
                             ".read().splitlines()\n    return inner('r.in')\nsetup(install_requires=reqs())\n",
                   **{"r.in": "attrs\n"})
@@ -443,12 +450,21 @@ def test_setup_py_install_requires_is_read_without_running_it(tmp_path):
 def test_setup_cfg_and_a_dependencies_file_named_in_pyproject_are_read(tmp_path):
     config = deps.declared(project(tmp_path / "cfg", {
         "setup.py": NO_RUN + "from setuptools import setup\nsetup()\n",
-        "setup.cfg": "[metadata]\nname = x\n[options]\ninstall_requires =\n    attrs>=22\n    idna ; python_version > '3'\n"
-                     "    # a comment\n    file: more.txt\n[options.extras_require]\ndev = pytest\n",
+        "setup.cfg": "[metadata]\nname = x\n[options]\ninstall_requires =\n    attrs>=22  # data classes\n"
+                     "    idna ; python_version > '3'\n    # a comment\n    file: more.txt\n[options.extras_require]\ndev = pytest\n",
         "more.txt": "six\n"}))
     assert config["source"] == "setup.cfg" and config["complete"], config
-    assert config["items"] == [("req", "attrs>=22"), ("req", "idna ; python_version > '3'"), ("file", "more.txt")]
+    # As setuptools reads it: the " #" comment is cut off, and `file:` names files only when it starts the value (here
+    # it is a line of the list, which pip would refuse as a requirement: the runner leaves it out, below).
+    assert config["items"] == [("req", "attrs>=22"), ("req", "idna ; python_version > '3'"), ("req", "file: more.txt")]
     assert config["left_out"] == ["setup.cfg extras_require (extras are not installed): dev"]
+    requirements, links, skipped, sources = load_runner().expand(str(tmp_path / "cfg"), config)
+    assert requirements == ["attrs>=22", "idna ; python_version > '3'"] and skipped[-1] == "file: more.txt", skipped
+    files = deps.declared(project(tmp_path / "cfg-files", {
+        "setup.cfg": "[options]\ninstall_requires = file: more.txt, base.txt\n", "more.txt": "six\n", "base.txt": "attrs\n"}))
+    assert files["items"] == [("file", "more.txt"), ("file", "base.txt")] and files["complete"], files
+    one_line = deps.declared(project(tmp_path / "cfg-line", {"setup.cfg": "[options]\ninstall_requires = attrs; idna  # x\n"}))
+    assert one_line["items"] == [("req", "attrs"), ("req", "idna")], one_line      # one line splits at semicolons
     dynamic = deps.declared(project(tmp_path / "dynamic", {
         "pyproject.toml": "[build-system]\nrequires = ['setuptools']\n[project]\nname = 'x'\ndynamic = ['dependencies']\n"
                           "[tool.setuptools.dynamic]\ndependencies = {file = ['requirements/core.in']}\n",
@@ -550,10 +566,11 @@ def test_imports_that_are_the_standard_library_the_project_or_already_installed_
                      "ujson", "pyyaml", "pandas", "attrs", "config", "google", "azure"})
     found = deps.infer(root, ["app/mod.py"], present_in=[installed], top=top)
     # Nearest first: what app/mod.py imports, then what the project's modules it imports do (src/mylib is one).
-    assert found["requirements"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf", "pyyaml", "ujson",
+    assert found["requirements"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf", "pyyaml",
                                      "numpy", "requests", "cachetools"], found
     assert found["modules"]["PIL"] == "pillow" and found["modules"]["azure.storage.blob"] == "azure-storage-blob"
-    assert found["direct"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf", "pyyaml", "ujson"]
+    assert found["direct"] == ["azure-storage-blob", "google-cloud-storage", "pillow", "protobuf", "pyyaml"]
+    assert found["optional"] == ["ujson"], found      # imported in a try: whose handler catches ImportError
     assert deps.stages(found) == [found["direct"], ["numpy", "requests", "cachetools"]]
     assert found["local"] == ["helper_script"] and found["usually_local"] == ["config"], found
     assert found["private"] == ["_private_thing"] and found["already_installed"] == ["attr"], found
@@ -583,3 +600,231 @@ def test_the_list_of_projects_is_the_vendored_one():
     assert deps.distribution("sklearn.linear_model", top) == ("scikit-learn", "sklearn")
     assert deps.distribution("google.cloud.storage.blob", top) == ("google-cloud-storage", "google.cloud.storage")
     assert deps.distribution("azure", top) == (None, None)        # the namespace alone names no project to install
+
+
+# --- review findings on the guess (tq/claimcheck/deps.py) -----------------------------------------------------------
+
+def test_a_project_the_repository_pins_is_never_guessed_at_another_version(parent, monkeypatch):
+    """requirements.txt pins fakepin-cc==1.0, which has no wheel; the newest release (2.0) changed what encode()
+    returns.  Guessing fakepin-cc from the import would install 2.0, under which the refactor differs, although
+    under the pinned version it does not: the package must stay a stand-in, as when nothing is guessed."""
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    hand_wheel(wheels, "fakepin-cc", "2.0", body="def encode(x):\n    return 'tok' + str(x)\n")
+    old = ("import fakepin_cc\n\n\ndef token(x: int) -> str:\n    t = fakepin_cc.encode(x)\n"
+           "    return t if isinstance(t, str) else t.decode()\n")
+    new = "import fakepin_cc\n\n\ndef token(x: int) -> str:\n    return fakepin_cc.encode(x).decode()\n"
+    repo, base, head = committed(parent, {"requirements.txt": "fakepin-cc==1.0\n", "pkg/__init__.py": "", "pkg/mod.py": old},
+                                 {"pkg/mod.py": new})
+    runner = load_runner()
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"fakepin-cc"}))
+    monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+    monkeypatch.setattr(runner, "PROXY_VARIABLES", (*runner.PROXY_VARIABLES, "PIP_NO_INDEX"))
+    monkeypatch.setenv("PIP_NO_INDEX", "1")          # the declared install sees no index: the pin cannot install
+    record = run(runner, parent, repo, base, head, "auto")
+    install = record["install"]
+    assert [line.split(":")[0] for line in install["not_installed"]] == ["fakepin-cc==1.0"], install
+    assert install["inferred"]["requirements"] == [] and install["inferred"]["declared"] == ["fakepin-cc"], install
+    assert not any(name.startswith("fakepin") for name in install.get("packages", [])), install
+    [result] = record["functions"]
+    assert result["status"] != "counterexample", result
+
+
+def test_every_project_the_repository_declares_anywhere_is_left_out_of_the_guess(tmp_path):
+    top = frozenset({"requests", "numpy", "pyyaml", "orjson", "black", "certifi", "opencv-python-headless", "lxml",
+                     "tensorflow", "azure-storage-blob", "google-cloud-storage", "six"})
+    imports = ("import requests, numpy, yaml, orjson, black, certifi, cv2, lxml, tensorflow, six\n"
+               "import azure.storage.blob\nfrom google.cloud import storage\n")
+    root = project(tmp_path / "declared", {
+        "requirements.txt": "-r requirements/dev.txt\n-c constraints.txt\nNumPy==1.0 ; python_version < '3.20'  # pinned\n",
+        "requirements/dev.txt": "--requirement=extra.in\n", "requirements/extra.in": "Black\n",
+        "constraints.txt": "pyyaml<6\n", "docs/requirements-docs.txt": "opencv-python>=4\n",
+        "pyproject.toml": "[project]\nname = 'x'\ndependencies = []\n[project.optional-dependencies]\nfast = ['orjson>=3']\n",
+        "libs/inner/setup.py": "from setuptools import setup\nsetup(name='inner', extras_require={'x': ['lxml']})\n",
+        "Pipfile": "[packages]\nRequests = '*'\n", "poetry.lock": "[[package]]\nname = 'certifi'\nversion = '1'\n",
+        "tox.ini": "[testenv]\ndeps =\n    py312: tensorflow-cpu\n", "setup.cfg": "[options]\ntests_require = six\n",
+        "environment.yml": "dependencies:\n  - azure-storage\n", "app/mod.py": imports})
+    names = deps.declared_names(root)
+    assert names["complete"] and {"requests", "numpy", "pyyaml", "orjson", "black", "certifi", "opencv-python", "lxml",
+                                  "tensorflow-cpu", "azure-storage", "six"} <= names["names"], names
+    found = deps.guess(root, ["app/mod.py"], top=top)
+    # Each import names a declared project (or one that provides the module: opencv-python, tensorflow-cpu, and
+    # azure-storage, whose old bundle holds azure.storage.blob); google-cloud-storage is declared nowhere.
+    assert found["requirements"] == ["google-cloud-storage"], found
+    assert found["declared"] == ["azure-storage-blob", "black", "certifi", "lxml", "numpy", "opencv-python-headless",
+                                 "orjson", "pyyaml", "requests", "six", "tensorflow"], found
+
+    # setup.py computes its lists: every word of its strings, and of the files they name, counts as a declared name.
+    words = deps.guess(project(tmp_path / "words", {
+        "setup.py": "import json, sys\nfrom setuptools import setup\nreqs = json.load(open('deps.json'))\n"
+                    "if sys.platform == 'win32':\n    reqs.append('lxml')\nsetup(install_requires=reqs)\n",
+        "deps.json": '["NumPy>=1", "six"]\n', "app/mod.py": "import numpy, six, lxml, requests\n"}), ["app/mod.py"], top=top)
+    assert words["requirements"] == ["requests"] and words["declared"] == ["lxml", "numpy", "six"], words
+    # A declaration the reader cannot read in full (setup.py takes its list from a module of the project, a link
+    # names no project) could pin anything: nothing is guessed.
+    for name, files in {"imported": {"setup.py": "from setuptools import setup\nfrom app.meta import REQUIRES\n"
+                                                 "setup(install_requires=REQUIRES)\n"},
+                        "link": {"requirements.txt": "git+https://example.invalid/x.git\n"}}.items():
+        skipped = deps.guess(project(tmp_path / name, {**files, "app/mod.py": "import requests\n"}), ["app/mod.py"], top=top)
+        assert skipped["status"] == "skipped" and skipped["requirements"] == [], skipped
+        assert skipped["not_guessed"] == ["requests"] and skipped["declarations_not_read"], skipped
+
+
+def test_optional_imports_are_not_guessed(tmp_path):
+    """An import the code guards against failing is optional by design: installing a guessed accelerator would
+    change what the code does only for users who install it."""
+    root = project(tmp_path / "optional", {"app/mod.py": (
+        "try:\n    import simplejson as json\nexcept ImportError:\n    import json\n"
+        "try:\n    import ujson\nexcept (AttributeError, ModuleNotFoundError):\n    from fallback_cc import ujson\n"
+        "try:\n    import orjson\nexcept:\n    orjson = None\n"
+        "try:\n    import lxml\nexcept Exception:\n    pass\nelse:\n    import cssselect\n"
+        "import contextlib, importlib.util\nwith contextlib.suppress(ImportError):\n    import rich\n"
+        "if importlib.util.find_spec('numba'):\n    import numba\n"
+        "try:\n    import requests\nexcept ValueError:\n    pass\nfinally:\n    import numpy\n"),
+        "app/flags.py": "try:\n    import numexpr\n    FAST = True\nexcept ImportError:\n    FAST = False\n"
+                        "if FAST:\n    import numexpr.evaluate\n"})
+    top = frozenset({"simplejson", "ujson", "orjson", "lxml", "cssselect", "rich", "numba", "requests", "numpy", "fallback-cc",
+                     "numexpr"})
+    found = deps.infer(root, ["app/mod.py", "app/flags.py"], top=top)
+    assert found["requirements"] == ["numpy", "requests"], found        # a ValueError handler and finally: not optional
+    # A module imported optionally is optional wherever it is imported (numexpr, again under `if FAST:`).
+    assert found["optional"] == ["cssselect", "fallback_cc", "lxml", "numba", "numexpr", "orjson", "rich", "simplejson",
+                                 "ujson"], found
+
+
+def test_the_runner_hands_pip_only_requirements_it_accepts_and_reads_files_only_line_by_line(tmp_path):
+    runner = load_runner()
+    root = project(tmp_path / "invalid", {"requirements.txt": "attrs>=22\nfoo==1.0 bar\nidna ; python_version > '3'\n"})
+    requirements, links, left_out = runner.read_requirements(root, "requirements.txt")
+    assert requirements == ["attrs>=22", "idna ; python_version > '3'"], requirements
+    assert len(left_out) == 1 and left_out[0].startswith("foo==1.0 bar (not a valid requirement"), left_out
+    found = deps.declared(project(tmp_path / "items", {
+        "setup.py": NO_RUN + "from setuptools import setup\nsetup(install_requires=['attrs  # data classes', 'six >= 1 x'])\n"}))
+    requirements, links, left_out, sources = runner.expand(str(tmp_path / "items"), found)
+    assert requirements == ["attrs"] and left_out[0].startswith("six >= 1 x (not a valid requirement"), left_out
+    # A file that setup.py parses as JSON, INI, YAML or TOML is not a requirements file: left out, never `-r`.
+    parsers = {"json": "import json\nreqs = json.load(open('d.json'))['install']\n",
+               "ini": "import configparser\nc = configparser.ConfigParser()\nc.read('deps.ini')\nreqs = c['deps']['base'].split()\n",
+               "yaml": "import yaml\nreqs = yaml.safe_load(open('d.yml'))\n",
+               "toml": "import tomllib\nreqs = tomllib.loads(open('d.toml').read())['deps']\n",
+               "words": "reqs = open('r.txt').read().split()\n",
+               "decoded": "reqs = open('r.txt', 'rb').read().decode().split()\n",
+               "replaced": "reqs = [l.strip().replace('tensorflow', 'tensorflow-cpu') for l in open('r.txt')]\n"}
+    for name, code in parsers.items():
+        read = deps.declared(project(tmp_path / name, {
+            "setup.py": NO_RUN + "from setuptools import setup\n" + code + "setup(install_requires=reqs)\n",
+            "d.json": "{}\n", "deps.ini": "[deps]\n", "d.yml": "[]\n", "d.toml": "", "r.txt": "attrs\n"}))
+        assert read["items"] == [] and not read["complete"], (name, read)
+    lines = deps.declared(project(tmp_path / "lines", {
+        "setup.py": NO_RUN + "from setuptools import setup\n"
+                             "reqs = [l.split('#')[0].strip() for l in open('r.txt') if l.strip() and not l.startswith('-')]\n"
+                             "setup(install_requires=reqs)\n", "r.txt": "attrs\n"}))
+    assert lines["items"] == [("file", "r.txt")] and lines["complete"], lines
+
+
+def test_every_name_a_module_or_folder_of_the_project_has_is_its_own(tmp_path):
+    """Dependency confusion: a project's own module taken for a PyPI project of the same name."""
+    root = project(tmp_path / "local", {
+        "services/api/acme/__init__.py": "", "services/api/main.py": "import acme\nimport requests\n",   # below a root
+        "tools/run.py": "import schema\nimport validators\n", "tools/schema.py": "", "tools/validators.py": "",
+        "pkg/fast.py": "import lap\nimport speedups\nimport fastlap\nimport compiled\n", "pkg/lap/_lap.pyx": "",
+        "fastlap.pyx": "", "ext/speedups.c": "", "lib/compiled.cpython-312-x86_64-linux-gnu.so": "",
+        "venv/lib/python3.12/site-packages/numpy/__init__.py": "", "node_modules/six.py": "",
+        "env/pyvenv.cfg": "home = /usr/bin\n", "env/lib/python3.12/site-packages/yaml/__init__.py": "",
+        "pkg/uses.py": "import numpy\nimport six\nimport yaml\n"})
+    top = frozenset({"acme", "requests", "schema", "validators", "lap", "speedups", "fastlap", "compiled", "numpy", "six", "pyyaml"})
+    found = deps.infer(root, ["services/api/main.py", "tools/run.py", "pkg/fast.py", "pkg/uses.py"], top=top)
+    assert found["requirements"] == ["numpy", "pyyaml", "requests", "six"], found   # environment folders are not the project
+    # acme, schema and validators are read as the project's own files (4 changed files and 3 more); the modules that
+    # are built (Cython, C, a compiled module) have no Python file to read, and count as the project's by name.
+    assert found["files"] == 7 and found["local"] == ["compiled", "fastlap", "lap", "speedups"], found
+    # A namespace package (no __init__.py) in a folder that is not one of the roots imports are looked for in.
+    namespace = deps.infer(project(tmp_path / "namespace", {
+        "libs/acme/billing.py": "", "services/api/handler.py": "import acme.billing\n"}), ["services/api/handler.py"], top=top)
+    assert namespace["requirements"] == [] and namespace["local"] == ["acme"], namespace
+
+
+def test_vendor_packages_map_to_their_projects_and_ambiguous_names_are_never_guessed():
+    top = deps.top_projects()
+    for module, project_name in {"snowflake.connector": "snowflake-connector-python",
+                                 "snowflake.snowpark.functions": "snowflake-snowpark-python", "databricks.sdk": "databricks-sdk",
+                                 "databricks.sql": "databricks-sql-connector", "databricks.connect": "databricks-connect",
+                                 "MeCab": "mecab-python3"}.items():
+        assert deps.distribution(module, top)[0] == project_name, module
+    for module in ("snowflake", "databricks", "acme", "acme.messages", "gnupg", "mecab", "whois", "environ", "multipart",
+                   "ConfigParser", "fpdf"):
+        assert deps.distribution(module, top) == (None, None), module
+    root = tempfile.mkdtemp(prefix="pilot-names-")
+    try:
+        project(root, {"mod.py": "import acme\nimport gnupg\nimport snowflake\nimport snowflake.connector\n"})
+        found = deps.infer(root, ["mod.py"], top=top)
+        assert found["requirements"] == ["snowflake-connector-python"], found
+        assert found["never_guessed"] == ["acme", "gnupg"], found
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_setup_py_values_that_anything_may_change_are_left_out(tmp_path):
+    def read(name, code):
+        return deps.declared(project(tmp_path / name, {"setup.py": NO_RUN + code}))
+
+    changed = {
+        "kwargs": "from setuptools import setup\nkwargs = dict(install_requires=['requests'])\n"
+                  "kwargs['install_requires'].append('uvloop')\nsetup(**kwargs)\n",
+        "function": "from setuptools import setup\nreqs = ['numpy']\ndef add():\n    reqs.append('scipy')\nadd()\n"
+                    "setup(install_requires=reqs)\n",
+        "alias": "from setuptools import setup\nreqs = ['numpy']\nalias = reqs\nalias += ['scipy']\nsetup(install_requires=reqs)\n",
+        "nested": "from setuptools import setup\nmeta = {'install_requires': ['requests']}\nadd_extras(meta['install_requires'])\n"
+                  "setup(**meta)\n",
+        "class": "from setuptools import setup\nREQ = ['a']\nclass C:\n    REQ.append('b')\nsetup(install_requires=REQ)\n",
+        "decorator": "from setuptools import setup\nREQ = ['a']\n@REQ.append\ndef b():\n    pass\nsetup(install_requires=REQ)\n",
+        "exec": "from setuptools import setup\nREQ = ['a']\nexec('REQ = [\"b\"]')\nsetup(install_requires=REQ)\n",
+        "globals": "from setuptools import setup\nREQ = ['a']\nglobals()['REQ'] = ['b']\nsetup(install_requires=REQ)\n",
+        "item": "from setuptools import setup\nREQ = ['a']\nfor x in [REQ]:\n    x[0] = 'b'\nsetup(install_requires=REQ)\n",
+        "rebound": "from setuptools import setup\nsetup = make_setup()\nsetup(install_requires=['a'])\n",
+    }
+    for name, code in changed.items():
+        read_back = read(name, code)
+        assert read_back["items"] == [] and not read_back["complete"], (name, read_back)
+    # Only setuptools' or distutils' setup() is read: a logging library's setup() is not.
+    both = read("both", "import mylog\nimport setuptools\nmylog.setup(install_requires=['bogus'])\n"
+                        "setuptools.setup(install_requires=['requests'])\n")
+    assert both["items"] == [("req", "requests")] and both["complete"], both
+    other = read("other", "from mylib import setup\nsetup(install_requires=['bogus'])\n")
+    assert other["items"] == [] and not other["complete"], other
+    aliased = read("aliased", "from distutils import core as c\nc.setup(install_requires=['attrs'])\n")
+    assert aliased["items"] == [("req", "attrs")], aliased
+
+
+def test_a_file_too_deep_for_the_parser_costs_only_itself(tmp_path):
+    root = project(tmp_path / "deep", {
+        "scripts/ok.py": "import requests\nfrom table import X\n",
+        "scripts/table.py": "X = " + " + ".join(["1"] * 100_000) + "\n",           # RecursionError in the parser
+        "scripts/unary.py": "import numpy\nY = " + "-" * 50_000 + "1\n",          # MemoryError in the parser
+        "setup.py": NO_RUN + "from setuptools import setup\nsetup(install_requires=[" + "[" * 300 + "]" * 300 + "])\n"})
+    top = frozenset({"requests", "numpy"})
+    for paths in (["scripts/ok.py"], ["scripts/table.py", "scripts/ok.py"], ["scripts/unary.py", "scripts/ok.py"]):
+        found = deps.infer(root, paths, top=top)
+        assert found["requirements"] == ["requests"], (paths, found)
+    assert deps.infer(root, ["scripts/table.py", "scripts/unary.py"], top=top)["files_not_parsed"] == 2
+    read = deps.declared(root)
+    assert read["source"] == "setup.py" and not read["complete"], read
+    assert deps.read_setup_py(root)["left_out"] == ["setup.py could not be parsed"]
+    assert deps.guess(root, ["scripts/ok.py"], top=top)["status"] == "skipped"     # the deep setup.py was not read
+
+
+def test_the_runner_and_the_action_guess_from_the_same_files(parent):
+    from tq.claimcheck import action
+    from tq.claimcheck.prsource import PullRequest
+    repo, base, head = committed(parent, {
+        "pkg/__init__.py": "", "pkg/mod.py": "x = 1\n", "pkg/old.py": "", "tests/test_mod.py": "", "pkg/conftest.py": "",
+        "pkg/mod_test.py": "", "notes.txt": ""},
+        {"pkg/mod.py": "x = 2\n", "tests/test_mod.py": "# changed\n", "pkg/conftest.py": "# changed\n",
+         "pkg/mod_test.py": "# changed\n", "pkg/new.py": "", "notes.txt": "changed\n"})
+    git(repo, "add", "-A")
+    git(repo, "rm", "-q", "pkg/old.py")
+    git(repo, "commit", "-qm", "more")
+    head = git(repo, "rev-parse", "HEAD")
+    pr = PullRequest("owner", "repo", 1, parent)
+    pr.dir, pr.base, pr.head = repo, base, head
+    assert deps.modified_code(pr.changed_files()) == action.changed_code(repo, base, head) == ["pkg/mod.py"]

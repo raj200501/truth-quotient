@@ -225,7 +225,11 @@ already trusts. Packages that the changed files import there but that nothing de
 Python lacks are a guess, so they are treated as the code under test is: installed from wheels only (no
 package code runs while a wheel is installed), with an environment that holds no credentials and reads
 no pip configuration, into a folder of their own that only the sandbox imports from (its `.pth` files
-never run) and that is removed after the check. On the `pull_request` event GitHub runs the pull
+never run) and that is removed after the check. A guess never touches a project that the repository
+names as a dependency anywhere, whatever version it pins and whether or not that version installed, so
+a pinned package that failed to install stays a stand-in rather than come in at its newest release; and
+when a file that declares dependencies cannot be read in full without running the build, nothing is
+guessed. On the `pull_request` event GitHub runs the pull
 request's own copy of the workflow, so a pull request can change any step of it; that is why GitHub
 gives runs for fork pull requests a read-only token and no secrets. The action's Python processes start
 outside the checkout, so a module the pull request adds at its root (a `json.py`, say) cannot stand in
@@ -289,13 +293,18 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   function that needs one to run is unknown. matplotlib (it needs a folder it can write) and polars (it changes
   the process's environment on import) are two that cannot, and PyTorch failed to import properly in 6 of the 60 pilot
   pull requests. The GitHub Action installs what the base branch declares, and what the changed files
-  import there without declaring it when its project is one of the 8,000 most downloaded on PyPI
+  (the pull request's modified Python files other than tests) import there without declaring it when its
+  project is one of the 8,000 most downloaded on PyPI
   ([list](../tq/claimcheck/data/top_pypi_projects.txt), mapped from module names such as `yaml` and
   `sklearn` to `pyyaml` and `scikit-learn`), so a package that only the pull request adds is a stand-in,
   unless it is already installed in the Python that runs the checker (Claim Check's own dependencies, for
-  example). A package installed on such a guess is the latest release with a wheel, which may not be the
-  version, or for an unusual module name even the project, the code was written for; the report names
-  each one. Installed packages are shared by the two
+  example). Nothing is guessed for an import the code guards (in a `try:` whose handler catches
+  `ImportError`, or in such a handler: the code runs without it by design), for a name that any folder or
+  module file of the repository has (its own code, wherever it sits), for a name whose project on PyPI is
+  another library (`acme`, `gnupg`, the bare `snowflake` and `databricks` namespaces), or for a project the
+  repository declares anywhere. A package installed on such a guess is the latest release with a wheel, which
+  may not be the version, or for an unusual module name even the project, the code was written for; the
+  report names each one. Installed packages are shared by the two
   versions within one process, as the standard library is: a version that changes a package's settings
   changes them for the other too.
 - **Names the code reads that nothing binds.** Such a name gets a stand-in, like a missing package,
@@ -374,9 +383,9 @@ request's merge base with its head, writes the report to the job summary, keeps 
 request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
 (`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). Before the check it
 installs the dependencies the base branch declares at its tip (`install: auto`: `requirements.txt` or
-`requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else the
-`install_requires` of `setup.py`, read without running it, or of `setup.cfg`, else `pip install .` when
-those are computed), so that code using them runs for real. Then, from wheels only and into a folder that
+`requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else
+`pip install .` for a project that declares them through `setup.py`, `setup.cfg` or a build backend), so
+that code using them runs for real. Then, from wheels only and into a folder that
 only the sandbox imports from, it installs packages that the changed files import there but that nothing
 declares or has installed, when their project is one of the 8,000 most downloaded on PyPI (see
 Limits); the report names them. `install: none` skips both, and any other

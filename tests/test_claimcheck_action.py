@@ -244,18 +244,20 @@ def test_auto_install_picks_requirements_then_pyproject_then_a_build(tmp_path):
     assert action.install_command("auto", project("bare", {"words.py": "x = 1\n"})) is None
     assert action.install_command("none", listed) is None
     assert action.install_command("pip install -e .[test]", listed) == ["bash", "-c", "pip install -e .[test]"]
-    # setup.py and setup.cfg are read without running them (tq/claimcheck/deps.py); only what they compute needs the build.
-    literal = project("literal", {"setup.py": "from setuptools import setup\nsetup(install_requires=['attrs>=22', 'idna'])\n"})
-    assert action.install_command("auto", literal) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs>=22", "idna"]
-    reads = project("reads", {"setup.py": "from setuptools import setup\nsetup(install_requires=open('deps/prod.txt').read()"
-                                          ".splitlines())\n", "deps/prod.txt": "attrs\n"})
-    assert action.install_command("auto", reads) == [py, "-m", "pip", "install", action.PIP_QUIET, "-r", "deps/prod.txt"]
-    computed = project("computed", {"setup.py": "from setuptools import setup\nfrom pkg import requirements\n"
-                                                "setup(install_requires=requirements())\n"})
-    assert action.install_command("auto", computed) == [py, "-m", "pip", "install", action.PIP_QUIET, "."]
-    config = project("config", {"setup.py": "from setuptools import setup\nsetup()\n",
-                                "setup.cfg": "[options]\ninstall_requires =\n    attrs\n    idna>=3\n"})
-    assert action.install_command("auto", config) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs", "idna>=3"]
+    # A project whose only declaration is setup.py, setup.cfg or a build backend gets `pip install .`, whatever the
+    # files say: pip runs the build, as your CI does (the study's runner reads them without running them instead).
+    builds = {"literal": {"setup.py": "from setuptools import setup\nsetup(install_requires=['attrs>=22', 'idna'])\n"},
+              "reads": {"setup.py": "from setuptools import setup\nsetup(install_requires=open('deps/prod.txt').read()"
+                                    ".splitlines())\n", "deps/prod.txt": "attrs\n"},
+              "json": {"setup.py": "import json\nfrom setuptools import setup\ndef requirements():\n    with open('d.json') as f:"
+                                   "\n        return json.load(f)['install']\nsetup(install_requires=requirements())\n",
+                       "d.json": '{"install": ["attrs"]}\n'},
+              "config": {"setup.py": "from setuptools import setup\nsetup()\n",
+                         "setup.cfg": "[options]\ninstall_requires =\n    attrs>=22  # data classes\n    idna>=3\n"}}
+    for name, files in builds.items():
+        assert action.install_command("auto", project(name, files)) == [py, "-m", "pip", "install", action.PIP_QUIET, "."], name
+    options = project("options", {"pyproject.toml": '[project]\nname = "x"\ndependencies = [" attrs ", "--pre"]\n'})
+    assert action.install_command("auto", options) == [py, "-m", "pip", "install", action.PIP_QUIET, "attrs"]
 
 
 def test_the_install_runs_on_the_merge_base_files_and_a_failure_is_reported(tmp_path, monkeypatch):
@@ -501,6 +503,48 @@ def test_what_the_changed_files_import_themselves_is_installed_first(tmp_path, m
         assert "(`tinydep-cc`)" in note and "Not installed, so replaced by stand-ins: `otherdep-cc`." in note, note
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_a_project_the_repository_pins_is_never_guessed_even_when_its_install_failed(tmp_path, monkeypatch):
+    """requirements.txt pins two packages; one pin has no wheel, so `pip install -r` installs neither.  The guess
+    must not bring them in unpinned at their newest versions: they stay stand-ins, as before guesses existed."""
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    hand_wheel(str(wheels), name="fakepin-cc", version="2.0", body="def encode(x):\n    return 'tok' + str(x)\n")
+    hand_wheel(str(wheels), name="otherpin-cc", version="3.0", body="V = 3\n")
+    hand_wheel(str(wheels))
+    base = tmp_path / "base"
+    (base / "pkg").mkdir(parents=True)
+    (base / "requirements.txt").write_text("fakepin-cc==1.0\nOtherPin_CC==1.0 ; python_version >= '3'\n")
+    (base / "pkg" / "__init__.py").write_text("")
+    (base / "pkg" / "mod.py").write_text("import fakepin_cc\nimport otherpin_cc\nimport tinydep_cc\n")
+    monkeypatch.setattr(action, "TOP_PROJECTS", frozenset({"fakepin-cc", "otherpin-cc", "tinydep-cc"}))
+    monkeypatch.setattr(action, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", str(wheels)))
+    calls = []
+    real = subprocess.run
+
+    def spy(command, *args, **kwargs):
+        calls.append([c for c in command if c.endswith("-cc")])
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(action.subprocess, "run", spy)
+    note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600)
+    try:
+        assert calls == [["tinydep-cc"]], calls                 # only the import nobody declares
+        assert sorted(n for n in os.listdir(folder) if not n.endswith(".dist-info")) == ["tinydep_cc"], os.listdir(folder)
+        assert "fakepin" not in note and "otherpin" not in note, note
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    # Declarations that cannot be read without running the build could pin anything: nothing is guessed.
+    (base / "requirements.txt").unlink()
+    (base / "setup.py").write_text("from setuptools import setup\nfrom pkg.meta import REQUIRES\nsetup(install_requires=REQUIRES)\n")
+    calls.clear()
+    note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600)
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
+    assert folder is None and calls == [], calls
+    assert "(`fakepin-cc`, `otherpin-cc`, `tinydep-cc`) were not installed" in note and "stand-ins" in note, note
 
 
 def test_a_package_folder_inside_the_repository_is_never_imported(tmp_path):

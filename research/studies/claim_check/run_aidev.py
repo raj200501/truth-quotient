@@ -17,22 +17,30 @@ one bare virtual environment for the checker (Hypothesis at the version the publ
 with, nothing else) and runs itself again inside it, so that the sandbox sees the standard library, the
 checker's own packages and, for each pull request, only what that pull request's repository declares and
 what its changed code imports.  For each pull request it copies the files of the base commit, finds what
-they declare by the GitHub Action's rule (tq/claimcheck/deps.py, declared: a requirements file, else the
-dependencies in pyproject.toml, else the install_requires that setup.py passes to setup(), read with ast
-and never run (a literal list, a name bound to one, or a requirements file it reads from a constant path
-inside the project), else setup.cfg's), and installs the named requirements from wheels only (`pip install
---only-binary=:all: --target`) into one fresh directory, with a 15-minute limit.  When a requirement has no
+they declare (tq/claimcheck/deps.py, declared: a requirements file, else the dependencies in pyproject.toml,
+as the GitHub Action takes them; where the Action would run the build (`pip install .`), the install_requires
+that setup.py passes to setuptools' setup(), read with ast and never run (a literal list, a name bound to one
+that nothing in the file may change, or a requirements file it reads line by line from a constant path inside
+the project), else setup.cfg's, cleared of comments as setuptools does), checks each requirement with
+packaging's parser, as pip does (one pip refuses is left out and recorded, never handed to pip), and installs
+the named requirements from wheels only (`pip install --only-binary=:all: --target`, no pip configuration file
+read) into one fresh directory, with a 15-minute limit.  When a requirement has no
 wheel, pip names it (or the requirement that needs it): that one is left out and the rest are installed
 together again; only when pip names none of them are they installed one after another into the same
 directory (PLAN.md, revision 23: one folder each had filled the disk with copies of the same
 dependencies).  Then, with further pip calls into the same directory, within what is left of the 15
 minutes and with the versions already there as constraints, it installs the packages that the changed
-files (as they are at the base commit) and the repository's own modules they import use but that nothing
+files (the pull request's modified Python files that are not tests, as they are at the base commit; the
+Action guesses from the same files) and the repository's own modules they import use but that nothing
 declares and nothing installed provides: first those the changed files import themselves, then the rest,
-so that a large package among the rest that runs out the time costs only its own call (deps.infer: at
-most 300 files read; the standard library, the repository's own modules and names usually local, such as
-`config`, left out; a module mapped to its distribution, `yaml` to pyyaml; only distributions among the
-8,000 most downloaded on PyPI, tq/claimcheck/data/top_pypi_projects.txt).  Installing a wheel runs
+so that a large package among the rest that runs out the time costs only its own call (deps.guess: at
+most 300 files read; the standard library, optional imports (in a try: whose handler catches ImportError),
+every name a folder or module file of the repository has, and names usually local, such as `config`, left
+out; a module mapped to its distribution, `yaml` to pyyaml, and names whose PyPI project is another library,
+such as `acme`, never guessed; only distributions among the 8,000 most downloaded on PyPI,
+tq/claimcheck/data/top_pypi_projects.txt; never a project that the repository declares anywhere, whatever
+its version and whether or not its install worked, which stays a stand-in; and nothing at all when a file
+that declares dependencies could not be read in full).  Installing a wheel runs
 none of the package's code, so no third-party code runs outside the sandbox; editables, paths, URLs, other
 indexes, extras, dependency links and dependencies that only the project's build could work out (a computed
 install_requires) are left out and recorded.  Each record says where each requirement came from (the file
@@ -81,7 +89,6 @@ TOP_PROJECTS = None                          # deps.top_projects() (the vendored
 INFER_PIP_OPTIONS = ()                       # more pip options for that install: tests pass --no-index and --find-links
 PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy")
 INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
-TEST_PATH = re.compile(r"(?:^|/)(?:tests?|testing)/|(?:^|/)test_[^/]*\.py$|_test\.py$|(?:^|/)conftest\.py$")
 PERF = re.compile(r"(^perf(\(.+?\))?!?:)|\b(optimi[sz](e|ed|es|ation)|speed ?up|faster)\b", re.I)
 REFACTOR = re.compile(r"(^(refactor|style|cleanup)(\(.+?\))?!?:)|\b(refactor(ing|ed)?|no (functional|behaviou?r(al)?) changes?|"
                       r"behaviou?r[- ]preserving|clean ?up|simplif(y|ied|ies))\b", re.I)
@@ -170,8 +177,20 @@ def read_requirements(base, name, depth=0):
                 skipped.append(line[:120])
             continue
         requirement = re.split(r"\s--\S+", line)[0].strip()   # per-line options such as --hash
-        (requirements if named(requirement) else skipped).append(requirement[:120])
+        why = refused(requirement)
+        (requirements.append(requirement) if why is None else skipped.append(requirement[:120] + why))
     return requirements, links, skipped
+
+
+def refused(requirement):
+    """None for a requirement the runner hands to pip, else what to add to it in the record of what was left out.
+    Only requirements by name are installed (not a path, a URL or a VCS link), and only those that packaging's
+    parser accepts, as pip's own does (deps.invalid): pip would refuse the whole install for one it cannot parse."""
+    from tq.claimcheck import deps
+    if not named(requirement):
+        return ""
+    why = deps.invalid(requirement)
+    return None if why is None else f" ({why})"
 
 
 def resume_option():
@@ -215,11 +234,11 @@ def expand(base, found):
             links += folders
             skipped += left
             sources.update({r: value if value == source else f"{label} ({value})" for r in more})
-        elif named(value):
+        elif refused(value) is None:
             requirements.append(value)
             sources[value] = label
         else:
-            skipped.append(value[:120])
+            skipped.append(value[:120] + refused(value))
     return requirements, links, skipped, sources
 
 
@@ -227,13 +246,14 @@ def install(pr, work, setting, paths=()):
     """Install what the pull request's repository needs at its base commit into one fresh folder.
     Returns (the folders, empty when nothing was installed; a record for the output).
 
-    First what the repository declares, by the GitHub Action's rule (tq/claimcheck/deps.py, declared: a
-    requirements file, else the dependencies listed in pyproject.toml, else the install_requires that setup.py
-    passes to setup(), read with ast and never run, else setup.cfg's).  Then, with further pip calls into the
-    same folder (deps.stages: what the changed files import themselves, then the rest), the distributions of
-    modules that the changed files `paths` (as they are at the base commit) and the repository's own modules
-    they import use but nothing declares and nothing installed provides (deps.infer: only distributions among
-    the most-downloaded PyPI projects).  Unlike the Action, only named
+    First what the repository declares (tq/claimcheck/deps.py, declared: a requirements file, else the
+    dependencies listed in pyproject.toml, as the Action takes them; else the install_requires that setup.py
+    passes to setup(), read with ast and never run, else setup.cfg's, where the Action runs the build).  Then,
+    with further pip calls into the same folder (deps.stages: what the changed files import themselves, then the
+    rest), the distributions of modules that the changed files `paths` (as they are at the base commit) and the
+    repository's own modules they import use but nothing declares and nothing installed provides (deps.guess,
+    as the Action does: only distributions among the most-downloaded PyPI projects, never one the repository
+    declares anywhere).  Unlike the Action, only named
     requirements are installed, and only from wheels (pip --only-binary=:all:): installing a wheel unpacks
     files and runs none of the package's code, so no third-party code runs outside the sandbox.  A requirement
     with no wheel for this Python is left out and recorded."""
@@ -269,7 +289,9 @@ def install(pr, work, setting, paths=()):
         requirements, links, skipped, sources = expand(base, found)
         info["declared_in"] = found["source"]
         info["requirements"], info["left_out"] = len(requirements), skipped[:20]
+        # No pip configuration file is read (PIP_CONFIG_FILE), as in the Action's install of guessed packages.
         environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": home, "LANG": "C.UTF-8", "TMPDIR": home,
+                       "PIP_CONFIG_FILE": os.devnull,
                        **{name: os.environ[name] for name in PROXY_VARIABLES if name in os.environ}}
         certificate = certificate_copy(root)
         if certificate:
@@ -314,9 +336,11 @@ def install(pr, work, setting, paths=()):
                 info.update(status="timed_out", seconds=round(time.monotonic() - started, 1))
                 return [], info
         # Imports nobody declared: a second pip call into the same folder, which keeps what is there.  Versions
-        # already installed are given to pip as constraints, so that what it adds fits them.
+        # already installed are given to pip as constraints, so that what it adds fits them.  deps.guess never
+        # guesses a project the repository declares (one whose declared version did not install stays a stand-in),
+        # and guesses nothing when the repository's declarations could not all be read.
         try:
-            inferred = deps.infer(base, paths, present_in=[site, *site_packages()], top=TOP_PROJECTS) if paths else {}
+            inferred = deps.guess(base, paths, present_in=[site, *site_packages()], top=TOP_PROJECTS) if paths else {}
         except Exception:   # a defect here must not cost the packages already installed
             inferred = {"status": "error", "reason": traceback.format_exc()[-300:]}
         wanted = inferred.get("requirements") or []
@@ -395,12 +419,13 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
         pr.remove()
         return record
     try:
+        from tq.claimcheck import deps
         changed = pr.changed_files()
         expected = set(row["modified_py"] if row["modified_py"] is not None else [])
-        paths = sorted(p for s, p in changed if s == "M" and p.endswith(".py") and not TEST_PATH.search(p))
+        paths = deps.modified_code(changed)   # the files checked, and the files whose imports are guessed (the Action's too)
         try:
-            # What the changed files import is read from the base commit, with the frame's list of them as well.
-            sites, record["install"] = install(pr, work, setting, paths=sorted(set(paths) | expected))
+            # What the changed files import is read from the base commit.
+            sites, record["install"] = install(pr, work, setting, paths=paths)
         except Exception:
             sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
         started += record["install"].get("seconds", 0)   # the 15 minutes for checks start when the install ends
