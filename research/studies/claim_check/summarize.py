@@ -10,6 +10,11 @@ KC1 as computed here (PLAN.md, revision 21):
   inputs (set-aside ones do not count) that ran at least 60% of the changed lines of each version that has any.
 "Sensitivity" recounts under other readings, so a result near the line shows as one.
 
+"installed_on_a_guess" shows how much of the reach comes from pull requests for which the runner installed packages
+on a guess (run_aidev.install: deps.guess, record["install"]["inferred"]): how many there were, how many of the pull
+requests that reach a verdict they are, and how many of the counterexamples of each tier are theirs.  It changes no
+other key and no part of KC1.
+
 Usage: python summarize.py IDS.txt RECORDS.jsonl [--frame FRAME.jsonl] [--out SUMMARY.json]
 """
 import argparse
@@ -63,6 +68,15 @@ def share(count, total):
     return {"count": count, "of": total, "share": round(count / total, 4) if total else None}
 
 
+def installed_on_a_guess(record):
+    """The projects the runner installed on a guess for a pull request: deps.guess named them (record["install"]
+    ["inferred"]["requirements"]), a pip call that ran had them ("installs"), and pip did not leave them out
+    ("not_installed", which also lists those the install's time limit cut off)."""
+    inferred = (record.get("install") or {}).get("inferred") or {}
+    tried = {project for step in inferred.get("installs") or () for project in step.get("requirements") or ()}
+    return sorted(tried - set(inferred.get("not_installed") or ()))
+
+
 def summarize(ids, frame, records):
     by_id = {}
     for record in records:
@@ -93,6 +107,9 @@ def summarize(ids, frame, records):
     with_function = [r for r in done if functions(r)]
     installs = lambda r: (r.get("install") or {}).get("status", "none")   # noqa: E731
     made = {json.dumps(r.get("made_with"), sort_keys=True) for r in done}
+    guessed = [r for r in done if installed_on_a_guess(r)]
+    counterexamples = lambda group, tier: sum(f.get("status") == "counterexample" and f.get("tier") == tier   # noqa: E731
+                                              for r in group for f in functions(r))
     return {
         "made_with": [json.loads(m) for m in sorted(made)],
         "complete": missing == 0, "not_run": missing,
@@ -106,6 +123,12 @@ def summarize(ids, frame, records):
         "funnel": funnel(done),
         "funnel_by_claim_tier": {t: funnel([r for r in done if frame[r["id"]].get("tier") == t]) for t in ("A", "B")},
         "funnel_by_install": {s: funnel([r for r in done if installs(r) == s]) for s in sorted({installs(r) for r in done})},
+        # Pull requests with at least one package installed on a guess; "of": every pull request that reaches a verdict
+        # (KC1's count), and every counterexample of that tier.
+        "installed_on_a_guess": {
+            "pull_requests": len(guessed),
+            "reach_a_verdict": share(reaching(verdict, guessed), reached),
+            "counterexamples": {t: share(counterexamples(guessed, t), counterexamples(done, t)) for t in ("A", "B")}},
         "functions": dict(collections.Counter(f.get("status") for f in every)),
         "functions_not_checkable": dict(collections.Counter(reason(f) for f in unknown).most_common()),
         "functions_not_checkable_with_a_stand_in": sum(bool(f.get("stand_ins")) for f in unknown),

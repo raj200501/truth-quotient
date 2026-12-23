@@ -364,7 +364,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 - **Input generator:** Hypothesis 6.173.2, which the GitHub Action installs. It generates the inputs, so another version
   tries other ones: with 6.177.1 (22 Dec, engine `329682e`), 14 more of the 925 standard-library verdicts moved, all of
   them without input inference, and no false positive appeared. The package itself accepts any version from 6.100.
-- **Tests:** 319 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
+- **Tests:** 341 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
   once wrong, and 26 for the GitHub Action in [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py);
   all pass on Python 3.12 and 3.13 from a clean checkout.
 

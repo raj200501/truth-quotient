@@ -270,6 +270,51 @@ def test_the_reach_rule_counts_what_the_plan_says():
         summary.summarize(ids[:4], frame, records)
 
 
+def test_the_summary_counts_the_reach_of_pull_requests_with_packages_installed_on_a_guess():
+    # How much of the reach depends on guessing: the pull requests for which run_aidev.install installed a package
+    # on a guess (record["install"]["inferred"]), their verdicts and their counterexamples, beside every other key,
+    # none of which changes.
+    summary = load_runner(SUMMARIZE)
+
+    def function(status, tier=None):
+        return {"status": status, "tier": tier, "counts": {"examples": 300}, "excluded": {}, "monitored": True,
+                "coverage": {"<cc:old>/m.py": {"reached": 1, "changed": 1}, "<cc:new>/m.py": {"reached": 1, "changed": 1}}}
+
+    def install(installs=(), not_installed=(), **more):
+        guessed = sorted({project for step in installs for project in step} | set(not_installed))
+        inferred = {"requirements": guessed, "installs": [{"requirements": list(step)} for step in installs],
+                    "not_installed": list(not_installed), **more}
+        return {"status": "installed", "inferred": inferred,
+                "requirement_sources": {project: "inferred from imports" for project in guessed}}
+
+    records = [
+        {"id": 0, "status": "done", "install": install([["pyyaml"]]),
+         "functions": [function("counterexample", "A"), function("no_difference")]},
+        # Every guess failed: pip found no wheel, or the install's time ran out before its call.
+        {"id": 1, "status": "done", "install": install([["torch"]], ["torch"]), "functions": [function("counterexample", "B")]},
+        {"id": 2, "status": "done", "install": install((), ["numpy"], status="no_time_left"),
+         "functions": [function("no_difference")]},
+        {"id": 3, "status": "done", "install": install([["requests", "rich"]], ["rich"]),
+         "functions": [function("counterexample", "B"), function("unknown")]},
+        {"id": 4, "status": "done", "install": {"status": "installed"}, "functions": [function("counterexample", "B")]},
+        {"id": 5, "status": "done", "install": install([["attrs"]]), "functions": [function("unknown")]},
+        {"id": 6, "status": "unavailable"}]
+    ids = [r["id"] for r in records]
+    assert [summary.installed_on_a_guess(r) for r in records] == [["pyyaml"], [], [], ["requests"], [], ["attrs"], []]
+    whole = summary.summarize(ids, {i: {"tier": "A"} for i in ids}, records)
+    assert whole["installed_on_a_guess"] == {
+        "pull_requests": 3,
+        "reach_a_verdict": {"count": 2, "of": 5, "share": 0.4},
+        "counterexamples": {"A": {"count": 1, "of": 1, "share": 1.0}, "B": {"count": 1, "of": 3, "share": 0.3333}}}
+    assert whole["kc1"]["count"] == 5 and whole["kc1"]["of"] == 7
+    unguessed = [dict(r, install={k: v for k, v in r["install"].items() if k != "inferred"}) if "install" in r else r
+                 for r in records]
+    without = summary.summarize(ids, {i: {"tier": "A"} for i in ids}, unguessed)
+    assert without.pop("installed_on_a_guess")["pull_requests"] == 0
+    whole.pop("installed_on_a_guess")
+    assert whole == without   # every other key, KC1 among them, is as it was
+
+
 # --- installs that leave a requirement out share one folder (PLAN.md, revision 23) -----------------------------------
 # A requirement with no wheel fails pip's joint install.  The runner used to install every other requirement in a
 # folder of its own, each with all it needs, so a dependency many of them share (torch with its GPU libraries)
