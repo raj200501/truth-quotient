@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌≤◌, ℕ
+from RattleGenerated.Prelude use [], ◌∷◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.program.crate.needs use main-prove-goal, main-prove-2-goal
+from Rattle.topk.specs use Sorted
+from native.Bridge use le_prop
+from std.List use List, Mem, Pairwise, Pairwise-cons, Perm, eq-or-mem_of_mem-cons, not-mem-nil
+use std.List.Perm
+use std.Logic.Or
+
+pub ruleset default_tactic = (auto)
+
+one_sorted : (a : ℕ) → Sorted (a ∷ [])
+one_sorted a = Pairwise.cons (λ b m. absurd (not-mem-nil m)) Pairwise.nil
+
+more_sorted : (a b : ℕ) (l : List ℕ) → a ≤ b → Sorted (b ∷ l) → Sorted (a ∷ b ∷ l)
+more_sorted a b l first rest =
+    Pairwise.cons
+        (λ c m. Or.elim (le_prop {n = a} {m = c}) (eq-or-mem_of_mem-cons m)
+            (λ e. omega only (e, first))
+            (λ later. (let le = (Pairwise-cons.0 rest).0 c later in omega only (le, first))))
+        rest
+
+pub main-prove {𝓁} : main-prove-goal {𝓁}
+main-prove known =
+    known.top_k-sorted.ensures.value (1 ∷ 2 ∷ 4 ∷ 5 ∷ [])
+        (Perm.trans (Perm.cons 2 (Perm.swap 1 5 (4 ∷ [])))
+            (Perm.trans (Perm.swap 1 2 (5 ∷ 4 ∷ [])) (Perm.cons 1 (Perm.cons 2 (Perm.swap 4 5 [])))))
+        (more_sorted 1 2 (4 ∷ 5 ∷ []) omega (more_sorted 2 4 (5 ∷ []) omega (more_sorted 4 5 [] omega (one_sorted 5))))
+
+pub main-prove-2 {𝓁} : main-prove-2-goal {𝓁}
+main-prove-2 known =
+    known.top_k-front.ensures.value (1 ∷ 2 ∷ 5 ∷ 9 ∷ [])
+        (Perm.cons 1 (Perm.cons 2 (Perm.swap 5 9 [])))
+        (more_sorted 1 2 (5 ∷ 9 ∷ []) omega (more_sorted 2 5 (9 ∷ []) omega (more_sorted 5 9 [] omega (one_sorted 9))))

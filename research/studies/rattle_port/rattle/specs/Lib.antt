@@ -1,5 +1,5 @@
--- Specs for the draft crate. The same definitions, with their theorems, are checked in
--- ../antt/src/TopK.antt over an abstract order; here the order is ≤ on ℕ.
+-- Specs for the crate. The same definitions, with their theorems, are checked in
+-- ../../antt/src/TopK.antt over an abstract order; here the order is ≤ on ℕ.
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use List, drop, take, ℕ, ◌≤◌
 from std.List use Mem, Pairwise

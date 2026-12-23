@@ -1,6 +1,6 @@
 # Rattle port of the top-k exact boundary
 
-*22 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
+*22-23 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
 
 This folder tries the `tq certify` exact-boundary result (`docs/LEAN_VERIFICATION.md`,
 "Exact conditions") in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like
@@ -14,8 +14,8 @@ production, that Rattle is not security audited, and that neither is maintained.
 |---|---|
 | `antt/src/TopK.antt` | **Checked by AnTT**: 12 declarations admitted, 0 rejected, no holes, with a fresh cache; `exact` rechecked by AnTT's slow kernel (`passed`, axioms: none); 108 of the 1,348 items `exact` rests on were answered by AnTT's native `nat` extension |
 | `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, axioms: none); 162 of its 1,688 items answered by the `nat` extension |
-| `rattle/` | **Draft, not compiled by Rattle.** No Rattle toolchain was available |
-| `tla/` | **Model-checked by TLC, on small inputs only** (23 Dec): the draft crate compiled to TLA+ meets its contracts on every list of up to 5 items from 0..3 with `k` up to 6, and the loop invariants for its proof hold on small states ([`tla/README.md`](tla/README.md)) |
+| `rattle/` | **Proved by Rattle** (23 Dec): the crate builds with every proof accepted, and a program that uses it gets a verdict with no axioms. The compiler was bootstrapped here to stage 2 only, see [below](#how-rattle-was-built) |
+| `tla/` | **Model-checked by TLC, on small inputs only** (23 Dec): the crate compiled to TLA+ meets its contracts on every list of up to 5 items from 0..3 with `k` up to 6, and the loop invariants in its proof hold on small states ([`tla/README.md`](tla/README.md)) |
 
 Answers from the native extension are trusted code outside AnTT's kernel. The Lean track's own acceptance rule
 rejects trusted native decision procedures ([`docs/LEAN_VERIFICATION.md`](../../../docs/LEAN_VERIFICATION.md)), so by
@@ -89,28 +89,69 @@ answered 108 of the 1,348 items `exact` rests on, and 162 of the 1,688 that `exa
 (`--allow-native-ext nat`). The statements `antt-core` printed for `exact` and `exact-posts` match the
 intended ones.
 
-## The draft Rattle crate
+## The Rattle crate
 
-`rattle/src/lib.rt` has three functions over `u64` rank keys:
+`rattle/src/lib.rt` has three functions over `u64` rank keys, all `#[total]`: they return, without panicking, for every
+input that their contract allows.
 
-- `top_k_prefix`: the shortcut, with `requires { B }` and a total `ensures` (for every input
-  that meets B it returns, and equals the first k items of every sorted order);
-- `meets_b`: the runtime guard, with `ensures { result ≡ true ↔ B }`;
-- `top_k`: the guarded version with no precondition, which sorts a copy when B fails.
+- `top_k_prefix`: the shortcut, with `requires { B }`; its result equals the first k items of every sorted order;
+- `meets_b`: the runtime guard, with `ensures { (result ≡ true) ↔ B }`;
+- `top_k`: the guarded version with no precondition, which sorts a copy when B fails. Its result equals the first k items
+  of every sorted order, for every input.
 
-Rattle has not compiled any of it; [`tla/`](tla/README.md) model-checks it on small inputs. Proving it needs the loop
-invariants in [`rattle/proofs/Invariants.antt`](rattle/proofs/Invariants.antt), which AnTT has not checked, and the AnTT
-lemmas above for the contracts. The guarded version also needs `unique`, since its `ensures` speaks of every
-sorted order while the fallback produces one.
+Rattle proves all three for lists of any length and any `k`, where TLC checked only small ones. The code and the contracts are
+the draft's, unchanged. What the proof needed:
 
-## Why the crate was not built
+- [`Invariants.antt`](rattle/proofs/Invariants.antt), the invariants that TLC had checked. One name was wrong: `meets_b`'s
+  loops can't see `k` itself, only the argument `now.args.k`. The model had not noticed, since it is lenient there. Otherwise
+  they were enough as written, and Rattle's tactic then proved every array bound, overflow check and measure by itself.
+- [`Lib.antt`](rattle/proofs/Lib.antt), answers to the 10 goals that the tactic left, all about sortedness and order.
+- [`Sorting.antt`](rattle/proofs/Sorting.antt) and [`Order.antt`](rattle/proofs/Order.antt), the theorem above and list lemmas.
 
-Rattle's README asks for x86-64 Linux with AVX2, rustup, Bazelisk and 32 GiB of memory, and its
-bootstrap takes 4-6 hours on 12 cores. The machine used here had 15 GB and 4 cores. AnTT alone needs about
-9 GiB and built in about 20 minutes here.
+Rattle warns that a library which builds "can still have a false contract", and says to rely on a contract only from a
+verified program. So [`program/`](rattle/program/src/main.rt) calls `top_k` twice, once through the sort and once through the
+shortcut, and proves its exit status from `top_k`'s contract alone. Rattle gives it a verdict, and the executable exits with
+that status. The verdict covers that program, not every use of the crate.
+
+[`rattle/check.py`](rattle/check.py) repeats this and plants the 13 bugs of the TLA+ check; Rattle refuses each
+([`check.log`](rattle/check.log)). That is weaker than it sounds. The proof cites facts by names that come from the code, so
+the check's two harmless rewrites are refused as well. For five of the bugs Rattle reports an open goal at the broken line, such
+as `in_bounds-keys`; for the others the proof just no longer fits the code. That those changes really are wrong comes from
+TLC's counterexamples.
+
+## How Rattle was built
+
+Rattle's README asks for 32 GiB of memory for its bootstrap. This machine had 15 GB and 4 cores, and an earlier version of
+this page said that the crate could not be built here. That was wrong: 32 GiB is for the whole bootstrap, and its first
+stages fit.
+
+- Stages 0 to 2 were run with Rattle's own steps (`bootstrap/steps.sh`), at commit `3237c149`. Stage 2 is the first compiler
+  with the prover. Stage 1 took about 3 hours 45 minutes and stage 2 took 40 minutes. 24 GB of swap was added, and was not used
+  whenever it was looked at.
+- **Stages 3 to 5 were not run.** They compile the compiler with itself and compare the last two results byte for byte. So
+  the usual check that the bootstrap reached a fixed point is missing, and the compiler used here is not the one that a full
+  bootstrap or a release gives.
+
+The first build of the crate also proved Rattle's logic and standard library, in about 25 minutes; after that, a build of the crate
+takes under a minute.
+
+To repeat it, with the compiler at `rattle/build/rattle` in Rattle's repository:
+
+```sh
+python research/studies/rattle_port/rattle/check.py /path/to/rattle/rattle --workspace /a/folder/to/keep
+```
+
+## What the verdict trusts
+
+From Rattle's threat model: AnTT (kernel, elaborator, cache and native extension), the front end that turns source into the
+MIR that is proved, the definitions of the logic, the models of x86-64 and Linux, the unverified `rattle` executable, and
+Bazel. A verified program can still run out of memory or stack. By the Lean track's rule on trusted native procedures (above),
+this too is a cross-check and not a kernel-checked result.
+
+The proof is about `u64` rank keys in a list. It says nothing of `tq`'s own Python or Lean code, or of whether ranking real
+posts by such keys is right.
 
 ## Next steps
 
-1. On a machine with 32 GiB of memory, bootstrap Rattle and run `bazel run //PACKAGE:topk.dev`
-   on the draft crate, then write its invariants and answer its open goals with the lemmas here.
-2. Done (22 Dec): the order of `tq` posts, in `antt/src/PostOrder.antt`.
+1. Run stages 3 to 5 of the bootstrap, on a machine with 32 GiB, and build the crate again with that compiler.
+2. Prove a crate over real posts, a score and an ID, with the order in `antt/src/PostOrder.antt`.

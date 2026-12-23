@@ -493,13 +493,16 @@ class Function:
         if name in [known["name"] for known in self.loops]:
             raise Unsupported(f"line {line}: two loops named {name}")
         names = {f"now.{n}" + (".now" if n in dict(self.root["params"]) and t == "list" else ""): v for n, (v, t) in env.items()}
+        # `now.args` has the arguments, which nothing in the subset can change, so they are the parameters' variables.
+        names.update({f"now.args.{n}" + (".now" if t == "list" else ""): v for n, (v, t) in self.arguments.items()})
         if f"loop-{name}" not in self.invariants:
             raise Unsupported(f"line {line}: no invariant for loop-{name}")
         loop = {"name": name, "scope": list(env.values()), "head": None, "measure": None,
                 "parts": Clause(self.invariants.pop(f"loop-{name}"), names, self.specs).conjuncts()}
         measure = self.invariants.pop(f"loop-{name}-measure", None)
         if measure is not None:   # a measure sees a `&` variable's value without the last .now
-            loop["measure"] = Clause(measure, {**names, **{f"now.{n}": v for n, (v, _) in env.items()}}, self.specs).tla()
+            plain = {**{f"now.{n}": v for n, (v, _) in env.items()}, **{f"now.args.{n}": v for n, (v, _) in self.arguments.items()}}
+            loop["measure"] = Clause(measure, {**names, **plain}, self.specs).tla()
             loop["bound"] = self.variable(f"bound_{name}")
         self.loops.append(loop)
         return loop
@@ -717,6 +720,7 @@ class Function:
         root = self.root
         env = {name: (self.variable(name), type_) for name, type_ in root["params"]}
         params = [env[name][0] for name, _ in root["params"]]
+        self.arguments = dict(env)
         result = self.variable("result")
         body = self.scope(root["body"], env, (result, lambda: "done", root["result"], frozenset({root["name"]})), True)
         start = body(None)

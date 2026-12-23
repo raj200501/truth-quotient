@@ -1,0 +1,149 @@
+-- The crate's proof: the goals that Rattle's automatic tactic leaves. Array bounds, overflow and termination aren't
+-- here, since the tactic proves them from the loop invariants.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ℕ
+from RattleGenerated.Prelude use false, true, ◌≢◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use take_next
+from Rattle.core.specs.Traits.Cmp use Greater, IsSorted, nat_cmp
+from Rattle.topk.crate.needs use
+    meets_b-loop-i-init-goal, meets_b-loop-i-preserved-goal, meets_b-loop-j-init-goal, meets_b-loop-j-preserved-goal,
+    meets_b-returns-goal, meets_b-returns-then-keys-keys-goal, meets_b-returns-then-keys-keys-2-goal,
+    top_k-loop-i-init-goal, top_k-returns-goal, top_k_prefix-returns-goal
+from Rattle.topk.crate.proofs.Order use
+    b_of_none, from_k, not_separated, not_sorted, nothing_after, separated_grows, separated_nil, sorted_grows, sorted_of_elements,
+    sorted_one, sorted_prefix, sufficient, taken, to_k, unique
+from Rattle.topk.specs use B, Separated, Sorted
+from native.List use drop, length, take, take_of_length-le
+from std.List use List, Perm, append-nil, append_assoc
+use std.List.Perm
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub mod Order
+pub mod Sorting
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, take_next)
+
+-- ---- The shortcut
+
+pub top_k_prefix-returns {𝓁} : top_k_prefix-returns-goal {𝓁}
+top_k_prefix-returns known s permutes sorted =
+    let now = known.loop-i.invariant in
+    let stop : (known.args.k ≤ known.loop-i.i) ⊎ (length known.args.keys.now ≤ known.loop-i.i) =
+      elim known.not-then-i-k.branch [
+        | inl way ↦ inl way.if-i-k.is
+        | inr way ↦ inr (omega only (way.if-i-len.is, way.len.ensures.value))
+      ] in
+    now.2 ∙ taken known.args.keys.now known.loop-i.i known.args.k now.1 stop
+    ∙ sym (sufficient known.args.k known.args.keys.now s permutes sorted now.0)
+
+-- ---- The guard
+
+pub meets_b-loop-i-init {𝓁} : meets_b-loop-i-init-goal {𝓁}
+meets_b-loop-i-init known =
+    let size = known.len-n.ensures.value in
+    elim known.if-k-n.branch [
+      | inl way ↦
+          (size, ap (λ n. take n known.args.keys.now) way.m-is, omega only (way.if-k-n.is, way.m-is), omega,
+            sorted_one known.args.keys.now)
+      | inr way ↦
+          (size, taken known.args.keys.now known.if-k-n.m known.args.k (omega only (way.if-k-n.is, way.m-is))
+              (inr (omega only (way.m-is, size))),
+            omega only way.m-is, omega, sorted_one known.args.keys.now)
+    ]
+
+pub meets_b-returns-then-keys-keys {𝓁} : meets_b-returns-then-keys-keys-goal {𝓁}
+meets_b-returns-then-keys-keys known =
+    let now = known.loop-i.invariant in
+    ( λ no. absurd (grind only no)
+    , λ b. absurd (not_sorted known.args.keys.now known.if-k-n.m known.loop-i.i now.3 known.loop-i-test.is
+          known.element-keys.is known.element-keys-2.is known.if-keys-keys.is (subst Sorted (sym now.1) b.0)) )
+
+pub meets_b-loop-i-preserved {𝓁} : meets_b-loop-i-preserved-goal {𝓁}
+meets_b-loop-i-preserved known =
+    let now = known.loop-i.invariant in
+    (now.0, now.1, now.2, omega only known.i.is,
+      subst (λ n. Sorted (take n known.args.keys.now)) (sym known.i.is)
+        (sorted_grows known.args.keys.now known.loop-i.i now.3 known.element-keys.is known.element-keys-2.is
+          known.if-keys-keys.is now.4))
+
+pub meets_b-loop-j-init {𝓁} : meets_b-loop-j-init-goal {𝓁}
+meets_b-loop-j-init known =
+    let now = known.loop-i.invariant in
+    let xs = known.args.keys.now in
+    let m = known.if-k-n.m in
+    (now.0, now.1, known.if-m-gt0.is, omega, sorted_prefix xs m known.loop-i.i known.loop-i-test.is now.4,
+      separated_nil (take m xs) (drop m (take m xs)) (nothing_after xs m))
+
+pub meets_b-returns-then-keys-keys-2 {𝓁} : meets_b-returns-then-keys-keys-2-goal {𝓁}
+meets_b-returns-then-keys-keys-2 known =
+    let now = known.loop-j.invariant in
+    let xs = known.args.keys.now in
+    let m = known.if-k-n.m in
+    ( λ no. absurd (grind only no)
+    , λ b. absurd (not_separated xs m known.loop-j.j now.2 now.3 known.element-keys.is known.element-keys-2.is
+          known.if-keys-keys-then-m-gt0.is (from_k xs m known.args.k now.1 b).1) )
+
+pub meets_b-loop-j-preserved {𝓁} : meets_b-loop-j-preserved-goal {𝓁}
+meets_b-loop-j-preserved known =
+    let now = known.loop-j.invariant in
+    let xs = known.args.keys.now in
+    let m = known.if-k-n.m in
+    (now.0, now.1, now.2, omega only (known.j.is, now.3), now.4,
+      subst (λ n. Separated (take m xs) (drop m (take n xs))) (sym known.j.is)
+        (separated_grows xs m known.loop-j.j now.2 now.3 known.element-keys.is known.element-keys-2.is
+          known.if-keys-keys-then-m-gt0.is now.4 now.5))
+
+pub meets_b-returns {𝓁} : meets_b-returns-goal {𝓁}
+meets_b-returns known =
+    let xs = known.args.keys.now in
+    let m = known.if-k-n.m in
+    let holds : B xs m =
+      elim known.if-m-gt0.branch [
+        | inl way ↦ (
+            let now = way.loop-j.invariant in
+            let all : take way.loop-j.j xs ≡ xs =
+              take_of_length-le xs (omega only (way.loop-j-test.is, now.0)) in
+            (now.4, subst (λ t. Separated (take m xs) (drop m t)) all now.5))
+        | inr way ↦ b_of_none xs m way.if-m-gt0.is
+      ] in
+    (λ _. to_k xs m known.args.k known.loop-i.invariant.1 holds, λ _. refl)
+
+-- ---- The guarded version
+
+number_order : (x y : ℕ) → nat_cmp x y ≢ Greater → x ≤ y
+number_order x y = grind
+
+pub top_k-loop-i-init {𝓁} : top_k-loop-i-init-goal {𝓁}
+top_k-loop-i-init known =
+    let copied : known.loop-x.copy ≡ known.args.keys.now =
+      grind (known.loop-x.invariant, known.next.ensures.value, known.in-None.is, append-nil) in
+    let before : known.deref_mut.result.old ≡ known.args.keys.now =
+      grind (known.deref_mut.ensures.before, copied) in
+    let after : known.deref_mut.result.new ≡ known.borrow-deref_mut.new = grind (known.deref_mut.ensures.after) in
+    ( subst (Perm known.args.keys.now) after
+        (subst (λ l. Perm l known.deref_mut.result.new) before known.sort_unstable.ensures.permutes)
+    , subst Sorted after (sorted_of_elements known.deref_mut.result.new λ i j x y below p q.
+          number_order x y (known.sort_unstable.ensures.sorts i j x y below p q))
+    , omega
+    , known.new-out.ensures.value )
+
+pub top_k-returns {𝓁} : top_k-returns-goal {𝓁}
+top_k-returns known s permutes sorted =
+    elim known.if-meets_b.branch [
+      | inl way ↦ way.value-is ∙ way.top_k_prefix.ensures.value s permutes sorted
+      | inr way ↦ (
+          let now = way.loop-i.invariant in
+          let copy = way.borrow-deref_mut.new in
+          let stop : (known.args.k ≤ way.loop-i.i) ⊎ (length copy ≤ way.loop-i.i) =
+            elim way.not-then-i-k.branch [
+              | inl end ↦ inl end.if-i-k.is
+              | inr end ↦ inr (omega only (end.if-i-len.is, end.len.ensures.value))
+            ] in
+          let same : copy ≡ s =
+            unique s copy (Perm.trans (Perm.symm now.0) permutes) now.1 sorted in
+          way.value-is ∙ now.3 ∙ taken copy way.loop-i.i known.args.k now.2 stop ∙ ap (take known.args.k) same)
+    ]

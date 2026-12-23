@@ -1,0 +1,20 @@
+#![targets("x86_64-linux")]
+
+// Uses the crate, since Rattle gives a verdict only on a program. The proof of `main` knows `top_k` by its contract
+// alone, so it shows that the contract is strong enough to fix the answer: once through the sort and once through the
+// shortcut. The exit status is the digits 1, 2, 4 and then 1, 2 added up as numbers: 124 + 12.
+
+use topk::top_k;
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 136 }
+{
+    let mixed = [2, 5, 1, 4];
+    let sorted = top_k(&mixed, 3);
+    let ready = [1, 2, 9, 5];
+    let front = top_k(&ready, 2);
+    prove! { sorted ≡ 1 ∷ 2 ∷ 4 ∷ [] };
+    prove! { front ≡ 1 ∷ 2 ∷ [] };
+    (100 * sorted[0] + 10 * sorted[1] + sorted[2] + 10 * front[0] + front[1]) as u8
+}
