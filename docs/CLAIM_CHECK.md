@@ -317,9 +317,11 @@ flowchart LR
    module, the line and the error ("both versions fail when appconfig is loaded (line 11: RuntimeError:
    ...)"), as other load failures are reported, not a counterexample. A failure in a statement only the new
    version has (a new import at the top of a file, a changed module-level statement, a file only the new
-   version has) stays a counterexample, and so does one whose copy runs code the change made (a changed
-   function the statement calls), since the copy runs the old version's. The repro script makes the same
-   check with the same code.
+   version has) stays a counterexample, and so does one that comes from code the change made (a changed
+   function the statement calls), since the copy runs the old version's code, which does not fail that way.
+   When the new version fails in more than one place, the function is unknown only if the copy fails the same
+   way in every one of them; otherwise the first failure the copy does not share is the counterexample. The
+   repro script makes the same check with the same code.
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
