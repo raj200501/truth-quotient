@@ -294,6 +294,32 @@ flowchart LR
    inputs move a few ulps), a new exception that subclasses the old one, dict order, private
    attributes, a moved class, an equal mapping of another type, output only on standard error, the same
    exit status with another `SystemExit.code`.
+
+   A version can also differ before any call, while its modules load. A module-level statement of the new
+   version's slice that raises as its module loads, where the old version's slice raises no error of that type
+   in that module (a decorator misused, `enum.unique` on members with the same value, a class body that raises),
+   is a counterexample of its own, whose call is the import of that module, if it fails again when the new
+   version's modules are loaded once more. A failure the checker may have caused does not count (a stand-in
+   used, a time limit, a `NameError` or `ImportError`, the recursion or memory limit, something the sandbox
+   refused, an error raised inside an installed package). Each version's slice holds only what its function
+   needs, so a statement both versions' files run when they are imported (an import at the top of both files, a
+   module-level call) can be in the new version's slice alone, when only the new function uses what it binds;
+   when it then fails (it reads a settings file the sandbox does not have), the old version's program would
+   fail the same way. So such a failure counts only when the old version's own program would not fail the same
+   way. Where the failing statement has a copy with the same text (positions and comments aside) at the top
+   level of the same module in the old version, and that module is one the old version's program always loads
+   when the function's module is imported (that module and the packages above it, and every repository module
+   that one of those imports with a plain `import` or `from ... import` statement at its own top level, not
+   inside an `if`, a `try`, a function or a class, followed from module to module), the checker runs the old
+   version's copy too, with what it needs from the old version's code, loaded from the function's module as
+   the old version's program loads it. If the copy fails in the same place with an error of the same type, the
+   load failure is not a difference the change made: the function is unknown, with a reason that names the
+   module, the line and the error ("both versions fail when appconfig is loaded (line 11: RuntimeError:
+   ...)"), as other load failures are reported, not a counterexample. A failure in a statement only the new
+   version has (a new import at the top of a file, a changed module-level statement, a file only the new
+   version has) stays a counterexample, and so does one whose copy runs code the change made (a changed
+   function the statement calls), since the copy runs the old version's. The repro script makes the same
+   check with the same code.
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
@@ -682,6 +708,16 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   caller's globals). A name neither version binds, such as a misspelling, keeps its stand-in, so the
   inputs that reach it are set aside, and a misspelt name behind a branch that other inputs skip can come
   out "no difference".
+- **A module that fails as it loads is compared with the old version's own copy only where the old program
+  surely runs it** (see How it works, step 6). The copy is found by its text, in modules the old version's
+  program reaches through plain imports at the top level of each module from the function's module on. A
+  statement whose text changed though it means the same, or a module the old version imports only under an
+  `if`, in a `try`, in a function or through `importlib`, has no copy, so a failure there stays a
+  counterexample even where the old program would fail the same way. The copy runs with what it needs from
+  the old version's code, not with every statement the old program runs before it, so a failure that
+  depends on one of those (a module-level call that sets up what the failing statement reads) can come out
+  the same in the copy where the old program would not fail: the function is then unknown, not a
+  counterexample.
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters

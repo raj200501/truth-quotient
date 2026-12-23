@@ -278,6 +278,11 @@ def test_the_reach_rule_counts_what_the_plan_says():
     assert whole["kc1_sensitivity"]["50 inputs instead of 200"]["count"] == 3
     with pytest.raises(ValueError):
         summary.summarize(ids[:4], frame, records)
+    # A load failure both versions' programs share (child.shared_load_reason) is its own reason, whatever the error's
+    # message says ("construct" is another reason's key).
+    shared = ("both versions fail when appconfig is loaded (line 11: RuntimeError: cannot construct the settings): only "
+              "the new version's slice ran the failing statement, but the old version's code runs it too when m is imported")
+    assert summary.reason({"reason": shared}) == "both versions fail when a module loads"
 
 
 def test_the_summary_counts_the_reach_of_pull_requests_with_packages_installed_on_a_guess():

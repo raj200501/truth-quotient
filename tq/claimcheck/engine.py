@@ -499,6 +499,7 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         if places[version]:
             world["classes"] = places[version]   # see runtime.World.materialize
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
+    twin = load_twin(old_slicer, new_slicer, constructor or old_q)
     job = {
         "old": old_world, "new": new_world,
         "target_old": target(old_world, constructor or old_q, coroutine),
@@ -514,11 +515,141 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     }
     if unbuilt:
         job["notes"] = unbuilt
+    if twin is not None:
+        job["twin"] = twin   # see child.LoadTwin
     if real_packages == INSTALLED:
         job["packages"] = INSTALLED
         job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, path))
         job["sys_path"] = list(extra_paths)
     return job, None
+
+
+TWIN_REACH = 300   # modules followed at most when working out what a version's program always loads (loaded_at_top)
+
+
+def top_level(slicer, name):
+    """(is_package, top-level statements) of a module of the version, parsed if need be and without adding it to the
+    slice; None when the version has no such module.  A file Python cannot parse has no statements."""
+    module = slicer.modules.get(name) or slicer.__dict__.get("peeked", {}).get(name)
+    if module is not None:
+        return module.is_package, module.statements
+    cache = slicer.__dict__.setdefault("top_level", {})
+    if name not in cache:
+        found = (slicer.origin_path, slicer.origin_path.endswith("__init__.py")) if name == slicer.origin_name \
+            else slicer.resolver.find(name)
+        statements = []
+        if found is not None and found[0].endswith(".py"):
+            try:
+                statements = ast.parse(slicer.tree.read(found[0]) or "").body
+            except (SyntaxError, ValueError, RecursionError, MemoryError):
+                statements = []
+        cache[name] = None if found is None else (found[1], statements)
+    return cache[name]
+
+
+def loaded_at_top(slicer, wanted=()):
+    """The repository modules the version's program always loads when its entry module is imported: the entry module
+    and the packages above it, and every repository module (with the packages above it) that one of those imports with
+    a plain `import` or `from ... import` statement of its own top level, not inside an `if`, a `try`, a function or a
+    class, followed from module to module.  The walk stops once every module in `wanted` is found, or after
+    TWIN_REACH modules."""
+    entry = slicer.origin_name
+    found, queue = [], []
+
+    def add(name):
+        parts = name.split(".")
+        for i in range(1, len(parts) + 1):
+            candidate = ".".join(parts[:i])
+            if candidate not in found and (candidate == entry or slicer.resolver.find(candidate) is not None):
+                found.append(candidate)
+                queue.append(candidate)
+
+    add(entry)
+    wanted = set(wanted)
+    while queue and len(found) < TWIN_REACH and not wanted <= set(found):
+        name = queue.pop(0)
+        module = top_level(slicer, name)
+        if module is None:
+            continue
+        is_package, statements = module
+        for statement in statements:
+            if isinstance(statement, ast.Import):
+                for alias in statement.names:
+                    add(alias.name)
+            elif isinstance(statement, ast.ImportFrom):
+                source = absolute_module(name, is_package, statement)
+                if not source:
+                    continue
+                add(source)
+                for alias in statement.names:
+                    if alias.name != "*" and slicer.resolver.find(f"{source}.{alias.name}") is not None:
+                        add(f"{source}.{alias.name}")
+    return set(found)
+
+
+def statement_text(statement):
+    """A top-level statement's text, positions left out, for finding the same statement in the other version; None
+    for one nested too deeply to read."""
+    try:
+        return ast.dump(statement)
+    except (RecursionError, MemoryError):
+        return None
+
+
+def load_twin(old_slicer, new_slicer, old_q):
+    """The old version's own copy of the module-level statements that the new version's slice runs and the old
+    version's does not, where the old version's program runs them too: for each statement of the new slice in a module
+    the old version's program always loads when its entry module is imported (loaded_at_top), the top-level statement
+    of that module in the old version with the same text, unless the old slice runs it already; with what those
+    statements need (their slice, in the old version).  Returns {"world": that slice, as the runner's data, "lines":
+    {module: {new version's line: old version's line}}}, or None when there is no such statement.
+
+    Each version loads only its own slice, so a statement both versions' files run when they are imported (an import at
+    the top of both files, a module-level call) may run in the new version's slice alone, because only the new function
+    needs what it binds.  When it fails there as its module loads (a missing settings file, which the sandbox does not
+    have), the runner runs the old version's copy of it too (child.LoadTwin): where that fails in the same place with
+    an error of the same type, both versions' programs fail alike when they are imported, and the failure is not a
+    difference the change made.  A statement only the new version has (a new import at the top, a changed module-level
+    statement) has no copy here, and its failure stays a difference; so does one whose copy runs code the change made
+    (a changed function it calls), as the copy runs the old version's."""
+    seeds, lines = {}, {}
+    for name, chosen in new_slicer.selected.items():
+        if not chosen or name not in new_slicer.modules:
+            continue
+        old = top_level(old_slicer, name)
+        if old is None or not old[1]:
+            continue
+        texts = {}
+        for j, statement in enumerate(old[1]):
+            text = statement_text(statement)
+            if text is not None:
+                texts.setdefault(text, []).append(j)
+        ran = old_slicer.selected.get(name, set())
+        statements = new_slicer.modules[name].statements
+        for i in sorted(chosen):
+            text = statement_text(statements[i])
+            matches = texts.get(text) if text is not None else None
+            if not matches:
+                continue
+            j = matches.pop(0)
+            if j in ran:
+                continue
+            seeds.setdefault(name, set()).add(j)
+            lines.setdefault(name, {})[str(statements[i].lineno)] = old[1][j].lineno
+    if not seeds:
+        return None
+    reach = loaded_at_top(old_slicer, seeds)
+    seeds = {name: chosen for name, chosen in seeds.items() if name in reach}
+    if not seeds:
+        return None
+    twin = Slicer(old_slicer.tree, old_slicer.origin_path)
+    twin.origin_path = old_slicer.origin_path
+    for name, chosen in seeds.items():
+        module = twin.module(name)
+        if module is not None and not module.error:
+            twin.selected[name] |= chosen
+    twin._fixpoint()
+    return {"world": twin.world(old_q), "lines": {name: lines[name] for name in seeds}}
 
 
 def input_classes(params, self_spec):

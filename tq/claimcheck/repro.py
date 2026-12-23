@@ -51,6 +51,7 @@ TARGET_NEW = json.loads({target_new!r})
 INPUT = json.loads({input!r})
 BEFORE = json.loads({before!r})   # an earlier call made first in every copy, or null
 EXPECTED = json.loads({expected!r})
+TWIN = json.loads({twin!r})   # for a failure when a module loads: the old version's own copy of what only the new slice ran, or null
 PACKAGES = json.loads({packages!r})   # the installed packages the check imported for real; every other one is a stand-in
 UNSET = json.loads({unset!r})   # variables the check's sandbox does not set, so neither does this run
 {fixture}
@@ -172,13 +173,28 @@ def main():
             failures[tag] = [f for f in world.failures if f.get("genuine")]
         seen = {{(f["module"], f.get("type")) for f in failures["old"]}}
         fresh = [f for f in failures["new"] if (f["module"], f.get("type")) not in seen]
+        # A failure that the old version's own code shares is not a difference: the statement only the new version's
+        # slice ran, run from the old version's code (TWIN), fails in the same place with an error of the same type.
+        # The check asks the same, with the same code (child.LoadTwin).
+        twin = cc.child.LoadTwin(TWIN, PACKAGES)
+        shared, first = [], None
+        for failure in fresh:
+            if not twin.shares(failure):
+                first = failure
+                break
+            shared.append(failure)
         print("old version:", "loads" if not failures["old"] else json.dumps(failures["old"][:2], default=repr))
-        print("new version:", json.dumps(fresh[:2] or failures["new"][:2], default=repr) if failures["new"] else "loads")
-        tier = "strong" if fresh else "same"
-        print("verdict: " + ("the new version fails when its module is loaded" if fresh else "both versions load"))
+        print("new version:", json.dumps([first] if first else fresh[:2] or failures["new"][:2], default=repr)
+              if failures["new"] else "loads")
+        if shared:
+            print("old version's own code, run for the statements only the new version's slice ran, fails the same way:",
+                  json.dumps(shared[:2], default=repr))
+        tier = "strong" if first else "same"
+        print("verdict: " + ("the new version fails when its module is loaded" if first else
+                             "both versions fail the same way when their modules are loaded" if shared else "both versions load"))
         print("CLAIMCHECK-RESULT " + json.dumps({{"tier": tier, "class": EXPECTED.get("class"), "old": None,
-                                                 "new": fresh[:1], "modules": loaded(cc)}}, default=repr))
-        return 1 if fresh else 0
+                                                 "new": [first] if first else [], "modules": loaded(cc)}}, default=repr))
+        return 1 if first else 0
     make = lambda world: build_input(cc.runtime, world, TARGET_OLD if world.data is OLD else TARGET_NEW)
     before = None
     if BEFORE:
@@ -319,6 +335,7 @@ def script(job, result, claim="", headroom_shift=0, drain=False):
                              "monitored": bool(result.get("monitored"))}
                             | ({"headroom_shift": headroom_shift} if headroom_shift else {})
                             | ({"drain": True} if drain else {})),
+        twin=json.dumps(job.get("twin") if counterexample.get("load") else None),
         # Exactly the packages the check ran for real, so the script makes the same choices the check made
         # (a package the sandbox would not let import stays a stand-in here, even where it would import).
         packages=json.dumps(sorted(set(job.get("real_packages", [])) | set(used))),

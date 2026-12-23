@@ -1131,6 +1131,137 @@ def test_new_code_that_fails_when_its_module_is_loaded_is_a_counterexample():
     assert result["status"] == "counterexample" and "TypeError" in result["counterexample"]["class"], result
 
 
+# A module that fails when it is loaded in the sandbox, which has no appconfig.json (line 11 raises).
+APP_CONFIG = """\
+import os
+
+
+def _read_config():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "appconfig.json")
+    if not os.path.exists(path):
+        raise RuntimeError("appconfig.json not found: copy appconfig.example.json")
+    with open(path) as handle:
+        return handle.read()
+
+SETTINGS = _read_config()
+"""
+LABEL_OLD = "from appconfig import SETTINGS\n\n\ndef label(name: str) -> str:\n    return name.strip().title()\n"
+LABEL_NEW = ("from appconfig import SETTINGS\n\n\ndef label(name: str) -> str:\n    if name in SETTINGS:\n"
+             "        return name\n    return name.strip().title()\n")
+
+
+def check_trees(old_files, new_files, name, path="m.py"):
+    results = engine.check_file(DictTree(old_files), DictTree(new_files), path, budget=BUDGET)
+    return {r.get("qualname"): r for r in results}[name]
+
+
+def test_a_load_failure_the_old_program_shares_is_unknown_not_a_counterexample():
+    # Both files import appconfig at their top; only the new function uses what it binds, so only the new version's
+    # slice loads it, and that fails in the sandbox.  The old version's own program imports it too and fails the same
+    # way, so the failure is not a difference the change made (it was tier A before).
+    result = check(LABEL_OLD, LABEL_NEW, "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "unknown" and "counterexample" not in result, result
+    assert (result["slice"]["old_modules"], result["slice"]["new_modules"]) == (1, 2), result["slice"]
+    assert result["reason"].startswith("both versions fail when appconfig is loaded (line 11: RuntimeError: "
+                                       "appconfig.json not found"), result["reason"]
+    assert "the old version's code runs it too when m is imported" in result["reason"], result["reason"]
+    # Loaded through another module that both versions' files import at their top, as an entry module imports a
+    # module that imports the one that fails.
+    service = "from appconfig import SETTINGS\n\n\nclass Client:\n    prefix = SETTINGS[:1]\n"
+    old = "from service import Client\n\n\ndef label(name: str) -> str:\n    return name.strip().title()\n"
+    new = old.replace("return name.strip()", "return Client.prefix + name.strip()")
+    result = check(old, new, "label", extra={"appconfig.py": APP_CONFIG, "service.py": service})
+    assert result["status"] == "unknown" and "when appconfig is loaded (line 11" in result["reason"], result
+    assert (result["slice"]["old_modules"], result["slice"]["new_modules"]) == (1, 3), result["slice"]
+
+
+def test_a_failing_import_only_the_new_version_has_stays_a_counterexample():
+    plain = "def label(name: str) -> str:\n    return name.strip().title()\n"
+    loads = "the new version fails when its module is loaded (line 11: RuntimeError)"
+    # A new import at the top of the file, of a module both versions have.
+    result = check(plain, LABEL_NEW, "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == loads and result["repro"]["reproduced"], result
+    # A new file the new version requires.
+    result = check_trees({"m.py": plain}, {"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}, "label")
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == loads, result
+    # The old version imports it only under a try that catches the failure: not unconditionally, so its program loads.
+    guarded = "try:\n    from appconfig import SETTINGS\nexcept RuntimeError:\n    SETTINGS = ''\n\n\n" + plain
+    result = check(guarded, LABEL_NEW, "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == loads, result
+
+
+def test_a_changed_module_level_statement_that_fails_stays_a_counterexample():
+    old = "from scale import SCALE\n\n\ndef scaled(n: int) -> int:\n    return n * 10\n"
+    new = old.replace("n * 10", "n * SCALE")
+    result = check_trees({"m.py": old, "scale.py": "SCALE = int('10')\n"}, {"m.py": new, "scale.py": "SCALE = int('10 x')\n"},
+                         "scaled")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "the new version fails when its module is loaded (line 1: ValueError)"
+    # The same statement text, but the function it calls changed: the old version's copy of the statement runs the
+    # old function, which does not fail, so the failure is the change's.
+    lenient = APP_CONFIG.replace('raise RuntimeError("appconfig.json not found: copy appconfig.example.json")', 'return ""')
+    result = check_trees({"m.py": LABEL_OLD, "appconfig.py": lenient}, {"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}, "label")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "(line 11: RuntimeError)" in result["counterexample"]["class"] and result["repro"]["reproduced"], result
+    assert "TWIN = json.loads('null')" not in result["repro"]["script"]   # the script ran the old version's copy too
+
+
+def test_a_module_both_versions_load_is_unchanged_by_the_load_rule():
+    old = "from limits import MAX\n\n\ndef clamp(n: int) -> int:\n    return min(n, 8)\n"
+    new = old.replace("min(n, 8)", "min(n, MAX)")
+    result = check(old, new, "clamp", extra={"limits.py": "MAX = 8\n"})
+    assert result["status"] == "no_difference", result
+    result = check(old, new.replace("min(n, MAX)", "min(n, MAX - 1)"), "clamp", extra={"limits.py": "MAX = 8\n"})
+    assert result["status"] == "counterexample" and result["counterexample"].get("phase") != "loading", result
+
+
+def test_the_load_rule_holds_for_async_functions():
+    old = LABEL_OLD.replace("def label", "async def label")
+    result = check(old, LABEL_NEW.replace("def label", "async def label"), "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "unknown" and "when appconfig is loaded (line 11: RuntimeError" in result["reason"], result
+    plain = "async def label(name: str) -> str:\n    return name.strip().title()\n"
+    result = check(plain, LABEL_NEW.replace("def label", "async def label"), "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "counterexample" and "(line 11: RuntimeError)" in result["counterexample"]["class"], result
+
+
+def test_the_job_carries_the_old_versions_copy_of_what_only_the_new_slice_runs():
+    change = next(c for c in functions.changes(LABEL_OLD, LABEL_NEW) if c["qualname"] == "label")
+    job, _ = engine.build_job(DictTree({"m.py": LABEL_OLD, "appconfig.py": APP_CONFIG}),
+                              DictTree({"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}), "m.py", change, BUDGET)
+    # New version's line -> the old version's line, for the statements the old program runs when m is imported.
+    assert job["twin"]["lines"] == {"m": {"1": 1}, "appconfig": {"1": 1, "4": 4, "11": 11}}, job["twin"]["lines"]
+    assert set(job["twin"]["world"]["modules"]) == {"m", "appconfig"}
+    assert set(job["old"]["modules"]) == {"m"}
+    # A module the old program does not import at its top has no copy.
+    plain = "def label(name: str) -> str:\n    return name.strip().title()\n"
+    for old in (plain, "def load():\n    from appconfig import SETTINGS\n    return SETTINGS\n\n\n" + plain):
+        change = next(c for c in functions.changes(old, LABEL_NEW) if c["qualname"] == "label")
+        job, _ = engine.build_job(DictTree({"m.py": old, "appconfig.py": APP_CONFIG}),
+                                  DictTree({"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}), "m.py", change, BUDGET)
+        assert "twin" not in job, job.get("twin")
+
+
+def test_a_repro_script_for_a_load_failure_the_old_program_shares_shows_no_difference(tmp_path):
+    # The script a check before the rule wrote for the shared failure now runs the old version's copy too.
+    change = next(c for c in functions.changes(LABEL_OLD, LABEL_NEW) if c["qualname"] == "label")
+    job, _ = engine.build_job(DictTree({"m.py": LABEL_OLD, "appconfig.py": APP_CONFIG}),
+                              DictTree({"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}), "m.py", change, BUDGET)
+    counterexample = {"call": "import appconfig  # the module of label", "difference": "strong", "load": True,
+                      "class": "the new version fails when its module is loaded (line 11: RuntimeError)",
+                      "old": {"kind": "return", "value": "the module loads"},
+                      "new": {"kind": "raise", "error": "builtins.RuntimeError", "message": "appconfig.json not found", "line": 11},
+                      "input": {"args": [], "kwargs": {}, "self": None}}
+    script = engine.repro.script(job, {"counterexample": counterexample, "path": "m.py", "qualname": "label"})
+    run = sandbox.run_script(script, seconds=60)
+    assert run.get("ran") and run["tier"] == "same" and run["new"] == [], run
+    path = tmp_path / "m__label.py"
+    path.write_text(script)
+    out = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "verdict: both versions fail the same way when their modules are loaded" in out.stdout, out.stdout
+
+
 def test_a_method_cache_that_ignores_changes_to_the_instance_is_found():
     old = """
     class Cart:

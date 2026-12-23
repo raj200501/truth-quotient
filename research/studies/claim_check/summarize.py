@@ -34,7 +34,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 from tq.claimcheck.cli import compared   # noqa: E402
 
 INPUTS, LINES, REACH = 200, 0.6, 0.4
-REASONS = [("the change was not exercised", "changed lines ran only in inputs set aside"),
+# First match wins.  The reason for a load failure both versions' programs share comes first: it quotes the code's own
+# error message, which may hold any of the other keys.
+REASONS = [("both versions fail when", "both versions fail when a module loads"),
+           ("the change was not exercised", "changed lines ran only in inputs set aside"),
            ("no input ran any changed line", "no input ran a changed line"),
            ("the old version raised on every input", "the old version raised on every input"),
            ("no input ran to completion", "no input completed in both versions"),
