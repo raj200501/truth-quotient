@@ -2041,8 +2041,8 @@ def test_a_difference_only_the_empty_string_shows_keeps_it(tmp_path):
 
 def test_an_empty_dict_gives_way_to_one_with_the_key_the_code_reads():
     old = """
-    def heading(paper: dict) -> str:
-        return "-" * 10 + " " + str(paper.get("title", "untitled"))
+    def heading(note: dict) -> str:
+        return "-" * 10 + " " + str(note.get("title", "untitled"))
     """
     result = check(old, old.replace('"-" * 10', '"=" * 10'), "heading")
     found = result["counterexample"]
@@ -2054,11 +2054,11 @@ def test_an_empty_list_gives_way_to_typical_items_and_an_empty_item_to_a_trailin
     old = "def total(prices: list[int]) -> int:\n    return sum(prices) + 1\n"
     found = check(old, old.replace("+ 1", "+ 2"), "total")["counterexample"]
     assert found["call"] == "total([1, 2])" and found["minimal_input"]["call"] == "total([])", found
-    old = "def split_by_comma(text: str) -> list:\n    return [part.strip() for part in text.split(',')]\n"
-    new = "def split_by_comma(text: str) -> list:\n    return [part.strip() for part in text.split(',') if part.strip()]\n"
-    result = check(old, new, "split_by_comma")
+    old = "def split_tags(text: str) -> list:\n    return [part.strip() for part in text.split(',')]\n"
+    new = "def split_tags(text: str) -> list:\n    return [part.strip() for part in text.split(',') if part.strip()]\n"
+    result = check(old, new, "split_tags")
     found = result["counterexample"]
-    assert found["call"] == "split_by_comma('red, green,')" and found["minimal_input"]["call"] == "split_by_comma('')", found
+    assert found["call"] == "split_tags('red, green,')" and found["minimal_input"]["call"] == "split_tags('')", found
     assert found["old"]["value"] == "['red', 'green', '']" and found["new"]["value"] == "['red', 'green']", found
 
 

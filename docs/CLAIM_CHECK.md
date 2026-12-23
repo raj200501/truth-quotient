@@ -419,7 +419,7 @@ shows is the most ordinary one found. The rule:
   input was kept, when it was (with the call of a more ordinary input that was confirmed on fresh copies and then
   not shown). The text report gives the call as "the most ordinary input found that shows this
   difference" with "smallest input found:" under it, and the comment puts the smallest under the call, with a
-  sentence that says which is which: `split_by_comma('red, green,')`, smallest `split_by_comma('')`.
+  sentence that says which is which: `split_tags('red, green,')`, smallest `split_tags('')`.
 
 ## Safety
 
