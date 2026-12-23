@@ -417,29 +417,37 @@ def run_pr(row, work, repro_dir, setting="none", pr=None):
     return record
 
 
-def provenance():
-    """What the run was made with; stored in every record."""
+def provenance(layers=None):
+    """What the run was made with; stored in every record.  `layers`: what sandbox.isolation() reported, of which
+    the record keeps whether the sandbox had its private temporary folder, where packages may write while they
+    are imported (and why not, when it did not)."""
     def git(*args):
         done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
         return done.stdout.strip() if done.returncode == 0 else None
     import hypothesis
     dirty = git("status", "--porcelain", "--untracked-files=no", "--", "tq/claimcheck", os.path.relpath(__file__, ROOT))
-    return {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
+    made = {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
             "python": sys.version.split()[0], "hypothesis": hypothesis.__version__}
+    if layers is not None:
+        made["private_tmp"] = bool(layers.get("private_tmp"))
+        if not made["private_tmp"]:
+            made["private_tmp_off"] = layers.get("private_tmp_off") or layers.get("error")
+    return made
 
 
-def unsafe(work):
+def unsafe(work, layers=None):
     """Why packages from public repositories must not run here, or None.  Compiled code in a package is beyond the
     sandbox's audit hook, so the unprivileged user and the private network have to be in force."""
     from tq.claimcheck import cli, sandbox
-    layers = sandbox.isolation()
+    layers = sandbox.isolation() if layers is None else layers
     if not cli.isolated(layers):
         return f"the sandbox is not isolated on this machine (run as root on Linux): {layers}"
     probe = os.path.join(work, "readable")
     with open(probe, "w") as handle:
         handle.write("yes")
     os.chmod(probe, 0o644)
-    out, _ = sandbox.run(["-c", f"print(open({probe!r}).read())"], b"", 20)
+    # `keep`: the work folder may be inside a folder the sandbox makes private (see sandbox.private_plan).
+    out, _ = sandbox.run(["-c", f"print(open({probe!r}).read())"], b"", 20, keep=(work,))
     os.remove(probe)
     if (out or b"").strip() != b"yes":
         return f"the sandbox's unprivileged user cannot read {work}; pass --work a folder every user can enter"
@@ -494,8 +502,10 @@ def main():
     missing = [i for i in ids if i not in frame]
     if missing:
         sys.exit(f"{len(missing)} ids are not in the frame: {missing[:5]}")
-    made_with = provenance()
-    why = unsafe(os.path.abspath(args.work)) if args.install == "auto" else None
+    from tq.claimcheck import sandbox
+    layers = sandbox.isolation()
+    made_with = provenance(layers)
+    why = unsafe(os.path.abspath(args.work), layers) if args.install == "auto" else None
     if why:
         sys.exit(f"refusing to run: {why}")
     todo = [i for i in ids if i not in done]

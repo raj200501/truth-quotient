@@ -484,10 +484,12 @@ def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_pa
     assert changed == ["b.py"], changed
 
 
+@pytest.mark.root
 @pytest.mark.skipif(os.getuid() != 0, reason="network namespaces need root")
 def test_sandbox_runs_without_network_and_without_new_privileges():
     report = sandbox.isolation()
     assert report["network"] == "isolated" and report["no_new_privs"] is True and report["uid"] == 65534, report
+    assert report["open_files"] == sandbox.OPEN_FILES == 1024, report
 
 
 # -- what counts as a difference: == first, then what else a caller can see --------------------
@@ -1364,9 +1366,11 @@ def test_installed_packages_run_for_real_and_reach_what_stand_ins_cannot(site_di
 
 
 def test_a_package_that_cannot_import_in_the_sandbox_gets_a_stand_in(site_dir):
-    # It writes a cache file when imported, which the sandbox refuses: the run goes on with a
-    # stand-in, and an optional import sees the package as missing, as it would be.
-    path = site_dir("cachelib", "open('/tmp/cachelib.cache', 'w').write('x')\n\ndef get(k):\n    return k\n")
+    # It writes a cache file next to itself when imported, which the sandbox refuses (outside its private
+    # temporary folder, an import may not write): the run goes on with a stand-in, and an optional import sees
+    # the package as missing, as it would be.
+    path = site_dir("cachelib", "import os\nopen(os.path.join(os.path.dirname(__file__), 'cache'), 'w').write('x')\n\n"
+                                "def get(k):\n    return k\n")
     old = """
     try:
         import cachelib
@@ -1561,6 +1565,237 @@ def test_installed_packages_are_the_default_only_where_the_sandbox_isolates_them
     assert mode == "installed" and "warning" in note, note
     assert cli.package_mode("stand-ins", layers=full) == ("stand-ins", "")
     assert cli.package_mode("auto", sandboxed=False, layers=weak) == ("installed", "")
+
+
+# -- what an import may do in the sandbox, and what the code under test may not ----------------------
+
+@pytest.fixture(scope="module")
+def private_tmp():
+    """The sandbox's private temporary folder, where this host gives it one (root, a mount namespace).  The tests
+    that use it are marked `root`."""
+    report = sandbox.isolation()
+    if not report.get("private_tmp"):
+        pytest.skip(f"the sandbox has no private temporary folder here: {report.get('private_tmp_off')}")
+    return report
+
+
+def sandboxed(script, keep=(), hook=True):
+    """The last line a sandboxed Python process prints, read as JSON.  With `hook`, the process has the checker's
+    audit hook, set up as the search's process sets it up (child.main)."""
+    prelude = "import json, os, sys, tempfile\n"
+    if hook:
+        prelude += (f"sys.path.insert(0, {sandbox.ROOT!r})\nfrom tq.claimcheck import child\n"
+                    "if child.PRIVATE:\n    tempfile.gettempdir()\nsys.addaudithook(child.audit)\n")
+    out, code = sandbox.run(["-c", prelude + textwrap.dedent(script)], b"", 60, keep=keep)
+    assert out is not None and code == 0, (out, code)
+    return json.loads(out.decode().strip().splitlines()[-1])
+
+
+def test_code_may_call_a_c_library_through_ctypes_in_the_sandbox():
+    # The audit hook refused ctypes, which kept PyTorch, the packages built on it, ray and pycryptodome from being
+    # imported.  Installed packages run native code through their extension modules anyway, so refusing it
+    # protected nothing the operating-system layers do not.
+    old = """
+    import ctypes
+
+    def magnitude(n: int) -> int:
+        return abs(n % 1000 - 500)
+    """
+    new = """
+    import ctypes
+
+    def magnitude(n: int) -> int:
+        return ctypes.CDLL(None).abs(n % 1000 - 500) + (n % 1000 == 7)
+    """
+    result = check(old, new, "magnitude")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    same = check(old, new.replace(" + (n % 1000 == 7)", ""), "magnitude")
+    assert same["status"] == "no_difference" and same["counts"]["excluded"] == 0, same
+
+
+def test_a_package_may_set_environment_variables_while_it_is_imported_and_a_call_may_not(site_dir):
+    # jax and mlx set environment variables when they are imported (os.putenv), which the hook refused, so they
+    # could not be imported.  An import may now; the code under test, called, still may not.
+    path = site_dir("envlib", """
+        import os
+        os.environ.setdefault("ENVLIB_MODE", "fast")
+        os.environ["ENVLIB_SCRATCH"] = "1"
+        del os.environ["ENVLIB_SCRATCH"]
+
+        def mode():
+            return os.environ["ENVLIB_MODE"]
+
+        def remember(x):
+            os.environ["ENVLIB_LAST"] = str(x)
+            return x
+        """)
+    old = "import envlib\n\ndef label(x: int) -> str:\n    return envlib.mode() + str(x)\n"
+    result = check(old, old.replace("str(x)", "str(abs(x))"), "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["packages"]["used"] == ["envlib"] and result["packages"]["failed"] == {}, result
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    old = "import envlib\n\ndef keep(x: int) -> int:\n    return envlib.remember(x)\n"
+    new = old.replace("return envlib.remember(x)", "value = envlib.remember(x)\n    return value")
+    result = check(old, new, "keep", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["status"] == "unknown" and "os.putenv" in result["reason"], result
+    assert result["counts"]["excluded"] == result["excluded"]["sandbox"] > 0, result
+
+
+def test_a_package_may_map_memory_while_it_is_imported_and_a_call_may_not(site_dir):
+    # polars maps anonymous memory when it is imported (to check the processor), which the hook refused.
+    path = site_dir("maplib", """
+        import mmap
+
+        def attempt(make):
+            try:
+                with make():
+                    return "mapped"
+            except PermissionError as error:
+                return "refused" if "checker's sandbox" in str(error) else "denied"
+
+        def own_file():
+            with open(__file__, "rb") as handle:
+                return mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+
+        AT_IMPORT = {"anonymous": attempt(lambda: mmap.mmap(-1, 4096)), "file, read": attempt(own_file)}
+
+        def later():
+            return {"anonymous": attempt(lambda: mmap.mmap(-1, 4096)), "file, read": attempt(own_file)}
+        """)
+    at_import, later = sandboxed(f"sys.path.insert(0, {path!r})\nimport maplib\nprint(json.dumps([maplib.AT_IMPORT, maplib.later()]))",
+                                 keep=[path])
+    assert set(at_import.values()) == {"mapped"} and set(later.values()) == {"refused"}, (at_import, later)
+
+
+@pytest.mark.root
+def test_a_package_may_write_in_the_private_temporary_folder_while_it_is_imported(site_dir, private_tmp):
+    # matplotlib needs a writable configuration folder, polars a usable temporary folder, and datasets writes a
+    # cache when it is imported: none of them could be imported in the sandbox, where no file could be written.
+    path = site_dir("warmlib", """
+        import os, tempfile
+        CACHE = os.path.join(tempfile.gettempdir(), "warmlib", "factor.txt")
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        with open(CACHE + ".part", "w") as handle:
+            handle.write("3")
+        os.replace(CACHE + ".part", CACHE)
+        os.makedirs(os.path.join(os.environ["XDG_CACHE_HOME"], "warmlib"), exist_ok=True)
+
+        def factor():
+            with open(CACHE) as handle:
+                return int(handle.read())
+        """)
+    old = "import warmlib\n\ndef scaled(x: int) -> int:\n    return warmlib.factor() * x\n"
+    result = check(old, old.replace("* x", "* x + (x == 7)"), "scaled", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert result["packages"]["used"] == ["warmlib"] and result["packages"]["failed"] == {}, result
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+
+
+@pytest.mark.root
+def test_an_import_may_write_only_inside_the_private_folders_and_a_call_nowhere(site_dir, private_tmp):
+    path = site_dir("writer", """
+        import os, tempfile
+
+        def attempt(action):
+            try:
+                action()
+                return "wrote"
+            except PermissionError as error:
+                return "refused" if "checker's sandbox" in str(error) else "denied"
+            except OSError as error:
+                return f"errno {error.errno}"
+
+        def fill(name, size):
+            with open(os.path.join(TMP, name), "wb") as handle:
+                handle.write(bytes(size))
+
+        TMP = tempfile.gettempdir()
+        AT_IMPORT = {
+            "tmp": attempt(lambda: open(os.path.join(TMP, "a"), "w").close()),
+            "home": attempt(lambda: open(os.path.join(os.environ["HOME"], "b"), "w").close()),
+            "shm": attempt(lambda: open("/dev/shm/c", "w").close()),
+            "mkdir": attempt(lambda: os.mkdir(os.path.join(TMP, "d"))),
+            "rename": attempt(lambda: os.rename(os.path.join(TMP, "d"), os.path.join(TMP, "e"))),
+            "rmdir": attempt(lambda: os.rmdir(os.path.join(TMP, "e"))),
+            "out of tmp": attempt(lambda: open(os.path.join(TMP, "..", "claimcheck-escape"), "w").close()),
+            "rename out": attempt(lambda: os.rename(os.path.join(TMP, "a"), "/claimcheck-escape")),
+            "beside itself": attempt(lambda: open(os.path.join(os.path.dirname(__file__), "c"), "w").close()),
+            "relative": attempt(lambda: open("claimcheck-relative", "w").close()),
+            "symlink": attempt(lambda: os.symlink("/etc/passwd", os.path.join(TMP, "s"))),
+            "link": attempt(lambda: os.link(os.path.join(TMP, "a"), os.path.join(TMP, "l"))),
+            "chown": attempt(lambda: os.chown(os.path.join(TMP, "a"), -1, -1)),
+            # The caps: one file of more than 64 MiB, then 64 MiB in all in one folder.
+            "one big file": attempt(lambda: fill("big", (64 << 20) + 1)),
+            "clear": attempt(lambda: os.remove(os.path.join(TMP, "big"))),
+            "first half": attempt(lambda: fill("f", 40 << 20)),
+            "second half": attempt(lambda: fill("g", 40 << 20)),
+        }
+
+        def later():
+            return {"tmp": attempt(lambda: open(os.path.join(TMP, "h"), "w").close()),
+                    "mkdir": attempt(lambda: os.mkdir(os.path.join(TMP, "i"))),
+                    "remove": attempt(lambda: os.remove(os.path.join(TMP, "a"))),
+                    "putenv": attempt(lambda: os.environ.__setitem__("WRITER", "1"))}
+        """)
+    at_import, later = sandboxed(f"sys.path.insert(0, {path!r})\nimport writer\nprint(json.dumps([writer.AT_IMPORT, writer.later()]))",
+                                 keep=[path])
+    wrote = {"tmp", "home", "shm", "mkdir", "rename", "rmdir", "clear", "first half"}
+    assert {k for k, v in at_import.items() if v == "wrote"} == wrote, at_import
+    assert at_import["one big file"] in ("errno 27", "errno 28") and at_import["second half"] == "errno 28", at_import
+    assert {v for k, v in at_import.items() if k not in wrote | {"one big file", "second half"}} == {"refused"}, at_import
+    assert set(later.values()) == {"refused"}, later
+
+
+@pytest.mark.root
+def test_the_private_folders_hide_the_hosts_and_leave_them_untouched(site_dir, private_tmp):
+    # Without the audit hook: the operating-system layer alone.  The host's /tmp is out of sight and unchanged,
+    # what the process writes there is gone with it, and the rest of the file system is read-only, a folder of
+    # installed packages bound back in included, even one every user may write to.
+    import tempfile
+    path = site_dir("plain", "X = 1\n")
+    os.chmod(path, 0o777)
+    handle, sentinel = tempfile.mkstemp(prefix="claimcheck-sentinel-", dir="/tmp")
+    os.write(handle, b"host")
+    os.close(handle)
+    os.chmod(sentinel, 0o644)
+    fresh = sentinel + "-new"
+    try:
+        seen = sandboxed(f"""
+            def attempt(path):
+                try:
+                    with open(path, "w") as handle:
+                        handle.write("sandbox")
+                    return "wrote"
+                except OSError as error:
+                    return f"errno {{error.errno}}"
+            out = {{"sentinel seen": os.path.exists({sentinel!r}), "packages seen": os.path.exists({path!r} + "/plain"),
+                   "user": os.getuid()}}
+            for name, target in [("sentinel", {sentinel!r}), ("fresh", {fresh!r}), ("var tmp", "/var/tmp/claimcheck-x"),
+                                 ("packages", {path!r} + "/x"), ("root", "/claimcheck-x")]:
+                out[name] = attempt(target)
+            print(json.dumps(out))
+            """, keep=[path], hook=False)
+        assert seen == {"sentinel seen": False, "packages seen": True, "user": sandbox.NOBODY, "sentinel": "wrote",
+                        "fresh": "wrote", "var tmp": "wrote", "packages": "errno 30", "root": "errno 30"}, seen
+        assert open(sentinel).read() == "host" and not os.path.exists(fresh), sentinel
+        assert not os.path.exists("/var/tmp/claimcheck-x") and not os.path.exists(os.path.join(path, "x"))
+    finally:
+        os.remove(sentinel)
+
+
+@pytest.mark.root
+@pytest.mark.skipif(os.getuid() != 0, reason="the private temporary folder needs root")
+def test_where_the_private_folder_cannot_be_set_up_nothing_can_be_written_as_before(site_dir, monkeypatch):
+    monkeypatch.setattr(sandbox, "SYS_MOUNT_SETATTR", -1)   # the kernel refuses the read-only remount
+    monkeypatch.setitem(sandbox._LAYER, "failed", None)
+    report = sandbox.isolation()
+    assert report["private_tmp"] is False and report["file_size_limit"] == 0, report
+    assert report["private_tmp_off"].startswith("it could not be set up here"), report
+    env = sandboxed("print(json.dumps({k: os.environ.get(k) for k in ('HOME', 'TMPDIR', 'CLAIMCHECK_PRIVATE')}))", hook=False)
+    assert env == {"HOME": "/nonexistent", "TMPDIR": None, "CLAIMCHECK_PRIVATE": None}, env
+    path = site_dir("warmlib", "import os, tempfile\nopen(os.path.join(tempfile.gettempdir(), 'w'), 'w').close()\n\n"
+                               "def factor():\n    return 3\n")
+    old = "import warmlib\n\ndef scaled(x: int) -> int:\n    return warmlib.factor() * x\n"
+    result = check(old, old.replace("* x", "* x + 0"), "scaled", real_packages=engine.INSTALLED, extra_paths=[path])
+    assert "warmlib" in result["packages"]["failed"], result
 
 
 def test_numeric_edge_cases_are_tried_on_purpose_not_by_luck():
@@ -2607,10 +2842,10 @@ def check_quick(old, new, name, call_timeout=0.5):
 
 
 def test_numpy_runs_for_real_in_the_sandbox():
-    # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refuses: every function that
-    # needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable already.
-    # The confirmation run is a process of its own: on Python 3.12 numpy could not be imported there, because the
-    # hook refused ctypes, and the counterexample was dropped as one that did not reproduce.
+    # numpy sets a variable for OpenBLAS while it is imported, which the audit hook refused at the time: every
+    # function that needed numpy, pandas or scipy was unknown until the sandbox's environment held the variable
+    # already.  The confirmation run is a process of its own: on Python 3.12 numpy could not be imported there
+    # while the hook refused ctypes, and the counterexample was dropped as one that did not reproduce.
     pytest.importorskip("numpy")
     old = """
     import numpy as np
@@ -2625,9 +2860,9 @@ def test_numpy_runs_for_real_in_the_sandbox():
 
 def test_code_that_imports_ctypes_runs_in_the_repro_script_as_in_the_check():
     # The search's process has ctypes loaded before its audit hook; the confirmation run is a process of its own.
-    # On Python 3.12 and earlier the first import of ctypes asks for ctypes.dlopen, which the hook refuses, so code
-    # that imports ctypes ran in the search and failed in the confirmation run, and the counterexample was reported
-    # as unknown. Unlike the numpy test above, this one needs no installed package.
+    # On Python 3.12 and earlier the first import of ctypes asks for ctypes.dlopen, which the hook refused until it
+    # allowed ctypes, so code that imports ctypes ran in the search and failed in the confirmation run, and the
+    # counterexample was reported as unknown. Unlike the numpy test above, this one needs no installed package.
     old = """
     import ctypes
 

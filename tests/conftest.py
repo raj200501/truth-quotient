@@ -24,3 +24,8 @@ def pytest_terminal_summary(terminalreporter, config):
     count = _skipped(config)
     if count:
         terminalreporter.write_line(f"TQ_FAIL_ON_SKIP is set and {count} skipped: the run fails (-rs lists why).", red=True)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "root: needs root (the sandbox's network and mount namespaces); CI runs these in a "
+                                       "step of their own, as root, and leaves them out of the step that runs as a user")

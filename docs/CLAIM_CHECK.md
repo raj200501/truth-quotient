@@ -203,13 +203,30 @@ flowchart LR
 
 Claim Check executes the code under review. Each run is a separate Python process that, when the
 checker runs as root, switches to the unprivileged `nobody` user in its own session and network
-namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size (no
-file can be written), open files and processes. Inside, an audit hook refuses file writes, sockets,
-fork, exec, subprocesses and ctypes; threads are allowed. The audit hook alone is not a security
-boundary; the operating-system layers are. Without root the user and network layers are skipped, and
-the JSON result and the comment's footer say which layers were in force. Installed packages are imported inside the same sandbox;
-one that needs something the sandbox refuses when it is imported (writing a cache file, opening a
-socket) gets a stand-in, and every first import has its own time limit, apart from the call's.
+namespace (no network), sets no_new_privs, and runs under limits on CPU time, memory, file size, open
+files (1024) and processes. As root on Linux it also gets a mount namespace of its own, with every
+mount made private first: there the whole file system is read-only, and `/tmp`, `/var/tmp`, `/dev/shm`
+and the other folders every user may write to are empty tmpfs mounts of its own (64 MiB each) that go
+away when the run ends. Folders the run reads from under them (the interpreter's, the checker's, the
+installed packages') are bound back in, read-only, and `HOME`, `TMPDIR` and the usual cache and
+configuration folders point into the private `/tmp`. Where that layer cannot be set up, the file-size
+limit is zero and no file can be written at all.
+
+Inside, an audit hook refuses file writes, sockets, fork, exec, subprocesses, memory maps and changes to
+environment variables; threads are allowed. While a module is being imported (an installed package, or a
+module of the standard library), the hook lets the import change environment variables, map memory
+(anonymous, or a file it only reads) and write inside the private folders, and nowhere else: jax sets
+variables when it is imported, polars maps memory, and matplotlib, polars and datasets need a writable
+configuration, cache or temporary folder. The code under test, outside an
+import, can do neither, and the checker loads the code's own modules itself, not as imports. The hook
+does not refuse ctypes: installed packages already run native code through their extension modules,
+which the hook cannot see, so refusing ctypes protected nothing the operating-system layers do not,
+and it kept PyTorch, the packages built on it, ray and pycryptodome from being imported. The audit hook
+alone is not a security boundary; the operating-system layers are. Without root the user, network and
+private-folder layers are skipped, and the JSON result and the comment's footer say which layers were
+in force. Installed packages are imported inside the same sandbox; one that needs something the sandbox
+refuses when it is imported (writing a file outside the private folders, opening a socket) gets a
+stand-in, and every first import has its own time limit, apart from the call's.
 Compiled code in a package (a database driver, an HDF5 reader) can open a socket or read a file
 without the audit hook seeing it, so by default installed packages run for real only where the user
 and network layers are in force; elsewhere they are stand-ins unless `--packages installed` is passed,
