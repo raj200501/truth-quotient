@@ -699,7 +699,7 @@ class Function:
         if self.modular:
             wanted = callee["result"]
             promised = [Clause(text, {**names, "result": "r_"}, self.specs).tla() for text in callee["ensures"]]
-            allowed = f"{{r_ \\in {DOMAINS[wanted]} : {' /\\ '.join(promised) or 'TRUE'}}}"
+            allowed = f"{{r_ \\in {DOMAINS[wanted]} : {f' {AND} '.join(promised) or 'TRUE'}}}"
             required.append((f"{allowed} # {{}}", f"no result in the bounds meets {e[2]}'s ensures, line {e[1]}"))
             return wanted, lambda name, after: self.node(e[1], obligations, copies, self.node(
                 e[1], required, {name: ("\\in", allowed)}, after))
