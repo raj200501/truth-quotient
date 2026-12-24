@@ -547,7 +547,7 @@ python -m tq self-check --trusted "$(cat .github/trusted-verifier)"   # about 6 
 A checker that is wrong can be wrong about itself, so `tq self-check` ([`tq/selfcheck.py`](../tq/selfcheck.py)) never
 takes its word. CI runs it on every push, as a job of its own. It fails on any of these:
 
-- **Known answers.** 53 small old/new pairs whose right verdict and tier are written down, and for some also
+- **Known answers.** 61 small old/new pairs whose right verdict and tier are written down, and for some also
   what the report must say: the kind of difference, how many of the changed lines ran, which definitions it lists. Where the answer is a
   difference, or that there is none, plain Python shows it on a hand-written call before the checker is asked. Each
   repro script is run the way a reviewer would run it, and must exit 1.
@@ -564,14 +564,19 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
 
 **What it does not show.** It is evidence, not a proof; no checker can prove itself right.
 
-- **Small faults can pass.** `--random 60 --skip 120` breaks the code that turns outcomes into verdicts at 60 random
-  places that nobody had looked at when the questions were written: the known answers notice 44 (73%). The 39 questions
-  before the last extension noticed 37 of the same 60 (62%).
-- **That extension came from 21 misses gone through one by one.** 13 gave a wrong verdict (a missed difference, a false
-  alarm, a wrong tier or a crash), 5 a right verdict with a wrong report, and 3 next to nothing. Questions were added for
-  the first 18, and 19 of the 21 are now noticed. Left out on purpose: a limit of 10 affected definitions that became 11,
-  and a caveat that names seven removed helpers where it should name six. The 16 misses among the new 60 have not been
-  gone through.
+- **Small faults can pass.** `--random 60 --skip 180` breaks the code that turns outcomes into verdicts at 60 random
+  places that nobody had looked at when the questions were written: the known answers notice 46 (77%).
+- **Going through the misses helps less each time.** Twice, every miss among 60 breakages was gone through, questions were
+  added, and old and new questions were tried on 60 others:
+
+  | Misses gone through | Wrong verdict | Wrong report | Next to nothing | Unseen 60: before | after |
+  |---|---|---|---|---|---|
+  | 21 | 13 | 5 | 3 | 37 | 44 |
+  | 16 | 7 | 6 | 3 | 44 | 46 |
+
+  Every miss with a wrong verdict or a wrong report is noticed now. Left out on purpose: limits and lists off by one (11
+  affected definitions checked and not 10, a caveat that names one more helper or attribute, a similarity of exactly 0.7).
+  The 14 misses among the last 60 have not been gone through.
 - **It does not cover everything.** The 20 functions were chosen because the checker can run them: most of the sandbox, the
   search and the GitHub action are not among them. Switching off both fixed sweeps of inputs goes unnoticed, since on
   this exam the other inputs find the same bugs. The test suite is the other guard.

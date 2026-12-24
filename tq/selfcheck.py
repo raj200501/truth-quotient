@@ -63,7 +63,7 @@ KNOWN = [
      "def f(n: int) -> int:\n    return n\n", ["f(-1)"]),
     ("the caller's list changed", "counterexample", "A",
      "def f(xs: list[int]) -> list[int]:\n    ys = sorted(xs)\n    return list(ys)\n",
-     "def f(xs: list[int]) -> list[int]:\n    xs.sort()\n    return list(xs)\n", ["xs = [2, 1]; f(xs); xs"]),
+     "def f(xs: list[int]) -> list[int]:\n    xs.sort()\n    return list(xs)\n", ["xs = [2, 1]; f(xs); xs"], {'says': 'mutation'}),
     ("the printed text changed", "counterexample", "A",
      "def f(n: int) -> None:\n    print('total', n)\n",
      "def f(n: int) -> None:\n    print('total:', n)\n", ["f(1)"]),
@@ -137,7 +137,8 @@ KNOWN = [
      "    def label(self) -> str:\n        return 'square'\n",
      "class Shape:\n    def __init__(self, n: int):\n        self.n = n\n\n    def label(self) -> str:\n"
      "        return 'shape'\n\n\nclass Square(Shape):\n    pass\n",
-     ['Square(0).label()'], {'function': 'Square.label'}),
+     ['Square(0).label()'],
+     {'function': 'Square.label', 'rows': [['Square.label', 'modified'], ['Shape.label', 'added']]}),
     ("a list in another order", "counterexample", "A",
      "def f(xs: list[int]) -> list[int]:\n    return sorted(xs)\n",
      "def f(xs: list[int]) -> list[int]:\n    return sorted(xs, reverse=True)\n", ['f([1, 2])']),
@@ -156,7 +157,8 @@ KNOWN = [
     ("a helper removed and still called", "counterexample", "B",
      "def f(n: int) -> int:\n    if n > 3:\n        return extra(n)\n    return n\n\n\n"
      "def extra(n: int) -> int:\n    return n + 1\n",
-     "def f(n: int) -> int:\n    if n > 3:\n        return extra(n) \n    return n + 0\n", ['f(7)']),
+     "def f(n: int) -> int:\n    if n > 3:\n        return extra(n) \n    return n + 0\n", ['f(7)'],
+     {'rows': [['f', 'modified'], ['extra', 'removed']]}),
     ("a loop that never ends", "counterexample", "B",
      "def f(n: int) -> int:\n    while n > 0:\n        n -= 1\n    return 0\n",
      "def f(n: int) -> int:\n    while n != 0:\n        n -= 1\n    return 0\n", ['f(-1)'], {'slow': True}),
@@ -261,6 +263,47 @@ KNOWN = [
      "class R:\n    @property\n    def a(self):\n        while True:\n            pass\n\n\n"
      "def f(xs: list) -> int:\n    xs.append(R())\n    return len(xs) + 1\n",
      ["f([]) + 0"], {'slow': True}),
+    ("an error raised at the call, not while the result is read", "counterexample", "A",
+     "def f(xs: list[int]):\n    for x in xs:\n        if x < 0:\n            raise KeyError(x)\n"
+     "        yield x\n",
+     "def f(xs: list[int]):\n    for x in xs:\n        if x < 0:\n            raise KeyError(x)\n"
+     "    return iter(list(xs))\n",
+     ['type(f([-1])).__name__']),
+    ("a crash at the call, not while the result is read", "no_difference", None,
+     "def f(xs: list[int]):\n    return (10 // x for x in xs)\n",
+     "def f(xs: list[int]):\n    return iter([10 // x for x in xs])\n",
+     ['type(f([0])).__name__'], {'plain': 'differs'}),
+    ("a context manager written another way", "no_difference", None,
+     "class Quiet:\n    def __enter__(self):\n        return 1\n\n    def __exit__(self, *error):\n"
+     "        return False\n\n\ndef f(n: int):\n    return Quiet()\n",
+     "import contextlib\n\n\n@contextlib.contextmanager\ndef quiet():\n    yield 1\n\n\ndef f(n: int):\n"
+     "    return quiet()\n",
+     ['f(1).__enter__()']),
+    ("a returned function that accepts more", "no_difference", None,
+     "def f(n: int):\n    def add(x):\n        if x == 0:\n            raise ValueError('zero')\n"
+     "        return x + n\n    return add\n",
+     "def f(n: int):\n    def add(x):\n        return x + n\n    return add\n",
+     ['f(1)(0)'], {'plain': 'differs'}),
+    ("a returned function's dict in another order", "counterexample", "B",
+     "def f(n: int):\n    def add(x):\n        if x == 0:\n            raise ValueError('zero')\n"
+     "        return {'a': n, 'b': 1}\n    return add\n",
+     "def f(n: int):\n    def add(x):\n        return {'b': 1, 'a': n}\n    return add\n",
+     ['list(f(1)(1))'], {'says': 'only the order of dict items differs'}),
+    ("a recursion without end", "counterexample", "B",
+     "def f(n: int) -> int:\n    return max(n, 0)\n",
+     "def f(n: int) -> int:\n    return 0 if n == 0 else 1 + f(n - 1)\n",
+     ['f(-1)'], {'says': 'hit the recursion limit'}),
+    ("a module the sandbox refused part of", "counterexample", "B",
+     "def f(n: int) -> int:\n    return n\n",
+     "import subprocess\n\ntry:\n    CODE = subprocess.run(['true']).returncode\nexcept Exception:\n"
+     "    CODE = 1\n\n\ndef f(n: int) -> int:\n    return n + 1 + CODE\n",
+     ['f(1)'], {'says': 'refused something while loading'}),
+    ("functions that did not change", "counterexample", "A",
+     "def same(function):\n    return function\n\n\ndef f(n: int) -> int:\n    return n\n\n\n@same\n"
+     "def g(n: int) -> int:\n    return n\n\n\ndef h(n: int) -> int:\n    return (n)\n",
+     "def same(function):\n    return function\n\n\ndef f(n: int) -> int:\n    return n + 1\n\n\n@same\n"
+     "def g(n: int) -> int:\n    return n\n\n\ndef h(n: int) -> int:\n    return n\n",
+     ['f(1)'], {'rows': [['f', 'modified'], ['h', 'cosmetic']]}),
 ]
 
 # Functions of the checker that it can run on itself: no files, processes or clock, and results plain Python can compare.
