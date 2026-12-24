@@ -42,7 +42,9 @@ MAX_UNDECIDED = 0.10  # of the rewrites of OWN
 # different outcomes on every witness; for "no_difference", the same; for "unknown" there is nothing it could honestly
 # say.  more: "function", when it is not f; "plain": "differs", for a difference the checker leaves out by design (what
 # the old version did there was a crash, or callers catch the new exception as they did the old); "judged_new", added
-# to the new version where plain Python runs it; "slow", asked of no sabotaged copy.
+# to the new version where plain Python runs it; "slow", asked of no sabotaged copy (and last with --random).  And what
+# the report must tell a reader besides the verdict: "says", words of its reason or caveats; "ran", how many of the
+# changed lines it says ran in each version, [ran, changed]; "rows", every definition it lists, with its status.
 KNOWN = [
     ("a boundary moved", "counterexample", "A",
      "def f(n: int) -> bool:\n    return n < 10\n",
@@ -71,7 +73,7 @@ KNOWN = [
      ["f().clear(); f()"]),
     ("equal results of another type", "counterexample", "B",
      "def f(n: int) -> int:\n    return n\n",
-     "def f(n: int) -> int:\n    return float(n)\n", ["f(1)"]),
+     "def f(n: int) -> int:\n    return float(n)\n", ["f(1)"], {'says': 'only the type differs (int -> float)'}),
     ("a loop as sum()", "no_difference", None,
      "def f(xs: list[int]) -> int:\n    total = 0\n    for x in xs:\n        total += x\n    return total\n",
      "def f(xs: list[int]) -> int:\n    return sum(xs)\n", ["f([])", "f([1, 2, -5])"]),
@@ -99,7 +101,7 @@ KNOWN = [
      "import sys\n\n\ndef f(n: int) -> int:\n    if n < 0:\n        sys.exit(2)\n    return n\n", ['f(-1)']),
     ("the same exit status by another code", "counterexample", "B",
      "import sys\n\n\ndef f(n: int) -> int:\n    if n < 0:\n        sys.exit(1)\n    return n\n",
-     "import sys\n\n\ndef f(n: int) -> int:\n    if n < 0:\n        sys.exit('negative')\n    return n\n", ['f(-1)']),
+     "import sys\n\n\ndef f(n: int) -> int:\n    if n < 0:\n        sys.exit('negative')\n    return n\n", ['f(-1)'], {'says': 'both versions raise SystemExit'}),
     ("text printed before an error", "counterexample", "A",
      "def f(n: int) -> int:\n    if n < 0:\n        raise ValueError('negative')\n    return n\n",
      "def f(n: int) -> int:\n    if n < 0:\n        print('negative')\n        raise ValueError('negative')\n"
@@ -114,7 +116,7 @@ KNOWN = [
      "SEEN = []\n\n\ndef f(n: int) -> int:\n    return n\n", ['f(5); SEEN']),
     ("a constant changed, not the function", "counterexample", "A",
      "LIMIT = 10\n\n\ndef f(n: int) -> bool:\n    return n < LIMIT\n",
-     "LIMIT = 11\n\n\ndef f(n: int) -> bool:\n    return n < LIMIT\n", ['f(10)']),
+     "LIMIT = 11\n\n\ndef f(n: int) -> bool:\n    return n < LIMIT\n", ['f(10)'], {'ran': {'old': [1, 1], 'new': [1, 1]}}),
     ("a function renamed and changed", "counterexample", "A",
      "def f(n: int) -> int:\n    m = n * 2\n    if m > 10:\n        m = 10\n    return m\n",
      "def g(n: int) -> int:\n    m = n * 2\n    if m > 11:\n        m = 11\n    return m\n",
@@ -181,6 +183,84 @@ KNOWN = [
     ("a package that is not installed", "unknown", None,
      "import nosuchpkg\n\n\ndef f(n: int) -> int:\n    return nosuchpkg.go(n)\n",
      "import nosuchpkg\n\n\ndef f(n: int) -> int:\n    return nosuchpkg.go(n + 1)\n", []),
+    ("another exit status, by a class of its own", "counterexample", "A",
+     "import sys\n\n\nclass Quit(SystemExit):\n    pass\n\n\ndef f(n: int) -> int:\n    if n < 0:\n"
+     "        sys.exit(1)\n    return n\n",
+     "import sys\n\n\nclass Quit(SystemExit):\n    pass\n\n\ndef f(n: int) -> int:\n    if n < 0:\n"
+     "        raise Quit(2)\n    return n\n",
+     ['f(-1)']),
+    ("the same exit status, by a class of its own", "no_difference", None,
+     "import sys\n\n\nclass Quit(SystemExit):\n    pass\n\n\ndef f(n: int) -> int:\n    if n < 0:\n"
+     "        sys.exit(1)\n    return n\n",
+     "import sys\n\n\nclass Quit(SystemExit):\n    pass\n\n\ndef f(n: int) -> int:\n    if n < 0:\n"
+     "        raise Quit(1)\n    return n\n",
+     ['f(-1)'], {'plain': 'differs'}),
+    ("an exception that lost a base class of the code's own", "counterexample", "B",
+     "class Base(ValueError):\n    pass\n\n\nclass E(Base):\n    pass\n\n\ndef f(n: int) -> int:\n"
+     "    if n < 0:\n        raise E('negative')\n    return n\n",
+     "class Base(ValueError):\n    pass\n\n\nclass E(ValueError):\n    pass\n\n\ndef f(n: int) -> int:\n"
+     "    if n < 0:\n        raise E('negative')\n    return n\n",
+     ['f(-1)']),
+    ("missing keys no longer answered", "counterexample", "A",
+     "import collections\n\n\ndef f(n: int) -> dict:\n    return collections.defaultdict(int, {'a': n})\n",
+     "import collections\n\n\ndef f(n: int) -> dict:\n    return {'a': n}\n",
+     ["f(1)['b']"]),
+    ("missing keys now answered", "counterexample", "B",
+     "import collections\n\n\ndef f(n: int) -> dict:\n    return {'a': n}\n",
+     "import collections\n\n\ndef f(n: int) -> dict:\n    return collections.Counter({'a': n})\n",
+     ["f(1)['b']"]),
+    ("an instance of another class", "counterexample", "B",
+     "class A:\n    def __init__(self, n):\n        self.n = n\n\n\nclass B:\n    def __init__(self, n):\n"
+     "        self.n = n\n\n\ndef f(n: int) -> A:\n    return A(n)\n",
+     "class A:\n    def __init__(self, n):\n        self.n = n\n\n\nclass B:\n    def __init__(self, n):\n"
+     "        self.n = n\n\n\ndef f(n: int) -> A:\n    return B(n)\n",
+     ['type(f(1)).__name__']),
+    ("a decorator changed, not the function", "counterexample", "A",
+     "def twice(function):\n    def run(n):\n        return function(n) * 2\n    return run\n\n\n@twice\n"
+     "def f(n: int) -> int:\n    return n\n",
+     "def twice(function):\n    def run(n):\n        return function(n) * 3\n    return run\n\n\n@twice\n"
+     "def f(n: int) -> int:\n    return n\n",
+     ['f(1)']),
+    ("a change hidden behind rounding", "counterexample", "A",
+     "def f(xs: list[float]) -> float:\n    return 0.1 + 0.2 + 0.3\n",
+     "def f(xs: list[float]) -> float:\n    xs.append(1.0)\n    return 0.3 + 0.2 + 0.1\n",
+     ['xs = [1.0]; f(xs); xs']),
+    ("the sign of a zero", "counterexample", "B",
+     "def f(n: int) -> float:\n    return 0.0\n",
+     "def f(n: int) -> float:\n    return -0.0\n",
+     ['f(1)'], {'says': 'only the sign of a zero differs'}),
+    ("a moved method with a line no input reaches", "no_difference", None,
+     "import hashlib\n\n\nclass Shape:\n    def __init__(self, n: int):\n        self.n = n\n\n\n"
+     "class Square(Shape):\n    def label(self) -> int:\n"
+     "        if hashlib.sha256(str(self.n).encode()).hexdigest().endswith('0' * 12):\n            return 1\n"
+     "        return 0\n",
+     "import hashlib\n\n\nclass Shape:\n    def __init__(self, n: int):\n        self.n = n\n\n"
+     "    def label(self) -> int:\n"
+     "        if hashlib.sha256(str(self.n).encode()).hexdigest().endswith('0' * 12):\n            return 2\n"
+     "        return 0\n\n\nclass Square(Shape):\n    pass\n",
+     ["Square(1).label()"], {'function': 'Square.label', 'ran': {'old': [2, 3], 'new': [2, 3]}}),
+    ("a function added beside a changed one", "counterexample", "A",
+     "def f(n: int) -> int:\n    return n\n",
+     "def f(n: int) -> int:\n    return n + 1\n\n\ndef g(n: int) -> int:\n    return n\n",
+     ['f(1)'], {'rows': [['f', 'modified'], ['g', 'added']]}),
+    ("two slow getters, one in each version", "no_difference", None,
+     "class R:\n    @property\n    def a(self):\n        while True:\n            pass\n\n    @property\n"
+     "    def b(self):\n        return 1\n\n\ndef f(n: int) -> R:\n    m = n\n    return R()\n",
+     "class R:\n    @property\n    def a(self):\n        return 1\n\n    @property\n    def b(self):\n"
+     "        while True:\n            pass\n\n\ndef f(n: int) -> R:\n    m = n + 0\n    return R()\n",
+     ["type(f(1)).__name__"], {'slow': True}),
+    ("a slow getter in one version's result", "unknown", None,
+     "class R:\n    def __init__(self, n):\n        self.n = n\n\n    @property\n    def big(self):\n"
+     "        return 1\n\n\ndef f(n: int) -> R:\n    return R(n)\n",
+     "class R:\n    def __init__(self, n):\n        self.n = n\n\n    @property\n    def big(self):\n"
+     "        while True:\n            pass\n\n\ndef f(n: int) -> R:\n    return R(n + 1)\n",
+     [], {'slow': True}),
+    ("a slow getter in what the call left behind", "counterexample", "B",
+     "class R:\n    @property\n    def a(self):\n        return 1\n\n\ndef f(xs: list) -> int:\n"
+     "    xs.append(R())\n    return len(xs)\n",
+     "class R:\n    @property\n    def a(self):\n        while True:\n            pass\n\n\n"
+     "def f(xs: list) -> int:\n    xs.append(R())\n    return len(xs) + 1\n",
+     ["f([]) + 0"], {'slow': True}),
 ]
 
 # Functions of the checker that it can run on itself: no files, processes or clock, and results plain Python can compare.
@@ -253,6 +333,10 @@ for case in json.load(sys.stdin):
             result = engine.check_change(old, new, path, found[0], budget=case["budget"])
         out.append({"status": result.get("status"), "tier": result.get("tier"), "reason": result.get("reason"),
                     "call": (result.get("counterexample") or {}).get("call"),
+                    "text": "; ".join([str((result.get("counterexample") or {}).get("class"))] + list(result.get("caveats") or [])),
+                    "ran": {k.split(">")[0].rpartition(":")[2]: [v.get("reached"), v.get("changed")]
+                            for k, v in (result.get("coverage") or {}).items()},
+                    "rows": [[c.get("qualname"), c["status"]] for c in functions.changes(old.read(path), new.read(path))],
                     "script": (result.get("repro") or {}).get("script")})
     except Exception as error:
         out.append({"status": "crashed", "reason": f"{type(error).__name__}: {error}"})
@@ -338,7 +422,8 @@ def judge(case, call):
 
 def known_cases():
     return [{"part": "known", "name": name, "expected": status, "tier": tier, "subject": None, "path": "m.py",
-             "function": "f", "old": old, "new": new, "witnesses": witnesses, "budget": BUDGET, **(more[0] if more else {})}
+             "function": "f", "old": old, "new": new, "witnesses": witnesses, "budget": BUDGET, **(more[0] if more else {}),
+             **({"budget": dict(BUDGET, seconds=3.0)} if more and more[0].get("slow") else {})}
             for name, status, tier, old, new, witnesses, *more in KNOWN]
 
 
@@ -380,9 +465,14 @@ def ask(checker, cases, pool):
         if status != 0 or "\n@@" not in text:
             return [{"status": "crashed", "reason": text.strip()[-300:] or "ran out of time"}] * len(part)
         return json.loads(text.rpartition("\n@@")[2])
-    size = 4
-    parts = pool.map(chunk, [cases[i:i + size] for i in range(0, len(cases), size)])
-    return [answer for part in parts for answer in part]
+    # The slow ones first and each in a process of its own, so that none waits for another; the rest four to a process.
+    slow = [i for i, case in enumerate(cases) if case.get("slow")]
+    rest = [i for i, case in enumerate(cases) if not case.get("slow")]
+    groups = [[i] for i in slow] + [rest[i:i + 4] for i in range(0, len(rest), 4)]
+    answers = {}
+    for group, part in zip(groups, pool.map(chunk, [[cases[i] for i in group] for group in groups])):
+        answers.update(zip(group, part))
+    return [answers[i] for i in range(len(cases))]
 
 
 def mark(cases, answers, pool):
@@ -411,6 +501,11 @@ def mark(cases, answers, pool):
                             + (f" (tier {case['tier']})" if case["tier"] else "") + f", got {said}")
         elif row["script_exit"] not in (None, 1):
             problems.append(f"{case['name']}: its repro script exits {row['script_exit']}, not 1")
+        elif case.get("says", "") not in answer.get("text", ""):
+            problems.append(f"{case['name']}: the report does not say \"{case['says']}\": {answer['text']}")
+        else:
+            problems += [f"{case['name']}: the report has {key} {answer.get(key)}, not {case[key]}"
+                         for key in ("ran", "rows") if key in case and answer.get(key) != case[key]]
     bugs = [r for r in rows if r["part"] == "bug"]
     if bugs and caught(bugs) < MIN_CAUGHT * len(bugs):
         problems.append(f"found {caught(bugs)} of {len(bugs)} bugs planted in its own source, under {MIN_CAUGHT:.0%}")
@@ -421,9 +516,9 @@ def mark(cases, answers, pool):
     return problems, rows
 
 
-def noticed(checker, cases, pool, workers):
+def noticed(checker, cases, pool, workers, slow=False):
     """The first problems a broken checker's answers show, asking no more once there are some."""
-    cases = [case for case in cases if not case.get("slow")]
+    cases = [case for case in cases if not case.get("slow")] + [case for case in cases if slow and case.get("slow")]
     for i in range(0, len(cases), 4 * workers):
         some = cases[i:i + 4 * workers]
         problems, _ = mark(some, ask(checker, some, pool), pool)
@@ -475,8 +570,9 @@ def sabotaged(checker, edits, folder):
     return folder
 
 
-def random_breakages(checker, count):
-    """[(description, [(file, None, new source)])]: single-point bugs at random places of VERDICT, the same each time."""
+def random_breakages(checker, count, skip=0):
+    """[(description, [(file, None, new source)])]: single-point bugs at random places of VERDICT, in the same order each
+    time, without the first `skip`."""
     sites = []
     for file, name in VERDICT:
         with open(os.path.join(checker, "tq", "claimcheck", file), encoding="utf-8") as handle:
@@ -484,7 +580,7 @@ def random_breakages(checker, count):
         sites += [(file, name, source, *site) for site in mutation_sites(find(ast.parse(source), name))]
     random.Random(1).shuffle(sites)
     return [(f"{file} {name}: {operator} on line {node.lineno}", [(file, None, replace(source, node, text))])
-            for file, name, source, operator, node, text in sites[:count]]
+            for file, name, source, operator, node, text in sites[skip:skip + count]]
 
 
 def checkout(repo, revision, folder):
@@ -502,6 +598,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="tq self-check", description=__doc__.split("\n\n")[0])
     parser.add_argument("--trusted", metavar="REV", help="a commit whose checker takes the same exam; this one may miss nothing it caught")
     parser.add_argument("--random", type=int, default=0, metavar="N", help="also break the verdict code at N random places (a measurement)")
+    parser.add_argument("--skip", type=int, default=0, metavar="K", 
+                        help="with --random: leave out the first K, say those the questions were written after")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--json", metavar="FILE", help="write every case and answer")
     args = parser.parse_args(argv)
@@ -556,9 +654,9 @@ def main(argv=None):
 
         if args.random:
             report["random"] = []
-            for number, (what, edits) in enumerate(random_breakages(here, args.random)):
+            for number, (what, edits) in enumerate(random_breakages(here, args.random, args.skip)):
                 broken = sabotaged(here, edits, folder(f"random-{number}"))
-                report["random"].append({"broken": what, "noticed": noticed(broken, known, pool, args.workers)})
+                report["random"].append({"broken": what, "noticed": noticed(broken, known, pool, args.workers, slow=True)})
             print(f"random breakages   {sum(bool(b['noticed']) for b in report['random'])} of {len(report['random'])} noticed "
                   "by the known answers (some change nothing that matters)")
             for entry in report["random"]:

@@ -541,13 +541,14 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 ## Checking itself
 
 ```sh
-python -m tq self-check --trusted "$(cat .github/trusted-verifier)"   # about 4 minutes on 4 cores
+python -m tq self-check --trusted "$(cat .github/trusted-verifier)"   # about 6 minutes on 4 cores
 ```
 
 A checker that is wrong can be wrong about itself, so `tq self-check` ([`tq/selfcheck.py`](../tq/selfcheck.py)) never
 takes its word. CI runs it on every push, as a job of its own. It fails on any of these:
 
-- **Known answers.** 39 small old/new pairs whose right verdict and tier are written down. Where the answer is a
+- **Known answers.** 53 small old/new pairs whose right verdict and tier are written down, and for some also
+  what the report must say: the kind of difference, how many of the changed lines ran, which definitions it lists. Where the answer is a
   difference, or that there is none, plain Python shows it on a hand-written call before the checker is asked. Each
   repro script is run the way a reviewer would run it, and must exit 1.
 - **Its own source.** In 20 of its own functions it must raise no alarm on rewrites that keep behavior, and must find at
@@ -561,15 +562,21 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   version under test may not miss a bug that one caught. Tried on a copy that ignored the constants in the code: 5 catches
   lost, though its total, 42 of 59, still passed. The commit is moved forward by hand, in a commit of its own.
 
-**What it does not show.** It is evidence, not a proof; no checker can prove itself right. `--random 120` breaks the
-code that turns outcomes into verdicts at random places: the known answers (37 then)
-noticed 70 of 120 single-point breakages. They were
-extended after looking at the first 60 (22 noticed before, 31 after); of the other 60, not looked at, they noticed 39
-(65%). Some breakages change nothing that matters, but not all, so a small fault in a rare verdict can pass; the test
-suite is the other guard. Switching off both
-fixed sweeps of inputs goes unnoticed too: on this exam the other inputs find the same bugs. The 20 functions were chosen because the checker can run them: most
-of the sandbox, the search and the GitHub action are not among them. The checker and the plain-Python judge share one
-Python interpreter, and a fault in it would show in neither. The Lean proofs are a separate track, checked by Lean's kernel.
+**What it does not show.** It is evidence, not a proof; no checker can prove itself right.
+
+- **Small faults can pass.** `--random 60 --skip 120` breaks the code that turns outcomes into verdicts at 60 random
+  places that nobody had looked at when the questions were written: the known answers notice 44 (73%). The 39 questions
+  before the last extension noticed 37 of the same 60 (62%).
+- **That extension came from 21 misses gone through one by one.** 13 gave a wrong verdict (a missed difference, a false
+  alarm, a wrong tier or a crash), 5 a right verdict with a wrong report, and 3 next to nothing. Questions were added for
+  the first 18, and 19 of the 21 are now noticed. Left out on purpose: a limit of 10 affected definitions that became 11,
+  and a caveat that names seven removed helpers where it should name six. The 16 misses among the new 60 have not been
+  gone through.
+- **It does not cover everything.** The 20 functions were chosen because the checker can run them: most of the sandbox, the
+  search and the GitHub action are not among them. Switching off both fixed sweeps of inputs goes unnoticed, since on
+  this exam the other inputs find the same bugs. The test suite is the other guard.
+- **The checker and its judge share one Python interpreter**, and a fault in it would show in neither. The Lean proofs
+  are a separate track, checked by Lean's kernel.
 
 ## Limits
 

@@ -82,6 +82,22 @@ def test_the_marking_goes_by_plain_python_not_by_the_checkers_word(pool, monkeyp
     assert "could not decide" in marked(rewrite, answer("unknown"))[0]
 
 
+def test_the_marking_reads_what_the_report_says_too(pool):
+    case = dict(selfcheck.known_cases()[0], says="value", ran={"old": [1, 1]}, rows=[["f", "modified"]])
+    right = dict(answer("counterexample", "A", "f(10)"), text="value", ran={"old": [1, 1]}, rows=[["f", "modified"]])
+    marked = lambda **other: selfcheck.mark([case], [dict(right, **other)], pool)[0]   # noqa: E731
+    assert marked() == []
+    assert "does not say" in marked(text="only the type differs")[0]
+    assert "ran {'old': [0, 1]}, not" in marked(ran={"old": [0, 1]})[0]
+    assert "rows [], not" in marked(rows=[])[0]
+
+
+def test_answers_come_back_in_the_order_of_the_questions(pool, monkeypatch):
+    monkeypatch.setattr(selfcheck, "python", lambda *a, data=None, **k: (0, "\n@@" + data))   # each case is its answer
+    cases = [{"n": n, "slow": n in (3, 7)} for n in range(11)]
+    assert selfcheck.ask("anywhere", cases, pool) == cases
+
+
 def test_a_blinded_copy_of_the_checker_fails_and_the_real_one_passes(pool):
     cases = selfcheck.known_cases()[:4]
     with tempfile.TemporaryDirectory() as folder:   # not tmp_path, which the sandbox's user cannot read
