@@ -8600,3 +8600,31 @@ def test_an_order_that_changes_in_other_copies_is_not_taken_for_recursion_depth(
         assert result["tier"] == "B", result
         assert not any("recurse" in caveat for caveat in result["caveats"]), result["caveats"]
         assert any("iterating a set" in caveat for caveat in result["caveats"]), result["caveats"]
+
+
+def test_the_first_part_of_a_result_is_graded_like_the_others():
+    # What comes first in a result was compared exactly: int -> float there was tier A (a returned function's first
+    # result, a generator's first item, an object's first attribute), and another name for a function in a list was a
+    # difference.  An attribute called "dict" or "items" was read as a dict or its items; "dict" stopped the checker.
+    from tq.claimcheck import child
+
+    one, whole, other = ("int", "1"), ("float", 1.0), ("int", "2")
+
+    def function(form, name="f.<locals>.add"):
+        return ("callable", name, "function", (("ret", form), ("ret", ("int", "7"))))
+
+    def thing(name, form):
+        return ("object", "m.C", ((name, form), ("z", ("int", "7"))))
+
+    shapes = [function, lambda form: ("iterator", (form, ("int", "7"))), lambda form: function(function(form))]
+    shapes += [lambda form, name=name: thing(name, form)
+               for name in ("a", "dict", "int", "float", "items", "keys", "set", "list", "ref", "enum", "sub")]
+    for shape in shapes:
+        grade, text = child.grade("value", shape(one), shape(whole))
+        assert (grade, text) == ("subtle", "value: only the type differs (int -> float) (== holds)"), shape(one)
+        assert child.grade("value", shape(one), shape(other))[0] == "strong", shape(one)
+    assert child.grade("value", thing("a", one), thing("b", one))[0] == "strong"
+    for wrap in (lambda form: form, lambda form: ("list", (form,)), lambda form: ("dict", ((("str", "k"), form),)),
+                 lambda form: function(form), lambda form: thing("a", form)):
+        assert child.grade("value", wrap(function(one)), wrap(function(one, "f.<locals>.plus")))[0] == "minor"
+        assert child.grade("value", wrap(function(one)), wrap(function(other, "f.<locals>.plus")))[0] == "strong"

@@ -466,8 +466,8 @@ def _pairwise(a, b, special):
     replaced = special(a, b)
     if replaced is not None:
         return replaced
-    if len(a) != len(b) or a[0] != b[0]:
-        return a, b
+    if len(a) != len(b) or a[0] != b[0] and not (isinstance(a[0], tuple) and isinstance(b[0], tuple)):
+        return a, b   # not of one kind (a tuple of forms, such as a list's items, has no kind of its own)
     pairs = [_pairwise(x, y, special) if isinstance(x, tuple) and isinstance(y, tuple) else (x, y) for x, y in zip(a, b)]
     return tuple(p[0] for p in pairs), tuple(p[1] for p in pairs)
 

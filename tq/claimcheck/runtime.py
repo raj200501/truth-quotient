@@ -2935,6 +2935,8 @@ def unordered(form):
             return (head, form[1], _sorted_items((unordered(k), unordered(v)) for k, v in form[2]), form[3])
         if head in ("keys", "items") and len(form) == 2:
             return (head, tuple(sorted((unordered(x) for x in form[1]), key=repr)))
+        if head == "object" and len(form) == 3:
+            return (head, form[1], tuple((name, unordered(x)) for name, x in form[2]))
         return tuple(unordered(x) if isinstance(x, tuple) else x for x in form)
     return form
 
@@ -3085,10 +3087,14 @@ def py_equal(a, b, missing=True, rel=1e-9, abs_=1e-12):
     ca, cb = _collection(a), _collection(b)
     if ca is not None and cb is not None:
         return len(ca) == len(cb) and _match(ca, list(cb), missing, rel, abs_)
-    if a[0] != b[0] or len(a) != len(b):
+    if len(a) != len(b):
         return False
-    if a[0] == "object" and a[1] != b[1]:
-        return False
+    if not (isinstance(a[0], tuple) and isinstance(b[0], tuple)) and a[0] != b[0]:
+        return False   # another kind of form (a tuple of forms has no kind: its first is compared like the rest)
+    if a[0] == "object" and len(a) == 3:
+        # By name, so that an attribute called "items" or "int" is not read as a form of that kind.
+        return a[1] == b[1] and len(a[2]) == len(b[2]) and all(
+            p == q and py_equal(x, y, missing, rel, abs_) for (p, x), (q, y) in zip(a[2], b[2]))
     return all(py_equal(p, q, missing, rel, abs_) if isinstance(p, tuple) else p == q for p, q in zip(a, b))
 
 
@@ -3148,6 +3154,8 @@ def _children(a, b):
         return [(v, right[k]) for k, v in a[2] if k in right]
     if a[0] == b[0] and a[0] in ("iterator", "values") and len(a) == len(b) == 2:
         return list(zip(a[1], b[1]))
+    if a[0] == b[0] == "callable" and len(a) == len(b) == 4:
+        return list(zip(a[3], b[3]))   # what its probe calls gave
     if a[0] == b[0] and len(a) == len(b):
         return [(x, y) for x, y in zip(a[1:], b[1:]) if isinstance(x, tuple) and isinstance(y, tuple) and x and isinstance(x[0], str)]
     return []

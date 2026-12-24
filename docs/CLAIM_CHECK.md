@@ -547,7 +547,7 @@ python -m tq self-check --trusted "$(cat .github/trusted-verifier)"   # about 6 
 A checker that is wrong can be wrong about itself, so `tq self-check` ([`tq/selfcheck.py`](../tq/selfcheck.py)) never
 takes its word. CI runs it on every push, as a job of its own. It fails on any of these:
 
-- **Known answers.** 61 small old/new pairs whose right verdict and tier are written down, and for some also
+- **Known answers.** 64 small old/new pairs whose right verdict and tier are written down, and for some also
   what the report must say: the kind of difference, how many of the changed lines ran, which definitions it lists. Where the answer is a
   difference, or that there is none, plain Python shows it on a hand-written call before the checker is asked. Each
   repro script is run the way a reviewer would run it, and must exit 1.
