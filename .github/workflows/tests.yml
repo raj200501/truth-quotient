@@ -53,6 +53,9 @@ jobs:
           sudo -u nobody test -r "$GITHUB_WORKSPACE/tq/claimcheck/child.py"
       - name: Check the Python version under test
         run: python -c "import sys; assert '%d.%d' % sys.version_info[:2] == '${{ matrix.python }}', sys.version"
+      # A full disk shows up as slow or hanging installs, so have the numbers in the log.
+      - name: Free disk space
+        run: df -h / /tmp
       # Every tool is installed here, so a skipped test means the setup broke (tests/conftest.py). The tests
       # that need root (marked `root`) run in the next step.
       - name: Run tests (including Lean proof tests)

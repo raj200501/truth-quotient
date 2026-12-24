@@ -23,11 +23,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER = os.path.join(ROOT, "research", "studies", "claim_check", "run_aidev.py")
 SUMMARIZE = os.path.join(os.path.dirname(RUNNER), "summarize.py")
 
+# The runner starts an install once INSTALL_CAP + ROOM_MARGIN of disk is free, 12 GiB, and waits up to an hour for it.
+# A test machine may never have that free, and the tests install a few megabytes at most, so they ask for this much.
+SMALL_CAP = 2**29
+
 
 def load_runner(path=RUNNER):
     spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3], path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    if path == RUNNER:
+        module.INSTALL_CAP, module.ROOM_MARGIN = SMALL_CAP, 0
     return module
 
 
@@ -216,8 +222,10 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
                                      "title": "refactor: no behavior change", "tier": "AB"[i % 2], "n_commits": 1,
                                      "modified_py": ["pkg/mod.py"]}) + "\n")
     environment = {**os.environ, "GIT_CONFIG_GLOBAL": config, "GIT_CONFIG_COUNT": "0", "CLAIMCHECK_PILOT_ENGINE": "1"}
-    command = [sys.executable, RUNNER, paths["ids.txt"], paths["out.jsonl"], "--frame", paths["frame.jsonl"],
-               "--work", paths["work"], "--workers", "3"]
+    start = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import run_aidev as runner; "
+             f"runner.INSTALL_CAP, runner.ROOM_MARGIN = {SMALL_CAP}, 0; runner.main()")     # its workers are forked: the same
+    command = [sys.executable, "-c", start, os.path.dirname(RUNNER), paths["ids.txt"], paths["out.jsonl"],
+               "--frame", paths["frame.jsonl"], "--work", paths["work"], "--workers", "3"]
     done = subprocess.run(command, env=environment, capture_output=True, text=True)
     if os.getuid() != 0:
         assert done.returncode != 0 and "refusing to run: the sandbox is not isolated" in done.stderr, done.stderr
