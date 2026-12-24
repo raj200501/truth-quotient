@@ -1,30 +1,39 @@
 ok   topk: every proof is accepted
 ok   topk: a program that uses it: verdict given, with no axioms
-ok   topk: the executable from that verdict exits with 136; its contract says 136
+ok   topk: the executable from that verdict exits with 160; its contract says 160
 ok   guard: the first comparison starts at 0: refused: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `known.len-n.result` = 1, `length known.args.keys.now` = 1, `know; expected type `Sorted (take 0 known.args.keys.now)`, but this has type `Sorted (take 1 known.args.keys.now)`
 ok   guard: ties count as out of order: refused: expected type `known.element-keys-2.value < known.element-keys.value`, but this has type `known.element-keys-2.value ≤ known.element-keys.value`; expected type `known.element-keys.value ≤ known.element-keys-2.value`, but this has type `known.element-keys.value < known.element-keys-2.value`
 ok   guard: k is not capped at the length: refused: record `Rattle.topk.crate.needs.meets_b-known-0` has no field `if-k-n` — the fields that can be named here are `this-call`, `args`, `target`, `target-width`, `w; record `Rattle.topk.crate.needs.meets_b-known-6` has no field `if-k-n`
 ok   guard: k = 0 is not special: refused: record `Rattle.topk.crate.needs.meets_b-known-12` has no field `if-m-gt0` (an operator that touches a label is read as a part of it); record `Rattle.topk.crate.needs.meets_b-known-18` has no field `if-keys-keys-then-m-gt0` (an operator that touches a label is read as a part of it)
 ok   guard: the first later item is skipped: refused: as printed, the two types differ only where one has `known.j.result` (expected), right after `Separated (take known.if-k-n.m known.args.keys.now) (drop known.if; under `only` the hypotheses are just those that the goal binds: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `
-ok   guard: j is never advanced: refused: open goals loop-j-smaller (line 49)
-ok   shortcut: no check against the length: refused: open goals in_bounds-keys (line 24)
-ok   shortcut: one item too many: refused: open goals loop-i-preserved (line 23), loop-i-smaller (line 23)
+ok   guard: j is never advanced: refused: open goals loop-j-smaller (line 50)
+ok   shortcut: no check against the length: refused: open goals in_bounds-keys (line 25)
+ok   shortcut: one item too many: refused: open goals loop-i-preserved (line 24), loop-i-smaller (line 24)
 ok   shortcut: the index is read before it is checked: refused: `loop-i` is not a field of record `top_k_prefix-given` — its fields are `loop-keys`, `loop-keys-measure`
-ok   shortcut: no precondition: refused: open goals loop-i-init (line 22)
-ok   spec: B without 'outranks the rest': refused: as printed, the two types differ only where one has `Sorted s → B xs k → take k s ≡ take k xs` (expected), right after `(k : ℕ) → (xs : List ℕ) → (s : List ℕ) →; a tuple is checked against `B xs k`, which is not a `×` type
+ok   shortcut: no precondition: refused: open goals loop-i-init (line 23)
+ok   spec: B without 'outranks the rest': refused: as printed, the two types differ only where one has `Sorted s → B xs k → take k s ≡ take k xs` (expected), right after `(k : ℕ) → (xs : List ℕ) → (s : List ℕ) →; as printed, the two types differ only where one has `B xs k → Top xs k (take k xs)` (expected), right after `(k : ℕ) → (xs : List ℕ) →`
+ok   contract: as many items as asked for, even past the end: refused: as printed, the two types differ only where one has `B xs k → Top xs k (take k xs)` (expected), right after `(k : ℕ) → (xs : List ℕ) →`; as printed, the two types differ only where one has `Sorted s → Top xs k (take k s)` (expected), right after `(k : ℕ) → (xs : List ℕ) → (s : List ℕ) → Perm xs s
+ok   contract: what is left out ranks before the result: refused: as printed, the two types differ only where one has `B xs k → Top xs k (take k xs)` (expected), right after `(k : ℕ) → (xs : List ℕ) →`; as printed, the two types differ only where one has `Sorted s → Top xs k (take k s)` (expected), right after `(k : ℕ) → (xs : List ℕ) → (s : List ℕ) → Perm xs s
+ok   contract: one item more: refused: expected type `known.loop-i.out ≡ take (known.args.k + 1) s`, but this has type `known.loop-i.out ≡ take known.args.k s`; expected type `known.if-meets_b.value ≡ take known.args.k s`, but this has type `known.if-meets_b.value ≡ take (known.args.k + 1) s`
+ok   contract: the guard looks at the first k only: refused: open goals top_k_prefix-requires (line 69)
 ok   top_k: the copy is not sorted: refused: record `Rattle.topk.crate.needs.top_k-known-9` has no field `deref_mut`; `record {if-meets_b : record {is : Equal {𝓁} Bool known.meets_b.result false}; new-copy : record {result : vec-Vec-Value ℕ alloc-Global-Value; ensures : record 
-ok   top_k: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 67)
-note same: the loop's two conditions swapped: refused: record `Rattle.topk.crate.needs.top_k_prefix-known-9` has no field `not-then-i-k`
-note same: top_k always sorts: refused: record `Rattle.topk.crate.needs.top_k-known-22` has no field `if-meets_b` (an operator that touches a label is read as a part of it)
+ok   top_k: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 69)
+note same: the loop's two conditions swapped: refused: record `Rattle.topk.crate.needs.top_k_prefix-known-9` has no field `not-then-i-k`; record `Rattle.topk.crate.needs.top_k_prefix-known-9` has no field `not-then-i-k`
+note same: top_k always sorts: refused: record `Rattle.topk.crate.needs.top_k-known-22` has no field `if-meets_b` (an operator that touches a label is read as a part of it); record `Rattle.topk.crate.needs.top_k-known-22` has no field `if-meets_b` (an operator that touches a label is read as a part of it)
+ok   contract: the guard may do nothing, but allocates: refused: open goals push-effects (line 39), drop-kept-effects (line 45), drop-kept-effects-2 (line 54), drop-kept-effects-3 (line 60)
+ok   contract: top_k may do nothing, but allocates: refused: open goals top_k_prefix-effects (line 69), push-effects (line 73), push-then-i-len-effects (line 79), drop-copy-effects (line 83)
 ok   posts: every proof is accepted
 ok   posts: a program that uses it: verdict given, with no axioms
-ok   posts: the executable from that verdict exits with 136; its contract says 136
+ok   posts: the executable from that verdict exits with 162; its contract says 162
 ok   posts: a lower score ranks higher: refused: open goals returns (line 17)
 ok   posts: a tie in score goes to the higher ID: refused: open goals returns (line 17)
 ok   posts: ties are not broken: refused: open goals returns (line 17)
-ok   posts: ties are not broken, in code and spec: refused: open goals returns (line 73)
-ok   posts: the sort's comparison is backwards: refused: open goals returns (line 73)
+ok   posts: ties are not broken, in code and spec: refused: open goals returns (line 75)
+ok   posts: the sort's comparison is backwards: refused: open goals returns (line 75)
 ok   posts: the copy is not sorted: refused: record `Rattle.posts.crate.needs.top_k-known-9` has no field `deref_mut`; `record {if-meets_b : record {is : Equal {𝓁} Bool known.meets_b.result false}; new-copy : record {result : List (ℤ × ℕ); ensures : record {value : result ≡ []};
-ok   posts: the guard skips the first later post: refused: open goals overflow_add-j (line 50)
-ok   posts: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 67)
+ok   posts: the guard skips the first later post: refused: open goals overflow_add-j (line 51)
+ok   posts: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 69)
+ok   posts: contract: as many items as asked for, even past the end: refused: computed as far as they go, the two types differ only where one has `known.args.k` (expected) and the other has `(min known.args.k (length known.args.posts.now); computed as far as they go, the two types differ only where one has `known.args.k` (expected) and the other has `(min known.args.k (length known.args.posts.now)
+ok   posts: contract: what is left out ranks before the result: refused: computed as far as they go, the two types differ only where one has `Memᴰ a x ∥₁ → (b : ℤ × ℕ) → ∥ Memᴰ b (take known.args.k known.args.posts.now) ∥₁ → b.0 <ℤ a; computed as far as they go, the two types differ only where one has `Memᴰ a x ∥₁ → (b : ℤ × ℕ) → ∥ Memᴰ b (take known.args.k way.borrow-deref_mut.new) ∥₁ → b.0 
+ok   posts: contract: the guard may do nothing, but allocates: refused: open goals push-effects (line 43), drop-kept-effects (line 48), drop-kept-effects-2 (line 56), drop-kept-effects-3 (line 62)
 all as expected

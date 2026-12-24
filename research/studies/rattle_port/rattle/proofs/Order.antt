@@ -7,7 +7,7 @@ from native.List use
     take-take, take_of_length-le
 from native.Nat use le_antisymm, ℕ_set
 use Rattle.topk.crate.proofs.Sorting
-from Rattle.topk.specs use B, Separated, Sorted
+from Rattle.topk.specs use B, Separated, Sorted, Top
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_take, take_next
 from std.List use append-nil, append_cancel_left, List, Mem, Pairwise, Perm, Pairwise-append, Pairwise-cons, [], mem-append,
     mem-cons_of_mem, mem-cons_self, not-mem-nil, perm-append_left_iff,
@@ -35,6 +35,12 @@ sufficient = Sorting.sufficient ◌≤◌ at_most_prop ℕ_set at_most_refl at_m
 
 pub unique : (p s : List ℕ) → Perm s p → Sorted s → Sorted p → s ≡ p
 unique = Sorting.unique ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+pub top-prefix : (k : ℕ) (xs : List ℕ) → B xs k → Top xs k (take k xs)
+top-prefix = Sorting.top-prefix ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+pub top-sorted : (k : ℕ) (xs s : List ℕ) → Perm xs s → Sorted s → Top xs k (take k s)
+top-sorted = Sorting.top-sorted ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
 
 -- ---- Members and elements
 

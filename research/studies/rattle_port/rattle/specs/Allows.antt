@@ -1,0 +1,12 @@
+-- What each function may do besides return its result: the guard nothing, the others also allocate. So none makes a
+-- system call of its own, starts a thread or waits, and running out of memory can only stop the two that allocate.
+from Prim.Native.String use String
+from RattleDescriptions.Mode use Allowance, allocations, no_more
+from std.List use List, [], ◌∷◌
+
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [
+  ("meets_b", no_more),
+  ("top_k_prefix", allocations),
+  ("top_k", allocations),
+]

@@ -11,11 +11,12 @@ from Rattle.core.specs.Traits.Cmp use Greater, IsSorted, nat_cmp
 from Rattle.topk.crate.needs use
     meets_b-loop-i-init-goal, meets_b-loop-i-preserved-goal, meets_b-loop-j-init-goal, meets_b-loop-j-preserved-goal,
     meets_b-returns-goal, meets_b-returns-then-keys-keys-goal, meets_b-returns-then-keys-keys-2-goal,
-    top_k-loop-i-init-goal, top_k-returns-goal, top_k_prefix-returns-goal
+    top_k-loop-i-init-goal, top_k-returns-goal, top_k-returns-clause-ranked-goal, top_k_prefix-returns-goal,
+    top_k_prefix-returns-clause-ranked-goal
 from Rattle.topk.crate.proofs.Order use
     b_of_none, from_k, not_separated, not_sorted, nothing_after, separated_grows, separated_nil, sorted_grows, sorted_of_elements,
-    sorted_one, sorted_prefix, sufficient, taken, to_k, unique
-from Rattle.topk.specs use B, Separated, Sorted
+    sorted_one, sorted_prefix, sufficient, taken, to_k, top-prefix, top-sorted, unique
+from Rattle.topk.specs use B, Separated, Sorted, Top
 from native.List use drop, length, take, take_of_length-le
 from std.List use List, Perm, append-nil, append_assoc
 use std.List.Perm
@@ -39,6 +40,18 @@ top_k_prefix-returns known s permutes sorted =
       ] in
     now.2 ∙ taken known.args.keys.now known.loop-i.i known.args.k now.1 stop
     ∙ sym (sufficient known.args.k known.args.keys.now s permutes sorted now.0)
+
+pub top_k_prefix-returns-clause-ranked {𝓁} : top_k_prefix-returns-clause-ranked-goal {𝓁}
+top_k_prefix-returns-clause-ranked known =
+    let now = known.loop-i.invariant in
+    let xs = known.args.keys.now in
+    let stop : (known.args.k ≤ known.loop-i.i) ⊎ (length xs ≤ known.loop-i.i) =
+      elim known.not-then-i-k.branch [
+        | inl way ↦ inl way.if-i-k.is
+        | inr way ↦ inr (omega only (way.if-i-len.is, way.len.ensures.value))
+      ] in
+    subst (Top xs known.args.k) (sym (now.2 ∙ taken xs known.loop-i.i known.args.k now.1 stop))
+      (top-prefix known.args.k xs now.0)
 
 -- ---- The guard
 
@@ -146,4 +159,22 @@ top_k-returns known s permutes sorted =
           let same : copy ≡ s =
             unique s copy (Perm.trans (Perm.symm now.0) permutes) now.1 sorted in
           way.value-is ∙ now.3 ∙ taken copy way.loop-i.i known.args.k now.2 stop ∙ ap (take known.args.k) same)
+    ]
+
+pub top_k-returns-clause-ranked {𝓁} : top_k-returns-clause-ranked-goal {𝓁}
+top_k-returns-clause-ranked known =
+    let xs = known.args.keys.now in
+    elim known.if-meets_b.branch [
+      | inl way ↦ subst (Top xs known.args.k) (sym way.value-is) way.top_k_prefix.ensures.ranked
+      | inr way ↦ (
+          let now = way.loop-i.invariant in
+          let copy = way.borrow-deref_mut.new in
+          let stop : (known.args.k ≤ way.loop-i.i) ⊎ (length copy ≤ way.loop-i.i) =
+            elim way.not-then-i-k.branch [
+              | inl end ↦ inl end.if-i-k.is
+              | inr end ↦ inr (omega only (end.if-i-len.is, end.len.ensures.value))
+            ] in
+          subst (Top xs known.args.k)
+            (sym (way.value-is ∙ now.3 ∙ taken copy way.loop-i.i known.args.k now.2 stop))
+            (top-sorted known.args.k xs copy now.0 now.1))
     ]

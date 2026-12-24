@@ -1,8 +1,10 @@
 -- Specs for the crate. The same definitions, with their theorems, are checked in
 -- ../../antt/src/TopK.antt over an abstract order; here the order is ≤ on ℕ.
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use List, drop, take, ℕ, ◌≤◌
-from std.List use Mem, Pairwise
+from RattleGenerated.Prelude use List, drop, length, min, take, ℕ, ◌≤◌, ◌≡◌, ◌++◌
+from std.List use Mem, Pairwise, Perm
+
+pub mod Allows
 
 abbrev pub Sorted : List ℕ → Type 0
 Sorted l = Pairwise (λ a b. a ≤ b) l
@@ -12,3 +14,9 @@ Separated p t = (a : ℕ) → Mem a p → (b : ℕ) → Mem b t → a ≤ b
 
 abbrev pub B : List ℕ → ℕ → Type 0
 B xs k = Sorted (take k xs) × Separated (take k xs) (drop k xs)
+
+-- The whole promise, with no sorted order given: `out` is sorted, as long as asked for or as the list allows, and holds
+-- items of xs, of which each that it leaves out ranks after each that it holds. `rest` is what it leaves out.
+abbrev pub Top : List ℕ → ℕ → List ℕ → Type 0
+Top xs k out =
+    (rest : List ℕ) × Perm xs (out ++ rest) × Sorted out × Separated out rest × (length out ≡ min k (length xs))

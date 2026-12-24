@@ -42,8 +42,8 @@ change, such as `requires`, so some of the 19 parts may not be needed there.
 - **Against rustc.** With its clauses removed the crate is plain Rust. Built with overflow checks, it gives the same
   result as the TLA+ modules on every input above. The inputs also agree: TLC runs `top_k_prefix` on exactly those that
   `meets_b`, as built by rustc, accepts.
-- **Planted bugs.** 13 changes to the code or the spec are each reported, by the property they should break: 12 in the
-  code, and one that drops "outranks the rest" from B, the same negative check as in AnTT. Two rewrites that change
+- **Planted bugs.** 17 changes are each reported, by the property they should break: 12 in the code, one that drops
+  "outranks the rest" from B, the same negative check as in AnTT, and 4 that make a contract false. Two rewrites that change
   nothing pass.
 - **Refusals.** Anything outside the subset is an error (`tests/test_rattle_tla.py`, which needs no Java).
 
@@ -56,8 +56,8 @@ change, such as `requires`, so some of the 19 parts may not be needed there.
 - `sort_unstable` may leave any sorted permutation, as its contract says.
 - `UMax` stands for 2^64 - 1. It is set just above the longest list, so overflow is within reach of the search.
 - A `#[total]` function must return, assuming only that it keeps taking steps.
-- `B`, `Sorted` and `Separated` are compiled from `../rattle/specs/Lib.antt`. `Perm`, `Pairwise`, `Mem`, `take` and `drop` are
-  written by hand in [`RattlePrelude.tla`](RattlePrelude.tla).
+- `B`, `Sorted`, `Separated` and `Top` are compiled from `../rattle/specs/Lib.antt`. `Perm`, `Pairwise`, `Mem`, `take`, `drop` and
+  `min` are written by hand in [`RattlePrelude.tla`](RattlePrelude.tla).
 
 Not modelled: memory, ownership and borrowing, running out of memory (which Rattle's `#[total]` allows too), and
 integers other than `u64` and `usize`. A wrong contract that both the crate and its spec share would not be noticed.

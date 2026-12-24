@@ -96,3 +96,53 @@ unique p s q hs hp =
 
 pub exact : (k : ℕ) (xs s : List A) → Perm xs s → Sorted s → (take k s ≡ take k xs) ↔ B xs k
 exact k xs s p hs = (necessary k xs s p hs, sufficient k xs s p hs)
+
+-- ---- The whole promise, `Top` in the crates' specs
+
+abbrev pub Top : List A → ℕ → List A → Type 0
+Top xs k out =
+    (rest : List A) × Perm xs (out ++ rest) × Sorted out × Separated out rest × (length out ≡ min k (length xs))
+
+-- Where B holds, the shortcut's result keeps it.
+pub top-prefix : (k : ℕ) (xs : List A) → B xs k → Top xs k (take k xs)
+top-prefix k xs b =
+    (drop k xs, subst (Perm xs) (sym (take-append-drop k xs)) (Perm.refl xs), b.0, b.1, length-take k xs)
+
+-- So do the first k items of any sorted order.
+pub top-sorted : (k : ℕ) (xs s : List A) → Perm xs s → Sorted s → Top xs k (take k s)
+top-sorted k xs s p hs =
+    let split = sorted-split k s hs in
+    (drop k s, subst (Perm xs) (sym (take-append-drop k s)) p, split.0, split.1,
+      length-take k s ∙ ap (min k) (sym (Perm-length-eq p)))
+
+leads : (a : A) (p t : List A) → Sorted (a ∷ p) → Separated (a ∷ p) t → (c : A) → Mem c (a ∷ (p ++ t)) → le a c
+leads a p t hp sep c m =
+    Or.elim (le_prop a c) (eq-or-mem_of_mem-cons m)
+        (λ e. subst (λ x. le a x) (sym e) (le_refl a))
+        (λ m. Or.elim (le_prop a c) (mem-append.0 m)
+            (λ m1. (Pairwise-cons.0 hp).0 c m1)
+            (λ m2. sep a mem-cons_self c m2))
+
+pub same-start : (p q t u : List A) → Perm (p ++ t) (q ++ u) → Sorted p → Separated p t → Sorted q → Separated q u
+    → length p ≡ length q → p ≡ q
+same-start [] [] t u _ _ _ _ _ _ = refl
+same-start [] (b ∷ q) t u _ _ _ _ _ size = absurd (omega only size)
+same-start (a ∷ p) [] t u _ _ _ _ _ size = absurd (omega only size)
+same-start (a ∷ p) (b ∷ q) t u h hp sp hq sq size =
+    let e : a ≡ b =
+        antisymm a b (leads a p t hp sp b (Perm.subset (Perm.symm h) b mem-cons_self))
+            (leads b q u hq sq a (Perm.subset h a mem-cons_self)) in
+    let h' : Perm (p ++ t) (q ++ u) =
+        (perm-cons a).0 (subst (λ x. Perm (a ∷ (p ++ t)) (x ∷ (q ++ u))) (sym e) h) in
+    ap₂ (λ x xs. x ∷ xs) e
+        (same-start p q t u h' (Pairwise-cons.0 hp).1 (λ x mx y my. sp x (mem-cons_of_mem a mx) y my)
+            (Pairwise-cons.0 hq).1 (λ x mx y my. sq x (mem-cons_of_mem b mx) y my) (omega only size))
+
+-- `Top` fixes the answer: two results that meet it are equal.
+pub top-unique : (k : ℕ) (xs a b : List A) → Top xs k a → Top xs k b → a ≡ b
+top-unique k xs a b f g =
+    same-start a b f.0 g.0 (Perm.trans (Perm.symm f.1) g.1) f.2 f.3 g.2 g.3 (f.4 ∙ sym g.4)
+
+-- And it gives the other promise, that the result is the first k items of every sorted order.
+pub top-first : (k : ℕ) (xs a : List A) → Top xs k a → (s : List A) → Perm xs s → Sorted s → a ≡ take k s
+top-first k xs a f s p hs = top-unique k xs a (take k s) f (top-sorted k xs s p hs)

@@ -31,6 +31,18 @@ POSTS_CHANGES = [
     ("posts: the copy is not sorted", "top_k", "code", "copy.sort_unstable_by(", "let _ = (", "Ensures"),
     ("posts: the guard skips the first later post", "meets_b", "code", "let mut j = m;", "let mut j = m + 1;", "Ensures"),
     ("posts: the shortcut is always taken", "top_k", "code", "if meets_b(posts, k) {", "if true {", "NoFault"),
+    ("posts: contract: as many items as asked for, even past the end", "top_k_prefix", "specs", "length out ≡ min k (length xs)",
+     "length out ≡ k", "Ensures"),
+    ("posts: contract: what is left out ranks before the result", "top_k_prefix", "specs", "Separated out rest", "Separated rest out",
+     "Ensures"),
+    ("posts: contract: the guard may do nothing, but allocates", "meets_b", "code", "let n = posts.len();", "let n = posts.len();\n    "
+     "let mut kept: Vec<u64> = Vec::new();\n    kept.push(1);", "Allows"),
+]
+# What a function may do is in specs/Allows.antt, which the TLA+ model doesn't have.
+TOPK_CHANGES = [
+    ("contract: the guard may do nothing, but allocates", "meets_b", "code", "let n = keys.len();", "let n = keys.len();\n    "
+     "let mut kept: Vec<u64> = Vec::new();\n    kept.push(1);", "Allows"),
+    ("contract: top_k may do nothing, but allocates", "top_k", "allows", '("top_k", allocations)', '("top_k", no_more)', "Allows"),
 ]
 
 
@@ -73,7 +85,8 @@ def main():
             return target
 
         def replace(crate, where, old, new):
-            path = os.path.join(crate, *{"code": ("src", "lib.rt"), "specs": ("specs", "Lib.antt")}[where])
+            path = os.path.join(crate, *{"code": ("src", "lib.rt"), "specs": ("specs", "Lib.antt"),
+                                         "allows": ("specs", "Allows.antt")}[where])
             with open(path, encoding="utf-8") as handle:
                 text = handle.read()
             if old not in text:
@@ -88,7 +101,7 @@ def main():
             run = subprocess.run(command, cwd=folder, capture_output=True, text=True)
             return run.returncode == 0, run.stdout + run.stderr
 
-        for source, name, program, changes in ((HERE, "topk", "program", tla_changes()), (POSTS, "posts", "posts_program", POSTS_CHANGES)):
+        for source, name, program, changes in ((HERE, "topk", "program", tla_changes() + TOPK_CHANGES), (POSTS, "posts", "posts_program", POSTS_CHANGES)):
             copy(source, name)
             copy(os.path.join(source, "program"), program)
             accepted, out = build(name)
@@ -99,7 +112,9 @@ def main():
                 f"refused:\n{out[-3000:]}" if not accepted else f"axioms: {axioms}" if axioms else "verdict given, with no axioms"))
             if accepted:
                 status = subprocess.run([os.path.join(folder, "bazel-bin", program, program)]).returncode
-                say(status == 136, f"{name}: the executable from that verdict exits with {status}; its contract says 136")
+                with open(os.path.join(source, "program", "src", "main.rt"), encoding="utf-8") as handle:
+                    promised = int(re.search(r"ensures \{ result ≡ (\d+) \}", handle.read()).group(1))
+                say(status == promised, f"{name}: the executable from that verdict exits with {status}; its contract says {promised}")
             for what, _, where, old, new, bug in changes:
                 crate = copy(source, name)
                 if where == "both":

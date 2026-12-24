@@ -22,6 +22,7 @@ pub fn before(a: &Post, b: &Post) -> bool
 pub fn top_k_prefix(posts: &[Post], k: usize) -> Vec<Post>
     requires { specs.B posts.now k }
     ensures { (s : List specs.Post) → Perm posts.now s → specs.Sorted s → result ≡ take k s }
+    ensures ranked { specs.Top posts.now k result }
 {
     let mut out = Vec::new();
     let mut i = 0;
@@ -62,6 +63,7 @@ pub fn meets_b(posts: &[Post], k: usize) -> bool
 #[total]
 pub fn top_k(posts: &[Post], k: usize) -> Vec<Post>
     ensures { (s : List specs.Post) → Perm posts.now s → specs.Sorted s → result ≡ take k s }
+    ensures ranked { specs.Top posts.now k result }
 {
     if meets_b(posts, k) {
         top_k_prefix(posts, k)

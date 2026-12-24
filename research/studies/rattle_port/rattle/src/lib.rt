@@ -17,6 +17,7 @@ ghost { from std.List use Perm };
 pub fn top_k_prefix(keys: &[u64], k: usize) -> Vec<u64>
     requires { specs.B keys.now k }
     ensures { (s : List ℕ) → Perm keys.now s → specs.Sorted s → result ≡ take k s }
+    ensures ranked { specs.Top keys.now k result }
 {
     let mut out = Vec::new();
     let mut i = 0;
@@ -62,6 +63,7 @@ pub fn meets_b(keys: &[u64], k: usize) -> bool
 #[total]
 pub fn top_k(keys: &[u64], k: usize) -> Vec<u64>
     ensures { (s : List ℕ) → Perm keys.now s → specs.Sorted s → result ≡ take k s }
+    ensures ranked { specs.Top keys.now k result }
 {
     if meets_b(keys, k) {
         top_k_prefix(keys, k)

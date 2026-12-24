@@ -1,21 +1,36 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use [], pos, ◌∷◌
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, [], false, pos, take, true, ◌∷◌, ◌≡◌
 from RattleIntegers.Integer use neg_ℤ
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.posts.specs use Before, Post, Sorted
-from Rattle.posts_program.crate.needs use main-prove-goal, main-prove-2-goal
-from Rattle.posts_program.crate.proofs.Order use before_chain, before_prop
-from std.List use List, Pairwise, Pairwise-cons, Perm, eq-or-mem_of_mem-cons, not-mem-nil
+from Rattle.posts.specs use B, Before, Post, Sorted, Top
+from Rattle.posts_program.crate.needs use
+    main-prove-goal, main-prove-2-goal, main-prove-3-goal, main-prove-6-goal, main-prove-7-goal, main-prove-8-goal, main-prove-9-goal
+from Rattle.posts_program.crate.proofs.Order use before_antisymm, before_chain, before_prop, before_refl, post_set
+use Rattle.posts_program.crate.proofs.Sorting
+from std.List use List, Pairwise, Pairwise-cons, Perm, eq-or-mem_of_mem-cons, mem-cons_of_mem, mem-cons_self, not-mem-nil
 use std.List.Perm
 from std.Logic use inl, inr
 use std.Logic.Or
 from std.Path use refl, subst, sym
 
 pub mod Order
+pub mod Sorting
 
 pub ruleset default_tactic = (auto)
+
+-- `ranked` alone fixes the result.
+fixed : (k : ℕ) (xs out : List Post) → Top xs k out → (s : List Post) → Perm xs s → Sorted s → out ≡ take k s
+fixed = Sorting.top-first Before before_prop post_set before_refl before_antisymm
+
+shortcut_right : (k : ℕ) (xs s : List Post) → Perm xs s → Sorted s → take k s ≡ take k xs → B xs k
+shortcut_right = Sorting.necessary Before before_prop post_set before_refl before_antisymm
+
+not_true : (b : Bool) → (b ≡ true → ⊥) → b ≡ false
+not_true true never = absurd (never refl)
+not_true false _ = refl
 
 one_sorted : (a : Post) → Sorted (a ∷ [])
 one_sorted a = Pairwise.cons (λ b m. absurd (not-mem-nil m)) Pairwise.nil
@@ -27,7 +42,6 @@ more_sorted a b l first rest =
             (λ e. subst (Before a) (sym e) first)
             (λ later. before_chain a b c first ((Pairwise-cons.0 rest).0 c later)))
         rest
-
 
 pub main-prove {𝓁} : main-prove-goal {𝓁}
 main-prove known =
@@ -43,11 +57,49 @@ main-prove known =
             (more_sorted b a (c ∷ []) (inr (refl, omega))
                 (more_sorted a c [] (inl (record { by_parts = omega })) (one_sorted c))))
 
+-- The posts that the shortcut is right for.
+abbrev first : Post
+first = (pos 9, 1)
+abbrev second : Post
+second = (pos 9, 2)
+abbrev last : Post
+last = (neg_ℤ (pos 5), 0)
+
+ready_sorted : Sorted (first ∷ second ∷ last ∷ [])
+ready_sorted =
+    more_sorted first second (last ∷ []) (inr (refl, omega))
+        (more_sorted second last [] (inl (record { by_parts = omega })) (one_sorted last))
+
 pub main-prove-2 {𝓁} : main-prove-2-goal {𝓁}
-main-prove-2 known =
-    let a : Post = (pos 9, 1) in
-    let b : Post = (pos 9, 2) in
-    let c : Post = (neg_ℤ (pos 5), 0) in
-    known.top_k-front.ensures.value (a ∷ b ∷ c ∷ []) (Perm.refl _)
-        (more_sorted a b (c ∷ []) (inr (refl, omega))
-            (more_sorted b c [] (inl (record { by_parts = omega })) (one_sorted c)))
+main-prove-2 known = known.top_k-front.ensures.value (first ∷ second ∷ last ∷ []) (Perm.refl _) ready_sorted
+
+pub main-prove-3 {𝓁} : main-prove-3-goal {𝓁}
+main-prove-3 known =
+    let a : Post = (neg_ℤ (pos 1), 5) in
+    let b : Post = (pos 0, 2) in
+    fixed 9 (a ∷ b ∷ []) known.top_k-all.result known.top_k-all.ensures.ranked (b ∷ a ∷ []) (Perm.swap b a [])
+        (more_sorted b a [] (inl (record { by_parts = omega })) (one_sorted a))
+
+-- The best post, with score 12, is not first.
+pub main-prove-6 {𝓁} : main-prove-6-goal {𝓁}
+main-prove-6 known =
+    let a : Post = (pos 10, 4) in
+    let d : Post = (pos 12, 1) in
+    not_true known.meets_b-refused.result λ yes.
+        let b = known.meets_b-refused.ensures.value.0 yes in
+        let wrong : Before a d = b.1 a mem-cons_self d (mem-cons_of_mem _ (mem-cons_of_mem _ mem-cons_self)) in
+        grind (auto, wrong)
+
+pub main-prove-7 {𝓁} : main-prove-7-goal {𝓁}
+main-prove-7 known =
+    known.meets_b-allowed-1.ensures.value.1
+        (shortcut_right 2 (first ∷ second ∷ last ∷ []) (first ∷ second ∷ last ∷ []) (Perm.refl _) ready_sorted refl)
+
+pub main-prove-8 {𝓁} : main-prove-8-goal {𝓁}
+main-prove-8 known =
+    fixed 2 (first ∷ second ∷ last ∷ []) known.top_k_prefix-short.result known.top_k_prefix-short.ensures.ranked
+        (first ∷ second ∷ last ∷ []) (Perm.refl _) ready_sorted
+
+pub main-prove-9 {𝓁} : main-prove-9-goal {𝓁}
+main-prove-9 known =
+    not_true known.before-tie.result λ yes. grind (auto, known.before-tie.ensures.value.0 yes)

@@ -96,7 +96,8 @@ def cut_clauses(source):
     code = re.sub(r"//[^\n]*", lambda m: " " * len(m.group()), source)
     clauses, out = [], list(code)
     for match in re.finditer(r"\b(requires|ensures|ghost)\b([^{};]*)\{", code):
-        if match.group(2).strip():
+        name = match.group(2).strip()
+        if name and not (match.group(1) == "ensures" and re.fullmatch(r"[a-z]\w*", name) and name != "io"):
             raise Unsupported(f"named or unusual clause: {match.group().strip()}")
         depth, end = 1, match.end()
         while depth:
@@ -273,12 +274,13 @@ def parse_args(t):
 
 ANTT = re.compile(r"\s+|(?P<num>\d+)(?![\w.])|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(?P<op>\+\+|[-+():ℕ→↔×⊎≡≢≤≥<>λ.])")
 RELATIONS = {"≡": "=", "≢": "#", "≤": "<=", "≥": ">=", "<": "<", ">": ">"}
-KNOWN = {"take": ("Take", 2), "drop": ("Drop", 2), "length": ("Len", 1), "Mem": ("Mem", 2), "Perm": ("Perm", 2)}
+KNOWN = {"take": ("Take", 2), "drop": ("Drop", 2), "length": ("Len", 1), "min": ("Min", 2), "Mem": ("Mem", 2), "Perm": ("Perm", 2)}
 
 
 class Clause:
     """A proposition of the clauses' subset of AnTT, as TLA+.  `names` maps what is in scope to TLA+ text and `specs`
-    the spec functions to their number of arguments.  A bound number ranges over Nats and a bound list over Lists."""
+    the spec functions to their number of arguments.  A bound number ranges over Nats and a bound list over Lists, both in
+    `(x : T) → P` (for all) and in `(x : T) × P` (there is)."""
 
     def __init__(self, text, names, specs):
         self.text, self.items, at = text, [], 0
@@ -319,7 +321,9 @@ class Clause:
             while self.peek() != ")":
                 kind.append(self.next())
             self.need(")")
-            self.need("→")
+            sign = self.next()
+            if sign not in ("→", "×"):
+                raise Unsupported(f"clause {self.text!r}: expected '→' or '×'")
             domain = {"ℕ": "Nats", "List ℕ": "Lists"}.get(" ".join(kind))
             if domain is None:
                 raise Unsupported(f"clause {self.text!r}: a bound {' '.join(kind)}")
@@ -328,7 +332,7 @@ class Clause:
             self.names.pop(name)
             if before is not None:
                 self.names[name] = before
-            return f"(\\A {name}_ \\in {domain} : {body})"
+            return f"(\\{'A' if sign == '→' else 'E'} {name}_ \\in {domain} : {body})"
         left = self.both()
         if self.peek() == "→":
             self.next()
@@ -431,9 +435,9 @@ def compile_specs(text):
     counts, out = {}, []
     blocks = [b.strip() for b in re.split(r"\n\s*\n", text) if b.strip()]
     for block in blocks:
-        if all(line.startswith("from ") for line in block.splitlines()):
+        if all(line.startswith(("from ", "pub mod ")) for line in block.splitlines()):
             continue
-        match = re.fullmatch(r"abbrev pub (\w+) :([^\n]*)→ Type 0\n\1((?: \w+)*) = (.*)", block, re.S)
+        match = re.fullmatch(r"abbrev pub (\w+) :([^\n]*)→ Type 0\n\1((?: \w+)*) =\s+(.*)", block, re.S)
         if match is None:
             raise Unsupported(f"spec definition: {block[:80]!r}")
         name, params = match.group(1), match.group(3).split()

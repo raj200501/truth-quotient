@@ -2,16 +2,42 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ◌≤◌, ℕ
-from RattleGenerated.Prelude use [], ◌∷◌
+from RattleGenerated.Prelude use Bool, [], false, take, true, ◌∷◌, ◌≡◌
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.program.crate.needs use main-prove-goal, main-prove-2-goal
-from Rattle.topk.specs use Sorted
+from Rattle.program.crate.needs use
+    main-prove-goal, main-prove-2-goal, main-prove-3-goal, main-prove-4-goal, main-prove-7-goal, main-prove-8-goal, main-prove-9-goal
+use Rattle.program.crate.proofs.Sorting
+from Rattle.topk.specs use B, Sorted, Top
 from native.Bridge use le_prop
-from std.List use List, Mem, Pairwise, Pairwise-cons, Perm, eq-or-mem_of_mem-cons, not-mem-nil
+from native.Nat use le_antisymm, ℕ_set
+from std.List use List, Mem, Pairwise, Pairwise-cons, Perm, eq-or-mem_of_mem-cons, mem-cons_self, not-mem-nil
 use std.List.Perm
 use std.Logic.Or
+from std.Path use refl
+
+pub mod Sorting
 
 pub ruleset default_tactic = (auto)
+
+at_most_prop : (a b : ℕ) → IsProp (a ≤ b)
+at_most_prop a b = le_prop {n = a} {m = b}
+
+at_most_refl : (a : ℕ) → a ≤ a
+at_most_refl _ = omega
+
+at_most_antisymm : (a b : ℕ) → a ≤ b → b ≤ a → a ≡ b
+at_most_antisymm _ _ = le_antisymm
+
+-- `ranked` alone fixes the result.
+fixed : (k : ℕ) (xs out : List ℕ) → Top xs k out → (s : List ℕ) → Perm xs s → Sorted s → out ≡ take k s
+fixed = Sorting.top-first ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+shortcut_right : (k : ℕ) (xs s : List ℕ) → Perm xs s → Sorted s → take k s ≡ take k xs → B xs k
+shortcut_right = Sorting.necessary ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+not_true : (b : Bool) → (b ≡ true → ⊥) → b ≡ false
+not_true true never = absurd (never refl)
+not_true false _ = refl
 
 one_sorted : (a : ℕ) → Sorted (a ∷ [])
 one_sorted a = Pairwise.cons (λ b m. absurd (not-mem-nil m)) Pairwise.nil
@@ -24,6 +50,12 @@ more_sorted a b l first rest =
             (λ later. (let le = (Pairwise-cons.0 rest).0 c later in omega only (le, first))))
         rest
 
+ready_order : Perm {A = ℕ} (1 ∷ 2 ∷ 9 ∷ 5 ∷ []) (1 ∷ 2 ∷ 5 ∷ 9 ∷ [])
+ready_order = Perm.cons 1 (Perm.cons 2 (Perm.swap 5 9 []))
+
+ready_sorted : Sorted (1 ∷ 2 ∷ 5 ∷ 9 ∷ [])
+ready_sorted = more_sorted 1 2 (5 ∷ 9 ∷ []) omega (more_sorted 2 5 (9 ∷ []) omega (more_sorted 5 9 [] omega (one_sorted 9)))
+
 pub main-prove {𝓁} : main-prove-goal {𝓁}
 main-prove known =
     known.top_k-sorted.ensures.value (1 ∷ 2 ∷ 4 ∷ 5 ∷ [])
@@ -32,7 +64,32 @@ main-prove known =
         (more_sorted 1 2 (4 ∷ 5 ∷ []) omega (more_sorted 2 4 (5 ∷ []) omega (more_sorted 4 5 [] omega (one_sorted 5))))
 
 pub main-prove-2 {𝓁} : main-prove-2-goal {𝓁}
-main-prove-2 known =
-    known.top_k-front.ensures.value (1 ∷ 2 ∷ 5 ∷ 9 ∷ [])
-        (Perm.cons 1 (Perm.cons 2 (Perm.swap 5 9 [])))
-        (more_sorted 1 2 (5 ∷ 9 ∷ []) omega (more_sorted 2 5 (9 ∷ []) omega (more_sorted 5 9 [] omega (one_sorted 9))))
+main-prove-2 known = known.top_k-front.ensures.value (1 ∷ 2 ∷ 5 ∷ 9 ∷ []) ready_order ready_sorted
+
+pub main-prove-3 {𝓁} : main-prove-3-goal {𝓁}
+main-prove-3 known =
+    fixed 3 (3 ∷ 1 ∷ 3 ∷ 1 ∷ []) known.top_k-ties.result known.top_k-ties.ensures.ranked (1 ∷ 1 ∷ 3 ∷ 3 ∷ [])
+        (Perm.trans (Perm.swap 1 3 (3 ∷ 1 ∷ []))
+            (Perm.trans (Perm.cons 1 (Perm.cons 3 (Perm.swap 1 3 []))) (Perm.cons 1 (Perm.swap 1 3 (3 ∷ [])))))
+        (more_sorted 1 1 (3 ∷ 3 ∷ []) omega (more_sorted 1 3 (3 ∷ []) omega (more_sorted 3 3 [] omega (one_sorted 3))))
+
+pub main-prove-4 {𝓁} : main-prove-4-goal {𝓁}
+main-prove-4 known =
+    fixed 9 (2 ∷ 1 ∷ []) known.top_k-all.result known.top_k-all.ensures.ranked (1 ∷ 2 ∷ []) (Perm.swap 1 2 [])
+        (more_sorted 1 2 [] omega (one_sorted 2))
+
+pub main-prove-7 {𝓁} : main-prove-7-goal {𝓁}
+main-prove-7 known =
+    not_true known.meets_b-refused.result λ yes.
+        let b = known.meets_b-refused.ensures.value.0 yes in
+        let wrong = (Pairwise-cons.0 (Pairwise-cons.0 b.0).1).0 1 mem-cons_self in
+        omega only wrong
+
+pub main-prove-8 {𝓁} : main-prove-8-goal {𝓁}
+main-prove-8 known =
+    known.meets_b-allowed-1.ensures.value.1 (shortcut_right 2 (1 ∷ 2 ∷ 9 ∷ 5 ∷ []) (1 ∷ 2 ∷ 5 ∷ 9 ∷ []) ready_order ready_sorted refl)
+
+pub main-prove-9 {𝓁} : main-prove-9-goal {𝓁}
+main-prove-9 known =
+    fixed 2 (1 ∷ 2 ∷ 9 ∷ 5 ∷ []) known.top_k_prefix-short.result known.top_k_prefix-short.ensures.ranked
+        (1 ∷ 2 ∷ 5 ∷ 9 ∷ []) ready_order ready_sorted

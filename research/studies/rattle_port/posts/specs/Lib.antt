@@ -1,11 +1,13 @@
 -- The order of `tq` posts and condition B in it, as in ../../antt/src/PostOrder.antt.
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.core.specs.Traits.Cmp use Ordering, by_tests
-from RattleGenerated.Prelude use Bool, List, drop, eqb, ltb, take, ℤ, ◌&&◌, ◌<ℤ◌, ◌||◌
+from RattleGenerated.Prelude use Bool, List, drop, eqb, length, ltb, min, take, ℤ, ◌&&◌, ◌++◌, ◌<ℤ◌, ◌||◌
 from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ
-from std.List use Mem, Pairwise
+from std.List use Mem, Pairwise, Perm
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
+
+pub mod Allows
 
 -- A score and an ID.
 abbrev pub Post : Type 0
@@ -22,6 +24,12 @@ Separated p t = (a : Post) → Mem a p → (b : Post) → Mem b t → Before a b
 
 abbrev pub B : List Post → ℕ → Type 0
 B xs k = Sorted (take k xs) × Separated (take k xs) (drop k xs)
+
+-- The whole promise, with no sorted order given: `out` is sorted, as long as asked for or as the list allows, and holds
+-- items of xs, of which each that it leaves out ranks after each that it holds. `rest` is what it leaves out.
+abbrev pub Top : List Post → ℕ → List Post → Type 0
+Top xs k out =
+    (rest : List Post) × Perm xs (out ++ rest) × Sorted out × Separated out rest × (length out ≡ min k (length xs))
 
 -- What the comparison given to the sort returns.
 abbrev pub ahead : Post → Post → Bool

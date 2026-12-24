@@ -1,20 +1,40 @@
 #![targets("x86_64-linux")]
 
-// Uses the crate, since Rattle gives a verdict only on a program. The proof of `main` knows `top_k` by its contract
-// alone, so it shows that the contract is strong enough to fix the answer: once through the sort and once through the
-// shortcut. The exit status is the digits 1, 2, 4 and then 1, 2 added up as numbers: 124 + 12.
+// Uses the crate, since Rattle gives a verdict only on a program. The proof of `main` knows the three functions by
+// their contracts alone, so it shows that the contracts are strong enough to fix each answer. `sorted` and `front` use
+// the clause about every sorted order; `ties`, `all` and `short` use only the clause `ranked`. The exit status adds up
+// the answers read as digits: 124 + 12, then 11 (the ties), 12 and 1.
 
-use topk::top_k;
+use topk::{meets_b, top_k, top_k_prefix};
 
 #[total]
 fn main() -> u8
-    ensures { result ≡ 136 }
+    ensures { result ≡ 160 }
 {
     let mixed = [2, 5, 1, 4];
     let sorted = top_k(&mixed, 3);
+    prove! { sorted ≡ 1 ∷ 2 ∷ 4 ∷ [] };
     let ready = [1, 2, 9, 5];
     let front = top_k(&ready, 2);
-    prove! { sorted ≡ 1 ∷ 2 ∷ 4 ∷ [] };
     prove! { front ≡ 1 ∷ 2 ∷ [] };
-    (100 * sorted[0] + 10 * sorted[1] + sorted[2] + 10 * front[0] + front[1]) as u8
+    // Equal keys, all of them kept.
+    let ties = top_k(&[3, 1, 3, 1], 3);
+    prove! { ties ≡ 1 ∷ 1 ∷ 3 ∷ [] };
+    // More asked for than there is, nothing asked for, and nothing there.
+    let all = top_k(&[2, 1], 9);
+    prove! { all ≡ 1 ∷ 2 ∷ [] };
+    let none = top_k(&[5, 4], 0);
+    prove! { none ≡ [] };
+    let empty = top_k(&[], 3);
+    prove! { empty ≡ [] };
+    // The guard and the shortcut by themselves.
+    let refused = meets_b(&mixed, 3);
+    prove! { refused ≡ false };
+    let allowed = meets_b(&ready, 2);
+    prove! { allowed ≡ true };
+    let short = top_k_prefix(&ready, 2);
+    prove! { short ≡ 1 ∷ 2 ∷ [] };
+    let first = 100 * sorted[0] + 10 * sorted[1] + sorted[2] + 10 * front[0] + front[1];
+    let second = 10 * ties[0] + ties[1] + 10 * all[0] + all[1] + short[0];
+    (first + second + none.len() as u64 + empty.len() as u64) as u8
 }

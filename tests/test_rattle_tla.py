@@ -63,7 +63,10 @@ def test_what_is_not_modelled_is_refused(body, why):
 
 @pytest.mark.parametrize("clauses, why", [
     ("ensures { result ≡ other }", "not in scope"),
-    ("ensures hit { result ≡ 0 }", "named or unusual clause"),
+    ("requires hit { k ≡ 0 }", "named or unusual clause"),
+    ("ensures io { k ≡ 0 }", "named or unusual clause"),
+    ("ensures* { k ≡ 0 }", "named or unusual clause"),
+    ("ensures { (s : List ℕ) ≡ result }", "expected '→' or '×'"),
     ("ensures { (x : Bool) → result ≡ 0 }", "a bound Bool"),
     ("requires { specs.Missing keys.now }", "not in scope"),
 ])
