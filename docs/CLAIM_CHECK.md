@@ -538,6 +538,39 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py); all pass on Python 3.12 and 3.13 from a
   clean checkout.
 
+## Checking itself
+
+```sh
+python -m tq self-check --trusted "$(cat .github/trusted-verifier)"   # about 4 minutes on 4 cores
+```
+
+A checker that is wrong can be wrong about itself, so `tq self-check` ([`tq/selfcheck.py`](../tq/selfcheck.py)) never
+takes its word. CI runs it on every push, as a job of its own. It fails on any of these:
+
+- **Known answers.** 39 small old/new pairs whose right verdict and tier are written down. Where the answer is a
+  difference, or that there is none, plain Python shows it on a hand-written call before the checker is asked. Each
+  repro script is run the way a reviewer would run it, and must exit 1.
+- **Its own source.** In 20 of its own functions it must raise no alarm on rewrites that keep behavior, and must find at
+  least 60% of the bugs planted in them. A bug counts as found only if plain Python, run by code that imports nothing
+  from the checker, gives different results on the input it reported; a reported difference that is not there fails.
+  Now: 44 of 59 found (some planted changes cannot change behavior), no alarm on 32 rewrites.
+- **Sabotaged copies.** 12 copies of the checker, each broken on purpose in one way (it sees no difference, misses a new
+  exception, invents differences, skips its own confirmation, and so on), are asked the known answers. Each must get
+  one wrong, or the exam is not worth passing.
+- **The trusted version.** The checker of the commit in `.github/trusted-verifier` takes the same exam, and the
+  version under test may not miss a bug that one caught. Tried on a copy that ignored the constants in the code: 5 catches
+  lost, though its total, 42 of 59, still passed. The commit is moved forward by hand, in a commit of its own.
+
+**What it does not show.** It is evidence, not a proof; no checker can prove itself right. `--random 120` breaks the
+code that turns outcomes into verdicts at random places: the known answers (37 then)
+noticed 70 of 120 single-point breakages. They were
+extended after looking at the first 60 (22 noticed before, 31 after); of the other 60, not looked at, they noticed 39
+(65%). Some breakages change nothing that matters, but not all, so a small fault in a rare verdict can pass; the test
+suite is the other guard. Switching off both
+fixed sweeps of inputs goes unnoticed too: on this exam the other inputs find the same bugs. The 20 functions were chosen because the checker can run them: most
+of the sandbox, the search and the GitHub action are not among them. The checker and the plain-Python judge share one
+Python interpreter, and a fault in it would show in neither. The Lean proofs are a separate track, checked by Lean's kernel.
+
 ## Limits
 
 - **Python functions and methods it can call.** Async generators (an `async def` with `yield`, such as an

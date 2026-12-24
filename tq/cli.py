@@ -21,15 +21,18 @@ def main(argv=None):
     if argv and argv[0] == "security-check":
         from .security import main as security_main
         return security_main(argv[1:])
-    if argv and argv[0] == "claim-check":
+    if argv and argv[0] in ("claim-check", "self-check"):
         if sys.version_info < (3, 12):
-            print("tq claim-check needs Python 3.12 or later: it uses sys.monitoring to see which changed lines "
+            print(f"tq {argv[0]} needs Python 3.12 or later: it uses sys.monitoring to see which changed lines "
                   "the inputs ran, and without it could not tell a checked change from one never exercised.",
                   file=sys.stderr)
             return 2
+        if argv[0] == "self-check":
+            from .selfcheck import main as self_check_main
+            return self_check_main(argv[1:])
         from .claimcheck.cli import main as claim_check_main
         return claim_check_main(argv[1:])
-    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq claim-check --help; tq optimize --help; tq scope --help; tq security-check --help")
+    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq claim-check --help; tq self-check --help; tq optimize --help; tq scope --help; tq security-check --help")
     ap.add_argument("adapter", choices=["sweagent"])
     ap.add_argument("files", nargs="+")
     ap.add_argument("--limit", type=int, default=0)

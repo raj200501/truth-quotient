@@ -74,7 +74,8 @@ nothing is built.
   small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Checked against itself:** each tool's guarantees were attacked in rounds by separate AI agents in this program;
   the failures they found became refusals or fixes, each with a test that fails without it, or are listed as
-  assumed, and CI re-runs the Lean proof tests on each push ([how](research/thesis/PITCH_MEMO.md#what-changed-by-22-dec-2026-and-how-we-pitch-it)).
+  assumed, and CI re-runs the Lean proof tests on each push. Claim Check also examines its own source on each push, with
+  plain Python as the judge and sabotaged copies that must fail ([what that shows](docs/CLAIM_CHECK.md#checking-itself)) ([how](research/thesis/PITCH_MEMO.md#what-changed-by-22-dec-2026-and-how-we-pitch-it)).
 - **Buyer:** engineering leaders who run an AI approver on 5,000+ agent PRs a quarter.
 - **Proposed price:** a paid 60-day shadow pilot at $10–15k, then $25k a year up to 10,000 agent PRs a quarter; the
   buyer's engineers also spend about $5–42k a quarter on the audits (assumptions;

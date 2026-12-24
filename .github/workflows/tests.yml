@@ -67,6 +67,24 @@ jobs:
           sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider -m root tests/test_claimcheck.py tests/test_claimcheck_action.py
           sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider tests/test_pilot_runner.py
 
+  self-check:
+    name: Claim Check checks itself
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the trusted commit's checker takes the same exam
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Python packages
+        run: python -m pip install -e ".[claimcheck]"
+      # .github/trusted-verifier changes only on purpose, in a commit of its own, never by a push that passed.
+      - name: Known answers, its own source, sabotaged copies, and the trusted version
+        run: sudo "$(command -v python)" -B -m tq self-check --trusted "$(cat .github/trusted-verifier)"
+
   mainprise-311:
     name: Mainprise on Python 3.11, installed demo
     runs-on: ubuntu-latest
