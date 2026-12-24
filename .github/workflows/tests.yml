@@ -64,7 +64,7 @@ jobs:
         run: python -m pytest -q -rs -m "not root"
       - name: Run the sandbox isolation tests and the pilot runner's tests as root
         run: |
-          sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider -m root tests/test_claimcheck.py
+          sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider -m root tests/test_claimcheck.py tests/test_claimcheck_action.py
           sudo env TQ_FAIL_ON_SKIP=1 "$(command -v python)" -B -m pytest -q -rs -p no:cacheprovider tests/test_pilot_runner.py
 
   mainprise-311:

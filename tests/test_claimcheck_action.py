@@ -443,6 +443,7 @@ def hand_wheel(folder, name="tinydep-cc", version="1.0", body="def double(x):\n 
 USES = "import tinydep_cc\n\n\ndef bump(x: int) -> int:\n    return tinydep_cc.double(x) + {}\n"
 
 
+@pytest.mark.root
 @pytest.mark.skipif(os.geteuid() != 0, reason="installed packages run for real only in the isolated sandbox, which needs root")
 def test_auto_installs_an_import_the_project_does_not_declare_for_the_sandbox_only(tmp_path, monkeypatch):
     """The changed file imports a package nothing declares: it is installed from a wheel into a folder of its own
