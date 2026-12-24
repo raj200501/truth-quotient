@@ -277,7 +277,7 @@ The [`mainprise/`](mainprise/) prototype is this track's product. Historical mar
   - **`tq scope`**: for each changed function, what else reads it, which other worktrees of the same clone and one
     upstream ref change it too, and whether the record `tq optimize` wrote for it (`certificate.json` for the prefix rule,
     `check-record.json` for the heap rule) is still current ([guide](docs/SCOPE.md)).
-  - An exploratory check of the top-k boundary in AnTT, the proof checker of Anthropic's research-preview language
+  - An exploratory proof of the top-k boundary in AnTT, and of a small crate for it in Anthropic's research-preview language
     Rattle ([study](research/studies/rattle_port/README.md)).
 
   The full guide, with the grammar, cost model, artifacts and exit codes, is [`docs/LEAN_VERIFICATION.md`](docs/LEAN_VERIFICATION.md).
@@ -347,7 +347,7 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 | `docs/LEAN_VERIFICATION.md` | Full guide to the Lean verification track |
 | `tq/scope.py`, `docs/SCOPE.md` | `tq scope`: local and global scope of each change, concurrent worktree and upstream edits, freshness of `tq optimize` records (`certificate.json` and `check-record.json`) per function |
 | `tq/loop_shapes.py`, `tq/lean/*Shapes.lean`, `research/studies/loop_shapes/` | Generic loop shapes (map, filter, search, fold, dict, set and group-by builds, deduplication and others) proved in Lean, contracts for common library calls, and their measured reach on real and agent-written loops |
-| `research/studies/rattle_port/` | Exploratory: the top-k boundary checked in AnTT, the proof checker of Anthropic's research-preview language Rattle |
+| `research/studies/rattle_port/` | Exploratory: the top-k boundary checked in AnTT, and a small crate for it proved in Anthropic's research-preview language Rattle |
 | `tq/security.py`, `tq/lean/PathSafety.lean.inc` | Security track: path-traversal exploits, or Lean proofs in a lexical path model, and fixes proved in that model (`tq security-check`) |
 | `docs/SECURITY_VERIFICATION.md` | Guide to the security track |
 | `docs/TQ_SPEC.md` | Original say-do specification (historical) |

@@ -1,0 +1,98 @@
+-- Condition B over any order: why the shortcut agrees with every sorted permutation. Copied from the module Order of
+-- ../../antt/src/TopK.antt; Order.antt uses it at ≤ on ℕ.
+from Prim.Native.Nat use min, ℕ
+from native.List use
+    Perm-length-eq, drop, length, length-take, take, take-append-drop, take-length, take-take
+from std.List use append-nil, List, Mem, Pairwise, Perm, Pairwise-append, Pairwise-cons, [], mem-append,
+    mem-cons_of_mem, mem-cons_self, not-mem-nil, perm-append_left_iff,
+    perm-cons, eq-or-mem_of_mem-cons, ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use ◌↔◌
+use std.Logic.Or
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+mod Sorting {A : Type 0} (le : A → A → Type 0)
+    (le_prop : (a b : A) → IsProp (le a b))
+    (A_set : IsSet A)
+    (le_refl : (a : A) → le a a)
+    (antisymm : (a b : A) → le a b → le b a → a ≡ b) where
+
+abbrev pub Sorted : List A → Type 0
+Sorted l = Pairwise le l
+
+abbrev pub Separated : List A → List A → Type 0
+Separated p t = (a : A) → Mem a p → (b : A) → Mem b t → le a b
+
+-- Condition B of tq certify: the prefix is sorted and outranks the tail.
+abbrev pub B : List A → ℕ → Type 0
+B xs k = Sorted (take k xs) × Separated (take k xs) (drop k xs)
+
+pub sorted-append : {u v : List A} → Sorted (u ++ v) → Sorted u × Sorted v × Separated u v
+sorted-append h = (Pairwise-append le_prop).0 h
+
+pub sorted-split : (k : ℕ) (s : List A) → Sorted s → Sorted (take k s) × Separated (take k s) (drop k s)
+sorted-split k s h =
+    let parts = sorted-append {u = take k s} {v = drop k s} (subst Sorted (sym (take-append-drop k s)) h) in
+    (parts.0, parts.2)
+
+pub drop-perm : (k : ℕ) (xs s : List A) → Perm xs s → take k s ≡ take k xs → Perm (drop k s) (drop k xs)
+drop-perm k xs s p e =
+    let whole : Perm (take k xs ++ drop k s) (take k xs ++ drop k xs) =
+        subst (λ u. Perm (u ++ drop k s) (take k xs ++ drop k xs)) e
+            (subst (λ u. Perm u (take k xs ++ drop k xs)) (sym (take-append-drop k s))
+                (subst (λ u. Perm s u) (sym (take-append-drop k xs)) (Perm.symm p))) in
+    (perm-append_left_iff (take k xs)).0 whole
+
+-- Necessity: if the shortcut agrees with a sorted permutation, B holds.
+pub necessary : (k : ℕ) (xs s : List A) → Perm xs s → Sorted s → take k s ≡ take k xs → B xs k
+necessary k xs s p hs e =
+    let split = sorted-split k s hs in
+    let dp = drop-perm k xs s p e in
+    ( subst Sorted e split.0
+    , λ a ma b mb. split.1 a (subst (Mem a) (sym e) ma) b ((Perm.mem_iff dp).1 mb) )
+
+-- The core of sufficiency: a sorted list that permutes p ++ t, with p sorted and before t,
+-- starts with p.
+pub starts-with : (p t s : List A) → Perm s (p ++ t) → Sorted s → Sorted p → Separated p t
+    → take (length p) s ≡ p
+starts-with [] t s q hs hp sep = refl
+starts-with (a ∷ p') t [] q hs hp sep =
+    absurd (not-mem-nil (Perm.subset (Perm.symm q) a mem-cons_self))
+starts-with (a ∷ p') t (b ∷ s') q hs hp sep =
+    let hp' = Pairwise-cons.0 hp in
+    let hs' = Pairwise-cons.0 hs in
+    let a_le_b : le a b =
+        Or.elim (le_prop a b) (eq-or-mem_of_mem-cons (Perm.subset q b mem-cons_self))
+            (λ e. subst (λ x. le a x) (sym e) (le_refl a))
+            (λ m. Or.elim (le_prop a b) (mem-append.0 m)
+                (λ m1. hp'.0 b m1)
+                (λ m2. sep a mem-cons_self b m2)) in
+    let b_le_a : le b a =
+        Or.elim (le_prop b a) (eq-or-mem_of_mem-cons (Perm.subset (Perm.symm q) a mem-cons_self))
+            (λ e. subst (λ x. le b x) (sym e) (le_refl b))
+            (λ m. hs'.0 a m) in
+    let e : b ≡ a = antisymm b a b_le_a a_le_b in
+    let q' : Perm s' (p' ++ t) =
+        (perm-cons a).0 (subst (λ x. Perm (x ∷ s') (a ∷ (p' ++ t))) e q) in
+    let sep' : Separated p' t = λ x mx y my. sep x (mem-cons_of_mem a mx) y my in
+    ap₂ (λ x xs. x ∷ xs) e (starts-with p' t s' q' hs'.1 hp'.1 sep')
+
+-- Sufficiency: B makes the shortcut agree with every sorted permutation.
+pub sufficient : (k : ℕ) (xs s : List A) → Perm xs s → Sorted s → B xs k → take k s ≡ take k xs
+sufficient k xs s p hs b =
+    let q : Perm s (take k xs ++ drop k xs) = subst (λ u. Perm s u) (sym (take-append-drop k xs)) (Perm.symm p) in
+    let head : take (length (take k xs)) s ≡ take k xs = starts-with (take k xs) (drop k xs) s q hs b.0 b.1 in
+    let lens : length s ≡ length xs = sym (Perm-length-eq p) in
+    let clamp : take k s ≡ take (min k (length s)) s =
+        ap (take k) (sym (take-length s)) ∙ take-take k (length s) s in
+    clamp ∙ ap (λ n. take n s) (ap (min k) lens ∙ sym (length-take k xs)) ∙ head
+
+-- Sorted permutations are unique (the case t = [] of starts-with), so "the" sorted order is well defined.
+pub unique : (p s : List A) → Perm s p → Sorted s → Sorted p → s ≡ p
+unique p s q hs hp =
+    let q' : Perm s (p ++ []) = subst (λ u. Perm s u) (sym (append-nil p)) q in
+    let head = starts-with p [] s q' hs hp (λ a ma b mb. absurd (not-mem-nil mb)) in
+    sym (take-length s) ∙ ap (λ n. take n s) (Perm-length-eq q) ∙ head
+
+pub exact : (k : ℕ) (xs s : List A) → Perm xs s → Sorted s → (take k s ≡ take k xs) ↔ B xs k
+exact k xs s p hs = (necessary k xs s p hs, sufficient k xs s p hs)

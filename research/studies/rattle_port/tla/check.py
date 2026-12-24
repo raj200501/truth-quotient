@@ -1,4 +1,4 @@
-"""Compile the draft crate to TLA+, model-check it with TLC, and test the compiler.
+"""Compile the crate to TLA+, model-check it with TLC, and test the compiler.
 
   python check.py tla2tools.jar [--len 5] [--key 3] [--umax 6] [--log check.log]
 

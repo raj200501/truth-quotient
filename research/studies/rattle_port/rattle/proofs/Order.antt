@@ -1,0 +1,195 @@
+-- Facts about sorted lists of numbers that the crate's goals need. Nothing here is about the code.
+-- Sorting.antt has the general facts; here they are used at ≤ on ℕ.
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from native.Bridge use le_prop
+from native.List use
+    Perm-length-eq, drop, drop-append_of_le, drop_of_length-le, get_elem?, length, length-take, take, take-append-drop, take-length,
+    take-take, take_of_length-le
+from native.Nat use le_antisymm, ℕ_set
+use Rattle.topk.crate.proofs.Sorting
+from Rattle.topk.specs use B, Separated, Sorted
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_take, take_next
+from std.List use append-nil, append_cancel_left, List, Mem, Pairwise, Perm, Pairwise-append, Pairwise-cons, [], mem-append,
+    mem-cons_of_mem, mem-cons_self, not-mem-nil, perm-append_left_iff,
+    perm-cons, eq-or-mem_of_mem-cons, ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+use std.Logic.Or
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+at_most_prop : (a b : ℕ) → IsProp (a ≤ b)
+at_most_prop a b = le_prop {n = a} {m = b}
+
+at_most_refl : (a : ℕ) → a ≤ a
+at_most_refl _ = omega
+
+at_most_antisymm : (a b : ℕ) → a ≤ b → b ≤ a → a ≡ b
+at_most_antisymm _ _ = le_antisymm
+
+pub sorted_split : (k : ℕ) (s : List ℕ) → Sorted s → Sorted (take k s) × Separated (take k s) (drop k s)
+sorted_split = Sorting.sorted-split ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+pub sufficient : (k : ℕ) (xs s : List ℕ) → Perm xs s → Sorted s → B xs k → take k s ≡ take k xs
+sufficient = Sorting.sufficient ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+pub unique : (p s : List ℕ) → Perm s p → Sorted s → Sorted p → s ≡ p
+unique = Sorting.unique ◌≤◌ at_most_prop ℕ_set at_most_refl at_most_antisymm
+
+-- ---- Members and elements
+
+pub each_member : (P : ℕ → Type 0) → ((x : ℕ) → IsProp (P x)) → (l : List ℕ)
+    → ((i x : ℕ) → get_elem? l i ≡ some x → P x) → (a : ℕ) → Mem a l → P a
+each_member P prop [] _ a m = absurd (not-mem-nil m)
+each_member P prop (x ∷ l) at a m =
+    Or.elim (prop a) (eq-or-mem_of_mem-cons m)
+        (λ e. subst P (sym e) (at 0 x refl))
+        (λ later. each_member P prop l (λ i y found. at (suc i) y found) a later)
+
+pub element_member : (l : List ℕ) (i : ℕ) {x : ℕ} → get_elem? l i ≡ some x → Mem x l
+element_member [] _ found = absurd (grind only found)
+element_member (y ∷ l) zero found = subst (λ a. Mem a (y ∷ l)) (grind only found) mem-cons_self
+element_member (y ∷ l) (suc i) found = mem-cons_of_mem y (element_member l i found)
+
+pub sorted_of_elements : (l : List ℕ)
+    → ((i j x y : ℕ) → i < j → get_elem? l i ≡ some x → get_elem? l j ≡ some y → x ≤ y) → Sorted l
+sorted_of_elements [] _ = Pairwise.nil
+sorted_of_elements (a ∷ l) h =
+    Pairwise.cons
+        (each_member (λ x. a ≤ x) (λ x. le_prop {n = a} {m = x}) l (λ i x found. h 0 (suc i) a x omega refl found))
+        (sorted_of_elements l λ i j x y below p q. h (suc i) (suc j) x y (omega only below) p q)
+
+pub sorted_elements : (l : List ℕ) → Sorted l → (i j : ℕ) {x y : ℕ}
+    → i < j → get_elem? l i ≡ some x → get_elem? l j ≡ some y → x ≤ y
+sorted_elements [] _ _ _ _ p _ = absurd (grind only p)
+sorted_elements (_ ∷ _) _ _ zero below _ _ = absurd (omega only below)
+sorted_elements (a ∷ l) h zero (suc j) {x} {y} _ p q =
+    let first : a ≡ x = grind only p in
+    subst (λ it. it ≤ y) first ((Pairwise-cons.0 h).0 y (element_member l j q))
+sorted_elements (_ ∷ l) h (suc i) (suc j) below p q =
+    sorted_elements l (Pairwise-cons.0 h).1 i j (omega only below) p q
+
+-- ---- What meets_b's first loop does
+
+-- The next item is at least the last one of a sorted front, so the front grows.
+pub sorted_grows : (xs : List ℕ) (i : ℕ) {x y : ℕ} → 1 ≤ i
+    → get_elem? xs (i - 1) ≡ some x → get_elem? xs i ≡ some y → x ≤ y
+    → Sorted (take i xs) → Sorted (take (i + 1) xs)
+sorted_grows xs i {x} {y} positive last next order front =
+    sorted_of_elements (take (i + 1) xs) λ a b u v below p q.
+      let a_in : get_elem? xs a ≡ some u = sym (at_take xs (i + 1) a (inside a u p)) ∙ p in
+      let b_in : get_elem? xs b ≡ some v = sym (at_take xs (i + 1) b (inside b v q)) ∙ q in
+      let b_below : b < i + 1 = inside b v q in
+      let cases : (b < i) ⊎ (b ≡ i) = omega only b_below in
+      elim cases [
+        | inl old ↦
+            sorted_elements (take i xs) front a b below
+              (at_take xs i a (omega only (below, old)) ∙ a_in) (at_take xs i b old ∙ b_in)
+        | inr new ↦
+            let v_is : v ≡ y = grind only (b_in, next, new) in
+            let ends : (a < i - 1) ⊎ (a ≡ i - 1) = omega only (below, new, positive) in
+            let u_le : u ≤ x = elim ends [
+              | inl far ↦
+                  sorted_elements (take i xs) front a (i - 1) far
+                    (at_take xs i a (omega only far) ∙ a_in)
+                    (at_take xs i (i - 1) (omega only positive) ∙ last)
+              | inr near ↦ (let same : u ≡ x = grind only (a_in, last, near) in omega only same)
+            ] in
+            omega only (u_le, order, v_is)
+      ]
+    where
+      inside : (a u : ℕ) → get_elem? (take (i + 1) xs) a ≡ some u → a < i + 1
+      inside a u p = omega only (at_bound (take (i + 1) xs) a p, length-take (i + 1) xs)
+
+pub sorted_one : (xs : List ℕ) → Sorted (take 1 xs)
+sorted_one xs = sorted_of_elements (take 1 xs) λ i j x y below p q.
+    absurd (omega only (below, at_bound (take 1 xs) j q, length-take 1 xs))
+
+pub not_sorted : (xs : List ℕ) (m i : ℕ) {x y : ℕ} → 1 ≤ i → i < m
+    → get_elem? xs (i - 1) ≡ some x → get_elem? xs i ≡ some y → y < x → Sorted (take m xs) → ⊥
+not_sorted xs m i positive below last next order front =
+    let le = sorted_elements (take m xs) front (i - 1) i (omega only positive)
+      (at_take xs m (i - 1) (omega only below) ∙ last) (at_take xs m i below ∙ next) in
+    omega only (le, order)
+
+-- ---- What its second loop does
+
+-- The last item of a sorted front is its greatest.
+pub last_greatest : (xs : List ℕ) (m : ℕ) {x : ℕ} → 0 < m → get_elem? xs (m - 1) ≡ some x → Sorted (take m xs)
+    → (a : ℕ) → Mem a (take m xs) → a ≤ x
+last_greatest xs m {x} positive last front =
+    each_member (λ a. a ≤ x) (λ a. le_prop {n = a} {m = x}) (take m xs) λ i a found.
+      let i_in : i < m = omega only (at_bound (take m xs) i found, length-take m xs) in
+      let last_in : get_elem? (take m xs) (m - 1) ≡ some x = at_take xs m (m - 1) (omega only positive) ∙ last in
+      let cases : (i < m - 1) ⊎ (i ≡ m - 1) = omega only i_in in
+      elim cases [
+        | inl far ↦ sorted_elements (take m xs) front i (m - 1) far found last_in
+        | inr near ↦ (let same : a ≡ x = grind only (found, last_in, near) in omega only same)
+      ]
+
+pub nothing_after : (xs : List ℕ) (m : ℕ) → drop m (take m xs) ≡ []
+nothing_after xs m = drop_of_length-le (take m xs) (omega only (length-take m xs))
+
+pub separated_nil : (p t : List ℕ) → t ≡ [] → Separated p t
+separated_nil p t none a _ b mb = absurd (not-mem-nil (subst (Mem b) none mb))
+
+pub separated_grows : (xs : List ℕ) (m j : ℕ) {x y : ℕ} → 0 < m → m ≤ j
+    → get_elem? xs (m - 1) ≡ some x → get_elem? xs j ≡ some y → x ≤ y → Sorted (take m xs)
+    → Separated (take m xs) (drop m (take j xs)) → Separated (take m xs) (drop m (take (j + 1) xs))
+separated_grows xs m j {x} {y} positive below last next order front apart a ma b mb =
+    let longer : drop m (take (j + 1) xs) ≡ drop m (take j xs) ++ [ y ] =
+      ap (drop m) (take_next xs j next)
+      ∙ drop-append_of_le m (take j xs) [ y ] (omega only (below, at_bound xs j next, length-take j xs)) in
+    Or.elim (le_prop {n = a} {m = b}) (mem-append.0 (subst (Mem b) longer mb))
+        (λ old. apart a ma b old)
+        (λ new. Or.elim (le_prop {n = a} {m = b}) (eq-or-mem_of_mem-cons new)
+            (λ e. omega only (last_greatest xs m positive last front a ma, order, e))
+            (λ no. absurd (not-mem-nil no)))
+
+pub not_separated : (xs : List ℕ) (m j : ℕ) {x y : ℕ} → 0 < m → m ≤ j
+    → get_elem? xs (m - 1) ≡ some x → get_elem? xs j ≡ some y → y < x
+    → Separated (take m xs) (drop m xs) → ⊥
+not_separated xs m j {x} {y} positive below last next order apart =
+    let x_in : Mem x (take m xs) =
+      element_member (take m xs) (m - 1) (at_take xs m (m - 1) (omega only positive) ∙ last) in
+    let y_in : Mem y (drop m xs) = element_member (drop m xs) (j - m) (at_dropped xs m j below ∙ next) in
+    omega only (apart x x_in y y_in, order)
+    where
+      at_dropped : (xs : List ℕ) (m j : ℕ) → m ≤ j → get_elem? (drop m xs) (j - m) ≡ get_elem? xs j
+      at_dropped xs zero j _ = ap (get_elem? xs) (omega)
+      at_dropped [] (suc m) zero below = absurd (omega only below)
+      at_dropped [] (suc m) (suc j) _ = refl
+      at_dropped (_ ∷ xs) (suc m) zero below = absurd (omega only below)
+      at_dropped (_ ∷ xs) (suc m) (suc j) below =
+          ap (get_elem? (drop m xs)) (omega) ∙ at_dropped xs m j (omega only below)
+
+-- ---- From the capped m to k
+
+pub same_rest : (xs : List ℕ) (m k : ℕ) → take m xs ≡ take k xs → drop m xs ≡ drop k xs
+same_rest xs m k same =
+    append_cancel_left (take m xs) (drop m xs) (drop k xs)
+        (take-append-drop m xs ∙ sym (take-append-drop k xs) ∙ ap (λ p. p ++ drop k xs) (sym same))
+
+pub to_k : (xs : List ℕ) (m k : ℕ) → take m xs ≡ take k xs → B xs m → B xs k
+to_k xs m k same b =
+    (subst Sorted same b.0, subst (Separated (take k xs)) (same_rest xs m k same)
+        (subst (λ p. Separated p (drop m xs)) same b.1))
+
+pub from_k : (xs : List ℕ) (m k : ℕ) → take m xs ≡ take k xs → B xs k → B xs m
+from_k xs m k same = to_k xs k m (sym same)
+
+-- A loop that copies items stops at k or at the list's end; either way it has copied the first k.
+pub taken : (xs : List ℕ) (i k : ℕ) → i ≤ k → (k ≤ i) ⊎ (length xs ≤ i) → take i xs ≡ take k xs
+taken xs i k below stop = elim stop [
+  | inl reached ↦ (let same : i ≡ k = omega only (below, reached) in ap (λ n. take n xs) same)
+  | inr ended ↦ take_of_length-le xs ended ∙ sym (take_of_length-le xs (omega only (ended, below)))
+]
+
+pub sorted_prefix : (xs : List ℕ) (m i : ℕ) → m ≤ i → Sorted (take i xs) → Sorted (take m xs)
+sorted_prefix xs m i below h =
+    let shorter : min m i ≡ m = omega only below in
+    subst Sorted (take-take m i xs ∙ ap (λ n. take n xs) shorter) (sorted_split m (take i xs) h).0
+
+pub b_of_none : (xs : List ℕ) (m : ℕ) → m ≤ 0 → B xs m
+b_of_none xs zero _ = (Pairwise.nil, λ a ma b mb. absurd (not-mem-nil ma))
+b_of_none xs (suc m) below = absurd (omega only below)

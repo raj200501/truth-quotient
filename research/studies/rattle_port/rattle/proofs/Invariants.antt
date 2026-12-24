@@ -1,6 +1,4 @@
--- Loop invariants and measures for the draft crate. AnTT has not checked this file (that needs the Rattle
--- toolchain). TLC has checked, on small states only, that each invariant holds on entry, is kept by every pass, and is
--- enough for the contracts, that each measure falls, and that no part can be left out: see ../../tla/README.md.
+-- Loop invariants and measures, which the crate's proof uses. TLC also checks them on small states: ../../tla/README.md.
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
@@ -24,14 +22,14 @@ abbrev pub meets_b {𝓁} : meets_b-given {𝓁, _}
 meets_b = record {
   loop-i = λ now.
       (now.n ≡ length now.keys.now)
-      × (take now.m now.keys.now ≡ take now.k now.keys.now)
+      × (take now.m now.keys.now ≡ take now.args.k now.keys.now)
       × (now.m ≤ now.n)
       × (1 ≤ now.i)
       × Sorted (take now.i now.keys.now);
   loop-i-measure = λ now. now.m - now.i;
   loop-j = λ now.
       (now.n ≡ length now.keys.now)
-      × (take now.m now.keys.now ≡ take now.k now.keys.now)
+      × (take now.m now.keys.now ≡ take now.args.k now.keys.now)
       × (0 < now.m)
       × (now.m ≤ now.j)
       × Sorted (take now.m now.keys.now)

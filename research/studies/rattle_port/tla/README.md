@@ -1,11 +1,12 @@
-# The draft Rattle crate, compiled to TLA+
+# The Rattle crate, compiled to TLA+
 
 *23 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
 
-The draft crate in [`../rattle/`](../rattle/src/lib.rt) has never been built, because Rattle's own toolchain needs 32 GiB
-of memory. `rattle2tla.py` compiles the subset of Rattle the crate uses to TLA+, contracts and specs included, and the
+`rattle2tla.py` compiles the subset of Rattle that the crate in [`../rattle/`](../rattle/src/lib.rt) uses to TLA+, contracts
+and specs included, and the
 TLC model checker then runs each function on every small input. This is **bounded model checking, not a proof**, and it
-is not Rattle's compiler: it says nothing about Rattle's generated code.
+is not Rattle's compiler: it says nothing about Rattle's generated code. It was written before Rattle's own toolchain had been
+built here. That has since [proved the crate](../README.md#the-rattle-crate) for every input, with the invariants checked here.
 
 ## Result
 
@@ -17,8 +18,8 @@ Lists of up to 5 items from 0..3, `k` from 0 to 6 ([`check.log`](check.log)):
 | `meets_b` | 9,555 | 105,044 | holds | holds | holds |
 | `top_k` | 9,555 | 382,092 | holds | holds | holds |
 
-So on these inputs the draft's code meets the contracts it states, which nothing had checked before. The AnTT proofs in
-[`../antt/`](../antt/src/TopK.antt) are about the mathematics, not about these loops.
+So on these inputs the code meets the contracts it states. The AnTT proofs in [`../antt/`](../antt/src/TopK.antt) are about the
+mathematics, not about these loops.
 
 ## Loop invariants for the Rattle proof
 
@@ -31,9 +32,10 @@ On lists of up to 4 items from 0..2 and numbers up to 5, all five invariants hol
 are enough for the contracts, and all four measures fall. None of the 19 parts can be left out: without it, something
 fails. The first version had five more parts, which this showed were not needed.
 
-AnTT has not read that file, since its types come from Rattle's toolchain. Its header follows the examples in Rattle's
-reference. `top_k_prefix` repeats its `requires` in its invariant, because Rattle says a loop keeps only what its
-invariant says; if the prover keeps the `requires` anyway, that part can go.
+Rattle's prover has since read the file. It refused one name, since `meets_b`'s loops can't see `k` itself, only `now.args.k`;
+this compiler doesn't model which locals a loop can see. With that name changed, the invariants were enough for the proof. This
+check is stricter than Rattle in one way: Rattle also remembers what was known before a loop of anything that the loop doesn't
+change, such as `requires`, so some of the 19 parts may not be needed there.
 
 ## How the compiler is checked
 
@@ -72,8 +74,6 @@ python rattle2tla.py ../rattle/src/lib.rt ../rattle/specs/Lib.antt \
 python check.py /path/to/tla2tools.jar --log check.log                         # about 75 seconds on 4 cores
 ```
 
-## Next steps
+## Next step
 
-1. Build the crate with Rattle's toolchain on a machine with 32 GiB, with these invariants, and see which goals its
-   tactic leaves open.
-2. Compile more of Rattle: slices written in place, `match` on `Option`, `for` over ranges.
+Compile more of Rattle: slices written in place, `match` on `Option`, `for` over ranges, and which locals a loop can see.
