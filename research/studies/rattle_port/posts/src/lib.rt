@@ -1,0 +1,92 @@
+#![targets("x86_64-linux")]
+
+// The three functions of ../../rattle, over posts in `tq`'s order: a post is its score and its ID, a higher score
+// ranks higher, and of two equal scores the lower ID does.
+
+use std::cmp::Ordering;
+
+ghost { from std.List use Perm };
+
+pub type Post = (i64, u64);
+
+/// Whether `a` may come before `b`.
+#[total]
+pub fn before(a: &Post, b: &Post) -> bool
+    ensures { (result ≡ true) ↔ specs.Before a.now b.now }
+{
+    a.0 > b.0 || (a.0 == b.0 && a.1 <= b.1)
+}
+
+/// The shortcut: copy the first k posts without sorting.
+#[total]
+pub fn top_k_prefix(posts: &[Post], k: usize) -> Vec<Post>
+    requires { specs.B posts.now k }
+    ensures { (s : List specs.Post) → Perm posts.now s → specs.Sorted s → result ≡ take k s }
+{
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < k && i < posts.len() {
+        out.push(posts[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The guard: true exactly when condition B holds.
+#[total]
+pub fn meets_b(posts: &[Post], k: usize) -> bool
+    ensures { (result ≡ true) ↔ specs.B posts.now k }
+{
+    let n = posts.len();
+    let m = if k < n { k } else { n };
+    let mut i = 1;
+    while i < m {
+        if !before(&posts[i - 1], &posts[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    if m > 0 {
+        let mut j = m;
+        while j < n {
+            if !before(&posts[m - 1], &posts[j]) {
+                return false;
+            }
+            j += 1;
+        }
+    }
+    true
+}
+
+/// The guarded version: the first k posts of the sorted order, for every input.
+#[total]
+pub fn top_k(posts: &[Post], k: usize) -> Vec<Post>
+    ensures { (s : List specs.Post) → Perm posts.now s → specs.Sorted s → result ≡ take k s }
+{
+    if meets_b(posts, k) {
+        top_k_prefix(posts, k)
+    } else {
+        let mut copy = Vec::new();
+        for &x in posts {
+            copy.push(x);
+        }
+        copy.sort_unstable_by(|a: &Post, b: &Post| -> Ordering
+            ensures { result ≡ specs.order a.now b.now }
+        {
+            if !before(b, a) {
+                Ordering::Less
+            } else if !before(a, b) {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            }
+        });
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < k && i < copy.len() {
+            out.push(copy[i]);
+            i += 1;
+        }
+        out
+    }
+}

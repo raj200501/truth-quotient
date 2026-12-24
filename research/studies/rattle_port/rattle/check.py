@@ -1,13 +1,14 @@
-"""Prove the crate and a program that uses it with Rattle, run the program, and plant bugs, which Rattle has to refuse.
+"""For this crate and ../posts: prove it and a program that uses it with Rattle, run the program, and plant bugs, which
+Rattle has to refuse.
 
   python check.py /path/to/rattle/rattle [--bazel bazelisk] [--workspace DIR] [--root BAZEL_OUTPUT_ROOT] [--log check.log]
 
 The first argument is the folder `rattle/` of Rattle's repository, with its compiler at build/rattle (see README.md).
-The bugs are those of ../tla/check.py. The last two changes there are harmless rewrites, and are here only for
+This crate's bugs are those of ../tla/check.py. The last two changes there are harmless rewrites, and are here only for
 comparison: the proof is written for one text, so a refusal alone doesn't say that the code is wrong.
 
 The first build in a workspace also proves Rattle's logic and standard library (about 25 minutes on 4 cores), and Bazel keeps
-that by the workspace's path. So give a --workspace to keep; its folders topk and program are written again each time.
+that by the workspace's path. So give a --workspace to keep; its folders for the crates and programs are written again each time.
 """
 import argparse
 import importlib.util
@@ -19,6 +20,18 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+POSTS = os.path.join(HERE, "..", "posts")
+# In the form of ../tla/check.py: (what, function, where, old text, new text, something: it is a bug)
+POSTS_CHANGES = [
+    ("posts: a lower score ranks higher", "before", "code", "a.0 > b.0 ||", "a.0 < b.0 ||", "Ensures"),
+    ("posts: a tie in score goes to the higher ID", "before", "code", "a.1 <= b.1", "a.1 >= b.1", "Ensures"),
+    ("posts: ties are not broken", "before", "code", "(a.0 == b.0 && a.1 <= b.1)", "a.0 == b.0", "Ensures"),
+    ("posts: ties are not broken, in code and spec", "before", "both", None, None, "Ensures"),
+    ("posts: the sort's comparison is backwards", "top_k", "code", "if !before(b, a) {", "if !before(a, b) {", "Ensures"),
+    ("posts: the copy is not sorted", "top_k", "code", "copy.sort_unstable_by(", "let _ = (", "Ensures"),
+    ("posts: the guard skips the first later post", "meets_b", "code", "let mut j = m;", "let mut j = m + 1;", "Ensures"),
+    ("posts: the shortcut is always taken", "top_k", "code", "if meets_b(posts, k) {", "if true {", "NoFault"),
+]
 
 
 def tla_changes():
@@ -52,45 +65,56 @@ def main():
             handle.write('bazel_dep(name = "rattle")\n'
                          f'local_path_override(module_name = "rattle", path = "{os.path.abspath(args.rattle)}")\n')
 
-        def build(target, change=None):
+        def copy(source, name):
+            target = os.path.join(folder, name)
+            if os.path.exists(target):
+                shutil.rmtree(target)
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns("check.*", "__pycache__", "program"))
+            return target
+
+        def replace(crate, where, old, new):
+            path = os.path.join(crate, *{"code": ("src", "lib.rt"), "specs": ("specs", "Lib.antt")}[where])
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            if old not in text:
+                sys.exit(f"the text to change is not there: {old}")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text.replace(old, new, 1))
+
+        def build(name):
             """(whether Rattle accepts the target, what it printed)"""
-            crate, program = os.path.join(folder, "topk"), os.path.join(folder, "program")
-            for old_copy in (crate, program):
-                if os.path.exists(old_copy):
-                    shutil.rmtree(old_copy)
-            shutil.copytree(HERE, crate, ignore=shutil.ignore_patterns("check.*", "__pycache__", "program"))
-            shutil.copytree(os.path.join(HERE, "program"), program)
-            if change:
-                _, _, where, old, new, _ = change
-                path = os.path.join(crate, *{"code": ("src", "lib.rt"), "specs": ("specs", "Lib.antt")}[where])
-                with open(path, encoding="utf-8") as handle:
-                    text = handle.read()
-                if old not in text:
-                    sys.exit(f"{change[0]}: the text to change is not there")
-                with open(path, "w", encoding="utf-8") as handle:
-                    handle.write(text.replace(old, new, 1))
             command = [args.bazel, *([f"--output_user_root={args.root}"] if args.root else []), "build", f"--jobs={args.jobs}",
-                       "--noshow_progress", target]
+                       "--noshow_progress", f"//{name}:{name}"]
             run = subprocess.run(command, cwd=folder, capture_output=True, text=True)
             return run.returncode == 0, run.stdout + run.stderr
 
-        accepted, out = build("//topk:topk")
-        say(accepted, "the crate: " + ("every proof is accepted" if accepted else f"refused:\n{out[-3000:]}"))
-        accepted, out = build("//program:program")
-        axioms = re.findall(r"^.*axiom.*$", out, re.M | re.I)
-        say(accepted and not axioms, "a program that uses it: " + (
-            f"refused:\n{out[-3000:]}" if not accepted else f"axioms: {axioms}" if axioms else "verdict given, with no axioms"))
-        if accepted:
-            status = subprocess.run([os.path.join(folder, "bazel-bin", "program", "program")]).returncode
-            say(status == 136, f"the executable from that verdict exits with {status}; its contract says 136")
-        for change in tla_changes():
-            accepted, out = build("//topk:topk", change)
-            if not accepted and "topk" not in "".join(re.findall(r"^error.*\n.*", out, re.M)):
-                sys.exit(f"{change[0]}: the build failed, but not on the crate:\n{out[-3000:]}")
-            reasons = re.findall(r"^    goal ([\w-]+), line (\d+)", out, re.M)
-            why = ("open goals " + ", ".join(f"{g} (line {n})" for g, n in reasons) if reasons else
-                   "; ".join(re.findall(r"^error: ([^\n]{0,160})", out, re.M)[:2]))
-            say(not accepted if change[5] else None, f"{change[0]}: " + (f"refused: {why}" if not accepted else "accepted"))
+        for source, name, program, changes in ((HERE, "topk", "program", tla_changes()), (POSTS, "posts", "posts_program", POSTS_CHANGES)):
+            copy(source, name)
+            copy(os.path.join(source, "program"), program)
+            accepted, out = build(name)
+            say(accepted, f"{name}: " + ("every proof is accepted" if accepted else f"refused:\n{out[-3000:]}"))
+            accepted, out = build(program)
+            axioms = re.findall(r"^.*axiom.*$", out, re.M | re.I)
+            say(accepted and not axioms, f"{name}: a program that uses it: " + (
+                f"refused:\n{out[-3000:]}" if not accepted else f"axioms: {axioms}" if axioms else "verdict given, with no axioms"))
+            if accepted:
+                status = subprocess.run([os.path.join(folder, "bazel-bin", program, program)]).returncode
+                say(status == 136, f"{name}: the executable from that verdict exits with {status}; its contract says 136")
+            for what, _, where, old, new, bug in changes:
+                crate = copy(source, name)
+                if where == "both":
+                    replace(crate, "code", "(a.0 == b.0 && a.1 <= b.1)", "a.0 == b.0")
+                    replace(crate, "specs", "((a.0 ≡ b.0) × (a.1 ≤ b.1))", "(a.0 ≡ b.0)")
+                else:
+                    replace(crate, where, old, new)
+                accepted, out = build(name)
+                if not accepted and name not in "".join(re.findall(r"^error.*\n.*", out, re.M)):
+                    sys.exit(f"{what}: the build failed, but not on the crate:\n{out[-3000:]}")
+                goals = re.findall(r"^    goal ([\w-]+), line (\d+)", out, re.M)
+                why = ("open goals " + ", ".join(f"{g} (line {n})" for g, n in goals) if goals else
+                       "; ".join(re.findall(r"^error: ([^\n]{0,160})", out, re.M)[:2]))
+                say(not accepted if bug else None, f"{what}: " + (f"refused: {why}" if not accepted else "accepted"))
+            copy(source, name)
         lines.append(f"{len(lines) - bad} of {len(lines)} as expected" if bad else "all as expected")
         print(lines[-1])
     if args.log:

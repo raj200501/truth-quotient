@@ -1,6 +1,6 @@
-ok   the crate: every proof is accepted
-ok   a program that uses it: verdict given, with no axioms
-ok   the executable from that verdict exits with 136; its contract says 136
+ok   topk: every proof is accepted
+ok   topk: a program that uses it: verdict given, with no axioms
+ok   topk: the executable from that verdict exits with 136; its contract says 136
 ok   guard: the first comparison starts at 0: refused: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `known.len-n.result` = 1, `length known.args.keys.now` = 1, `know; expected type `Sorted (take 0 known.args.keys.now)`, but this has type `Sorted (take 1 known.args.keys.now)`
 ok   guard: ties count as out of order: refused: expected type `known.element-keys-2.value < known.element-keys.value`, but this has type `known.element-keys-2.value ≤ known.element-keys.value`; expected type `known.element-keys.value ≤ known.element-keys-2.value`, but this has type `known.element-keys.value < known.element-keys-2.value`
 ok   guard: k is not capped at the length: refused: record `Rattle.topk.crate.needs.meets_b-known-0` has no field `if-k-n` — the fields that can be named here are `this-call`, `args`, `target`, `target-width`, `w; record `Rattle.topk.crate.needs.meets_b-known-6` has no field `if-k-n`
@@ -16,4 +16,15 @@ ok   top_k: the copy is not sorted: refused: record `Rattle.topk.crate.needs.top
 ok   top_k: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 67)
 note same: the loop's two conditions swapped: refused: record `Rattle.topk.crate.needs.top_k_prefix-known-9` has no field `not-then-i-k`
 note same: top_k always sorts: refused: record `Rattle.topk.crate.needs.top_k-known-22` has no field `if-meets_b` (an operator that touches a label is read as a part of it)
+ok   posts: every proof is accepted
+ok   posts: a program that uses it: verdict given, with no axioms
+ok   posts: the executable from that verdict exits with 136; its contract says 136
+ok   posts: a lower score ranks higher: refused: open goals returns (line 17)
+ok   posts: a tie in score goes to the higher ID: refused: open goals returns (line 17)
+ok   posts: ties are not broken: refused: open goals returns (line 17)
+ok   posts: ties are not broken, in code and spec: refused: open goals returns (line 73)
+ok   posts: the sort's comparison is backwards: refused: open goals returns (line 73)
+ok   posts: the copy is not sorted: refused: record `Rattle.posts.crate.needs.top_k-known-9` has no field `deref_mut`; `record {if-meets_b : record {is : Equal {𝓁} Bool known.meets_b.result false}; new-copy : record {result : List (ℤ × ℕ); ensures : record {value : result ≡ []};
+ok   posts: the guard skips the first later post: refused: open goals overflow_add-j (line 50)
+ok   posts: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 67)
 all as expected
