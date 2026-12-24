@@ -1,0 +1,53 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use [], pos, ◌∷◌
+from RattleIntegers.Integer use neg_ℤ
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.posts.specs use Before, Post, Sorted
+from Rattle.posts_program.crate.needs use main-prove-goal, main-prove-2-goal
+from Rattle.posts_program.crate.proofs.Order use before_chain, before_prop
+from std.List use List, Pairwise, Pairwise-cons, Perm, eq-or-mem_of_mem-cons, not-mem-nil
+use std.List.Perm
+from std.Logic use inl, inr
+use std.Logic.Or
+from std.Path use refl, subst, sym
+
+pub mod Order
+
+pub ruleset default_tactic = (auto)
+
+one_sorted : (a : Post) → Sorted (a ∷ [])
+one_sorted a = Pairwise.cons (λ b m. absurd (not-mem-nil m)) Pairwise.nil
+
+more_sorted : (a b : Post) (l : List Post) → Before a b → Sorted (b ∷ l) → Sorted (a ∷ b ∷ l)
+more_sorted a b l first rest =
+    Pairwise.cons
+        (λ c m. Or.elim (before_prop a c) (eq-or-mem_of_mem-cons m)
+            (λ e. subst (Before a) (sym e) first)
+            (λ later. before_chain a b c first ((Pairwise-cons.0 rest).0 c later)))
+        rest
+
+
+pub main-prove {𝓁} : main-prove-goal {𝓁}
+main-prove known =
+    let a : Post = (pos 10, 4) in
+    let b : Post = (pos 10, 2) in
+    let c : Post = (neg_ℤ (pos 3), 7) in
+    let d : Post = (pos 12, 1) in
+    known.top_k-sorted.ensures.value (d ∷ b ∷ a ∷ c ∷ [])
+        (Perm.trans (Perm.cons a (Perm.cons b (Perm.swap d c [])))
+            (Perm.trans (Perm.cons a (Perm.swap d b (c ∷ [])))
+                (Perm.trans (Perm.swap d a (b ∷ c ∷ [])) (Perm.cons d (Perm.swap b a (c ∷ []))))))
+        (more_sorted d b (a ∷ c ∷ []) (inl (record { by_parts = omega }))
+            (more_sorted b a (c ∷ []) (inr (refl, omega))
+                (more_sorted a c [] (inl (record { by_parts = omega })) (one_sorted c))))
+
+pub main-prove-2 {𝓁} : main-prove-2-goal {𝓁}
+main-prove-2 known =
+    let a : Post = (pos 9, 1) in
+    let b : Post = (pos 9, 2) in
+    let c : Post = (neg_ℤ (pos 5), 0) in
+    known.top_k-front.ensures.value (a ∷ b ∷ c ∷ []) (Perm.refl _)
+        (more_sorted a b (c ∷ []) (inr (refl, omega))
+            (more_sorted b c [] (inl (record { by_parts = omega })) (one_sorted c)))

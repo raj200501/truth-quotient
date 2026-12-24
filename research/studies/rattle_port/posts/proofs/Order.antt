@@ -1,0 +1,59 @@
+-- The order of posts is a total order, and the crate's lemmas in it.
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Traits.Cmp use Greater, IsTotalOrder
+from Rattle.posts.specs use B, Before, Post, Sorted, ahead, order
+from RattleGenerated.Prelude use false, true, ◌<ℤ◌, ◌≢◌, ℤ
+from RattleIntegers.Integer use negative_part, positive_part
+from native.Bridge use le_prop
+from native.List use take
+from native.Nat use ℕ_set
+from std.List use List, Perm
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+score_set : IsSet ℤ
+score_set = hlevel ℕ_set
+
+pub post_set : IsSet Post
+post_set = hlevel score_set
+
+pub before_prop : (a b : Post) → IsProp (Before a b)
+before_prop a b (inl p) (inl q) = λ i. inl (record { by_parts = le_prop p.by_parts q.by_parts i })
+before_prop a b (inr p) (inr q) = λ i. inr (score_set a.0 b.0 p.0 q.0 i, le_prop p.1 q.1 i)
+before_prop a b (inl p) (inr q) = absurd (grind (auto, p, q.0))
+before_prop a b (inr p) (inl q) = absurd (grind (auto, p.0, q))
+
+pub before_refl : (a : Post) → Before a a
+before_refl a = inr (refl, omega)
+
+pub before_antisymm : (a b : Post) → Before a b → Before b a → a ≡ b
+before_antisymm a b (inl h) (inl k) = absurd (grind (auto, h, k))
+before_antisymm a b (inl h) (inr k) = absurd (grind (auto, h, k.0))
+before_antisymm a b (inr h) (inl k) = absurd (grind (auto, h.0, k))
+before_antisymm a b (inr h) (inr k) = ap₂ (λ s i. (s, i)) h.0 (omega only (h.1, k.1))
+
+pub before_chain : (a b c : Post) → Before a b → Before b c → Before a c
+before_chain a b c (inl h) (inl k) = inl (record { by_parts = omega only (h.by_parts, k.by_parts) })
+before_chain a b c (inl h) (inr k) = inl (subst (λ s. s <ℤ a.0) k.0 h)
+before_chain a b c (inr h) (inl k) = inl (subst (λ s. c.0 <ℤ s) (sym h.0) k)
+before_chain a b c (inr h) (inr k) = inr (h.0 ∙ k.0, omega only (h.1, k.1))
+
+-- ---- What the comparison given to the sort returns
+
+one_way : (x y : Post) → ahead x y ≡ true → ahead y x ≡ false
+one_way x y p = grind (auto, p)
+
+passes : (x y z : Post) → ahead x y ≡ false → ahead y z ≡ false → ahead x z ≡ false
+passes x y z p q = grind (auto, p, q)
+
+-- The same as `by_less` in Rattle's core, which is private there.
+pub order_total : IsTotalOrder order
+order_total = record {
+  antisymm = λ x y. grind only (one_way x y);
+  trans = λ x y z p q. grind only (p, q, one_way y z, passes x z y);
+  congr = λ x y z e. grind only (e, passes x y z, passes y x z, passes z x y, passes z y x);
+}
+
+pub order_before : (x y : Post) → order x y ≢ Greater → Before x y
+order_before x y fits = grind (auto, fits)

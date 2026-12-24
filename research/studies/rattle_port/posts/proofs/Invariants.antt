@@ -1,0 +1,49 @@
+-- Loop invariants and measures: those of ../../rattle, in the order of posts.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.posts.crate.given use meets_b-given, top_k-given, top_k_prefix-given
+from Rattle.posts.specs use B, Separated, Sorted
+from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+from native.List use drop, length, take
+from std.List use Perm, ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub top_k_prefix {𝓁} : top_k_prefix-given {𝓁, _}
+top_k_prefix = record {
+  loop-i = λ now.
+      B now.posts.now now.k
+      × (now.i ≤ now.k)
+      × (now.out ≡ take now.i now.posts.now);
+  loop-i-measure = λ now. now.k - now.i;
+}
+
+abbrev pub meets_b {𝓁} : meets_b-given {𝓁, _}
+meets_b = record {
+  loop-i = λ now.
+      (now.n ≡ length now.posts.now)
+      × (take now.m now.posts.now ≡ take now.args.k now.posts.now)
+      × (now.m ≤ now.n)
+      × (1 ≤ now.i)
+      × Sorted (take now.i now.posts.now);
+  loop-i-measure = λ now. now.m - now.i;
+  loop-j = λ now.
+      (now.n ≡ length now.posts.now)
+      × (take now.m now.posts.now ≡ take now.args.k now.posts.now)
+      × (0 < now.m)
+      × (now.m ≤ now.j)
+      × Sorted (take now.m now.posts.now)
+      × Separated (take now.m now.posts.now) (drop now.m (take now.j now.posts.now));
+  loop-j-measure = λ now. now.n - now.j;
+}
+
+abbrev pub top_k {𝓁} : top_k-given {𝓁, _}
+top_k = record {
+  loop-x = λ now. now.copy ++ now.x-iterator ≡ now.posts.now;
+  loop-i = λ now.
+      Perm now.posts.now now.copy
+      × Sorted now.copy
+      × (now.i ≤ now.k)
+      × (now.out ≡ take now.i now.copy);
+  loop-i-measure = λ now. now.k - now.i;
+}

@@ -1,0 +1,31 @@
+-- The order of `tq` posts and condition B in it, as in ../../antt/src/PostOrder.antt.
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.core.specs.Traits.Cmp use Ordering, by_tests
+from RattleGenerated.Prelude use Bool, List, drop, eqb, ltb, take, ℤ, ◌&&◌, ◌<ℤ◌, ◌||◌
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ
+from std.List use Mem, Pairwise
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- A score and an ID.
+abbrev pub Post : Type 0
+Post = ℤ × ℕ
+
+abbrev pub Before : Post → Post → Type 0
+Before a b = (b.0 <ℤ a.0) ⊎ ((a.0 ≡ b.0) × (a.1 ≤ b.1))
+
+abbrev pub Sorted : List Post → Type 0
+Sorted l = Pairwise Before l
+
+abbrev pub Separated : List Post → List Post → Type 0
+Separated p t = (a : Post) → Mem a p → (b : Post) → Mem b t → Before a b
+
+abbrev pub B : List Post → ℕ → Type 0
+B xs k = Sorted (take k xs) × Separated (take k xs) (drop k xs)
+
+-- What the comparison given to the sort returns.
+abbrev pub ahead : Post → Post → Bool
+ahead a b = ltb_ℤ b.0 a.0 || (eqb_ℤ a.0 b.0 && ltb a.1 b.1)
+
+abbrev pub order : Post → Post → Ordering
+order a b = by_tests (ahead a b) (ahead b a)

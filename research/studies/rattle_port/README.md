@@ -1,6 +1,6 @@
 # Rattle port of the top-k exact boundary
 
-*22-23 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
+*22-24 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
 
 This folder tries the `tq certify` exact-boundary result (`docs/LEAN_VERIFICATION.md`,
 "Exact conditions") in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like
@@ -15,6 +15,7 @@ production, that Rattle is not security audited, and that neither is maintained.
 | `antt/src/TopK.antt` | **Checked by AnTT**: 12 declarations admitted, 0 rejected, no holes, with a fresh cache; `exact` rechecked by AnTT's slow kernel (`passed`, axioms: none); 108 of the 1,348 items `exact` rests on were answered by AnTT's native `nat` extension |
 | `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, axioms: none); 162 of its 1,688 items answered by the `nat` extension |
 | `rattle/` | **Proved by Rattle** (23 Dec): the crate builds with every proof accepted, and a program that uses it gets a verdict with no axioms. The compiler was bootstrapped here to stage 2 only, see [below](#how-rattle-was-built) |
+| `posts/` | **Proved by Rattle** (24 Dec), in the same way: the same three functions over real posts, a score and an ID, in `tq`'s order |
 | `tla/` | **Model-checked by TLC, on small inputs only** (23 Dec): the crate compiled to TLA+ meets its contracts on every list of up to 5 items from 0..3 with `k` up to 6, and the loop invariants in its proof hold on small states ([`tla/README.md`](tla/README.md)) |
 
 Answers from the native extension are trusted code outside AnTT's kernel. The Lean track's own acceptance rule
@@ -119,6 +120,22 @@ the check's two harmless rewrites are refused as well. For five of the bugs Ratt
 as `in_bounds-keys`; for the others the proof just no longer fits the code. That those changes really are wrong comes from
 TLC's counterexamples.
 
+## The same crate for posts
+
+[`posts/src/lib.rt`](posts/src/lib.rt) has the three functions over `tq`'s posts: a pair of an `i64` score and a `u64` ID, where a
+higher score comes first and a lower ID breaks ties. `specs.Before` is the order in `antt/src/PostOrder.antt`. Each comparison
+goes through one function, `before`, and `top_k` sorts with a comparison closure built from it.
+
+- Rattle's tactic proved `before` and the closure by itself, and left the same 10 goals as for numbers.
+- [`Order.antt`](posts/proofs/Order.antt) proves that this is a total order. Unlike the boundary theorem, the loops need it to
+  be transitive, since they compare only neighbours. [`Boundary.antt`](posts/proofs/Boundary.antt) has the loop lemmas for
+  any such order.
+- [`posts/program/`](posts/program/src/main.rt) gets a verdict with no axioms. Its input has a tie in score and a negative score.
+- `rattle/check.py` plants 8 more bugs here, each refused, 7 of them with an open goal. Three drop or reverse the tie-break,
+  one of those in the spec too.
+
+There is no TLA+ model or comparison with rustc for this crate, since `rattle2tla.py` doesn't read pairs or closures.
+
 ## How Rattle was built
 
 Rattle's README asks for 32 GiB of memory for its bootstrap. This machine had 15 GB and 4 cores, and an earlier version of
@@ -135,7 +152,8 @@ stages fit.
 The first build of the crate also proved Rattle's logic and standard library, in about 25 minutes; after that, a build of the crate
 takes under a minute.
 
-To repeat it, with the compiler at `rattle/build/rattle` in Rattle's repository:
+To repeat it, for both crates (about 6 minutes after the first build), with the compiler at `rattle/build/rattle` in Rattle's
+repository:
 
 ```sh
 python research/studies/rattle_port/rattle/check.py /path/to/rattle/rattle --workspace /a/folder/to/keep
@@ -148,10 +166,10 @@ MIR that is proved, the definitions of the logic, the models of x86-64 and Linux
 Bazel. A verified program can still run out of memory or stack. By the Lean track's rule on trusted native procedures (above),
 this too is a cross-check and not a kernel-checked result.
 
-The proof is about `u64` rank keys in a list. It says nothing of `tq`'s own Python or Lean code, or of whether ranking real
-posts by such keys is right.
+The proofs are about these two crates. They say nothing of `tq`'s own Python or Lean code, and `tq`'s Lean model has unbounded
+scores and IDs where `posts/` has 64-bit ones.
 
 ## Next steps
 
 1. Run stages 3 to 5 of the bootstrap, on a machine with 32 GiB, and build the crate again with that compiler.
-2. Prove a crate over real posts, a score and an ID, with the order in `antt/src/PostOrder.antt`.
+2. Teach `rattle2tla.py` pairs and closures, so that `posts/` is model-checked and compared with rustc too.
