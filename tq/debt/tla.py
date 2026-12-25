@@ -1,5 +1,4 @@
 """Both versions as one TLA+ module: TLC runs the old one, then the new one, on every small input, and compares."""
-import itertools
 import os
 import re
 import subprocess

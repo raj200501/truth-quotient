@@ -429,7 +429,7 @@ def crate(old, new, name):
 
 def run_rust(code, function, results, rustc="rustc"):
     """Whether rustc's build of the plain Rust gives the results that TLC found.  None, or the first difference."""
-    lists, cases, expected = [], [], []
+    cases, expected = [], []
 
     def literal(v, t):
         if t == "list":
@@ -485,7 +485,22 @@ class Prover:
             fcntl.flock(lock, fcntl.LOCK_EX)   # one run at a time in a workspace
             return self.build(files, name)
 
-    def build(self, files, name):
+    def prove_all(self, crates):
+        """prove() for each of [(files, name)], with different names: in one build, so that Bazel uses all processors.  Only if
+        that build fails does each crate get one of its own, to see which it was."""
+        with open(os.path.join(self.workspace, ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for files, name in crates:
+                self.write(files, name)
+            run = subprocess.run([*self.command, "build", "--noshow_progress", "--keep_going", *(f"//{name}:{name}" for _, name in crates)],
+                                 cwd=self.workspace, capture_output=True, text=True, timeout=3600)
+            if re.search("axiom", run.stdout + run.stderr, re.I):
+                return [(False, "Rattle reports an axiom, in this crate or one built with it")] * len(crates)
+            if run.returncode == 0:
+                return [(True, "")] * len(crates)
+            return [self.build(files, name) for files, name in crates]
+
+    def write(self, files, name):
         folder = os.path.join(self.workspace, name)
         for parts_, text in files.items():
             path = os.path.join(folder, *parts_)
@@ -495,6 +510,9 @@ class Prover:
         invariants = os.path.join(folder, "proofs", "Invariants.antt")
         if ("proofs", "Invariants.antt") not in files and os.path.exists(invariants):
             os.remove(invariants)
+
+    def build(self, files, name):
+        self.write(files, name)
         run = subprocess.run([*self.command, "build", "--noshow_progress", f"//{name}:{name}"], cwd=self.workspace, capture_output=True,
                              text=True, timeout=3600)
         out = run.stdout + run.stderr

@@ -6,7 +6,7 @@ import io
 import re
 import tokenize
 
-from .flow import JUMPS, gives_bool, scope
+from .flow import JUMPS, gives_bool, leaves, scope
 
 
 class Source:
@@ -71,18 +71,43 @@ def joined(source, tests, word):
     return f" {word} ".join(out)
 
 
+def opposite(source, t):
+    """`x not in y` for `x in y`, with everything around the operator as it is."""
+    line, a, b = source.lines[t.lineno - 1].encode(), t.left.end_col_offset, t.comparators[0].col_offset
+    between = re.sub(r"\b(in|is)\b", lambda m: "not in" if m[1] == "in" else "is not", line[a:b].decode(), count=1)
+    return line[t.col_offset:a].decode() + between + line[b:t.end_col_offset].decode()
+
+
+def expressions(function):
+    """Every expression of a function, not those of functions and classes in it."""
+    todo = [s for s in function.body]
+    while todo:
+        n = todo.pop()
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.JoinedStr)):
+            continue
+        if isinstance(n, ast.expr):
+            yield n
+        todo += ast.iter_child_nodes(n)
+
+
 def negated(source, t):
     if isinstance(t, ast.UnaryOp) and isinstance(t.op, ast.Not):
         return source.segment(t.operand)
     if isinstance(t, ast.Compare) and len(t.ops) == 1 and isinstance(t.ops[0], (ast.In, ast.Is)) and t.lineno == t.end_lineno:
-        sign = " not in " if isinstance(t.ops[0], ast.In) else " is not "
-        return source.segment(t.left) + sign + source.segment(t.comparators[0])
+        return opposite(source, t)
     text = source.segment(t)
     return f"not ({text})" if isinstance(t, (ast.BoolOp, ast.Compare, ast.IfExp, ast.NamedExpr, ast.Lambda)) else f"not {text}"
 
 
 def edits(source, function, rebound, width):
     """(what, first line, last line, new lines), each of which could be done now"""
+    for n in expressions(function):
+        if (isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not) and isinstance(n.operand, ast.Compare) and len(n.operand.ops) == 1
+                and isinstance(n.operand.ops[0], (ast.In, ast.Is)) and n.lineno == n.end_lineno):
+            line = source.lines[n.lineno - 1].encode()
+            if re.match(rb"\w", line[n.end_col_offset:]):
+                continue    # not(x in y)else
+            yield "not x in y", n.lineno, n.lineno, [(line[:n.col_offset] + opposite(source, n.operand).encode() + line[n.end_col_offset:]).decode()]
     for owner, part, block in block_lists(function):
         for i, s in enumerate(block):
             pad = source.lines[s.lineno - 1][:len(source.lines[s.lineno - 1]) - len(source.lines[s.lineno - 1].lstrip())]
@@ -123,6 +148,8 @@ def edits(source, function, rebound, width):
                 if (gives_bool(s.test, rebound) and s.test.lineno == s.test.end_lineno and not source.commented(s.lineno, last)
                         and len(pad) + len(value) + 7 <= width):
                     yield "an if that returns True or False", s.lineno, last, [f"{pad}return {value}\n"]
+            if s.orelse and leaves(s.body):
+                yield from after_leaving(source, s)
             if s.orelse and all(isinstance(t, ast.Pass) for t in s.orelse) and not is_else_if(source, s):
                 start = s.body[-1].end_lineno + 1
                 if not source.commented(start, s.end_lineno):
@@ -138,6 +165,26 @@ def edits(source, function, rebound, width):
                     tests = joined(source, [s.test, other.test], "or")
                     if tests and not source.commented(s.lineno, other.lineno) and len(pad) + len(tests) + 4 <= width and head:
                         yield "two branches that do the same", s.lineno, other.lineno, [f"{pad}if {tests}:\n"]
+
+
+def after_leaving(source, s):
+    """`elif` and `else` after a branch that has already returned, raised or left the loop."""
+    what, other = "an else after a branch that leaves", s.orelse[0]
+    if is_else_if(source, s):
+        line = source.lines[other.lineno - 1]
+        yield what, other.lineno, other.lineno, [line.replace("elif", "if", 1)]
+        return
+    at = [n for n in range(s.body[-1].end_lineno + 1, other.lineno) if source.lines[n - 1].strip() == "else:"]
+    shift, last = other.col_offset - s.col_offset, s.end_lineno
+    while last < len(source.lines) and source.lines[last].lstrip().startswith("#") and not source.lines[last][:other.col_offset].strip():
+        last += 1
+    if len(at) != 1 or not all(source.alone(t) for t in s.orelse):
+        return
+    body = source.lines[at[0]:last]
+    if (any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno for t in s.orelse for n in ast.walk(t))
+            or any(line.strip() and line[:shift].strip() for line in body)):
+        return
+    yield what, at[0], last, [line[shift:] if line.strip() else line for line in body]
 
 
 def notes_dedented(notes, pad):
@@ -167,27 +214,33 @@ def functions(tree):
     return out
 
 
+def skipped(what, skip):
+    return any(word in what for word in skip)
+
+
 @functools.lru_cache(2)
 def parsed(text):
     return Source(text), functions(ast.parse(text))
 
 
-def possible(text, name, rebound, width):
+def possible(text, name, rebound, width, skip=()):
     """Whether anything could be done, without reading the file again for each of its functions."""
     source, found = parsed(text)
-    return any(True for _ in edits(source, found[name], rebound, width))
+    return any(not skipped(what, skip) for what, *_ in edits(source, found[name], rebound, width))
 
 
-def tidy(text, name, rebound, width):
+def tidy(text, name, rebound, width, skip=()):
     """(the file with one function tidied, what was done)"""
     did = []
-    if not possible(text, name, frozenset(rebound), width):
+    if not possible(text, name, frozenset(rebound), width, skip):
         return text, did
     if "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text):
         return text, did   # lines or columns that don't count as they look
-    for _ in range(60):
+    for _ in range(200):
         source, node = Source(text), functions(ast.parse(text))[name]
         for what, first, last, new in edits(source, node, rebound, width):
+            if skipped(what, skip):
+                continue
             lines = source.lines[:first - 1] + new + source.lines[last:]
             changed = "".join(lines)
             try:

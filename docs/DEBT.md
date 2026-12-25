@@ -17,9 +17,19 @@ python -m tq debt old.py --against new.py         # judge a rewrite that a perso
 ## On real code
 
 We ran it on 11 published Python packages, tests and examples in them included, and let it write ([the numbers](debt/real.md)). It
-changed 257 functions in 71 files, each proved. In the ten packages whose tests we could run, every one of about 12,500 tests had the same outcome
-before and after. Most changes are small: 185 needless `pass` statements, 169 of them in one package, and 69 nested ifs. All 257 are of
-control flow: none of these packages had a function that the second kind could rewrite.
+changed 602 functions in 160 files, each proved, in 10 minutes. In the ten packages whose tests we could run, every one of about 12,500 tests had the same outcome
+before and after. The changes are small. Most, 512, drop an `else` or `elif` after a branch that has already returned, raised or left the loop:
+
+```diff
+         if is_header:
+             return make_header_line(True, colwidths, colaligns) + "\n" + data_line
+-        else:
+-            return data_line
++        return data_line
+```
+
+That one is a matter of taste; `--skip "else after"` leaves it alone, and the same goes for the others by a word of their name. Next are 185 needless
+`pass` statements, 169 of them in one package, and 69 nested ifs. All 602 changes are of control flow: none of these packages had a function that the second kind could rewrite.
 
 It also left alone what looks dead but isn't. Nine methods of `pycparser` end like this, where removing the last line would make them return
 nothing instead of an empty iterator:
@@ -65,7 +75,8 @@ Each part that differs becomes two small functions from the tests' answers to th
 Rattle proves the two equal, and Python runs the original lines with each event replaced by a note, which has to give the same lists. Around that
 part, everything is the same text, so it behaves the same.
 
-Fixed here are nested ifs, statements that never run, needless `pass`, `return` and `continue`, empty branches, two branches that do the same,
+Fixed here are nested ifs, statements that never run, needless `pass`, `return` and `continue`,
+`else` after a branch that leaves, `not x in y`, empty branches, two branches that do the same,
 and ifs that return True or False. The last only if the test is sure to give a bool: `a == b` may not, since `__eq__` can return anything.
 A version that does other things, or in another order, is `not proved`, never `different`, as the order may not matter.
 
@@ -94,7 +105,7 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 ## What it covers
 
 **Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files indented with tabs are skipped.
-Of Python 3.13's standard library, it finds something to tidy in 120 functions.
+Of Python 3.13's standard library, it finds something to tidy in 807 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
 assignments, `if`, `while`, `for` over a parameter or its `range(len(..))`, `return`, `append`, comparisons, `and`/`or`/`not`, `in` a
@@ -125,15 +136,17 @@ differ only on inputs too long for TLC. Of 162 one-step changes, plain Python te
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
-its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 3,307 one-step
-changes it tells 2,340 apart from the original, and none of those passes. It also finds all 120 tidied functions the same. Rattle proves every piece that does pass: 914, of 230 forms, in about an hour. An earlier run
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,785 one-step
+changes it tells 8,986 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. In an earlier, smaller run (3,307
+changes, before the rule about `else`), Rattle proved all 914 pieces that passed. The log is of that run, until the provers are through with the larger one. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 ## Setting it up
 
 It needs Java, rustc, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4), Bazelisk and a built copy of Rattle
 ([how we built it](../research/studies/rattle_port/README.md)). The first proof in a workspace takes about 25 minutes, since Bazel also proves
-Rattle's library; after that a function takes about 10 seconds.
+Rattle's library; after that a function takes about 10 seconds. Given a folder, it proves what
+all the files need together, on all processors, and changes of the same form only once.
 
 ```sh
 export TQ_TLA_JAR=/path/to/tla2tools.jar TQ_RATTLE=/path/to/rattle/rattle TQ_BAZEL=bazelisk TQ_RATTLE_WORKSPACE=~/.cache/tq/rattle

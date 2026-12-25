@@ -9,7 +9,9 @@ that happened before.  No change that the judge can tell apart may be proved.  T
 import argparse
 import ast
 import copy
+import functools
 import glob
+import multiprocessing
 import os
 import random
 import sys
@@ -122,9 +124,26 @@ class World:
         return self.trace, way or "return None"
 
 
-def apart(old, new, runs=400):
-    old, new = flow.own(old), flow.own(new)
-    return next((seed for seed in range(runs) if World(seed).run(old) != World(seed).run(new)), None)
+class NotIn(ast.NodeTransformer):
+    """`not x in y` as `x not in y`, and `not x is y` as `x is not y`, which Python defines to be the same."""
+
+    def visit_UnaryOp(self, e):
+        self.generic_visit(e)
+        t = e.operand
+        if isinstance(e.op, ast.Not) and isinstance(t, ast.Compare) and len(t.ops) == 1 and isinstance(t.ops[0], (ast.In, ast.Is)):
+            return ast.Compare(t.left, [ast.NotIn() if isinstance(t.ops[0], ast.In) else ast.IsNot()], t.comparators)
+        return e
+
+
+def runs(function, n=400):
+    function = NotIn().visit(copy.deepcopy(flow.own(function)))
+    return [World(seed).run(function) for seed in range(n)]
+
+
+def apart(old, new):
+    """The first seed that tells a function apart from another, whose runs() are given."""
+    new = NotIn().visit(copy.deepcopy(flow.own(new)))
+    return next((seed for seed, run in enumerate(old) if run != World(seed).run(new)), None)
 
 
 def changes(function, pick):
@@ -172,61 +191,79 @@ def changes(function, pick):
             yield new
 
 
+COUNTS = ("files", "tidied", "tidied, judged the same", "tidied, but refused", "outside", "changes", "changes told apart", "passed", "told apart yet passed")
+
+
+def attack(path, root, share):
+    """(the counts, the pieces that pass, what is wrong) for one file.  Its random numbers are its own, whatever the order."""
+    warnings.simplefilter("ignore")
+    n, left, bad = dict.fromkeys(COUNTS, 0), [], []
+    pick = random.Random(zlib.crc32(os.path.relpath(path, root).encode()) + 11)
+    try:
+        with open(path, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+        module = Module(text)
+    except (SyntaxError, UnicodeDecodeError):
+        return n, left, bad
+    n["files"] += 1
+    rebound = set(module.bound)
+    for name, node in tidy.functions(module.tree).items():
+        new_text, did = tidy.tidy(text, name, rebound, 100)
+        if did:
+            n["tidied"] += 1
+            new = tidy.functions(ast.parse(new_text))[name]
+            before = runs(node)
+            seed = apart(before, new)
+            n["tidied, judged the same"] += seed is None
+            try:
+                pieces = flow.pieces(flow.own(node), flow.own(new), rebound)
+            except Unsupported:
+                n["outside"] += 1
+                continue
+            if not all(p.traces(0) == p.traces(1) for p in pieces):
+                n["tidied, but refused"] += 1
+            else:
+                if seed is not None:
+                    bad.append((path, name, "tidied"))
+                left += [(p, name) for p in pieces]
+        elif pick.randrange(share):
+            continue
+        else:
+            before = runs(node)
+        for new in changes(flow.own(node), pick):
+            ast.fix_missing_locations(new)
+            try:
+                pieces = flow.pieces(flow.own(node), new, rebound)
+            except Unsupported:
+                continue
+            n["changes"] += 1
+            passed = all(p.traces(0) == p.traces(1) for p in pieces)
+            seed = apart(before, new)
+            n["changes told apart"] += seed is not None
+            n["passed"] += passed
+            if passed and seed is not None:
+                n["told apart yet passed"] += 1
+                bad.append((path, name, ast.unparse(new)))
+            elif passed:
+                left += [(p, name) for p in pieces]
+    return n, left, bad
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--log")
     parser.add_argument("--share", type=int, default=6, help="one of so many of the functions that nothing tidies")
     parser.add_argument("--without-provers", action="store_true")
     args = parser.parse_args()
-    env, pick = os.environ, random.Random(11)
-    warnings.simplefilter("ignore")
-    root = os.path.dirname(os.__file__)
-    n = dict.fromkeys(("files", "tidied", "tidied, judged the same", "outside", "changes", "changes told apart", "passed", "told apart yet passed"), 0)
-    left, bad = [], []
-    for path in sorted(glob.glob(os.path.join(root, "**", "*.py"), recursive=True)):
-        if any(part in path for part in (os.sep + "test", "site-packages", "dist-packages")):
-            continue
-        try:
-            with open(path, encoding="utf-8", newline="") as handle:
-                text = handle.read()
-            module = Module(text)
-        except (SyntaxError, UnicodeDecodeError):
-            continue
-        n["files"] += 1
-        rebound, functions = set(module.bound), tidy.functions(module.tree)
-        for name, node in functions.items():
-            new_text, did = tidy.tidy(text, name, rebound, 100)
-            if did:
-                n["tidied"] += 1
-                new = tidy.functions(ast.parse(new_text))[name]
-                seed = apart(node, new)
-                n["tidied, judged the same"] += seed is None
-                try:
-                    pieces = flow.pieces(flow.own(node), flow.own(new), rebound)
-                except Unsupported:
-                    n["outside"] += 1
-                    continue
-                if seed is not None:
-                    bad.append((path, name, "tidied"))
-                left += [(p, name) for p in pieces]
-            elif pick.randrange(args.share):
-                continue
-            for new in changes(flow.own(node), pick):
-                ast.fix_missing_locations(new)
-                try:
-                    pieces = flow.pieces(flow.own(node), new, rebound)
-                except Unsupported:
-                    continue
-                n["changes"] += 1
-                passed = all(p.traces(0) == p.traces(1) for p in pieces)
-                seed = apart(node, new)
-                n["changes told apart"] += seed is not None
-                n["passed"] += passed
-                if passed and seed is not None:
-                    n["told apart yet passed"] += 1
-                    bad.append((path, name, ast.unparse(new)))
-                elif passed:
-                    left += [(p, name) for p in pieces]
+    env, root = os.environ, os.path.dirname(os.__file__)
+    paths = [p for p in sorted(glob.glob(os.path.join(root, "**", "*.py"), recursive=True))
+             if not any(part in p for part in (os.sep + "test", "site-packages", "dist-packages"))]
+    n, left, bad = dict.fromkeys(COUNTS, 0), [], []
+    with multiprocessing.Pool() as pool:
+        for counts, pieces, wrong in pool.imap(functools.partial(attack, root=root, share=args.share), paths, chunksize=4):
+            n = {k: v + counts[k] for k, v in n.items()}
+            left += pieces
+            bad += wrong
     lines = [f"{v:,} {k}" for k, v in n.items()]
     print("\n".join(lines), flush=True)
     for b in bad:
@@ -234,6 +271,7 @@ def main():
     if not args.without_provers:
         prover = rattle.Prover(env["TQ_RATTLE"], env.get("TQ_BAZEL", "bazelisk"), env.get("TQ_RATTLE_WORKSPACE", os.path.expanduser("~/.cache/tq/rattle")), env.get("TQ_BAZEL_ROOT"))
         checker, refused = cli.Checker(env["TQ_TLA_JAR"], prover), 0
+        checker.prepare(left)
         for piece, name in left:
             proved, why = checker.piece(piece, name)
             refused += not proved
